@@ -188,7 +188,7 @@ class MaterialHandoverService
 
                 $stockCurrent = $matStock ? (float) $matStock->stock : ($material ? (float) $material->stock : 0);
 
-                MaterialTransactionItem::create([
+                $createdTrxItem = MaterialTransactionItem::create([
                     'material_transaction_id' => $transaction->id,
                     'material_id' => $material?->id,
                     'material_name' => $materialName,
@@ -201,6 +201,17 @@ class MaterialHandoverService
                     'condition' => $condition,
                     'notes' => $item['notes'] ?? null,
                 ]);
+
+                // Jika item adalah ONT dan ada perangkat ONT terkait, hubungkan material_transaction_item_id
+                if ($oldOntId && $createdTrxItem && (stripos($materialName, 'ont') !== false || stripos($materialName, 'modem') !== false)) {
+                    $rOnt = Ont::find($oldOntId);
+                    if ($rOnt) {
+                        $rOnt->update([
+                            'material_transaction_item_id' => $createdTrxItem->id,
+                            'area_id' => $areaId ?: $rOnt->area_id,
+                        ]);
+                    }
+                }
             }
 
             $transaction->update(['total_cost' => $totalCost]);
@@ -290,6 +301,7 @@ class MaterialHandoverService
                                 'odp_id' => null,
                                 'port_number' => null,
                                 'odp_port_id' => null,
+                                'area_id' => $areaId ?: $ont->area_id,
                                 'status' => $isLayak ? 'Sudah Set' : 'rusak',
                                 'description' => trim(($ont->description ? $ont->description . ' | ' : '') . ($isLayak ? 'Diterima Gudang (Layak Pakai)' : 'Diterima Gudang (Rusak/Afkir)') . ' via ' . $transaction->transaction_number),
                             ]);
@@ -307,28 +319,33 @@ class MaterialHandoverService
             if ($transaction->old_ont_id) {
                 $oldOnt = Ont::find($transaction->old_ont_id);
                 if ($oldOnt) {
-                    $hasDamaged = collect($verifiedItems)->contains(function ($i) {
-                        $c = strtolower(trim($i['condition'] ?? ''));
-                        return str_contains($c, 'rusak') || str_contains($c, 'tidak') || str_contains($c, 'lab') || str_contains($c, 'scrap');
-                    });
-                    if (!$hasDamaged) {
-                        $oldOnt->update([
-                            'customer_id' => null,
-                            'odp_id' => null,
-                            'port_number' => null,
-                            'odp_port_id' => null,
-                            'status' => 'Sudah Set', // Siap digunakan kembali di PSB/PGS/PGK
-                            'description' => trim(($oldOnt->description ? $oldOnt->description . ' | ' : '') . 'Diterima kembali di Gudang (Layak Pakai) via ' . $transaction->transaction_number),
-                        ]);
-                    } else {
-                        $oldOnt->update([
-                            'customer_id' => null,
-                            'odp_id' => null,
-                            'port_number' => null,
-                            'odp_port_id' => null,
-                            'status' => 'rusak',
-                            'description' => trim(($oldOnt->description ? $oldOnt->description . ' | ' : '') . 'Diterima di Gudang (Kondisi Rusak/Afkir) via ' . $transaction->transaction_number),
-                        ]);
+                    // Cari item spesifik untuk ONT pada verifiedItems agar kondisi kabel rusak tidak menulari ONT
+                    $ontItem = collect($verifiedItems)->first(function ($i) {
+                        $itemObj = MaterialTransactionItem::find($i['id'] ?? null);
+                        $name = strtolower($itemObj?->material_name ?? ($itemObj?->material?->name ?? ''));
+                        return str_contains($name, 'ont') || str_contains($name, 'modem');
+                    }) ?? collect($verifiedItems)->first();
+
+                    $ontCond = strtolower(trim($ontItem['condition'] ?? ''));
+                    $isOntLayak = !str_contains($ontCond, 'rusak') && !str_contains($ontCond, 'tidak') && !str_contains($ontCond, 'lab') && !str_contains($ontCond, 'scrap');
+
+                    $oldOnt->update([
+                        'customer_id' => null,
+                        'odp_id' => null,
+                        'port_number' => null,
+                        'odp_port_id' => null,
+                        'area_id' => $areaId ?: $oldOnt->area_id,
+                        'status' => $isOntLayak ? 'Sudah Set' : 'rusak', // Layak Pakai masuk ke 'Sudah Set' (stok aktif gudang)
+                        'description' => trim(($oldOnt->description ? $oldOnt->description . ' | ' : '') . ($isOntLayak ? 'Diterima kembali di Gudang (Layak Pakai)' : 'Diterima di Gudang (Kondisi Rusak/Afkir)') . ' via ' . $transaction->transaction_number),
+                    ]);
+
+                    // Pastikan material_transaction_item_id terhubung jika belum
+                    $matchingTrxItem = $transaction->items()->where(function ($q) {
+                        $q->where('material_name', 'like', '%ont%')->orWhere('material_name', 'like', '%modem%');
+                    })->first() ?? $transaction->items()->first();
+
+                    if ($matchingTrxItem && empty($oldOnt->material_transaction_item_id)) {
+                        $oldOnt->update(['material_transaction_item_id' => $matchingTrxItem->id]);
                     }
                 }
             }

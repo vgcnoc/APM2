@@ -136,14 +136,130 @@ class AuditAndRepairOntMaterials extends Command
             $this->info("Dismantle Heriyandi sudah sesuai atau tidak ada.");
         }
 
-        // 4. Sinkronisasi Total Stok Master (Material) dengan Jumlah Stok Per Area
+        // 4. Audit & Re-map Seluruh Dismantle yang Masih Mengarah ke Material Non-Aktif / Ghost Migration
+        $this->info("\n--- 4. AUDIT & RE-MAP DISMANTLES DENGAN MATERIAL NON-AKTIF ---");
+        $allDismantles = CustomerMaterialDismantle::with(['material', 'transaction'])->get();
+        $remappedDismantleCount = 0;
+
+        foreach ($allDismantles as $dism) {
+            $currentMat = $dism->material;
+            $needsRemap = !$currentMat || !$currentMat->is_active;
+
+            if ($needsRemap) {
+                // Cari material aktif yang cocok berdasarkan nama item atau perangkat ONT
+                $ont = null;
+                if ($dism->transaction && $dism->transaction->old_ont_id) {
+                    $ont = \App\Models\Ont::find($dism->transaction->old_ont_id);
+                }
+                $activeMat = $ont ? MaterialService::resolveOntMaterial($ont) : MaterialService::resolveOntMaterial($dism->item_name);
+
+                if ($activeMat && $activeMat->is_active) {
+                    $this->warn("Dismantle #{$dism->id} [{$dism->ticket_type} #{$dism->ticket_number}] '{$dism->item_name}' (MatID: " . ($dism->material_id ?? 'null') . ") -> Dire-map ke Active MatID {$activeMat->id} ({$activeMat->name})");
+                    
+                    if (!$dryRun) {
+                        DB::transaction(function () use ($dism, $activeMat) {
+                            $oldMatId = $dism->material_id;
+                            $dism->material_id = $activeMat->id;
+                            $dism->save();
+
+                            // Update MaterialTransactionItem terkait jika ada
+                            if ($dism->material_transaction_id) {
+                                $txItems = MaterialTransactionItem::where('material_transaction_id', $dism->material_transaction_id)
+                                    ->where(function ($q) use ($oldMatId, $dism) {
+                                        if ($oldMatId) $q->where('material_id', $oldMatId);
+                                        else $q->where('material_name', 'like', '%' . explode(' ', $dism->item_name)[0] . '%');
+                                    })
+                                    ->get();
+
+                                foreach ($txItems as $ti) {
+                                    $ti->material_id = $activeMat->id;
+                                    $ti->save();
+                                }
+                            }
+                        });
+                    }
+                    $remappedDismantleCount++;
+                }
+            }
+        }
+        $this->info("Total Dismantles yang dire-map ke material aktif: {$remappedDismantleCount}");
+
+        // 5. Audit & Sinkronisasi Fisik ONT Cabutan & Pergantian yang Diterima di Gudang
+        $this->info("\n--- 5. SINKRONISASI STATUS & STOK ONT CABUTAN / PERGANTIAN ---");
+        $receivedDismantles = CustomerMaterialDismantle::with(['transaction', 'material'])
+            ->where('handover_status', 'received_warehouse')
+            ->where(function ($q) {
+                $q->where('item_name', 'like', '%ont%')->orWhere('item_name', 'like', '%modem%');
+            })
+            ->get();
+
+        $syncedOntCount = 0;
+        $restockedCount = 0;
+
+        foreach ($receivedDismantles as $rd) {
+            $targetAreaId = $rd->transaction?->area_id ?: ($rd->customer?->area_id ?: 1);
+            $isLayak = ($rd->disposition === 'restocked') || in_array(strtolower($rd->condition), ['normal_reusable', 'layak pakai', 'normal']);
+
+            // Cari unit ONT di tabel onts
+            $ontObj = null;
+            if ($rd->transaction && $rd->transaction->old_ont_id) {
+                $ontObj = \App\Models\Ont::find($rd->transaction->old_ont_id);
+            }
+            if (!$ontObj && preg_match('/SN:\s*([^\s\)\-]+)/i', $rd->item_name, $matchSn)) {
+                $ontObj = \App\Models\Ont::where('serial_number', 'like', '%' . trim($matchSn[1]) . '%')->first();
+            }
+
+            if ($ontObj) {
+                $targetStatus = $isLayak ? 'Sudah Set' : 'rusak';
+                $statusMismatch = ($ontObj->status !== $targetStatus) || ($ontObj->area_id != $targetAreaId) || !empty($ontObj->customer_id);
+
+                if ($statusMismatch) {
+                    $this->line("ONT #{$ontObj->id} (SN: {$ontObj->serial_number}) Status: '{$ontObj->status}' -> '{$targetStatus}', Area: {$ontObj->area_id} -> {$targetAreaId}");
+                    if (!$dryRun) {
+                        $ontObj->update([
+                            'customer_id' => null,
+                            'odp_id' => null,
+                            'odp_port_id' => null,
+                            'port_number' => null,
+                            'area_id' => $targetAreaId,
+                            'status' => $targetStatus,
+                        ]);
+                    }
+                    $syncedOntCount++;
+                }
+            }
+
+            // Jika layak pakai, pastikan stok fisik di area tercatat
+            if ($isLayak && $rd->material && $rd->material->is_active) {
+                $activeMat = $rd->material;
+                $areaStock = MaterialStock::where('material_id', $activeMat->id)->where('area_id', $targetAreaId)->first();
+                $curStock = $areaStock ? (float) $areaStock->stock : 0;
+
+                // Cek apakah transaksi serah terima sudah menambah stok
+                $trxItem = $rd->material_transaction_id
+                    ? MaterialTransactionItem::where('material_transaction_id', $rd->material_transaction_id)->where('material_id', $activeMat->id)->first()
+                    : null;
+
+                if ($trxItem && $trxItem->stock_after == $trxItem->stock_before && $curStock == 0) {
+                    $this->warn("Stok aktif Material '{$activeMat->name}' di Area {$targetAreaId} belum bertambah (Stock: {$curStock}). Memulihkan 1 unit...");
+                    if (!$dryRun) {
+                        MaterialService::restoreOperationalStock($activeMat, 1, $targetAreaId, $activeMat->unit);
+                        $trxItem->stock_after = $trxItem->stock_before + 1;
+                        $trxItem->save();
+                    }
+                    $restockedCount++;
+                }
+            }
+        }
+        $this->info("Total ONT status disinkronkan: {$syncedOntCount} | Total unit dipulihkan ke stok aktif: {$restockedCount}");
+
+        // 6. Sinkronisasi Total Stok Master (Material) dengan Jumlah Stok Per Area untuk Seluruh Material Aktif
         if (!$dryRun) {
-            $this->info("\n--- 4. SINKRONISASI STOK MASTER ---");
-            $affectedMatIds = [2, 78, 286, 345];
-            foreach ($affectedMatIds as $mId) {
-                $m = Material::find($mId);
-                if ($m) {
-                    $totalAreaStock = (float) MaterialStock::where('material_id', $m->id)->sum('stock');
+            $this->info("\n--- 6. SINKRONISASI STOK SELURUH MATERIAL AKTIF ---");
+            $activeMaterials = Material::where('is_active', true)->get();
+            foreach ($activeMaterials as $m) {
+                $totalAreaStock = (float) MaterialStock::where('material_id', $m->id)->sum('stock');
+                if ((float) $m->stock !== $totalAreaStock) {
                     $m->stock = max(0.0, $totalAreaStock);
                     $m->save();
                     $this->line("Material '{$m->name}' (ID: {$m->id}) total stock disinkronkan ke: {$m->stock} {$m->unit}");

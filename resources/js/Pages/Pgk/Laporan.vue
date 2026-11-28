@@ -1214,7 +1214,7 @@
                                             </span>
                                             <span class="text-[10px] text-indigo-700">Koreksi jika fisik lapangan berbeda</span>
                                         </div>
-                                        <div class="grid grid-cols-2 gap-2">
+                                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                             <div>
                                                 <label class="block text-[10px] font-semibold text-gray-600 mb-0.5">Merek Fisik</label>
                                                 <input type="text" v-model="reportForm.old_ont_brand" placeholder="cth: NETVIBES / ZTE / HUAWEI" class="w-full text-xs rounded-lg border-gray-300 py-1 px-2 uppercase bg-white focus:ring-indigo-500" />
@@ -1222,6 +1222,14 @@
                                             <div>
                                                 <label class="block text-[10px] font-semibold text-gray-600 mb-0.5">Tipe / Model Fisik</label>
                                                 <input type="text" v-model="reportForm.old_ont_model" placeholder="cth: NVB663nv9 / F660" class="w-full text-xs rounded-lg border-gray-300 py-1 px-2 uppercase bg-white focus:ring-indigo-500" />
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-semibold text-gray-600 mb-0.5">Kondisi Fisik</label>
+                                                <select v-model="reportForm.old_ont_condition" class="w-full text-xs rounded-lg border-gray-300 py-1 px-2 bg-white focus:ring-indigo-500">
+                                                    <option value="rusak_scrap">Rusak / Afkir</option>
+                                                    <option value="normal_reusable">Layak Pakai (Stok Gudang)</option>
+                                                    <option value="perlu_cek">Perlu Pengecekan Lab</option>
+                                                </select>
                                             </div>
                                         </div>
                                         <div v-if="reportForm.old_ont_serial_number" class="text-[10px] text-gray-500">
@@ -2398,6 +2406,7 @@ const reportForm = useForm({
     old_ont_brand: '',
     old_ont_model: '',
     old_ont_serial_number: '',
+    old_ont_condition: 'rusak_scrap',
     materials: [],
 });
 
@@ -2606,6 +2615,7 @@ const saveDraft = () => {
             old_ont_brand: reportForm.old_ont_brand,
             old_ont_model: reportForm.old_ont_model,
             old_ont_serial_number: reportForm.old_ont_serial_number,
+            old_ont_condition: reportForm.old_ont_condition,
             started_at: startedAt.value,
             is_working: isWorking.value,
             materials: reportForm.materials.map(m => ({

@@ -233,8 +233,15 @@ class MaterialHandoverController extends Controller
         // Sinkronisasi tabel customer_material_dismantles jika transaksi ini berasal dari bongkaran
         $dismantles = \App\Models\CustomerMaterialDismantle::where('material_transaction_id', $transaction->id)->get();
         foreach ($dismantles as $d) {
-            $hasLayak = collect($validated['items'])->contains(fn($i) => ($i['condition'] ?? '') === 'Layak Pakai');
-            $disp = $hasLayak ? 'restocked' : 'scrap';
+            $matchingItem = collect($validated['items'])->first(function ($i) use ($d) {
+                $itemObj = \App\Models\MaterialTransactionItem::find($i['id']);
+                if ($d->material_id && $itemObj?->material_id == $d->material_id) return true;
+                if ($d->item_name && stripos($itemObj?->material_name ?? '', explode(' ', $d->item_name)[0]) !== false) return true;
+                return false;
+            }) ?? collect($validated['items'])->first();
+
+            $isItemLayak = ($matchingItem['condition'] ?? '') === 'Layak Pakai';
+            $disp = $isItemLayak ? 'restocked' : 'scrap';
             $d->update([
                 'handover_status' => 'received_warehouse',
                 'received_by' => auth()->id(),
@@ -248,10 +255,21 @@ class MaterialHandoverController extends Controller
         if ($transaction->old_ont_id) {
             $ont = \App\Models\Ont::find($transaction->old_ont_id);
             if ($ont) {
-                $hasLayak = collect($validated['items'])->contains(fn($i) => ($i['condition'] ?? '') === 'Layak Pakai');
+                $ontItem = collect($validated['items'])->first(function ($i) {
+                    $itemObj = \App\Models\MaterialTransactionItem::find($i['id']);
+                    $name = strtolower($itemObj?->material_name ?? ($itemObj?->material?->name ?? ''));
+                    return str_contains($name, 'ont') || str_contains($name, 'modem');
+                }) ?? collect($validated['items'])->first();
+
+                $isOntLayak = ($ontItem['condition'] ?? '') === 'Layak Pakai';
                 $ont->update([
-                    'status' => $hasLayak ? 'Belum Set/Baru Input' : 'rusak',
-                    'description' => trim(($ont->description ? $ont->description . ' | ' : '') . "Diterima di gudang oleh " . auth()->user()->name . " (" . ($hasLayak ? 'Layak Pakai / Stok Gudang' : 'Rusak / Afkir') . ") pada " . now()->format('d/m/Y H:i')),
+                    'status' => $isOntLayak ? 'Sudah Set' : 'rusak', // Layak Pakai menjadi 'Sudah Set' (stok siap pakai)
+                    'area_id' => $transaction->area_id ?: $ont->area_id,
+                    'customer_id' => null,
+                    'odp_id' => null,
+                    'port_number' => null,
+                    'odp_port_id' => null,
+                    'description' => trim(($ont->description ? $ont->description . ' | ' : '') . "Diterima di gudang oleh " . auth()->user()->name . " (" . ($isOntLayak ? 'Layak Pakai / Stok Gudang' : 'Rusak / Afkir') . ") pada " . now()->format('d/m/Y H:i')),
                 ]);
             }
         }

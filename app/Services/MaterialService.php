@@ -720,7 +720,8 @@ class MaterialService
             $ont = $ontOrBrand;
             if (!empty($ont->material_transaction_item_id)) {
                 $mItem = MaterialTransactionItem::with('material')->find($ont->material_transaction_item_id);
-                if ($mItem && $mItem->material) {
+                // Hanya gunakan material transaksi terkait jika material tersebut masih aktif (bukan sisa migrasi non-aktif)
+                if ($mItem && $mItem->material && $mItem->material->is_active) {
                     return $mItem->material;
                 }
             }
@@ -735,9 +736,7 @@ class MaterialService
             return null;
         }
 
-        $materials = Material::where(function ($q) {
-            $q->where('is_active', true)->orWhereNull('is_active');
-        })->where(function ($q) {
+        $materials = Material::where('is_active', true)->where(function ($q) {
             $q->where('category', 'ONT')
               ->orWhere('category', 'like', '%ont%')
               ->orWhere('category', 'like', '%modem%')
@@ -752,24 +751,32 @@ class MaterialService
 
         // Normalisasi variasi nama brand/model umum dan typo
         $normalizedText = str_replace(
-            ['zimmlink', 'zimm-link', 'h609e', 'h609', 'p613-s', 'fiber-home', 'fiber home'],
-            ['zimm link', 'zimm link', 'h690e', 'h690e', 'p613s', 'fiberhome', 'fiberhome'],
+            ['zimmlink', 'zimm-link', 'h609e', 'h609', 'p613-s', 'fiber-home', 'fiber home', 'zxhn-'],
+            ['zimm link', 'zimm link', 'h690e', 'h690e', 'p613s', 'fiberhome', 'fiberhome', 'zxhn '],
             $deviceText
         );
 
         // 1. Kecocokan Model Hardware Spesifik (Prioritas Tertinggi)
         $specificModels = [
-            'h690e', 'h609e', 'f452', 'p613s', 'p613', 'f609', 'f660', 'f670',
-            'gm220', 'hg8245', 'gl-01', 'nvb663', 'zl-2113x', 'z69lx'
+            'f670l', 'f670', 'h690e', 'h609e', 'f452', 'f451', 'p613s', 'p613', 'f609', 'f660',
+            'gm220', 'hg8245', 'gl-01', 'nvb663', 'f663nv', 'zl-2113x', 'z69lx', 'cmc', 'tj653'
         ];
         foreach ($specificModels as $sm) {
             $searchKey = in_array($sm, ['h609e', 'h690e']) ? 'h690e' : $sm;
             if (str_contains($normalizedText, $searchKey) || str_contains($normalizedText, $sm)) {
+                $matched = [];
                 foreach ($materials as $m) {
                     $mNorm = str_replace(['h609e', 'h609'], 'h690e', strtolower($m->name));
                     if (str_contains($mNorm, $searchKey)) {
-                        return $m;
+                        $matched[] = $m;
                     }
+                }
+                if (!empty($matched)) {
+                    // Prioritaskan material yang memiliki stok / initial stock
+                    usort($matched, function ($a, $b) {
+                        return ((float) $b->initial_stock <=> (float) $a->initial_stock);
+                    });
+                    return $matched[0];
                 }
             }
         }

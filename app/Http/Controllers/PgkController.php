@@ -1320,7 +1320,11 @@ class PgkController extends Controller
                 $portNum = $oldOnt?->port_number;
                 $odpPortId = $oldOnt?->odp_port_id;
 
-                // 1. Lepas SEMUA ONT lama pelanggan dan tandai rusak/ditarik
+                $oldCondInput = $request->input('old_ont_condition') ?: 'rusak_scrap';
+                $isOldLayak = in_array(strtolower($oldCondInput), ['normal_reusable', 'layak pakai', 'normal']);
+                $initialOldStatus = $isOldLayak ? 'Belum Set/Baru Input' : 'rusak';
+
+                // 1. Lepas SEMUA ONT lama pelanggan dan tandai ditarik
                 Ont::where('customer_id', $pgk->customer_id)
                     ->where('id', '!=', $preparedOnt->id)
                     ->update([
@@ -1328,11 +1332,15 @@ class PgkController extends Controller
                         'odp_id' => null,
                         'port_number' => null,
                         'odp_port_id' => null,
-                        'status' => 'rusak',
+                        'area_id' => $customer?->area_id ?? $pgk->area_id ?? $preparedOnt->area_id,
+                        'status' => $initialOldStatus,
                     ]);
 
                 if ($oldOnt) {
-                    $oldOntUpdates = [];
+                    $oldOntUpdates = [
+                        'area_id' => $customer?->area_id ?? $pgk->area_id ?? $preparedOnt->area_id,
+                        'status' => $initialOldStatus,
+                    ];
                     if ($request->filled('old_ont_brand')) {
                         $oldOntUpdates['brand'] = trim($request->input('old_ont_brand'));
                     }
@@ -1512,6 +1520,7 @@ class PgkController extends Controller
 
         // 4. Handle Pergantian Material Terpasang di Pelanggan (Seluruhnya vs Sebagian)
         $replacementCount = 0;
+        $handledOntDismantle = false;
         if (!empty($request->material_replacements) && is_array($request->material_replacements) && $pgk->customer) {
             $replacedOntId = ($oldOnt ?? null)?->id ?: $pgk->old_ont_id;
             foreach ($request->material_replacements as $rep) {
@@ -1524,6 +1533,7 @@ class PgkController extends Controller
                         if (empty($rep['model']) && $request->filled('old_ont_model')) {
                             $rep['model'] = $request->input('old_ont_model');
                         }
+                        $handledOntDismantle = true;
                     }
                     \App\Services\CustomerMaterialService::processMaterialReplacement(
                         ticketType: 'pgk',
@@ -1535,6 +1545,47 @@ class PgkController extends Controller
                     );
                     $replacementCount++;
                 }
+            }
+        }
+
+        // Jika ONT diganti tapi belum dicatat di tabel material_replacements form, buat otomatis serah terima bongkaran ONT
+        if ($ontSwapped && $oldOnt && !$handledOntDismantle && $pgk->customer) {
+            $existingDismantle = \App\Models\CustomerMaterialDismantle::where('ticket_type', 'pgk')
+                ->where('ticket_id', $pgk->id)
+                ->where(function ($q) use ($oldOnt) {
+                    $q->where('item_name', 'like', '%ont%')->orWhere('item_name', 'like', '%modem%');
+                    if ($oldOnt->id) {
+                        $q->orWhere('ont_id', $oldOnt->id);
+                    }
+                })
+                ->exists();
+
+            if (!$existingDismantle) {
+                $oldBrand = trim($request->input('old_ont_brand') ?: ($oldOnt->brand ?: 'ONT'));
+                $oldModel = trim($request->input('old_ont_model') ?: ($oldOnt->model ?: 'Modem'));
+                $oldSn = trim($request->input('old_ont_serial_number') ?: ($oldOnt->serial_number ?: ''));
+                $oldCond = $request->input('old_ont_condition') ?: 'rusak_scrap';
+                $resolvedMat = \App\Services\MaterialService::resolveOntMaterial($oldOnt);
+
+                \App\Services\CustomerMaterialService::processMaterialReplacement(
+                    ticketType: 'pgk',
+                    ticketId: $pgk->id,
+                    ticketNumber: $pgk->ticket_number,
+                    customer: $pgk->customer,
+                    technician: auth()->user(),
+                    replacementData: [
+                        'item_name' => "ONT {$oldBrand} {$oldModel}" . ($oldSn ? " (SN: {$oldSn})" : ''),
+                        'material_id' => $resolvedMat?->id,
+                        'ont_id' => $oldOnt->id,
+                        'brand' => $oldBrand,
+                        'model' => $oldModel,
+                        'quantity' => 1,
+                        'unit' => 'unit',
+                        'condition' => $oldCond,
+                        'replacement_type' => 'full',
+                        'damage_reason' => $request->input('ont_replacement_notes') ?: 'Diganti unit baru pada tiket PGK #' . $pgk->ticket_number,
+                    ]
+                );
             }
         }
 

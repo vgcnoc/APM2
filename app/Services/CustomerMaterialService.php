@@ -479,10 +479,17 @@ class CustomerMaterialService
             if ($disposition === 'restocked' && $dismantle->material_id && $dismantle->quantity > 0 && !$transAlreadyReceived) {
                 $material = Material::find($dismantle->material_id);
                 if ($material) {
+                    $targetMat = $material;
+                    if (!$targetMat->is_active) {
+                        $canonical = MaterialService::resolveOntMaterial($material->name);
+                        if ($canonical && $canonical->is_active) {
+                            $targetMat = $canonical;
+                        }
+                    }
                     $customer = $dismantle->customer;
                     $areaId = $customer?->area_id;
                     MaterialService::restoreOperationalStock(
-                        $material,
+                        $targetMat,
                         (float) $dismantle->quantity,
                         $areaId,
                         $dismantle->unit
@@ -512,16 +519,18 @@ class CustomerMaterialService
             return;
         }
 
-        // Material migrasi adalah barang historis yang sudah terpasang di rumah pelanggan lama,
-        // sehingga tidak boleh menambah stok semu (ghost stock) di gudang.
-        if ($mat->is_migration || (int) $mat->id <= 260) {
-            \Illuminate\Support\Facades\Log::info("[CustomerMaterialService] Material {$mat->name} (ID: {$mat->id}) adalah material migrasi, penambahan sisa stok fisik gudang dilewati.");
-            return;
+        // Jika material non-aktif (misal sisa data migrasi historis), arahkan ke material aktif yang sesuai
+        $targetMat = $mat;
+        if (!$targetMat->is_active) {
+            $canonical = MaterialService::resolveOntMaterial($mat->name);
+            if ($canonical && $canonical->is_active) {
+                $targetMat = $canonical;
+            }
         }
 
-        $res = MaterialService::restoreOperationalStock($mat, $quantity, $areaId, $unit);
+        $res = MaterialService::restoreOperationalStock($targetMat, $quantity, $areaId, $unit);
 
-        \Illuminate\Support\Facades\Log::info("[CustomerMaterialService] Berhasil mengembalikan {$res['base_qty']} {$mat->unit} material {$mat->name} (ID: {$mat->id}) ke gudang (Area: {$areaId}).");
+        \Illuminate\Support\Facades\Log::info("[CustomerMaterialService] Berhasil mengembalikan {$res['base_qty']} {$targetMat->unit} material {$targetMat->name} (ID: {$targetMat->id}) ke gudang (Area: {$areaId}).");
     }
 
     /**

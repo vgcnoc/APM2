@@ -706,12 +706,14 @@ class CbpRequestController extends Controller
                 }
 
                 // Lepas ONT dari pelanggan dan alokasikan ke gudang
+                $cbpAreaId = $cbp->area_id ?: ($customer?->area_id ?? $cOnt->area_id);
                 $cOnt->update([
                     'customer_id' => null,
                     'odp_id' => null,
                     'odp_port_id' => null,
                     'port_number' => null,
                     'rx_power' => null,
+                    'area_id' => $cbpAreaId,
                     'status' => $newOntStatus,
                     'description' => "Dicabut dari pelanggan " . ($customer?->name ?? "ID #{$cbp->customer_id}") . " via CBP #{$cbp->cbp_number} tgl " . now()->format('d/m/Y H:i') . " [Kondisi: {$ontCond}]. Menunggu serah terima gudang.",
                 ]);
