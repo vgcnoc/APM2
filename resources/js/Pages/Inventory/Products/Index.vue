@@ -91,6 +91,9 @@
                                             <div class="flex items-baseline gap-1">
                                                 <span class="text-base font-black text-slate-800">{{ formatNum(Number(product.stock)) }}</span>
                                                 <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{{ product.unit }}</span>
+                                                <span v-if="formatSecondaryUnit(product, product.stock)" class="text-xs font-semibold text-slate-500 normal-case">
+                                                    {{ formatSecondaryUnit(product, product.stock) }}
+                                                </span>
                                                 <span v-if="Number(product.stock) <= 0" class="text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200/60 px-1.5 py-0.2 rounded ml-1">Habis</span>
                                                 <span v-else-if="Number(product.stock) <= 5" class="text-[9px] font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-1.5 py-0.2 rounded ml-1">Menipis</span>
                                                 <span v-else class="text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-1.5 py-0.2 rounded ml-1">Tersedia</span>
@@ -100,11 +103,22 @@
                                                     <span class="text-blue-500 font-normal">Cabang:</span>
                                                     <span>{{ formatNum(getAreaStockTotal(product)) }}</span>
                                                     <span class="text-[9px] uppercase font-bold text-blue-400">{{ product.unit }}</span>
+                                                    <span v-if="formatSecondaryUnit(product, getAreaStockTotal(product))" class="text-[10px] font-normal text-blue-500">
+                                                        {{ formatSecondaryUnit(product, getAreaStockTotal(product)) }}
+                                                    </span>
                                                 </div>
-                                                <div class="inline-flex items-center gap-1 text-[11px] text-slate-500 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.02)]" :title="'Total fisik perusahaan (Gudang Pusat + Cabang): ' + formatNum(getTotalPhysicalStock(product)) + ' ' + product.unit">
+                                                <div v-else-if="getAreaAllocatedTotal(product) > 0" class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/60 cursor-help" :title="getAreaAllocatedTooltip(product)">
+                                                    <span class="text-slate-400 font-normal">Cabang:</span>
+                                                    <span class="text-slate-600 font-bold">0 {{ product.unit }}</span>
+                                                    <span class="text-[9px] text-slate-400">({{ formatNum(getAreaUsedTotal(product)) }} {{ product.unit }} terpakai)</span>
+                                                </div>
+                                                <div class="inline-flex items-center gap-1 text-[11px] text-slate-500 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.02)]" :title="'Total fisik perusahaan saat ini (Gudang Pusat + Cabang): ' + formatNum(getTotalPhysicalStock(product)) + ' ' + product.unit">
                                                     <span class="text-slate-400 font-normal">Awal:</span>
                                                     <span class="font-bold text-slate-700">{{ formatNum(getInitialStock(product)) }}</span>
                                                     <span class="text-[9px] uppercase font-bold text-slate-400">{{ product.unit }}</span>
+                                                    <span v-if="formatSecondaryUnit(product, getInitialStock(product))" class="text-[10px] font-normal text-slate-400">
+                                                        {{ formatSecondaryUnit(product, getInitialStock(product)) }}
+                                                    </span>
                                                 </div>
                                             </div>
                                         </div>
@@ -811,6 +825,17 @@ const getAreaStockTotal = (product) => {
     return product.stocks.reduce((acc, s) => acc + (Number(s.stock) || 0), 0);
 };
 
+const getAreaAllocatedTotal = (product) => {
+    if (!product.stocks || !Array.isArray(product.stocks)) return 0;
+    return product.stocks.reduce((acc, s) => acc + (Number(s.initial_stock) || 0), 0);
+};
+
+const getAreaUsedTotal = (product) => {
+    const allocated = getAreaAllocatedTotal(product);
+    const current = getAreaStockTotal(product);
+    return Math.max(0, allocated - current);
+};
+
 const getTotalPhysicalStock = (product) => {
     const areaTotal = getAreaStockTotal(product);
     const masterStock = Number(product.stock) || 0;
@@ -820,8 +845,50 @@ const getTotalPhysicalStock = (product) => {
 const getAreaStockTooltip = (product) => {
     if (!product.stocks || !Array.isArray(product.stocks)) return '';
     const activeStocks = product.stocks.filter(s => Number(s.stock) > 0);
-    if (activeStocks.length === 0) return 'Belum ada stok fisik di cabang';
-    return 'Stok per cabang: ' + activeStocks.map(s => `${s.area?.name || 'Cabang'}: ${formatNum(s.stock)} ${product.unit}`).join(', ');
+    const allocated = getAreaAllocatedTotal(product);
+    const used = getAreaUsedTotal(product);
+    let str = activeStocks.length > 0
+        ? 'Stok fisik di cabang: ' + activeStocks.map(s => `${s.area?.name || 'Cabang'}: ${formatNum(s.stock)} ${product.unit}`).join(', ')
+        : 'Stok fisik di cabang saat ini habis (0 ' + product.unit + ')';
+    if (allocated > 0) {
+        str += ` | Total dialokasikan ke cabang: ${formatNum(allocated)} ${product.unit} (terpakai di lapangan: ${formatNum(used)} ${product.unit})`;
+    }
+    return str;
+};
+
+const getAreaAllocatedTooltip = (product) => {
+    if (!product.stocks || !Array.isArray(product.stocks)) return '';
+    const allocatedList = product.stocks.filter(s => Number(s.initial_stock) > 0);
+    const details = allocatedList.map(s => `${s.area?.name || 'Cabang'}: ${formatNum(s.initial_stock)} ${product.unit}`).join(', ');
+    const used = getAreaUsedTotal(product);
+    return `Pernah didistribusikan ke: ${details}. Seluruhnya telah terpasang ke pelanggan di lapangan (${formatNum(used)} ${product.unit}).`;
+};
+
+const formatSecondaryUnit = (material, stockQty) => {
+    stockQty = Number(stockQty) || 0;
+    if (stockQty <= 0) return '';
+
+    if ((material.category || '').toLowerCase().includes('isolasi') || (material.name || '').toLowerCase().includes('isolasi')) {
+        const cpp = material.cm_per_pcs > 0 ? Number(material.cm_per_pcs) : 0;
+        if (cpp > 0 && stockQty >= cpp) {
+            const pcs = stockQty / cpp;
+            return ` (~${formatNum(parseFloat(pcs.toFixed(2)))} Pcs)`;
+        }
+    } else if (Number(material.meter_per_roll) > 0 && (material.unit || '').toLowerCase() === 'meter') {
+        const mpr = Number(material.meter_per_roll);
+        if (stockQty >= mpr) {
+            const rolls = stockQty / mpr;
+            return ` (~${formatNum(parseFloat(rolls.toFixed(2)))} Roll)`;
+        }
+    } else if (Number(material.pcs_per_pack) > 0 && (material.unit || '').toLowerCase() === 'pcs') {
+        const ppp = Number(material.pcs_per_pack);
+        if (stockQty >= ppp) {
+            const packs = stockQty / ppp;
+            const unitLabel = ((material.category || '').toLowerCase().includes('klem') || (material.name || '').toLowerCase().includes('klem')) ? 'Bungkus' : 'Pack';
+            return ` (~${formatNum(parseFloat(packs.toFixed(2)))} ${unitLabel})`;
+        }
+    }
+    return '';
 };
 
 const formatSmartUnit = (product) => {
