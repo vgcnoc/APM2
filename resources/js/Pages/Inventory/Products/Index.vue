@@ -107,7 +107,7 @@
                                                         {{ formatSecondaryUnit(product, getAreaStockTotal(product)) }}
                                                     </span>
                                                     <span v-if="getAreaUsedTotal(product) > 0" class="text-[9.5px] font-semibold text-slate-500 ml-0.5">
-                                                        ({{ formatNum(getAreaUsedTotal(product)) }} terpakai)
+                                                        ({{ formatNum(getAreaUsedTotal(product)) }} {{ product.unit }} terpakai)
                                                     </span>
                                                 </div>
                                                 <div v-else-if="getAreaAllocatedTotal(product) > 0" class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/60 cursor-help" :title="getAreaAllocatedTooltip(product)">
