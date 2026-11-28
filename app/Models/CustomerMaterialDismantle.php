@@ -67,4 +67,9 @@ class CustomerMaterialDismantle extends Model
     {
         return $this->belongsTo(MaterialTransaction::class);
     }
+
+    public function transaction(): BelongsTo
+    {
+        return $this->materialTransaction();
+    }
 }

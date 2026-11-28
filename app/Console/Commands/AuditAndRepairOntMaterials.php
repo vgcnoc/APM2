@@ -138,7 +138,7 @@ class AuditAndRepairOntMaterials extends Command
 
         // 4. Audit & Re-map Seluruh Dismantle yang Masih Mengarah ke Material Non-Aktif / Ghost Migration
         $this->info("\n--- 4. AUDIT & RE-MAP DISMANTLES DENGAN MATERIAL NON-AKTIF ---");
-        $allDismantles = CustomerMaterialDismantle::with(['material', 'transaction'])->get();
+        $allDismantles = CustomerMaterialDismantle::with(['material', 'materialTransaction'])->get();
         $remappedDismantleCount = 0;
 
         foreach ($allDismantles as $dism) {
@@ -148,8 +148,8 @@ class AuditAndRepairOntMaterials extends Command
             if ($needsRemap) {
                 // Cari material aktif yang cocok berdasarkan nama item atau perangkat ONT
                 $ont = null;
-                if ($dism->transaction && $dism->transaction->old_ont_id) {
-                    $ont = \App\Models\Ont::find($dism->transaction->old_ont_id);
+                if ($dism->materialTransaction && $dism->materialTransaction->old_ont_id) {
+                    $ont = \App\Models\Ont::find($dism->materialTransaction->old_ont_id);
                 }
                 $activeMat = $ont ? MaterialService::resolveOntMaterial($ont) : MaterialService::resolveOntMaterial($dism->item_name);
 
@@ -186,7 +186,7 @@ class AuditAndRepairOntMaterials extends Command
 
         // 5. Audit & Sinkronisasi Fisik ONT Cabutan & Pergantian yang Diterima di Gudang
         $this->info("\n--- 5. SINKRONISASI STATUS & STOK ONT CABUTAN / PERGANTIAN ---");
-        $receivedDismantles = CustomerMaterialDismantle::with(['transaction', 'material'])
+        $receivedDismantles = CustomerMaterialDismantle::with(['materialTransaction', 'material'])
             ->where('handover_status', 'received_warehouse')
             ->where(function ($q) {
                 $q->where('item_name', 'like', '%ont%')->orWhere('item_name', 'like', '%modem%');
@@ -197,13 +197,13 @@ class AuditAndRepairOntMaterials extends Command
         $restockedCount = 0;
 
         foreach ($receivedDismantles as $rd) {
-            $targetAreaId = $rd->transaction?->area_id ?: ($rd->customer?->area_id ?: 1);
+            $targetAreaId = $rd->materialTransaction?->area_id ?: ($rd->customer?->area_id ?: 1);
             $isLayak = ($rd->disposition === 'restocked') || in_array(strtolower($rd->condition), ['normal_reusable', 'layak pakai', 'normal']);
 
             // Cari unit ONT di tabel onts
             $ontObj = null;
-            if ($rd->transaction && $rd->transaction->old_ont_id) {
-                $ontObj = \App\Models\Ont::find($rd->transaction->old_ont_id);
+            if ($rd->materialTransaction && $rd->materialTransaction->old_ont_id) {
+                $ontObj = \App\Models\Ont::find($rd->materialTransaction->old_ont_id);
             }
             if (!$ontObj && preg_match('/SN:\s*([^\s\)\-]+)/i', $rd->item_name, $matchSn)) {
                 $ontObj = \App\Models\Ont::where('serial_number', 'like', '%' . trim($matchSn[1]) . '%')->first();
