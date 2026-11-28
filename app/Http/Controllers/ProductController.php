@@ -27,6 +27,42 @@ class ProductController extends Controller
 
         $products = $query->with('stocks.area')->orderByDesc('updated_at')->orderByDesc('id')->paginate(10)->withQueryString();
 
+        // Hitung total eksak yang sudah di-order melalui Order Toko (PO approved) untuk setiap produk katalog
+        $productIds = $products->getCollection()->pluck('id')->all();
+        $poStatsByMaterial = [];
+        if (!empty($productIds)) {
+            $poRows = \Illuminate\Support\Facades\DB::table('material_transaction_items as mti')
+                ->join('material_transactions as mt', 'mt.id', '=', 'mti.material_transaction_id')
+                ->whereIn('mti.material_id', $productIds)
+                ->where('mt.type', 'in')
+                ->where('mt.status', 'approved')
+                ->where(function ($q) {
+                    $q->where('mt.purpose', 'Pembelian Toko / Supplier')
+                      ->orWhere('mt.transaction_number', 'like', 'PO-%');
+                })
+                ->select(
+                    'mti.material_id',
+                    \Illuminate\Support\Facades\DB::raw('SUM(mti.quantity) as total_ordered'),
+                    \Illuminate\Support\Facades\DB::raw('COUNT(DISTINCT mt.id) as po_count')
+                )
+                ->groupBy('mti.material_id')
+                ->get();
+
+            foreach ($poRows as $row) {
+                $poStatsByMaterial[(int) $row->material_id] = [
+                    'ordered_total' => (float) $row->total_ordered,
+                    'po_count' => (int) $row->po_count,
+                ];
+            }
+        }
+
+        $products->getCollection()->transform(function ($product) use ($poStatsByMaterial) {
+            $stats = $poStatsByMaterial[(int) $product->id] ?? ['ordered_total' => 0.0, 'po_count' => 0];
+            $product->ordered_total = $stats['ordered_total'];
+            $product->po_count = $stats['po_count'];
+            return $product;
+        });
+
         $dbCategories = Material::catalogProducts()->select('category')->whereNotNull('category')->where('category', '!=', '')->distinct()->pluck('category')->toArray();
         $defaultCategories = ['Umum', 'Kabel', 'Patchcord', 'Klem', 'Isolasi', 'ONT', 'Splitter', 'Aksesoris', 'Peralatan'];
         $categories = array_values(array_unique(array_merge($defaultCategories, $dbCategories)));
@@ -135,7 +171,17 @@ class ProductController extends Controller
                     return redirect()->back()->with('success', "Stok berhasil ditambahkan ke varian yang sudah ada: '{$validated['name']}'.");
                 }
 
-                Material::create($validated);
+                $variantProduct = Material::create($validated);
+
+                // Inisialisasi stok area (material_stocks) untuk seluruh area aktif
+                $areas = \App\Models\Area::all();
+                foreach ($areas as $area) {
+                    \App\Models\MaterialStock::firstOrCreate(
+                        ['material_id' => $variantProduct->id, 'area_id' => $area->id],
+                        ['stock' => 0, 'initial_stock' => 0]
+                    );
+                }
+
                 return redirect()->back()->with('success', "Produk baru berhasil dibuat sebagai varian: '{$validated['name']}'.");
             }
 
@@ -217,6 +263,31 @@ class ProductController extends Controller
 
         $validated['is_catalog'] = true;
         $validated['is_migration'] = false;
+
+        // Jaga konsistensi matematis eksak saat admin mengubah Stok Gudang Pusat:
+        // Stok Awal (Masuk Katalog) = Stok Gudang Pusat Baru + Total Eksak Di-Order (PO approved)
+        if (array_key_exists('stock', $validated)) {
+            $newStock = max(0.0, (float) $validated['stock']);
+            $oldStock = max(0.0, (float) ($product->stock ?? 0));
+            if (abs($newStock - $oldStock) > 0.0001) {
+                $totalOrderedPo = (float) \Illuminate\Support\Facades\DB::table('material_transaction_items as mti')
+                    ->join('material_transactions as mt', 'mt.id', '=', 'mti.material_transaction_id')
+                    ->where('mti.material_id', $product->id)
+                    ->where('mt.type', 'in')
+                    ->where('mt.status', 'approved')
+                    ->where(function ($q) {
+                        $q->where('mt.purpose', 'Pembelian Toko / Supplier')
+                          ->orWhere('mt.transaction_number', 'like', 'PO-%');
+                    })
+                    ->sum('mti.quantity');
+                $validated['initial_stock'] = round($newStock + $totalOrderedPo, 2);
+            } else {
+                unset($validated['initial_stock']);
+            }
+        } else {
+            unset($validated['initial_stock']);
+        }
+
         $product->update($validated);
 
         return redirect()->back()->with('success', 'Produk berhasil diperbarui.');
@@ -279,7 +350,25 @@ class ProductController extends Controller
     public function show($id)
     {
         $product = Material::with('stocks.area')->findOrFail($id);
-        
+
+        $poSummary = \Illuminate\Support\Facades\DB::table('material_transaction_items as mti')
+            ->join('material_transactions as mt', 'mt.id', '=', 'mti.material_transaction_id')
+            ->where('mti.material_id', $product->id)
+            ->where('mt.type', 'in')
+            ->where('mt.status', 'approved')
+            ->where(function ($q) {
+                $q->where('mt.purpose', 'Pembelian Toko / Supplier')
+                  ->orWhere('mt.transaction_number', 'like', 'PO-%');
+            })
+            ->select(
+                \Illuminate\Support\Facades\DB::raw('COALESCE(SUM(mti.quantity), 0) as total_ordered'),
+                \Illuminate\Support\Facades\DB::raw('COUNT(DISTINCT mt.id) as po_count')
+            )
+            ->first();
+
+        $product->ordered_total = (float) ($poSummary->total_ordered ?? 0);
+        $product->po_count = (int) ($poSummary->po_count ?? 0);
+
         return Inertia::render('Inventory/Products/Show', [
             'product' => $product
         ]);

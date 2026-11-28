@@ -132,10 +132,20 @@
                         <div class="bg-gradient-to-br from-emerald-600 to-teal-700 rounded-3xl p-6 shadow-lg shadow-emerald-600/20 text-white relative overflow-hidden">
                             <div class="absolute -right-6 -top-6 w-32 h-32 bg-white/10 rounded-full blur-2xl"></div>
                             
-                            <h3 class="text-sm font-bold text-emerald-100 uppercase tracking-wider mb-2">Total Stok Tersedia</h3>
-                            <div class="flex items-end gap-2 mb-1">
+                            <h3 class="text-sm font-bold text-emerald-100 uppercase tracking-wider mb-2">Sisa Stok Gudang Pusat</h3>
+                            <div class="flex items-end gap-2 mb-3">
                                 <span class="text-4xl font-black">{{ formatNum(product.stock) }}</span>
                                 <span class="text-lg font-bold text-emerald-200 mb-1 uppercase">{{ product.unit }}</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 pt-3 border-t border-emerald-500/30 text-xs">
+                                <div>
+                                    <span class="text-emerald-200 block">Stok Awal</span>
+                                    <span class="font-bold text-white">{{ formatNum(product.initial_stock ?? product.stock) }} {{ product.unit }}</span>
+                                </div>
+                                <div>
+                                    <span class="text-emerald-200 block">Di-Order ({{ product.po_count || 0 }} PO)</span>
+                                    <span class="font-bold text-white">{{ formatNum(product.ordered_total || 0) }} {{ product.unit }}</span>
+                                </div>
                             </div>
                             
                             <div class="mt-6 pt-6 border-t border-emerald-500/30">

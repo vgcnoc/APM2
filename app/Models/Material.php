@@ -66,6 +66,9 @@ class Material extends Model
     {
         return $query->where('is_catalog', true)
             ->where(function ($q) {
+                $q->where('is_active', true)->orWhereNull('is_active');
+            })
+            ->where(function ($q) {
                 $q->where('is_migration', false)->orWhereNull('is_migration');
             })
             ->where('id', '>', 260)

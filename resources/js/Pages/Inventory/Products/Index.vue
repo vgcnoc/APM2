@@ -99,23 +99,23 @@
                                                 <span v-else class="text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-1.5 py-0.2 rounded ml-1">Tersedia</span>
                                             </div>
                                             <div class="flex items-center gap-1.5 mt-1 flex-wrap justify-end">
+                                                <div v-if="getOrderedTotal(product) > 0" class="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.02)] cursor-help" :title="getOrderedTooltip(product)">
+                                                    <span class="text-indigo-500 font-normal">Di-Order:</span>
+                                                    <span>{{ formatNum(getOrderedTotal(product)) }}</span>
+                                                    <span class="text-[9px] uppercase font-bold text-indigo-400">{{ product.unit }}</span>
+                                                    <span v-if="formatSecondaryUnit(product, getOrderedTotal(product))" class="text-[10px] font-normal text-indigo-500">
+                                                        {{ formatSecondaryUnit(product, getOrderedTotal(product)) }}
+                                                    </span>
+                                                </div>
                                                 <div v-if="getAreaStockTotal(product) > 0" class="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.02)] cursor-help" :title="getAreaStockTooltip(product)">
-                                                    <span class="text-blue-500 font-normal">Cabang:</span>
+                                                    <span class="text-blue-500 font-normal">Sisa Cabang:</span>
                                                     <span>{{ formatNum(getAreaStockTotal(product)) }}</span>
                                                     <span class="text-[9px] uppercase font-bold text-blue-400">{{ product.unit }}</span>
                                                     <span v-if="formatSecondaryUnit(product, getAreaStockTotal(product))" class="text-[10px] font-normal text-blue-500">
                                                         {{ formatSecondaryUnit(product, getAreaStockTotal(product)) }}
                                                     </span>
-                                                    <span v-if="getAreaUsedTotal(product) > 0" class="text-[9.5px] font-semibold text-slate-500 ml-0.5">
-                                                        ({{ formatNum(getAreaUsedTotal(product)) }} {{ product.unit }} terpakai)
-                                                    </span>
                                                 </div>
-                                                <div v-else-if="getAreaAllocatedTotal(product) > 0" class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/60 cursor-help" :title="getAreaAllocatedTooltip(product)">
-                                                    <span class="text-slate-400 font-normal">Cabang:</span>
-                                                    <span class="text-slate-600 font-bold">0 {{ product.unit }}</span>
-                                                    <span class="text-[9px] text-slate-400">({{ formatNum(getAreaUsedTotal(product)) }} {{ product.unit }} terpakai)</span>
-                                                </div>
-                                                <div class="inline-flex items-center gap-1 text-[11px] text-slate-500 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.02)]" :title="'Total fisik perusahaan saat ini (Gudang Pusat + Cabang): ' + formatNum(getTotalPhysicalStock(product)) + ' ' + product.unit">
+                                                <div class="inline-flex items-center gap-1 text-[11px] text-slate-500 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.02)]" :title="'Stok Masuk Awal Katalog: ' + formatNum(getInitialStock(product)) + ' ' + product.unit + ' | Sisa Pusat = Awal (' + formatNum(getInitialStock(product)) + ') - Di-Order (' + formatNum(getOrderedTotal(product)) + ')'">
                                                     <span class="text-slate-400 font-normal">Awal:</span>
                                                     <span class="font-bold text-slate-700">{{ formatNum(getInitialStock(product)) }}</span>
                                                     <span class="text-[9px] uppercase font-bold text-slate-400">{{ product.unit }}</span>
@@ -408,7 +408,7 @@
                                                 <span class="text-sm text-gray-600">Total Stok:</span>
                                                 <div class="text-right">
                                                     <span class="text-base font-black text-blue-700">{{ formatNum(form.stock) }} Meter</span>
-                                                    <span class="text-xs text-blue-500 font-bold ml-1.5">(~{{ initialRolls }} Roll)</span>
+                                                    <span class="text-xs text-blue-500 font-bold ml-1.5">({{ formatNum(initialRolls) }} Roll)</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -823,6 +823,18 @@ const getInitialStock = (product) => {
     return Number(product.stock) || 0;
 };
 
+const getOrderedTotal = (product) => {
+    return Number(product.ordered_total) || 0;
+};
+
+const getOrderedTooltip = (product) => {
+    const ordered = getOrderedTotal(product);
+    const poCount = Number(product.po_count) || 0;
+    const awal = getInitialStock(product);
+    const sisa = Number(product.stock) || 0;
+    return `Total eksak keluar via ${poCount} transaksi Order Toko (PO): ${formatNum(ordered)} ${product.unit}. Perhitungan murni: Awal (${formatNum(awal)}) - Di-Order (${formatNum(ordered)}) = Sisa Pusat (${formatNum(sisa)}).`;
+};
+
 const getAreaStockTotal = (product) => {
     if (!product.stocks || !Array.isArray(product.stocks)) return 0;
     return product.stocks.reduce((acc, s) => acc + (Number(s.stock) || 0), 0);
@@ -848,47 +860,38 @@ const getTotalPhysicalStock = (product) => {
 const getAreaStockTooltip = (product) => {
     if (!product.stocks || !Array.isArray(product.stocks)) return '';
     const activeStocks = product.stocks.filter(s => Number(s.stock) > 0);
-    const allocated = getAreaAllocatedTotal(product);
-    const used = getAreaUsedTotal(product);
-    let str = activeStocks.length > 0
-        ? 'Stok fisik di cabang: ' + activeStocks.map(s => `${s.area?.name || 'Cabang'}: ${formatNum(s.stock)} ${product.unit}`).join(', ')
+    return activeStocks.length > 0
+        ? 'Sisa stok fisik di cabang: ' + activeStocks.map(s => `${s.area?.name || 'Cabang'}: ${formatNum(s.stock)} ${product.unit}`).join(', ')
         : 'Stok fisik di cabang saat ini habis (0 ' + product.unit + ')';
-    if (allocated > 0) {
-        str += ` | Total dialokasikan ke cabang: ${formatNum(allocated)} ${product.unit} (terpakai di lapangan: ${formatNum(used)} ${product.unit})`;
-    }
-    return str;
-};
-
-const getAreaAllocatedTooltip = (product) => {
-    if (!product.stocks || !Array.isArray(product.stocks)) return '';
-    const allocatedList = product.stocks.filter(s => Number(s.initial_stock) > 0);
-    const details = allocatedList.map(s => `${s.area?.name || 'Cabang'}: ${formatNum(s.initial_stock)} ${product.unit}`).join(', ');
-    const used = getAreaUsedTotal(product);
-    return `Pernah didistribusikan ke: ${details}. Seluruhnya telah terpasang ke pelanggan di lapangan (${formatNum(used)} ${product.unit}).`;
 };
 
 const formatSecondaryUnit = (material, stockQty) => {
     stockQty = Number(stockQty) || 0;
     if (stockQty <= 0) return '';
 
+    const formatExactOrApprox = (val, label) => {
+        const isExact = Math.abs(val - Math.round(val)) < 0.0001;
+        if (isExact) {
+            return ` (${formatNum(Math.round(val))} ${label})`;
+        }
+        return ` (~${formatNum(parseFloat(val.toFixed(2)))} ${label})`;
+    };
+
     if ((material.category || '').toLowerCase().includes('isolasi') || (material.name || '').toLowerCase().includes('isolasi')) {
         const cpp = material.cm_per_pcs > 0 ? Number(material.cm_per_pcs) : 0;
         if (cpp > 0 && stockQty >= cpp) {
-            const pcs = stockQty / cpp;
-            return ` (~${formatNum(parseFloat(pcs.toFixed(2)))} Pcs)`;
+            return formatExactOrApprox(stockQty / cpp, 'Pcs');
         }
     } else if (Number(material.meter_per_roll) > 0 && (material.unit || '').toLowerCase() === 'meter') {
         const mpr = Number(material.meter_per_roll);
         if (stockQty >= mpr) {
-            const rolls = stockQty / mpr;
-            return ` (~${formatNum(parseFloat(rolls.toFixed(2)))} Roll)`;
+            return formatExactOrApprox(stockQty / mpr, 'Roll');
         }
     } else if (Number(material.pcs_per_pack) > 0 && (material.unit || '').toLowerCase() === 'pcs') {
         const ppp = Number(material.pcs_per_pack);
         if (stockQty >= ppp) {
-            const packs = stockQty / ppp;
             const unitLabel = ((material.category || '').toLowerCase().includes('klem') || (material.name || '').toLowerCase().includes('klem')) ? 'Bungkus' : 'Pack';
-            return ` (~${formatNum(parseFloat(packs.toFixed(2)))} ${unitLabel})`;
+            return formatExactOrApprox(stockQty / ppp, unitLabel);
         }
     }
     return '';
