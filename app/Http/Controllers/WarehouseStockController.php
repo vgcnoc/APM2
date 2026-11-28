@@ -38,10 +38,8 @@ class WarehouseStockController extends Controller
         })
         ->visibleInMaterialsTable()
         ->where($warehouseFilter)
-        ->with(['transactionItems:id,material_id,condition', 'stocks' => function ($sq) use ($accessibleAreas, $isGlobal, $selectedAreaId) {
-            if ($selectedAreaId) {
-                $sq->where('area_id', $selectedAreaId);
-            } elseif (!$isGlobal && !empty($accessibleAreas)) {
+        ->with(['transactionItems:id,material_id,condition', 'stocks' => function ($sq) use ($accessibleAreas, $isGlobal) {
+            if (!$isGlobal && !empty($accessibleAreas)) {
                 $sq->whereIn('area_id', $accessibleAreas);
             }
             $sq->with('area');
@@ -57,15 +55,20 @@ class WarehouseStockController extends Controller
                 $query->whereHas('stocks', function ($sq) use ($selectedAreaId) {
                     $sq->where('area_id', $selectedAreaId)->where('stock', '>', 0)->where('stock', '<=', 20);
                 });
-            } else {
-                // Ketika area dipilih, tampilkan hanya material yang memang ada stok fisik di area tersebut
+            } elseif ($request->stock_status === 'available') {
                 $query->whereHas('stocks', function ($sq) use ($selectedAreaId) {
                     $sq->where('area_id', $selectedAreaId)->where('stock', '>', 0);
+                });
+            } else {
+                // Ketika area dipilih tanpa filter status (Semua Status Stok),
+                // tampilkan seluruh material yang terdaftar di area tersebut (ada stok maupun habis 0)
+                $query->whereHas('stocks', function ($sq) use ($selectedAreaId) {
+                    $sq->where('area_id', $selectedAreaId);
                 });
             }
         } elseif (!$isGlobal && !empty($accessibleAreas)) {
             $query->whereHas('stocks', function ($sq) use ($accessibleAreas) {
-                $sq->whereIn('area_id', $accessibleAreas)->where('stock', '>', 0);
+                $sq->whereIn('area_id', $accessibleAreas);
             });
         }
 
@@ -335,8 +338,12 @@ class WarehouseStockController extends Controller
                 $totalMaterials = (clone $baseSummaryQuery)->whereHas('stocks', function ($sq) use ($selectedAreaId) {
                     $sq->where('area_id', $selectedAreaId)->where('stock', '>', 0)->where('stock', '<=', 20);
                 })->count();
-            } else {
+            } elseif ($request->stock_status === 'available') {
                 $totalMaterials = $availableCount;
+            } else {
+                $totalMaterials = (clone $baseSummaryQuery)->whereHas('stocks', function ($sq) use ($selectedAreaId) {
+                    $sq->where('area_id', $selectedAreaId);
+                })->count();
             }
         } elseif ($scopedAreaIds) {
             $totalMaterials = (clone $baseSummaryQuery)->count();
@@ -363,7 +370,9 @@ class WarehouseStockController extends Controller
                 $sq->where('area_id', $selectedAreaId);
                 if ($request->stock_status === 'out_of_stock') {
                     $sq->where('stock', '<=', 0);
-                } else {
+                } elseif ($request->stock_status === 'low_stock') {
+                    $sq->where('stock', '>', 0)->where('stock', '<=', 20);
+                } elseif ($request->stock_status === 'available') {
                     $sq->where('stock', '>', 0);
                 }
             });

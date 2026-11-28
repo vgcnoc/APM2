@@ -21,13 +21,8 @@ class MaterialController extends Controller
 
         // Scope relationship & filtering
         if (!$isGlobal && !empty($accessibleAreas)) {
-            $query->with(['transactionItems:id,material_id,condition', 'stocks' => function ($sq) use ($accessibleAreas, $request) {
-                if ($request->filled('area_id')) {
-                    $sq->where('area_id', $request->area_id);
-                } else {
-                    $sq->whereIn('area_id', $accessibleAreas);
-                }
-                $sq->with('area');
+            $query->with(['transactionItems:id,material_id,condition', 'stocks' => function ($sq) use ($accessibleAreas) {
+                $sq->whereIn('area_id', $accessibleAreas)->with('area');
             }]);
 
             if ($request->filled('area_id')) {
@@ -39,18 +34,11 @@ class MaterialController extends Controller
                         $sq->where('stock', '>', 0)->where('stock', '<=', 10);
                     } elseif ($request->stock_status === 'available') {
                         $sq->where('stock', '>', 10);
-                    } else {
-                        $sq->where('stock', '>', 0);
                     }
                 });
             }
         } else {
-            $query->with(['transactionItems:id,material_id,condition', 'stocks' => function ($sq) use ($request) {
-                if ($request->filled('area_id')) {
-                    $sq->where('area_id', $request->area_id);
-                }
-                $sq->with('area');
-            }]);
+            $query->with(['transactionItems:id,material_id,condition', 'stocks.area']);
 
             if ($request->filled('area_id')) {
                 $query->whereHas('stocks', function ($sq) use ($request) {
@@ -61,8 +49,6 @@ class MaterialController extends Controller
                         $sq->where('stock', '>', 0)->where('stock', '<=', 10);
                     } elseif ($request->stock_status === 'available') {
                         $sq->where('stock', '>', 10);
-                    } else {
-                        $sq->where('stock', '>', 0);
                     }
                 });
             }
@@ -152,8 +138,9 @@ class MaterialController extends Controller
 
         $materials->getCollection()->transform(function ($material) use ($scopedAreaIds) {
             if ($scopedAreaIds) {
-                $material->scoped_stock = (float) $material->stocks->sum('stock');
-                $material->scoped_initial_stock = (float) $material->stocks->sum('initial_stock');
+                $scopedStocks = $material->stocks->whereIn('area_id', $scopedAreaIds);
+                $material->scoped_stock = (float) $scopedStocks->sum('stock');
+                $material->scoped_initial_stock = (float) $scopedStocks->sum('initial_stock');
             } else {
                 $material->scoped_stock = $material->stocks->isNotEmpty() 
                     ? (float) $material->stocks->sum('stock') 
