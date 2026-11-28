@@ -127,9 +127,12 @@ class Material extends Model
 
         $category = strtolower((string) $this->category);
         $name = strtolower((string) $this->name);
+        $matUnit = strtolower(trim((string) ($this->unit ?? 'pcs')));
 
         if ((float) $this->meter_per_roll > 0) {
-            $this->total_rolls = $stock / (float) $this->meter_per_roll;
+            $this->total_rolls = in_array($matUnit, ['roll', 'rol', 'haspel'], true)
+                ? $stock
+                : ($stock / (float) $this->meter_per_roll);
         }
 
         $isIsolasi = str_contains($name, 'isolasi')
@@ -144,9 +147,16 @@ class Material extends Model
             $this->total_packs = $stock / ($cmPerPcs * $pcsPerPack);
         } else {
             if ((float) $this->pcs_per_pack > 0) {
-                $this->total_packs = $stock / (float) $this->pcs_per_pack;
-            }
-            if ((float) $this->meter_per_roll <= 0) {
+                if (in_array($matUnit, ['pack', 'bungkus', 'bks'], true)) {
+                    $this->total_packs = $stock;
+                    $this->total_pieces = $stock * (float) $this->pcs_per_pack;
+                } else {
+                    $this->total_packs = $stock / (float) $this->pcs_per_pack;
+                    if ((float) $this->meter_per_roll <= 0) {
+                        $this->total_pieces = $stock;
+                    }
+                }
+            } elseif ((float) $this->meter_per_roll <= 0) {
                 $this->total_pieces = $stock;
             }
         }

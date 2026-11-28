@@ -427,11 +427,11 @@
                                             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                                                 <div>
                                                     <label class="block text-sm font-bold text-gray-700 mb-1">Cm per Pcs</label>
-                                                    <input type="number" step="0.01" min="0" v-model="form.cm_per_pcs" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 bg-white" placeholder="0">
+                                                    <input type="number" step="0.01" min="0" v-model="form.cm_per_pcs" @input="recalcIsolasiStock" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 bg-white" placeholder="0">
                                                 </div>
                                                 <div>
                                                     <label class="block text-sm font-bold text-gray-700 mb-1">{{ form.id ? 'Jumlah Pcs Saat Ini' : 'Jumlah Pcs (Stok Awal)' }}</label>
-                                                    <input type="number" step="0.01" min="0" v-model="initialPacks" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 bg-white" placeholder="0">
+                                                    <input type="number" step="0.01" min="0" v-model="initialPacks" @input="recalcIsolasiStock" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-amber-500 bg-white" placeholder="0">
                                                 </div>
                                                 <div>
                                                     <label class="block text-sm font-bold text-gray-700 mb-1">Harga Modal (per pcs)</label>
@@ -462,11 +462,11 @@
                                             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                                                 <div>
                                                     <label class="block text-sm font-bold text-gray-700 mb-1">Isi Pcs per Bungkus <span class="text-red-500">*</span></label>
-                                                    <input type="number" step="1" min="1" v-model="form.pcs_per_pack" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 bg-white" placeholder="Cth: 50" required>
+                                                    <input type="number" step="1" min="1" v-model="form.pcs_per_pack" @input="recalcKlemStock" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 bg-white" placeholder="Cth: 50" required>
                                                 </div>
                                                 <div>
                                                     <label class="block text-sm font-bold text-gray-700 mb-1">{{ form.id ? 'Jumlah Bungkus Saat Ini' : 'Jumlah Bungkus (Stok Awal)' }}</label>
-                                                    <input type="number" step="0.01" min="0" v-model="initialBungkus" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 bg-white" placeholder="0">
+                                                    <input type="number" step="0.01" min="0" v-model="initialBungkus" @input="recalcKlemStock" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 bg-white" placeholder="0">
                                                 </div>
                                                 <div>
                                                     <label class="block text-sm font-bold text-gray-700 mb-1">Harga Modal (per bungkus)</label>
@@ -704,6 +704,22 @@ const recalcCableFromMeters = () => {
     syncInitialFromStock();
 };
 
+const recalcIsolasiStock = () => {
+    const cpp = Number(form.cm_per_pcs) || 0;
+    const pcs = Number(initialPacks.value) || 0;
+    if (cpp > 0) {
+        form.stock = parseFloat((pcs * cpp).toFixed(2));
+        syncInitialFromStock();
+    }
+};
+
+const recalcKlemStock = () => {
+    const ppp = Number(form.pcs_per_pack) || 0;
+    const bks = Number(initialBungkus.value) || 0;
+    form.stock = ppp > 0 ? parseFloat((bks * ppp).toFixed(2)) : parseFloat(bks.toFixed(2));
+    syncInitialFromStock();
+};
+
 const categoriesWithSpecial = computed(() => {
     let cats = [...props.categories];
     if (!cats.includes('Isolasi')) cats.push('Isolasi');
@@ -899,12 +915,12 @@ const formatSecondaryUnit = (material, stockQty) => {
         if (cpp > 0 && stockQty >= cpp) {
             return formatExactOrApprox(stockQty / cpp, 'Pcs');
         }
-    } else if (Number(material.meter_per_roll) > 0 && (material.unit || '').toLowerCase() === 'meter') {
+    } else if (Number(material.meter_per_roll) > 1 && (material.unit || '').toLowerCase() === 'meter') {
         const mpr = Number(material.meter_per_roll);
         if (stockQty >= mpr) {
             return formatExactOrApprox(stockQty / mpr, 'Roll');
         }
-    } else if (Number(material.pcs_per_pack) > 0 && (material.unit || '').toLowerCase() === 'pcs') {
+    } else if (Number(material.pcs_per_pack) > 1 && (material.unit || '').toLowerCase() === 'pcs') {
         const ppp = Number(material.pcs_per_pack);
         if (stockQty >= ppp) {
             const unitLabel = ((material.category || '').toLowerCase().includes('klem') || (material.name || '').toLowerCase().includes('klem')) ? 'Bungkus' : 'Pack';
@@ -927,9 +943,9 @@ const formatSmartUnit = (product) => {
         const ppp = product.pcs_per_pack > 0 ? Number(product.pcs_per_pack) : 0;
         if (ppp > 0) return `1 Bungkus = <b>${formatNum(ppp)} Pcs</b>`;
     }
-    if (product.meter_per_roll > 0) html.push(`1 Roll = <b>${formatNum(product.meter_per_roll)} M</b>`);
-    if (product.pcs_per_pack > 0) html.push(`1 Pack = <b>${formatNum(product.pcs_per_pack)} Pcs</b>`);
-    if (product.cm_per_pcs > 0) html.push(`1 Pcs = <b>${formatNum(product.cm_per_pcs)} CM</b>`);
+    if (Number(product.meter_per_roll) > 1) html.push(`1 Roll = <b>${formatNum(product.meter_per_roll)} M</b>`);
+    if (Number(product.pcs_per_pack) > 1) html.push(`1 Pack = <b>${formatNum(product.pcs_per_pack)} Pcs</b>`);
+    if (Number(product.cm_per_pcs) > 1) html.push(`1 Pcs = <b>${formatNum(product.cm_per_pcs)} CM</b>`);
     
     if (html.length === 0) return '<span class="text-slate-400">Standar</span>';
     return html.join(' <span class="mx-1 text-slate-300">|</span> ');

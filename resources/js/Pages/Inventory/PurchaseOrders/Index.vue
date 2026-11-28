@@ -800,15 +800,16 @@ const getItemQtyInCart = (matId) => {
 // Satuan order yang tersedia per material (selaras dengan konversi di PurchaseOrderController)
 const unitOptions = (mat) => {
     if (!mat) return [{ value: 'base', label: 'pcs' }];
+    const matUnit = (mat.unit || 'pcs').toLowerCase().trim();
     const baseOption = { value: 'base', label: mat.unit || 'pcs' };
     if (mat.category === 'Isolasi' || (mat.name && mat.name.toLowerCase().includes('isolasi'))) {
         return [{ value: 'pack', label: 'Bungkus / Pack' }];
     }
-    if (mat.category === 'Paku Klem' || mat.category === 'Klem' || (mat.name && mat.name.toLowerCase().includes('klem'))) {
+    if ((mat.category === 'Paku Klem' || mat.category === 'Klem' || (mat.name && mat.name.toLowerCase().includes('klem'))) && !['pack', 'bungkus', 'bks'].includes(matUnit)) {
         return [{ value: 'pack', label: 'Bungkus' }, baseOption];
     }
-    if (Number(mat.meter_per_roll) > 0) return [{ value: 'roll', label: 'Roll' }, baseOption];
-    if (Number(mat.pcs_per_pack) > 0) return [{ value: 'pack', label: 'Pack' }, baseOption];
+    if (Number(mat.meter_per_roll) > 1 && !['roll', 'rol', 'haspel'].includes(matUnit)) return [{ value: 'roll', label: 'Roll' }, baseOption];
+    if (Number(mat.pcs_per_pack) > 1 && !['pack', 'bungkus', 'bks'].includes(matUnit)) return [{ value: 'pack', label: 'Pack' }, baseOption];
     return [baseOption];
 };
 
@@ -866,14 +867,15 @@ const reverseQty = (item) => {
     const mat = materialById(item.material_id);
     const qty = Number(item.quantity) || 0;
     if (!mat || item.purchase_unit === 'base' || !item.purchase_unit) return qty;
+    const matUnit = (mat.unit || 'pcs').toLowerCase().trim();
     
-    if (item.purchase_unit === 'roll' && Number(mat.meter_per_roll) > 0) return qty / Number(mat.meter_per_roll);
+    if (item.purchase_unit === 'roll' && Number(mat.meter_per_roll) > 0 && !['roll', 'rol', 'haspel'].includes(matUnit)) return qty / Number(mat.meter_per_roll);
     if ((mat.category === 'Isolasi' || (mat.name && mat.name.toLowerCase().includes('isolasi'))) && item.purchase_unit === 'pack') {
         const factor = (Number(mat.pcs_per_pack) > 0 ? Number(mat.pcs_per_pack) : 1) * (Number(mat.cm_per_pcs) > 0 ? Number(mat.cm_per_pcs) : 50);
         return qty / factor;
     }
-    if (item.purchase_unit === 'pack' && Number(mat.pcs_per_pack) > 0) return qty / Number(mat.pcs_per_pack);
-    if (item.purchase_unit === 'pcs' && Number(mat.cm_per_pcs) > 0) return qty / Number(mat.cm_per_pcs);
+    if (item.purchase_unit === 'pack' && Number(mat.pcs_per_pack) > 0 && !['pack', 'bungkus', 'bks'].includes(matUnit)) return qty / Number(mat.pcs_per_pack);
+    if (item.purchase_unit === 'pcs' && Number(mat.cm_per_pcs) > 0 && matUnit === 'cm') return qty / Number(mat.cm_per_pcs);
     return qty;
 };
 
@@ -895,8 +897,9 @@ const convertedQty = (item) => {
     const mat = materialById(item.material_id);
     const qty = Number(item.quantity) || 0;
     if (!mat) return qty;
+    const matUnit = (mat.unit || 'pcs').toLowerCase().trim();
     const isIsolasi = (mat.category === 'Isolasi' || (mat.name && mat.name.toLowerCase().includes('isolasi')));
-    if (item.purchase_unit === 'roll' && Number(mat.meter_per_roll) > 0) {
+    if (item.purchase_unit === 'roll' && Number(mat.meter_per_roll) > 0 && !['roll', 'rol', 'haspel'].includes(matUnit)) {
         return qty * Number(mat.meter_per_roll);
     }
     if (isIsolasi && (item.purchase_unit === 'pack' || item.purchase_unit === 'bungkus' || item.purchase_unit === 'base')) {
@@ -904,10 +907,10 @@ const convertedQty = (item) => {
         const cpp = Number(mat.cm_per_pcs) > 0 ? Number(mat.cm_per_pcs) : 50;
         return qty * ppp * cpp;
     }
-    if (item.purchase_unit === 'pack' && Number(mat.pcs_per_pack) > 0) {
+    if (item.purchase_unit === 'pack' && Number(mat.pcs_per_pack) > 0 && !['pack', 'bungkus', 'bks'].includes(matUnit)) {
         return qty * Number(mat.pcs_per_pack);
     }
-    if (item.purchase_unit === 'pcs' && Number(mat.cm_per_pcs) > 0) {
+    if (item.purchase_unit === 'pcs' && Number(mat.cm_per_pcs) > 0 && matUnit === 'cm') {
         return qty * Number(mat.cm_per_pcs);
     }
     return qty;
@@ -929,6 +932,7 @@ const estimatedTotalCost = computed(() => {
         if (!mat) return sum;
         const qty = Number(item.quantity) || 0;
         const price = Number(mat.price_per_unit) || 0;
+        const matUnit = (mat.unit || 'pcs').toLowerCase().trim();
         const isIsolasi = (mat.category === 'Isolasi' || (mat.name && mat.name.toLowerCase().includes('isolasi')));
         
         if (item.purchase_unit === 'roll' || item.purchase_unit === 'pack' || item.purchase_unit === 'bungkus') {
@@ -941,11 +945,11 @@ const estimatedTotalCost = computed(() => {
         
         if (item.purchase_unit === 'base' || item.purchase_unit === mat.unit) {
             let baseRate = price;
-            if (Number(mat.meter_per_roll) > 0) {
+            if (Number(mat.meter_per_roll) > 0 && !['roll', 'rol', 'haspel'].includes(matUnit)) {
                 baseRate = price / Number(mat.meter_per_roll);
             } else if (isIsolasi) {
                 baseRate = price; // already per cm
-            } else if (Number(mat.pcs_per_pack) > 0) {
+            } else if (Number(mat.pcs_per_pack) > 0 && !['pack', 'bungkus', 'bks'].includes(matUnit)) {
                 baseRate = price / Number(mat.pcs_per_pack);
             }
             return sum + (convertedQty(item) * baseRate);

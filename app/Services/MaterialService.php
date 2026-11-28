@@ -545,9 +545,12 @@ class MaterialService
         $matStock->stock = $stock;
 
         $isIsolasi = self::isIsolasi($material);
+        $matUnit = strtolower(trim((string) ($material->unit ?? 'pcs')));
 
         if ((float) $material->meter_per_roll > 0) {
-            $matStock->total_rolls = $stock / (float) $material->meter_per_roll;
+            $matStock->total_rolls = in_array($matUnit, ['roll', 'rol', 'haspel'], true)
+                ? $stock
+                : ($stock / (float) $material->meter_per_roll);
         }
 
         if ($isIsolasi) {
@@ -557,9 +560,16 @@ class MaterialService
             $matStock->total_packs = $stock / ($cmPerPcs * $pcsPerPack);
         } else {
             if ((float) $material->pcs_per_pack > 0) {
-                $matStock->total_packs = $stock / (float) $material->pcs_per_pack;
-            }
-            if ((float) $material->meter_per_roll <= 0) {
+                if (in_array($matUnit, ['pack', 'bungkus', 'bks'], true)) {
+                    $matStock->total_packs = $stock;
+                    $matStock->total_pieces = $stock * (float) $material->pcs_per_pack;
+                } else {
+                    $matStock->total_packs = $stock / (float) $material->pcs_per_pack;
+                    if ((float) $material->meter_per_roll <= 0) {
+                        $matStock->total_pieces = $stock;
+                    }
+                }
+            } elseif ((float) $material->meter_per_roll <= 0) {
                 $matStock->total_pieces = $stock;
             }
         }
