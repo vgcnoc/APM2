@@ -505,11 +505,11 @@
                                             </div>
                                             <div v-if="form.id" class="w-full md:w-1/3">
                                                 <label class="block text-sm font-bold text-gray-700 mb-1">Stok Awal ({{ form.unit }})</label>
-                                                <input type="number" step="0.01" v-model="form.initial_stock" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 bg-white" placeholder="0">
+                                                <input type="number" step="0.01" v-model="form.initial_stock" @input="syncStockFromInitial" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 bg-white" placeholder="0">
                                             </div>
                                             <div :class="['w-full', form.id ? 'md:w-1/3' : 'md:w-2/3']">
                                                 <label class="block text-sm font-bold text-gray-700 mb-1">{{ form.id ? 'Sisa Stok Saat Ini' : 'Stok Awal' }} ({{ form.unit }})</label>
-                                                <input type="number" step="0.01" v-model="form.stock" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 bg-white" placeholder="0">
+                                                <input type="number" step="0.01" v-model="form.stock" @input="syncInitialFromStock" class="w-full px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 bg-white" placeholder="0">
                                             </div>
                                         </div>
 
@@ -672,11 +672,27 @@ const isNewCategory = ref(false);
 const initialRolls = ref(0);
 const initialPacks = ref(0);
 const initialBungkus = ref(0);
+const editingOrderedTotal = ref(0);
+
+const syncInitialFromStock = () => {
+    if (form.id) {
+        const curStock = Math.max(0, Number(form.stock) || 0);
+        form.initial_stock = parseFloat((curStock + editingOrderedTotal.value).toFixed(2));
+    }
+};
+
+const syncStockFromInitial = () => {
+    if (form.id) {
+        const curInit = Math.max(0, Number(form.initial_stock) || 0);
+        form.stock = parseFloat(Math.max(0, curInit - editingOrderedTotal.value).toFixed(2));
+    }
+};
 
 const recalcCableFromRolls = () => {
     const mpr = Number(form.meter_per_roll) || 0;
     const rolls = Number(initialRolls.value) || 0;
     form.stock = parseFloat((mpr * rolls).toFixed(2));
+    syncInitialFromStock();
 };
 
 const recalcCableFromMeters = () => {
@@ -685,6 +701,7 @@ const recalcCableFromMeters = () => {
     if (mpr > 0) {
         initialRolls.value = parseFloat((meters / mpr).toFixed(2));
     }
+    syncInitialFromStock();
 };
 
 const categoriesWithSpecial = computed(() => {
@@ -920,6 +937,7 @@ const formatSmartUnit = (product) => {
 
 const openModal = (product = null) => {
     if (product) {
+        editingOrderedTotal.value = getOrderedTotal(product);
         form.id = product.id;
         form.name = product.name;
         form.category = product.category;
@@ -974,6 +992,7 @@ const openModal = (product = null) => {
         form.area_id = '';
         isNewCategory.value = !props.categories.includes(product.category);
     } else {
+        editingOrderedTotal.value = 0;
         form.id = null;
         form.name = '';
         form.category = '';

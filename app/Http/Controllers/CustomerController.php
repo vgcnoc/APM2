@@ -5551,6 +5551,16 @@ class CustomerController extends Controller
             return ['matLines' => [], 'trxNumbers' => []];
         }
 
+        // Cegah pemotongan ganda (OUT-BEKAL baru) apabila pelanggan sudah memiliki transaksi penyelesaian instalasi (OUT-INSTALASI)
+        $hasCompletedInstallation = \App\Models\MaterialTransaction::where('type', 'out')
+            ->where('status', 'approved')
+            ->where('transaction_number', 'like', 'OUT-INSTALASI-%')
+            ->where(function ($q) use ($customer) {
+                $q->where('customer_id', $customer->id)
+                  ->orWhere('transaction_number', 'like', 'OUT-INSTALASI-%-' . $customer->id);
+            })
+            ->exists();
+
         $deductItems = [];
         $matLines = [];
         $trxNumbers = [];
@@ -5675,8 +5685,8 @@ class CustomerController extends Controller
             }
         }
 
-        // Catat pengeluaran stok & buat transaksi MaterialTransaction OUT-BEKAL
-        if (!empty($deductItems)) {
+        // Catat pengeluaran stok & buat transaksi MaterialTransaction OUT-BEKAL (hanya jika instalasi belum diselesaikan via OUT-INSTALASI)
+        if (!empty($deductItems) && !$hasCompletedInstallation) {
             $techUserNames = !empty($techIds) ? \App\Models\User::whereIn('id', $techIds)->pluck('name')->implode(', ') : auth()->user()->name;
             $transactionOut = \App\Models\MaterialTransaction::create([
                 'transaction_number' => 'OUT-BEKAL-' . date('YmdHis') . '-' . $customer->id,

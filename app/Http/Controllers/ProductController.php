@@ -264,28 +264,39 @@ class ProductController extends Controller
         $validated['is_catalog'] = true;
         $validated['is_migration'] = false;
 
-        // Jaga konsistensi matematis eksak saat admin mengubah Stok Gudang Pusat:
-        // Stok Awal (Masuk Katalog) = Stok Gudang Pusat Baru + Total Eksak Di-Order (PO approved)
-        if (array_key_exists('stock', $validated)) {
-            $newStock = max(0.0, (float) $validated['stock']);
-            $oldStock = max(0.0, (float) ($product->stock ?? 0));
-            if (abs($newStock - $oldStock) > 0.0001) {
-                $totalOrderedPo = (float) \Illuminate\Support\Facades\DB::table('material_transaction_items as mti')
-                    ->join('material_transactions as mt', 'mt.id', '=', 'mti.material_transaction_id')
-                    ->where('mti.material_id', $product->id)
-                    ->where('mt.type', 'in')
-                    ->where('mt.status', 'approved')
-                    ->where(function ($q) {
-                        $q->where('mt.purpose', 'Pembelian Toko / Supplier')
-                          ->orWhere('mt.transaction_number', 'like', 'PO-%');
-                    })
-                    ->sum('mti.quantity');
-                $validated['initial_stock'] = round($newStock + $totalOrderedPo, 2);
-            } else {
-                unset($validated['initial_stock']);
-            }
+        // Jaga konsistensi matematis eksak saat admin mengubah Stok Gudang Pusat atau Stok Awal:
+        // Sisa Stok Gudang Pusat = Stok Awal (Masuk Katalog) - Total Eksak Di-Order (PO approved)
+        $totalOrderedPo = (float) \Illuminate\Support\Facades\DB::table('material_transaction_items as mti')
+            ->join('material_transactions as mt', 'mt.id', '=', 'mti.material_transaction_id')
+            ->where('mti.material_id', $product->id)
+            ->where('mt.type', 'in')
+            ->where('mt.status', 'approved')
+            ->where(function ($q) {
+                $q->where('mt.purpose', 'Pembelian Toko / Supplier')
+                  ->orWhere('mt.transaction_number', 'like', 'PO-%');
+            })
+            ->sum('mti.quantity');
+
+        $oldStock = max(0.0, (float) ($product->stock ?? 0));
+        $oldInitial = max(0.0, (float) ($product->initial_stock ?? 0));
+        $newStock = array_key_exists('stock', $validated) ? max(0.0, (float) $validated['stock']) : $oldStock;
+        $newInitial = array_key_exists('initial_stock', $validated) && $validated['initial_stock'] !== null
+            ? max(0.0, (float) $validated['initial_stock'])
+            : $oldInitial;
+
+        $stockChanged = array_key_exists('stock', $validated) && abs($newStock - $oldStock) > 0.0001;
+        $initialChanged = array_key_exists('initial_stock', $validated) && $validated['initial_stock'] !== null && abs($newInitial - $oldInitial) > 0.0001;
+
+        if ($stockChanged) {
+            $validated['stock'] = round($newStock, 2);
+            $validated['initial_stock'] = round($newStock + $totalOrderedPo, 2);
+        } elseif ($initialChanged) {
+            $effectiveInitial = max($totalOrderedPo, $newInitial);
+            $validated['initial_stock'] = round($effectiveInitial, 2);
+            $validated['stock'] = round(max(0.0, $effectiveInitial - $totalOrderedPo), 2);
         } else {
-            unset($validated['initial_stock']);
+            $validated['stock'] = round(max(0.0, $oldInitial - $totalOrderedPo), 2);
+            $validated['initial_stock'] = round(max($totalOrderedPo, $oldInitial), 2);
         }
 
         $product->update($validated);

@@ -622,9 +622,13 @@ class MaterialService
 
         return DB::transaction(function () use ($material, $baseQty, $areaId) {
             $lockedMat = Material::whereKey($material->id)->lockForUpdate()->first() ?? $material;
+            $effectiveAreaId = $areaId;
+            if (!$effectiveAreaId && !self::shouldSyncMasterStockFromAreas($lockedMat)) {
+                $effectiveAreaId = (int) (\App\Models\Area::orderBy('id')->value('id') ?: 1);
+            }
 
-            if ($areaId) {
-                $matStock = self::getOrCreateLockedAreaStock($lockedMat->id, $areaId);
+            if ($effectiveAreaId) {
+                $matStock = self::getOrCreateLockedAreaStock($lockedMat->id, $effectiveAreaId);
                 $stockBefore = (float) ($matStock->stock ?? 0);
                 $stockAfter = max(0.0, $stockBefore - $baseQty);
                 $matStock->stock = $stockAfter;
@@ -674,9 +678,13 @@ class MaterialService
 
         return DB::transaction(function () use ($material, $baseQty, $areaId) {
             $lockedMat = Material::whereKey($material->id)->lockForUpdate()->first() ?? $material;
+            $effectiveAreaId = $areaId;
+            if (!$effectiveAreaId && !self::shouldSyncMasterStockFromAreas($lockedMat)) {
+                $effectiveAreaId = (int) (\App\Models\Area::orderBy('id')->value('id') ?: 1);
+            }
 
-            if ($areaId) {
-                $matStock = self::getOrCreateLockedAreaStock($lockedMat->id, $areaId);
+            if ($effectiveAreaId) {
+                $matStock = self::getOrCreateLockedAreaStock($lockedMat->id, $effectiveAreaId);
                 $stockBefore = (float) ($matStock->stock ?? 0);
                 $stockAfter = max(0.0, $stockBefore + $baseQty);
                 $matStock->stock = $stockAfter;

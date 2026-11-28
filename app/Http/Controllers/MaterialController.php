@@ -402,9 +402,9 @@ class MaterialController extends Controller
             $validated['is_active'] = true;
             $validated['is_migration'] = false;
 
-            // Bila mengedit dalam konteks Area untuk Produk Katalog, JANGAN timpa stok Gudang Pusat (materials.stock)
+            // Bila mengedit Produk Katalog melalui menu Data Material Area, JANGAN timpa stok Gudang Pusat (materials.stock)
             $syncMasterFromAreas = \App\Services\MaterialService::shouldSyncMasterStockFromAreas($lockedMat);
-            if ($areaId && !$syncMasterFromAreas) {
+            if (!$syncMasterFromAreas) {
                 unset(
                     $validated['stock'],
                     $validated['initial_stock'],
@@ -661,18 +661,13 @@ class MaterialController extends Controller
             $lockedMat->is_active = true;
             $lockedMat->is_migration = false;
 
-            // Hanya sinkronkan materials.stock untuk material non-katalog / area-only (jangan menggandakan stok Gudang Pusat)
+            // Hanya sinkronkan materials.stock untuk material non-katalog / area-only.
+            // Stok Gudang Pusat untuk produk katalog HANYA berkurang melalui transaksi resmi Order Toko (PO).
             if (\App\Services\MaterialService::shouldSyncMasterStockFromAreas($lockedMat)) {
                 $lockedMat->initial_stock = (float) ($lockedMat->initial_stock ?? 0) + $addedStock;
                 \App\Services\MaterialService::syncMasterStockIfAreaOnly($lockedMat);
             } else {
-                // Alokasi / pemindahan dari buffer Gudang Pusat ke Cabang
-                if ((float) $lockedMat->stock >= $addedStock) {
-                    $lockedMat->stock = max(0.0, (float) $lockedMat->stock - $addedStock);
-                } else {
-                    $lockedMat->stock = 0.0;
-                }
-                $lockedMat->recalcUnitTotals()->save();
+                $lockedMat->save();
             }
 
             $baseRate = \App\Services\MaterialService::calculateBaseUnitPrice($lockedMat);
