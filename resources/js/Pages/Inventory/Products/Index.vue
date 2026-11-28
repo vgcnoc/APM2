@@ -89,10 +89,10 @@
                                     <td class="px-6 py-4 text-right">
                                         <div class="flex flex-col items-end justify-center">
                                             <div class="flex items-baseline gap-1">
-                                                <span class="text-base font-black text-slate-800">{{ formatNum(getTotalPhysicalStock(product)) }}</span>
+                                                <span class="text-base font-black text-slate-800">{{ formatNum(Number(product.stock)) }}</span>
                                                 <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{{ product.unit }}</span>
-                                                <span v-if="getTotalPhysicalStock(product) <= 0" class="text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200/60 px-1.5 py-0.2 rounded ml-1">Habis</span>
-                                                <span v-else-if="getTotalPhysicalStock(product) <= 5" class="text-[9px] font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-1.5 py-0.2 rounded ml-1">Menipis</span>
+                                                <span v-if="Number(product.stock) <= 0" class="text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200/60 px-1.5 py-0.2 rounded ml-1">Habis</span>
+                                                <span v-else-if="Number(product.stock) <= 5" class="text-[9px] font-bold text-amber-700 bg-amber-50 border border-amber-200/60 px-1.5 py-0.2 rounded ml-1">Menipis</span>
                                                 <span v-else class="text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-1.5 py-0.2 rounded ml-1">Tersedia</span>
                                             </div>
                                             <div class="flex items-center gap-1.5 mt-1 flex-wrap justify-end">
@@ -101,12 +101,7 @@
                                                     <span>{{ formatNum(getAreaStockTotal(product)) }}</span>
                                                     <span class="text-[9px] uppercase font-bold text-blue-400">{{ product.unit }}</span>
                                                 </div>
-                                                <div v-if="getUnallocatedBufferStock(product) > 0" class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.02)]" title="Stok buffer di Gudang Pusat yang belum dialokasikan ke cabang">
-                                                    <span class="text-emerald-500 font-normal">Pusat:</span>
-                                                    <span>{{ formatNum(getUnallocatedBufferStock(product)) }}</span>
-                                                    <span class="text-[9px] uppercase font-bold text-emerald-400">{{ product.unit }}</span>
-                                                </div>
-                                                <div class="inline-flex items-center gap-1 text-[11px] text-slate-500 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                                                <div class="inline-flex items-center gap-1 text-[11px] text-slate-500 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/60 shadow-[0_1px_2px_rgba(0,0,0,0.02)]" :title="'Total fisik perusahaan (Gudang Pusat + Cabang): ' + formatNum(getTotalPhysicalStock(product)) + ' ' + product.unit">
                                                     <span class="text-slate-400 font-normal">Awal:</span>
                                                     <span class="font-bold text-slate-700">{{ formatNum(getInitialStock(product)) }}</span>
                                                     <span class="text-[9px] uppercase font-bold text-slate-400">{{ product.unit }}</span>
@@ -816,16 +811,10 @@ const getAreaStockTotal = (product) => {
     return product.stocks.reduce((acc, s) => acc + (Number(s.stock) || 0), 0);
 };
 
-const getUnallocatedBufferStock = (product) => {
-    const areaTotal = getAreaStockTotal(product);
-    const masterStock = Number(product.stock) || 0;
-    return Math.max(0, masterStock - areaTotal);
-};
-
 const getTotalPhysicalStock = (product) => {
     const areaTotal = getAreaStockTotal(product);
     const masterStock = Number(product.stock) || 0;
-    return Math.max(masterStock, areaTotal);
+    return masterStock + areaTotal;
 };
 
 const getAreaStockTooltip = (product) => {

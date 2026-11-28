@@ -669,6 +669,8 @@ class MaterialController extends Controller
                 // Alokasi / pemindahan dari buffer Gudang Pusat ke Cabang
                 if ((float) $lockedMat->stock >= $addedStock) {
                     $lockedMat->stock = max(0.0, (float) $lockedMat->stock - $addedStock);
+                } else {
+                    $lockedMat->stock = 0.0;
                 }
                 $lockedMat->recalcUnitTotals()->save();
             }

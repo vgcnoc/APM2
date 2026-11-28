@@ -258,11 +258,15 @@ class AuditAndRepairOntMaterials extends Command
             $this->info("\n--- 6. SINKRONISASI STOK SELURUH MATERIAL AKTIF ---");
             $activeMaterials = Material::where('is_active', true)->get();
             foreach ($activeMaterials as $m) {
-                $totalAreaStock = (float) MaterialStock::where('material_id', $m->id)->sum('stock');
-                if ((float) $m->stock !== $totalAreaStock) {
-                    $m->stock = max(0.0, $totalAreaStock);
-                    $m->save();
-                    $this->line("Material '{$m->name}' (ID: {$m->id}) total stock disinkronkan ke: {$m->stock} {$m->unit}");
+                // Hanya sinkronkan material non-katalog / operasional area.
+                // Jangan menimpa stok buffer Gudang Pusat pada produk katalog master!
+                if (\App\Services\MaterialService::shouldSyncMasterStockFromAreas($m)) {
+                    $totalAreaStock = (float) MaterialStock::where('material_id', $m->id)->sum('stock');
+                    if ((float) $m->stock !== $totalAreaStock) {
+                        $m->stock = max(0.0, $totalAreaStock);
+                        $m->save();
+                        $this->line("Material '{$m->name}' (ID: {$m->id}) total stock disinkronkan ke: {$m->stock} {$m->unit}");
+                    }
                 }
             }
         }
