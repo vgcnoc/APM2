@@ -403,21 +403,47 @@ class CustomerMaterialService
             ]);
 
             // 4. Catat material baru yang dipasangkan ke pelanggan (jika ada pengganti yang ditentukan)
-            $replacementMatId = $replacementData['replacement_material_id'] ?? $materialId;
-            $newInstalledQty = (float) ($replacementData['replacement_quantity'] ?? $dismantledQty);
-            if ($newInstalledQty > 0) {
-                $newMat = $replacementMatId ? Material::find($replacementMatId) : null;
-                CustomerInstalledMaterial::create([
-                    'customer_id' => $customer->id,
-                    'material_id' => $newMat?->id,
-                    'item_name' => $newMat?->name ?: $itemName,
-                    'quantity' => $newInstalledQty,
-                    'unit' => $unit,
-                    'installed_at' => now(),
-                    'installation_source' => "{$ticketType}_maintenance",
-                    'status' => 'installed',
-                    'notes' => "Unit/material baru hasil pergantian {$replacementType} dari tiket {$ticketType} #{$ticketNumber}",
-                ]);
+            $skipInstalled = !empty($replacementData['skip_installed_creation'])
+                || (isset($replacementData['replacement_quantity']) && (float) $replacementData['replacement_quantity'] <= 0);
+
+            if (!$skipInstalled) {
+                // Cek apakah material ini adalah ONT
+                $checkMat = $materialId ? Material::find($materialId) : null;
+                $isOnt = ($checkMat && stripos($checkMat->category ?? '', 'ont') !== false)
+                    || stripos($itemName, 'ont') !== false
+                    || stripos($itemName, 'modem') !== false;
+
+                $existingActiveOntRecord = false;
+                if ($isOnt) {
+                    // Hindari duplikasi jika tiket penggantian (PGK/PGS) sudah mendaftarkan ONT baru dengan serial number riil
+                    $existingActiveOntRecord = CustomerInstalledMaterial::where('customer_id', $customer->id)
+                        ->where('status', 'installed')
+                        ->where(function ($q) use ($ticketType, $ticketNumber) {
+                            $q->where('installation_source', "{$ticketType}_replacement")
+                              ->orWhere('notes', 'like', "%#{$ticketNumber}%")
+                              ->orWhere('notes', 'like', "%{$ticketType} #{$ticketNumber}%");
+                        })
+                        ->exists();
+                }
+
+                if (!$existingActiveOntRecord) {
+                    $replacementMatId = $replacementData['replacement_material_id'] ?? $materialId;
+                    $newInstalledQty = (float) ($replacementData['replacement_quantity'] ?? $dismantledQty);
+                    if ($newInstalledQty > 0) {
+                        $newMat = $replacementMatId ? Material::find($replacementMatId) : null;
+                        CustomerInstalledMaterial::create([
+                            'customer_id' => $customer->id,
+                            'material_id' => $newMat?->id,
+                            'item_name' => $newMat?->name ?: $itemName,
+                            'quantity' => $newInstalledQty,
+                            'unit' => $unit,
+                            'installed_at' => now(),
+                            'installation_source' => "{$ticketType}_maintenance",
+                            'status' => 'installed',
+                            'notes' => "Unit/material baru hasil pergantian {$replacementType} dari tiket {$ticketType} #{$ticketNumber}",
+                        ]);
+                    }
+                }
             }
 
             return $dismantle;

@@ -165,7 +165,16 @@ class ProductController extends Controller
             return redirect()->back()->with('success', $msg);
         }
 
-        Material::create($validated);
+        $product = Material::create($validated);
+
+        // Inisialisasi stok area (material_stocks) untuk seluruh area aktif agar produk langsung terpantau di seluruh cabang/area
+        $areas = \App\Models\Area::all();
+        foreach ($areas as $area) {
+            \App\Models\MaterialStock::firstOrCreate(
+                ['material_id' => $product->id, 'area_id' => $area->id],
+                ['stock' => 0, 'initial_stock' => 0]
+            );
+        }
 
         return redirect()->back()->with('success', 'Produk berhasil ditambahkan.');
     }

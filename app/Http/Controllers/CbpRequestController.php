@@ -796,11 +796,16 @@ class CbpRequestController extends Controller
                     $unit = $item['unit'] ?? ($material?->unit ?? 'pcs');
 
                     // Jika item ONT, pastikan nama dan SN tercatat rapi
-                    $isOntType = strtolower($item['type'] ?? '') === 'ont' || str_contains(strtolower($itemName), 'ont');
+                    $isOntType = strtolower($item['type'] ?? '') === 'ont' || str_contains(strtolower($itemName), 'ont') || str_contains(strtolower($itemName), 'modem');
                     if ($isOntType) {
-                        if ($uninstalledOnt) {
-                            $itemName = "ONT {$uninstalledOnt->brand} {$uninstalledOnt->model} (SN: {$uninstalledOnt->serial_number})";
-                            $resolved = \App\Services\MaterialService::resolveOntMaterial($uninstalledOnt);
+                        $targetOnt = (!empty($item['ont_id'])) ? \App\Models\Ont::find($item['ont_id']) : $uninstalledOnt;
+                        if (!$targetOnt && !empty($item['serial_number'])) {
+                            $targetOnt = \App\Models\Ont::where('serial_number', $item['serial_number'])->first();
+                        }
+
+                        if ($targetOnt) {
+                            $itemName = "ONT {$targetOnt->brand} {$targetOnt->model}" . ($targetOnt->serial_number ? " (SN: {$targetOnt->serial_number})" : '');
+                            $resolved = \App\Services\MaterialService::resolveOntMaterial($targetOnt);
                             if ($resolved) {
                                 $material = $resolved;
                             }
@@ -833,6 +838,14 @@ class CbpRequestController extends Controller
                             $matchedMat = self::resolveOntMaterialByName($itemName);
                             if ($matchedMat) {
                                 $material = $matchedMat;
+                            }
+                        }
+
+                        // Pastikan jika material adalah sisa data migrasi (non-aktif), petakan ke master catalog aktif
+                        if ($material && !$material->is_active) {
+                            $canonical = \App\Services\MaterialService::resolveOntMaterial($material->name);
+                            if ($canonical && $canonical->is_active) {
+                                $material = $canonical;
                             }
                         }
 

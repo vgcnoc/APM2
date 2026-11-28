@@ -4064,22 +4064,50 @@ class CustomerController extends Controller
                             $sn = $activeOnt?->serial_number;
                         }
 
-                        \App\Models\CustomerInstalledMaterial::updateOrCreate(
-                            [
-                                'customer_id' => $customer->id,
+                        // Jika item adalah ONT dan pelanggan sudah memiliki record ONT terpasang (misal dari auto-seed),
+                        // perbarui record tersebut agar tidak terjadi duplikasi rekaman ONT terpasang
+                        $existingOntCim = null;
+                        if ($isOnt) {
+                            $existingOntCim = \App\Models\CustomerInstalledMaterial::where('customer_id', $customer->id)
+                                ->where('status', 'installed')
+                                ->where(function ($q) use ($sn) {
+                                    $q->where('item_name', 'like', '%ont%')
+                                      ->orWhere('item_name', 'like', '%modem%');
+                                    if ($sn) {
+                                        $q->orWhere('serial_number', $sn);
+                                    }
+                                })
+                                ->first();
+                        }
+
+                        if ($existingOntCim) {
+                            $existingOntCim->update([
                                 'material_id' => $mat->id,
-                                'installation_source' => 'psb_installation',
-                            ],
-                            [
                                 'item_name' => $mat->name,
                                 'quantity' => $actualQty,
                                 'unit' => $ui['unit'],
-                                'serial_number' => $sn,
+                                'serial_number' => $sn ?: $existingOntCim->serial_number,
                                 'installed_at' => $customer->activation_date ?: now(),
-                                'status' => 'installed',
                                 'notes' => 'Material terpasang aktual saat instalasi PSB pelanggan.',
-                            ]
-                        );
+                            ]);
+                        } else {
+                            \App\Models\CustomerInstalledMaterial::updateOrCreate(
+                                [
+                                    'customer_id' => $customer->id,
+                                    'material_id' => $mat->id,
+                                    'installation_source' => 'psb_installation',
+                                ],
+                                [
+                                    'item_name' => $mat->name,
+                                    'quantity' => $actualQty,
+                                    'unit' => $ui['unit'],
+                                    'serial_number' => $sn,
+                                    'installed_at' => $customer->activation_date ?: now(),
+                                    'status' => 'installed',
+                                    'notes' => 'Material terpasang aktual saat instalasi PSB pelanggan.',
+                                ]
+                            );
+                        }
                     }
 
                     // Pastikan perangkat ONT aktif pelanggan selalu tercatat di CustomerInstalledMaterial

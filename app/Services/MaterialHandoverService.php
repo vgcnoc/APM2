@@ -251,6 +251,15 @@ class MaterialHandoverService
                 $newCondition = $vItem['condition'] ?? $trxItem->condition ?? 'Layak Pakai';
                 $material = $trxItem->material;
 
+                // Jika material terkait non-aktif (misal sisa data migrasi historis), arahkan ke material aktif yang sesuai
+                if ($material && !$material->is_active) {
+                    $canonical = MaterialService::resolveOntMaterial($material->name);
+                    if ($canonical && $canonical->is_active) {
+                        $material = $canonical;
+                        $trxItem->update(['material_id' => $canonical->id]);
+                    }
+                }
+
                 if ($material && $newQty > 0) {
                     $matStock = $areaId
                         ? MaterialStock::firstOrCreate(

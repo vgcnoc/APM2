@@ -1583,6 +1583,8 @@ class PgkController extends Controller
                         'unit' => 'unit',
                         'condition' => $oldCond,
                         'replacement_type' => 'full',
+                        'replacement_quantity' => 0,
+                        'skip_installed_creation' => true,
                         'damage_reason' => $request->input('ont_replacement_notes') ?: 'Diganti unit baru pada tiket PGK #' . $pgk->ticket_number,
                     ]
                 );

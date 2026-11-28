@@ -1533,6 +1533,8 @@ class PgsController extends Controller
                         'unit' => 'unit',
                         'condition' => $oldCond,
                         'replacement_type' => 'full',
+                        'replacement_quantity' => 0,
+                        'skip_installed_creation' => true,
                         'damage_reason' => $request->input('ont_replacement_notes') ?: 'Diganti unit baru pada tiket PGS #' . $pgs->ticket_number,
                     ]
                 );
