@@ -85,7 +85,7 @@ class SubscriptionTermsTemplate extends Model
         }
         $packagePrice = 'Rp ' . number_format($priceWithTax, 0, ',', '.');
         $rawInstallFee = $customer->installation_fee;
-        if (($rawInstallFee === null || (float)$rawInstallFee == 0) && $customer->package?->installation_fee) {
+        if ($rawInstallFee === null && ($customer->psb_payment_status ?? '') !== 'free' && $customer->package?->installation_fee) {
             $rawInstallFee = $customer->package->installation_fee;
         }
         $installFeeVal = (float)($rawInstallFee ?? 0);

@@ -685,7 +685,7 @@
 
                                     <div class="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
                                         <label class="block text-xs font-bold text-indigo-900 mb-1.5">Biaya Pasang Baru Standar <span class="text-red-500">*</span></label>
-                                        <p class="text-[10px] text-indigo-700 mb-2">Tarif dasar pasang baru. Digunakan otomatis sebagai nilai acuan standar saat booking & otomatis menyinkronkan tarif area di bawah.</p>
+                                        <p class="text-[10px] text-indigo-700 mb-2">Tarif dasar pasang baru untuk pendaftaran berikutnya. Perubahan tarif di sini <b>tidak akan mengubah/merusak</b> biaya pasang pelanggan yang sudah terdaftar sebelumnya.</p>
                                         <div class="relative max-w-sm">
                                             <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-sm font-bold text-indigo-400">Rp</span>
                                             <input 
@@ -1663,7 +1663,8 @@ const onStandardInstallationFeeInput = () => {
         const currentAllowed = Array.isArray(item.allowed_options) ? item.allowed_options.map(Number) : [];
         const hadZeroOption = currentAllowed.includes(0) && (currentFee === 0 || currentAllowed.length > 1);
 
-        if (currentFee === prevFee || (currentFee > 0 && (prevFee === 0 || currentFee === 120000))) {
+        // Hanya sinkronkan area yang memang mengikuti tarif standar sebelumnya, jangan merusak area yang sudah diset tarif khusus berbeda (misal Rp 0 promo)
+        if (currentFee === prevFee) {
             item.fee = newFee;
         }
 
