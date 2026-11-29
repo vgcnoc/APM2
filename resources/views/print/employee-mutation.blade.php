@@ -376,6 +376,8 @@
         $posChanged = mb_strtolower(trim((string)$mutation->old_position)) !== mb_strtolower(trim((string)$mutation->new_position));
         $typeChanged = mb_strtolower(trim((string)$mutation->old_employee_type)) !== mb_strtolower(trim((string)$mutation->new_employee_type));
         $roleChanged = !empty($mutation->new_user_role) && mb_strtolower(trim((string)$mutation->old_user_role)) !== mb_strtolower(trim((string)$mutation->new_user_role));
+        $shiftChanged = (int)($mutation->old_shift_id ?? 0) !== (int)($mutation->new_shift_id ?? 0)
+            || (!empty($mutation->new_shift_name) && $mutation->old_shift_name !== $mutation->new_shift_name);
         $salaryChanged = round((float)$mutation->old_base_salary) !== round((float)$mutation->new_base_salary);
         $salaryDiff = (float)$mutation->new_base_salary - (float)$mutation->old_base_salary;
     @endphp
@@ -498,9 +500,9 @@
                             <td><strong>{{ $employee?->iak_number ?: ('EMP-' . str_pad((string)($employee?->id ?? 0), 4, '0', STR_PAD_LEFT)) }}</strong></td>
                         </tr>
                         <tr>
-                            <td class="lbl">Email / Telepon</td>
-                            <td>{{ $employee?->email ?: '-' }} {{ !empty($employee?->phone) ? ' / ' . $employee->phone : '' }}</td>
-                            <td class="lbl">Tanggal Bergabung</td>
+                            <td class="lbl">Tanggal Mutasi Efektif</td>
+                            <td><strong style="color: #1d4ed8;">{{ $formatIndoDate($mutation->effective_date) }}</strong></td>
+                            <td class="lbl">Masa Kerja Pegawai</td>
                             <td>{{ $employee?->join_date ? $formatIndoDate($employee->join_date) : '-' }} ({{ $employee?->lama_bekerja ?: '-' }})</td>
                         </tr>
                     </table>
@@ -594,6 +596,29 @@
                                         <span class="badge-changed">Diubah</span>
                                     @else
                                         <span class="badge-same">Tetap</span>
+                                    @endif
+                                </td>
+                            </tr>
+
+                            <!-- 4B. Shift & Jadwal Kerja (Roster) -->
+                            <tr class="{{ ($shiftChanged || !empty($mutation->work_schedule_label)) ? 'changed-row' : '' }}">
+                                <td><strong>Shift &amp; Jadwal Kerja</strong></td>
+                                <td style="font-size: 8.8pt;">
+                                    {{ $mutation->old_shift_name ?: 'Reguler (08:00 - 17:00)' }}
+                                </td>
+                                <td style="font-size: 8.8pt;">
+                                    <strong>{{ $mutation->new_shift_name ?: ($mutation->old_shift_name ?: 'Reguler (08:00 - 17:00)') }}</strong>
+                                    @if(!empty($mutation->work_schedule_label))
+                                        <div style="font-size: 8pt; color: #334155; margin-top: 2px;">
+                                            📅 {{ $mutation->work_schedule_label }}
+                                        </div>
+                                    @endif
+                                </td>
+                                <td style="text-align: center;">
+                                    @if($shiftChanged)
+                                        <span class="badge-changed">Ubah Shift</span>
+                                    @else
+                                        <span class="badge-same">Tersinkron</span>
                                     @endif
                                 </td>
                             </tr>

@@ -10,7 +10,9 @@ use App\Models\Payroll;
 use App\Models\Position;
 use App\Models\Role;
 use App\Models\Setting;
+use App\Models\Shift;
 use App\Models\User;
+use App\Models\WorkSchedule;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -41,7 +43,7 @@ class EmployeeMutationController extends Controller
             }
         }
 
-        abort(403, 'Akses ditolak. Modul Surat Mutasi, Pemindahan Area, Manajemen User & Perubahan Gaji hanya diizinkan untuk akun HRD & Finance.');
+        abort(403, 'Akses ditolak. Modul Surat Mutasi, Pemindahan Area, Jadwal Kerja, Manajemen User & Perubahan Gaji hanya diizinkan untuk akun HRD & Finance.');
     }
 
     /**
@@ -53,11 +55,14 @@ class EmployeeMutationController extends Controller
 
         $query = EmployeeMutation::query()
             ->with([
-                'employee:id,name,iak_number,position,employee_type,email,phone,photo,area_id,allowed_attendance_areas,base_salary,join_date,status',
+                'employee:id,name,iak_number,position,employee_type,email,phone,photo,area_id,allowed_attendance_areas,shift_id,base_salary,join_date,status',
                 'employee.area:id,name',
+                'employee.shift:id,name,start_time,end_time',
                 'user:id,name,email,role,area_id,accessible_areas,is_active',
                 'oldArea:id,name',
                 'newArea:id,name',
+                'oldShift:id,name,start_time,end_time',
+                'newShift:id,name,start_time,end_time',
                 'approver:id,name,role',
             ]);
 
@@ -72,6 +77,9 @@ class EmployeeMutationController extends Controller
                   ->orWhere('new_position', 'like', "%{$search}%")
                   ->orWhere('old_user_role', 'like', "%{$search}%")
                   ->orWhere('new_user_role', 'like', "%{$search}%")
+                  ->orWhere('old_shift_name', 'like', "%{$search}%")
+                  ->orWhere('new_shift_name', 'like', "%{$search}%")
+                  ->orWhere('work_schedule_label', 'like', "%{$search}%")
                   ->orWhereHas('employee', function ($eq) use ($search) {
                       $eq->where('name', 'like', "%{$search}%")
                          ->orWhere('iak_number', 'like', "%{$search}%")
@@ -94,6 +102,14 @@ class EmployeeMutationController extends Controller
 
         if ($request->filled('employee_id')) {
             $query->where('employee_id', (int) $request->employee_id);
+        }
+
+        if ($request->filled('date_from')) {
+            $query->whereDate('effective_date', '>=', $request->date_from);
+        }
+
+        if ($request->filled('date_to')) {
+            $query->whereDate('effective_date', '<=', $request->date_to);
         }
 
         $statusFilter = $request->input('status', 'all');
@@ -139,8 +155,18 @@ class EmployeeMutationController extends Controller
             $q->whereRaw('LOWER(TRIM(COALESCE(old_position, ""))) != LOWER(TRIM(COALESCE(new_position, "")))')
               ->orWhereRaw('LOWER(TRIM(COALESCE(old_user_role, ""))) != LOWER(TRIM(COALESCE(new_user_role, "")))');
         })->count();
-        $roleMutations = (clone $appliedQuery)->whereRaw('LOWER(TRIM(COALESCE(old_user_role, ""))) != LOWER(TRIM(COALESCE(new_user_role, "")))')->count();
+        $scheduleMutations = (clone $appliedQuery)->where(function ($q) {
+            $q->whereRaw('COALESCE(old_shift_id, 0) != COALESCE(new_shift_id, 0)')
+              ->orWhereNotNull('work_schedule_label');
+        })->count();
         $totalSalaryDelta = (float) (clone $appliedQuery)->sum('salary_diff');
+
+        // Master Shifts Aktif
+        $shifts = Shift::where('is_active', true)->orderBy('start_time')->get();
+        if ($shifts->isEmpty()) {
+            $shifts = Shift::withoutGlobalScopes()->where('is_active', true)->orderBy('start_time')->get();
+        }
+        $defaultShift = $shifts->first();
 
         // Daftar seluruh user perusahaan untuk pencocokan cepat dengan Employee
         $companyUsers = User::forCurrentCompany()
@@ -154,10 +180,10 @@ class EmployeeMutationController extends Controller
             ->keyBy(fn($u) => mb_strtolower(trim((string) $u->name)));
 
         $employees = Employee::activeOnly()
-            ->with('area:id,name')
+            ->with(['area:id,name', 'shift:id,name,start_time,end_time'])
             ->orderBy('name')
             ->get()
-            ->map(function (Employee $emp) use ($usersByEmail, $usersByName) {
+            ->map(function (Employee $emp) use ($usersByEmail, $usersByName, $defaultShift) {
                 $emailKey = mb_strtolower(trim((string) $emp->email));
                 $nameKey = mb_strtolower(trim((string) $emp->name));
                 $linkedUser = ($emailKey && isset($usersByEmail[$emailKey]))
@@ -172,6 +198,11 @@ class EmployeeMutationController extends Controller
                 $currentUserRole = $linkedUser
                     ? ($linkedUser->roles->first()?->name ?: $linkedUser->role)
                     : EmployeeController::mapPositionToRole($emp->position);
+
+                $empShift = $emp->shift ?: $defaultShift;
+                $shiftLabel = $empShift
+                    ? ($empShift->name . ' (' . substr((string) $empShift->start_time, 0, 5) . ' - ' . substr((string) $empShift->end_time, 0, 5) . ')')
+                    : 'Reguler (08:00 - 17:00)';
 
                 return [
                     'id' => $emp->id,
@@ -191,6 +222,8 @@ class EmployeeMutationController extends Controller
                     'area_name' => $emp->area?->name ?: 'Belum Ditempatkan',
                     'allowed_attendance_areas' => $emp->getAllowedAttendanceAreaIds(),
                     'allowed_attendance_areas_text' => $emp->allowed_attendance_areas_text,
+                    'shift_id' => $emp->shift_id ?: $defaultShift?->id,
+                    'shift_name' => $shiftLabel,
                     'base_salary' => $currentSalary,
                     'join_date' => $emp->join_date ? $emp->join_date->format('Y-m-d') : null,
                     'lama_bekerja' => $emp->lama_bekerja,
@@ -215,12 +248,24 @@ class EmployeeMutationController extends Controller
         )));
         sort($allRoles);
 
+        $formattedShifts = $shifts->map(fn(Shift $s) => [
+            'id' => $s->id,
+            'name' => $s->name,
+            'start_time' => substr((string) $s->start_time, 0, 5),
+            'end_time' => substr((string) $s->end_time, 0, 5),
+            'formatted_time' => $s->formatted_time,
+            'duration_text' => $s->duration_text,
+            'label' => "{$s->name} ({$s->formatted_time})",
+            'color' => $s->color ?: 'blue',
+        ])->values();
+
         return Inertia::render('Employees/Mutations', [
             'mutations' => $mutations,
             'employees' => $employees,
             'areas' => $areas,
             'positions' => $positions,
             'roles' => $allRoles,
+            'shifts' => $formattedShifts,
             'next_mutation_number' => self::generateNextMutationNumber(),
             'default_approver' => [
                 'name' => auth()->user()?->name ?: 'Niken Kusumawati',
@@ -231,15 +276,18 @@ class EmployeeMutationController extends Controller
                 'area_changed' => $areaMutations,
                 'salary_changed' => $salaryMutations,
                 'position_changed' => $positionMutations,
-                'role_changed' => $roleMutations,
+                'schedule_changed' => $scheduleMutations,
                 'total_salary_delta' => $totalSalaryDelta,
             ],
-            'filters' => $request->only(['search', 'mutation_type', 'area_id', 'employee_id', 'status', 'month', 'year', 'create_for']),
+            'filters' => $request->only([
+                'search', 'mutation_type', 'area_id', 'employee_id',
+                'status', 'month', 'year', 'date_from', 'date_to', 'create_for'
+            ]),
         ]);
     }
 
     /**
-     * Buat Surat Keputusan (SK) Mutasi Baru & Sinkronkan Area, Gaji + Manajemen User secara Otomatis
+     * Buat Surat Keputusan (SK) Mutasi Baru & Sinkronkan Area, Jadwal Kerja, Manajemen User + Gaji secara Otomatis
      */
     public function store(Request $request)
     {
@@ -248,7 +296,7 @@ class EmployeeMutationController extends Controller
         $validated = $request->validate([
             'employee_id' => 'required|exists:employees,id',
             'mutation_number' => 'nullable|string|max:100|unique:employee_mutations,mutation_number',
-            'mutation_type' => 'required|in:area,salary,position,role,combined',
+            'mutation_type' => 'required|in:area,salary,position,role,schedule,combined',
             'letter_date' => 'required|date',
             'effective_date' => 'required|date',
             'new_area_id' => 'nullable|exists:areas,id',
@@ -259,6 +307,14 @@ class EmployeeMutationController extends Controller
             'new_user_role' => 'nullable|string|max:60',
             'new_user_is_active' => 'nullable|boolean',
             'new_user_password' => 'nullable|string|min:6|max:100',
+            'new_shift_id' => 'nullable|integer',
+            'work_schedule_pattern' => 'nullable|string|in:weekly_6_1,weekly_5_2,full_work,custom_days,keep_existing',
+            'work_days' => 'nullable|array',
+            'work_days.*' => 'integer|min:0|max:6',
+            'off_days' => 'nullable|array',
+            'off_days.*' => 'integer|min:0|max:6',
+            'sync_work_schedule' => 'nullable|boolean',
+            'schedule_end_mode' => 'nullable|string|in:current_month,next_month',
             'new_base_salary' => 'required|numeric|min:0',
             'reason' => 'required|string|max:255',
             'considerations' => 'nullable|string|max:2000',
@@ -268,7 +324,7 @@ class EmployeeMutationController extends Controller
             'sync_to_employee' => 'nullable|boolean',
         ]);
 
-        $employee = Employee::with('area')->findOrFail($validated['employee_id']);
+        $employee = Employee::with(['area', 'shift'])->findOrFail($validated['employee_id']);
         $linkedUser = $this->findLinkedUser($employee);
 
         // Snapshot kondisi lama (sebelum mutasi)
@@ -282,6 +338,12 @@ class EmployeeMutationController extends Controller
             : EmployeeController::mapPositionToRole($oldPosition);
         $oldUserIsActive = $linkedUser ? (bool) $linkedUser->is_active : true;
 
+        $oldShift = $employee->shift ?: ($employee->shift_id ? Shift::withoutGlobalScopes()->find($employee->shift_id) : null);
+        $oldShiftId = $oldShift?->id;
+        $oldShiftName = $oldShift
+            ? "{$oldShift->name} ({$oldShift->formatted_time})"
+            : 'Reguler (08:00 - 17:00)';
+
         $oldBaseSalary = (float) $employee->base_salary;
         if ($oldBaseSalary <= 0 && $linkedUser && (float) $linkedUser->base_salary > 0) {
             $oldBaseSalary = (float) $linkedUser->base_salary;
@@ -294,7 +356,7 @@ class EmployeeMutationController extends Controller
         $newArea = $newAreaId ? Area::find($newAreaId) : null;
         $newAreaName = $newArea ? $newArea->name : 'Belum Ditempatkan';
 
-        // Penanganan cerdas Area Presensi & Akses Multi-Area User (allowed_attendance_areas / accessible_areas)
+        // Penanganan cerdas Area Presensi & Akses Multi-Area User
         if ($request->has('new_allowed_areas') && is_array($request->input('new_allowed_areas'))) {
             $newAllowedAreas = array_values(array_unique(array_filter(array_map('intval', $request->input('new_allowed_areas', [])))));
             if ($newAreaId && !empty($newAllowedAreas) && !in_array($newAreaId, $newAllowedAreas, true)) {
@@ -325,6 +387,23 @@ class EmployeeMutationController extends Controller
             : $oldUserIsActive;
         $newUserPassword = !empty($validated['new_user_password']) ? $validated['new_user_password'] : null;
 
+        // Shift & Pola Jadwal Kerja Baru
+        $newShiftId = !empty($validated['new_shift_id']) ? (int) $validated['new_shift_id'] : $oldShiftId;
+        $newShift = $newShiftId ? Shift::withoutGlobalScopes()->find($newShiftId) : null;
+        $newShiftName = $newShift
+            ? "{$newShift->name} ({$newShift->formatted_time})"
+            : $oldShiftName;
+
+        $schedulePattern = $validated['work_schedule_pattern'] ?? 'weekly_6_1';
+        [$workDays, $offDays, $scheduleLabel] = $this->resolveScheduleDaysAndLabel(
+            $schedulePattern,
+            $request->input('work_days'),
+            $request->input('off_days'),
+            $newShiftName
+        );
+        $syncWorkSchedule = $request->boolean('sync_work_schedule', true);
+        $scheduleEndMode = $request->input('schedule_end_mode', 'current_month');
+
         $newBaseSalary = (float) $validated['new_base_salary'];
         $salaryDiff = $newBaseSalary - $oldBaseSalary;
 
@@ -335,8 +414,9 @@ class EmployeeMutationController extends Controller
             || mb_strtolower(trim((string) $oldEmployeeType)) !== mb_strtolower(trim((string) $newEmployeeType));
         $roleChanged = mb_strtolower(trim((string) $oldUserRole)) !== mb_strtolower(trim((string) $newUserRole))
             || $oldUserIsActive !== $newUserIsActive;
+        $shiftChanged = (int) ($oldShiftId ?? 0) !== (int) ($newShiftId ?? 0);
 
-        $changedDimensions = ($areaChanged ? 1 : 0) + ($salaryChanged ? 1 : 0) + (($posChanged || $roleChanged) ? 1 : 0);
+        $changedDimensions = ($areaChanged ? 1 : 0) + ($salaryChanged ? 1 : 0) + (($posChanged || $roleChanged) ? 1 : 0) + ($shiftChanged ? 1 : 0);
         $mutationType = $validated['mutation_type'];
         if ($changedDimensions > 1) {
             $mutationType = 'combined';
@@ -344,6 +424,7 @@ class EmployeeMutationController extends Controller
             if ($areaChanged) $mutationType = 'area';
             elseif ($salaryChanged) $mutationType = 'salary';
             elseif ($posChanged || $roleChanged) $mutationType = 'position';
+            elseif ($shiftChanged) $mutationType = 'schedule';
         }
 
         $mutationNumber = !empty($validated['mutation_number'])
@@ -365,6 +446,8 @@ class EmployeeMutationController extends Controller
             $oldEmployeeType,
             $oldUserRole,
             $oldUserIsActive,
+            $oldShiftId,
+            $oldShiftName,
             $oldBaseSalary,
             $newAreaId,
             $newAreaName,
@@ -374,6 +457,14 @@ class EmployeeMutationController extends Controller
             $newUserRole,
             $newUserIsActive,
             $newUserPassword,
+            $newShiftId,
+            $newShiftName,
+            $schedulePattern,
+            $workDays,
+            $offDays,
+            $scheduleLabel,
+            $syncWorkSchedule,
+            $scheduleEndMode,
             $newBaseSalary,
             $salaryDiff,
             $syncToEmployee
@@ -393,6 +484,8 @@ class EmployeeMutationController extends Controller
                 'old_employee_type' => $oldEmployeeType,
                 'old_user_role' => $oldUserRole,
                 'old_user_is_active' => $oldUserIsActive,
+                'old_shift_id' => $oldShiftId,
+                'old_shift_name' => $oldShiftName,
                 'old_base_salary' => $oldBaseSalary,
                 'new_area_id' => $newAreaId,
                 'new_area_name' => $newAreaName,
@@ -401,6 +494,13 @@ class EmployeeMutationController extends Controller
                 'new_employee_type' => $newEmployeeType,
                 'new_user_role' => $newUserRole,
                 'new_user_is_active' => $newUserIsActive,
+                'new_shift_id' => $newShiftId,
+                'new_shift_name' => $newShiftName,
+                'work_schedule_pattern' => $schedulePattern,
+                'work_days' => $workDays,
+                'off_days' => $offDays,
+                'work_schedule_label' => $scheduleLabel,
+                'sync_work_schedule' => $syncWorkSchedule,
                 'new_base_salary' => $newBaseSalary,
                 'salary_diff' => $salaryDiff,
                 'reason' => $validated['reason'],
@@ -414,16 +514,16 @@ class EmployeeMutationController extends Controller
             ]);
 
             if ($syncToEmployee) {
-                $this->syncMutationToEmployeeAndUser($mutation, $employee, $linkedUser, $newUserPassword);
+                $this->syncMutationToEmployeeAndUser($mutation, $employee, $linkedUser, $newUserPassword, $scheduleEndMode);
             }
         });
 
         return redirect()->route('employee-mutations.index')
-            ->with('success', "Surat Keputusan Mutasi ({$mutationNumber}) untuk {$employee->name} berhasil diterbitkan. Wilayah Kerja, Gaji Pokok, serta Role & Akses Manajemen User telah tersinkron otomatis.");
+            ->with('success', "Surat Keputusan Mutasi ({$mutationNumber}) untuk {$employee->name} berhasil diterbitkan. Tanggal Mutasi, Wilayah Kerja, Jadwal Roster Shift, Gaji Pokok, serta Manajemen User telah tersinkron otomatis.");
     }
 
     /**
-     * Update / Koreksi Data SK Mutasi & Sinkronkan Ulang ke Karyawan + Manajemen User
+     * Update / Koreksi Data SK Mutasi & Sinkronkan Ulang ke Karyawan + Jadwal Kerja + Manajemen User
      */
     public function update(Request $request, EmployeeMutation $employeeMutation)
     {
@@ -431,7 +531,7 @@ class EmployeeMutationController extends Controller
 
         $validated = $request->validate([
             'mutation_number' => 'required|string|max:100|unique:employee_mutations,mutation_number,' . $employeeMutation->id,
-            'mutation_type' => 'required|in:area,salary,position,role,combined',
+            'mutation_type' => 'required|in:area,salary,position,role,schedule,combined',
             'letter_date' => 'required|date',
             'effective_date' => 'required|date',
             'new_area_id' => 'nullable|exists:areas,id',
@@ -442,6 +542,14 @@ class EmployeeMutationController extends Controller
             'new_user_role' => 'nullable|string|max:60',
             'new_user_is_active' => 'nullable|boolean',
             'new_user_password' => 'nullable|string|min:6|max:100',
+            'new_shift_id' => 'nullable|integer',
+            'work_schedule_pattern' => 'nullable|string|in:weekly_6_1,weekly_5_2,full_work,custom_days,keep_existing',
+            'work_days' => 'nullable|array',
+            'work_days.*' => 'integer|min:0|max:6',
+            'off_days' => 'nullable|array',
+            'off_days.*' => 'integer|min:0|max:6',
+            'sync_work_schedule' => 'nullable|boolean',
+            'schedule_end_mode' => 'nullable|string|in:current_month,next_month',
             'new_base_salary' => 'required|numeric|min:0',
             'reason' => 'required|string|max:255',
             'considerations' => 'nullable|string|max:2000',
@@ -476,6 +584,22 @@ class EmployeeMutationController extends Controller
             : ($employeeMutation->new_user_is_active ?? true);
         $newUserPassword = !empty($validated['new_user_password']) ? $validated['new_user_password'] : null;
 
+        $newShiftId = !empty($validated['new_shift_id']) ? (int) $validated['new_shift_id'] : ($employeeMutation->new_shift_id ?: $employeeMutation->old_shift_id);
+        $newShift = $newShiftId ? Shift::withoutGlobalScopes()->find($newShiftId) : null;
+        $newShiftName = $newShift
+            ? "{$newShift->name} ({$newShift->formatted_time})"
+            : ($employeeMutation->new_shift_name ?: $employeeMutation->old_shift_name ?: 'Reguler (08:00 - 17:00)');
+
+        $schedulePattern = $validated['work_schedule_pattern'] ?? ($employeeMutation->work_schedule_pattern ?: 'weekly_6_1');
+        [$workDays, $offDays, $scheduleLabel] = $this->resolveScheduleDaysAndLabel(
+            $schedulePattern,
+            $request->input('work_days'),
+            $request->input('off_days'),
+            $newShiftName
+        );
+        $syncWorkSchedule = $request->boolean('sync_work_schedule', true);
+        $scheduleEndMode = $request->input('schedule_end_mode', 'current_month');
+
         $newBaseSalary = (float) $validated['new_base_salary'];
         $salaryDiff = $newBaseSalary - (float) $employeeMutation->old_base_salary;
 
@@ -486,8 +610,9 @@ class EmployeeMutationController extends Controller
             || mb_strtolower(trim((string) $employeeMutation->old_employee_type)) !== mb_strtolower(trim((string) $newEmployeeType));
         $roleChanged = mb_strtolower(trim((string) $employeeMutation->old_user_role)) !== mb_strtolower(trim((string) $newUserRole))
             || (bool) ($employeeMutation->old_user_is_active ?? true) !== (bool) $newUserIsActive;
+        $shiftChanged = (int) ($employeeMutation->old_shift_id ?? 0) !== (int) ($newShiftId ?? 0);
 
-        $changedDimensions = ($areaChanged ? 1 : 0) + ($salaryChanged ? 1 : 0) + (($posChanged || $roleChanged) ? 1 : 0);
+        $changedDimensions = ($areaChanged ? 1 : 0) + ($salaryChanged ? 1 : 0) + (($posChanged || $roleChanged) ? 1 : 0) + ($shiftChanged ? 1 : 0);
         $mutationType = $validated['mutation_type'];
         if ($changedDimensions > 1) {
             $mutationType = 'combined';
@@ -495,6 +620,7 @@ class EmployeeMutationController extends Controller
             if ($areaChanged) $mutationType = 'area';
             elseif ($salaryChanged) $mutationType = 'salary';
             elseif ($posChanged || $roleChanged) $mutationType = 'position';
+            elseif ($shiftChanged) $mutationType = 'schedule';
         }
 
         $syncToEmployee = $request->boolean('sync_to_employee', true);
@@ -513,6 +639,14 @@ class EmployeeMutationController extends Controller
             $newUserRole,
             $newUserIsActive,
             $newUserPassword,
+            $newShiftId,
+            $newShiftName,
+            $schedulePattern,
+            $workDays,
+            $offDays,
+            $scheduleLabel,
+            $syncWorkSchedule,
+            $scheduleEndMode,
             $newBaseSalary,
             $salaryDiff,
             $syncToEmployee
@@ -529,6 +663,13 @@ class EmployeeMutationController extends Controller
                 'new_employee_type' => $newEmployeeType,
                 'new_user_role' => $newUserRole,
                 'new_user_is_active' => $newUserIsActive,
+                'new_shift_id' => $newShiftId,
+                'new_shift_name' => $newShiftName,
+                'work_schedule_pattern' => $schedulePattern,
+                'work_days' => $workDays,
+                'off_days' => $offDays,
+                'work_schedule_label' => $scheduleLabel,
+                'sync_work_schedule' => $syncWorkSchedule,
                 'new_base_salary' => $newBaseSalary,
                 'salary_diff' => $salaryDiff,
                 'reason' => $validated['reason'],
@@ -541,16 +682,16 @@ class EmployeeMutationController extends Controller
             ]);
 
             if ($syncToEmployee) {
-                $this->syncMutationToEmployeeAndUser($employeeMutation, $employee, $linkedUser, $newUserPassword);
+                $this->syncMutationToEmployeeAndUser($employeeMutation, $employee, $linkedUser, $newUserPassword, $scheduleEndMode);
             }
         });
 
         return redirect()->back()
-            ->with('success', "SK Mutasi {$employeeMutation->mutation_number} berhasil diperbarui dan disinkronkan ke Data Karyawan, Payroll, serta Manajemen User.");
+            ->with('success', "SK Mutasi {$employeeMutation->mutation_number} berhasil diperbarui dan disinkronkan ke Data Karyawan, Jadwal Roster Kerja, Payroll, serta Manajemen User.");
     }
 
     /**
-     * Hapus / Batalkan SK Mutasi (dengan Opsi Rollback ke Area, Role Manajemen User & Gaji Semula)
+     * Hapus / Batalkan SK Mutasi (dengan Opsi Rollback ke Area, Shift, Role Manajemen User & Gaji Semula)
      */
     public function destroy(Request $request, EmployeeMutation $employeeMutation)
     {
@@ -574,15 +715,20 @@ class EmployeeMutationController extends Controller
                         'allowed_attendance_areas' => $oldAllowed,
                         'position' => $employeeMutation->old_position ?: $employee->position,
                         'employee_type' => $employeeMutation->old_employee_type ?: $employee->employee_type,
+                        'shift_id' => $employeeMutation->old_shift_id ?: $employee->shift_id,
                         'base_salary' => (float) $employeeMutation->old_base_salary,
                     ]);
+
+                    // Hapus jadwal roster masa depan yang di-generate oleh SK Mutasi ini
+                    WorkSchedule::where('employee_id', $employee->id)
+                        ->where('notes', 'like', '%SK Mutasi ' . $employeeMutation->mutation_number . '%')
+                        ->delete();
 
                     if ($linkedUser) {
                         $restoreRole = !empty($employeeMutation->old_user_role)
                             ? strtolower(trim($employeeMutation->old_user_role))
                             : $linkedUser->role;
 
-                        // Proteksi Super Admin utama
                         if ($linkedUser->id === 1) {
                             $restoreRole = 'admin';
                         }
@@ -609,7 +755,7 @@ class EmployeeMutationController extends Controller
         });
 
         $msg = $rollback
-            ? "SK Mutasi {$mutationNum} dihapus dan data Area, Gaji & Role Manajemen User {$empName} telah dikembalikan (rollback) ke kondisi semula."
+            ? "SK Mutasi {$mutationNum} dihapus dan data Area, Jadwal Shift, Gaji & Role Manajemen User {$empName} telah dikembalikan (rollback) ke kondisi semula."
             : "SK Mutasi {$mutationNum} berhasil dihapus dari riwayat.";
 
         return redirect()->back()->with('success', $msg);
@@ -622,7 +768,7 @@ class EmployeeMutationController extends Controller
     {
         $this->authorizeAccess(['menu_hr_mutations', 'hr_mutations_print']);
 
-        $employeeMutation->load(['employee.area', 'user', 'oldArea', 'newArea', 'approver']);
+        $employeeMutation->load(['employee.area', 'employee.shift', 'user', 'oldArea', 'newArea', 'oldShift', 'newShift', 'approver']);
         $employee = $employeeMutation->employee;
 
         $compModel = $employeeMutation->company_id ? Company::find($employeeMutation->company_id) : null;
@@ -734,13 +880,82 @@ class EmployeeMutationController extends Controller
     }
 
     /**
-     * Sinkronisasi Atomik ke Tabel Employees, Manajemen User (Users + Spatie Role), dan Draft Payroll
+     * Susun array work_days, off_days, dan label deskriptif Jadwal Kerja
+     */
+    private function resolveScheduleDaysAndLabel(
+        string $pattern,
+        ?array $inputWorkDays,
+        ?array $inputOffDays,
+        ?string $shiftName = null
+    ): array {
+        $dayNames = [
+            1 => 'Senin',
+            2 => 'Selasa',
+            3 => 'Rabu',
+            4 => 'Kamis',
+            5 => 'Jumat',
+            6 => 'Sabtu',
+            0 => 'Minggu',
+        ];
+        $allDaysOrder = [1, 2, 3, 4, 5, 6, 0];
+
+        if ($pattern === 'weekly_6_1') {
+            $offDays = (is_array($inputOffDays) && count($inputOffDays) > 0)
+                ? array_values(array_unique(array_map('intval', $inputOffDays)))
+                : [0];
+            $workDays = array_values(array_diff($allDaysOrder, $offDays));
+        } elseif ($pattern === 'weekly_5_2') {
+            $offDays = (is_array($inputOffDays) && count($inputOffDays) > 0)
+                ? array_values(array_unique(array_map('intval', $inputOffDays)))
+                : [6, 0];
+            $workDays = array_values(array_diff($allDaysOrder, $offDays));
+        } elseif ($pattern === 'full_work') {
+            $workDays = $allDaysOrder;
+            $offDays = [];
+        } elseif ($pattern === 'custom_days') {
+            if (is_array($inputWorkDays) && count($inputWorkDays) > 0) {
+                $workDays = array_values(array_intersect($allDaysOrder, array_map('intval', $inputWorkDays)));
+                $offDays = array_values(array_diff($allDaysOrder, $workDays));
+            } elseif (is_array($inputOffDays)) {
+                $offDays = array_values(array_intersect($allDaysOrder, array_map('intval', $inputOffDays)));
+                $workDays = array_values(array_diff($allDaysOrder, $offDays));
+            } else {
+                $workDays = [1, 2, 3, 4, 5, 6];
+                $offDays = [0];
+            }
+        } else {
+            // keep_existing
+            $workDays = [1, 2, 3, 4, 5, 6];
+            $offDays = [0];
+            return [$workDays, $offDays, 'Mengikuti Jadwal Roster Aktif'];
+        }
+
+        $offNames = array_map(fn($d) => $dayNames[$d] ?? '', $offDays);
+        $workCount = count($workDays);
+
+        if ($workCount === 7) {
+            $label = '7 Hari Kerja Penuh (Senin – Minggu)';
+        } elseif ($workDays === [1, 2, 3, 4, 5, 6] && $offDays === [0]) {
+            $label = '6 Hari Kerja (Senin – Sabtu) • Libur: Minggu';
+        } elseif ($workDays === [1, 2, 3, 4, 5] && empty(array_diff($offDays, [6, 0]))) {
+            $label = '5 Hari Kerja (Senin – Jumat) • Libur: Sabtu & Minggu';
+        } else {
+            $offText = !empty($offNames) ? implode(', ', $offNames) : 'Tanpa Libur';
+            $label = "{$workCount} Hari Kerja/Minggu • Libur: {$offText}";
+        }
+
+        return [$workDays, $offDays, $label];
+    }
+
+    /**
+     * Sinkronisasi Atomik ke Tabel Employees, Jadwal Roster (WorkSchedule), Manajemen User, dan Draft Payroll
      */
     private function syncMutationToEmployeeAndUser(
         EmployeeMutation $mutation,
         Employee $employee,
         ?User $linkedUser = null,
-        ?string $newUserPassword = null
+        ?string $newUserPassword = null,
+        string $scheduleEndMode = 'current_month'
     ): void {
         $allowedAreas = is_array($mutation->new_allowed_areas)
             ? array_values(array_unique(array_filter(array_map('intval', $mutation->new_allowed_areas))))
@@ -751,8 +966,14 @@ class EmployeeMutationController extends Controller
             'allowed_attendance_areas' => $allowedAreas,
             'position' => $mutation->new_position ?: $employee->position,
             'employee_type' => $mutation->new_employee_type ?: $employee->employee_type,
+            'shift_id' => $mutation->new_shift_id ?: $employee->shift_id,
             'base_salary' => (float) $mutation->new_base_salary,
         ]);
+
+        // Sinkronisasi Otomatis ke Jadwal Kerja / Roster (WorkSchedule) mulai Tanggal Mutasi (effective_date)
+        if ($mutation->sync_work_schedule && $mutation->work_schedule_pattern !== 'keep_existing') {
+            $this->syncEmployeeWorkSchedule($mutation, $employee, $scheduleEndMode);
+        }
 
         $user = $linkedUser ?: $this->findLinkedUser($employee, $mutation->user_id);
 
@@ -760,7 +981,6 @@ class EmployeeMutationController extends Controller
             ? strtolower(trim($mutation->new_user_role))
             : ($user ? ($user->roles->first()?->name ?: $user->role) : EmployeeController::mapPositionToRole($mutation->new_position ?: $employee->position));
 
-        // Jika karyawan belum memiliki akun di Manajemen User tetapi memiliki email, buatkan otomatis
         if (!$user && !empty($employee->email)) {
             $user = User::create([
                 'company_id' => $employee->company_id ?: 1,
@@ -787,7 +1007,6 @@ class EmployeeMutationController extends Controller
                 $mutation->update(['user_id' => $user->id]);
             }
 
-            // Proteksi akun Super Admin utama (ID 1)
             if ($user->id === 1) {
                 $targetRole = 'admin';
             }
@@ -815,6 +1034,62 @@ class EmployeeMutationController extends Controller
 
             $this->assignSpatieRoleToUser($user, $targetRole);
             $this->syncUnpaidPayrollBaseSalary($user, (float) $mutation->new_base_salary);
+        }
+    }
+
+    /**
+     * Generate / Perbarui Jadwal Kerja (WorkSchedule) Pegawai mulai Tanggal Mutasi (effective_date)
+     */
+    private function syncEmployeeWorkSchedule(
+        EmployeeMutation $mutation,
+        Employee $employee,
+        string $scheduleEndMode = 'current_month'
+    ): void {
+        $startDate = Carbon::parse($mutation->effective_date)->startOfDay();
+        $endDate = $scheduleEndMode === 'next_month'
+            ? $startDate->copy()->addMonthNoOverflow()->endOfMonth()
+            : $startDate->copy()->endOfMonth();
+
+        // Jika tanggal mutasi berada di 5 hari terakhir bulan ini, pastikan minimal ter-generate sampai akhir bulan
+        if ($endDate->lt($startDate)) {
+            $endDate = $startDate->copy()->endOfMonth();
+        }
+
+        $shiftId = $mutation->new_shift_id ?: ($employee->shift_id ?: Shift::withoutGlobalScopes()->value('id'));
+        $offDays = is_array($mutation->off_days) ? array_map('intval', $mutation->off_days) : [0];
+        $noteTag = 'SK Mutasi ' . $mutation->mutation_number;
+
+        $curDate = $startDate->copy();
+        while ($curDate->lte($endDate)) {
+            $dateStr = $curDate->format('Y-m-d');
+            $dayOfWeek = $curDate->dayOfWeek; // 0 = Minggu ... 6 = Sabtu
+
+            $existing = WorkSchedule::where('employee_id', $employee->id)
+                ->whereDate('date', $dateStr)
+                ->first();
+
+            // Jangan timpa jadwal cuti / sakit yang sudah disetujui
+            if ($existing && in_array($existing->status, ['leave', 'sick'], true)) {
+                $curDate->addDay();
+                continue;
+            }
+
+            $isOffDay = in_array($dayOfWeek, $offDays, true);
+
+            WorkSchedule::updateOrCreate(
+                [
+                    'employee_id' => $employee->id,
+                    'date' => $dateStr,
+                ],
+                [
+                    'company_id' => $employee->company_id ?: 1,
+                    'shift_id' => $isOffDay ? null : $shiftId,
+                    'status' => $isOffDay ? 'off' : 'work',
+                    'notes' => $noteTag,
+                ]
+            );
+
+            $curDate->addDay();
         }
     }
 

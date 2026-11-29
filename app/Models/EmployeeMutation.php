@@ -16,12 +16,15 @@ class EmployeeMutation extends Model
         'letter_date' => 'date',
         'old_allowed_areas' => 'array',
         'new_allowed_areas' => 'array',
+        'work_days' => 'array',
+        'off_days' => 'array',
         'old_base_salary' => 'float',
         'new_base_salary' => 'float',
         'salary_diff' => 'float',
         'old_user_is_active' => 'boolean',
         'new_user_is_active' => 'boolean',
         'sync_to_employee' => 'boolean',
+        'sync_work_schedule' => 'boolean',
         'approver_signed_at' => 'datetime',
         'employee_signed_at' => 'datetime',
     ];
@@ -32,6 +35,7 @@ class EmployeeMutation extends Model
         'is_salary_changed',
         'is_position_changed',
         'is_role_changed',
+        'is_shift_changed',
     ];
 
     public function employee()
@@ -54,6 +58,16 @@ class EmployeeMutation extends Model
         return $this->belongsTo(Area::class, 'new_area_id');
     }
 
+    public function oldShift()
+    {
+        return $this->belongsTo(Shift::class, 'old_shift_id');
+    }
+
+    public function newShift()
+    {
+        return $this->belongsTo(Shift::class, 'new_shift_id');
+    }
+
     public function approver()
     {
         return $this->belongsTo(User::class, 'approved_by');
@@ -66,7 +80,8 @@ class EmployeeMutation extends Model
             'salary' => 'Penyesuaian Gaji Pokok',
             'position' => 'Mutasi Jabatan & Role User',
             'role' => 'Perubahan Role & Akses Manajemen User',
-            'combined' => 'Mutasi Terpadu (Area, Jabatan, Role User & Gaji)',
+            'schedule' => 'Perubahan Shift & Jadwal Kerja',
+            'combined' => 'Mutasi Terpadu (Area, Jabatan, Jadwal & Gaji)',
             default => 'Mutasi & Penyesuaian Pegawai',
         };
     }
@@ -106,5 +121,11 @@ class EmployeeMutation extends Model
             return true;
         }
         return false;
+    }
+
+    public function getIsShiftChangedAttribute(): bool
+    {
+        return (int) ($this->old_shift_id ?? 0) !== (int) ($this->new_shift_id ?? 0)
+            || (!empty($this->new_shift_name) && $this->old_shift_name !== $this->new_shift_name);
     }
 }
