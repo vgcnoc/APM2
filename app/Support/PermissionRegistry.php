@@ -847,6 +847,24 @@ class PermissionRegistry
                 ],
             ],
 
+            // ── 15B. SURAT MUTASI, PEMINDAHAN WILAYAH & PENYESUAIAN GAJI PEGAWAI (KHUSUS HRD & FINANCE) ──
+            [
+                'group' => 'Surat Mutasi & Penyesuaian Gaji Pegawai',
+                'category' => 'hrd',
+                'icon' => 'document-text',
+                'menu_parent' => 'menu_hr_mutations',
+                'permissions' => [
+                    ['name' => 'menu_hr_mutations', 'type' => 'menu', 'label' => 'Akses Menu Surat Mutasi, Pindah Area & Perubahan Gaji'],
+                    ['name' => 'hr_mutations_card_stats', 'type' => 'card', 'label' => 'Card Ringkasan SK Mutasi, Pindah Wilayah & Penyesuaian Gaji'],
+                    ['name' => 'hr_mutations_filter', 'type' => 'filter', 'label' => 'Filter Pencarian, Jenis Mutasi, Area & Periode SK'],
+                    ['name' => 'hr_mutations_create', 'type' => 'button', 'label' => 'Tombol Buat Surat Mutasi / Pindah Area & Perubahan Gaji'],
+                    ['name' => 'hr_mutations_edit', 'type' => 'button', 'label' => 'Tombol Edit & Koreksi SK Mutasi Pegawai'],
+                    ['name' => 'hr_mutations_print', 'type' => 'button', 'label' => 'Tombol Cetak / Download PDF Surat Keputusan (SK) Mutasi'],
+                    ['name' => 'hr_mutations_sign', 'type' => 'button', 'label' => 'Tombol Tanda Tangan Digital SK Mutasi (HRD & Pegawai)'],
+                    ['name' => 'hr_mutations_delete', 'type' => 'button', 'label' => 'Tombol Hapus / Batalkan & Rollback SK Mutasi Pegawai'],
+                ],
+            ],
+
             // ── 16. PRESENSI & ABSENSI ──────────────────────────────
             [
                 'group' => 'Presensi & Absensi Karyawan',
@@ -1688,8 +1706,8 @@ class PermissionRegistry
         ])));
         $presets['Dispatcher'] = $presets['dispatcher'];
 
-        // Preset gabungan HRD & Finance
-        $presets['hrd & finance'] = array_values(array_unique(array_merge(
+        // Preset gabungan HRD & Keuangan (tanpa Surat Mutasi khusus HRD & Finance)
+        $baseHrdFinance = array_values(array_unique(array_merge(
             $presets['hrd'],
             $presets['finance'],
             [
@@ -1712,9 +1730,24 @@ class PermissionRegistry
                 'project_invoices_view_all',
             ]
         )));
+        $presets['hrd & keuangan'] = $baseHrdFinance;
+
+        // Preset khusus HRD & Finance (termasuk Surat Mutasi, Pemindahan Area & Perubahan Gaji)
+        $presets['hrd & finance'] = array_values(array_unique(array_merge(
+            $baseHrdFinance,
+            [
+                'menu_hr_mutations',
+                'hr_mutations_card_stats',
+                'hr_mutations_filter',
+                'hr_mutations_create',
+                'hr_mutations_edit',
+                'hr_mutations_print',
+                'hr_mutations_sign',
+                'hr_mutations_delete',
+            ]
+        )));
         $presets['HRD & Finance'] = $presets['hrd & finance'];
         $presets['HRD & FINANCE'] = $presets['hrd & finance'];
-        $presets['hrd & keuangan'] = $presets['hrd & finance'];
         $presets['Finance'] = $presets['finance'];
         $presets['HRD'] = $presets['hrd'];
 

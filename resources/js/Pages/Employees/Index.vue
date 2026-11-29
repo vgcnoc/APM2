@@ -208,6 +208,17 @@
                             <span>Migrasi Excel/CSV</span>
                         </Link>
 
+                        <!-- Action: Surat Mutasi, Wilayah & Gaji (Khusus HRD & Finance) -->
+                        <Link
+                            v-if="can('menu_hr_mutations')"
+                            href="/employee-mutations"
+                            class="inline-flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl border border-amber-200 bg-amber-50/80 text-amber-800 hover:bg-amber-100 font-bold text-sm transition-all shadow-xs"
+                            title="Kelola Surat Keputusan (SK) Mutasi Pegawai, Pemindahan Wilayah & Penyesuaian Gaji"
+                        >
+                            <span>📜</span>
+                            <span>Surat Mutasi &amp; Gaji</span>
+                        </Link>
+
                         <!-- Action: Tambah Karyawan -->
                         <button v-if="can('hr_employees_create')" @click="openModal()" class="btn-primary shrink-0 flex items-center justify-center gap-2 py-2.5 px-4">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -491,6 +502,18 @@
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
                                             </svg>
                                         </button>
+
+                                        <!-- Aksi: Buat Surat Mutasi / Pindah Area & Gaji (Khusus HRD & Finance) -->
+                                        <Link
+                                            v-if="emp.status !== 'resigned' && can('hr_mutations_create')"
+                                            :href="`/employee-mutations?create_for=${emp.id}`"
+                                            title="Buat Surat Mutasi, Pindah Area & Perubahan Gaji"
+                                            class="p-1.5 text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 rounded-lg transition-colors border border-amber-200"
+                                        >
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+                                            </svg>
+                                        </Link>
 
                                         <!-- Aksi Update / Edit Data Karyawan -->
                                         <button 

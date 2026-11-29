@@ -338,6 +338,16 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('employees', \App\Http\Controllers\EmployeeController::class);
     Route::post('employees/{employee}/update', [\App\Http\Controllers\EmployeeController::class, 'update'])->name('employees.update.post');
     Route::post('employees/{employee}/delete', [\App\Http\Controllers\EmployeeController::class, 'destroy'])->name('employees.destroy.post');
+
+    // ── Surat Keputusan (SK) Mutasi Pegawai, Pindah Area & Perubahan Gaji (Khusus HRD & Finance) ──
+    Route::middleware(['role_or_permission:admin|super admin|hrd & finance|menu_hr_mutations|hr_mutations_create|hr_mutations_print'])->group(function () {
+        Route::get('employee-mutations', [\App\Http\Controllers\EmployeeMutationController::class, 'index'])->name('employee-mutations.index');
+        Route::post('employee-mutations', [\App\Http\Controllers\EmployeeMutationController::class, 'store'])->name('employee-mutations.store');
+        Route::match(['put', 'post'], 'employee-mutations/{employeeMutation}/update', [\App\Http\Controllers\EmployeeMutationController::class, 'update'])->name('employee-mutations.update');
+        Route::match(['delete', 'post'], 'employee-mutations/{employeeMutation}/delete', [\App\Http\Controllers\EmployeeMutationController::class, 'destroy'])->name('employee-mutations.destroy');
+        Route::get('employee-mutations/{employeeMutation}/print', [\App\Http\Controllers\EmployeeMutationController::class, 'print'])->name('employee-mutations.print');
+        Route::post('employee-mutations/{employeeMutation}/signature', [\App\Http\Controllers\EmployeeMutationController::class, 'saveSignature'])->name('employee-mutations.signature');
+    });
     Route::resource('positions', \App\Http\Controllers\PositionController::class);
     Route::post('positions/{position}/update', [\App\Http\Controllers\PositionController::class, 'update'])->name('positions.update.post');
     Route::post('positions/{position}/delete', [\App\Http\Controllers\PositionController::class, 'destroy'])->name('positions.destroy.post');

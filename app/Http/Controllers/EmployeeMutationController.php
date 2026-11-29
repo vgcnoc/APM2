@@ -1,0 +1,779 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Area;
+use App\Models\Company;
+use App\Models\Employee;
+use App\Models\EmployeeMutation;
+use App\Models\Payroll;
+use App\Models\Position;
+use App\Models\Setting;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+
+class EmployeeMutationController extends Controller
+{
+    /**
+     * Validasi akses: Hanya untuk akun yang memiliki permission Surat Mutasi (hrd & finance / admin).
+     */
+    private function authorizeAccess(array $permissions = ['menu_hr_mutations']): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(403, 'Silakan login terlebih dahulu.');
+        }
+
+        if ($user->hasRole('admin') || $user->isSuperAdmin()) {
+            return;
+        }
+
+        foreach ($permissions as $perm) {
+            if ($user->can($perm)) {
+                return;
+            }
+        }
+
+        abort(403, 'Akses ditolak. Modul Surat Mutasi, Pemindahan Area & Perubahan Gaji hanya diizinkan untuk akun HRD & Finance.');
+    }
+
+    /**
+     * Halaman Utama Daftar & Manajemen Surat Mutasi Pegawai
+     */
+    public function index(Request $request)
+    {
+        $this->authorizeAccess(['menu_hr_mutations', 'hr_mutations_create', 'hr_mutations_print']);
+
+        $query = EmployeeMutation::query()
+            ->with([
+                'employee:id,name,iak_number,position,employee_type,email,phone,photo,area_id,allowed_attendance_areas,base_salary,join_date,status',
+                'employee.area:id,name',
+                'oldArea:id,name',
+                'newArea:id,name',
+                'approver:id,name,role',
+            ]);
+
+        if ($request->filled('search')) {
+            $search = trim($request->search);
+            $query->where(function ($q) use ($search) {
+                $q->where('mutation_number', 'like', "%{$search}%")
+                  ->orWhere('reason', 'like', "%{$search}%")
+                  ->orWhere('old_area_name', 'like', "%{$search}%")
+                  ->orWhere('new_area_name', 'like', "%{$search}%")
+                  ->orWhere('old_position', 'like', "%{$search}%")
+                  ->orWhere('new_position', 'like', "%{$search}%")
+                  ->orWhereHas('employee', function ($eq) use ($search) {
+                      $eq->where('name', 'like', "%{$search}%")
+                         ->orWhere('iak_number', 'like', "%{$search}%")
+                         ->orWhere('email', 'like', "%{$search}%")
+                         ->orWhere('phone', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        if ($request->filled('mutation_type')) {
+            $query->where('mutation_type', $request->mutation_type);
+        }
+
+        if ($request->filled('area_id')) {
+            $areaId = (int) $request->area_id;
+            $query->where(function ($q) use ($areaId) {
+                $q->where('old_area_id', $areaId)->orWhere('new_area_id', $areaId);
+            });
+        }
+
+        if ($request->filled('employee_id')) {
+            $query->where('employee_id', (int) $request->employee_id);
+        }
+
+        $statusFilter = $request->input('status', 'all');
+        if ($statusFilter && $statusFilter !== 'all') {
+            $query->where('status', $statusFilter);
+        }
+
+        if ($request->filled('month')) {
+            $query->whereMonth('effective_date', (int) $request->month);
+        }
+
+        if ($request->filled('year')) {
+            $query->whereYear('effective_date', (int) $request->year);
+        }
+
+        $mutations = $query->orderByDesc('effective_date')
+            ->orderByDesc('id')
+            ->paginate(15)
+            ->withQueryString();
+
+        $areaMap = Area::pluck('name', 'id')->toArray();
+
+        $mutations->getCollection()->transform(function (EmployeeMutation $m) use ($areaMap) {
+            $oldAllowedIds = is_array($m->old_allowed_areas) ? array_map('intval', $m->old_allowed_areas) : [];
+            $newAllowedIds = is_array($m->new_allowed_areas) ? array_map('intval', $m->new_allowed_areas) : [];
+
+            $m->old_allowed_areas_names = !empty($oldAllowedIds)
+                ? array_values(array_filter(array_map(fn($id) => $areaMap[$id] ?? null, $oldAllowedIds)))
+                : [];
+            $m->new_allowed_areas_names = !empty($newAllowedIds)
+                ? array_values(array_filter(array_map(fn($id) => $areaMap[$id] ?? null, $newAllowedIds)))
+                : [];
+
+            return $m;
+        });
+
+        // Statistik KPI Ringkasan SK Mutasi
+        $appliedQuery = EmployeeMutation::where('status', 'applied');
+        $totalMutations = (clone $appliedQuery)->count();
+        $areaMutations = (clone $appliedQuery)->whereRaw('COALESCE(old_area_id, 0) != COALESCE(new_area_id, 0)')->count();
+        $salaryMutations = (clone $appliedQuery)->whereRaw('ROUND(COALESCE(old_base_salary, 0)) != ROUND(COALESCE(new_base_salary, 0))')->count();
+        $positionMutations = (clone $appliedQuery)->whereRaw('LOWER(TRIM(COALESCE(old_position, ""))) != LOWER(TRIM(COALESCE(new_position, "")))')->count();
+        $totalSalaryDelta = (float) (clone $appliedQuery)->sum('salary_diff');
+
+        // Daftar karyawan aktif beserta gaji & area terkini (tersinkron dengan User jika base_salary di employees masih 0)
+        $usersByEmail = User::forCurrentCompany()
+            ->select('id', 'name', 'email', 'phone', 'area_id', 'accessible_areas', 'base_salary', 'role')
+            ->get()
+            ->keyBy(fn($u) => mb_strtolower(trim((string) $u->email)));
+
+        $employees = Employee::activeOnly()
+            ->with('area:id,name')
+            ->orderBy('name')
+            ->get()
+            ->map(function (Employee $emp) use ($usersByEmail) {
+                $emailKey = mb_strtolower(trim((string) $emp->email));
+                $linkedUser = ($emailKey && isset($usersByEmail[$emailKey])) ? $usersByEmail[$emailKey] : null;
+                $currentSalary = (float) $emp->base_salary;
+                if ($currentSalary <= 0 && $linkedUser && (float) $linkedUser->base_salary > 0) {
+                    $currentSalary = (float) $linkedUser->base_salary;
+                }
+
+                return [
+                    'id' => $emp->id,
+                    'user_id' => $linkedUser?->id,
+                    'name' => $emp->name,
+                    'iak_number' => $emp->iak_number,
+                    'position' => $emp->position,
+                    'employee_type' => $emp->employee_type ?: 'Tetap',
+                    'email' => $emp->email,
+                    'phone' => $emp->phone,
+                    'photo' => $emp->photo,
+                    'area_id' => $emp->area_id,
+                    'area_name' => $emp->area?->name ?: 'Belum Ditempatkan',
+                    'allowed_attendance_areas' => $emp->getAllowedAttendanceAreaIds(),
+                    'allowed_attendance_areas_text' => $emp->allowed_attendance_areas_text,
+                    'base_salary' => $currentSalary,
+                    'join_date' => $emp->join_date ? $emp->join_date->format('Y-m-d') : null,
+                    'lama_bekerja' => $emp->lama_bekerja,
+                ];
+            });
+
+        $areas = Area::orderBy('name')->get(['id', 'name']);
+        $positions = Position::orderBy('name')->get(['id', 'name']);
+
+        return Inertia::render('Employees/Mutations', [
+            'mutations' => $mutations,
+            'employees' => $employees,
+            'areas' => $areas,
+            'positions' => $positions,
+            'next_mutation_number' => self::generateNextMutationNumber(),
+            'default_approver' => [
+                'name' => auth()->user()?->name ?: 'Niken Kusumawati',
+                'title' => 'HRD & Finance',
+            ],
+            'stats' => [
+                'total' => $totalMutations,
+                'area_changed' => $areaMutations,
+                'salary_changed' => $salaryMutations,
+                'position_changed' => $positionMutations,
+                'total_salary_delta' => $totalSalaryDelta,
+            ],
+            'filters' => $request->only(['search', 'mutation_type', 'area_id', 'employee_id', 'status', 'month', 'year', 'create_for']),
+        ]);
+    }
+
+    /**
+     * Buat Surat Keputusan (SK) Mutasi Baru & Sinkronkan Area + Gaji secara Otomatis
+     */
+    public function store(Request $request)
+    {
+        $this->authorizeAccess(['hr_mutations_create']);
+
+        $validated = $request->validate([
+            'employee_id' => 'required|exists:employees,id',
+            'mutation_number' => 'nullable|string|max:100|unique:employee_mutations,mutation_number',
+            'mutation_type' => 'required|in:area,salary,position,combined',
+            'letter_date' => 'required|date',
+            'effective_date' => 'required|date',
+            'new_area_id' => 'nullable|exists:areas,id',
+            'new_allowed_areas' => 'nullable|array',
+            'new_allowed_areas.*' => 'nullable|integer|exists:areas,id',
+            'new_position' => 'nullable|string|max:255',
+            'new_employee_type' => 'nullable|string|max:60',
+            'new_base_salary' => 'required|numeric|min:0',
+            'reason' => 'required|string|max:255',
+            'considerations' => 'nullable|string|max:2000',
+            'decisions_notes' => 'nullable|string|max:2000',
+            'approver_name' => 'nullable|string|max:150',
+            'approver_title' => 'nullable|string|max:150',
+            'sync_to_employee' => 'nullable|boolean',
+        ]);
+
+        $employee = Employee::with('area')->findOrFail($validated['employee_id']);
+        $linkedUser = $this->findLinkedUser($employee);
+
+        // Snapshot kondisi lama (sebelum mutasi)
+        $oldAreaId = $employee->area_id;
+        $oldAreaName = $employee->area?->name ?: 'Belum Ditempatkan';
+        $oldAllowedAreas = $employee->getAllowedAttendanceAreaIds();
+        $oldPosition = $employee->position;
+        $oldEmployeeType = $employee->employee_type ?: 'Tetap';
+        $oldBaseSalary = (float) $employee->base_salary;
+        if ($oldBaseSalary <= 0 && $linkedUser && (float) $linkedUser->base_salary > 0) {
+            $oldBaseSalary = (float) $linkedUser->base_salary;
+        }
+
+        // Kondisi baru
+        $newAreaId = array_key_exists('new_area_id', $validated) && !empty($validated['new_area_id'])
+            ? (int) $validated['new_area_id']
+            : $oldAreaId;
+        $newArea = $newAreaId ? Area::find($newAreaId) : null;
+        $newAreaName = $newArea ? $newArea->name : 'Belum Ditempatkan';
+
+        // Penanganan cerdas Area Presensi (allowed_attendance_areas)
+        if ($request->has('new_allowed_areas') && is_array($request->input('new_allowed_areas'))) {
+            $newAllowedAreas = array_values(array_unique(array_filter(array_map('intval', $request->input('new_allowed_areas', [])))));
+            if ($newAreaId && !empty($newAllowedAreas) && !in_array($newAreaId, $newAllowedAreas, true)) {
+                $newAllowedAreas[] = $newAreaId;
+            }
+        } else {
+            // Jika area utama berubah, ganti area lama di allowed_areas dengan area baru secara otomatis
+            $newAllowedAreas = $oldAllowedAreas;
+            if ($oldAreaId && $newAreaId && (int) $oldAreaId !== (int) $newAreaId) {
+                $newAllowedAreas = array_values(array_unique(array_map(
+                    fn($id) => ((int) $id === (int) $oldAreaId) ? (int) $newAreaId : (int) $id,
+                    $oldAllowedAreas
+                )));
+                if (!in_array((int) $newAreaId, $newAllowedAreas, true)) {
+                    $newAllowedAreas[] = (int) $newAreaId;
+                }
+            } elseif ($newAreaId && empty($newAllowedAreas)) {
+                $newAllowedAreas = [(int) $newAreaId];
+            }
+        }
+
+        $newPosition = !empty($validated['new_position']) ? trim($validated['new_position']) : $oldPosition;
+        $newEmployeeType = !empty($validated['new_employee_type']) ? trim($validated['new_employee_type']) : $oldEmployeeType;
+        $newBaseSalary = (float) $validated['new_base_salary'];
+        $salaryDiff = $newBaseSalary - $oldBaseSalary;
+
+        // Klasifikasi cerdas jenis mutasi jika ada beberapa perubahan sekaligus
+        $areaChanged = (int) ($oldAreaId ?? 0) !== (int) ($newAreaId ?? 0) || $oldAllowedAreas !== $newAllowedAreas;
+        $salaryChanged = round($oldBaseSalary) !== round($newBaseSalary);
+        $posChanged = mb_strtolower(trim((string) $oldPosition)) !== mb_strtolower(trim((string) $newPosition))
+            || mb_strtolower(trim((string) $oldEmployeeType)) !== mb_strtolower(trim((string) $newEmployeeType));
+
+        $changedDimensions = ($areaChanged ? 1 : 0) + ($salaryChanged ? 1 : 0) + ($posChanged ? 1 : 0);
+        $mutationType = $validated['mutation_type'];
+        if ($changedDimensions > 1) {
+            $mutationType = 'combined';
+        } elseif ($changedDimensions === 1) {
+            if ($areaChanged) $mutationType = 'area';
+            elseif ($salaryChanged) $mutationType = 'salary';
+            elseif ($posChanged) $mutationType = 'position';
+        }
+
+        $mutationNumber = !empty($validated['mutation_number'])
+            ? trim($validated['mutation_number'])
+            : self::generateNextMutationNumber($validated['letter_date']);
+
+        $syncToEmployee = $request->boolean('sync_to_employee', true);
+
+        DB::transaction(function () use (
+            $employee,
+            $linkedUser,
+            $mutationNumber,
+            $mutationType,
+            $validated,
+            $oldAreaId,
+            $oldAreaName,
+            $oldAllowedAreas,
+            $oldPosition,
+            $oldEmployeeType,
+            $oldBaseSalary,
+            $newAreaId,
+            $newAreaName,
+            $newAllowedAreas,
+            $newPosition,
+            $newEmployeeType,
+            $newBaseSalary,
+            $salaryDiff,
+            $syncToEmployee
+        ) {
+            $mutation = EmployeeMutation::create([
+                'company_id' => $employee->company_id ?: (auth()->user()?->company_id ?: 1),
+                'mutation_number' => $mutationNumber,
+                'employee_id' => $employee->id,
+                'user_id' => $linkedUser?->id,
+                'mutation_type' => $mutationType,
+                'letter_date' => $validated['letter_date'],
+                'effective_date' => $validated['effective_date'],
+                'old_area_id' => $oldAreaId,
+                'old_area_name' => $oldAreaName,
+                'old_allowed_areas' => $oldAllowedAreas,
+                'old_position' => $oldPosition,
+                'old_employee_type' => $oldEmployeeType,
+                'old_base_salary' => $oldBaseSalary,
+                'new_area_id' => $newAreaId,
+                'new_area_name' => $newAreaName,
+                'new_allowed_areas' => $newAllowedAreas,
+                'new_position' => $newPosition,
+                'new_employee_type' => $newEmployeeType,
+                'new_base_salary' => $newBaseSalary,
+                'salary_diff' => $salaryDiff,
+                'reason' => $validated['reason'],
+                'considerations' => $validated['considerations'] ?? null,
+                'decisions_notes' => $validated['decisions_notes'] ?? null,
+                'status' => 'applied',
+                'sync_to_employee' => $syncToEmployee,
+                'approved_by' => auth()->id(),
+                'approver_name' => !empty($validated['approver_name']) ? $validated['approver_name'] : (auth()->user()?->name ?: 'Niken Kusumawati'),
+                'approver_title' => !empty($validated['approver_title']) ? $validated['approver_title'] : 'HRD & Finance',
+            ]);
+
+            if ($syncToEmployee) {
+                $this->syncMutationToEmployeeAndUser($mutation, $employee, $linkedUser);
+            }
+        });
+
+        return redirect()->route('employee-mutations.index')
+            ->with('success', "Surat Keputusan Mutasi ({$mutationNumber}) untuk {$employee->name} berhasil diterbitkan dan data Wilayah Kerja & Gaji Pokok telah tersinkron otomatis.");
+    }
+
+    /**
+     * Update / Koreksi Data SK Mutasi & Sinkronkan Ulang
+     */
+    public function update(Request $request, EmployeeMutation $employeeMutation)
+    {
+        $this->authorizeAccess(['hr_mutations_edit']);
+
+        $validated = $request->validate([
+            'mutation_number' => 'required|string|max:100|unique:employee_mutations,mutation_number,' . $employeeMutation->id,
+            'mutation_type' => 'required|in:area,salary,position,combined',
+            'letter_date' => 'required|date',
+            'effective_date' => 'required|date',
+            'new_area_id' => 'nullable|exists:areas,id',
+            'new_allowed_areas' => 'nullable|array',
+            'new_allowed_areas.*' => 'nullable|integer|exists:areas,id',
+            'new_position' => 'nullable|string|max:255',
+            'new_employee_type' => 'nullable|string|max:60',
+            'new_base_salary' => 'required|numeric|min:0',
+            'reason' => 'required|string|max:255',
+            'considerations' => 'nullable|string|max:2000',
+            'decisions_notes' => 'nullable|string|max:2000',
+            'approver_name' => 'nullable|string|max:150',
+            'approver_title' => 'nullable|string|max:150',
+            'sync_to_employee' => 'nullable|boolean',
+        ]);
+
+        $employee = Employee::findOrFail($employeeMutation->employee_id);
+        $linkedUser = $this->findLinkedUser($employee, $employeeMutation->user_id);
+
+        $newAreaId = !empty($validated['new_area_id']) ? (int) $validated['new_area_id'] : $employeeMutation->old_area_id;
+        $newArea = $newAreaId ? Area::find($newAreaId) : null;
+        $newAreaName = $newArea ? $newArea->name : 'Belum Ditempatkan';
+
+        $newAllowedAreas = $request->has('new_allowed_areas') && is_array($request->input('new_allowed_areas'))
+            ? array_values(array_unique(array_filter(array_map('intval', $request->input('new_allowed_areas', [])))))
+            : ($employeeMutation->new_allowed_areas ?: ($newAreaId ? [$newAreaId] : []));
+
+        if ($newAreaId && !empty($newAllowedAreas) && !in_array($newAreaId, $newAllowedAreas, true)) {
+            $newAllowedAreas[] = $newAreaId;
+        }
+
+        $newPosition = !empty($validated['new_position']) ? trim($validated['new_position']) : $employeeMutation->old_position;
+        $newEmployeeType = !empty($validated['new_employee_type']) ? trim($validated['new_employee_type']) : $employeeMutation->old_employee_type;
+        $newBaseSalary = (float) $validated['new_base_salary'];
+        $salaryDiff = $newBaseSalary - (float) $employeeMutation->old_base_salary;
+
+        $oldAllowedAreas = is_array($employeeMutation->old_allowed_areas) ? array_map('intval', $employeeMutation->old_allowed_areas) : [];
+        $areaChanged = (int) ($employeeMutation->old_area_id ?? 0) !== (int) ($newAreaId ?? 0) || $oldAllowedAreas !== $newAllowedAreas;
+        $salaryChanged = round((float) $employeeMutation->old_base_salary) !== round($newBaseSalary);
+        $posChanged = mb_strtolower(trim((string) $employeeMutation->old_position)) !== mb_strtolower(trim((string) $newPosition))
+            || mb_strtolower(trim((string) $employeeMutation->old_employee_type)) !== mb_strtolower(trim((string) $newEmployeeType));
+
+        $changedDimensions = ($areaChanged ? 1 : 0) + ($salaryChanged ? 1 : 0) + ($posChanged ? 1 : 0);
+        $mutationType = $validated['mutation_type'];
+        if ($changedDimensions > 1) {
+            $mutationType = 'combined';
+        } elseif ($changedDimensions === 1) {
+            if ($areaChanged) $mutationType = 'area';
+            elseif ($salaryChanged) $mutationType = 'salary';
+            elseif ($posChanged) $mutationType = 'position';
+        }
+
+        $syncToEmployee = $request->boolean('sync_to_employee', true);
+
+        DB::transaction(function () use (
+            $employeeMutation,
+            $employee,
+            $linkedUser,
+            $validated,
+            $mutationType,
+            $newAreaId,
+            $newAreaName,
+            $newAllowedAreas,
+            $newPosition,
+            $newEmployeeType,
+            $newBaseSalary,
+            $salaryDiff,
+            $syncToEmployee
+        ) {
+            $employeeMutation->update([
+                'mutation_number' => trim($validated['mutation_number']),
+                'mutation_type' => $mutationType,
+                'letter_date' => $validated['letter_date'],
+                'effective_date' => $validated['effective_date'],
+                'new_area_id' => $newAreaId,
+                'new_area_name' => $newAreaName,
+                'new_allowed_areas' => $newAllowedAreas,
+                'new_position' => $newPosition,
+                'new_employee_type' => $newEmployeeType,
+                'new_base_salary' => $newBaseSalary,
+                'salary_diff' => $salaryDiff,
+                'reason' => $validated['reason'],
+                'considerations' => $validated['considerations'] ?? null,
+                'decisions_notes' => $validated['decisions_notes'] ?? null,
+                'approver_name' => !empty($validated['approver_name']) ? $validated['approver_name'] : $employeeMutation->approver_name,
+                'approver_title' => !empty($validated['approver_title']) ? $validated['approver_title'] : $employeeMutation->approver_title,
+                'sync_to_employee' => $syncToEmployee,
+                'status' => 'applied',
+            ]);
+
+            if ($syncToEmployee) {
+                $this->syncMutationToEmployeeAndUser($employeeMutation, $employee, $linkedUser);
+            }
+        });
+
+        return redirect()->back()
+            ->with('success', "SK Mutasi {$employeeMutation->mutation_number} berhasil diperbarui dan disinkronkan ke data pegawai.");
+    }
+
+    /**
+     * Hapus / Batalkan SK Mutasi (dengan Opsi Rollback ke Area & Gaji Semula)
+     */
+    public function destroy(Request $request, EmployeeMutation $employeeMutation)
+    {
+        $this->authorizeAccess(['hr_mutations_delete']);
+
+        $rollback = $request->boolean('rollback', true);
+        $mutationNum = $employeeMutation->mutation_number;
+        $empName = $employeeMutation->employee?->name ?: 'Pegawai';
+
+        DB::transaction(function () use ($employeeMutation, $rollback) {
+            if ($rollback && $employeeMutation->status === 'applied') {
+                $employee = Employee::find($employeeMutation->employee_id);
+                if ($employee) {
+                    $linkedUser = $this->findLinkedUser($employee, $employeeMutation->user_id);
+                    $oldAllowed = is_array($employeeMutation->old_allowed_areas)
+                        ? array_values(array_unique(array_filter(array_map('intval', $employeeMutation->old_allowed_areas))))
+                        : ($employeeMutation->old_area_id ? [(int) $employeeMutation->old_area_id] : []);
+
+                    $employee->update([
+                        'area_id' => $employeeMutation->old_area_id,
+                        'allowed_attendance_areas' => $oldAllowed,
+                        'position' => $employeeMutation->old_position ?: $employee->position,
+                        'employee_type' => $employeeMutation->old_employee_type ?: $employee->employee_type,
+                        'base_salary' => (float) $employeeMutation->old_base_salary,
+                    ]);
+
+                    if ($linkedUser) {
+                        $linkedUser->update([
+                            'area_id' => $employeeMutation->old_area_id,
+                            'accessible_areas' => $oldAllowed,
+                            'base_salary' => (float) $employeeMutation->old_base_salary,
+                        ]);
+
+                        $this->syncUnpaidPayrollBaseSalary($linkedUser, (float) $employeeMutation->old_base_salary);
+                    }
+                }
+            }
+
+            $employeeMutation->delete();
+        });
+
+        $msg = $rollback
+            ? "SK Mutasi {$mutationNum} dihapus dan data Area & Gaji {$empName} telah dikembalikan (rollback) ke kondisi semula."
+            : "SK Mutasi {$mutationNum} berhasil dihapus dari riwayat.";
+
+        return redirect()->back()->with('success', $msg);
+    }
+
+    /**
+     * Cetak / Download PDF Surat Keputusan (SK) Mutasi Pegawai Resmi (A4)
+     */
+    public function print(EmployeeMutation $employeeMutation, Request $request)
+    {
+        $this->authorizeAccess(['menu_hr_mutations', 'hr_mutations_print']);
+
+        $employeeMutation->load(['employee.area', 'oldArea', 'newArea', 'approver']);
+        $employee = $employeeMutation->employee;
+
+        $compModel = $employeeMutation->company_id ? Company::find($employeeMutation->company_id) : null;
+        if ($compModel) {
+            $company = [
+                'name' => $compModel->brand_name ?: $compModel->name,
+                'legal_name' => $compModel->name ?: ($compModel->brand_name ?: Setting::get('company_name', 'PT. VIRUZS MEDIA NETWORK')),
+                'address' => $compModel->address ?: Setting::get('company_address', 'Layanan Internet Cepat & Stabil'),
+                'phone' => $compModel->phone ?: Setting::get('company_phone', ''),
+                'email' => $compModel->email ?: Setting::get('company_email', ''),
+                'website' => $compModel->website ?: Setting::get('company_website', ''),
+                'logo' => $compModel->logo_url ?: Setting::get('company_logo', null),
+            ];
+        } else {
+            $company = [
+                'name' => Setting::get('company_name', config('app.name', 'VIRUZS')),
+                'legal_name' => Setting::get('company_name', config('app.name', 'VIRUZS')),
+                'address' => Setting::get('company_address', 'Layanan Internet Cepat & Stabil'),
+                'phone' => Setting::get('company_phone', ''),
+                'email' => Setting::get('company_email', ''),
+                'website' => Setting::get('company_website', ''),
+                'logo' => Setting::get('company_logo', null),
+            ];
+        }
+
+        $areaMap = Area::pluck('name', 'id')->toArray();
+        $oldAllowedIds = is_array($employeeMutation->old_allowed_areas) ? array_map('intval', $employeeMutation->old_allowed_areas) : [];
+        $newAllowedIds = is_array($employeeMutation->new_allowed_areas) ? array_map('intval', $employeeMutation->new_allowed_areas) : [];
+
+        $oldAllowedText = !empty($oldAllowedIds)
+            ? implode(', ', array_filter(array_map(fn($id) => $areaMap[$id] ?? null, $oldAllowedIds)))
+            : ($employeeMutation->old_area_name ?: 'Semua Area');
+
+        $newAllowedText = !empty($newAllowedIds)
+            ? implode(', ', array_filter(array_map(fn($id) => $areaMap[$id] ?? null, $newAllowedIds)))
+            : ($employeeMutation->new_area_name ?: 'Semua Area');
+
+        $logoBase64 = $this->resolveCompanyLogoBase64($company['logo'] ?? null);
+        $isPdf = ($request->query('mode') === 'pdf');
+        $mutation = $employeeMutation;
+
+        if ($isPdf && class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
+            $safeNo = preg_replace('/[^A-Za-z0-9\-_]/', '_', $mutation->mutation_number);
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('print.employee-mutation', compact(
+                'mutation',
+                'employee',
+                'company',
+                'logoBase64',
+                'oldAllowedText',
+                'newAllowedText',
+                'isPdf'
+            ))->setPaper('a4', 'portrait');
+
+            return $pdf->download("SK_Mutasi_{$safeNo}.pdf");
+        }
+
+        return view('print.employee-mutation', compact(
+            'mutation',
+            'employee',
+            'company',
+            'logoBase64',
+            'oldAllowedText',
+            'newAllowedText',
+            'isPdf'
+        ));
+    }
+
+    /**
+     * Simpan Tanda Tangan Digital pada SK Mutasi (Pejabat HRD & Finance maupun Pegawai)
+     */
+    public function saveSignature(Request $request, EmployeeMutation $employeeMutation)
+    {
+        $this->authorizeAccess(['menu_hr_mutations', 'hr_mutations_sign', 'hr_mutations_print']);
+
+        $validated = $request->validate([
+            'role' => 'required|in:approver,employee',
+            'signature' => 'nullable|string',
+            'signer_name' => 'nullable|string|max:150',
+            'signer_title' => 'nullable|string|max:150',
+        ]);
+
+        if ($validated['role'] === 'approver') {
+            $updateData = [
+                'approver_signature' => $validated['signature'] ?: null,
+                'approver_signed_at' => !empty($validated['signature']) ? now() : null,
+            ];
+            if (!empty($validated['signer_name'])) {
+                $updateData['approver_name'] = trim($validated['signer_name']);
+            }
+            if (!empty($validated['signer_title'])) {
+                $updateData['approver_title'] = trim($validated['signer_title']);
+            }
+            $employeeMutation->update($updateData);
+        } else {
+            $employeeMutation->update([
+                'employee_signature' => $validated['signature'] ?: null,
+                'employee_signed_at' => !empty($validated['signature']) ? now() : null,
+            ]);
+        }
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Tanda tangan digital SK Mutasi berhasil disimpan.',
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Tanda tangan digital SK Mutasi berhasil disimpan.');
+    }
+
+    /**
+     * Sinkronisasi Atomik ke Tabel Employees, Users, dan Draft Payroll
+     */
+    private function syncMutationToEmployeeAndUser(EmployeeMutation $mutation, Employee $employee, ?User $linkedUser = null): void
+    {
+        $allowedAreas = is_array($mutation->new_allowed_areas)
+            ? array_values(array_unique(array_filter(array_map('intval', $mutation->new_allowed_areas))))
+            : (!empty($mutation->new_area_id) ? [(int) $mutation->new_area_id] : []);
+
+        $employee->update([
+            'area_id' => $mutation->new_area_id,
+            'allowed_attendance_areas' => $allowedAreas,
+            'position' => $mutation->new_position ?: $employee->position,
+            'employee_type' => $mutation->new_employee_type ?: $employee->employee_type,
+            'base_salary' => (float) $mutation->new_base_salary,
+        ]);
+
+        $user = $linkedUser ?: $this->findLinkedUser($employee, $mutation->user_id);
+        if ($user) {
+            if (!$mutation->user_id) {
+                $mutation->update(['user_id' => $user->id]);
+            }
+
+            $user->update([
+                'area_id' => $mutation->new_area_id,
+                'accessible_areas' => !empty($allowedAreas)
+                    ? $allowedAreas
+                    : (!empty($mutation->new_area_id) ? [(int) $mutation->new_area_id] : []),
+                'base_salary' => (float) $mutation->new_base_salary,
+            ]);
+
+            $this->syncUnpaidPayrollBaseSalary($user, (float) $mutation->new_base_salary);
+        }
+    }
+
+    /**
+     * Update gaji pokok pada draft Payroll yang belum dicairkan (unpaid) agar Payroll langsung sinkron
+     */
+    private function syncUnpaidPayrollBaseSalary(User $user, float $newBaseSalary): void
+    {
+        $unpaidPayrolls = Payroll::where('user_id', $user->id)
+            ->where('status', '!=', 'paid')
+            ->get();
+
+        foreach ($unpaidPayrolls as $payroll) {
+            $bpjs = PayrollController::calculateBpjs($user, $newBaseSalary);
+            $netSalary = max(0, $newBaseSalary + (float) $payroll->total_incentive - (float) $payroll->total_deduction - (float) $bpjs['total_employee']);
+
+            $payroll->update([
+                'base_salary' => $newBaseSalary,
+                'bpjs_kesehatan_employee' => $bpjs['kesehatan_employee'],
+                'bpjs_kesehatan_company' => $bpjs['kesehatan_company'],
+                'bpjs_tk_jht_employee' => $bpjs['tk_jht_employee'],
+                'bpjs_tk_jht_company' => $bpjs['tk_jht_company'],
+                'bpjs_tk_jp_employee' => $bpjs['tk_jp_employee'],
+                'bpjs_tk_jp_company' => $bpjs['tk_jp_company'],
+                'bpjs_tk_jkk_company' => $bpjs['tk_jkk_company'],
+                'bpjs_tk_jkm_company' => $bpjs['tk_jkm_company'],
+                'total_bpjs_employee' => $bpjs['total_employee'],
+                'total_bpjs_company' => $bpjs['total_company'],
+                'net_salary' => $netSalary,
+            ]);
+        }
+    }
+
+    /**
+     * Cari akun User yang terhubung dengan Employee
+     */
+    private function findLinkedUser(Employee $employee, ?int $hintUserId = null): ?User
+    {
+        if ($hintUserId) {
+            $u = User::find($hintUserId);
+            if ($u) {
+                return $u;
+            }
+        }
+
+        if (!empty($employee->email)) {
+            $u = User::where('email', $employee->email)->first();
+            if ($u) {
+                return $u;
+            }
+        }
+
+        if (!empty($employee->phone)) {
+            $u = User::where('phone', $employee->phone)->first();
+            if ($u) {
+                return $u;
+            }
+        }
+
+        return User::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $employee->name))])->first();
+    }
+
+    /**
+     * Generator Nomor SK Mutasi Resmi Otomatis: SK-MUT/{YYYY}/{ROMAN_MONTH}/{0001}
+     */
+    public static function generateNextMutationNumber(?string $date = null): string
+    {
+        $dt = $date ? Carbon::parse($date) : now();
+        $year = $dt->format('Y');
+        $romanMonths = [
+            1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI',
+            7 => 'VII', 8 => 'VIII', 9 => 'IX', 10 => 'X', 11 => 'XI', 12 => 'XII',
+        ];
+        $roman = $romanMonths[(int) $dt->format('n')] ?? 'I';
+        $prefix = "SK-MUT/{$year}/{$roman}/";
+
+        $last = EmployeeMutation::withoutGlobalScopes()
+            ->where('mutation_number', 'like', "{$prefix}%")
+            ->orderByDesc('id')
+            ->value('mutation_number');
+
+        $nextSeq = 1;
+        if ($last && preg_match('/(\d+)$/', $last, $matches)) {
+            $nextSeq = ((int) $matches[1]) + 1;
+        }
+
+        do {
+            $candidate = $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+            $exists = EmployeeMutation::withoutGlobalScopes()->where('mutation_number', $candidate)->exists();
+            if ($exists) {
+                $nextSeq++;
+            }
+        } while ($exists);
+
+        return $candidate;
+    }
+
+    private function resolveCompanyLogoBase64(?string $logoPath): ?string
+    {
+        if (empty($logoPath)) {
+            return null;
+        }
+        $clean = ltrim(preg_replace('#^/?storage/#', '', $logoPath), '/');
+        $candidates = [
+            storage_path('app/public/' . $clean),
+            public_path('storage/' . $clean),
+            public_path($logoPath),
+        ];
+        foreach ($candidates as $file) {
+            if (is_file($file) && is_readable($file)) {
+                $mime = @mime_content_type($file) ?: 'image/png';
+                return 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($file));
+            }
+        }
+        return null;
+    }
+}

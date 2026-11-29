@@ -1,0 +1,1252 @@
+<template>
+    <AppLayout
+        title="Surat Mutasi, Wilayah & Gaji Pegawai"
+        subtitle="Penerbitan SK Mutasi resmi sekaligus sinkronisasi otomatis pemindahan Area Kerja, Geofence Presensi, Jabatan & Gaji Pokok (Khusus HRD & Finance)"
+    >
+        <div class="space-y-6">
+            <!-- Banner Informasi Sinkronisasi Cerdas -->
+            <div class="p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-lg border border-indigo-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div class="flex items-start sm:items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-xl shrink-0 shadow-inner">
+                        📜
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 class="text-sm sm:text-base font-extrabold tracking-tight text-white">
+                                Pusat Penerbitan SK Mutasi, Pemindahan Area &amp; Penyesuaian Gaji
+                            </h3>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/40">
+                                Otoritas Khusus HRD &amp; Finance
+                            </span>
+                        </div>
+                        <p class="text-xs text-indigo-200/90 mt-0.5 leading-relaxed">
+                            Setiap SK Mutasi yang diterbitkan akan otomatis memperbarui <b>Area Penempatan</b>, <b>Titik Geofence Presensi</b>, <b>Jabatan</b>, serta <b>Gaji Pokok di Modul Karyawan &amp; Payroll</b> secara real-time.
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <Link
+                        href="/employees"
+                        class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/15 transition-all flex items-center gap-1.5"
+                    >
+                        <span>👥 Data Karyawan</span>
+                    </Link>
+                    <button
+                        v-if="can('hr_mutations_create')"
+                        type="button"
+                        @click="openCreateModal()"
+                        class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white text-xs sm:text-sm font-extrabold shadow-md shadow-indigo-500/30 transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+                        </svg>
+                        <span>Buat SK Mutasi Baru</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- KPI Summary Cards -->
+            <div v-if="can('hr_mutations_card_stats')" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                <!-- 1. Total SK Mutasi -->
+                <div
+                    @click="setTypeFilter('')"
+                    class="bg-white dark:bg-slate-900 p-4 rounded-2xl border-2 transition-all cursor-pointer shadow-xs"
+                    :class="!filterType ? 'border-blue-500 ring-2 ring-blue-500/15' : 'border-slate-200/80 dark:border-slate-800 hover:border-blue-400'"
+                >
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-xl bg-blue-100 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-lg shrink-0">
+                            📄
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total SK Mutasi</p>
+                            <p class="text-2xl font-black text-slate-900 dark:text-white">{{ stats?.total ?? 0 }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Mutasi Pindah Wilayah -->
+                <div
+                    @click="setTypeFilter('area')"
+                    class="bg-white dark:bg-slate-900 p-4 rounded-2xl border-2 transition-all cursor-pointer shadow-xs"
+                    :class="filterType === 'area' ? 'border-emerald-500 ring-2 ring-emerald-500/15' : 'border-slate-200/80 dark:border-slate-800 hover:border-emerald-400'"
+                >
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-lg shrink-0">
+                            🗺️
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pindah Area / Cabang</p>
+                            <p class="text-2xl font-black text-emerald-700 dark:text-emerald-400">{{ stats?.area_changed ?? 0 }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Perubahan Gaji -->
+                <div
+                    @click="setTypeFilter('salary')"
+                    class="bg-white dark:bg-slate-900 p-4 rounded-2xl border-2 transition-all cursor-pointer shadow-xs"
+                    :class="filterType === 'salary' ? 'border-amber-500 ring-2 ring-amber-500/15' : 'border-slate-200/80 dark:border-slate-800 hover:border-amber-400'"
+                >
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-lg shrink-0">
+                            💰
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Penyesuaian Gaji</p>
+                            <p class="text-2xl font-black text-amber-700 dark:text-amber-400">{{ stats?.salary_changed ?? 0 }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. Mutasi / Promosi Jabatan -->
+                <div
+                    @click="setTypeFilter('position')"
+                    class="bg-white dark:bg-slate-900 p-4 rounded-2xl border-2 transition-all cursor-pointer shadow-xs"
+                    :class="filterType === 'position' ? 'border-purple-500 ring-2 ring-purple-500/15' : 'border-slate-200/80 dark:border-slate-800 hover:border-purple-400'"
+                >
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-xl bg-purple-100 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold text-lg shrink-0">
+                            🎖️
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Mutasi Jabatan</p>
+                            <p class="text-2xl font-black text-purple-700 dark:text-purple-400">{{ stats?.position_changed ?? 0 }}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. Akumulasi Selisih Gaji -->
+                <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border-2 border-slate-200/80 dark:border-slate-800 shadow-xs">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-lg shrink-0">
+                            📈
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Net Penyesuaian Gaji</p>
+                            <p
+                                class="text-base font-black font-mono truncate"
+                                :class="(stats?.total_salary_delta ?? 0) >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'"
+                            >
+                                {{ (stats?.total_salary_delta ?? 0) >= 0 ? '+' : '-' }}Rp {{ formatNumber(Math.abs(stats?.total_salary_delta ?? 0)) }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Filter & Search Bar -->
+            <div v-if="can('hr_mutations_filter')" class="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 space-y-3">
+                <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+                    <!-- Search Input -->
+                    <div class="relative flex-1 min-w-[240px]">
+                        <input
+                            v-model="search"
+                            type="text"
+                            @input="debouncedApplyFilters"
+                            @keyup.enter="applyFiltersNow"
+                            placeholder="Cari Nomor SK, nama pegawai, IAK, area lama/baru, jabatan, alasan..."
+                            class="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-xs sm:text-sm font-medium text-slate-900 dark:text-white focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                        />
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                        <button
+                            v-if="search"
+                            type="button"
+                            @click="search = ''; applyFiltersNow()"
+                            class="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700 p-0.5"
+                        >
+                            ✕
+                        </button>
+                    </div>
+
+                    <!-- Dropdown Filters -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select
+                            v-model="filterType"
+                            @change="applyFiltersNow"
+                            class="rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 py-2.5 pl-3 pr-8"
+                        >
+                            <option value="">Semua Jenis SK Mutasi</option>
+                            <option value="combined">🔄 Mutasi Terpadu (Area + Jabatan + Gaji)</option>
+                            <option value="area">🗺️ Mutasi Wilayah / Cabang</option>
+                            <option value="salary">💰 Penyesuaian Gaji Pokok</option>
+                            <option value="position">🎖️ Mutasi / Promosi Jabatan</option>
+                        </select>
+
+                        <select
+                            v-model="filterArea"
+                            @change="applyFiltersNow"
+                            class="rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 py-2.5 pl-3 pr-8"
+                        >
+                            <option value="">Semua Wilayah / Area</option>
+                            <option v-for="a in areas" :key="a.id" :value="a.id">{{ a.name }}</option>
+                        </select>
+
+                        <select
+                            v-model="filterEmployee"
+                            @change="applyFiltersNow"
+                            class="rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200 py-2.5 pl-3 pr-8 max-w-[210px]"
+                        >
+                            <option value="">Semua Pegawai</option>
+                            <option v-for="e in employees" :key="e.id" :value="e.id">{{ e.name }}</option>
+                        </select>
+
+                        <button
+                            v-if="hasActiveFilter"
+                            type="button"
+                            @click="resetFilters"
+                            class="px-3 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors cursor-pointer"
+                        >
+                            ✕ Reset
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabel Riwayat SK Mutasi Pegawai -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                                <th class="py-3.5 px-4">Nomor SK &amp; Tanggal</th>
+                                <th class="py-3.5 px-4">Pegawai</th>
+                                <th class="py-3.5 px-4">Perubahan Area / Wilayah</th>
+                                <th class="py-3.5 px-4">Perubahan Jabatan</th>
+                                <th class="py-3.5 px-4 text-right">Perubahan Gaji Pokok</th>
+                                <th class="py-3.5 px-4">Alasan &amp; Otorisasi</th>
+                                <th class="py-3.5 px-4 text-right">Aksi &amp; Cetak SK</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                            <tr
+                                v-for="m in mutations.data"
+                                :key="m.id"
+                                class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                            >
+                                <!-- 1. Nomor SK & Tanggal -->
+                                <td class="py-4 px-4 align-top">
+                                    <div class="font-mono font-black text-blue-700 dark:text-blue-400 text-xs">
+                                        {{ m.mutation_number }}
+                                    </div>
+                                    <div class="mt-1">
+                                        <span :class="mutationTypeBadgeClass(m.mutation_type)" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold border inline-block">
+                                            {{ m.mutation_type_label }}
+                                        </span>
+                                    </div>
+                                    <div class="text-[11px] text-slate-500 mt-1.5 space-y-0.5">
+                                        <div>📅 Efektif: <b class="text-slate-800 dark:text-slate-200">{{ formatDate(m.effective_date) }}</b></div>
+                                        <div>🖊️ Terbit: {{ formatDate(m.letter_date) }}</div>
+                                    </div>
+                                </td>
+
+                                <!-- 2. Pegawai -->
+                                <td class="py-4 px-4 align-top">
+                                    <div class="flex items-start gap-2.5">
+                                        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white font-bold text-xs flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+                                            <img v-if="m.employee?.photo" :src="`/storage/${m.employee.photo}`" class="w-full h-full object-cover" alt="" />
+                                            <span v-else>{{ m.employee?.name?.charAt(0)?.toUpperCase() || 'P' }}</span>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <p class="font-extrabold text-slate-900 dark:text-white text-xs sm:text-sm leading-tight">
+                                                {{ m.employee?.name || 'Pegawai Terhapus' }}
+                                            </p>
+                                            <p v-if="m.employee?.iak_number" class="text-[11px] font-mono text-slate-500 mt-0.5">
+                                                IAK: {{ m.employee.iak_number }}
+                                            </p>
+                                            <span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                ✓ Tersinkron Payroll &amp; Presensi
+                                            </span>
+                                        </div>
+                                    </div>
+                                </td>
+
+                                <!-- 3. Perubahan Area / Wilayah -->
+                                <td class="py-4 px-4 align-top">
+                                    <div v-if="m.is_area_changed" class="space-y-1">
+                                        <div class="flex items-center gap-1.5 text-[11px] text-slate-500">
+                                            <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 line-through">{{ m.old_area_name || 'Belum Diset' }}</span>
+                                            <span class="text-slate-400 font-bold">→</span>
+                                        </div>
+                                        <div class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold text-xs">
+                                            <span>📍</span>
+                                            <span>{{ m.new_area_name || 'Belum Diset' }}</span>
+                                        </div>
+                                        <div v-if="m.new_allowed_areas_names && m.new_allowed_areas_names.length > 0" class="text-[10px] text-slate-500 mt-0.5">
+                                            🔒 Presensi: <b class="text-slate-700">{{ m.new_allowed_areas_names.join(', ') }}</b>
+                                        </div>
+                                    </div>
+                                    <div v-else class="text-xs text-slate-600">
+                                        <div class="font-semibold text-slate-800 dark:text-slate-200">📍 {{ m.new_area_name || m.old_area_name || '-' }}</div>
+                                        <span class="text-[10px] text-slate-400 italic">Area tetap (tidak berubah)</span>
+                                    </div>
+                                </td>
+
+                                <!-- 4. Perubahan Jabatan -->
+                                <td class="py-4 px-4 align-top">
+                                    <div v-if="m.is_position_changed" class="space-y-1">
+                                        <div class="text-[11px] text-slate-400 line-through">
+                                            {{ m.old_position || '-' }} ({{ m.old_employee_type || 'Tetap' }})
+                                        </div>
+                                        <div class="font-extrabold text-purple-700 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 border border-purple-200 px-2 py-0.5 rounded-lg inline-block">
+                                            🎖️ {{ m.new_position || '-' }}
+                                        </div>
+                                        <div class="text-[10px] text-slate-500">
+                                            Status: <b>{{ m.new_employee_type || 'Tetap' }}</b>
+                                        </div>
+                                    </div>
+                                    <div v-else class="text-xs">
+                                        <div class="font-semibold text-slate-800 dark:text-slate-200">{{ m.new_position || m.old_position || '-' }}</div>
+                                        <div class="text-[10px] text-slate-400">{{ m.new_employee_type || 'Tetap' }} (Tetap)</div>
+                                    </div>
+                                </td>
+
+                                <!-- 5. Perubahan Gaji Pokok -->
+                                <td class="py-4 px-4 align-top text-right font-mono">
+                                    <div v-if="m.is_salary_changed" class="space-y-1">
+                                        <div class="text-[11px] text-slate-400 line-through">
+                                            Rp {{ formatNumber(m.old_base_salary) }}
+                                        </div>
+                                        <div class="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                                            Rp {{ formatNumber(m.new_base_salary) }}
+                                        </div>
+                                        <div>
+                                            <span
+                                                class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border inline-block"
+                                                :class="Number(m.salary_diff) >= 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'"
+                                            >
+                                                {{ Number(m.salary_diff) >= 0 ? '▲ +' : '▼ -' }}Rp {{ formatNumber(Math.abs(m.salary_diff)) }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div v-else>
+                                        <div class="text-xs font-bold text-slate-800 dark:text-slate-200">
+                                            Rp {{ formatNumber(m.new_base_salary) }}
+                                        </div>
+                                        <div class="text-[10px] font-sans text-slate-400 italic">Gaji tetap</div>
+                                    </div>
+                                </td>
+
+                                <!-- 6. Alasan & Status TTD -->
+                                <td class="py-4 px-4 align-top max-w-[220px]">
+                                    <p class="font-bold text-slate-800 dark:text-slate-200 line-clamp-2" :title="m.reason">
+                                        {{ m.reason || '-' }}
+                                    </p>
+                                    <p v-if="m.decisions_notes" class="text-[11px] text-slate-500 mt-0.5 line-clamp-1" :title="m.decisions_notes">
+                                        Catatan: {{ m.decisions_notes }}
+                                    </p>
+                                    <div class="flex flex-wrap items-center gap-1 mt-2">
+                                        <span
+                                            class="px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                            :class="m.approver_signature ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-slate-100 text-slate-500 border-slate-200'"
+                                        >
+                                            {{ m.approver_signature ? '✍️ TTD HRD OK' : '⌛ Belum TTD HRD' }}
+                                        </span>
+                                        <span
+                                            class="px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                                            :class="m.employee_signature ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'"
+                                        >
+                                            {{ m.employee_signature ? '✍️ TTD Pegawai OK' : '⌛ Belum TTD Pegawai' }}
+                                        </span>
+                                    </div>
+                                </td>
+
+                                <!-- 7. Aksi & Cetak SK -->
+                                <td class="py-4 px-4 align-top text-right">
+                                    <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                                        <!-- Cetak & TTD SK (Buka Halaman Print Resmi) -->
+                                        <a
+                                            v-if="can('hr_mutations_print')"
+                                            :href="`/employee-mutations/${m.id}/print`"
+                                            target="_blank"
+                                            class="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-all inline-flex items-center gap-1"
+                                            title="Buka & Cetak Surat Keputusan (SK) Mutasi + Tanda Tangan Digital"
+                                        >
+                                            <span>🖨️ Cetak SK</span>
+                                        </a>
+
+                                        <!-- Download PDF -->
+                                        <a
+                                            v-if="can('hr_mutations_print')"
+                                            :href="`/employee-mutations/${m.id}/print?mode=pdf`"
+                                            class="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs transition-all"
+                                            title="Download PDF SK Mutasi"
+                                        >
+                                            📥
+                                        </a>
+
+                                        <!-- Edit SK Mutasi -->
+                                        <button
+                                            v-if="can('hr_mutations_edit')"
+                                            type="button"
+                                            @click="openEditModal(m)"
+                                            class="p-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition-colors cursor-pointer"
+                                            title="Edit / Koreksi SK Mutasi"
+                                        >
+                                            ✏️
+                                        </button>
+
+                                        <!-- Hapus / Rollback SK Mutasi -->
+                                        <button
+                                            v-if="can('hr_mutations_delete')"
+                                            type="button"
+                                            @click="openDeleteModal(m)"
+                                            class="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors cursor-pointer"
+                                            title="Hapus / Batalkan & Rollback SK Mutasi"
+                                        >
+                                            🗑️
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+
+                            <tr v-if="!mutations.data || mutations.data.length === 0">
+                                <td colspan="7" class="py-14 text-center">
+                                    <div class="max-w-sm mx-auto space-y-2">
+                                        <div class="text-4xl">📜</div>
+                                        <h4 class="text-sm font-extrabold text-slate-800 dark:text-slate-200">
+                                            Belum Ada Surat Keputusan (SK) Mutasi Pegawai
+                                        </h4>
+                                        <p class="text-xs text-slate-500">
+                                            Klik tombol <b>"Buat SK Mutasi Baru"</b> di kanan atas untuk menerbitkan surat mutasi wilayah kerja, promosi jabatan, atau penyesuaian gaji pokok.
+                                        </p>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination -->
+                <div v-if="mutations.links && mutations.data?.length > 0" class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                    <p class="text-xs text-slate-500">
+                        Menampilkan {{ mutations.from }} - {{ mutations.to }} dari {{ mutations.total }} SK Mutasi
+                    </p>
+                    <div class="flex gap-1">
+                        <Link
+                            v-for="(link, i) in mutations.links"
+                            :key="i"
+                            :href="link.url || '#'"
+                            class="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
+                            :class="[
+                                link.active ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100',
+                                !link.url && 'opacity-40 pointer-events-none'
+                            ]"
+                            v-html="link.label"
+                        />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- MODAL BUAT / EDIT SURAT KEPUTUSAN (SK) MUTASI, PINDAH AREA & GAJI          -->
+        <!-- ========================================================================= -->
+        <div v-if="showModal" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" @click="closeModal"></div>
+
+            <div class="relative bg-white dark:bg-slate-900 rounded-3xl shadow-2xl w-full max-w-4xl overflow-hidden border border-slate-200 dark:border-slate-800 my-8 z-10">
+                <!-- Modal Header -->
+                <div class="px-6 py-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-lg">
+                            📜
+                        </div>
+                        <div>
+                            <h3 class="text-base font-extrabold text-white">
+                                {{ isEdit ? `Edit SK Mutasi (${form.mutation_number})` : 'Terbitkan Surat Keputusan (SK) Mutasi, Area & Gaji Pegawai' }}
+                            </h3>
+                            <p class="text-[11px] text-indigo-200">
+                                Perubahan Wilayah Kerja, Area Presensi, Jabatan, dan Gaji Pokok akan otomatis disinkronkan ke sistem.
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button" @click="closeModal" class="p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- Modal Body Form -->
+                <form @submit.prevent="submitForm" class="p-5 sm:p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+                    <!-- BARIS 1: PILIH PEGAWAI & NOMOR SK -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <!-- Pilih Pegawai -->
+                        <div class="md:col-span-7">
+                            <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5">
+                                1. Pilih Pegawai Yang Dimutasi / Disesuaikan <span class="text-rose-500">*</span>
+                            </label>
+                            <select
+                                v-model="form.employee_id"
+                                @change="onEmployeeSelected"
+                                :disabled="isEdit"
+                                required
+                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-bold text-slate-900 dark:text-white py-2.5 px-3 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-100"
+                            >
+                                <option value="" disabled>-- Pilih Nama Pegawai --</option>
+                                <option v-for="emp in employees" :key="emp.id" :value="emp.id">
+                                    {{ emp.name }} — {{ emp.position || 'Tanpa Jabatan' }} ({{ emp.area_name }}) • Rp {{ formatNumber(emp.base_salary) }}
+                                </option>
+                            </select>
+                            <p v-if="form.errors.employee_id" class="text-xs text-rose-600 mt-1">{{ form.errors.employee_id }}</p>
+                        </div>
+
+                        <!-- Nomor SK Resmi -->
+                        <div class="md:col-span-5">
+                            <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5">
+                                Nomor Surat Keputusan (SK) <span class="text-rose-500">*</span>
+                            </label>
+                            <input
+                                v-model="form.mutation_number"
+                                type="text"
+                                required
+                                placeholder="Otomatis: SK-MUT/2026/XI/0001"
+                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-mono font-bold text-blue-700 dark:text-blue-400 py-2.5 px-3"
+                            />
+                            <p v-if="form.errors.mutation_number" class="text-xs text-rose-600 mt-1">{{ form.errors.mutation_number }}</p>
+                        </div>
+                    </div>
+
+                    <!-- SNAPSHOT CARD: KONDISI PEGAWAI SAAT INI (BEFORE) -->
+                    <div v-if="currentEmployeeSnapshot" class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                        <div class="flex items-center justify-between mb-2.5">
+                            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                                <span>📌 Snapshot Data Pegawai Sebelumnya (Kondisi Lama)</span>
+                            </span>
+                            <span v-if="currentEmployeeSnapshot.lama_bekerja" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
+                                Masa Kerja: {{ currentEmployeeSnapshot.lama_bekerja }}
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                            <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                                <span class="text-[10px] text-slate-400 font-bold uppercase block">Wilayah Kerja Lama</span>
+                                <span class="font-extrabold text-slate-800 dark:text-slate-100 mt-0.5 block">📍 {{ currentEmployeeSnapshot.area_name }}</span>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                                <span class="text-[10px] text-slate-400 font-bold uppercase block">Area Presensi Lama</span>
+                                <span class="font-bold text-slate-700 dark:text-slate-300 mt-0.5 block truncate" :title="currentEmployeeSnapshot.allowed_attendance_areas_text">
+                                    🔒 {{ currentEmployeeSnapshot.allowed_attendance_areas_text }}
+                                </span>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                                <span class="text-[10px] text-slate-400 font-bold uppercase block">Jabatan &amp; Status Lama</span>
+                                <span class="font-extrabold text-slate-800 dark:text-slate-100 mt-0.5 block">
+                                    {{ currentEmployeeSnapshot.position || '-' }} ({{ currentEmployeeSnapshot.employee_type || 'Tetap' }})
+                                </span>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                                <span class="text-[10px] text-slate-400 font-bold uppercase block">Gaji Pokok Lama</span>
+                                <span class="font-black font-mono text-slate-900 dark:text-white mt-0.5 block">
+                                    Rp {{ formatNumber(currentEmployeeSnapshot.base_salary) }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BARIS 2: TANGGAL SK, TANGGAL EFEKTIF & JENIS MUTASI -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5">
+                                Tanggal Diterbitkan SK <span class="text-rose-500">*</span>
+                            </label>
+                            <input
+                                v-model="form.letter_date"
+                                type="date"
+                                required
+                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white py-2.5 px-3"
+                            />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5">
+                                Tanggal Efektif Berlaku <span class="text-rose-500">*</span>
+                            </label>
+                            <input
+                                v-model="form.effective_date"
+                                type="date"
+                                required
+                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white py-2.5 px-3"
+                            />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5">
+                                Kategori SK Mutasi <span class="text-rose-500">*</span>
+                            </label>
+                            <select
+                                v-model="form.mutation_type"
+                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white py-2.5 px-3"
+                            >
+                                <option value="combined">🔄 Mutasi Terpadu (Area, Jabatan &amp; Gaji)</option>
+                                <option value="area">🗺️ Mutasi Pemindahan Area / Wilayah</option>
+                                <option value="salary">💰 Penyesuaian / Kenaikan Gaji Pokok</option>
+                                <option value="position">🎖️ Mutasi / Promosi Jabatan</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- BARIS 3: PEMINDAHAN AREA / WILAYAH KERJA & GEOFENCE PRESENSI -->
+                    <div class="p-4 rounded-2xl border-2 border-emerald-500/25 bg-emerald-50/30 dark:bg-emerald-950/15 space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-base">🗺️</span>
+                                <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white uppercase tracking-wide">
+                                    2. Pemindahan / Perubahan Area &amp; Wilayah Presensi
+                                </h4>
+                            </div>
+                            <span
+                                v-if="isModalAreaChanged"
+                                class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300"
+                            >
+                                ⚡ Pindah Area: {{ currentEmployeeSnapshot?.area_name || '-' }} → {{ selectedNewAreaName }}
+                            </span>
+                            <span v-else class="text-[11px] text-slate-500 font-semibold">
+                                Area kerja tetap (tidak berpindah cabang)
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                            <!-- Area Utama Baru -->
+                            <div class="md:col-span-5">
+                                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                    Area / Wilayah Penempatan Utama Baru
+                                </label>
+                                <select
+                                    v-model="form.new_area_id"
+                                    @change="onNewAreaChanged"
+                                    class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white py-2.5 px-3"
+                                >
+                                    <option :value="null">-- Belum Ditempatkan --</option>
+                                    <option v-for="a in areas" :key="a.id" :value="a.id">
+                                        📍 {{ a.name }}
+                                    </option>
+                                </select>
+                                <p class="text-[11px] text-slate-500 mt-1">
+                                    Menentukan cabang utama pegawai pada Data Karyawan, Scope Data &amp; titik Geofence Absensi.
+                                </p>
+                            </div>
+
+                            <!-- Multi-Checkbox Area Presensi (allowed_attendance_areas) -->
+                            <div class="md:col-span-7">
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                                        Cakupan Wilayah Presensi &amp; Akses Cabang (Bisa Multi-Area)
+                                    </label>
+                                    <button
+                                        type="button"
+                                        @click="setOnlyPrimaryArea"
+                                        class="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                                    >
+                                        Hanya Area Utama
+                                    </button>
+                                </div>
+                                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 max-h-36 overflow-y-auto">
+                                    <label
+                                        v-for="area in areas"
+                                        :key="area.id"
+                                        class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer text-xs"
+                                        :class="form.new_allowed_areas.includes(area.id) ? 'bg-emerald-50/70 dark:bg-emerald-950/40 font-bold text-emerald-900 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-300'"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            :value="area.id"
+                                            v-model="form.new_allowed_areas"
+                                            class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                        />
+                                        <span class="truncate">{{ area.name }}</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BARIS 4: PERUBAHAN GAJI POKOK & JABATAN -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <!-- Panel Perubahan Gaji Pokok -->
+                        <div class="md:col-span-7 p-4 rounded-2xl border-2 border-amber-500/25 bg-amber-50/30 dark:bg-amber-950/15 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-base">💰</span>
+                                    <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white uppercase tracking-wide">
+                                        3. Perubahan / Penyesuaian Gaji Pokok
+                                    </h4>
+                                </div>
+                                <span
+                                    v-if="modalSalaryDiff !== 0"
+                                    class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border"
+                                    :class="modalSalaryDiff > 0 ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-rose-100 text-rose-800 border-rose-300'"
+                                >
+                                    {{ modalSalaryDiff > 0 ? '▲ Kenaikan +' : '▼ Penyesuaian -' }}Rp {{ formatNumber(Math.abs(modalSalaryDiff)) }}
+                                    <span v-if="modalSalaryPct">({{ modalSalaryDiff > 0 ? '+' : '' }}{{ modalSalaryPct }}%)</span>
+                                </span>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                    Gaji Pokok Bulanan Baru (Rp) <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="relative">
+                                    <span class="absolute left-3.5 top-2.5 text-sm font-extrabold text-slate-500">Rp</span>
+                                    <input
+                                        v-model.number="form.new_base_salary"
+                                        type="number"
+                                        min="0"
+                                        step="1000"
+                                        required
+                                        class="w-full pl-10 pr-4 py-2.5 rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base font-black font-mono text-slate-900 dark:text-white"
+                                    />
+                                </div>
+                            </div>
+
+                            <!-- Tombol Pintas Penyesuaian Gaji Cerdas -->
+                            <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                                <span class="text-[10px] font-bold text-slate-500 uppercase mr-1">Pintas:</span>
+                                <button
+                                    type="button"
+                                    @click="adjustSalary(100000)"
+                                    class="px-2 py-1 rounded-lg bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+                                >
+                                    +100 Rb
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="adjustSalary(250000)"
+                                    class="px-2 py-1 rounded-lg bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+                                >
+                                    +250 Rb
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="adjustSalary(500000)"
+                                    class="px-2 py-1 rounded-lg bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+                                >
+                                    +500 Rb
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="adjustSalary(1000000)"
+                                    class="px-2 py-1 rounded-lg bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+                                >
+                                    +1 Juta
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="resetSalaryToOld"
+                                    class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer ml-auto"
+                                >
+                                    ↺ Gaji Semula
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Panel Perubahan Posisi / Jabatan -->
+                        <div class="md:col-span-5 p-4 rounded-2xl border-2 border-purple-500/25 bg-purple-50/30 dark:bg-purple-950/15 space-y-3">
+                            <div class="flex items-center gap-2">
+                                <span class="text-base">🎖️</span>
+                                <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white uppercase tracking-wide">
+                                    4. Posisi / Jabatan &amp; Status
+                                </h4>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                    Posisi / Jabatan Baru
+                                </label>
+                                <input
+                                    v-model="form.new_position"
+                                    type="text"
+                                    list="positions-datalist"
+                                    placeholder="Ketik atau pilih jabatan..."
+                                    class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white py-2 px-3"
+                                />
+                                <datalist id="positions-datalist">
+                                    <option v-for="p in positions" :key="p.id" :value="p.name" />
+                                </datalist>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                    Status Kepegawaian
+                                </label>
+                                <select
+                                    v-model="form.new_employee_type"
+                                    class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white py-2 px-3"
+                                >
+                                    <option value="Tetap">Karyawan Tetap</option>
+                                    <option value="Kontrak">Karyawan Kontrak</option>
+                                    <option value="Freelance">Freelance / Mitra</option>
+                                    <option value="Magang">Magang / Probation</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BARIS 5: DASAR / ALASAN MUTASI & CATATAN SK -->
+                    <div class="space-y-3">
+                        <div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                                <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+                                    5. Dasar Pertimbangan / Alasan Penerbitan SK Mutasi <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="flex flex-wrap items-center gap-1">
+                                    <button
+                                        v-for="(tpl, idx) in reasonTemplates"
+                                        :key="idx"
+                                        type="button"
+                                        @click="form.reason = tpl"
+                                        class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200 text-[10px] font-bold transition-colors cursor-pointer"
+                                    >
+                                        + {{ tpl }}
+                                    </button>
+                                </div>
+                            </div>
+                            <input
+                                v-model="form.reason"
+                                type="text"
+                                required
+                                placeholder="Contoh: Pemindahan Wilayah Kerja Operasional Cabang & Penyesuaian Gaji Pokok Berkala"
+                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white py-2.5 px-3"
+                            />
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                    Instruksi Serah Terima / Catatan Tambahan SK (Opsional)
+                                </label>
+                                <textarea
+                                    v-model="form.decisions_notes"
+                                    rows="2"
+                                    placeholder="Contoh: Melakukan serah terima inventaris alat kerja kepada Kepala Teknisi cabang lama sebelum tanggal efektif..."
+                                    class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white p-2.5"
+                                ></textarea>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                        Pejabat Penandatangan SK
+                                    </label>
+                                    <input
+                                        v-model="form.approver_name"
+                                        type="text"
+                                        placeholder="Nama HRD & Finance"
+                                        class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white py-2.5 px-3"
+                                    />
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                        Jabatan Penandatangan
+                                    </label>
+                                    <input
+                                        v-model="form.approver_title"
+                                        type="text"
+                                        placeholder="HRD & Finance"
+                                        class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white py-2.5 px-3"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AUTO-SYNC TOGGLE -->
+                    <label class="flex items-start gap-3 p-3.5 rounded-2xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 cursor-pointer">
+                        <input
+                            type="checkbox"
+                            v-model="form.sync_to_employee"
+                            class="mt-0.5 rounded border-blue-300 text-blue-600 focus:ring-blue-500 w-4 h-4"
+                        />
+                        <div class="text-xs">
+                            <span class="font-extrabold text-blue-950 dark:text-blue-200 block">
+                                ⚡ Sinkronkan Otomatis Area Kerja, Geofence Presensi, Jabatan &amp; Gaji Pokok ke Sistem (Rekomendasi)
+                            </span>
+                            <span class="text-blue-700 dark:text-blue-300 text-[11px]">
+                                Saat dicentang, perubahan Area/Wilayah dan Gaji pada SK ini langsung diterapkan ke Data Karyawan, Akun Login User, Radius Absensi, serta perhitungan Slip Gaji (Payroll).
+                            </span>
+                        </div>
+                    </label>
+
+                    <!-- Modal Footer -->
+                    <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
+                        <button
+                            type="button"
+                            @click="closeModal"
+                            class="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="submit"
+                            :disabled="form.processing"
+                            class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs sm:text-sm font-extrabold shadow-md shadow-blue-500/25 transition-all cursor-pointer disabled:opacity-50"
+                        >
+                            {{ form.processing ? 'Menyimpan & Menyinkronkan...' : (isEdit ? '💾 Simpan Perubahan & Sinkronkan' : '📜 Terbitkan SK Mutasi & Sinkronkan') }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- ========================================================================= -->
+        <!-- MODAL KONFIRMASI HAPUS & OPSI ROLLBACK DATA PEGAWAI                       -->
+        <!-- ========================================================================= -->
+        <div v-if="showDeleteModal && targetDeleteMutation" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" @click="showDeleteModal = false"></div>
+            <div class="relative bg-white dark:bg-slate-900 rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 z-10 space-y-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl shrink-0">
+                        ⚠️
+                    </div>
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900 dark:text-white">
+                            Hapus / Batalkan SK Mutasi?
+                        </h3>
+                        <p class="text-xs font-mono font-bold text-rose-600">
+                            {{ targetDeleteMutation.mutation_number }} — {{ targetDeleteMutation.employee?.name }}
+                        </p>
+                    </div>
+                </div>
+
+                <label class="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 cursor-pointer text-xs">
+                    <input
+                        type="checkbox"
+                        v-model="rollbackOnDelete"
+                        class="mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                    />
+                    <div>
+                        <span class="font-extrabold text-amber-950 block">
+                            ↺ Kembalikan (Rollback) Area &amp; Gaji Pegawai ke Kondisi Semula
+                        </span>
+                        <span class="text-[11px] text-amber-800 mt-0.5 block">
+                            Area kembali ke <b>{{ targetDeleteMutation.old_area_name || '-' }}</b> dan Gaji Pokok kembali ke <b>Rp {{ formatNumber(targetDeleteMutation.old_base_salary) }}</b>.
+                        </span>
+                    </div>
+                </label>
+
+                <div class="flex items-center justify-end gap-2 pt-2">
+                    <button
+                        type="button"
+                        @click="showDeleteModal = false"
+                        class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="button"
+                        @click="confirmDeleteMutation"
+                        class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm cursor-pointer"
+                    >
+                        🗑️ Ya, Hapus SK Mutasi
+                    </button>
+                </div>
+            </div>
+        </div>
+    </AppLayout>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue';
+import { Link, router, useForm } from '@inertiajs/vue3';
+import AppLayout from '@/Layouts/AppLayout.vue';
+import { usePermission } from '@/Composables/usePermission';
+
+const props = defineProps({
+    mutations: { type: Object, required: true },
+    employees: { type: Array, default: () => [] },
+    areas: { type: Array, default: () => [] },
+    positions: { type: Array, default: () => [] },
+    next_mutation_number: { type: String, default: '' },
+    default_approver: { type: Object, default: () => ({ name: 'Niken Kusumawati', title: 'HRD & Finance' }) },
+    stats: { type: Object, default: () => ({}) },
+    filters: { type: Object, default: () => ({}) },
+});
+
+const { can } = usePermission();
+
+// Filter states
+const search = ref(props.filters?.search || '');
+const filterType = ref(props.filters?.mutation_type || '');
+const filterArea = ref(props.filters?.area_id || '');
+const filterEmployee = ref(props.filters?.employee_id || '');
+
+const hasActiveFilter = computed(() => {
+    return Boolean(search.value || filterType.value || filterArea.value || filterEmployee.value);
+});
+
+let filterTimer = null;
+const debouncedApplyFilters = () => {
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(() => {
+        applyFiltersNow();
+    }, 350);
+};
+
+const applyFiltersNow = () => {
+    clearTimeout(filterTimer);
+    router.get(
+        '/employee-mutations',
+        {
+            search: search.value || undefined,
+            mutation_type: filterType.value || undefined,
+            area_id: filterArea.value || undefined,
+            employee_id: filterEmployee.value || undefined,
+        },
+        { preserveState: true, preserveScroll: true, replace: true }
+    );
+};
+
+const setTypeFilter = (type) => {
+    filterType.value = filterType.value === type ? '' : type;
+    applyFiltersNow();
+};
+
+const resetFilters = () => {
+    search.value = '';
+    filterType.value = '';
+    filterArea.value = '';
+    filterEmployee.value = '';
+    applyFiltersNow();
+};
+
+// Templates alasan mutasi cerdas
+const reasonTemplates = [
+    'Rotasi & Pemerataan Wilayah Kerja Operasional',
+    'Promosi Jabatan & Kenaikan Gaji Pokok Berkala',
+    'Penyesuaian Gaji Pokok Hasil Evaluasi Kinerja',
+    'Pemindahan Cabang & Penugasan Area Baru',
+];
+
+// Modal Buat / Edit
+const showModal = ref(false);
+const isEdit = ref(false);
+const editingId = ref(null);
+const currentEmployeeSnapshot = ref(null);
+
+const todayStr = () => new Date().toISOString().slice(0, 10);
+
+const form = useForm({
+    employee_id: '',
+    mutation_number: props.next_mutation_number || '',
+    mutation_type: 'combined',
+    letter_date: todayStr(),
+    effective_date: todayStr(),
+    new_area_id: null,
+    new_allowed_areas: [],
+    new_position: '',
+    new_employee_type: 'Tetap',
+    new_base_salary: 0,
+    reason: 'Rotasi & Pemerataan Wilayah Kerja Operasional',
+    considerations: '',
+    decisions_notes: '',
+    approver_name: props.default_approver?.name || 'Niken Kusumawati',
+    approver_title: props.default_approver?.title || 'HRD & Finance',
+    sync_to_employee: true,
+});
+
+const onEmployeeSelected = () => {
+    const emp = props.employees.find((e) => Number(e.id) === Number(form.employee_id));
+    if (!emp) return;
+
+    currentEmployeeSnapshot.value = { ...emp };
+    form.new_area_id = emp.area_id || null;
+    form.new_allowed_areas = Array.isArray(emp.allowed_attendance_areas) && emp.allowed_attendance_areas.length > 0
+        ? [...emp.allowed_attendance_areas]
+        : (emp.area_id ? [Number(emp.area_id)] : []);
+    form.new_position = emp.position || '';
+    form.new_employee_type = emp.employee_type || 'Tetap';
+    form.new_base_salary = Number(emp.base_salary || 0);
+};
+
+const onNewAreaChanged = () => {
+    const newId = form.new_area_id ? Number(form.new_area_id) : null;
+    const oldId = currentEmployeeSnapshot.value?.area_id ? Number(currentEmployeeSnapshot.value.area_id) : null;
+
+    if (!newId) return;
+
+    // Ganti area lama di allowed_areas dengan area baru secara cerdas
+    let updated = Array.isArray(form.new_allowed_areas) ? [...form.new_allowed_areas] : [];
+    if (oldId && updated.includes(oldId) && updated.length === 1) {
+        updated = [newId];
+    } else if (!updated.includes(newId)) {
+        updated.push(newId);
+    }
+    form.new_allowed_areas = Array.from(new Set(updated));
+};
+
+const setOnlyPrimaryArea = () => {
+    if (form.new_area_id) {
+        form.new_allowed_areas = [Number(form.new_area_id)];
+    } else {
+        form.new_allowed_areas = [];
+    }
+};
+
+const adjustSalary = (delta) => {
+    form.new_base_salary = Math.max(0, Number(form.new_base_salary || 0) + Number(delta));
+};
+
+const resetSalaryToOld = () => {
+    if (currentEmployeeSnapshot.value) {
+        form.new_base_salary = Number(currentEmployeeSnapshot.value.base_salary || 0);
+    }
+};
+
+const selectedNewAreaName = computed(() => {
+    if (!form.new_area_id) return 'Belum Ditempatkan';
+    const found = props.areas.find((a) => Number(a.id) === Number(form.new_area_id));
+    return found ? found.name : 'Belum Ditempatkan';
+});
+
+const isModalAreaChanged = computed(() => {
+    if (!currentEmployeeSnapshot.value) return false;
+    return Number(currentEmployeeSnapshot.value.area_id || 0) !== Number(form.new_area_id || 0);
+});
+
+const modalSalaryDiff = computed(() => {
+    if (!currentEmployeeSnapshot.value) return 0;
+    return Number(form.new_base_salary || 0) - Number(currentEmployeeSnapshot.value.base_salary || 0);
+});
+
+const modalSalaryPct = computed(() => {
+    const oldSal = Number(currentEmployeeSnapshot.value?.base_salary || 0);
+    if (oldSal <= 0 || modalSalaryDiff.value === 0) return null;
+    return ((modalSalaryDiff.value / oldSal) * 100).toFixed(1);
+});
+
+const openCreateModal = (preselectedEmpId = null) => {
+    isEdit.value = false;
+    editingId.value = null;
+    form.reset();
+    form.clearErrors();
+    form.mutation_number = props.next_mutation_number || '';
+    form.letter_date = todayStr();
+    form.effective_date = todayStr();
+    form.approver_name = props.default_approver?.name || 'Niken Kusumawati';
+    form.approver_title = props.default_approver?.title || 'HRD & Finance';
+    form.sync_to_employee = true;
+    currentEmployeeSnapshot.value = null;
+
+    if (preselectedEmpId) {
+        form.employee_id = Number(preselectedEmpId);
+        onEmployeeSelected();
+    }
+
+    showModal.value = true;
+};
+
+const openEditModal = (m) => {
+    isEdit.value = true;
+    editingId.value = m.id;
+    form.clearErrors();
+
+    form.employee_id = m.employee_id;
+    form.mutation_number = m.mutation_number;
+    form.mutation_type = m.mutation_type || 'combined';
+    form.letter_date = m.letter_date ? String(m.letter_date).slice(0, 10) : todayStr();
+    form.effective_date = m.effective_date ? String(m.effective_date).slice(0, 10) : todayStr();
+    form.new_area_id = m.new_area_id || null;
+    form.new_allowed_areas = Array.isArray(m.new_allowed_areas) ? m.new_allowed_areas.map(Number) : [];
+    form.new_position = m.new_position || '';
+    form.new_employee_type = m.new_employee_type || 'Tetap';
+    form.new_base_salary = Number(m.new_base_salary || 0);
+    form.reason = m.reason || '';
+    form.considerations = m.considerations || '';
+    form.decisions_notes = m.decisions_notes || '';
+    form.approver_name = m.approver_name || props.default_approver?.name || 'Niken Kusumawati';
+    form.approver_title = m.approver_title || props.default_approver?.title || 'HRD & Finance';
+    form.sync_to_employee = Boolean(m.sync_to_employee ?? true);
+
+    currentEmployeeSnapshot.value = {
+        id: m.employee_id,
+        name: m.employee?.name || '',
+        area_id: m.old_area_id,
+        area_name: m.old_area_name || 'Belum Ditempatkan',
+        allowed_attendance_areas_text: Array.isArray(m.old_allowed_areas_names) && m.old_allowed_areas_names.length
+            ? m.old_allowed_areas_names.join(', ')
+            : (m.old_area_name || 'Semua Area'),
+        position: m.old_position || '-',
+        employee_type: m.old_employee_type || 'Tetap',
+        base_salary: Number(m.old_base_salary || 0),
+        lama_bekerja: m.employee?.lama_bekerja || '',
+    };
+
+    showModal.value = true;
+};
+
+const closeModal = () => {
+    showModal.value = false;
+};
+
+const submitForm = () => {
+    if (isEdit.value && editingId.value) {
+        form.post(`/employee-mutations/${editingId.value}/update`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                showModal.value = false;
+            },
+        });
+    } else {
+        form.post('/employee-mutations', {
+            preserveScroll: true,
+            onSuccess: () => {
+                showModal.value = false;
+            },
+        });
+    }
+};
+
+// Delete & Rollback modal
+const showDeleteModal = ref(false);
+const targetDeleteMutation = ref(null);
+const rollbackOnDelete = ref(true);
+
+const openDeleteModal = (m) => {
+    targetDeleteMutation.value = m;
+    rollbackOnDelete.value = true;
+    showDeleteModal.value = true;
+};
+
+const confirmDeleteMutation = () => {
+    if (!targetDeleteMutation.value) return;
+    router.post(
+        `/employee-mutations/${targetDeleteMutation.value.id}/delete`,
+        { rollback: rollbackOnDelete.value },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                showDeleteModal.value = false;
+                targetDeleteMutation.value = null;
+            },
+        }
+    );
+};
+
+// Auto-open modal jika ada query ?create_for=ID dari halaman Data Karyawan
+onMounted(() => {
+    if (props.filters?.create_for && can('hr_mutations_create')) {
+        openCreateModal(Number(props.filters.create_for));
+    }
+});
+
+// Helpers
+const formatNumber = (val) => {
+    return Number(val || 0).toLocaleString('id-ID');
+};
+
+const formatDate = (dateStr) => {
+    if (!dateStr) return '-';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return String(dateStr).slice(0, 10);
+    return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const mutationTypeBadgeClass = (type) => {
+    switch (type) {
+        case 'area':
+            return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        case 'salary':
+            return 'bg-amber-50 text-amber-700 border-amber-200';
+        case 'position':
+            return 'bg-purple-50 text-purple-700 border-purple-200';
+        default:
+            return 'bg-blue-50 text-blue-700 border-blue-200';
+    }
+};
+</script>

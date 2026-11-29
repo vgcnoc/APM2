@@ -225,6 +225,11 @@ class Employee extends Model
         return $this->hasMany(AttendanceLeave::class);
     }
 
+    public function mutations()
+    {
+        return $this->hasMany(EmployeeMutation::class);
+    }
+
     /**
      * Cek apakah data karyawan ini merupakan akun Toko atau Demo yang dibebaskan dari kewajiban Absensi & Penggajian.
      */

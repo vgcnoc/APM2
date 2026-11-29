@@ -1350,10 +1350,11 @@ const menuItems = [
         icon: 'briefcase',
         label: 'Karyawan & Shift',
         theme: 'slate',
-        active: (url) => ['/employees', '/positions', '/shifts', '/work-schedules'].some(path => (url || '').startsWith(path)),
-        permission: ['menu_hr_employees', 'menu_hr_positions', 'menu_shifts', 'menu_work_schedules'],
+        active: (url) => ['/employees', '/employee-mutations', '/positions', '/shifts', '/work-schedules'].some(path => (url || '').startsWith(path)),
+        permission: ['menu_hr_employees', 'menu_hr_mutations', 'menu_hr_positions', 'menu_shifts', 'menu_work_schedules'],
         children: [
             { href: '/employees', label: 'Data Karyawan', active: (url) => (url || '').startsWith('/employees'), permission: 'menu_hr_employees' },
+            { href: '/employee-mutations', label: '📜 Surat Mutasi & Gaji', active: (url) => (url || '').startsWith('/employee-mutations'), permission: 'menu_hr_mutations' },
             { href: '/positions', label: 'Posisi / Jabatan', active: (url) => (url || '').startsWith('/positions'), permission: 'menu_hr_positions' },
             { href: '/shifts', label: 'Shift Kerja', active: (url) => (url || '').startsWith('/shifts'), permission: 'menu_shifts' },
             { href: '/work-schedules', label: 'Jadwal Roster', active: (url) => (url || '').startsWith('/work-schedules'), permission: 'menu_work_schedules' },
