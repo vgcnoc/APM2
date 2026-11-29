@@ -92,7 +92,7 @@ class UserController extends Controller
 
         // Fetch roles from Spatie with fallback presets
         $spatieRoles = \App\Models\Role::forCurrentCompany()->orderBy('name')->pluck('name')->toArray();
-        $presetRoles = ['admin', 'teknisi', 'teknisi-2', 'teknisi tim serbu', 'noc', 'cs', 'sales', 'affiliate', 'finance', 'maintenance', 'maintenance-1', 'infrastruktur', 'reseller', 'manager', 'hrd', 'customer'];
+        $presetRoles = ['admin', 'hrd & finance', 'hrd', 'finance', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'teknisi tim serbu', 'maintenance', 'maintenance-1', 'infrastruktur', 'cs', 'admin cs', 'staff administrasi', 'sales', 'kolektor', 'kolektor & sales', 'affiliate', 'marketing', 'gudang', 'reseller', 'customer'];
         $allRoles = array_values(array_unique(array_merge($spatieRoles, $presetRoles)));
         sort($allRoles);
 
@@ -101,7 +101,28 @@ class UserController extends Controller
                 $q->where('status', '!=', 'resigned')->orWhereNull('status');
             })
             ->orderBy('name')
-            ->get(['id', 'name', 'email', 'phone', 'position', 'area_id', 'base_salary']);
+            ->get(['id', 'name', 'iak_number', 'email', 'phone', 'position', 'area_id', 'allowed_attendance_areas', 'base_salary']);
+
+        $empByEmail = $employees->filter(fn($e) => !empty($e->email))
+            ->keyBy(fn($e) => mb_strtolower(trim((string) $e->email)));
+        $empByName = $employees->filter(fn($e) => !empty($e->name))
+            ->keyBy(fn($e) => mb_strtolower(trim((string) $e->name)));
+
+        $users->getCollection()->transform(function (User $u) use ($empByEmail, $empByName) {
+            $eKey = mb_strtolower(trim((string) $u->email));
+            $nKey = mb_strtolower(trim((string) $u->name));
+            $linkedEmp = ($eKey && isset($empByEmail[$eKey]))
+                ? $empByEmail[$eKey]
+                : (($nKey && isset($empByName[$nKey])) ? $empByName[$nKey] : null);
+
+            $u->employee_id = $linkedEmp?->id;
+            $u->employee_position = $linkedEmp?->position;
+            $u->employee_iak = $linkedEmp?->iak_number;
+            if ((float) $u->base_salary <= 0 && $linkedEmp && (float) $linkedEmp->base_salary > 0) {
+                $u->base_salary = (float) $linkedEmp->base_salary;
+            }
+            return $u;
+        });
 
         return Inertia::render('Users/Index', [
             'users' => $users,
@@ -199,10 +220,14 @@ class UserController extends Controller
             'password' => 'nullable|string|min:8',
             'role' => 'required|string|max:50',
             'area_id' => 'nullable|exists:areas,id',
+            'base_salary' => 'nullable|numeric|min:0',
             'is_active' => 'boolean',
             'accessible_areas' => 'nullable|array',
             'accessible_areas.*' => 'exists:areas,id',
         ]);
+
+        $oldEmail = $user->email;
+        $oldName = $user->name;
 
         $validated['name'] = trim($validated['name']);
         if ($validated['name'] === '-' || strlen($validated['name']) < 2) {
@@ -228,10 +253,38 @@ class UserController extends Controller
         }
 
         $validated['is_active'] = $request->boolean('is_active', true);
-        $validated['accessible_areas'] = $request->input('accessible_areas', []);
+        $validated['accessible_areas'] = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('accessible_areas', [])))));
         $validated['job_position'] = ucwords($validated['role']);
+        if ($request->filled('base_salary')) {
+            $validated['base_salary'] = (float) $request->input('base_salary', 0);
+        } else {
+            unset($validated['base_salary']);
+        }
 
         $user->update($validated);
+
+        // Sinkronisasi 2 arah ke Data Karyawan (Employee) jika user ini adalah staf/karyawan
+        if ($validated['role'] !== 'customer') {
+            $emp = Employee::where('email', $oldEmail)
+                ->orWhere('email', $user->email)
+                ->orWhereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $oldName))])
+                ->first();
+
+            if ($emp) {
+                $empUpdate = [
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'area_id' => $user->area_id,
+                    'allowed_attendance_areas' => !empty($validated['accessible_areas'])
+                        ? $validated['accessible_areas']
+                        : ($user->area_id ? [(int) $user->area_id] : []),
+                ];
+                if (isset($validated['base_salary'])) {
+                    $empUpdate['base_salary'] = (float) $validated['base_salary'];
+                }
+                $emp->update($empUpdate);
+            }
+        }
         
         // Sync Spatie role & clear cache
         try {

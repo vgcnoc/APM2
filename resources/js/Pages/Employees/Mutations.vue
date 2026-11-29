@@ -20,16 +20,23 @@
                             </span>
                         </div>
                         <p class="text-xs text-indigo-200/90 mt-0.5 leading-relaxed">
-                            Setiap SK Mutasi yang diterbitkan akan otomatis memperbarui <b>Area Penempatan</b>, <b>Titik Geofence Presensi</b>, <b>Jabatan</b>, serta <b>Gaji Pokok di Modul Karyawan &amp; Payroll</b> secara real-time.
+                            Setiap SK Mutasi yang diterbitkan akan otomatis memperbarui <b>Area Penempatan</b>, <b>Titik Geofence Presensi</b>, <b>Jabatan</b>, <b>Role &amp; Akses Manajemen User</b>, serta <b>Gaji Pokok di Modul Karyawan &amp; Payroll</b> secara real-time.
                         </p>
                     </div>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
+                <div class="flex items-center gap-2 shrink-0 flex-wrap">
                     <Link
                         href="/employees"
                         class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/15 transition-all flex items-center gap-1.5"
                     >
                         <span>👥 Data Karyawan</span>
+                    </Link>
+                    <Link
+                        v-if="can('menu_users')"
+                        href="/users"
+                        class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold border border-white/15 transition-all flex items-center gap-1.5"
+                    >
+                        <span>🔑 Manajemen User</span>
                     </Link>
                     <button
                         v-if="can('hr_mutations_create')"
@@ -283,7 +290,7 @@
                                     </div>
                                 </td>
 
-                                <!-- 4. Perubahan Jabatan -->
+                                <!-- 4. Perubahan Jabatan & Role Manajemen User -->
                                 <td class="py-4 px-4 align-top">
                                     <div v-if="m.is_position_changed" class="space-y-1">
                                         <div class="text-[11px] text-slate-400 line-through">
@@ -299,6 +306,19 @@
                                     <div v-else class="text-xs">
                                         <div class="font-semibold text-slate-800 dark:text-slate-200">{{ m.new_position || m.old_position || '-' }}</div>
                                         <div class="text-[10px] text-slate-400">{{ m.new_employee_type || 'Tetap' }} (Tetap)</div>
+                                    </div>
+
+                                    <!-- Badge Role Manajemen User -->
+                                    <div v-if="m.is_role_changed" class="mt-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-0.5">
+                                        <div class="text-[10px] text-slate-400 line-through uppercase">
+                                            Role: {{ m.old_user_role || '-' }}
+                                        </div>
+                                        <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-extrabold uppercase">
+                                            <span>🔑 Role User: {{ m.new_user_role }}</span>
+                                        </div>
+                                    </div>
+                                    <div v-else-if="m.new_user_role || m.old_user_role" class="mt-1 text-[10px] text-slate-500">
+                                        🔑 Role User: <b class="uppercase text-slate-700 dark:text-slate-300">{{ m.new_user_role || m.old_user_role }}</b>
                                     </div>
                                 </td>
 
@@ -517,7 +537,7 @@
                                 Masa Kerja: {{ currentEmployeeSnapshot.lama_bekerja }}
                             </span>
                         </div>
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
                             <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
                                 <span class="text-[10px] text-slate-400 font-bold uppercase block">Wilayah Kerja Lama</span>
                                 <span class="font-extrabold text-slate-800 dark:text-slate-100 mt-0.5 block">📍 {{ currentEmployeeSnapshot.area_name }}</span>
@@ -532,6 +552,12 @@
                                 <span class="text-[10px] text-slate-400 font-bold uppercase block">Jabatan &amp; Status Lama</span>
                                 <span class="font-extrabold text-slate-800 dark:text-slate-100 mt-0.5 block">
                                     {{ currentEmployeeSnapshot.position || '-' }} ({{ currentEmployeeSnapshot.employee_type || 'Tetap' }})
+                                </span>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                                <span class="text-[10px] text-slate-400 font-bold uppercase block">Role Manajemen User</span>
+                                <span class="font-extrabold text-indigo-700 dark:text-indigo-400 uppercase mt-0.5 block">
+                                    🔑 {{ currentEmployeeSnapshot.user_role || '-' }}
                                 </span>
                             </div>
                             <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
@@ -737,44 +763,103 @@
                             </div>
                         </div>
 
-                        <!-- Panel Perubahan Posisi / Jabatan -->
+                        <!-- Panel Perubahan Posisi / Jabatan & Manajemen User -->
                         <div class="md:col-span-5 p-4 rounded-2xl border-2 border-purple-500/25 bg-purple-50/30 dark:bg-purple-950/15 space-y-3">
-                            <div class="flex items-center gap-2">
-                                <span class="text-base">🎖️</span>
-                                <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white uppercase tracking-wide">
-                                    4. Posisi / Jabatan &amp; Status
-                                </h4>
-                            </div>
-
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                                    Posisi / Jabatan Baru
-                                </label>
-                                <input
-                                    v-model="form.new_position"
-                                    type="text"
-                                    list="positions-datalist"
-                                    placeholder="Ketik atau pilih jabatan..."
-                                    class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white py-2 px-3"
-                                />
-                                <datalist id="positions-datalist">
-                                    <option v-for="p in positions" :key="p.id" :value="p.name" />
-                                </datalist>
-                            </div>
-
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                                    Status Kepegawaian
-                                </label>
-                                <select
-                                    v-model="form.new_employee_type"
-                                    class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-bold text-slate-900 dark:text-white py-2 px-3"
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-base">🎖️</span>
+                                    <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white uppercase tracking-wide">
+                                        4. Jabatan &amp; Role Manajemen User
+                                    </h4>
+                                </div>
+                                <span
+                                    v-if="isModalRoleChanged"
+                                    class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800 border border-indigo-300 uppercase"
                                 >
-                                    <option value="Tetap">Karyawan Tetap</option>
-                                    <option value="Kontrak">Karyawan Kontrak</option>
-                                    <option value="Freelance">Freelance / Mitra</option>
-                                    <option value="Magang">Magang / Probation</option>
-                                </select>
+                                    🔑 Role: {{ currentEmployeeSnapshot?.user_role || '-' }} → {{ form.new_user_role }}
+                                </span>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                        Posisi / Jabatan Baru
+                                    </label>
+                                    <input
+                                        v-model="form.new_position"
+                                        @input="onNewPositionInput"
+                                        type="text"
+                                        list="positions-datalist"
+                                        placeholder="Ketik atau pilih jabatan..."
+                                        class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white py-2 px-3"
+                                    />
+                                    <datalist id="positions-datalist">
+                                        <option v-for="p in positions" :key="p.id" :value="p.name" />
+                                    </datalist>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                        Status Kepegawaian
+                                    </label>
+                                    <select
+                                        v-model="form.new_employee_type"
+                                        class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white py-2 px-3"
+                                    >
+                                        <option value="Tetap">Karyawan Tetap</option>
+                                        <option value="Kontrak">Karyawan Kontrak</option>
+                                        <option value="Freelance">Freelance / Mitra</option>
+                                        <option value="Magang">Magang / Probation</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Pengaturan Role & Status Akun Manajemen User -->
+                            <div class="pt-2 border-t border-purple-200/70 dark:border-purple-800/50 space-y-2.5">
+                                <div>
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="block text-xs font-extrabold text-indigo-900 dark:text-indigo-300">
+                                            🔑 Role &amp; Hak Akses Sistem (Manajemen User)
+                                        </label>
+                                        <button
+                                            type="button"
+                                            @click="autoMatchRoleFromPosition"
+                                            class="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                                            title="Sesuaikan otomatis Role Manajemen User dengan Posisi/Jabatan"
+                                        >
+                                            ⚡ Sesuaikan Jabatan
+                                        </button>
+                                    </div>
+                                    <select
+                                        v-model="form.new_user_role"
+                                        class="w-full rounded-xl border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-800 text-xs font-extrabold text-indigo-950 dark:text-white uppercase py-2 px-3"
+                                    >
+                                        <option v-for="r in roles" :key="r" :value="r">
+                                            {{ r.toUpperCase() }}
+                                        </option>
+                                    </select>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                                    <label class="flex items-center gap-2 p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer text-xs">
+                                        <input
+                                            type="checkbox"
+                                            v-model="form.new_user_is_active"
+                                            class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                        />
+                                        <span class="font-bold text-slate-800 dark:text-slate-200">
+                                            {{ form.new_user_is_active ? '🟢 Akun Login Aktif' : '🔴 Nonaktifkan Login' }}
+                                        </span>
+                                    </label>
+
+                                    <input
+                                        v-model="form.new_user_password"
+                                        type="password"
+                                        placeholder="Reset Password (Opsional)"
+                                        class="w-full rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-800 dark:text-white py-2 px-2.5"
+                                        title="Isi hanya jika ingin sekalian mereset password login user pegawai"
+                                    />
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -952,6 +1037,7 @@ const props = defineProps({
     employees: { type: Array, default: () => [] },
     areas: { type: Array, default: () => [] },
     positions: { type: Array, default: () => [] },
+    roles: { type: Array, default: () => [] },
     next_mutation_number: { type: String, default: '' },
     default_approver: { type: Object, default: () => ({ name: 'Niken Kusumawati', title: 'HRD & Finance' }) },
     stats: { type: Object, default: () => ({}) },
@@ -1031,6 +1117,9 @@ const form = useForm({
     new_allowed_areas: [],
     new_position: '',
     new_employee_type: 'Tetap',
+    new_user_role: 'teknisi',
+    new_user_is_active: true,
+    new_user_password: '',
     new_base_salary: 0,
     reason: 'Rotasi & Pemerataan Wilayah Kerja Operasional',
     considerations: '',
@@ -1039,6 +1128,48 @@ const form = useForm({
     approver_title: props.default_approver?.title || 'HRD & Finance',
     sync_to_employee: true,
 });
+
+const mapPositionToSystemRole = (pos) => {
+    const p = String(pos || '').toLowerCase().trim();
+    if (!p) return '';
+    // Exact match in props.roles first
+    if (props.roles.includes(p)) return p;
+    if (p.includes('hrd') && (p.includes('finance') || p.includes('keuangan'))) return 'hrd & finance';
+    if (p.includes('kepala teknisi')) return 'kepala teknisi';
+    if (p.includes('tim serbu')) return 'teknisi tim serbu';
+    if (p.includes('maintenance-1')) return 'maintenance-1';
+    if (p.includes('maintenance')) return 'maintenance';
+    if (p.includes('infrastruktur')) return 'infrastruktur';
+    if (p.includes('teknisi')) return 'teknisi';
+    if (p.includes('noc')) return 'noc';
+    if (p.includes('dispatcher')) return 'dispatcher';
+    if (p.includes('admin cs') || p.includes('admin customer')) return 'admin cs';
+    if (p.includes('customer care') || p === 'cs') return 'cs';
+    if (p.includes('administrasi')) return 'staff administrasi';
+    if (p.includes('kolektor') && p.includes('sales')) return 'kolektor & sales';
+    if (p.includes('kolektor')) return 'kolektor';
+    if (p.includes('sales')) return 'sales';
+    if (p.includes('gudang') || p.includes('logistik')) return 'gudang';
+    if (p.includes('marketing') || p.includes('marcom')) return 'marketing';
+    if (p.includes('finance') || p.includes('keuangan')) return 'finance';
+    if (p.includes('hrd')) return 'hrd';
+    if (p.includes('manager') || p.includes('manajer')) return 'manager';
+    return '';
+};
+
+const autoMatchRoleFromPosition = () => {
+    const matched = mapPositionToSystemRole(form.new_position);
+    if (matched) {
+        form.new_user_role = matched;
+    }
+};
+
+const onNewPositionInput = () => {
+    const matched = mapPositionToSystemRole(form.new_position);
+    if (matched) {
+        form.new_user_role = matched;
+    }
+};
 
 const onEmployeeSelected = () => {
     const emp = props.employees.find((e) => Number(e.id) === Number(form.employee_id));
@@ -1051,6 +1182,9 @@ const onEmployeeSelected = () => {
         : (emp.area_id ? [Number(emp.area_id)] : []);
     form.new_position = emp.position || '';
     form.new_employee_type = emp.employee_type || 'Tetap';
+    form.new_user_role = emp.user_role || mapPositionToSystemRole(emp.position) || 'teknisi';
+    form.new_user_is_active = emp.user_is_active !== undefined ? Boolean(emp.user_is_active) : true;
+    form.new_user_password = '';
     form.new_base_salary = Number(emp.base_salary || 0);
 };
 
@@ -1099,6 +1233,11 @@ const isModalAreaChanged = computed(() => {
     return Number(currentEmployeeSnapshot.value.area_id || 0) !== Number(form.new_area_id || 0);
 });
 
+const isModalRoleChanged = computed(() => {
+    if (!currentEmployeeSnapshot.value) return false;
+    return String(currentEmployeeSnapshot.value.user_role || '').toLowerCase() !== String(form.new_user_role || '').toLowerCase();
+});
+
 const modalSalaryDiff = computed(() => {
     if (!currentEmployeeSnapshot.value) return 0;
     return Number(form.new_base_salary || 0) - Number(currentEmployeeSnapshot.value.base_salary || 0);
@@ -1145,6 +1284,9 @@ const openEditModal = (m) => {
     form.new_allowed_areas = Array.isArray(m.new_allowed_areas) ? m.new_allowed_areas.map(Number) : [];
     form.new_position = m.new_position || '';
     form.new_employee_type = m.new_employee_type || 'Tetap';
+    form.new_user_role = m.new_user_role || m.old_user_role || mapPositionToSystemRole(m.new_position) || 'teknisi';
+    form.new_user_is_active = m.new_user_is_active !== undefined ? Boolean(m.new_user_is_active) : true;
+    form.new_user_password = '';
     form.new_base_salary = Number(m.new_base_salary || 0);
     form.reason = m.reason || '';
     form.considerations = m.considerations || '';
@@ -1163,6 +1305,7 @@ const openEditModal = (m) => {
             : (m.old_area_name || 'Semua Area'),
         position: m.old_position || '-',
         employee_type: m.old_employee_type || 'Tetap',
+        user_role: m.old_user_role || mapPositionToSystemRole(m.old_position) || '-',
         base_salary: Number(m.old_base_salary || 0),
         lama_bekerja: m.employee?.lama_bekerja || '',
     };

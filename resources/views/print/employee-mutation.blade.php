@@ -375,6 +375,7 @@
         $allowedChanged = $oldAllowedText !== $newAllowedText;
         $posChanged = mb_strtolower(trim((string)$mutation->old_position)) !== mb_strtolower(trim((string)$mutation->new_position));
         $typeChanged = mb_strtolower(trim((string)$mutation->old_employee_type)) !== mb_strtolower(trim((string)$mutation->new_employee_type));
+        $roleChanged = !empty($mutation->new_user_role) && mb_strtolower(trim((string)$mutation->old_user_role)) !== mb_strtolower(trim((string)$mutation->new_user_role));
         $salaryChanged = round((float)$mutation->old_base_salary) !== round((float)$mutation->new_base_salary);
         $salaryDiff = (float)$mutation->new_base_salary - (float)$mutation->old_base_salary;
     @endphp
@@ -560,6 +561,25 @@
                                         <span class="badge-changed">Mutasi Jabatan</span>
                                     @else
                                         <span class="badge-same">Tetap</span>
+                                    @endif
+                                </td>
+                            </tr>
+
+                            <!-- 3B. Role & Hak Akses Akun (Manajemen User) -->
+                            <tr class="{{ $roleChanged ? 'changed-row' : '' }}">
+                                <td><strong>Role &amp; Hak Akses (Manajemen User)</strong></td>
+                                <td style="text-transform: uppercase;">{{ $mutation->old_user_role ?: ($mutation->old_position ?: '-') }}</td>
+                                <td style="text-transform: uppercase;">
+                                    <strong>{{ $mutation->new_user_role ?: ($mutation->old_user_role ?: ($mutation->new_position ?: '-')) }}</strong>
+                                    <span style="font-size: 7.5pt; color: #047857; text-transform: none;">
+                                        ({{ ($mutation->new_user_is_active ?? true) ? 'Akun Aktif' : 'Akun Nonaktif' }})
+                                    </span>
+                                </td>
+                                <td style="text-align: center;">
+                                    @if($roleChanged)
+                                        <span class="badge-changed">Ubah Role User</span>
+                                    @else
+                                        <span class="badge-same">Tersinkron</span>
                                     @endif
                                 </td>
                             </tr>

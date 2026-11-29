@@ -22,7 +22,16 @@
                     </h1>
                     <p class="text-xs sm:text-sm text-slate-500 mt-1 font-medium">Kelola akun staf, teknisi, hak akses sistem, dan parameter komisi payroll</p>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <Link
+                        v-if="can('menu_hr_mutations')"
+                        href="/employee-mutations"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-extrabold text-xs rounded-xl shadow-xs transition-all"
+                        title="Buka Halaman Surat Keputusan (SK) Mutasi Pegawai, Area & Gaji"
+                    >
+                        <span>📜</span>
+                        <span>Surat Mutasi &amp; Gaji</span>
+                    </Link>
                     <button 
                         @click="openCreateModal" 
                         class="inline-flex items-center px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-sm hover:shadow transition-all cursor-pointer"
@@ -260,6 +269,16 @@
                                 <!-- Aksi -->
                                 <td class="px-6 py-4 text-center text-sm font-medium">
                                     <div class="flex items-center justify-center gap-1">
+                                        <!-- Pintasan Buat SK Mutasi (Khusus HRD & Finance) -->
+                                        <Link
+                                            v-if="user.employee_id && can('hr_mutations_create')"
+                                            :href="`/employee-mutations?create_for=${user.employee_id}`"
+                                            class="text-amber-700 hover:text-amber-900 p-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl transition-all"
+                                            title="Buat Surat Mutasi, Pindah Area, Role & Perubahan Gaji"
+                                        >
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                                        </Link>
+
                                         <button 
                                             @click="openEditModal(user)" 
                                             class="text-indigo-600 hover:text-indigo-900 p-2 hover:bg-indigo-50 rounded-xl transition-all cursor-pointer"
@@ -544,7 +563,10 @@
 import { ref } from 'vue';
 import { useForm, router, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { usePermission } from '@/Composables/usePermission';
 import Swal from 'sweetalert2';
+
+const { can } = usePermission();
 
 function debounce(func, timeout = 300) {
     let timer;

@@ -8,12 +8,16 @@ use App\Models\Employee;
 use App\Models\EmployeeMutation;
 use App\Models\Payroll;
 use App\Models\Position;
+use App\Models\Role;
 use App\Models\Setting;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
+use Spatie\Permission\PermissionRegistrar;
 
 class EmployeeMutationController extends Controller
 {
@@ -37,7 +41,7 @@ class EmployeeMutationController extends Controller
             }
         }
 
-        abort(403, 'Akses ditolak. Modul Surat Mutasi, Pemindahan Area & Perubahan Gaji hanya diizinkan untuk akun HRD & Finance.');
+        abort(403, 'Akses ditolak. Modul Surat Mutasi, Pemindahan Area, Manajemen User & Perubahan Gaji hanya diizinkan untuk akun HRD & Finance.');
     }
 
     /**
@@ -51,6 +55,7 @@ class EmployeeMutationController extends Controller
             ->with([
                 'employee:id,name,iak_number,position,employee_type,email,phone,photo,area_id,allowed_attendance_areas,base_salary,join_date,status',
                 'employee.area:id,name',
+                'user:id,name,email,role,area_id,accessible_areas,is_active',
                 'oldArea:id,name',
                 'newArea:id,name',
                 'approver:id,name,role',
@@ -65,6 +70,8 @@ class EmployeeMutationController extends Controller
                   ->orWhere('new_area_name', 'like', "%{$search}%")
                   ->orWhere('old_position', 'like', "%{$search}%")
                   ->orWhere('new_position', 'like', "%{$search}%")
+                  ->orWhere('old_user_role', 'like', "%{$search}%")
+                  ->orWhere('new_user_role', 'like', "%{$search}%")
                   ->orWhereHas('employee', function ($eq) use ($search) {
                       $eq->where('name', 'like', "%{$search}%")
                          ->orWhere('iak_number', 'like', "%{$search}%")
@@ -128,30 +135,51 @@ class EmployeeMutationController extends Controller
         $totalMutations = (clone $appliedQuery)->count();
         $areaMutations = (clone $appliedQuery)->whereRaw('COALESCE(old_area_id, 0) != COALESCE(new_area_id, 0)')->count();
         $salaryMutations = (clone $appliedQuery)->whereRaw('ROUND(COALESCE(old_base_salary, 0)) != ROUND(COALESCE(new_base_salary, 0))')->count();
-        $positionMutations = (clone $appliedQuery)->whereRaw('LOWER(TRIM(COALESCE(old_position, ""))) != LOWER(TRIM(COALESCE(new_position, "")))')->count();
+        $positionMutations = (clone $appliedQuery)->where(function ($q) {
+            $q->whereRaw('LOWER(TRIM(COALESCE(old_position, ""))) != LOWER(TRIM(COALESCE(new_position, "")))')
+              ->orWhereRaw('LOWER(TRIM(COALESCE(old_user_role, ""))) != LOWER(TRIM(COALESCE(new_user_role, "")))');
+        })->count();
+        $roleMutations = (clone $appliedQuery)->whereRaw('LOWER(TRIM(COALESCE(old_user_role, ""))) != LOWER(TRIM(COALESCE(new_user_role, "")))')->count();
         $totalSalaryDelta = (float) (clone $appliedQuery)->sum('salary_diff');
 
-        // Daftar karyawan aktif beserta gaji & area terkini (tersinkron dengan User jika base_salary di employees masih 0)
-        $usersByEmail = User::forCurrentCompany()
-            ->select('id', 'name', 'email', 'phone', 'area_id', 'accessible_areas', 'base_salary', 'role')
-            ->get()
+        // Daftar seluruh user perusahaan untuk pencocokan cepat dengan Employee
+        $companyUsers = User::forCurrentCompany()
+            ->with('roles:id,name')
+            ->select('id', 'name', 'email', 'phone', 'area_id', 'accessible_areas', 'base_salary', 'role', 'is_active')
+            ->get();
+
+        $usersByEmail = $companyUsers->filter(fn($u) => !empty($u->email))
             ->keyBy(fn($u) => mb_strtolower(trim((string) $u->email)));
+        $usersByName = $companyUsers->filter(fn($u) => !empty($u->name))
+            ->keyBy(fn($u) => mb_strtolower(trim((string) $u->name)));
 
         $employees = Employee::activeOnly()
             ->with('area:id,name')
             ->orderBy('name')
             ->get()
-            ->map(function (Employee $emp) use ($usersByEmail) {
+            ->map(function (Employee $emp) use ($usersByEmail, $usersByName) {
                 $emailKey = mb_strtolower(trim((string) $emp->email));
-                $linkedUser = ($emailKey && isset($usersByEmail[$emailKey])) ? $usersByEmail[$emailKey] : null;
+                $nameKey = mb_strtolower(trim((string) $emp->name));
+                $linkedUser = ($emailKey && isset($usersByEmail[$emailKey]))
+                    ? $usersByEmail[$emailKey]
+                    : (($nameKey && isset($usersByName[$nameKey])) ? $usersByName[$nameKey] : null);
+
                 $currentSalary = (float) $emp->base_salary;
                 if ($currentSalary <= 0 && $linkedUser && (float) $linkedUser->base_salary > 0) {
                     $currentSalary = (float) $linkedUser->base_salary;
                 }
 
+                $currentUserRole = $linkedUser
+                    ? ($linkedUser->roles->first()?->name ?: $linkedUser->role)
+                    : EmployeeController::mapPositionToRole($emp->position);
+
                 return [
                     'id' => $emp->id,
                     'user_id' => $linkedUser?->id,
+                    'has_user_account' => (bool) $linkedUser,
+                    'user_email' => $linkedUser?->email ?: $emp->email,
+                    'user_role' => strtolower(trim((string) $currentUserRole)),
+                    'user_is_active' => $linkedUser ? (bool) $linkedUser->is_active : true,
                     'name' => $emp->name,
                     'iak_number' => $emp->iak_number,
                     'position' => $emp->position,
@@ -172,11 +200,27 @@ class EmployeeMutationController extends Controller
         $areas = Area::orderBy('name')->get(['id', 'name']);
         $positions = Position::orderBy('name')->get(['id', 'name']);
 
+        // Daftar Role Manajemen User yang tersedia di perusahaan
+        $spatieRoles = Role::forCurrentCompany()->orderBy('name')->pluck('name')->toArray();
+        $presetRoles = [
+            'admin', 'hrd & finance', 'hrd', 'finance', 'manager', 'manajer operasional',
+            'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'teknisi tim serbu',
+            'maintenance', 'maintenance-1', 'infrastruktur', 'dispatcher',
+            'cs', 'admin cs', 'staff administrasi', 'sales', 'kolektor', 'kolektor & sales',
+            'marketing', 'gudang', 'kepala gudang', 'staff gudang', 'logistik',
+        ];
+        $allRoles = array_values(array_unique(array_filter(
+            array_map(fn($r) => strtolower(trim((string) $r)), array_merge($spatieRoles, $presetRoles)),
+            fn($r) => !in_array($r, ['customer', 'reseller', 'demo', 'toko'], true)
+        )));
+        sort($allRoles);
+
         return Inertia::render('Employees/Mutations', [
             'mutations' => $mutations,
             'employees' => $employees,
             'areas' => $areas,
             'positions' => $positions,
+            'roles' => $allRoles,
             'next_mutation_number' => self::generateNextMutationNumber(),
             'default_approver' => [
                 'name' => auth()->user()?->name ?: 'Niken Kusumawati',
@@ -187,6 +231,7 @@ class EmployeeMutationController extends Controller
                 'area_changed' => $areaMutations,
                 'salary_changed' => $salaryMutations,
                 'position_changed' => $positionMutations,
+                'role_changed' => $roleMutations,
                 'total_salary_delta' => $totalSalaryDelta,
             ],
             'filters' => $request->only(['search', 'mutation_type', 'area_id', 'employee_id', 'status', 'month', 'year', 'create_for']),
@@ -194,7 +239,7 @@ class EmployeeMutationController extends Controller
     }
 
     /**
-     * Buat Surat Keputusan (SK) Mutasi Baru & Sinkronkan Area + Gaji secara Otomatis
+     * Buat Surat Keputusan (SK) Mutasi Baru & Sinkronkan Area, Gaji + Manajemen User secara Otomatis
      */
     public function store(Request $request)
     {
@@ -203,7 +248,7 @@ class EmployeeMutationController extends Controller
         $validated = $request->validate([
             'employee_id' => 'required|exists:employees,id',
             'mutation_number' => 'nullable|string|max:100|unique:employee_mutations,mutation_number',
-            'mutation_type' => 'required|in:area,salary,position,combined',
+            'mutation_type' => 'required|in:area,salary,position,role,combined',
             'letter_date' => 'required|date',
             'effective_date' => 'required|date',
             'new_area_id' => 'nullable|exists:areas,id',
@@ -211,6 +256,9 @@ class EmployeeMutationController extends Controller
             'new_allowed_areas.*' => 'nullable|integer|exists:areas,id',
             'new_position' => 'nullable|string|max:255',
             'new_employee_type' => 'nullable|string|max:60',
+            'new_user_role' => 'nullable|string|max:60',
+            'new_user_is_active' => 'nullable|boolean',
+            'new_user_password' => 'nullable|string|min:6|max:100',
             'new_base_salary' => 'required|numeric|min:0',
             'reason' => 'required|string|max:255',
             'considerations' => 'nullable|string|max:2000',
@@ -229,6 +277,11 @@ class EmployeeMutationController extends Controller
         $oldAllowedAreas = $employee->getAllowedAttendanceAreaIds();
         $oldPosition = $employee->position;
         $oldEmployeeType = $employee->employee_type ?: 'Tetap';
+        $oldUserRole = $linkedUser
+            ? strtolower(trim((string) ($linkedUser->roles->first()?->name ?: $linkedUser->role)))
+            : EmployeeController::mapPositionToRole($oldPosition);
+        $oldUserIsActive = $linkedUser ? (bool) $linkedUser->is_active : true;
+
         $oldBaseSalary = (float) $employee->base_salary;
         if ($oldBaseSalary <= 0 && $linkedUser && (float) $linkedUser->base_salary > 0) {
             $oldBaseSalary = (float) $linkedUser->base_salary;
@@ -241,14 +294,13 @@ class EmployeeMutationController extends Controller
         $newArea = $newAreaId ? Area::find($newAreaId) : null;
         $newAreaName = $newArea ? $newArea->name : 'Belum Ditempatkan';
 
-        // Penanganan cerdas Area Presensi (allowed_attendance_areas)
+        // Penanganan cerdas Area Presensi & Akses Multi-Area User (allowed_attendance_areas / accessible_areas)
         if ($request->has('new_allowed_areas') && is_array($request->input('new_allowed_areas'))) {
             $newAllowedAreas = array_values(array_unique(array_filter(array_map('intval', $request->input('new_allowed_areas', [])))));
             if ($newAreaId && !empty($newAllowedAreas) && !in_array($newAreaId, $newAllowedAreas, true)) {
                 $newAllowedAreas[] = $newAreaId;
             }
         } else {
-            // Jika area utama berubah, ganti area lama di allowed_areas dengan area baru secara otomatis
             $newAllowedAreas = $oldAllowedAreas;
             if ($oldAreaId && $newAreaId && (int) $oldAreaId !== (int) $newAreaId) {
                 $newAllowedAreas = array_values(array_unique(array_map(
@@ -265,23 +317,33 @@ class EmployeeMutationController extends Controller
 
         $newPosition = !empty($validated['new_position']) ? trim($validated['new_position']) : $oldPosition;
         $newEmployeeType = !empty($validated['new_employee_type']) ? trim($validated['new_employee_type']) : $oldEmployeeType;
+        $newUserRole = !empty($validated['new_user_role'])
+            ? strtolower(trim($validated['new_user_role']))
+            : $oldUserRole;
+        $newUserIsActive = $request->has('new_user_is_active')
+            ? $request->boolean('new_user_is_active', true)
+            : $oldUserIsActive;
+        $newUserPassword = !empty($validated['new_user_password']) ? $validated['new_user_password'] : null;
+
         $newBaseSalary = (float) $validated['new_base_salary'];
         $salaryDiff = $newBaseSalary - $oldBaseSalary;
 
-        // Klasifikasi cerdas jenis mutasi jika ada beberapa perubahan sekaligus
+        // Klasifikasi cerdas jenis mutasi
         $areaChanged = (int) ($oldAreaId ?? 0) !== (int) ($newAreaId ?? 0) || $oldAllowedAreas !== $newAllowedAreas;
         $salaryChanged = round($oldBaseSalary) !== round($newBaseSalary);
         $posChanged = mb_strtolower(trim((string) $oldPosition)) !== mb_strtolower(trim((string) $newPosition))
             || mb_strtolower(trim((string) $oldEmployeeType)) !== mb_strtolower(trim((string) $newEmployeeType));
+        $roleChanged = mb_strtolower(trim((string) $oldUserRole)) !== mb_strtolower(trim((string) $newUserRole))
+            || $oldUserIsActive !== $newUserIsActive;
 
-        $changedDimensions = ($areaChanged ? 1 : 0) + ($salaryChanged ? 1 : 0) + ($posChanged ? 1 : 0);
+        $changedDimensions = ($areaChanged ? 1 : 0) + ($salaryChanged ? 1 : 0) + (($posChanged || $roleChanged) ? 1 : 0);
         $mutationType = $validated['mutation_type'];
         if ($changedDimensions > 1) {
             $mutationType = 'combined';
         } elseif ($changedDimensions === 1) {
             if ($areaChanged) $mutationType = 'area';
             elseif ($salaryChanged) $mutationType = 'salary';
-            elseif ($posChanged) $mutationType = 'position';
+            elseif ($posChanged || $roleChanged) $mutationType = 'position';
         }
 
         $mutationNumber = !empty($validated['mutation_number'])
@@ -301,12 +363,17 @@ class EmployeeMutationController extends Controller
             $oldAllowedAreas,
             $oldPosition,
             $oldEmployeeType,
+            $oldUserRole,
+            $oldUserIsActive,
             $oldBaseSalary,
             $newAreaId,
             $newAreaName,
             $newAllowedAreas,
             $newPosition,
             $newEmployeeType,
+            $newUserRole,
+            $newUserIsActive,
+            $newUserPassword,
             $newBaseSalary,
             $salaryDiff,
             $syncToEmployee
@@ -324,12 +391,16 @@ class EmployeeMutationController extends Controller
                 'old_allowed_areas' => $oldAllowedAreas,
                 'old_position' => $oldPosition,
                 'old_employee_type' => $oldEmployeeType,
+                'old_user_role' => $oldUserRole,
+                'old_user_is_active' => $oldUserIsActive,
                 'old_base_salary' => $oldBaseSalary,
                 'new_area_id' => $newAreaId,
                 'new_area_name' => $newAreaName,
                 'new_allowed_areas' => $newAllowedAreas,
                 'new_position' => $newPosition,
                 'new_employee_type' => $newEmployeeType,
+                'new_user_role' => $newUserRole,
+                'new_user_is_active' => $newUserIsActive,
                 'new_base_salary' => $newBaseSalary,
                 'salary_diff' => $salaryDiff,
                 'reason' => $validated['reason'],
@@ -343,16 +414,16 @@ class EmployeeMutationController extends Controller
             ]);
 
             if ($syncToEmployee) {
-                $this->syncMutationToEmployeeAndUser($mutation, $employee, $linkedUser);
+                $this->syncMutationToEmployeeAndUser($mutation, $employee, $linkedUser, $newUserPassword);
             }
         });
 
         return redirect()->route('employee-mutations.index')
-            ->with('success', "Surat Keputusan Mutasi ({$mutationNumber}) untuk {$employee->name} berhasil diterbitkan dan data Wilayah Kerja & Gaji Pokok telah tersinkron otomatis.");
+            ->with('success', "Surat Keputusan Mutasi ({$mutationNumber}) untuk {$employee->name} berhasil diterbitkan. Wilayah Kerja, Gaji Pokok, serta Role & Akses Manajemen User telah tersinkron otomatis.");
     }
 
     /**
-     * Update / Koreksi Data SK Mutasi & Sinkronkan Ulang
+     * Update / Koreksi Data SK Mutasi & Sinkronkan Ulang ke Karyawan + Manajemen User
      */
     public function update(Request $request, EmployeeMutation $employeeMutation)
     {
@@ -360,7 +431,7 @@ class EmployeeMutationController extends Controller
 
         $validated = $request->validate([
             'mutation_number' => 'required|string|max:100|unique:employee_mutations,mutation_number,' . $employeeMutation->id,
-            'mutation_type' => 'required|in:area,salary,position,combined',
+            'mutation_type' => 'required|in:area,salary,position,role,combined',
             'letter_date' => 'required|date',
             'effective_date' => 'required|date',
             'new_area_id' => 'nullable|exists:areas,id',
@@ -368,6 +439,9 @@ class EmployeeMutationController extends Controller
             'new_allowed_areas.*' => 'nullable|integer|exists:areas,id',
             'new_position' => 'nullable|string|max:255',
             'new_employee_type' => 'nullable|string|max:60',
+            'new_user_role' => 'nullable|string|max:60',
+            'new_user_is_active' => 'nullable|boolean',
+            'new_user_password' => 'nullable|string|min:6|max:100',
             'new_base_salary' => 'required|numeric|min:0',
             'reason' => 'required|string|max:255',
             'considerations' => 'nullable|string|max:2000',
@@ -394,6 +468,14 @@ class EmployeeMutationController extends Controller
 
         $newPosition = !empty($validated['new_position']) ? trim($validated['new_position']) : $employeeMutation->old_position;
         $newEmployeeType = !empty($validated['new_employee_type']) ? trim($validated['new_employee_type']) : $employeeMutation->old_employee_type;
+        $newUserRole = !empty($validated['new_user_role'])
+            ? strtolower(trim($validated['new_user_role']))
+            : ($employeeMutation->new_user_role ?: $employeeMutation->old_user_role);
+        $newUserIsActive = $request->has('new_user_is_active')
+            ? $request->boolean('new_user_is_active', true)
+            : ($employeeMutation->new_user_is_active ?? true);
+        $newUserPassword = !empty($validated['new_user_password']) ? $validated['new_user_password'] : null;
+
         $newBaseSalary = (float) $validated['new_base_salary'];
         $salaryDiff = $newBaseSalary - (float) $employeeMutation->old_base_salary;
 
@@ -402,15 +484,17 @@ class EmployeeMutationController extends Controller
         $salaryChanged = round((float) $employeeMutation->old_base_salary) !== round($newBaseSalary);
         $posChanged = mb_strtolower(trim((string) $employeeMutation->old_position)) !== mb_strtolower(trim((string) $newPosition))
             || mb_strtolower(trim((string) $employeeMutation->old_employee_type)) !== mb_strtolower(trim((string) $newEmployeeType));
+        $roleChanged = mb_strtolower(trim((string) $employeeMutation->old_user_role)) !== mb_strtolower(trim((string) $newUserRole))
+            || (bool) ($employeeMutation->old_user_is_active ?? true) !== (bool) $newUserIsActive;
 
-        $changedDimensions = ($areaChanged ? 1 : 0) + ($salaryChanged ? 1 : 0) + ($posChanged ? 1 : 0);
+        $changedDimensions = ($areaChanged ? 1 : 0) + ($salaryChanged ? 1 : 0) + (($posChanged || $roleChanged) ? 1 : 0);
         $mutationType = $validated['mutation_type'];
         if ($changedDimensions > 1) {
             $mutationType = 'combined';
         } elseif ($changedDimensions === 1) {
             if ($areaChanged) $mutationType = 'area';
             elseif ($salaryChanged) $mutationType = 'salary';
-            elseif ($posChanged) $mutationType = 'position';
+            elseif ($posChanged || $roleChanged) $mutationType = 'position';
         }
 
         $syncToEmployee = $request->boolean('sync_to_employee', true);
@@ -426,6 +510,9 @@ class EmployeeMutationController extends Controller
             $newAllowedAreas,
             $newPosition,
             $newEmployeeType,
+            $newUserRole,
+            $newUserIsActive,
+            $newUserPassword,
             $newBaseSalary,
             $salaryDiff,
             $syncToEmployee
@@ -440,6 +527,8 @@ class EmployeeMutationController extends Controller
                 'new_allowed_areas' => $newAllowedAreas,
                 'new_position' => $newPosition,
                 'new_employee_type' => $newEmployeeType,
+                'new_user_role' => $newUserRole,
+                'new_user_is_active' => $newUserIsActive,
                 'new_base_salary' => $newBaseSalary,
                 'salary_diff' => $salaryDiff,
                 'reason' => $validated['reason'],
@@ -452,16 +541,16 @@ class EmployeeMutationController extends Controller
             ]);
 
             if ($syncToEmployee) {
-                $this->syncMutationToEmployeeAndUser($employeeMutation, $employee, $linkedUser);
+                $this->syncMutationToEmployeeAndUser($employeeMutation, $employee, $linkedUser, $newUserPassword);
             }
         });
 
         return redirect()->back()
-            ->with('success', "SK Mutasi {$employeeMutation->mutation_number} berhasil diperbarui dan disinkronkan ke data pegawai.");
+            ->with('success', "SK Mutasi {$employeeMutation->mutation_number} berhasil diperbarui dan disinkronkan ke Data Karyawan, Payroll, serta Manajemen User.");
     }
 
     /**
-     * Hapus / Batalkan SK Mutasi (dengan Opsi Rollback ke Area & Gaji Semula)
+     * Hapus / Batalkan SK Mutasi (dengan Opsi Rollback ke Area, Role Manajemen User & Gaji Semula)
      */
     public function destroy(Request $request, EmployeeMutation $employeeMutation)
     {
@@ -489,12 +578,28 @@ class EmployeeMutationController extends Controller
                     ]);
 
                     if ($linkedUser) {
-                        $linkedUser->update([
+                        $restoreRole = !empty($employeeMutation->old_user_role)
+                            ? strtolower(trim($employeeMutation->old_user_role))
+                            : $linkedUser->role;
+
+                        // Proteksi Super Admin utama
+                        if ($linkedUser->id === 1) {
+                            $restoreRole = 'admin';
+                        }
+
+                        $userUpdate = [
                             'area_id' => $employeeMutation->old_area_id,
                             'accessible_areas' => $oldAllowed,
                             'base_salary' => (float) $employeeMutation->old_base_salary,
-                        ]);
+                            'role' => $restoreRole,
+                            'job_position' => $employeeMutation->old_position ?: ucwords($restoreRole),
+                        ];
+                        if ($linkedUser->id !== 1 && $linkedUser->id !== auth()->id() && $employeeMutation->old_user_is_active !== null) {
+                            $userUpdate['is_active'] = (bool) $employeeMutation->old_user_is_active;
+                        }
+                        $linkedUser->update($userUpdate);
 
+                        $this->assignSpatieRoleToUser($linkedUser, $restoreRole);
                         $this->syncUnpaidPayrollBaseSalary($linkedUser, (float) $employeeMutation->old_base_salary);
                     }
                 }
@@ -504,7 +609,7 @@ class EmployeeMutationController extends Controller
         });
 
         $msg = $rollback
-            ? "SK Mutasi {$mutationNum} dihapus dan data Area & Gaji {$empName} telah dikembalikan (rollback) ke kondisi semula."
+            ? "SK Mutasi {$mutationNum} dihapus dan data Area, Gaji & Role Manajemen User {$empName} telah dikembalikan (rollback) ke kondisi semula."
             : "SK Mutasi {$mutationNum} berhasil dihapus dari riwayat.";
 
         return redirect()->back()->with('success', $msg);
@@ -517,7 +622,7 @@ class EmployeeMutationController extends Controller
     {
         $this->authorizeAccess(['menu_hr_mutations', 'hr_mutations_print']);
 
-        $employeeMutation->load(['employee.area', 'oldArea', 'newArea', 'approver']);
+        $employeeMutation->load(['employee.area', 'user', 'oldArea', 'newArea', 'approver']);
         $employee = $employeeMutation->employee;
 
         $compModel = $employeeMutation->company_id ? Company::find($employeeMutation->company_id) : null;
@@ -629,10 +734,14 @@ class EmployeeMutationController extends Controller
     }
 
     /**
-     * Sinkronisasi Atomik ke Tabel Employees, Users, dan Draft Payroll
+     * Sinkronisasi Atomik ke Tabel Employees, Manajemen User (Users + Spatie Role), dan Draft Payroll
      */
-    private function syncMutationToEmployeeAndUser(EmployeeMutation $mutation, Employee $employee, ?User $linkedUser = null): void
-    {
+    private function syncMutationToEmployeeAndUser(
+        EmployeeMutation $mutation,
+        Employee $employee,
+        ?User $linkedUser = null,
+        ?string $newUserPassword = null
+    ): void {
         $allowedAreas = is_array($mutation->new_allowed_areas)
             ? array_values(array_unique(array_filter(array_map('intval', $mutation->new_allowed_areas))))
             : (!empty($mutation->new_area_id) ? [(int) $mutation->new_area_id] : []);
@@ -646,20 +755,106 @@ class EmployeeMutationController extends Controller
         ]);
 
         $user = $linkedUser ?: $this->findLinkedUser($employee, $mutation->user_id);
-        if ($user) {
-            if (!$mutation->user_id) {
-                $mutation->update(['user_id' => $user->id]);
-            }
 
-            $user->update([
+        $targetRole = !empty($mutation->new_user_role)
+            ? strtolower(trim($mutation->new_user_role))
+            : ($user ? ($user->roles->first()?->name ?: $user->role) : EmployeeController::mapPositionToRole($mutation->new_position ?: $employee->position));
+
+        // Jika karyawan belum memiliki akun di Manajemen User tetapi memiliki email, buatkan otomatis
+        if (!$user && !empty($employee->email)) {
+            $user = User::create([
+                'company_id' => $employee->company_id ?: 1,
+                'name' => $employee->name,
+                'email' => $employee->email,
+                'phone' => $employee->phone,
+                'password' => bcrypt($newUserPassword ?: 'password123'),
+                'role' => $targetRole,
+                'job_position' => $mutation->new_position ?: ucwords($targetRole),
                 'area_id' => $mutation->new_area_id,
                 'accessible_areas' => !empty($allowedAreas)
                     ? $allowedAreas
                     : (!empty($mutation->new_area_id) ? [(int) $mutation->new_area_id] : []),
                 'base_salary' => (float) $mutation->new_base_salary,
+                'is_active' => (bool) ($mutation->new_user_is_active ?? true),
+                'bank_name' => $employee->bank_name,
+                'bank_account_number' => $employee->bank_account_number,
+                'bank_account_holder' => $employee->bank_account_holder,
             ]);
+        }
 
+        if ($user) {
+            if (!$mutation->user_id) {
+                $mutation->update(['user_id' => $user->id]);
+            }
+
+            // Proteksi akun Super Admin utama (ID 1)
+            if ($user->id === 1) {
+                $targetRole = 'admin';
+            }
+
+            $userUpdate = [
+                'name' => $employee->name,
+                'area_id' => $mutation->new_area_id,
+                'accessible_areas' => !empty($allowedAreas)
+                    ? $allowedAreas
+                    : (!empty($mutation->new_area_id) ? [(int) $mutation->new_area_id] : []),
+                'base_salary' => (float) $mutation->new_base_salary,
+                'role' => $targetRole,
+                'job_position' => $mutation->new_position ?: ucwords($targetRole),
+            ];
+
+            if ($user->id !== 1 && $user->id !== auth()->id() && $mutation->new_user_is_active !== null) {
+                $userUpdate['is_active'] = (bool) $mutation->new_user_is_active;
+            }
+
+            if (!empty($newUserPassword)) {
+                $userUpdate['password'] = bcrypt($newUserPassword);
+            }
+
+            $user->update($userUpdate);
+
+            $this->assignSpatieRoleToUser($user, $targetRole);
             $this->syncUnpaidPayrollBaseSalary($user, (float) $mutation->new_base_salary);
+        }
+    }
+
+    /**
+     * Sinkronisasi Role Spatie pada Manajemen User & Reset Cache RBAC
+     */
+    private function assignSpatieRoleToUser(User $user, string $roleName): void
+    {
+        try {
+            $roleName = strtolower(trim($roleName));
+            if (empty($roleName)) {
+                return;
+            }
+
+            $userCompanyId = (int) ($user->company_id ?: 1);
+            $roleModel = Role::where('company_id', $userCompanyId)
+                ->where('name', $roleName)
+                ->first();
+
+            if (!$roleModel) {
+                $holdingRole = Role::where(function ($q) {
+                    $q->where('company_id', 1)->orWhereNull('company_id');
+                })->where('name', $roleName)->with('permissions')->first();
+
+                $roleModel = Role::create([
+                    'company_id' => $userCompanyId,
+                    'name' => $roleName,
+                    'guard_name' => 'web',
+                ]);
+
+                if ($holdingRole && $holdingRole->permissions->isNotEmpty()) {
+                    $roleModel->syncPermissions($holdingRole->permissions->pluck('name')->toArray());
+                }
+            }
+
+            $user->syncRoles([$roleModel]);
+            app()[PermissionRegistrar::class]->forgetCachedPermissions();
+            Cache::put('inertia_rbac_ver', time(), 86400);
+        } catch (\Throwable $e) {
+            Log::warning('Spatie role sync warning on employee mutation: ' . $e->getMessage());
         }
     }
 
@@ -699,27 +894,27 @@ class EmployeeMutationController extends Controller
     private function findLinkedUser(Employee $employee, ?int $hintUserId = null): ?User
     {
         if ($hintUserId) {
-            $u = User::find($hintUserId);
+            $u = User::with('roles')->find($hintUserId);
             if ($u) {
                 return $u;
             }
         }
 
         if (!empty($employee->email)) {
-            $u = User::where('email', $employee->email)->first();
+            $u = User::with('roles')->where('email', $employee->email)->first();
             if ($u) {
                 return $u;
             }
         }
 
         if (!empty($employee->phone)) {
-            $u = User::where('phone', $employee->phone)->first();
+            $u = User::with('roles')->where('phone', $employee->phone)->first();
             if ($u) {
                 return $u;
             }
         }
 
-        return User::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $employee->name))])->first();
+        return User::with('roles')->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $employee->name))])->first();
     }
 
     /**

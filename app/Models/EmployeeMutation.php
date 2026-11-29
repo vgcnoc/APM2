@@ -19,6 +19,8 @@ class EmployeeMutation extends Model
         'old_base_salary' => 'float',
         'new_base_salary' => 'float',
         'salary_diff' => 'float',
+        'old_user_is_active' => 'boolean',
+        'new_user_is_active' => 'boolean',
         'sync_to_employee' => 'boolean',
         'approver_signed_at' => 'datetime',
         'employee_signed_at' => 'datetime',
@@ -29,6 +31,7 @@ class EmployeeMutation extends Model
         'is_area_changed',
         'is_salary_changed',
         'is_position_changed',
+        'is_role_changed',
     ];
 
     public function employee()
@@ -61,8 +64,9 @@ class EmployeeMutation extends Model
         return match ($this->mutation_type) {
             'area' => 'Mutasi Wilayah / Cabang',
             'salary' => 'Penyesuaian Gaji Pokok',
-            'position' => 'Mutasi / Promosi Jabatan',
-            'combined' => 'Mutasi Terpadu (Area, Jabatan & Gaji)',
+            'position' => 'Mutasi Jabatan & Role User',
+            'role' => 'Perubahan Role & Akses Manajemen User',
+            'combined' => 'Mutasi Terpadu (Area, Jabatan, Role User & Gaji)',
             default => 'Mutasi & Penyesuaian Pegawai',
         };
     }
@@ -89,5 +93,18 @@ class EmployeeMutation extends Model
         $posChanged = mb_strtolower(trim((string) $this->old_position)) !== mb_strtolower(trim((string) $this->new_position));
         $typeChanged = mb_strtolower(trim((string) $this->old_employee_type)) !== mb_strtolower(trim((string) $this->new_employee_type));
         return $posChanged || $typeChanged;
+    }
+
+    public function getIsRoleChangedAttribute(): bool
+    {
+        $oldR = mb_strtolower(trim((string) $this->old_user_role));
+        $newR = mb_strtolower(trim((string) $this->new_user_role));
+        if ($newR !== '' && $oldR !== $newR) {
+            return true;
+        }
+        if ($this->old_user_is_active !== null && $this->new_user_is_active !== null && (bool) $this->old_user_is_active !== (bool) $this->new_user_is_active) {
+            return true;
+        }
+        return false;
     }
 }
