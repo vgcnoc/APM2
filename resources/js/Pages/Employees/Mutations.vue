@@ -971,30 +971,65 @@
                                         5. Jabatan &amp; Role Manajemen User
                                     </h4>
                                 </div>
-                                <span
-                                    v-if="isModalRoleChanged"
-                                    class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800 border border-indigo-300 uppercase"
-                                >
-                                    🔑 Role: {{ currentEmployeeSnapshot?.user_role || '-' }} → {{ form.new_user_role }}
-                                </span>
+                                <div class="flex items-center gap-1 flex-wrap">
+                                    <span
+                                        v-if="isModalPositionChanged"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-100 text-purple-900 border border-purple-300"
+                                    >
+                                        🎖️ {{ currentEmployeeSnapshot?.position || '-' }} → {{ form.new_position }}
+                                    </span>
+                                    <span
+                                        v-if="isModalRoleChanged"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800 border border-indigo-300 uppercase"
+                                    >
+                                        🔑 Role: {{ currentEmployeeSnapshot?.user_role || '-' }} → {{ form.new_user_role }}
+                                    </span>
+                                </div>
                             </div>
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <div>
-                                    <label class="block text-xs font-bold text-slate-800 mb-1">
-                                        Posisi / Jabatan Baru
-                                    </label>
-                                    <input
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="block text-xs font-bold text-slate-800">
+                                            Posisi / Jabatan Baru
+                                        </label>
+                                        <button
+                                            type="button"
+                                            @click="toggleCustomPositionMode"
+                                            class="text-[10px] font-bold text-purple-700 hover:underline cursor-pointer"
+                                        >
+                                            {{ isCustomPositionMode ? '📋 Pilih dari Daftar' : '➕ Jabatan Baru' }}
+                                        </button>
+                                    </div>
+
+                                    <!-- Mode Input Tambah Jabatan Baru -->
+                                    <div v-if="isCustomPositionMode" class="flex items-center gap-1">
+                                        <input
+                                            v-model="customPositionInput"
+                                            @input="onCustomPositionTyping"
+                                            type="text"
+                                            placeholder="Ketik nama jabatan baru..."
+                                            class="w-full rounded-xl border-purple-400 bg-white text-xs font-bold text-slate-900 py-2 px-3 ring-2 ring-purple-500/15"
+                                        />
+                                    </div>
+
+                                    <!-- Mode Dropdown Cerdas Posisi / Jabatan -->
+                                    <select
+                                        v-else
                                         v-model="form.new_position"
-                                        @input="onNewPositionInput"
-                                        type="text"
-                                        list="positions-datalist"
-                                        placeholder="Ketik atau pilih jabatan..."
-                                        class="w-full rounded-xl border-slate-300 bg-white text-xs font-bold text-slate-900 py-2 px-3"
-                                    />
-                                    <datalist id="positions-datalist">
-                                        <option v-for="p in positions" :key="p.id" :value="p.name" />
-                                    </datalist>
+                                        @change="onNewPositionSelectChange"
+                                        class="w-full rounded-xl border-slate-300 bg-white text-xs font-bold text-slate-900 py-2 px-2.5 cursor-pointer"
+                                    >
+                                        <option value="" disabled>-- Pilih Posisi / Jabatan --</option>
+                                        <option
+                                            v-for="p in availablePositionsList"
+                                            :key="p.name"
+                                            :value="p.name"
+                                        >
+                                            🎖️ {{ p.name }}{{ isCurrentEmployeePosition(p.name) ? ' (Jabatan Saat Ini)' : '' }}
+                                        </option>
+                                        <option value="__ADD_NEW__">➕ Tambah Posisi / Jabatan Baru...</option>
+                                    </select>
                                 </div>
 
                                 <div>
@@ -1003,7 +1038,7 @@
                                     </label>
                                     <select
                                         v-model="form.new_employee_type"
-                                        class="w-full rounded-xl border-slate-300 bg-white text-xs font-bold text-slate-900 py-2 px-3"
+                                        class="w-full rounded-xl border-slate-300 bg-white text-xs font-bold text-slate-900 py-2 px-3 cursor-pointer"
                                     >
                                         <option value="Tetap">Karyawan Tetap</option>
                                         <option value="Kontrak">Karyawan Kontrak</option>
@@ -1478,6 +1513,68 @@ const mapPositionToSystemRole = (pos) => {
     return '';
 };
 
+// State Dropdown Cerdas Posisi / Jabatan Baru
+const isCustomPositionMode = ref(false);
+const customPositionInput = ref('');
+
+const availablePositionsList = computed(() => {
+    const map = new Map();
+    (props.positions || []).forEach((p) => {
+        const name = String(p?.name || '').trim();
+        if (name) {
+            map.set(name.toLowerCase(), { id: p.id || name, name });
+        }
+    });
+
+    // Pastikan posisi pegawai saat ini dan form.new_position selalu tersedia di dropdown
+    const curPos = String(currentEmployeeSnapshot.value?.position || '').trim();
+    if (curPos && curPos !== '-' && !map.has(curPos.toLowerCase())) {
+        map.set(curPos.toLowerCase(), { id: curPos, name: curPos });
+    }
+    const formPos = String(form.new_position || '').trim();
+    if (formPos && formPos !== '__ADD_NEW__' && !map.has(formPos.toLowerCase())) {
+        map.set(formPos.toLowerCase(), { id: formPos, name: formPos });
+    }
+
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'id-ID'));
+});
+
+const isCurrentEmployeePosition = (posName) => {
+    const cur = String(currentEmployeeSnapshot.value?.position || '').trim().toLowerCase();
+    return cur !== '' && cur === String(posName || '').trim().toLowerCase();
+};
+
+const isModalPositionChanged = computed(() => {
+    if (!currentEmployeeSnapshot.value) return false;
+    const oldP = String(currentEmployeeSnapshot.value.position || '').trim().toLowerCase();
+    const newP = String(form.new_position || '').trim().toLowerCase();
+    return newP !== '' && newP !== '__add_new__' && oldP !== newP;
+});
+
+const toggleCustomPositionMode = () => {
+    isCustomPositionMode.value = !isCustomPositionMode.value;
+    if (isCustomPositionMode.value) {
+        customPositionInput.value = form.new_position !== '__ADD_NEW__' ? form.new_position : '';
+    } else if (!form.new_position || form.new_position === '__ADD_NEW__') {
+        form.new_position = currentEmployeeSnapshot.value?.position || (availablePositionsList.value[0]?.name || '');
+    }
+};
+
+const onCustomPositionTyping = () => {
+    form.new_position = customPositionInput.value.trim();
+    onNewPositionInput();
+};
+
+const onNewPositionSelectChange = () => {
+    if (form.new_position === '__ADD_NEW__') {
+        isCustomPositionMode.value = true;
+        customPositionInput.value = '';
+        form.new_position = '';
+        return;
+    }
+    onNewPositionInput();
+};
+
 const autoMatchRoleFromPosition = () => {
     const matched = mapPositionToSystemRole(form.new_position);
     if (matched) {
@@ -1573,6 +1670,8 @@ const modalSalaryPct = computed(() => {
 const openCreateModal = (preselectedEmpId = null) => {
     isEdit.value = false;
     editingId.value = null;
+    isCustomPositionMode.value = false;
+    customPositionInput.value = '';
     form.reset();
     form.clearErrors();
     form.mutation_number = props.next_mutation_number || '';
@@ -1600,6 +1699,8 @@ const openCreateModal = (preselectedEmpId = null) => {
 const openEditModal = (m) => {
     isEdit.value = true;
     editingId.value = m.id;
+    isCustomPositionMode.value = false;
+    customPositionInput.value = '';
     form.clearErrors();
 
     form.employee_id = m.employee_id;

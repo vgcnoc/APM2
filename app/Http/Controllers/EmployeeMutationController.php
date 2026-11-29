@@ -231,7 +231,50 @@ class EmployeeMutationController extends Controller
             });
 
         $areas = Area::orderBy('name')->get(['id', 'name']);
-        $positions = Position::orderBy('name')->get(['id', 'name']);
+
+        // Kumpulkan daftar Posisi / Jabatan lengkap dari Master Position + Posisi Karyawan Aktif + Preset Standar Operasional
+        $masterPositions = Position::orderBy('name')->get(['id', 'name', 'department']);
+        if ($masterPositions->isEmpty()) {
+            $masterPositions = Position::withoutGlobalScopes()->orderBy('name')->get(['id', 'name', 'department']);
+        }
+        $employeePositions = Employee::whereNotNull('position')
+            ->where('position', '!=', '')
+            ->distinct()
+            ->pluck('position')
+            ->toArray();
+        $presetPositions = [
+            'Kepala Teknisi', 'Teknisi', 'Teknisi-2', 'Teknisi Tim Serbu',
+            'Maintenance', 'Maintenance-1', 'Infrastruktur', 'NOC', 'Dispatcher',
+            'CS', 'Admin CS', 'Customer Care', 'Staff Administrasi',
+            'Sales', 'Kolektor', 'Kolektor & Sales',
+            'Gudang', 'Kepala Gudang', 'Staff Gudang', 'Logistik',
+            'Marketing', 'HRD & Finance', 'HRD', 'Finance', 'Manager', 'Manajer Operasional',
+        ];
+
+        $positionMap = [];
+        foreach ($masterPositions as $mp) {
+            $cleanName = trim((string) $mp->name);
+            $key = mb_strtolower($cleanName);
+            if ($cleanName !== '' && !in_array($key, ['toko', 'demo', 'customer', 'reseller'], true)) {
+                $positionMap[$key] = [
+                    'id' => $mp->id,
+                    'name' => $cleanName,
+                    'department' => $mp->department ?: null,
+                ];
+            }
+        }
+        foreach (array_merge($employeePositions, $presetPositions) as $pName) {
+            $cleanName = trim((string) $pName);
+            $key = mb_strtolower($cleanName);
+            if ($cleanName !== '' && !isset($positionMap[$key]) && !in_array($key, ['toko', 'demo', 'customer', 'reseller'], true)) {
+                $positionMap[$key] = [
+                    'id' => $cleanName,
+                    'name' => $cleanName,
+                    'department' => null,
+                ];
+            }
+        }
+        $positions = collect(array_values($positionMap))->sortBy(fn($p) => mb_strtolower($p['name']))->values();
 
         // Daftar Role Manajemen User yang tersedia di perusahaan
         $spatieRoles = Role::forCurrentCompany()->orderBy('name')->pluck('name')->toArray();
@@ -969,6 +1012,21 @@ class EmployeeMutationController extends Controller
             'shift_id' => $mutation->new_shift_id ?: $employee->shift_id,
             'base_salary' => (float) $mutation->new_base_salary,
         ]);
+
+        // Pastikan Posisi / Jabatan baru terdaftar di tabel Master Positions
+        if (!empty($mutation->new_position)) {
+            $posCompanyId = (int) ($employee->company_id ?: 1);
+            $existsPos = Position::withoutGlobalScopes()
+                ->where('company_id', $posCompanyId)
+                ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($mutation->new_position))])
+                ->exists();
+            if (!$existsPos) {
+                Position::create([
+                    'company_id' => $posCompanyId,
+                    'name' => trim($mutation->new_position),
+                ]);
+            }
+        }
 
         // Sinkronisasi Otomatis ke Jadwal Kerja / Roster (WorkSchedule) mulai Tanggal Mutasi (effective_date)
         if ($mutation->sync_work_schedule && $mutation->work_schedule_pattern !== 'keep_existing') {
