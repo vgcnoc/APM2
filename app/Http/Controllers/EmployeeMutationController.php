@@ -784,6 +784,7 @@ class EmployeeMutationController extends Controller
 
                     // Pulihkan atau hapus jadwal roster yang di-generate oleh SK Mutasi ini tanpa mengganggu jadwal sebelumnya
                     $this->restoreOrCleanupMutationSchedules($employeeMutation, $employee, null, null);
+                    $this->syncEmployeeSpecialTeamMembership($employee, $employeeMutation->old_position, $employeeMutation->old_area_name);
 
                     if ($linkedUser) {
                         $restoreRole = !empty($employeeMutation->old_user_role)
@@ -834,9 +835,13 @@ class EmployeeMutationController extends Controller
 
         $compModel = $employeeMutation->company_id ? Company::find($employeeMutation->company_id) : null;
         if ($compModel) {
+            $isHoldingCompany = $compModel->is_holding || $compModel->id === 1;
+            $resolvedCompanyName = $isHoldingCompany
+                ? (Setting::get('company_name') ?: $compModel->name ?: $compModel->brand_name)
+                : ($compModel->name ?: $compModel->brand_name);
             $company = [
-                'name' => $compModel->brand_name ?: $compModel->name,
-                'legal_name' => $compModel->name ?: ($compModel->brand_name ?: Setting::get('company_name', 'PT. VIRUZS MEDIA NETWORK')),
+                'name' => $resolvedCompanyName ?: 'VIRUZS',
+                'legal_name' => $resolvedCompanyName ?: Setting::get('company_name', 'VIRUZS'),
                 'address' => $compModel->address ?: Setting::get('company_address', 'Layanan Internet Cepat & Stabil'),
                 'phone' => $compModel->phone ?: Setting::get('company_phone', ''),
                 'email' => $compModel->email ?: Setting::get('company_email', ''),
@@ -1063,6 +1068,11 @@ class EmployeeMutationController extends Controller
         } else {
             // Jika opsi sinkronisasi dimatikan atau diubah ke keep_existing, pulihkan jadwal yang pernah dibuat oleh SK ini
             $this->restoreOrCleanupMutationSchedules($mutation, $employee, $previousMutationNumber, null);
+        }
+
+        // Jika sudah mulai berlaku, sinkronkan juga keanggotaan Grup Tim Khusus (Tim Serbu / Tim Khusus / Tim BC-4) sesuai jabatan & area baru
+        if ($isEffectiveNow) {
+            $this->syncEmployeeSpecialTeamMembership($employee, $mutation->new_position ?: $employee->position, $mutation->new_area_name, $mutation->old_position);
         }
 
         $user = $linkedUser ?: $this->findLinkedUser($employee, $mutation->user_id);
@@ -1576,5 +1586,58 @@ class EmployeeMutationController extends Controller
             }
         }
         return null;
+    }
+
+    /**
+     * Sinkronisasi otomatis keanggotaan SpecialTeamMember (Tim Serbu / Tim Khusus) saat mutasi jabatan berlaku
+     */
+    private function syncEmployeeSpecialTeamMembership(
+        Employee $employee,
+        ?string $targetPosition,
+        ?string $targetAreaName = null,
+        ?string $oldPosition = null
+    ): void {
+        try {
+            $posLower = mb_strtolower(trim((string) $targetPosition));
+            $oldPosLower = mb_strtolower(trim((string) $oldPosition));
+
+            if (str_contains($posLower, 'serbu')) {
+                $serbuTeam = \App\Models\SpecialTeam::where('is_active', true)
+                    ->where(function ($q) {
+                        $q->where('name', 'like', '%serbu%')->orWhere('code', 'TS-01');
+                    })->first();
+                if ($serbuTeam) {
+                    \App\Models\SpecialTeamMember::where('employee_id', $employee->id)
+                        ->where('special_team_id', '!=', $serbuTeam->id)
+                        ->delete();
+                    \App\Models\SpecialTeamMember::firstOrCreate(
+                        ['special_team_id' => $serbuTeam->id, 'employee_id' => $employee->id],
+                        ['role' => 'Anggota', 'is_leader' => false]
+                    );
+                }
+            } elseif (str_contains($posLower, 'tim khusus') || str_contains($posLower, 'khusus')) {
+                $khususTeam = \App\Models\SpecialTeam::where('is_active', true)
+                    ->where(function ($q) {
+                        $q->where('name', 'like', '%khusus%')->orWhere('code', 'TK-01');
+                    })->first();
+                if ($khususTeam) {
+                    \App\Models\SpecialTeamMember::where('employee_id', $employee->id)
+                        ->where('special_team_id', '!=', $khususTeam->id)
+                        ->delete();
+                    \App\Models\SpecialTeamMember::firstOrCreate(
+                        ['special_team_id' => $khususTeam->id, 'employee_id' => $employee->id],
+                        ['role' => 'Anggota', 'is_leader' => false]
+                    );
+                }
+            } elseif ($oldPosLower && (str_contains($oldPosLower, 'serbu') || str_contains($oldPosLower, 'khusus'))) {
+                // Jika dimutasi keluar dari jabatan Tim Serbu / Tim Khusus ke jabatan reguler (dan bukan area BC 4)
+                $areaLower = mb_strtolower(trim((string) $targetAreaName));
+                if (!str_contains($areaLower, 'bc 4') && !str_contains($areaLower, 'bc-4') && !str_contains($areaLower, 'bc4')) {
+                    \App\Models\SpecialTeamMember::where('employee_id', $employee->id)->delete();
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('SpecialTeamMember sync warning on employee mutation: ' . $e->getMessage());
+        }
     }
 }

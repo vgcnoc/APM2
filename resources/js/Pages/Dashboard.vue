@@ -170,6 +170,8 @@
             v-if="!['customer', 'reseller', 'toko', 'demo'].includes(String($page.props.auth?.user?.role || '').toLowerCase())"
             :data="worstAttendanceData" 
             :worst-month="worstMonth"
+            :selected-area-id="selectedAreaId"
+            :available-areas="availableAreas"
             class="mb-6" 
         />
 
@@ -729,16 +731,6 @@ const changeArea = (newAreaId) => {
 
 onMounted(() => {
     document.addEventListener('click', handleClickOutside);
-    try {
-        const saved = localStorage.getItem('dashboard_selected_area');
-        const urlParams = new URLSearchParams(window.location.search);
-        if (!urlParams.has('area_id') && saved && saved !== String(props.selectedAreaId)) {
-            const isValid = saved === 'all' || props.availableAreas?.some((a) => String(a.id) === saved);
-            if (isValid) {
-                changeArea(saved);
-            }
-        }
-    } catch (e) {}
 });
 
 onUnmounted(() => {

@@ -303,8 +303,10 @@ class AttendanceLeaveController extends Controller
         $monthStr = sprintf('%04d-%02d', $year, $month);
 
         try {
-            $syncedCount = AttendanceCalculatorService::syncMonthlyToPayroll($monthStr);
-            return back()->with('success', "Sinkronisasi potongan presensi ke Payroll periode {$monthStr} berhasil diperbarui ({$syncedCount} karyawan diproses).");
+            $syncRes = AttendanceCalculatorService::syncMonthlyToPayroll($monthStr);
+            $deductionsCount = (int) ($syncRes['synced_deductions_count'] ?? 0);
+            $affectedCount = (int) ($syncRes['affected_employees_count'] ?? 0);
+            return back()->with('success', "Sinkronisasi potongan presensi ke Payroll periode {$monthStr} berhasil diperbarui ({$deductionsCount} potongan untuk {$affectedCount} karyawan diproses).");
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal menyinkronkan ke payroll: ' . $e->getMessage());
         }

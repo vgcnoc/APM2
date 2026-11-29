@@ -429,7 +429,7 @@
                         </svg>
                     </button>
                     <div class="min-w-0 workspace-page-heading">
-                        <p class="workspace-eyebrow">VIZBILL <span>/</span> Ruang kerja</p>
+                        <p class="workspace-eyebrow">{{ $page.props.current_company?.name || $page.props.company_name || 'VIRUZS' }} <span>/</span> Ruang kerja</p>
                         <h2 class="text-lg sm:text-xl font-bold text-gray-900 dark:text-white truncate">{{ title }}</h2>
                         <p v-if="subtitle" class="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 mt-0.5 truncate">{{ subtitle }}</p>
                     </div>

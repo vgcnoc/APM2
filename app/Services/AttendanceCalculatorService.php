@@ -920,7 +920,7 @@ class AttendanceCalculatorService
             }
             $clockOutFormatted = $clockOutTime->format('H:i') . ' WIB';
 
-            if ($window && !empty($window['end'])) {
+            if ($window && !empty($window['end']) && $att->attendance_type !== 'dinas_luar') {
                 $earlyTolerance = self::resolveEarlyLeaveTolerance();
                 $threshold = $window['end']->copy()->subMinutes($earlyTolerance);
                 if ($clockOutTime->lessThan($threshold)) {
@@ -997,7 +997,9 @@ class AttendanceCalculatorService
         $totalLateMinutes = 0;
         $totalEarlyLeaves = 0;
         $totalEarlyMinutes = 0;
+        $totalMissingOuts = 0;
         $extraOffDayPresents = 0;
+        $nowJkt = Carbon::now('Asia/Jakarta');
 
         // Jadwal kerja map
         $schedulesMap = $empSchedules->keyBy(function ($s) {
@@ -1021,6 +1023,9 @@ class AttendanceCalculatorService
             if ($punc['is_early_leave']) {
                 $totalEarlyLeaves++;
                 $totalEarlyMinutes += $punc['early_leave_minutes'];
+            }
+            if (self::isMissingClockOut($att, $nowJkt, $settings, $shiftsById, 'Asia/Jakarta')) {
+                $totalMissingOuts++;
             }
 
             // Punctuality offset (clamped to [-60, +60] agar tidak ada pencilan ekstrim)
@@ -1051,9 +1056,12 @@ class AttendanceCalculatorService
                 if (empty($sp->clock_in)) continue;
                 $dStr = is_string($sp->date) ? substr($sp->date, 0, 10) : $sp->date->format('Y-m-d');
                 $presentDates[$dStr] = true;
-                if ($sp->status === 'late') {
+                if ($sp->status === 'late' || (int) ($sp->late_minutes ?? 0) > 0) {
                     $totalLates++;
                     $totalLateMinutes += (int) ($sp->late_minutes ?? 0);
+                }
+                if (self::isSpecialMissingClockOut($sp, $sp->relationLoaded('team') ? $sp->team : null, $nowJkt)) {
+                    $totalMissingOuts++;
                 }
             }
         }
@@ -1151,9 +1159,10 @@ class AttendanceCalculatorService
 
             $penaltyLate = ($totalLates * 0.25) + ($totalLateMinutes * 0.01);
             $penaltyEarly = ($totalEarlyLeaves * 0.5);
+            $penaltyMissingOut = ($totalMissingOuts * 0.5);
             $penaltyAlpha = ($alphas * 2.0);
 
-            $finalScore = max(0.0, round($baseAttendanceRate + $bonusScore - $penaltyLate - $penaltyEarly - $penaltyAlpha, 2));
+            $finalScore = max(0.0, round($baseAttendanceRate + $bonusScore - $penaltyLate - $penaltyEarly - $penaltyMissingOut - $penaltyAlpha, 2));
         }
 
         // Nama shift representatif karyawan:
@@ -1215,6 +1224,7 @@ class AttendanceCalculatorService
             'extra_off_day_presents' => $extraOffDayPresents,
             'lates' => $totalLates,
             'late_minutes' => $totalLateMinutes,
+            'missing_outs' => $totalMissingOuts,
             'alphas' => $alphas,
             'early_leaves' => $totalEarlyLeaves,
             'score' => $finalScore,
@@ -1316,16 +1326,19 @@ class AttendanceCalculatorService
             });
             $totalMissingOut = $missingOutAtts->count() + $missingOutSpecials->count();
 
-            // 5. Pulang Cepat
-            $earlyAtts = $empAtts->filter(function ($a) {
+            // 5. Pulang Cepat (Hanya untuk presensi reguler non-dinas luar yang melebihi toleransi pulang awal)
+            $earlyTolerance = self::resolveEarlyLeaveTolerance();
+            $earlyAtts = $empAtts->filter(function ($a) use ($earlyTolerance) {
+                if ($a->attendance_type === 'dinas_luar') {
+                    return false;
+                }
                 $earlyMins = (int) ($a->early_leave_minutes ?? 0);
-                if ($earlyMins > 0) return true;
+                if ($earlyMins > $earlyTolerance) {
+                    return true;
+                }
                 return str_contains(strtolower($a->notes ?? ''), 'pulang lebih awal');
             });
-            $earlySpecials = $empSpecialAtts->filter(function ($sa) {
-                return ((int) ($sa->early_leave_minutes ?? 0)) > 0;
-            });
-            $totalEarlyLeave = $earlyAtts->count() + $earlySpecials->count();
+            $totalEarlyLeave = $earlyAtts->count();
 
             // 6. Tepat Waktu
             $totalOnTime = max(0, $totalPresent - $totalLate - $totalFieldDuty);
@@ -1397,6 +1410,7 @@ class AttendanceCalculatorService
                     foreach ($empSchedules as $s) {
                         $sDate = is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
                         if ($sDate > $todayDate) continue; // Jangan kenakan potongan untuk tanggal mendatang
+                        if (!empty($presentDatesMap[$sDate])) continue; // Jangan kenakan potongan tidak masuk jika karyawan nyata hadir/clock-in pada tanggal tsb
 
                         $st = strtolower($s->status ?? '');
                         $nt = strtolower($s->notes ?? '');
@@ -1490,18 +1504,38 @@ class AttendanceCalculatorService
 
             // Potongan Khusus Tim (Denda keterlambatan / tanpa clock-out Tim Khusus)
             $specialTeamPenalty = 0;
+            $specialLatePenalty = 0;
+            $specialMissingOutPenalty = 0;
             if ($empSpecialAtts->isNotEmpty()) {
                 foreach ($empSpecialAtts->groupBy('special_team_id') as $teamId => $teamAtts) {
                     $team = $teamAtts->first()->team;
-                    $sLates = $teamAtts->where('status', 'late')->count();
+                    $sLates = $teamAtts->filter(fn($sa) => $sa->status === 'late' || (int) ($sa->late_minutes ?? 0) > 0)->count();
                     $sNoOuts = $teamAtts->filter(fn($sa) => self::isSpecialMissingClockOut($sa, $team, $now))->count();
                     $sLateFine = $sLates * (float) ($team?->late_deduction_amount ?? 10000);
                     $sNoOutFine = $sNoOuts * (float) ($team?->no_out_deduction_amount ?? 10000);
+                    $specialLatePenalty += $sLateFine;
+                    $specialMissingOutPenalty += $sNoOutFine;
                     $specialTeamPenalty += ($sLateFine + $sNoOutFine);
                 }
             }
 
             $totalEstimatedPenalty = $latePenalty + $missingOutPenalty + $earlyLeavePenalty + $alphaPenalty + $sickNoCertPenalty + $permitPenalty + $specialTeamPenalty;
+            $totalInfractionsCount = $totalLate + $totalMissingOut + $totalEarlyLeave + $totalAlpha + $totalSickNoCert + $totalPermit;
+
+            // Skor Disiplin & Kehadiran Komprehensif (0 - 100)
+            $scorePenaltyLate = ($totalLate * 0.25) + ($totalLateMinutes * 0.01);
+            $scorePenaltyMissingOut = ($totalMissingOut * 0.5);
+            $scorePenaltyEarly = ($totalEarlyLeave * 0.5);
+            $scorePenaltySickNoCert = ($totalSickNoCert * 1.0);
+            $scorePenaltyPermit = ($totalPermit * 1.0);
+            $scorePenaltyAlpha = ($totalAlpha * 2.0);
+            $rawDisciplineScore = max(0.0, round(
+                $attendanceRate - $scorePenaltyLate - $scorePenaltyMissingOut - $scorePenaltyEarly - $scorePenaltySickNoCert - $scorePenaltyPermit - $scorePenaltyAlpha,
+                1
+            ));
+            if (($totalEstimatedPenalty > 0 || $totalInfractionsCount > 0) && $rawDisciplineScore >= 100) {
+                $rawDisciplineScore = 99.5;
+            }
 
             // 10. Status Payroll Sync
             $syncedCount = $empAtts->where('is_synced_to_payroll', true)->count();
@@ -1512,9 +1546,13 @@ class AttendanceCalculatorService
             return [
                 'employee_id' => $emp->id,
                 'name' => $emp->name,
+                'email' => $emp->email,
+                'phone' => $emp->phone ?: '-',
+                'photo' => $emp->photo,
                 'iak_number' => $emp->iak_number,
                 'position' => $emp->position,
-                'area_name' => $emp->area?->name ?? '-',
+                'area_id' => $emp->area_id,
+                'area_name' => $emp->area?->name ?? ($emp->branch ?: 'Pusat'),
                 'shift_name' => $emp->shift?->name ?? 'Reguler',
                 'total_work_days' => $empWorkDays,
                 'elapsed_work_days' => $empElapsedWorkDays,
@@ -1529,8 +1567,10 @@ class AttendanceCalculatorService
                 'total_sick_with_cert' => $totalSickWithCert,
                 'total_sick_no_cert' => $totalSickNoCert,
                 'total_permit' => $totalPermit,
+                'total_infractions' => $totalInfractionsCount,
                 'attendance_rate' => $attendanceRate,
                 'discipline_rate' => $disciplineRate,
+                'discipline_score' => $rawDisciplineScore,
                 'penalties' => [
                     'late' => $latePenalty,
                     'missing_out' => $missingOutPenalty,
@@ -1539,6 +1579,10 @@ class AttendanceCalculatorService
                     'sick_no_cert' => $sickNoCertPenalty,
                     'permit' => $permitPenalty,
                     'special_team' => $specialTeamPenalty,
+                    'special_late' => $specialLatePenalty,
+                    'special_missing_out' => $specialMissingOutPenalty,
+                    'total_late_combined' => $latePenalty + $specialLatePenalty,
+                    'total_missing_out_combined' => $missingOutPenalty + $specialMissingOutPenalty,
                     'total' => $totalEstimatedPenalty,
                 ],
                 'estimated_penalty' => $totalEstimatedPenalty,
@@ -1720,9 +1764,11 @@ class AttendanceCalculatorService
 
                 // 3. Potongan Pulang Cepat / Early Leave (Per Tanggal & Per Kejadian)
                 if ($row['penalties']['early_leave'] > 0) {
-                    $earlyAtts = $empAtts->filter(function ($a) {
+                    $earlyTolSync = self::resolveEarlyLeaveTolerance();
+                    $earlyAtts = $empAtts->filter(function ($a) use ($earlyTolSync) {
+                        if ($a->attendance_type === 'dinas_luar') return false;
                         $earlyMins = (int) ($a->early_leave_minutes ?? 0);
-                        if ($earlyMins > 0) return true;
+                        if ($earlyMins > $earlyTolSync) return true;
                         return str_contains(strtolower($a->notes ?? ''), 'pulang lebih awal');
                     })->sortBy('date');
 
@@ -1756,18 +1802,44 @@ class AttendanceCalculatorService
                     }
                 }
 
+                // Kumpulkan tanggal nyata hadir (Reguler & Tim Khusus yang memiliki clock_in)
+                $empSpecialAtts = $specialAtts->where('employee_id', $emp->id);
+                $presentDatesMapSync = [];
+                foreach ($empAtts as $a) {
+                    if (!empty($a->clock_in)) {
+                        $d = is_string($a->date) ? substr($a->date, 0, 10) : $a->date->format('Y-m-d');
+                        $presentDatesMapSync[$d] = true;
+                    }
+                }
+                foreach ($empSpecialAtts as $sa) {
+                    if (!empty($sa->clock_in)) {
+                        $d = is_string($sa->date) ? substr($sa->date, 0, 10) : $sa->date->format('Y-m-d');
+                        $presentDatesMapSync[$d] = true;
+                    }
+                }
+                $nowYmd = Carbon::today('Asia/Jakarta')->format('Y-m-d');
+
                 // 4. Potongan Alpha / Mangkir (Per Tanggal & Per Kejadian)
                 if ($row['penalties']['alpha'] > 0) {
-                    $presentDates = $empAtts->pluck('date')->map(fn($d) => is_string($d) ? substr($d, 0, 10) : $d->format('Y-m-d'))->toArray();
-                    $nowYmd = Carbon::today('Asia/Jakarta')->format('Y-m-d');
-
-                    $alphaSchedules = $empSchedules->filter(function ($s) use ($presentDates, $nowYmd) {
+                    $alphaSchedules = $empSchedules->filter(function ($s) use ($presentDatesMapSync, $nowYmd, $nowEvalSpecial, $shiftsById, $settings) {
                         $st = strtolower($s->status ?? '');
                         $nt = strtolower($s->notes ?? '');
                         $sDate = is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
+                        if ($sDate > $nowYmd) return false;
+                        if (!empty($presentDatesMapSync[$sDate])) return false;
+
                         $isAlphaStatus = $st === 'alpha' || str_contains($nt, 'alpha') || str_contains($nt, 'mangkir');
-                        $isMissedWork = $s->status === 'work' && !empty($s->shift_id) && $sDate <= $nowYmd && !in_array($sDate, $presentDates, true);
-                        return $isAlphaStatus || $isMissedWork;
+                        if ($isAlphaStatus) return true;
+
+                        if ($s->status === 'work' && !empty($s->shift_id)) {
+                            if ($sDate < $nowYmd) return true;
+                            if ($sDate === $nowYmd) {
+                                $schedShift = $s->shift_id ? $shiftsById->get($s->shift_id) : null;
+                                $deadline = self::resolveCheckoutDeadlineForShift($sDate, $schedShift, $settings, 'Asia/Jakarta');
+                                return $nowEvalSpecial->greaterThan($deadline);
+                            }
+                        }
+                        return false;
                     })->sortBy('date');
 
                     $dailyRate = $row['total_alpha'] > 0 ? (int) round($row['penalties']['alpha'] / $row['total_alpha']) : (float) ($settings['alpha_amount'] ?? 35000);
@@ -1802,7 +1874,10 @@ class AttendanceCalculatorService
 
                 // 5. Potongan Sakit Tanpa Surat Dokter (Per Tanggal & Per Kejadian)
                 if (($row['penalties']['sick_no_cert'] ?? 0) > 0) {
-                    $sickSchedules = $empSchedules->filter(function ($s) {
+                    $sickSchedules = $empSchedules->filter(function ($s) use ($presentDatesMapSync, $nowYmd) {
+                        $sDate = is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
+                        if ($sDate > $nowYmd || !empty($presentDatesMapSync[$sDate])) return false;
+
                         $st = strtolower($s->status ?? '');
                         $nt = strtolower($s->notes ?? '');
                         $isSick = ($st === 'sick') || ($st === 'sick_no_cert') || str_starts_with($nt, '[sakit');
@@ -1849,7 +1924,10 @@ class AttendanceCalculatorService
 
                 // 6. Potongan Izin Tidak Masuk (Per Tanggal & Per Kejadian)
                 if (($row['penalties']['permit'] ?? 0) > 0) {
-                    $permitSchedules = $empSchedules->filter(function ($s) {
+                    $permitSchedules = $empSchedules->filter(function ($s) use ($presentDatesMapSync, $nowYmd) {
+                        $sDate = is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
+                        if ($sDate > $nowYmd || !empty($presentDatesMapSync[$sDate])) return false;
+
                         $st = strtolower($s->status ?? '');
                         $nt = strtolower($s->notes ?? '');
                         return ($st === 'leave') || ($st === 'permit') || str_starts_with($nt, '[izin') || str_contains($nt, 'izin');
@@ -1894,7 +1972,6 @@ class AttendanceCalculatorService
                 }
 
                 // 7. Potongan Absensi Tim Khusus (Per Tanggal & Per Kejadian)
-                $empSpecialAtts = $specialAtts->where('employee_id', $emp->id);
                 if ($empSpecialAtts->isNotEmpty()) {
                     foreach ($empSpecialAtts as $sAtt) {
                         $team = $sAtt->team;

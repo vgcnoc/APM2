@@ -803,13 +803,15 @@ class SpecialAttendanceController extends Controller
             }
         }
 
-        // Evaluasi Pulang Awal
+        // Evaluasi Pulang Awal (hanya dicatat jika mendahului batas toleransi pulang awal)
         $scheduledEndTime = Carbon::parse($attDateStr . ' ' . $team->end_time);
         if ($team->start_time && $team->end_time && substr($team->end_time, 0, 5) < substr($team->start_time, 0, 5)) {
             $scheduledEndTime->addDay();
         }
+        $earlyTolerance = AttendanceCalculatorService::resolveEarlyLeaveTolerance();
+        $earlyThreshold = $scheduledEndTime->copy()->subMinutes($earlyTolerance);
         $earlyMinutes = 0;
-        if ($now->lessThan($scheduledEndTime)) {
+        if ($now->lessThan($earlyThreshold)) {
             $earlyMinutes = (int) round($now->diffInMinutes($scheduledEndTime));
         }
 
@@ -1120,7 +1122,8 @@ class SpecialAttendanceController extends Controller
             $targetTeams = SpecialTeam::where('id', $request->special_team_id)->get();
         }
 
-        $totalSyncedDeductions = 0;
+        $deductionSyncRes = AttendanceCalculatorService::syncMonthlyToPayroll($month);
+        $totalSyncedDeductions = (int) ($deductionSyncRes['synced_deductions_count'] ?? 0);
         $totalSyncedRewards = 0;
 
         DB::transaction(function () use (
@@ -1131,62 +1134,11 @@ class SpecialAttendanceController extends Controller
             $monthEnd,
             $clockInEarlyLimitEnabled,
             $clockInEarlyLimitMinutes,
-            &$totalSyncedDeductions,
             &$totalSyncedRewards
         ) {
             $nowSync = Carbon::now();
 
-            // 1. Sinkronkan Potongan Keterlambatan & Tanpa Pulang per Tim
-            foreach ($targetTeams as $team) {
-                $attendances = SpecialAttendance::with('employee')
-                    ->where('special_team_id', $team->id)
-                    ->whereBetween('date', [$monthStart, $monthEnd])
-                    ->get()
-                    ->groupBy('employee_id');
-
-                foreach ($attendances as $empId => $atts) {
-                    $emp = $atts->first()->employee;
-                    if (!$emp || !$emp->email || $emp->isExemptFromAttendanceAndPayroll()) continue;
-                    $u = User::where('email', $emp->email)->first();
-                    if (!$u || $u->isExemptFromAttendanceAndPayroll()) continue;
-
-                    $presents = $atts->whereNotNull('clock_in')->count();
-                    $lates = $atts->where('status', 'late')->count();
-                    $noOutCount = $atts->filter(fn($att) => AttendanceCalculatorService::isSpecialMissingClockOut($att, $team, $nowSync))->count();
-
-                    $totalDeduction = ($lates * (float) $team->late_deduction_amount) + ($noOutCount * (float) $team->no_out_deduction_amount);
-
-                    if ($totalDeduction > 0) {
-                        $latestIncident = $atts->filter(fn($att) => $att->status === 'late' || AttendanceCalculatorService::isSpecialMissingClockOut($att, $team, $nowSync))->sortByDesc('date')->first();
-                        $incidentDate = $latestIncident 
-                            ? Carbon::parse($latestIncident->date)->format('Y-m-d') 
-                            : min(Carbon::today('Asia/Jakarta')->format('Y-m-d'), $monthEnd);
-
-                        $refId = "SPECIAL_DEDUCT_{$team->id}_{$emp->id}_{$month}";
-                        $desc = "Potongan Absen {$team->name} Periode {$month} ({$lates}x telat, {$noOutCount}x tanpa absen pulang)";
-                        Deduction::updateOrCreate(
-                            [
-                                'user_id' => $u->id,
-                                'reference_id' => $refId,
-                            ],
-                            [
-                                'type' => 'auto',
-                                'description' => $desc,
-                                'amount' => $totalDeduction,
-                                'deduction_date' => $incidentDate,
-                                'status' => 'pending',
-                            ]
-                        );
-                        $totalSyncedDeductions++;
-                    } else {
-                        $refId = "SPECIAL_DEDUCT_{$team->id}_{$emp->id}_{$month}";
-                        Deduction::where('user_id', $u->id)
-                            ->where('reference_id', $refId)
-                            ->where('status', 'pending')
-                            ->delete();
-                    }
-                }
-            }
+            // 1. Potongan Keterlambatan & Tanpa Pulang per Tanggal sudah disinkronkan secara terpadu oleh AttendanceCalculatorService::syncMonthlyToPayroll($month)
 
             // 2. Reward Absen Terbaik Tim Khusus (Top 3 Global Seluruh Tim Khusus)
             // Selalu dievaluasi secara GLOBAL (Top 3 se-tim khusus), BUKAN per tim / grup!

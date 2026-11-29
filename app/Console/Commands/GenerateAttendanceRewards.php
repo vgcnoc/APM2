@@ -120,7 +120,7 @@ class GenerateAttendanceRewards extends Command
 
         // Sinkronisasi seluruh potongan absensi otomatis per tanggal dan per kejadian
         $syncRes = AttendanceCalculatorService::syncMonthlyToPayroll($month);
-        $totalDeductionsCount = $syncRes['synced_deductions'] ?? 0;
+        $totalDeductionsCount = $syncRes['synced_deductions_count'] ?? ($syncRes['synced_deductions'] ?? 0);
         $totalRewardsCount = 0;
 
         DB::transaction(function () use (

@@ -21,8 +21,43 @@
                 </span>
             </div>
 
-            <!-- Month Selector -->
-            <div class="flex items-center gap-2 self-start md:self-auto">
+            <!-- Area & Month Selector -->
+            <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
+                <!-- Toggle Personal vs Team if Admin/Manager has own employee record -->
+                <div v-if="myStat && canSendTeguran" class="inline-flex rounded-xl bg-slate-800 p-0.5 border border-slate-700">
+                    <button
+                        type="button"
+                        @click="viewMode = 'team'"
+                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer"
+                        :class="viewMode === 'team' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-400 hover:text-slate-200'"
+                    >
+                        👥 Total Tim
+                    </button>
+                    <button
+                        type="button"
+                        @click="viewMode = 'personal'"
+                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer"
+                        :class="viewMode === 'personal' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-400 hover:text-slate-200'"
+                    >
+                        👤 Presensi Saya
+                    </button>
+                </div>
+
+                <!-- Area Filter Dropdown (if available) -->
+                <div v-if="availableAreas && availableAreas.length > 0" class="flex items-center gap-1.5">
+                    <select
+                        :value="selectedAreaId"
+                        @change="onAreaChange($event.target.value)"
+                        class="bg-slate-800 text-slate-100 text-xs font-semibold rounded-xl px-3 py-1.5 border border-slate-700 hover:border-slate-600 focus:outline-hidden focus:ring-2 focus:ring-rose-500/50 focus:border-rose-500 transition shadow-inner cursor-pointer"
+                        title="Filter Wilayah Evaluasi Presensi"
+                    >
+                        <option value="all">🌐 Semua Wilayah</option>
+                        <option v-for="area in availableAreas" :key="area.id" :value="area.id">
+                            📍 {{ area.name }}
+                        </option>
+                    </select>
+                </div>
+
                 <label class="text-[11px] text-slate-400 font-semibold uppercase tracking-wider hidden sm:inline">Pilih Bulan:</label>
                 <input 
                     type="month" 
@@ -36,23 +71,32 @@
 
         <!-- MAIN BODY -->
         <div class="p-5 sm:p-6 space-y-6">
-            <!-- 1. STAT CARDS ROW (4 METRICS: PER KARYAWAN) -->
+            <!-- 1. STAT CARDS ROW (4 METRICS: CERDAS MENYESUAIKAN AKUN STAF VS MANAJEMEN/SUPER ADMIN) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <!-- Card 1: Potongan Denda Per Karyawan (Akun Anda) -->
+                <!-- Card 1: Total Potongan Denda -->
                 <div class="p-4 rounded-2xl bg-rose-50/60 border border-rose-100 dark:border-rose-900/40 relative overflow-hidden group hover:shadow-sm transition">
                     <div class="flex items-center justify-between">
-                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-700">Potongan Denda Anda</span>
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-700">
+                            {{ isPersonalView ? 'Potongan Denda Anda' : 'Total Potongan Denda' }}
+                        </span>
                         <div class="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-sm">
-                            👤
+                            {{ isPersonalView ? '👤' : '👥' }}
                         </div>
                     </div>
                     <div class="text-2xl font-black text-rose-900 mt-2 tracking-tight font-mono">
-                        {{ formatRupiah(myStat?.total_deduction || 0) }}
+                        {{ formatRupiah(isPersonalView ? (myStat?.total_deduction || 0) : (data?.summary?.total_deductions_amount || 0)) }}
                     </div>
                     <div class="text-xs text-rose-600 font-semibold mt-1 flex items-center justify-between">
-                        <span class="truncate max-w-[130px]">{{ myStat?.name || currentUser?.name || 'Karyawan' }}</span>
-                        <span :class="myStat?.total_deduction > 0 ? 'text-rose-700 font-bold' : 'text-emerald-700 font-bold'">
-                            {{ myStat?.total_deduction > 0 ? `${myStat.infractions_count} Penalti` : 'Bebas Denda' }}
+                        <span class="truncate max-w-[140px]">
+                            {{ isPersonalView ? (myStat?.name || currentUser?.name || 'Karyawan') : `${data?.summary?.total_employees_with_penalties || 0} / ${data?.summary?.total_monitored_employees || 0} Karyawan` }}
+                        </span>
+                        <span :class="(isPersonalView ? (myStat?.total_deduction || 0) : (data?.summary?.total_deductions_amount || 0)) > 0 ? 'text-rose-700 font-bold' : 'text-emerald-700 font-bold'">
+                            <template v-if="isPersonalView">
+                                {{ (myStat?.total_deduction > 0 || myStat?.infractions_count > 0) ? `${myStat.infractions_count} Penalti` : 'Bebas Denda' }}
+                            </template>
+                            <template v-else>
+                                {{ (data?.summary?.total_deductions_amount > 0 || data?.summary?.total_infractions_count > 0) ? `${data?.summary?.total_infractions_count || 0} Pelanggaran` : 'Bebas Denda' }}
+                            </template>
                         </span>
                     </div>
                 </div>
@@ -60,17 +104,21 @@
                 <!-- Card 2: Keterlambatan -->
                 <div class="p-4 rounded-2xl bg-amber-50/60 border border-amber-100 dark:border-amber-900/40 relative overflow-hidden group hover:shadow-sm transition">
                     <div class="flex items-center justify-between">
-                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">Keterlambatan Anda</span>
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
+                            {{ isPersonalView ? 'Keterlambatan Anda' : 'Total Keterlambatan' }}
+                        </span>
                         <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-sm">
                             ⏱️
                         </div>
                     </div>
                     <div class="text-2xl font-black text-amber-900 mt-2 tracking-tight">
-                        {{ myStat ? myStat.lates : (data?.summary?.total_lates_count || 0) }} <span class="text-sm font-bold text-amber-700">Kejadian</span>
+                        {{ isPersonalView ? (myStat?.lates || 0) : (data?.summary?.total_lates_count || 0) }} <span class="text-sm font-bold text-amber-700">Kejadian</span>
                     </div>
                     <div class="text-xs text-amber-700 mt-1 flex items-center justify-between">
-                        <span>Akumulasi: <b>{{ myStat ? myStat.late_minutes : (data?.summary?.total_late_minutes || 0) }} mnt</b></span>
-                        <span class="font-bold text-amber-800 font-mono">{{ formatRupiah(myStat ? myStat.late_deduction : 0) }}</span>
+                        <span>Akumulasi: <b>{{ isPersonalView ? (myStat?.late_minutes || 0) : (data?.summary?.total_late_minutes || 0) }} mnt</b></span>
+                        <span class="font-bold text-amber-800 font-mono">
+                            {{ formatRupiah(isPersonalView ? (myStat?.late_deduction || 0) : (data?.summary?.total_late_deductions || 0)) }}
+                        </span>
                     </div>
                 </div>
 
@@ -83,28 +131,36 @@
                         </div>
                     </div>
                     <div class="text-2xl font-black text-purple-900 mt-2 tracking-tight">
-                        {{ myStat ? (myStat.missing_outs + myStat.early_leaves) : ((data?.summary?.total_missing_outs_count || 0) + (data?.summary?.total_early_leaves_count || 0)) }} <span class="text-sm font-bold text-purple-700">Kejadian</span>
+                        {{ isPersonalView ? ((myStat?.missing_outs || 0) + (myStat?.early_leaves || 0)) : ((data?.summary?.total_missing_outs_count || 0) + (data?.summary?.total_early_leaves_count || 0)) }} <span class="text-sm font-bold text-purple-700">Kejadian</span>
                     </div>
                     <div class="text-xs text-purple-700 mt-1 flex items-center justify-between">
-                        <span>{{ myStat ? myStat.missing_outs : (data?.summary?.total_missing_outs_count || 0) }} No-Out · {{ myStat ? myStat.early_leaves : (data?.summary?.total_early_leaves_count || 0) }} Cepat</span>
-                        <span class="font-bold text-purple-800 font-mono">{{ formatRupiah(myStat ? (myStat.missing_out_deduction + myStat.early_leave_deduction) : 0) }}</span>
+                        <span>{{ isPersonalView ? (myStat?.missing_outs || 0) : (data?.summary?.total_missing_outs_count || 0) }} No-Out · {{ isPersonalView ? (myStat?.early_leaves || 0) : (data?.summary?.total_early_leaves_count || 0) }} Cepat</span>
+                        <span class="font-bold text-purple-800 font-mono">
+                            {{ formatRupiah(isPersonalView ? ((myStat?.missing_out_deduction || 0) + (myStat?.early_leave_deduction || 0)) : ((data?.summary?.total_missing_out_deductions || 0) + (data?.summary?.total_early_leave_deductions || 0))) }}
+                        </span>
                     </div>
                 </div>
 
-                <!-- Card 4: Alpha / Mangkir -->
+                <!-- Card 4: Alpha / Sakit Tanpa Surat / Izin -->
                 <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 relative overflow-hidden group hover:shadow-sm transition">
                     <div class="flex items-center justify-between">
-                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">Alpha / Mangkir Kerja</span>
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">Alpha / Sakit / Izin</span>
                         <div class="w-8 h-8 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-sm">
                             ❌
                         </div>
                     </div>
                     <div class="text-2xl font-black text-slate-900 mt-2 tracking-tight">
-                        {{ myStat ? myStat.alphas : (data?.summary?.total_alphas_count || 0) }} <span class="text-sm font-bold text-slate-500">Hari</span>
+                        {{ isPersonalView ? ((myStat?.alphas || 0) + (myStat?.sick_no_cert || 0) + (myStat?.permits || 0)) : ((data?.summary?.total_alphas_count || 0) + (data?.summary?.total_sick_no_cert_count || 0) + (data?.summary?.total_permits_count || 0)) }} <span class="text-sm font-bold text-slate-500">Hari</span>
                     </div>
                     <div class="text-xs text-slate-600 mt-1 flex items-center justify-between">
-                        <span>Mangkir Jadwal Kerja</span>
-                        <span class="font-bold text-rose-700 font-mono">{{ formatRupiah(myStat ? myStat.alpha_deduction : 0) }}</span>
+                        <span>
+                            {{ isPersonalView ? (myStat?.alphas || 0) : (data?.summary?.total_alphas_count || 0) }} Alpha ·
+                            {{ isPersonalView ? (myStat?.sick_no_cert || 0) : (data?.summary?.total_sick_no_cert_count || 0) }} Sakit ·
+                            {{ isPersonalView ? (myStat?.permits || 0) : (data?.summary?.total_permits_count || 0) }} Izin
+                        </span>
+                        <span class="font-bold text-rose-700 font-mono">
+                            {{ formatRupiah(isPersonalView ? ((myStat?.alpha_deduction || 0) + (myStat?.sick_no_cert_deduction || 0) + (myStat?.permit_deduction || 0)) : ((data?.summary?.total_alpha_deductions || 0) + (data?.summary?.total_sick_no_cert_deductions || 0) + (data?.summary?.total_permit_deductions || 0))) }}
+                        </span>
                     </div>
                 </div>
             </div>
@@ -184,7 +240,7 @@
                         </div>
 
                         <!-- Center: Breakdown Pelanggaran -->
-                        <div class="flex flex-wrap items-center gap-3 text-xs md:flex-1">
+                        <div class="flex flex-wrap items-center gap-2.5 text-xs md:flex-1">
                             <!-- Kehadiran -->
                             <div class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700">
                                 <span class="text-[10px] text-slate-400 font-bold block">HADIR</span>
@@ -201,6 +257,24 @@
                             <div class="px-2.5 py-1 rounded-xl" :class="emp.missing_outs > 0 ? 'bg-purple-100/70 text-purple-800' : 'bg-slate-50 text-slate-400'">
                                 <span class="text-[10px] font-bold block" :class="emp.missing_outs > 0 ? 'text-purple-700' : 'text-slate-400'">NO-OUT</span>
                                 <span class="font-bold">{{ emp.missing_outs }}x</span>
+                            </div>
+
+                            <!-- Pulang Cepat (Tampil jika > 0) -->
+                            <div v-if="emp.early_leaves > 0" class="px-2.5 py-1 rounded-xl bg-indigo-100/70 text-indigo-800">
+                                <span class="text-[10px] font-bold block text-indigo-700">CEPAT</span>
+                                <span class="font-bold">{{ emp.early_leaves }}x</span>
+                            </div>
+
+                            <!-- Sakit Tanpa Surat Dokter (Tampil jika > 0) -->
+                            <div v-if="emp.sick_no_cert > 0" class="px-2.5 py-1 rounded-xl bg-orange-100/70 text-orange-800">
+                                <span class="text-[10px] font-bold block text-orange-700">SAKIT (TANPA SURAT)</span>
+                                <span class="font-bold">{{ emp.sick_no_cert }} Hari</span>
+                            </div>
+
+                            <!-- Izin Tidak Masuk (Tampil jika > 0) -->
+                            <div v-if="emp.permits > 0" class="px-2.5 py-1 rounded-xl bg-blue-100/70 text-blue-800">
+                                <span class="text-[10px] font-bold block text-blue-700">IZIN</span>
+                                <span class="font-bold">{{ emp.permits }} Hari</span>
                             </div>
 
                             <!-- Alpha -->
@@ -258,7 +332,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { ref, computed } from 'vue';
 import { usePage, router } from '@inertiajs/vue3';
 
 const props = defineProps({
@@ -274,6 +348,14 @@ const props = defineProps({
     worstMonth: {
         type: String,
         default: ''
+    },
+    selectedAreaId: {
+        type: [String, Number],
+        default: 'all'
+    },
+    availableAreas: {
+        type: Array,
+        default: () => []
     }
 });
 
@@ -295,7 +377,41 @@ const onMonthChange = (val) => {
     });
 };
 
+const onAreaChange = (val) => {
+    try {
+        if (val === 'all') {
+            localStorage.removeItem('dashboard_selected_area');
+        } else {
+            localStorage.setItem('dashboard_selected_area', String(val));
+        }
+    } catch (e) {}
+    const url = new URL(window.location.href);
+    url.searchParams.set('area_id', val);
+    router.get(url.pathname + url.search, {}, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+};
+
 const myStat = computed(() => props.data?.my_infraction_stat || null);
+
+const canSendTeguran = computed(() => {
+    const user = currentUser.value;
+    if (!user) return false;
+    const roles = Array.isArray(user.roles) ? user.roles : (user.role ? [user.role] : []);
+    const allowedRoles = ['admin', 'super admin', 'hrd', 'hrd & finance', 'finance', 'manager', 'kepala teknisi'];
+    const hasRole = roles.some(r => typeof r === 'string' && allowedRoles.includes(r.toLowerCase()));
+    const hasPerm = (user.permissions || []).includes('attendances_manage') || (user.permissions || []).includes('attendances_sync_payroll');
+    return hasRole || hasPerm;
+});
+
+// Mode tampilan 4 kartu atas:
+// - Jika user tidak memiliki data karyawan (contoh: Super Admin) -> selalu 'team' (Total Seluruh Karyawan)
+// - Jika user adalah staf biasa -> 'personal' (Presensi Anda)
+// - Jika user adalah Admin/HRD/Manager yang juga terdaftar di tabel karyawan -> default 'team' (bisa toggle ke 'personal')
+const viewMode = ref(canSendTeguran.value ? 'team' : 'personal');
+const isPersonalView = computed(() => Boolean(myStat.value) && viewMode.value === 'personal');
 
 const isCurrentUser = (emp) => {
     if (!currentUser.value) return false;
@@ -303,16 +419,6 @@ const isCurrentUser = (emp) => {
     if (emp.name && currentUser.value.name && emp.name.trim().toLowerCase() === currentUser.value.name.trim().toLowerCase()) return true;
     return false;
 };
-
-const canSendTeguran = computed(() => {
-    const user = currentUser.value;
-    if (!user) return false;
-    const roles = Array.isArray(user.roles) ? user.roles : (user.role ? [user.role] : []);
-    const allowedRoles = ['admin', 'super admin', 'hrd', 'manager', 'kepala teknisi'];
-    const hasRole = roles.some(r => typeof r === 'string' && allowedRoles.includes(r.toLowerCase()));
-    const hasPerm = (user.permissions || []).includes('attendances_manage') || (user.permissions || []).includes('attendances_sync_payroll');
-    return hasRole || hasPerm;
-});
 
 const formatRupiah = (val) => {
     return 'Rp ' + Number(val || 0).toLocaleString('id-ID');
@@ -324,7 +430,6 @@ const hasInfractions = computed(() => {
 
 const worstEmployeesWithInfractions = computed(() => {
     const list = props.data?.worst_employees || [];
-    // Prioritaskan yang memiliki pelanggaran/potongan
     const withViolations = list.filter(e => e.infractions_count > 0 || e.total_deduction > 0);
     return withViolations.length > 0 ? withViolations : list.slice(0, 5);
 });
@@ -334,7 +439,27 @@ const getWhatsAppTeguranLink = (emp) => {
     if (clean.startsWith('0')) {
         clean = '62' + clean.substring(1);
     }
-    const text = `Halo rekan ${emp.name},\n\nKami menginformasikan catatan presensi Anda periode ${props.data?.summary?.month_name || 'bulan ini'}:\n- Keterlambatan: ${emp.lates}x (${emp.late_minutes} menit)\n- Lupa Absen Pulang: ${emp.missing_outs}x\n- Alpha: ${emp.alphas} hari\n- Estimasi Potongan Denda: ${formatRupiah(emp.total_deduction)}\n\nMohon untuk lebih memperhatikan kedisiplinan jadwal kerja. Semangat bertugas!`;
-    return `https://wa.me/${clean}?text=${encodeURIComponent(text)}`;
+    const lines = [
+        `Halo rekan ${emp.name},`,
+        ``,
+        `Kami menginformasikan catatan evaluasi presensi Anda periode ${props.data?.summary?.month_name || 'bulan ini'}:`,
+        `- Kehadiran: ${emp.presents}/${emp.target_days} hari kerja`,
+        `- Keterlambatan: ${emp.lates}x (${emp.late_minutes} menit)`,
+        `- Lupa Absen Pulang: ${emp.missing_outs}x`,
+    ];
+    if (emp.early_leaves > 0) {
+        lines.push(`- Pulang Cepat: ${emp.early_leaves}x`);
+    }
+    if (emp.sick_no_cert > 0) {
+        lines.push(`- Sakit Tanpa Surat Dokter: ${emp.sick_no_cert} hari`);
+    }
+    if (emp.permits > 0) {
+        lines.push(`- Izin Tidak Masuk: ${emp.permits} hari`);
+    }
+    lines.push(`- Alpha / Mangkir: ${emp.alphas} hari`);
+    lines.push(`- Estimasi Potongan Denda: ${formatRupiah(emp.total_deduction)}`);
+    lines.push(``);
+    lines.push(`Mohon untuk lebih memperhatikan kedisiplinan jadwal kerja. Semangat bertugas!`);
+    return `https://wa.me/${clean}?text=${encodeURIComponent(lines.join('\n'))}`;
 };
 </script>

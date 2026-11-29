@@ -113,7 +113,7 @@
             </div>
         </div>
         <div style="text-align: right; font-size: 9px; color: #64748b;">
-            <strong style="font-size: 11px; color: #0f172a;">VIZBILL ISP MANAGEMENT</strong><br>
+            <strong style="font-size: 11px; color: #0f172a;">{{ \App\Models\Setting::get('company_name', 'VIRUZS') }} ISP MANAGEMENT</strong><br>
             Sistem Informasi Operasional & Presensi Terpadu
         </div>
     </div>
@@ -225,7 +225,7 @@
 
     <div style="margin-top: 15px; display: flex; justify-content: space-between; font-size: 8px; color: #64748b;">
         <div>Keterangan: Perhitungan otomatis dari awal bulan (01) s/d akhir bulan. Alpha dihitung berdasarkan hari kerja tanpa absensi.</div>
-        <div>Dicetak secara otomatis oleh VIZBILL System</div>
+        <div>Dicetak secara otomatis oleh {{ \App\Models\Setting::get('company_name', 'VIRUZS') }} System</div>
     </div>
 
     <script>
