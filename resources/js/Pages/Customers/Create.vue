@@ -1478,12 +1478,13 @@ const availableInstallationOptions = computed(() => {
         let label = `Rp ${Number(val).toLocaleString('id-ID')}`;
         let tag = 'Opsi PSB';
         let isPromo = val === 0;
+        const pkgStandardFee = Number(selectedPackage.value?.installation_fee || 120000);
         if (isPromo) {
             tag = '🎁 Promo Gratis';
             label = 'Rp 0 (Bebas Biaya)';
         } else if (val === standardFee && standardFee > 0) {
             tag = `🏷️ Standar ${form.area || 'Area'}`;
-        } else if (val === 120000) {
+        } else if (val === pkgStandardFee || val === 120000) {
             tag = 'Biaya Normal Standar';
         }
         return {

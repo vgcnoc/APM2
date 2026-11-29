@@ -670,14 +670,14 @@
                                         <div :class="form.is_promo ? 'opacity-70' : ''">
                                             <label class="block text-xs font-bold text-gray-700 mb-1">Harga Jual Normal <span class="text-red-500">*</span></label>
                                             <div class="relative">
-                                                <span class="absolute left-3 top-2.5 text-sm font-bold text-gray-400">Rp</span>
+                                                <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-sm font-bold text-gray-400">Rp</span>
                                                 <input v-model="form.price" type="number" min="0" class="input-text w-full pl-10 text-lg font-bold" placeholder="Contoh: 150000" required>
                                             </div>
                                         </div>
                                         <div v-if="form.is_promo">
                                             <label class="block text-xs font-bold text-rose-700 mb-1">Harga Promo (Saat Ini) <span class="text-red-500">*</span></label>
                                             <div class="relative">
-                                                <span class="absolute left-3 top-2.5 text-sm font-bold text-rose-400">Rp</span>
+                                                <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-sm font-bold text-rose-400">Rp</span>
                                                 <input v-model="form.promo_price" type="number" min="0" class="input-text w-full border-rose-300 focus:border-rose-500 focus:ring-rose-500 pl-10 text-lg font-bold text-rose-700" placeholder="Contoh: 120000" required>
                                             </div>
                                         </div>
@@ -685,10 +685,18 @@
 
                                     <div class="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
                                         <label class="block text-xs font-bold text-indigo-900 mb-1.5">Biaya Pasang Baru Standar <span class="text-red-500">*</span></label>
-                                        <p class="text-[10px] text-indigo-700 mb-2">Tarif dasar pasang baru. Digunakan otomatis sebagai nilai acuan standar saat booking.</p>
+                                        <p class="text-[10px] text-indigo-700 mb-2">Tarif dasar pasang baru. Digunakan otomatis sebagai nilai acuan standar saat booking & otomatis menyinkronkan tarif area di bawah.</p>
                                         <div class="relative max-w-sm">
-                                            <span class="absolute left-3 top-2.5 text-sm font-bold text-indigo-400">Rp</span>
-                                            <input v-model="form.installation_fee" type="number" min="0" class="input-text w-full border-indigo-200 focus:border-indigo-500 focus:ring-indigo-500 pl-10 font-bold" placeholder="0" required>
+                                            <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-sm font-bold text-indigo-400">Rp</span>
+                                            <input 
+                                                v-model="form.installation_fee" 
+                                                @input="onStandardInstallationFeeInput"
+                                                type="number" 
+                                                min="0" 
+                                                class="input-text w-full border-indigo-200 focus:border-indigo-500 focus:ring-indigo-500 pl-10 font-bold" 
+                                                placeholder="0" 
+                                                required
+                                            >
                                         </div>
                                     </div>
 
@@ -706,7 +714,7 @@
                                                     </span>
                                                 </div>
                                                 <p class="text-[11px] text-slate-600 mt-1">
-                                                    Contoh: Paket ini bisa diatur biaya pasang baru <b>Rp 0 untuk BC 1</b>, tapi untuk <b>BC 2 Rp 120.000</b>. Di portal sales, sales dapat memilih opsi yang diizinkan (misal Rp 0 atau Rp 120.000).
+                                                    Contoh: Paket ini bisa diatur biaya pasang baru <b>Rp 0 untuk BC 1</b>, tapi untuk <b>BC 2 Rp {{ formatPrice(standardFeePreset) }}</b>. Di portal sales, sales dapat memilih opsi yang diizinkan (misal Rp 0 atau Rp {{ formatPrice(standardFeePreset) }}).
                                                 </p>
                                             </div>
                                             <div class="flex items-center gap-1.5 self-start sm:self-auto flex-wrap">
@@ -719,10 +727,10 @@
                                                 </button>
                                                 <button 
                                                     type="button" 
-                                                    @click="applyFeeToAllAreas(120000)"
+                                                    @click="applyFeeToAllAreas(standardFeePreset)"
                                                     class="text-[10px] font-bold px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition cursor-pointer"
                                                 >
-                                                    Set Semua 120K
+                                                    Set Semua {{ formatShortFee(standardFeePreset) }}
                                                 </button>
                                                 <button 
                                                     type="button" 
@@ -752,9 +760,10 @@
                                                     <div class="flex items-center gap-2 flex-1 flex-wrap">
                                                         <span class="text-[11px] font-semibold text-slate-500 whitespace-nowrap">Tarif Area:</span>
                                                         <div class="relative w-36">
-                                                            <span class="absolute left-2.5 top-1.5 text-xs font-bold text-slate-400">Rp</span>
+                                                            <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-xs font-bold text-slate-400">Rp</span>
                                                             <input 
                                                                 v-model.number="areaItem.fee" 
+                                                                @input="onAreaFeeInput(idx)"
                                                                 type="number" 
                                                                 min="0" 
                                                                 class="w-full pl-8 pr-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-500" 
@@ -764,19 +773,19 @@
                                                         <div class="flex items-center gap-1">
                                                             <button 
                                                                 type="button" 
-                                                                @click="areaItem.fee = 0" 
+                                                                @click="setAreaFee(idx, 0)" 
                                                                 class="text-[10px] px-1.5 py-0.5 rounded font-bold transition cursor-pointer"
-                                                                :class="areaItem.fee === 0 ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                                                                :class="Number(areaItem.fee) === 0 ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
                                                             >
                                                                 0
                                                             </button>
                                                             <button 
                                                                 type="button" 
-                                                                @click="areaItem.fee = 120000" 
+                                                                @click="setAreaFee(idx, standardFeePreset)" 
                                                                 class="text-[10px] px-1.5 py-0.5 rounded font-bold transition cursor-pointer"
-                                                                :class="areaItem.fee === 120000 ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                                                                :class="Number(areaItem.fee) === Number(standardFeePreset) ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
                                                             >
-                                                                120K
+                                                                {{ formatShortFee(standardFeePreset) }}
                                                             </button>
                                                         </div>
                                                     </div>
@@ -796,13 +805,13 @@
                                                         </button>
                                                         <button 
                                                             type="button" 
-                                                            @click="toggleAreaOption(idx, 120000)"
+                                                            @click="toggleAreaOption(idx, getAreaNonZeroOption(areaItem))"
                                                             class="px-2 py-0.5 rounded-md text-[10px] font-bold border transition cursor-pointer flex items-center gap-1"
-                                                            :class="areaItem.allowed_options && areaItem.allowed_options.includes(120000) 
+                                                            :class="areaItem.allowed_options && areaItem.allowed_options.includes(getAreaNonZeroOption(areaItem)) 
                                                                 ? 'bg-indigo-50 border-indigo-300 text-indigo-700 font-extrabold' 
                                                                 : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'"
                                                         >
-                                                            <span>{{ areaItem.allowed_options && areaItem.allowed_options.includes(120000) ? '✓' : '+' }} Rp 120K</span>
+                                                            <span>{{ areaItem.allowed_options && areaItem.allowed_options.includes(getAreaNonZeroOption(areaItem)) ? '✓' : '+' }} Rp {{ formatShortFee(getAreaNonZeroOption(areaItem)) }}</span>
                                                         </button>
                                                     </div>
                                                 </div>
@@ -1612,20 +1621,124 @@ const form = useForm({
     is_visible_to_sales: false,
 });
 
+const standardFeeValue = computed(() => {
+    const val = Number(form.installation_fee);
+    return Number.isFinite(val) && val >= 0 ? val : 0;
+});
+
+const standardFeePreset = computed(() => {
+    return standardFeeValue.value > 0 ? standardFeeValue.value : 120000;
+});
+
+const formatShortFee = (amount) => {
+    const num = Number(amount) || 0;
+    if (num === 0) return '0';
+    if (num >= 1000000 && num % 1000000 === 0) {
+        return `${num / 1000000}JT`;
+    }
+    if (num >= 1000 && num % 1000 === 0) {
+        return `${num / 1000}K`;
+    }
+    if (num >= 1000) {
+        return `${(num / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+    }
+    return num.toLocaleString('id-ID');
+};
+
+const getAreaNonZeroOption = (areaItem) => {
+    const areaFee = Number(areaItem?.fee || 0);
+    if (areaFee > 0) return areaFee;
+    return standardFeePreset.value;
+};
+
+const lastSyncedStandardFee = ref(120000);
+
+const onStandardInstallationFeeInput = () => {
+    if (!Array.isArray(form.area_installation_fees)) return;
+    const newFee = standardFeeValue.value;
+    const prevFee = Number(lastSyncedStandardFee.value || 0);
+
+    form.area_installation_fees.forEach(item => {
+        const currentFee = Number(item.fee || 0);
+        const currentAllowed = Array.isArray(item.allowed_options) ? item.allowed_options.map(Number) : [];
+        const hadZeroOption = currentAllowed.includes(0) && (currentFee === 0 || currentAllowed.length > 1);
+
+        if (currentFee === prevFee || (currentFee > 0 && (prevFee === 0 || currentFee === 120000))) {
+            item.fee = newFee;
+        }
+
+        const updatedFee = Number(item.fee || 0);
+        const nextAllowed = [];
+        if (hadZeroOption || updatedFee === 0) {
+            nextAllowed.push(0);
+        }
+        if (updatedFee > 0) {
+            nextAllowed.push(updatedFee);
+        } else if (newFee > 0 && currentAllowed.some(v => v > 0)) {
+            nextAllowed.push(newFee);
+        }
+        if (nextAllowed.length === 0) {
+            nextAllowed.push(updatedFee);
+        }
+        item.allowed_options = [...new Set(nextAllowed)].sort((a, b) => a - b);
+    });
+
+    lastSyncedStandardFee.value = newFee;
+};
+
+const setAreaFee = (idx, amount) => {
+    if (!form.area_installation_fees || !form.area_installation_fees[idx]) return;
+    const item = form.area_installation_fees[idx];
+    const prevFee = Number(item.fee || 0);
+    const num = Math.max(0, Number(amount) || 0);
+    item.fee = num;
+
+    const currentAllowed = Array.isArray(item.allowed_options) ? item.allowed_options.map(Number) : [];
+    const hadZeroPromo = currentAllowed.includes(0) && (prevFee > 0 || currentAllowed.length > 1);
+
+    if (num === 0) {
+        const nextAllowed = [0];
+        const nonZero = standardFeePreset.value;
+        if (currentAllowed.some(v => v > 0) && currentAllowed.length > 1 && nonZero > 0) {
+            nextAllowed.push(nonZero);
+        }
+        item.allowed_options = [...new Set(nextAllowed)].sort((a, b) => a - b);
+    } else {
+        const nextAllowed = [num];
+        if (hadZeroPromo) {
+            nextAllowed.push(0);
+        }
+        item.allowed_options = [...new Set(nextAllowed)].sort((a, b) => a - b);
+    }
+};
+
+const onAreaFeeInput = (idx) => {
+    if (!form.area_installation_fees || !form.area_installation_fees[idx]) return;
+    const item = form.area_installation_fees[idx];
+    const num = Math.max(0, Number(item.fee) || 0);
+    const currentAllowed = Array.isArray(item.allowed_options) ? item.allowed_options.map(Number) : [];
+    const hadZero = currentAllowed.includes(0) && (num === 0 || currentAllowed.length > 1);
+    const nextAllowed = [num];
+    if (hadZero) nextAllowed.push(0);
+    item.allowed_options = [...new Set(nextAllowed)].sort((a, b) => a - b);
+};
+
 const applyFeeToAllAreas = (amount) => {
     if (!form.area_installation_fees) return;
-    const num = Number(amount);
-    form.area_installation_fees.forEach(item => {
-        item.fee = num;
-        if (!item.allowed_options.includes(num)) {
-            item.allowed_options.push(num);
-            item.allowed_options.sort((a, b) => a - b);
-        }
+    const num = Math.max(0, Number(amount) || 0);
+    form.area_installation_fees.forEach((_, idx) => {
+        setAreaFee(idx, num);
     });
 };
 
 const applyDefaultFeeToAllAreas = () => {
-    applyFeeToAllAreas(form.installation_fee || 0);
+    if (!form.area_installation_fees) return;
+    const defaultFee = standardFeeValue.value;
+    form.area_installation_fees.forEach(item => {
+        item.fee = defaultFee;
+        item.allowed_options = [defaultFee];
+    });
+    lastSyncedStandardFee.value = defaultFee;
 };
 
 const toggleAreaOption = (idx, amount) => {
@@ -1667,11 +1780,14 @@ const openCreateModal = () => {
     editMode.value = false;
     form.reset();
     form.clearErrors();
+    const initialFee = Number(form.installation_fee || 0);
+    lastSyncedStandardFee.value = initialFee;
+    const initialPreset = initialFee > 0 ? initialFee : 120000;
     form.area_installation_fees = (props.areas || []).map(a => ({
         area_id: a.id,
         area_name: a.name,
-        fee: Number(form.installation_fee || 0),
-        allowed_options: [0, 120000]
+        fee: initialFee,
+        allowed_options: [...new Set([0, initialPreset])].sort((x, y) => x - y)
     }));
     showModal.value = true;
     nextTick(() => {
@@ -1705,16 +1821,26 @@ const openEditModal = (pkg) => {
     if (!form.active_period_unit) form.active_period_unit = 'Bulan';
     
     // Setup area installation fees
+    const pkgStdFee = Number(pkg.installation_fee || 0);
+    lastSyncedStandardFee.value = pkgStdFee;
     const existingFees = Array.isArray(pkg.area_installation_fees) ? pkg.area_installation_fees : [];
+    const allAreasAtLegacy120k = pkgStdFee > 0 && pkgStdFee !== 120000 && existingFees.length > 0 && existingFees.every(item => Number(item.fee) === 120000);
+
     form.area_installation_fees = (props.areas || []).map(a => {
         const found = existingFees.find(item => 
             (item.area_id && Number(item.area_id) === Number(a.id)) ||
             (item.area_name && item.area_name.toLowerCase().trim() === a.name.toLowerCase().trim())
         );
-        const fee = found && found.fee !== undefined && found.fee !== null ? Number(found.fee) : Number(pkg.installation_fee || 0);
+        let fee = found && found.fee !== undefined && found.fee !== null ? Number(found.fee) : pkgStdFee;
+        if (allAreasAtLegacy120k && fee === 120000) {
+            fee = pkgStdFee;
+        }
         let allowed = found && Array.isArray(found.allowed_options) && found.allowed_options.length 
             ? found.allowed_options.map(Number) 
             : [fee];
+        if (allAreasAtLegacy120k) {
+            allowed = allowed.filter(v => v !== 120000);
+        }
         if (!allowed.includes(fee)) {
             allowed.push(fee);
         }
@@ -1810,6 +1936,15 @@ const deletePackage = (id) => {
 <style scoped>
 .input-text {
     @apply border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500 transition-colors bg-white;
+}
+.input-text.pl-9 {
+    padding-left: 2.25rem !important;
+}
+.input-text.pl-10 {
+    padding-left: 2.75rem !important;
+}
+.input-text.pr-14 {
+    padding-right: 3.5rem !important;
 }
 .input-text:focus {
     @apply outline-none ring-2 ring-opacity-20;
