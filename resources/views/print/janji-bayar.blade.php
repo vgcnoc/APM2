@@ -94,6 +94,48 @@
         .btn-sig:hover {
             background: #4338ca;
         }
+        .btn-photo {
+            display: inline-block;
+            background: #059669;
+            color: #ffffff;
+            border: none;
+            padding: 9px 16px;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 12px;
+            cursor: pointer;
+            text-decoration: none;
+            margin-left: 6px;
+            box-shadow: 0 2px 4px rgba(5, 150, 105, 0.25);
+        }
+        .btn-photo:hover {
+            background: #047857;
+        }
+        .proof-photo-box {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 10px 0 12px;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            page-break-inside: avoid;
+        }
+        .proof-photo-box td {
+            padding: 8px 12px;
+            vertical-align: middle;
+        }
+        .proof-photo-img {
+            max-height: 145px;
+            max-width: 280px;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            border-radius: 6px;
+            border: 1.5px solid #94a3b8;
+            background: #ffffff;
+            padding: 2px;
+            display: block;
+            margin: 0 auto;
+        }
 
         /* Modal TTD Digital */
         .modal-overlay {
@@ -489,7 +531,8 @@
                         <a href="javascript:history.back()" class="back-btn">&larr; Kembali</a>
                     </td>
                     <td style="text-align: right;">
-                        <button type="button" class="btn-sig" onclick="openSignatureModal()">✍️ Tanda Tangan Digital Lapangan</button>
+                        <button type="button" class="btn-photo" onclick="openSignatureModal('photo')">📸 Upload Foto Bukti (Pelanggan & Petugas)</button>
+                        <button type="button" class="btn-sig" onclick="openSignatureModal('customer')">✍️ Tanda Tangan Digital</button>
                         <button class="btn-print" onclick="window.print()">Cetak Dokumen (Print)</button>
                         <a href="{{ request()->fullUrlWithQuery(['mode' => 'pdf']) }}" class="btn-pdf">Download PDF</a>
                         <button class="btn-close" onclick="window.close()">Tutup Halaman</button>
@@ -627,6 +670,52 @@
             </li>
         </ol>
 
+        @php
+            $proofPhotoSrc = !empty($proofPhotoBase64)
+                ? $proofPhotoBase64
+                : (!empty($invoice->promise_proof_photo_url) ? $invoice->promise_proof_photo_url : null);
+        @endphp
+
+        @if(!empty($proofPhotoSrc))
+            <div class="section-title">4. Lampiran Foto Bukti Dokumentasi Lapangan (Pelanggan Bersama Petugas)</div>
+            <table class="proof-photo-box">
+                <tr>
+                    <td style="width: 55%; text-align: center;">
+                        <img src="{{ $proofPhotoSrc }}" alt="Foto Bukti Pelanggan dengan Petugas" class="proof-photo-img">
+                    </td>
+                    <td style="width: 45%; vertical-align: middle; border-left: 1px dashed #cbd5e1; padding-left: 14px;">
+                        <div style="font-size: 11px; font-weight: bold; color: #0f172a; margin-bottom: 4px;">
+                            📸 Dokumentasi Kesepakatan Janji Bayar
+                        </div>
+                        <div style="font-size: 10px; color: #475569; line-height: 1.45; margin-bottom: 6px;">
+                            Foto bukti fisik pertemuan langsung antara <strong>{{ $invoice->promise_signer_name ?: ($customer->name ?? 'Pelanggan') }}</strong> (Pelanggan) dengan <strong>{{ $invoice->promise_collector_name ?: (auth()->user()->name ?? 'Petugas Penagihan') }}</strong> (Petugas Lapangan).
+                        </div>
+                        <div>
+                            <span class="sig-verified-badge">✓ Foto Bukti Terlampir &amp; Terverifikasi</span>
+                        </div>
+                        @if(!($isPdf ?? false))
+                            <div class="no-print" style="margin-top: 8px;">
+                                <button type="button" onclick="openSignatureModal('photo')" style="padding: 5px 10px; font-size: 10.5px; font-weight: bold; color: #047857; background: #ecfdf5; border: 1px solid #6ee7b7; border-radius: 6px; cursor: pointer;">
+                                    🔄 Ganti / Kelola Foto Bukti
+                                </button>
+                            </div>
+                        @endif
+                    </td>
+                </tr>
+            </table>
+        @elseif(!($isPdf ?? false))
+            <div class="no-print" style="margin: 12px 0;">
+                <div onclick="openSignatureModal('photo')" style="cursor: pointer; border: 2px dashed #6ee7b7; background: #ecfdf5; border-radius: 10px; padding: 12px 16px; text-align: center; transition: all 0.2s;" title="Klik untuk mengambil foto dari kamera atau mengunggah dari galeri">
+                    <div style="font-size: 12px; font-weight: bold; color: #047857;">
+                        📸 Klik di Sini untuk Upload / Ambil Foto Bukti Pelanggan dengan Petugas
+                    </div>
+                    <div style="font-size: 10.5px; color: #059669; margin-top: 2px;">
+                        Mendukung foto kamera HP langsung maupun pilih foto dari galeri perangkat
+                    </div>
+                </div>
+            </div>
+        @endif
+
         <table class="signatures-table">
             <tr>
                 <td>
@@ -681,12 +770,12 @@
     </div>
 
     @if(!($isPdf ?? false))
-        <!-- Modal Tanda Tangan Digital Lapangan -->
+        <!-- Modal Tanda Tangan Digital & Foto Bukti Lapangan -->
         <div id="sigModal" class="modal-overlay no-print" style="display: none;">
             <div class="modal-box">
                 <div class="modal-header">
                     <div>
-                        <h3 class="modal-title">✍️ Tanda Tangan Digital Lapangan</h3>
+                        <h3 class="modal-title">✍️ Tanda Tangan Digital &amp; 📸 Foto Bukti Lapangan</h3>
                         <p style="margin: 2px 0 0; font-size: 11px; color: #64748b;">Surat Janji Bayar #{{ $invoice->invoice_number }} &bull; {{ $customer->name ?? 'Pelanggan' }}</p>
                     </div>
                     <button type="button" onclick="closeSignatureModal()" style="border: none; background: transparent; font-size: 20px; color: #94a3b8; cursor: pointer;">&times;</button>
@@ -697,7 +786,10 @@
                             1. TTD Pelanggan
                         </button>
                         <button type="button" id="tabCollectorBtn" class="sig-tab-btn" onclick="switchSigTab('collector')">
-                            2. TTD Petugas Penagihan
+                            2. TTD Petugas
+                        </button>
+                        <button type="button" id="tabPhotoBtn" class="sig-tab-btn" onclick="switchSigTab('photo')">
+                            3. 📸 Foto Bukti
                         </button>
                     </div>
 
@@ -732,10 +824,45 @@
                             <div id="placeholderCollector" class="sig-canvas-placeholder">Sentuh & gores tanda tangan di sini (layar HP/mouse)</div>
                         </div>
                     </div>
+
+                    <!-- Panel Foto Bukti Pelanggan & Petugas -->
+                    <div id="panelPhoto" style="display: none;">
+                        <div style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px;">
+                            <div style="font-size: 11.5px; font-weight: bold; color: #065f46;">
+                                📸 Dokumentasi Foto Pelanggan Bersama Petugas
+                            </div>
+                            <div style="font-size: 10.5px; color: #047857; margin-top: 2px;">
+                                Ambil foto langsung dengan kamera HP atau pilih foto dari galeri sebagai bukti komitmen janji bayar di lapangan. Foto otomatis tercetak pada Surat &amp; PDF.
+                            </div>
+                        </div>
+
+                        <input type="file" id="cameraPhotoInput" accept="image/*" capture="environment" style="display: none;" onchange="handleProofPhotoSelect(event)">
+                        <input type="file" id="galleryPhotoInput" accept="image/*" style="display: none;" onchange="handleProofPhotoSelect(event)">
+
+                        <div style="display: flex; gap: 10px; margin-bottom: 14px;">
+                            <button type="button" onclick="document.getElementById('cameraPhotoInput').click()" style="flex: 1; padding: 10px 12px; background: #059669; color: #ffffff; border: none; border-radius: 10px; font-size: 12px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                📷 Ambil Foto Kamera
+                            </button>
+                            <button type="button" onclick="document.getElementById('galleryPhotoInput').click()" style="flex: 1; padding: 10px 12px; background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 12px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                🖼️ Pilih dari Galeri
+                            </button>
+                        </div>
+
+                        <div id="photoPreviewWrap" style="border: 2px dashed #cbd5e1; border-radius: 12px; background: #f8fafc; padding: 14px; text-align: center; min-height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                            <img id="photoPreviewImg" src="{{ $proofPhotoSrc ?? '' }}" alt="Preview Foto Bukti" style="max-height: 220px; max-width: 100%; object-fit: contain; border-radius: 8px; border: 1px solid #cbd5e1; {{ !empty($proofPhotoSrc) ? 'display: block;' : 'display: none;' }}">
+                            <div id="photoEmptyText" style="color: #94a3b8; font-size: 11.5px; font-weight: 600; {{ !empty($proofPhotoSrc) ? 'display: none;' : 'display: block;' }}">
+                                Belum ada foto bukti dipilih.<br>
+                                <span style="font-size: 10.5px; font-weight: normal;">Silakan klik tombol <b>Ambil Foto Kamera</b> atau <b>Pilih dari Galeri</b> di atas.</span>
+                            </div>
+                            <button type="button" id="removePhotoBtn" onclick="clearProofPhoto()" style="margin-top: 10px; padding: 6px 12px; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; border-radius: 6px; font-size: 11px; font-weight: bold; cursor: pointer; {{ !empty($proofPhotoSrc) ? 'display: inline-block;' : 'display: none;' }}">
+                                🗑️ Hapus Foto Bukti
+                            </button>
+                        </div>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" onclick="closeSignatureModal()" style="padding: 8px 14px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 12px; font-weight: bold; color: #64748b; cursor: pointer;">Batal</button>
-                    <button type="button" id="saveSigBtn" onclick="saveSignatures()" style="padding: 8px 18px; background: #4f46e5; border: none; border-radius: 8px; font-size: 12px; font-weight: bold; color: #ffffff; cursor: pointer; box-shadow: 0 2px 4px rgba(79, 70, 229, 0.25);">Simpan & Terapkan TTD Digital</button>
+                    <button type="button" id="saveSigBtn" onclick="saveSignatures()" style="padding: 8px 18px; background: #4f46e5; border: none; border-radius: 8px; font-size: 12px; font-weight: bold; color: #ffffff; cursor: pointer; box-shadow: 0 2px 4px rgba(79, 70, 229, 0.25);">Simpan &amp; Terapkan ke Surat</button>
                 </div>
             </div>
         </div>
@@ -744,8 +871,72 @@
             let currentTab = 'customer';
             let customerHasDrawn = false;
             let collectorHasDrawn = false;
+            let selectedProofPhotoBase64 = '';
+            let shouldRemoveProofPhoto = false;
             const existingCustomerSig = @json($invoice->customer_promise_signature ?? '');
             const existingCollectorSig = @json($invoice->collector_promise_signature ?? '');
+
+            function handleProofPhotoSelect(event) {
+                const file = event.target.files && event.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = new Image();
+                    img.onload = function() {
+                        const maxDim = 1280;
+                        let w = img.width;
+                        let h = img.height;
+                        if (w > maxDim || h > maxDim) {
+                            if (w > h) {
+                                h = Math.round((h * maxDim) / w);
+                                w = maxDim;
+                            } else {
+                                w = Math.round((w * maxDim) / h);
+                                h = maxDim;
+                            }
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        selectedProofPhotoBase64 = canvas.toDataURL('image/jpeg', 0.82);
+                        shouldRemoveProofPhoto = false;
+
+                        const previewImg = document.getElementById('photoPreviewImg');
+                        const emptyText = document.getElementById('photoEmptyText');
+                        const removeBtn = document.getElementById('removePhotoBtn');
+                        if (previewImg) {
+                            previewImg.src = selectedProofPhotoBase64;
+                            previewImg.style.display = 'block';
+                        }
+                        if (emptyText) emptyText.style.display = 'none';
+                        if (removeBtn) removeBtn.style.display = 'inline-block';
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+
+            function clearProofPhoto() {
+                selectedProofPhotoBase64 = '';
+                shouldRemoveProofPhoto = true;
+                const camInput = document.getElementById('cameraPhotoInput');
+                const galInput = document.getElementById('galleryPhotoInput');
+                if (camInput) camInput.value = '';
+                if (galInput) galInput.value = '';
+
+                const previewImg = document.getElementById('photoPreviewImg');
+                const emptyText = document.getElementById('photoEmptyText');
+                const removeBtn = document.getElementById('removePhotoBtn');
+                if (previewImg) {
+                    previewImg.src = '';
+                    previewImg.style.display = 'none';
+                }
+                if (emptyText) emptyText.style.display = 'block';
+                if (removeBtn) removeBtn.style.display = 'none';
+            }
 
             function setupSignaturePad(canvasId, placeholderId, isCollector) {
                 const canvas = document.getElementById(canvasId);
@@ -756,6 +947,7 @@
                 // Set logical resolution matching display
                 function resize() {
                     const rect = canvas.getBoundingClientRect();
+                    if (rect.width === 0 || rect.height === 0) return;
                     const dpr = window.devicePixelRatio || 1;
                     canvas.width = rect.width * dpr;
                     canvas.height = rect.height * dpr;
@@ -841,21 +1033,29 @@
                 currentTab = tab;
                 const tabC = document.getElementById('tabCustomerBtn');
                 const tabP = document.getElementById('tabCollectorBtn');
+                const tabPh = document.getElementById('tabPhotoBtn');
                 const panelC = document.getElementById('panelCustomer');
                 const panelP = document.getElementById('panelCollector');
+                const panelPh = document.getElementById('panelPhoto');
+
+                tabC.classList.remove('active');
+                tabP.classList.remove('active');
+                if (tabPh) tabPh.classList.remove('active');
+                panelC.style.display = 'none';
+                panelP.style.display = 'none';
+                if (panelPh) panelPh.style.display = 'none';
 
                 if (tab === 'customer') {
                     tabC.classList.add('active');
-                    tabP.classList.remove('active');
                     panelC.style.display = 'block';
-                    panelP.style.display = 'none';
                     if (padCustomer) padCustomer.resize();
-                } else {
+                } else if (tab === 'collector') {
                     tabP.classList.add('active');
-                    tabC.classList.remove('active');
-                    panelC.style.display = 'none';
                     panelP.style.display = 'block';
                     if (padCollector) padCollector.resize();
+                } else if (tab === 'photo') {
+                    if (tabPh) tabPh.classList.add('active');
+                    if (panelPh) panelPh.style.display = 'block';
                 }
             }
 
@@ -878,7 +1078,7 @@
             function saveSignatures() {
                 const saveBtn = document.getElementById('saveSigBtn');
                 saveBtn.disabled = true;
-                saveBtn.innerText = 'Menyimpan TTD...';
+                saveBtn.innerText = 'Menyimpan Data...';
 
                 let customerSig = existingCustomerSig;
                 let collectorSig = existingCollectorSig;
@@ -895,6 +1095,18 @@
                 const signerName = document.getElementById('signerNameInput').value;
                 const collectorName = document.getElementById('collectorNameInput').value;
 
+                const payload = {
+                    customer_signature: customerSig,
+                    collector_signature: collectorSig,
+                    signer_name: signerName,
+                    collector_name: collectorName,
+                };
+                if (selectedProofPhotoBase64) {
+                    payload.promise_proof_photo_base64 = selectedProofPhotoBase64;
+                } else if (shouldRemoveProofPhoto) {
+                    payload.remove_promise_proof_photo = true;
+                }
+
                 fetch("{{ route('invoices.promise-signature', $invoice) }}", {
                     method: 'POST',
                     headers: {
@@ -902,29 +1114,23 @@
                         'X-CSRF-TOKEN': '{{ csrf_token() }}',
                         'Accept': 'application/json'
                     },
-                    body: JSON.stringify({
-                        customer_signature: customerSig,
-                        collector_signature: collectorSig,
-                        signer_name: signerName,
-                        collector_name: collectorName
-                    })
+                    body: JSON.stringify(payload)
                 })
                 .then(res => res.json())
                 .then(data => {
                     if (data.success) {
-                        alert('Tanda tangan digital berhasil disimpan!');
                         window.location.reload();
                     } else {
-                        alert('Gagal menyimpan tanda tangan: ' + (data.message || 'Terjadi kesalahan'));
+                        alert('Gagal menyimpan data: ' + (data.message || 'Terjadi kesalahan'));
                         saveBtn.disabled = false;
-                        saveBtn.innerText = 'Simpan & Terapkan TTD Digital';
+                        saveBtn.innerText = 'Simpan & Terapkan ke Surat';
                     }
                 })
                 .catch(err => {
                     console.error(err);
-                    alert('Terjadi kesalahan jaringan saat menyimpan tanda tangan.');
+                    alert('Terjadi kesalahan jaringan saat menyimpan data.');
                     saveBtn.disabled = false;
-                    saveBtn.innerText = 'Simpan & Terapkan TTD Digital';
+                    saveBtn.innerText = 'Simpan & Terapkan ke Surat';
                 });
             }
         </script>

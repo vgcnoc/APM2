@@ -16,8 +16,11 @@ class Invoice extends Model
         'customer_id', 'invoice_number', 'period_month', 'period_year',
         'amount', 'due_date', 'issued_date', 'status', 'is_prorata', 'billing_type', 'billing_cycle', 'promise_date',
         'is_reseller_balance', 'notes',
+        'customer_promise_signature', 'collector_promise_signature', 'promise_signer_name', 'promise_collector_name', 'promise_signed_at', 'promise_proof_photo',
         'payment_ref', 'payment_url', 'payment_channel', 'payment_gateway_payload'
     ];
+
+    protected $appends = ['promise_proof_photo_url'];
 
     protected function casts(): array
     {
@@ -26,10 +29,23 @@ class Invoice extends Model
             'due_date' => 'date',
             'issued_date' => 'date',
             'promise_date' => 'date',
+            'promise_signed_at' => 'datetime',
             'isolation_at' => 'datetime',
             'is_prorata' => 'boolean',
             'is_reseller_balance' => 'boolean',
         ];
+    }
+
+    public function getPromiseProofPhotoUrlAttribute(): ?string
+    {
+        if (empty($this->promise_proof_photo)) {
+            return null;
+        }
+        if (str_starts_with($this->promise_proof_photo, 'data:') || str_starts_with($this->promise_proof_photo, 'http')) {
+            return $this->promise_proof_photo;
+        }
+        $clean = ltrim(preg_replace('#^/?storage/#', '', $this->promise_proof_photo), '/');
+        return '/storage/' . $clean;
     }
 
     public function company(): BelongsTo

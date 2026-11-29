@@ -1610,6 +1610,69 @@
                                         </div>
                                     </div>
                                 </div>
+
+                                <!-- 3. Upload Foto Bukti Pelanggan dengan Petugas -->
+                                <div class="bg-white p-3.5 rounded-2xl border border-emerald-200 shadow-2xs space-y-2.5">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <span class="text-[11px] font-bold text-emerald-900 flex items-center gap-1.5">
+                                                <span>📸</span>
+                                                <span>Foto Bukti Pelanggan Bersama Petugas (Tercetak di Surat)</span>
+                                            </span>
+                                            <p class="text-[10px] text-slate-500 mt-0.5">
+                                                Ambil foto langsung dari kamera HP atau pilih dari galeri sebagai bukti kesepakatan janji bayar.
+                                            </p>
+                                        </div>
+                                        <button
+                                            v-if="promisePhotoPreview"
+                                            type="button"
+                                            @click="removePromisePhoto"
+                                            class="text-[10px] font-bold text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                                        >
+                                            🗑️ Hapus Foto
+                                        </button>
+                                    </div>
+
+                                    <input
+                                        ref="promiseCameraInputRef"
+                                        type="file"
+                                        accept="image/*"
+                                        capture="environment"
+                                        class="hidden"
+                                        @change="onPromisePhotoSelected"
+                                    />
+                                    <input
+                                        ref="promiseGalleryInputRef"
+                                        type="file"
+                                        accept="image/*"
+                                        class="hidden"
+                                        @change="onPromisePhotoSelected"
+                                    />
+
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <button
+                                            type="button"
+                                            @click="promiseCameraInputRef?.click()"
+                                            class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer"
+                                        >
+                                            <span>📷</span>
+                                            <span>Ambil Foto Kamera</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="promiseGalleryInputRef?.click()"
+                                            class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                                        >
+                                            <span>🖼️</span>
+                                            <span>Pilih dari Galeri</span>
+                                        </button>
+                                    </div>
+
+                                    <div v-if="promisePhotoPreview" class="bg-emerald-50/40 rounded-xl border border-emerald-200 p-2.5 flex flex-col items-center justify-center">
+                                        <img :src="promisePhotoPreview" class="max-h-40 rounded-lg border border-slate-200 object-contain mx-auto bg-white" alt="Foto Bukti Janji Bayar" />
+                                        <span class="mt-1.5 text-[10px] font-bold text-emerald-700">✓ Foto bukti siap dilampirkan pada Surat Janji Bayar</span>
+                                    </div>
+                                </div>
                             </div>
 
                             <p class="text-[11px] text-gray-500 leading-snug bg-amber-50/50 p-2.5 rounded-xl border border-amber-200/50">
@@ -2971,6 +3034,9 @@ function rollbackInvoice(row) {
 // Promise Modal Logic
 const showPromiseModal = ref(false);
 const printAfterSave = ref(true);
+const promiseCameraInputRef = ref(null);
+const promiseGalleryInputRef = ref(null);
+const promisePhotoPreview = ref('');
 const promiseForm = useForm({
     promise_date: '',
     internet_action: 'on', // 'on' | 'off'
@@ -2978,7 +3044,51 @@ const promiseForm = useForm({
     collector_signature: '',
     signer_name: '',
     collector_name: '',
+    promise_proof_photo_base64: '',
+    remove_promise_proof_photo: false,
 });
+
+function onPromisePhotoSelected(event) {
+    const file = event.target?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+            const maxDim = 1280;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+                if (w > h) {
+                    h = Math.round((h * maxDim) / w);
+                    w = maxDim;
+                } else {
+                    w = Math.round((w * maxDim) / h);
+                    h = maxDim;
+                }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            promiseForm.promise_proof_photo_base64 = dataUrl;
+            promiseForm.remove_promise_proof_photo = false;
+            promisePhotoPreview.value = dataUrl;
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+function removePromisePhoto() {
+    promiseForm.promise_proof_photo_base64 = '';
+    promiseForm.remove_promise_proof_photo = true;
+    promisePhotoPreview.value = '';
+    if (promiseCameraInputRef.value) promiseCameraInputRef.value.value = '';
+    if (promiseGalleryInputRef.value) promiseGalleryInputRef.value.value = '';
+}
 
 // Canvas Signature References & State
 const customerCanvasRef = ref(null);
@@ -3375,6 +3485,9 @@ function openPromiseModal(invoice) {
     promiseForm.collector_name = invoice.promise_collector_name || (page.props.auth?.user?.name || '');
     promiseForm.customer_signature = '';
     promiseForm.collector_signature = '';
+    promiseForm.promise_proof_photo_base64 = '';
+    promiseForm.remove_promise_proof_photo = false;
+    promisePhotoPreview.value = invoice.promise_proof_photo_url || '';
 
     showPromiseModal.value = true;
 

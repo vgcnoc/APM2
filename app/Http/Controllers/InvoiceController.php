@@ -663,6 +663,9 @@ class InvoiceController extends Controller
             'collector_signature' => 'nullable|string',
             'signer_name' => 'nullable|string|max:150',
             'collector_name' => 'nullable|string|max:150',
+            'promise_proof_photo' => 'nullable|image|max:10240',
+            'promise_proof_photo_base64' => 'nullable|string',
+            'remove_promise_proof_photo' => 'nullable|boolean',
         ]);
 
         $updateData = [
@@ -683,12 +686,21 @@ class InvoiceController extends Controller
             $updateData['promise_signed_at'] = now();
         }
 
+        $photoPath = self::handlePromiseProofPhotoUpload($request, $invoice);
+        if ($photoPath === '__REMOVE__') {
+            $updateData['promise_proof_photo'] = null;
+        } elseif (!empty($photoPath)) {
+            $updateData['promise_proof_photo'] = $photoPath;
+        }
+
         if (empty($request->promise_date)) {
+            self::deletePromiseProofPhotoFile($invoice->promise_proof_photo);
             $updateData['customer_promise_signature'] = null;
             $updateData['collector_promise_signature'] = null;
             $updateData['promise_signer_name'] = null;
             $updateData['promise_collector_name'] = null;
             $updateData['promise_signed_at'] = null;
+            $updateData['promise_proof_photo'] = null;
         }
 
         $invoice->update($updateData);
@@ -808,7 +820,7 @@ class InvoiceController extends Controller
     }
 
     /**
-     * Simpan Tanda Tangan Digital Lapangan dari Surat Janji Bayar
+     * Simpan Tanda Tangan Digital & Foto Bukti Lapangan dari Surat Janji Bayar
      */
     public function savePromiseSignature(Request $request, Invoice $invoice)
     {
@@ -817,6 +829,9 @@ class InvoiceController extends Controller
             'collector_signature' => 'nullable|string',
             'signer_name' => 'nullable|string|max:150',
             'collector_name' => 'nullable|string|max:150',
+            'promise_proof_photo' => 'nullable|image|max:10240',
+            'promise_proof_photo_base64' => 'nullable|string',
+            'remove_promise_proof_photo' => 'nullable|boolean',
         ]);
 
         $updateData = [];
@@ -824,34 +839,96 @@ class InvoiceController extends Controller
             $updateData['customer_promise_signature'] = $request->customer_signature;
             $updateData['promise_signer_name'] = $request->input('signer_name') ?: ($invoice->customer?->name ?? 'Pelanggan');
             $updateData['promise_signed_at'] = now();
+        } elseif ($request->filled('signer_name')) {
+            $updateData['promise_signer_name'] = $request->input('signer_name');
         }
+
         if ($request->filled('collector_signature')) {
             $updateData['collector_promise_signature'] = $request->collector_signature;
             $updateData['promise_collector_name'] = $request->input('collector_name') ?: (auth()->user()?->name ?? 'Petugas Penagihan');
             $updateData['promise_signed_at'] = now();
+        } elseif ($request->filled('collector_name')) {
+            $updateData['promise_collector_name'] = $request->input('collector_name');
+        }
+
+        $photoPath = self::handlePromiseProofPhotoUpload($request, $invoice);
+        if ($photoPath === '__REMOVE__') {
+            $updateData['promise_proof_photo'] = null;
+        } elseif (!empty($photoPath)) {
+            $updateData['promise_proof_photo'] = $photoPath;
+            if (empty($invoice->promise_signed_at) && empty($updateData['promise_signed_at'])) {
+                $updateData['promise_signed_at'] = now();
+            }
         }
 
         if (!empty($updateData)) {
             $invoice->update($updateData);
 
             \App\Models\AuditLog::createLog(
-                'TTD Digital Janji Bayar',
+                'TTD & Foto Bukti Janji Bayar',
                 $invoice,
                 null,
                 now()->toDateTimeString(),
-                "Tanda tangan digital janji bayar dibubuhkan langsung di lapangan untuk tagihan #{$invoice->invoice_number}"
+                "Tanda tangan digital / foto bukti pelanggan & petugas disimpan untuk tagihan #{$invoice->invoice_number}"
             );
         }
 
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
-                'message' => 'Tanda tangan digital berhasil disimpan.',
+                'message' => 'Data tanda tangan & foto bukti janji bayar berhasil disimpan.',
                 'invoice' => $invoice->fresh(),
             ]);
         }
 
-        return back()->with('success', 'Tanda tangan digital janji bayar berhasil disimpan.');
+        return back()->with('success', 'Data tanda tangan & foto bukti janji bayar berhasil disimpan.');
+    }
+
+    /**
+     * Proses Upload / Base64 Foto Bukti Pelanggan dengan Petugas pada Janji Bayar
+     */
+    public static function handlePromiseProofPhotoUpload(Request $request, Invoice $invoice): ?string
+    {
+        if ($request->hasFile('promise_proof_photo') && $request->file('promise_proof_photo')->isValid()) {
+            self::deletePromiseProofPhotoFile($invoice->promise_proof_photo);
+            return $request->file('promise_proof_photo')->store('promise-proofs', 'public');
+        }
+
+        if ($request->filled('promise_proof_photo_base64')) {
+            $raw = trim((string) $request->input('promise_proof_photo_base64'));
+            if (preg_match('#^data:image/(jpeg|jpg|png|webp);base64,(.+)$#i', $raw, $m)) {
+                $ext = strtolower($m[1]) === 'jpeg' ? 'jpg' : strtolower($m[1]);
+                $binary = base64_decode($m[2], true);
+                if ($binary !== false && strlen($binary) > 50) {
+                    self::deletePromiseProofPhotoFile($invoice->promise_proof_photo);
+                    $filename = 'promise-proofs/promise_proof_' . $invoice->id . '_' . time() . '_' . substr(md5((string) mt_rand()), 0, 6) . '.' . $ext;
+                    \Illuminate\Support\Facades\Storage::disk('public')->put($filename, $binary);
+                    return $filename;
+                }
+            }
+        }
+
+        if ($request->boolean('remove_promise_proof_photo')) {
+            self::deletePromiseProofPhotoFile($invoice->promise_proof_photo);
+            return '__REMOVE__';
+        }
+
+        return null;
+    }
+
+    public static function deletePromiseProofPhotoFile(?string $path): void
+    {
+        if (empty($path) || str_starts_with($path, 'data:') || str_starts_with($path, 'http')) {
+            return;
+        }
+        $clean = ltrim(preg_replace('#^/?storage/#', '', $path), '/');
+        try {
+            if (\Illuminate\Support\Facades\Storage::disk('public')->exists($clean)) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($clean);
+            }
+        } catch (\Throwable $e) {
+            // Ignore cleanup failure
+        }
     }
 
     public function update(Request $request, Invoice $invoice)
@@ -1262,15 +1339,20 @@ class InvoiceController extends Controller
 
         $customer = $invoice->customer;
         $logoBase64 = $this->resolveCompanyLogoBase64($company['logo'] ?? null);
+        $proofPhotoBase64 = !empty($invoice->promise_proof_photo)
+            ? (str_starts_with($invoice->promise_proof_photo, 'data:image/')
+                ? $invoice->promise_proof_photo
+                : $this->resolveCompanyLogoBase64($invoice->promise_proof_photo))
+            : null;
         $isPdf = ($request->query('mode') === 'pdf');
 
         if ($isPdf) {
-            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('print.janji-bayar', compact('invoice', 'customer', 'company', 'logoBase64', 'isPdf'))
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('print.janji-bayar', compact('invoice', 'customer', 'company', 'logoBase64', 'proofPhotoBase64', 'isPdf'))
                 ->setPaper('a4', 'portrait');
             return $pdf->download('Surat_Janji_Bayar_' . ($invoice->invoice_number ?: $invoice->id) . '.pdf');
         }
 
-        return view('print.janji-bayar', compact('invoice', 'customer', 'company', 'logoBase64', 'isPdf'));
+        return view('print.janji-bayar', compact('invoice', 'customer', 'company', 'logoBase64', 'proofPhotoBase64', 'isPdf'));
     }
 
     private function resolveCompanyLogoBase64(?string $logoPath): ?string

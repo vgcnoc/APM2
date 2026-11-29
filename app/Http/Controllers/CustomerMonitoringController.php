@@ -479,10 +479,21 @@ class CustomerMonitoringController extends Controller
         $request->validate([
             'promise_date' => 'required|date',
             'notes' => 'nullable|string',
+            'promise_proof_photo' => 'nullable|image|max:10240',
+            'promise_proof_photo_base64' => 'nullable|string',
+            'remove_promise_proof_photo' => 'nullable|boolean',
         ]);
 
         $promiseDate = $request->promise_date;
         $customer = $invoice->customer;
+
+        $photoPath = \App\Http\Controllers\InvoiceController::handlePromiseProofPhotoUpload($request, $invoice);
+        $bulkUpdate = ['promise_date' => $promiseDate];
+        if ($photoPath === '__REMOVE__') {
+            $bulkUpdate['promise_proof_photo'] = null;
+        } elseif (!empty($photoPath)) {
+            $bulkUpdate['promise_proof_photo'] = $photoPath;
+        }
 
         // Terapkan janji bayar ke SEMUA invoice overdue/unpaid milik pelanggan ini
         // agar tagihan bulan lain tidak memicu isolir ulang dalam 1 menit
@@ -491,9 +502,9 @@ class CustomerMonitoringController extends Controller
                 ->where('is_reseller_balance', false)
                 ->where('invoice_number', 'not like', 'INV-MIG-%')
                 ->whereIn('status', ['unpaid', 'partial', 'overdue'])
-                ->update(['promise_date' => $promiseDate]);
+                ->update($bulkUpdate);
         } else {
-            $invoice->update(['promise_date' => $promiseDate]);
+            $invoice->update($bulkUpdate);
         }
 
         if ($request->notes) {

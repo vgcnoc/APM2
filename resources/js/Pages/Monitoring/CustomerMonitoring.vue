@@ -791,6 +791,58 @@
                             ></textarea>
                         </div>
 
+                        <!-- Upload Foto Bukti Pelanggan dengan Petugas -->
+                        <div class="bg-slate-50 p-3 rounded-xl border border-emerald-200 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                                    <span>📸</span>
+                                    <span>Foto Bukti Pelanggan &amp; Petugas</span>
+                                </span>
+                                <button
+                                    v-if="promisePhotoPreview"
+                                    type="button"
+                                    @click="removePromisePhoto"
+                                    class="text-[10px] font-bold text-rose-600 hover:text-rose-800 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-lg cursor-pointer"
+                                >
+                                    🗑️ Hapus
+                                </button>
+                            </div>
+                            <input
+                                ref="promiseCameraInputRef"
+                                type="file"
+                                accept="image/*"
+                                capture="environment"
+                                class="hidden"
+                                @change="onPromisePhotoSelected"
+                            />
+                            <input
+                                ref="promiseGalleryInputRef"
+                                type="file"
+                                accept="image/*"
+                                class="hidden"
+                                @change="onPromisePhotoSelected"
+                            />
+                            <div class="grid grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    @click="promiseCameraInputRef?.click()"
+                                    class="py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                                >
+                                    📷 Kamera
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="promiseGalleryInputRef?.click()"
+                                    class="py-1.5 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                                >
+                                    🖼️ Galeri
+                                </button>
+                            </div>
+                            <div v-if="promisePhotoPreview" class="pt-1 text-center">
+                                <img :src="promisePhotoPreview" class="max-h-32 rounded-lg border border-slate-200 object-contain mx-auto bg-white" alt="Foto Bukti Janji Bayar" />
+                            </div>
+                        </div>
+
                         <!-- Checkbox Auto Unsuspend -->
                         <div class="flex items-center gap-2 pt-1">
                             <input
@@ -962,13 +1014,60 @@ const showPromiseModal = ref(false);
 const selectedCustomer = ref(null);
 const customerInvoices = ref([]);
 const printPromiseAfterSave = ref(true);
+const promiseCameraInputRef = ref(null);
+const promiseGalleryInputRef = ref(null);
+const promisePhotoPreview = ref('');
 
 const promiseForm = useForm({
     invoice_id: null,
     promise_date: '',
     notes: '',
     auto_unsuspend: true,
+    promise_proof_photo_base64: '',
+    remove_promise_proof_photo: false,
 });
+
+const onPromisePhotoSelected = (event) => {
+    const file = event.target?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+            const maxDim = 1280;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+                if (w > h) {
+                    h = Math.round((h * maxDim) / w);
+                    w = maxDim;
+                } else {
+                    w = Math.round((w * maxDim) / h);
+                    h = maxDim;
+                }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            promiseForm.promise_proof_photo_base64 = dataUrl;
+            promiseForm.remove_promise_proof_photo = false;
+            promisePhotoPreview.value = dataUrl;
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+};
+
+const removePromisePhoto = () => {
+    promiseForm.promise_proof_photo_base64 = '';
+    promiseForm.remove_promise_proof_photo = true;
+    promisePhotoPreview.value = '';
+    if (promiseCameraInputRef.value) promiseCameraInputRef.value.value = '';
+    if (promiseGalleryInputRef.value) promiseGalleryInputRef.value.value = '';
+};
 
 const openPromiseModal = (customer) => {
     selectedCustomer.value = customer;
@@ -979,6 +1078,9 @@ const openPromiseModal = (customer) => {
     promiseForm.promise_date = targetInvoice?.promise_date || '';
     promiseForm.notes = targetInvoice?.notes || '';
     promiseForm.auto_unsuspend = true;
+    promiseForm.promise_proof_photo_base64 = '';
+    promiseForm.remove_promise_proof_photo = false;
+    promisePhotoPreview.value = targetInvoice?.promise_proof_photo_url || '';
 
     showPromiseModal.value = true;
 };
@@ -990,6 +1092,9 @@ const openPromiseModalForInvoice = (invoice) => {
     promiseForm.promise_date = invoice.promise_date || '';
     promiseForm.notes = invoice.notes || '';
     promiseForm.auto_unsuspend = true;
+    promiseForm.promise_proof_photo_base64 = '';
+    promiseForm.remove_promise_proof_photo = false;
+    promisePhotoPreview.value = invoice.promise_proof_photo_url || '';
 
     showPromiseModal.value = true;
 };
