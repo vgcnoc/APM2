@@ -470,7 +470,7 @@ class DashboardController extends Controller
             'selectedAreaDetail'   => $selectedAreaDetail,
             'canViewAllAreas'      => $canViewAllAreas,
             'canFilterArea'        => $canFilterArea,
-            'realtimeStats'        => $this->getRealtimeData($user, $selectedAreaId),
+            'realtimeStats'        => self::realtimeWidgetSummary($this->getRealtimeData($user, $selectedAreaId)),
         ]);
     }
 
@@ -1131,7 +1131,17 @@ class DashboardController extends Controller
             $forceRefresh
         );
 
-        return response()->json($stats);
+        return response()->json($request->boolean('summary') ? self::realtimeWidgetSummary($stats) : $stats);
+    }
+
+    /** Keep the dashboard card small; the dedicated realtime page uses the full dataset. */
+    public static function realtimeWidgetSummary(array $stats): array
+    {
+        return array_intersect_key($stats, array_flip([
+            'real_online', 'max_capacity', 'capacity_source', 'capacity_cpu_load', 'capacity_devices',
+            'online_voucher', 'online_billing', 'pending_count', 'expired_voucher_count',
+            'expired_vouchers', 'unpaid_count', 'isolir_count', 'unpaid_customers', 'isolir_customers',
+        ]));
     }
 
     /**

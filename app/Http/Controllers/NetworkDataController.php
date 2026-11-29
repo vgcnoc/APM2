@@ -11,11 +11,27 @@ use App\Models\Customer;
 use App\Models\User;
 use App\Services\DataScopeService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class NetworkDataController extends Controller
 {
+    /** Reuse the already-loaded parent chain for ONT VLAN accessors without serializing it repeatedly. */
+    public static function prepareOdpOntRelations(Collection $odps): void
+    {
+        foreach ($odps as $odp) {
+            if (!$odp->relationLoaded('onts')) {
+                continue;
+            }
+            foreach ($odp->onts as $ont) {
+                $ont->setRelation('odp', $odp);
+                $ont->makeHidden('odp');
+            }
+        }
+    }
+
     /**
      * Ekspansi daftar ID ODC agar selalu menyertakan pasangan Split-nya (Induk <-> Lanjutan).
      */
@@ -142,8 +158,9 @@ class NetworkDataController extends Controller
             if (in_array($lowerSearch, ['isolir', 'suspend', 'suspended'])) $statusMatches[] = 'suspended';
         }
 
+        $oltColumns = 'id,name,pon_vlans' . (Schema::hasColumn('olts', 'default_vlan') ? ',default_vlan' : '');
         $odcRelations = [
-            'olt:id,name,pon_vlans',
+            'olt:' . $oltColumns,
             'area:id,name',
             'parent:id,name,capacity,olt_id,pon_port,splitter_ratio,type,is_split,location,parent_odc_id',
             'children:id,name,capacity,olt_id,pon_port,splitter_ratio,type,is_split,location,parent_odc_id',
@@ -151,7 +168,7 @@ class NetworkDataController extends Controller
 
         $odpRelations = [
             'odc:id,name,capacity,olt_id,area_id,pon_port,splitter_ratio,type,is_split,location,parent_odc_id,start_point,end_point,cable_pull',
-            'odc.olt:id,name,pon_vlans',
+            'odc.olt:' . $oltColumns,
             'odc.area:id,name',
             'odc.parent:id,name,capacity,olt_id,pon_port,splitter_ratio,type,is_split,location,parent_odc_id',
             'odc.children:id,name,capacity,olt_id,pon_port,splitter_ratio,type,is_split,location,parent_odc_id',
@@ -343,6 +360,8 @@ class NetworkDataController extends Controller
                 }
             }
         }
+
+        self::prepareOdpOntRelations($odps);
 
         // Kumpulkan seluruh ODC yang relevan agar pasangan ODC Split (termasuk unit yang belum punya ODP) selalu tampil berdampingan!
         $candidateOdcIds = $odps->pluck('odc_id')->filter()->map(fn ($v) => (int) $v)->unique()->values()->all();

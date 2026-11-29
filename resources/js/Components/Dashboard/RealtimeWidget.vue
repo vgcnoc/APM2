@@ -651,7 +651,7 @@ const refreshData = async () => {
     isLoading.value = true;
     try {
         const res = await axios.get('/dashboard/realtime-api', {
-            params: { area_id: props.areaId, _refresh: 1 },
+            params: { area_id: props.areaId, _refresh: 1, summary: 1 },
         });
         if (res.data) {
             currentStats.value = { ...res.data };
