@@ -818,6 +818,21 @@ class SettingController extends Controller
             Setting::set('company_logo', $compPath);
         }
 
+        // Sinkronkan identitas perusahaan pusat (Company ID 1) dengan company_name di Pengaturan Branding
+        $holding = \App\Models\Company::find(1);
+        if ($holding) {
+            $compName = trim((string) Setting::get('company_name', $holding->name));
+            $holding->update([
+                'name' => $compName ?: $holding->name,
+                'brand_name' => $compName ?: $holding->brand_name,
+                'address' => Setting::get('company_address', $holding->address),
+                'phone' => Setting::get('company_phone', $holding->phone),
+                'email' => Setting::get('company_email', $holding->email),
+                'website' => Setting::get('company_website', $holding->website),
+                'logo_url' => Setting::get('company_logo', $holding->logo_url),
+            ]);
+        }
+
         if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             $appLogo = Setting::get('app_logo');
             $appFavicon = Setting::get('app_favicon');

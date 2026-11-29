@@ -1269,8 +1269,12 @@ class InvoiceController extends Controller
         
         $invCompany = $invoice->company ?: ($invoice->company_id ? \App\Models\Company::find($invoice->company_id) : null);
         if ($invCompany) {
+            $isHolding = (bool) $invCompany->is_holding || (int) $invCompany->id === 1;
+            $resolvedName = $isHolding
+                ? (\App\Models\Setting::get('company_name') ?: $invCompany->name ?: $invCompany->brand_name)
+                : ($invCompany->name ?: $invCompany->brand_name);
             $company = [
-                'name' => $invCompany->brand_name ?: $invCompany->name,
+                'name' => $resolvedName,
                 'address' => $invCompany->address ?: \App\Models\Setting::get('company_address', 'Layanan Internet Cepat & Stabil'),
                 'phone' => $invCompany->phone ?: \App\Models\Setting::get('company_phone', ''),
                 'email' => $invCompany->email ?: \App\Models\Setting::get('company_email', ''),
@@ -1281,7 +1285,7 @@ class InvoiceController extends Controller
             $banks = !empty($savedBanks) ? $savedBanks : (json_decode(\App\Models\Setting::get('payment_banks', '[]'), true) ?: []);
         } else {
             $company = [
-                'name' => \App\Models\Setting::get('company_name', config('app.name', 'ISP Management')),
+                'name' => \App\Models\Setting::get('company_name', config('app.name', 'VIRUZS')),
                 'address' => \App\Models\Setting::get('company_address', 'Layanan Internet Cepat & Stabil'),
                 'phone' => \App\Models\Setting::get('company_phone', ''),
                 'email' => \App\Models\Setting::get('company_email', ''),
@@ -1318,8 +1322,12 @@ class InvoiceController extends Controller
 
         $invCompany = $invoice->company ?: ($invoice->company_id ? \App\Models\Company::find($invoice->company_id) : null);
         if ($invCompany) {
+            $isHolding = (bool) $invCompany->is_holding || (int) $invCompany->id === 1;
+            $resolvedName = $isHolding
+                ? (\App\Models\Setting::get('company_name') ?: $invCompany->name ?: $invCompany->brand_name)
+                : ($invCompany->name ?: $invCompany->brand_name);
             $company = [
-                'name' => $invCompany->brand_name ?: $invCompany->name,
+                'name' => $resolvedName,
                 'address' => $invCompany->address ?: \App\Models\Setting::get('company_address', 'Layanan Internet Cepat & Stabil'),
                 'phone' => $invCompany->phone ?: \App\Models\Setting::get('company_phone', ''),
                 'email' => $invCompany->email ?: \App\Models\Setting::get('company_email', ''),
@@ -1328,7 +1336,7 @@ class InvoiceController extends Controller
             ];
         } else {
             $company = [
-                'name' => \App\Models\Setting::get('company_name', config('app.name', 'ISP Management')),
+                'name' => \App\Models\Setting::get('company_name', config('app.name', 'VIRUZS')),
                 'address' => \App\Models\Setting::get('company_address', 'Layanan Internet Cepat & Stabil'),
                 'phone' => \App\Models\Setting::get('company_phone', ''),
                 'email' => \App\Models\Setting::get('company_email', ''),
