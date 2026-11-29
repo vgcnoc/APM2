@@ -867,7 +867,7 @@
                                             class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
                                         />
                                         <span class="font-bold text-slate-800">
-                                            Sinkronkan ke Kalender Jadwal Roster mulai Tgl Mutasi
+                                            Sinkronkan ke Kalender Jadwal Roster mulai Tgl Berlaku
                                         </span>
                                     </label>
                                     <select
@@ -878,6 +878,14 @@
                                         <option value="current_month">s/d Akhir Bulan Mutasi</option>
                                         <option value="next_month">s/d Akhir Bulan Depan</option>
                                     </select>
+                                </div>
+
+                                <div class="p-2.5 rounded-xl bg-sky-100/70 border border-sky-200 text-[11px] text-sky-950 flex items-start gap-2">
+                                    <span class="text-sm leading-none mt-0.5">🔒</span>
+                                    <div>
+                                        <span class="font-extrabold">Proteksi Jadwal Sebelumnya:</span>
+                                        Jadwal kerja sebelum Tanggal Berlaku (<b>{{ formatDate(form.effective_date) }}</b>) dijamin <b>tetap utuh &amp; tidak terganggu</b>. Jadwal baru hanya diterapkan mulai <b>{{ formatDate(form.effective_date) }}</b>.
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -1604,6 +1612,9 @@ const onEmployeeSelected = () => {
     form.new_user_is_active = emp.user_is_active !== undefined ? Boolean(emp.user_is_active) : true;
     form.new_user_password = '';
     form.new_shift_id = emp.shift_id || defaultShiftId.value;
+    form.work_schedule_pattern = emp.work_schedule_pattern || 'weekly_6_1';
+    form.work_days = Array.isArray(emp.work_days) && emp.work_days.length > 0 ? [...emp.work_days] : [1, 2, 3, 4, 5, 6];
+    form.off_days = Array.isArray(emp.off_days) ? [...emp.off_days] : [0];
     form.new_base_salary = Number(emp.base_salary || 0);
 };
 

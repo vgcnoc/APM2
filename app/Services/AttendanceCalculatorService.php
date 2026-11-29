@@ -767,6 +767,9 @@ class AttendanceCalculatorService
 
             if ($hasExplicitWorkRows) {
                 // Mode Roster Penuh: Target adalah seluruh tanggal berstatus 'work' yang sudah jatuh tempo
+                // Jika jadwal eksplisit baru dimulai di pertengahan bulan (misal karena Tanggal Berlaku SK Mutasi),
+                // tanggal sebelum $minScheduledDate yang belum memiliki baris jadwal tetap dievaluasi dengan jadwal standar sebelumnya.
+                $minScheduledDate = $schedulesMap->keys()->min();
                 $cursor = $effectiveStart->copy()->startOfDay();
                 while ($cursor->lte($effectiveAsOf)) {
                     $dStr = $cursor->format('Y-m-d');
@@ -785,6 +788,15 @@ class AttendanceCalculatorService
                             $leaveCount++;
                         } elseif ($s->status === 'sick') {
                             $sickCount++;
+                        }
+                    } elseif ($minScheduledDate && $dStr < $minScheduledDate) {
+                        if ($cursor->isSunday()) {
+                            $offCount++;
+                        } else {
+                            $shift = self::resolveEmployeeShiftForDate($employee, $dStr, null, $empSchedules, $shiftsById);
+                            if ($isWorkDayDue($dStr, $shift)) {
+                                $workCount++;
+                            }
                         }
                     }
                     $cursor->addDay();

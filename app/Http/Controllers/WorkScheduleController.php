@@ -563,10 +563,21 @@ class WorkScheduleController extends Controller
             return back()->with('error', 'Tidak ditemukan karyawan aktif untuk dilanjutkan jadwalnya.');
         }
 
-        DB::transaction(function () use ($activeEmployees, $prevSchedules, $targetMonth, $daysInTarget) {
+        // Kumpulkan tanggal yang sudah terkunci oleh SK Mutasi pada bulan target agar tidak tertimpa jadwal bulan lalu
+        $targetStartStr = $targetMonth->copy()->startOfMonth()->format('Y-m-d');
+        $targetEndStr = $targetMonth->copy()->endOfMonth()->format('Y-m-d');
+        $mutationLockedDates = WorkSchedule::whereBetween('date', [$targetStartStr, $targetEndStr])
+            ->where('notes', 'like', 'SK Mutasi %')
+            ->get(['employee_id', 'date'])
+            ->groupBy('employee_id')
+            ->map(fn($rows) => $rows->map(fn($r) => $r->date->format('Y-m-d'))->flip()->toArray())
+            ->toArray();
+
+        DB::transaction(function () use ($activeEmployees, $prevSchedules, $targetMonth, $daysInTarget, $mutationLockedDates) {
             foreach ($activeEmployees as $emp) {
                 $empId = $emp->id;
                 $schedList = $prevSchedules->get($empId);
+                $lockedForEmp = $mutationLockedDates[$empId] ?? [];
 
                 // Jika karyawan memiliki jadwal bulan lalu, lanjutkan polanya secara presisi
                 if ($schedList && $schedList->isNotEmpty()) {
@@ -609,11 +620,15 @@ class WorkScheduleController extends Controller
                         // Pola 5-2: Senin-Jumat Kerja, Sabtu-Minggu Libur
                         for ($d = 1; $d <= $daysInTarget; $d++) {
                             $dateObj = $targetMonth->copy()->day($d);
+                            $dateStr = $dateObj->format('Y-m-d');
+                            if (isset($lockedForEmp[$dateStr])) {
+                                continue;
+                            }
                             $dow = $dateObj->dayOfWeek;
                             $isWeekend = ($dow === 0 || $dow === 6);
 
                             WorkSchedule::updateOrCreate(
-                                ['employee_id' => $empId, 'date' => $dateObj->format('Y-m-d')],
+                                ['employee_id' => $empId, 'date' => $dateStr],
                                 [
                                     'shift_id' => $isWeekend ? null : $mostFrequentShiftId,
                                     'status' => $isWeekend ? 'off' : 'work',
@@ -624,11 +639,15 @@ class WorkScheduleController extends Controller
                         // Pola 6-1: Senin-Sabtu Kerja, Minggu Libur
                         for ($d = 1; $d <= $daysInTarget; $d++) {
                             $dateObj = $targetMonth->copy()->day($d);
+                            $dateStr = $dateObj->format('Y-m-d');
+                            if (isset($lockedForEmp[$dateStr])) {
+                                continue;
+                            }
                             $dow = $dateObj->dayOfWeek;
                             $isSunday = ($dow === 0);
 
                             WorkSchedule::updateOrCreate(
-                                ['employee_id' => $empId, 'date' => $dateObj->format('Y-m-d')],
+                                ['employee_id' => $empId, 'date' => $dateStr],
                                 [
                                     'shift_id' => $isSunday ? null : $mostFrequentShiftId,
                                     'status' => $isSunday ? 'off' : 'work',
@@ -667,18 +686,21 @@ class WorkScheduleController extends Controller
 
                         for ($d = 1; $d <= $daysInTarget; $d++) {
                             $dateObj = $targetMonth->copy()->day($d);
+                            $dateStr = $dateObj->format('Y-m-d');
                             $val = $cyclePattern[$cIdx % $pLen];
+                            $cIdx++;
+                            if (isset($lockedForEmp[$dateStr])) {
+                                continue;
+                            }
                             $isOff = ($val === 'OFF' || empty($val));
 
                             WorkSchedule::updateOrCreate(
-                                ['employee_id' => $empId, 'date' => $dateObj->format('Y-m-d')],
+                                ['employee_id' => $empId, 'date' => $dateStr],
                                 [
                                     'shift_id' => $isOff ? null : (int) $val,
                                     'status' => $isOff ? 'off' : 'work',
                                 ]
                             );
-
-                            $cIdx++;
                         }
                     }
                 } else {
@@ -689,11 +711,15 @@ class WorkScheduleController extends Controller
 
                     for ($d = 1; $d <= $daysInTarget; $d++) {
                         $dateObj = $targetMonth->copy()->day($d);
+                        $dateStr = $dateObj->format('Y-m-d');
+                        if (isset($lockedForEmp[$dateStr])) {
+                            continue;
+                        }
                         $dow = $dateObj->dayOfWeek;
                         $isOff = $is5_2 ? ($dow === 0 || $dow === 6) : ($dow === 0);
 
                         WorkSchedule::updateOrCreate(
-                            ['employee_id' => $empId, 'date' => $dateObj->format('Y-m-d')],
+                            ['employee_id' => $empId, 'date' => $dateStr],
                             [
                                 'shift_id' => $isOff ? null : $empShiftId,
                                 'status' => $isOff ? 'off' : 'work',
@@ -747,12 +773,23 @@ class WorkScheduleController extends Controller
         }
 
         $daysInTarget = $toMonth->daysInMonth;
+        $toStartStr = $toMonth->copy()->startOfMonth()->format('Y-m-d');
+        $toEndStr = $toMonth->copy()->endOfMonth()->format('Y-m-d');
+        $mutationLockedDates = WorkSchedule::whereBetween('date', [$toStartStr, $toEndStr])
+            ->where('notes', 'like', 'SK Mutasi %')
+            ->get(['employee_id', 'date'])
+            ->groupBy('employee_id')
+            ->map(fn($rows) => $rows->map(fn($r) => $r->date->format('Y-m-d'))->flip()->toArray())
+            ->toArray();
 
-        DB::transaction(function () use ($sourceSchedules, $toMonth, $daysInTarget) {
+        DB::transaction(function () use ($sourceSchedules, $toMonth, $daysInTarget, $mutationLockedDates) {
             foreach ($sourceSchedules as $source) {
                 $dayNumber = (int) $source->date->format('j');
                 if ($dayNumber <= $daysInTarget) {
                     $targetDate = $toMonth->copy()->day($dayNumber)->format('Y-m-d');
+                    if (isset($mutationLockedDates[$source->employee_id][$targetDate])) {
+                        continue;
+                    }
 
                     // Jangan salin status sakit/izin/cuti/alpha masa lalu ke bulan baru (kembalikan ke shift kerja atau off)
                     $isPastExcuse = in_array($source->status, ['sick', 'sick_no_cert', 'permit', 'leave', 'alpha']);

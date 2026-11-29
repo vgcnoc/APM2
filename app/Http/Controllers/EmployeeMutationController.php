@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\WorkSchedule;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -167,6 +168,20 @@ class EmployeeMutationController extends Controller
             $shifts = Shift::withoutGlobalScopes()->where('is_active', true)->orderBy('start_time')->get();
         }
         $defaultShift = $shifts->first();
+        $shiftsById = Shift::withoutGlobalScopes()->get()->keyBy('id');
+
+        // Ambil jadwal kerja aktif (non-mutasi masa depan) bulan berjalan untuk mendeteksi shift & pola jadwal lama secara akurat
+        $nowJkt = Carbon::now('Asia/Jakarta');
+        $monthStartStr = $nowJkt->copy()->startOfMonth()->format('Y-m-d');
+        $monthEndStr = $nowJkt->copy()->endOfMonth()->format('Y-m-d');
+        $activeWorkSchedulesByEmp = WorkSchedule::withoutGlobalScopes()
+            ->whereBetween('date', [$monthStartStr, $monthEndStr])
+            ->where(function ($q) {
+                $q->whereNull('notes')
+                  ->orWhere('notes', 'not like', 'SK Mutasi %');
+            })
+            ->get()
+            ->groupBy('employee_id');
 
         // Daftar seluruh user perusahaan untuk pencocokan cepat dengan Employee
         $companyUsers = User::forCurrentCompany()
@@ -183,7 +198,7 @@ class EmployeeMutationController extends Controller
             ->with(['area:id,name', 'shift:id,name,start_time,end_time'])
             ->orderBy('name')
             ->get()
-            ->map(function (Employee $emp) use ($usersByEmail, $usersByName, $defaultShift) {
+            ->map(function (Employee $emp) use ($usersByEmail, $usersByName, $defaultShift, $shiftsById, $activeWorkSchedulesByEmp) {
                 $emailKey = mb_strtolower(trim((string) $emp->email));
                 $nameKey = mb_strtolower(trim((string) $emp->name));
                 $linkedUser = ($emailKey && isset($usersByEmail[$emailKey]))
@@ -199,10 +214,12 @@ class EmployeeMutationController extends Controller
                     ? ($linkedUser->roles->first()?->name ?: $linkedUser->role)
                     : EmployeeController::mapPositionToRole($emp->position);
 
-                $empShift = $emp->shift ?: $defaultShift;
-                $shiftLabel = $empShift
-                    ? ($empShift->name . ' (' . substr((string) $empShift->start_time, 0, 5) . ' - ' . substr((string) $empShift->end_time, 0, 5) . ')')
-                    : 'Reguler (08:00 - 17:00)';
+                $prevSchedState = $this->detectEmployeeScheduleStateFromCollection(
+                    $emp,
+                    $activeWorkSchedulesByEmp->get($emp->id),
+                    $shiftsById,
+                    $defaultShift
+                );
 
                 return [
                     'id' => $emp->id,
@@ -222,8 +239,11 @@ class EmployeeMutationController extends Controller
                     'area_name' => $emp->area?->name ?: 'Belum Ditempatkan',
                     'allowed_attendance_areas' => $emp->getAllowedAttendanceAreaIds(),
                     'allowed_attendance_areas_text' => $emp->allowed_attendance_areas_text,
-                    'shift_id' => $emp->shift_id ?: $defaultShift?->id,
-                    'shift_name' => $shiftLabel,
+                    'shift_id' => $prevSchedState['shift_id'],
+                    'shift_name' => $prevSchedState['shift_label'],
+                    'work_schedule_pattern' => $prevSchedState['pattern'],
+                    'work_days' => $prevSchedState['work_days'],
+                    'off_days' => $prevSchedState['off_days'],
                     'base_salary' => $currentSalary,
                     'join_date' => $emp->join_date ? $emp->join_date->format('Y-m-d') : null,
                     'lama_bekerja' => $emp->lama_bekerja,
@@ -381,11 +401,9 @@ class EmployeeMutationController extends Controller
             : EmployeeController::mapPositionToRole($oldPosition);
         $oldUserIsActive = $linkedUser ? (bool) $linkedUser->is_active : true;
 
-        $oldShift = $employee->shift ?: ($employee->shift_id ? Shift::withoutGlobalScopes()->find($employee->shift_id) : null);
-        $oldShiftId = $oldShift?->id;
-        $oldShiftName = $oldShift
-            ? "{$oldShift->name} ({$oldShift->formatted_time})"
-            : 'Reguler (08:00 - 17:00)';
+        $prevSchedState = $this->resolveEmployeePreviousScheduleState($employee, $validated['effective_date']);
+        $oldShiftId = $prevSchedState['shift_id'];
+        $oldShiftName = $prevSchedState['shift_label'];
 
         $oldBaseSalary = (float) $employee->base_salary;
         if ($oldBaseSalary <= 0 && $linkedUser && (float) $linkedUser->base_salary > 0) {
@@ -667,9 +685,11 @@ class EmployeeMutationController extends Controller
         }
 
         $syncToEmployee = $request->boolean('sync_to_employee', true);
+        $previousMutationNumber = $employeeMutation->mutation_number;
 
         DB::transaction(function () use (
             $employeeMutation,
+            $previousMutationNumber,
             $employee,
             $linkedUser,
             $validated,
@@ -725,7 +745,7 @@ class EmployeeMutationController extends Controller
             ]);
 
             if ($syncToEmployee) {
-                $this->syncMutationToEmployeeAndUser($employeeMutation, $employee, $linkedUser, $newUserPassword, $scheduleEndMode);
+                $this->syncMutationToEmployeeAndUser($employeeMutation, $employee, $linkedUser, $newUserPassword, $scheduleEndMode, $previousMutationNumber);
             }
         });
 
@@ -762,10 +782,8 @@ class EmployeeMutationController extends Controller
                         'base_salary' => (float) $employeeMutation->old_base_salary,
                     ]);
 
-                    // Hapus jadwal roster masa depan yang di-generate oleh SK Mutasi ini
-                    WorkSchedule::where('employee_id', $employee->id)
-                        ->where('notes', 'like', '%SK Mutasi ' . $employeeMutation->mutation_number . '%')
-                        ->delete();
+                    // Pulihkan atau hapus jadwal roster yang di-generate oleh SK Mutasi ini tanpa mengganggu jadwal sebelumnya
+                    $this->restoreOrCleanupMutationSchedules($employeeMutation, $employee, null, null);
 
                     if ($linkedUser) {
                         $restoreRole = !empty($employeeMutation->old_user_role)
@@ -998,18 +1016,28 @@ class EmployeeMutationController extends Controller
         Employee $employee,
         ?User $linkedUser = null,
         ?string $newUserPassword = null,
-        string $scheduleEndMode = 'current_month'
+        string $scheduleEndMode = 'current_month',
+        ?string $previousMutationNumber = null
     ): void {
         $allowedAreas = is_array($mutation->new_allowed_areas)
             ? array_values(array_unique(array_filter(array_map('intval', $mutation->new_allowed_areas))))
             : (!empty($mutation->new_area_id) ? [(int) $mutation->new_area_id] : []);
+
+        $effectiveDate = Carbon::parse($mutation->effective_date)->startOfDay();
+        $todayJkt = Carbon::today('Asia/Jakarta');
+        $isEffectiveNow = $effectiveDate->lte($todayJkt);
+
+        // Jika tanggal berlaku masih di masa depan, pertahankan shift_id lama pada master employee agar jadwal sebelum tanggal berlaku tidak terganggu
+        $targetEmployeeShiftId = $isEffectiveNow
+            ? ($mutation->new_shift_id ?: $employee->shift_id)
+            : ($mutation->old_shift_id ?: $employee->shift_id);
 
         $employee->update([
             'area_id' => $mutation->new_area_id,
             'allowed_attendance_areas' => $allowedAreas,
             'position' => $mutation->new_position ?: $employee->position,
             'employee_type' => $mutation->new_employee_type ?: $employee->employee_type,
-            'shift_id' => $mutation->new_shift_id ?: $employee->shift_id,
+            'shift_id' => $targetEmployeeShiftId,
             'base_salary' => (float) $mutation->new_base_salary,
         ]);
 
@@ -1029,8 +1057,12 @@ class EmployeeMutationController extends Controller
         }
 
         // Sinkronisasi Otomatis ke Jadwal Kerja / Roster (WorkSchedule) mulai Tanggal Mutasi (effective_date)
+        // Tanpa mengganggu jadwal kerja sebelum Tanggal Berlaku (effective_date)
         if ($mutation->sync_work_schedule && $mutation->work_schedule_pattern !== 'keep_existing') {
-            $this->syncEmployeeWorkSchedule($mutation, $employee, $scheduleEndMode);
+            $this->syncEmployeeWorkSchedule($mutation, $employee, $scheduleEndMode, $previousMutationNumber);
+        } else {
+            // Jika opsi sinkronisasi dimatikan atau diubah ke keep_existing, pulihkan jadwal yang pernah dibuat oleh SK ini
+            $this->restoreOrCleanupMutationSchedules($mutation, $employee, $previousMutationNumber, null);
         }
 
         $user = $linkedUser ?: $this->findLinkedUser($employee, $mutation->user_id);
@@ -1097,22 +1129,68 @@ class EmployeeMutationController extends Controller
 
     /**
      * Generate / Perbarui Jadwal Kerja (WorkSchedule) Pegawai mulai Tanggal Mutasi (effective_date)
+     * Menjamin 100% jadwal sebelum effective_date TIDAK terganggu/tertimpa.
      */
     private function syncEmployeeWorkSchedule(
         EmployeeMutation $mutation,
         Employee $employee,
-        string $scheduleEndMode = 'current_month'
+        string $scheduleEndMode = 'current_month',
+        ?string $previousMutationNumber = null
     ): void {
         $startDate = Carbon::parse($mutation->effective_date)->startOfDay();
         $endDate = $scheduleEndMode === 'next_month'
             ? $startDate->copy()->addMonthNoOverflow()->endOfMonth()
             : $startDate->copy()->endOfMonth();
 
-        // Jika tanggal mutasi berada di 5 hari terakhir bulan ini, pastikan minimal ter-generate sampai akhir bulan
         if ($endDate->lt($startDate)) {
             $endDate = $startDate->copy()->endOfMonth();
         }
 
+        // 1. Jika Tanggal Berlaku (effective_date) diubah/dimundurkan saat Edit SK Mutasi,
+        // pulihkan seluruh jadwal sebelum effective_date yang pernah ter-generate oleh SK Mutasi ini ke jadwal sebelumnya!
+        $this->restoreOrCleanupMutationSchedules(
+            $mutation,
+            $employee,
+            $previousMutationNumber,
+            $startDate->format('Y-m-d')
+        );
+
+        // 2. Jika effective_date berada di pertengahan bulan ($startDate->day > 1),
+        // pastikan tanggal-tanggal SEBELUM effective_date di bulan tersebut (tgl 1 s/d H-1 effective_date)
+        // tetap terkunci menggunakan jadwal lama (jika belum ada baris WorkSchedule), dan JANGAN PERNAH menimpa jadwal lama yang sudah ada!
+        if ($startDate->day > 1) {
+            $monthStart = $startDate->copy()->startOfMonth();
+            $preEnd = $startDate->copy()->subDay();
+            $prevState = $this->resolveEmployeePreviousScheduleState($employee, $startDate->format('Y-m-d'));
+            $oldShiftId = $mutation->old_shift_id ?: ($prevState['shift_id'] ?: ($employee->shift_id ?: Shift::withoutGlobalScopes()->value('id')));
+            $oldOffDays = !empty($prevState['off_days']) && is_array($prevState['off_days']) ? $prevState['off_days'] : [0];
+
+            $preCur = $monthStart->copy();
+            while ($preCur->lte($preEnd)) {
+                $preDateStr = $preCur->format('Y-m-d');
+                $existsPre = WorkSchedule::withoutGlobalScopes()
+                    ->where('employee_id', $employee->id)
+                    ->whereDate('date', $preDateStr)
+                    ->exists();
+
+                // Hanya isi tanggal sebelum effective_date jika tanggal tersebut benar-benar kosong,
+                // sehingga jadwal yang sudah ada sebelum effective_date TIDAK PERNAH tersentuh!
+                if (!$existsPre) {
+                    $isPreOff = in_array($preCur->dayOfWeek, $oldOffDays, true);
+                    WorkSchedule::create([
+                        'company_id' => $employee->company_id ?: 1,
+                        'employee_id' => $employee->id,
+                        'date' => $preDateStr,
+                        'shift_id' => $isPreOff ? null : $oldShiftId,
+                        'status' => $isPreOff ? 'off' : 'work',
+                        'notes' => null,
+                    ]);
+                }
+                $preCur->addDay();
+            }
+        }
+
+        // 3. Terapkan jadwal baru HANYA mulai Tanggal Berlaku (date >= effective_date) s/d $endDate
         $shiftId = $mutation->new_shift_id ?: ($employee->shift_id ?: Shift::withoutGlobalScopes()->value('id'));
         $offDays = is_array($mutation->off_days) ? array_map('intval', $mutation->off_days) : [0];
         $noteTag = 'SK Mutasi ' . $mutation->mutation_number;
@@ -1122,33 +1200,228 @@ class EmployeeMutationController extends Controller
             $dateStr = $curDate->format('Y-m-d');
             $dayOfWeek = $curDate->dayOfWeek; // 0 = Minggu ... 6 = Sabtu
 
-            $existing = WorkSchedule::where('employee_id', $employee->id)
+            $existing = WorkSchedule::withoutGlobalScopes()
+                ->where('employee_id', $employee->id)
                 ->whereDate('date', $dateStr)
                 ->first();
 
-            // Jangan timpa jadwal cuti / sakit yang sudah disetujui
-            if ($existing && in_array($existing->status, ['leave', 'sick'], true)) {
+            // Jangan timpa jadwal cuti / izin / sakit yang sudah tercatat
+            if ($existing && in_array($existing->status, ['leave', 'sick', 'sick_no_cert', 'permit'], true)) {
                 $curDate->addDay();
                 continue;
             }
 
             $isOffDay = in_array($dayOfWeek, $offDays, true);
 
-            WorkSchedule::updateOrCreate(
-                [
-                    'employee_id' => $employee->id,
-                    'date' => $dateStr,
-                ],
-                [
+            if ($existing) {
+                $existing->update([
                     'company_id' => $employee->company_id ?: 1,
                     'shift_id' => $isOffDay ? null : $shiftId,
                     'status' => $isOffDay ? 'off' : 'work',
                     'notes' => $noteTag,
-                ]
-            );
+                ]);
+            } else {
+                WorkSchedule::create([
+                    'company_id' => $employee->company_id ?: 1,
+                    'employee_id' => $employee->id,
+                    'date' => $dateStr,
+                    'shift_id' => $isOffDay ? null : $shiftId,
+                    'status' => $isOffDay ? 'off' : 'work',
+                    'notes' => $noteTag,
+                ]);
+            }
 
             $curDate->addDay();
         }
+    }
+
+    /**
+     * Pulihkan atau bersihkan jadwal yang di-generate oleh SK Mutasi pada tanggal < $beforeDateStr (atau seluruhnya saat rollback)
+     * agar tidak pernah merusak jadwal yang sudah ada sebelum Tanggal Berlaku.
+     */
+    private function restoreOrCleanupMutationSchedules(
+        EmployeeMutation $mutation,
+        Employee $employee,
+        ?string $previousMutationNumber = null,
+        ?string $beforeDateStr = null
+    ): void {
+        $tags = array_values(array_unique(array_filter([
+            'SK Mutasi ' . $mutation->mutation_number,
+            $previousMutationNumber ? ('SK Mutasi ' . $previousMutationNumber) : null,
+        ])));
+
+        if (empty($tags)) {
+            return;
+        }
+
+        $query = WorkSchedule::withoutGlobalScopes()
+            ->where('employee_id', $employee->id)
+            ->where(function ($q) use ($tags) {
+                foreach ($tags as $tag) {
+                    $q->orWhere('notes', 'like', '%' . $tag . '%');
+                }
+            });
+
+        if ($beforeDateStr !== null) {
+            $query->whereDate('date', '<', $beforeDateStr);
+        }
+
+        $affectedRows = $query->orderBy('date')->get();
+        if ($affectedRows->isEmpty()) {
+            return;
+        }
+
+        $prevState = $this->resolveEmployeePreviousScheduleState($employee, $beforeDateStr ?: $mutation->effective_date?->format('Y-m-d'));
+        $oldShiftId = $mutation->old_shift_id ?: ($prevState['shift_id'] ?: ($employee->shift_id ?: Shift::withoutGlobalScopes()->value('id')));
+        $oldOffDays = !empty($prevState['off_days']) && is_array($prevState['off_days']) ? $prevState['off_days'] : [0];
+
+        // Kelompokkan per bulan (Y-m) untuk mengecek apakah bulan tersebut memang sudah memiliki jadwal aktif lainnya
+        $byMonth = $affectedRows->groupBy(fn($r) => Carbon::parse($r->date)->format('Y-m'));
+
+        foreach ($byMonth as $ym => $rows) {
+            $mStart = Carbon::parse($ym . '-01')->startOfMonth()->format('Y-m-d');
+            $mEnd = Carbon::parse($ym . '-01')->endOfMonth()->format('Y-m-d');
+
+            $hasOtherNonMutationRowsInMonth = WorkSchedule::withoutGlobalScopes()
+                ->where('employee_id', $employee->id)
+                ->whereBetween('date', [$mStart, $mEnd])
+                ->where(function ($q) use ($tags) {
+                    $q->whereNull('notes');
+                    foreach ($tags as $tag) {
+                        $q->where('notes', 'not like', '%' . $tag . '%');
+                    }
+                })
+                ->exists();
+
+            // Atau apakah ada karyawan lain yang sudah dijadwalkan di bulan tersebut (bulan aktif)
+            if (!$hasOtherNonMutationRowsInMonth) {
+                $hasCompanyRosterInMonth = WorkSchedule::withoutGlobalScopes()
+                    ->where('company_id', $employee->company_id ?: 1)
+                    ->where('employee_id', '!=', $employee->id)
+                    ->whereBetween('date', [$mStart, $mEnd])
+                    ->exists();
+            } else {
+                $hasCompanyRosterInMonth = true;
+            }
+
+            foreach ($rows as $row) {
+                if ($hasOtherNonMutationRowsInMonth || $hasCompanyRosterInMonth) {
+                    // Pulihkan kembali ke jadwal lama pegawai pada bulan aktif tersebut
+                    $dow = Carbon::parse($row->date)->dayOfWeek;
+                    $isOff = in_array($dow, $oldOffDays, true);
+                    $row->update([
+                        'shift_id' => $isOff ? null : $oldShiftId,
+                        'status' => $isOff ? 'off' : 'work',
+                        'notes' => null,
+                    ]);
+                } else {
+                    // Bulan masa depan yang belum memiliki jadwal roster umum: hapus baris mutasi
+                    $row->delete();
+                }
+            }
+        }
+    }
+
+    /**
+     * Deteksi Shift & Pola Hari Kerja/Libur Sebelumnya dari Jadwal Roster Aktif Pegawai (sebelum Tanggal Berlaku)
+     */
+    private function resolveEmployeePreviousScheduleState(Employee $emp, ?string $beforeDateStr = null): array
+    {
+        $cutoffDate = $beforeDateStr
+            ? Carbon::parse($beforeDateStr)->subDay()->format('Y-m-d')
+            : Carbon::now('Asia/Jakarta')->endOfMonth()->format('Y-m-d');
+        $lookbackStart = Carbon::parse($cutoffDate)->subDays(35)->format('Y-m-d');
+
+        $recentSchedules = WorkSchedule::withoutGlobalScopes()
+            ->where('employee_id', $emp->id)
+            ->whereBetween('date', [$lookbackStart, $cutoffDate])
+            ->where(function ($q) {
+                $q->whereNull('notes')
+                  ->orWhere('notes', 'not like', 'SK Mutasi %');
+            })
+            ->orderBy('date', 'desc')
+            ->get();
+
+        $shiftsById = Shift::withoutGlobalScopes()->get()->keyBy('id');
+        $defaultShift = $shiftsById->first();
+
+        return $this->detectEmployeeScheduleStateFromCollection($emp, $recentSchedules, $shiftsById, $defaultShift);
+    }
+
+    /**
+     * Evaluasi shift dominan & pola hari kerja/libur dari koleksi WorkSchedule pegawai
+     */
+    private function detectEmployeeScheduleStateFromCollection(
+        Employee $emp,
+        ?Collection $schedules,
+        Collection $shiftsById,
+        ?Shift $defaultShift = null
+    ): array {
+        $detectedShiftId = null;
+        $workDays = [1, 2, 3, 4, 5, 6];
+        $offDays = [0];
+        $pattern = 'weekly_6_1';
+
+        if ($schedules && $schedules->isNotEmpty()) {
+            $shiftCounts = [];
+            $dowOffCounts = [0 => 0, 1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0, 6 => 0];
+            $dowTotalCounts = [0 => 0, 1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0, 6 => 0];
+
+            foreach ($schedules as $sc) {
+                $dow = Carbon::parse($sc->date)->dayOfWeek;
+                $dowTotalCounts[$dow]++;
+                if ($sc->status === 'off' || empty($sc->shift_id)) {
+                    $dowOffCounts[$dow]++;
+                } else {
+                    $sid = (int) $sc->shift_id;
+                    $shiftCounts[$sid] = ($shiftCounts[$sid] ?? 0) + 1;
+                }
+            }
+
+            if (!empty($shiftCounts)) {
+                arsort($shiftCounts);
+                $detectedShiftId = (int) array_key_first($shiftCounts);
+            }
+
+            // Deteksi hari libur rutin mingguan (jika >= 50% kemunculan hari tersebut adalah OFF)
+            $detectedOffDays = [];
+            foreach ([1, 2, 3, 4, 5, 6, 0] as $d) {
+                if ($dowTotalCounts[$d] > 0 && ($dowOffCounts[$d] / $dowTotalCounts[$d]) >= 0.6) {
+                    $detectedOffDays[] = $d;
+                }
+            }
+
+            if (count($detectedOffDays) < 7) {
+                $allOrder = [1, 2, 3, 4, 5, 6, 0];
+                $offDays = $detectedOffDays;
+                $workDays = array_values(array_diff($allOrder, $offDays));
+
+                if (count($workDays) === 7) {
+                    $pattern = 'full_work';
+                } elseif ($workDays === [1, 2, 3, 4, 5, 6] && $offDays === [0]) {
+                    $pattern = 'weekly_6_1';
+                } elseif ($workDays === [1, 2, 3, 4, 5] && empty(array_diff($offDays, [6, 0]))) {
+                    $pattern = 'weekly_5_2';
+                } else {
+                    $pattern = 'custom_days';
+                }
+            }
+        }
+
+        $finalShiftId = $detectedShiftId ?: ($emp->shift_id ?: $defaultShift?->id);
+        $shiftObj = $finalShiftId ? ($shiftsById->get($finalShiftId) ?: $emp->shift ?: $defaultShift) : ($emp->shift ?: $defaultShift);
+        $shiftLabel = $shiftObj
+            ? ($shiftObj->name . ' (' . substr((string) $shiftObj->start_time, 0, 5) . ' - ' . substr((string) $shiftObj->end_time, 0, 5) . ')')
+            : 'Reguler (08:00 - 17:00)';
+
+        return [
+            'shift_id' => $shiftObj?->id ?: $finalShiftId,
+            'shift' => $shiftObj,
+            'shift_label' => $shiftLabel,
+            'pattern' => $pattern,
+            'work_days' => $workDays,
+            'off_days' => $offDays,
+        ];
     }
 
     /**
