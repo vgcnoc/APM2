@@ -185,13 +185,13 @@
                 <!-- List/Table -->
                 <div v-if="hasInfractions" class="space-y-2.5">
                     <div 
-                        v-for="(emp, idx) in worstEmployeesWithInfractions" 
+                        v-for="(emp, idx) in paginatedEmployees"
                         :key="emp.id"
                         class="p-4 rounded-2xl border transition-all duration-200 bg-white hover:bg-slate-50/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4"
                         :class="[
                             isCurrentUser(emp) ? 'ring-2 ring-blue-400 bg-blue-50/20' : '',
-                            idx === 0 ? 'border-rose-300 ring-1 ring-rose-300/40 bg-rose-50/15' : 
-                            idx === 1 ? 'border-amber-300/80 bg-amber-50/10' : 
+                            rankOffset + idx === 0 ? 'border-rose-300 ring-1 ring-rose-300/40 bg-rose-50/15' :
+                            rankOffset + idx === 1 ? 'border-amber-300/80 bg-amber-50/10' :
                             'border-slate-200/80'
                         ]"
                     >
@@ -201,13 +201,13 @@
                             <div 
                                 class="w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center shrink-0 shadow-2xs"
                                 :class="[
-                                    idx === 0 ? 'bg-rose-600 text-white shadow-rose-500/25 ring-2 ring-rose-200' :
-                                    idx === 1 ? 'bg-amber-500 text-white shadow-amber-500/25' :
-                                    idx === 2 ? 'bg-orange-500 text-white' :
+                                    rankOffset + idx === 0 ? 'bg-rose-600 text-white shadow-rose-500/25 ring-2 ring-rose-200' :
+                                    rankOffset + idx === 1 ? 'bg-amber-500 text-white shadow-amber-500/25' :
+                                    rankOffset + idx === 2 ? 'bg-orange-500 text-white' :
                                     'bg-slate-100 text-slate-600'
                                 ]"
                             >
-                                #{{ idx + 1 }}
+                                #{{ rankOffset + idx + 1 }}
                             </div>
 
                             <!-- Avatar -->
@@ -227,7 +227,7 @@
                                     <span v-if="isCurrentUser(emp)" class="px-1.5 py-0.5 rounded text-[9px] font-black bg-blue-100 text-blue-800 border border-blue-200 shrink-0">
                                         Anda
                                     </span>
-                                    <span v-if="idx === 0" class="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-100 text-rose-800 border border-rose-200 shrink-0">
+                                    <span v-if="rankOffset + idx === 0" class="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-100 text-rose-800 border border-rose-200 shrink-0">
                                         TERBURUK #1
                                     </span>
                                 </div>
@@ -314,8 +314,17 @@
                     </div>
                 </div>
 
+                <nav v-if="hasInfractions" aria-label="Halaman peringkat absensi" class="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+                    <span>Menampilkan {{ rankOffset + 1 }}–{{ rankOffset + paginatedEmployees.length }} dari {{ worstEmployeesWithInfractions.length }} karyawan</span>
+                    <div v-if="totalPages > 1" class="flex items-center gap-2">
+                        <button type="button" class="rounded-lg border border-slate-200 px-3 py-1.5 font-bold disabled:opacity-40" :disabled="currentPage <= 1" @click="currentPage--">Sebelumnya</button>
+                        <span>Halaman {{ currentPage }} dari {{ totalPages }}</span>
+                        <button type="button" class="rounded-lg border border-slate-200 px-3 py-1.5 font-bold disabled:opacity-40" :disabled="currentPage >= totalPages" @click="currentPage++">Berikutnya</button>
+                    </div>
+                </nav>
+
                 <!-- Empty State (Jika Semua Karyawan Tertib Presensi) -->
-                <div v-else class="p-8 text-center rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 text-emerald-800 space-y-2">
+                <div v-if="!hasInfractions" class="p-8 text-center rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 text-emerald-800 space-y-2">
                     <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto text-2xl">
                         🎖️
                     </div>
@@ -332,8 +341,9 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { usePage, router } from '@inertiajs/vue3';
+import { paginateAttendanceRanking } from './attendanceRankingPagination';
 
 const props = defineProps({
     data: {
@@ -433,6 +443,15 @@ const worstEmployeesWithInfractions = computed(() => {
     const withViolations = list.filter(e => e.infractions_count > 0 || e.total_deduction > 0);
     return withViolations.length > 0 ? withViolations : list.slice(0, 5);
 });
+
+const currentPage = ref(1);
+const pagination = computed(() => paginateAttendanceRanking(worstEmployeesWithInfractions.value, currentPage.value));
+const paginatedEmployees = computed(() => pagination.value.items);
+const totalPages = computed(() => pagination.value.totalPages);
+const rankOffset = computed(() => pagination.value.offset);
+
+watch([currentMonthValue, () => props.selectedAreaId], () => { currentPage.value = 1; });
+watch(totalPages, (pages) => { if (currentPage.value > pages) currentPage.value = pages; });
 
 const getWhatsAppTeguranLink = (emp) => {
     let clean = (emp.phone || '').replace(/[^0-9]/g, '');
