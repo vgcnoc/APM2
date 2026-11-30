@@ -64,6 +64,14 @@ class Employee extends Model
         if (empty($ids)) {
             return 'Bebas Semua Area';
         }
+        // Reuse an already eager-loaded area for the common single-area case.
+        // Keep the existing scoped query for multiple areas or an unloaded relation.
+        if (count($ids) === 1 && $this->relationLoaded('area')) {
+            $area = $this->getRelation('area');
+            if ($area && (int) $area->id === (int) $ids[0]) {
+                return (string) ($area->name ?? '');
+            }
+        }
         $names = Area::whereIn('id', $ids)->pluck('name')->toArray();
         return !empty($names) ? implode(', ', $names) : '-';
     }
