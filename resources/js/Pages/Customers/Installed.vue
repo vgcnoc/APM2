@@ -1,5 +1,13 @@
 <template>
     <AppLayout title="Pelanggan Instalasi" subtitle="Pelanggan yang sedang diinstalasi">
+        <div v-if="loadingAssignMaterials" role="status" class="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-800">
+            Memuat data material dan stok untuk jadwal instalasi...
+        </div>
+        <div v-if="materialLoadError" role="alert" class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <span>Data material belum dapat dimuat. Jadwal belum dibuka; silakan coba lagi.</span>
+            <button type="button" class="rounded-lg border border-red-300 bg-white px-3 py-1 font-bold" @click="openAssignModal(materialLoadCustomer)">Coba lagi</button>
+            <button type="button" class="font-semibold underline" @click="materialLoadError = false">Tutup</button>
+        </div>
         
         <!-- Panduan & SOP Penggunaan Fitur -->
         <PipelineGuideCard stage="installed" />
@@ -1539,7 +1547,7 @@
 </style>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { Link, router, useForm , usePage} from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -1980,6 +1988,9 @@ function signalClass(rx) {
 }
 
 const showAssignModal = ref(false);
+const loadingAssignMaterials = ref(false);
+const materialLoadError = ref(false);
+const materialLoadCustomer = ref(null);
 const isEditingSchedule = computed(() => {
     return (activeCustomer.value?.technician_schedules || []).some(
         s => s.type === 'installation' && s.status !== 'cancelled'
@@ -2014,6 +2025,28 @@ const assignForm = useForm({
 });
 
 function openAssignModal(customer) {
+    if (!customer || loadingAssignMaterials.value) return;
+    materialLoadCustomer.value = customer;
+    materialLoadError.value = false;
+    loadingAssignMaterials.value = true;
+    let loaded = false;
+    router.reload({
+        only: ['materials', 'materialTransactions'],
+        preserveScroll: true,
+        onSuccess: async (response) => {
+            if (!Array.isArray(response.props.materials) || !Array.isArray(response.props.materialTransactions)) return;
+            loaded = true;
+            await nextTick();
+            openAssignModalWithMaterials(customer);
+        },
+        onFinish: () => {
+            loadingAssignMaterials.value = false;
+            if (!loaded) materialLoadError.value = true;
+        },
+    });
+}
+
+function openAssignModalWithMaterials(customer) {
     activeCustomer.value = customer;
     showTechDropdown.value = false;
     assignForm.reset();

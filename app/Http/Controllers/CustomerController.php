@@ -1981,17 +1981,17 @@ class CustomerController extends Controller
                 ->orderBy('name')
                 ->get(['id', 'name', 'phone', 'email', 'role']),
             'availableOnts' => fn () => \App\Models\Ont::availableForAssignment()->get(['id', 'ont_id', 'serial_number', 'brand', 'model', 'status', 'area_id']),
-            'materials' => fn () => \App\Models\Material::with('stocks')
+            'materials' => Inertia::lazy(fn () => \App\Models\Material::with('stocks')
                 ->where(function ($q) {
                     $q->where('is_active', true)->orWhereNull('is_active');
                 })
                 ->orderBy('name')
-                ->get(),
-            'materialTransactions' => fn () => \App\Models\MaterialTransaction::where('type', 'in')
+                ->get()),
+            'materialTransactions' => Inertia::lazy(fn () => \App\Models\MaterialTransaction::where('type', 'in')
                 ->with('items.material.stocks')
                 ->latest()
                 ->limit(100)
-                ->get(),
+                ->get()),
             'packages' => fn () => \App\Models\InternetPackage::active()->get(),
             'areas' => fn () => \App\Models\Area::orderBy('name')->get(['id', 'name']),
             'stats' => $stats,
