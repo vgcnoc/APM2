@@ -234,6 +234,17 @@
                 <span v-else class="text-[10px] text-slate-400 italic">Tidak ada VLAN diset pada OLT</span>
             </div>
 
+            <!-- Build detailed port rows only when requested; the socket matrix remains visible. -->
+            <button
+                type="button"
+                class="w-full mb-3 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 text-xs font-bold hover:bg-indigo-100 transition-colors"
+                :aria-expanded="showPortDetails"
+                @click="showPortDetails = !showPortDetails"
+            >
+                {{ showPortDetails ? 'Tutup rincian port' : `Lihat rincian ${totalPortsCount} port & pelanggan` }}
+            </button>
+
+            <template v-if="showPortDetails">
             <!-- Header List Port with Smart Filter Tabs -->
             <div class="flex items-center justify-between gap-2 mb-2 pb-1.5 border-b border-slate-100 flex-wrap">
                 <span class="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1">
@@ -456,6 +467,8 @@
                 </div>
             </div>
 
+            </template>
+
             <!-- Pending Installations (Queue for this ODP) -->
             <div v-if="pendingInstallations.length > 0" class="mt-auto pt-2.5 border-t border-slate-100 mb-3">
                 <div class="flex items-center justify-between mb-1.5">
@@ -496,7 +509,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 
 const props = defineProps({
@@ -656,6 +669,7 @@ const getPortData = (portNum) => portDataMap.value.get(Number(portNum)) || null;
 
 const activePortFilter = ref('all');
 const highlightedPort = ref(null);
+const showPortDetails = ref(false);
 
 const filteredPortNumbers = computed(() => {
     const total = Number(props.odp?.total_ports || 0);
@@ -669,15 +683,15 @@ const filteredPortNumbers = computed(() => {
     return nums;
 });
 
-const scrollToPort = (portNum) => {
+const scrollToPort = async (portNum) => {
     activePortFilter.value = 'all';
+    showPortDetails.value = true;
     highlightedPort.value = portNum;
-    setTimeout(() => {
-        const el = document.getElementById(`odp-${props.odp.id}-port-${portNum}`);
-        if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-    }, 50);
+    await nextTick();
+    const el = document.getElementById(`odp-${props.odp.id}-port-${portNum}`);
+    if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
     setTimeout(() => {
         if (highlightedPort.value === portNum) {
             highlightedPort.value = null;
