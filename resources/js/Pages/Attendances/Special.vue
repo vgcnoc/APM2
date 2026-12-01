@@ -706,16 +706,31 @@
                                 Seluruh anggota tim khusus berlomba dalam satu klasemen global. Juara 1 s/d 3 teratas secara global berhak mendapatkan reward tunai bulanan.
                             </p>
                         </div>
+                        <div class="flex flex-wrap items-end gap-3 self-start">
+                        <label class="flex flex-col gap-1 text-xs font-bold text-blue-100">
+                            <span>Periode Peringkat</span>
+                            <input
+                                type="month"
+                                :value="selectedAdminMonth"
+                                :disabled="bestPeriodLoading"
+                                @change="switchBestMonth($event)"
+                                aria-label="Periode peringkat absen terbaik"
+                                class="rounded-xl border border-blue-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 disabled:opacity-60"
+                            />
+                        </label>
                         <button
                             v-if="can('attendances_sync_payroll')"
                             type="button"
+                            :disabled="bestPeriodLoading"
                             @click="triggerSyncPayroll"
-                            class="px-5 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl transition shadow-md flex items-center gap-2 self-start active:scale-95"
+                            class="px-5 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl transition shadow-md flex items-center gap-2 self-start active:scale-95 disabled:opacity-60 disabled:cursor-wait"
                         >
                             <span>⚡</span>
                             <span>Sinkronkan ke Payroll</span>
                         </button>
+                        </div>
                     </div>
+                    <p class="text-xs text-blue-100">Periode: <strong>{{ selectedAdminMonth }}</strong> · Nominal reward mengikuti pengaturan saat ini.</p>
                 </div>
 
                 <!-- Podium Top 3 Global Cards (Seluruh Tim Khusus) -->
@@ -817,9 +832,9 @@
                     <div class="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-3xl mx-auto border border-amber-200/60 shadow-2xs">
                         🏆
                     </div>
-                    <h3 class="text-base font-bold text-slate-800">Belum Ada Peringkat Absen Terbaik Bulan Ini</h3>
+                    <h3 class="text-base font-bold text-slate-800">Belum Ada Peringkat Absen Terbaik untuk {{ selectedAdminMonth }}</h3>
                     <p class="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                        Peringkat dan reward perlombaan absen terbaik seluruh tim khusus akan otomatis dihitung dan ditampilkan setelah anggota tim memiliki catatan kehadiran terverifikasi pada periode bulan ini.
+                        Peringkat dan reward perlombaan absen terbaik seluruh tim khusus akan ditampilkan setelah anggota tim memiliki catatan kehadiran pada periode yang dipilih.
                     </p>
                 </div>
 
@@ -1818,6 +1833,22 @@ const selectedAdminMonth = ref(props.filters?.month || new Date().toISOString().
 const switchAdminMonth = (monthVal) => {
     selectedAdminMonth.value = monthVal;
     router.get(route('special-attendances.index'), { team_id: props.currentTeam?.id, month: monthVal }, { preserveState: true });
+};
+const bestPeriodLoading = ref(false);
+const switchBestMonth = (event) => {
+    const input = event.target;
+    const monthVal = input.value;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthVal) || bestPeriodLoading.value) {
+        input.value = selectedAdminMonth.value;
+        return;
+    }
+    bestPeriodLoading.value = true;
+    router.get(route('special-attendances.index'), { team_id: props.currentTeam?.id, month: monthVal, tab: 'best' }, {
+        preserveState: true,
+        preserveScroll: true,
+        onSuccess: (page) => { selectedAdminMonth.value = page.props.filters?.month || monthVal; },
+        onFinish: () => { input.value = selectedAdminMonth.value; bestPeriodLoading.value = false; },
+    });
 };
 
 // Tim lainnya di luar 3 grup utama

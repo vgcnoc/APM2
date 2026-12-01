@@ -1355,8 +1355,8 @@ const filteredExpiredVouchers = computed(() => {
 });
 
 // Auto Refresh & Countdown Timer
-const pollInterval = ref(15); // Default 15s
-const countdown = ref(15);
+const pollInterval = ref(30); // Default 30s
+const countdown = ref(30);
 let timerInterval = null;
 
 const refreshOptions = [

@@ -77,7 +77,7 @@ class RouterTrafficService
     {
         $port = (int) (Router::where('nas_id', $nas->id)->value('api_port') ?: 8728);
         $key = hash('sha256', implode('|', [$nas->id, $nas->apiHost(), $port, $nas->api_user, $nas->api_password]));
-        return Cache::remember('traffic:v3:api:'.$key, 10, function () use ($nas, $port) {
+        return app(RouterProbeCache::class)->remember('traffic:v3:api:'.$key, 30, function () use ($nas, $port) {
             $result = ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
             if (!$nas->apiHost() || !$nas->api_user || !$nas->api_password) return $result;
             $client = app(RouterOsApiClient::class);

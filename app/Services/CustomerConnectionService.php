@@ -110,7 +110,7 @@ class CustomerConnectionService
     protected function readSessions(Nas $nas, int $port): array
     {
         $key = hash('sha256', json_encode([$nas->id, $nas->apiHost(), $port, $nas->api_user, $nas->api_password]));
-        return Cache::remember('gis:sessions:v1:'.$key, 20, function () use ($nas, $port) {
+        return app(RouterProbeCache::class)->remember('gis:sessions:v1:'.$key, 30, function () use ($nas, $port) {
             $sample = ['readable' => ['ppp' => false, 'hotspot' => false], 'users' => ['ppp' => [], 'hotspot' => []],
                 'checked_at' => now()->toIso8601String()];
             if (!$nas->apiHost() || !$nas->api_user || !$nas->api_password) return $sample;

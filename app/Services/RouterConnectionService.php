@@ -15,7 +15,7 @@ class RouterConnectionService
         if ($refresh) {
             Cache::forget('nas-health:'.$key);
         }
-        return Cache::remember('nas-health:'.$key, 15, function () use ($nas, $port) {
+        return app(RouterProbeCache::class)->remember('nas-health:'.$key, 30, function () use ($nas, $port) {
             $result = ['status' => 'offline', 'state' => 'unconfigured', 'api_authenticated' => false, 'accounting_last_seen' => null, 'accounting_fresh' => false, 'checked_at' => now()->toIso8601String()];
             try {
                 $last = RadAcct::whereIn('nasipaddress', $nas->accountingAddresses())->max('acctupdatetime');

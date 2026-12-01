@@ -574,7 +574,7 @@ class SpecialAttendanceController extends Controller
             'checkoutDeadlineLabel' => $checkoutDeadlineLabel,
             'clockInWindowInfo' => $clockInWindowInfo,
             'clockOutWindowInfo' => $clockOutWindowInfo,
-            'filters' => $request->only(['team_id', 'start_date', 'end_date', 'filter_employee_id', 'filter_status', 'month', 'history_team_id', 'tab']),
+            'filters' => array_merge($request->only(['team_id', 'start_date', 'end_date', 'filter_employee_id', 'filter_status', 'month', 'history_team_id', 'tab']), ['month' => $selectedMonth]),
         ]);
     }
 

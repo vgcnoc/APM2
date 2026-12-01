@@ -667,7 +667,7 @@ onMounted(() => {
     if (props.autoPoll) {
         pollTimer = setInterval(() => {
             refreshData();
-        }, 15000); // Poll every 15s
+        }, 30000); // Poll every 30s
     }
 });
 
