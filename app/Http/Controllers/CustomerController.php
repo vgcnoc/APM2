@@ -61,8 +61,8 @@ class CustomerController extends Controller
     {
         $isolirOnly = $request->routeIs('customers.isolir');
         if ($isolirOnly) {
-            // Keep this dedicated list restricted even when query parameters are changed.
-            $request->merge(['status' => 'suspended']);
+            // Keep this dedicated list restricted to isolated customers (exclude Cuti / Stop Sementara).
+            $request->merge(['status' => 'terisolir']);
         }
         $baseQuery = Customer::query()
             ->whereNotIn('status', ['terminated', 'canceled'])
@@ -71,7 +71,7 @@ class CustomerController extends Controller
         // Terapkan pembatasan data pelanggan jika mode penyamaran data aktif untuk akun ini
         \App\Services\DataPrivacyMaskingService::applyCustomerFilter($baseQuery, 'customers.id', null, 'customers');
 
-        $baseQuery->when($isolirOnly, fn ($q) => $q->where('status', 'suspended'))
+        $baseQuery->when($isolirOnly, fn ($q) => $q->where('status', 'suspended')->whereNull('suspend_end'))
             ->when(auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->hasRole('super admin') && !auth()->user()->hasRole('superadmin') && !auth()->user()->can('customers_all_view_all'), function($q) {
                 if (auth()->user()->can('customers_all_view_area')) {
                     $accessibleAreas = auth()->user()->getAccessibleAreaIds();
@@ -196,25 +196,60 @@ class CustomerController extends Controller
 
         $isolirSummary = null;
         if ($isolirOnly) {
-            $totalActiveAll = Customer::where('status', 'active')->count();
+            $activeBase = Customer::query()
+                ->where('status', 'active')
+                ->where(fn ($sub) => $sub->where('connection_disabled', false)->orWhereNull('connection_disabled'))
+                ->notPureReseller();
+            \App\Services\DataPrivacyMaskingService::applyCustomerFilter($activeBase, 'customers.id', null, 'customers');
+            $totalActiveAll = $activeBase->count();
+
+            $cutiBase = Customer::query()
+                ->where('status', 'suspended')
+                ->whereNotNull('suspend_end')
+                ->notPureReseller();
+            \App\Services\DataPrivacyMaskingService::applyCustomerFilter($cutiBase, 'customers.id', null, 'customers');
+            $totalCutiAll = $cutiBase->count();
+
             $totalSuspendedAll = (clone $baseQuery)->count();
             $suspendedIds = (clone $baseQuery)->pluck('id');
-            $tunggakanIsolir = 0;
+            $tunggakanIsolir = 0.0;
+            $totalTagihanBerjalan = 0.0;
             if ($suspendedIds->isNotEmpty()) {
+                $isolationSchedule = app(\App\Services\BillingIsolationSchedule::class);
+                $isolationSettings = $isolationSchedule->settings();
+                $now = now();
+
                 $unpaidInvoices = \App\Models\Invoice::whereIn('customer_id', $suspendedIds)
-                    ->whereIn('status', ['unpaid', 'partial'])
+                    ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                     ->where('invoice_number', 'not like', 'INV-MIG-%')
                     ->where('is_reseller_balance', false)
                     ->with(['payments' => fn ($pq) => $pq->where('status', 'verified')->select('id', 'invoice_id', 'amount', 'status')])
-                    ->get(['id', 'customer_id', 'amount', 'status']);
+                    ->get(['id', 'customer_id', 'amount', 'status', 'issued_date', 'due_date', 'isolation_at']);
 
-                $tunggakanIsolir = (float) $unpaidInvoices->sum(fn ($inv) => $inv->remaining);
+                foreach ($unpaidInvoices as $inv) {
+                    $remaining = (float) $inv->remaining;
+                    if ($remaining <= 0) {
+                        continue;
+                    }
+
+                    $totalTagihanBerjalan += $remaining;
+
+                    $isOverdue = $inv->status === 'overdue'
+                        || ($inv->due_date && \Carbon\Carbon::parse($inv->due_date)->endOfDay()->lt($now))
+                        || ($inv->issued_date && $isolationSchedule->deadline($inv, $isolationSettings)->lte($now));
+
+                    if ($isOverdue) {
+                        $tunggakanIsolir += $remaining;
+                    }
+                }
             }
 
             $isolirSummary = [
                 'total_isolir' => $totalSuspendedAll,
+                'total_cuti' => $totalCutiAll,
                 'total_active' => $totalActiveAll,
                 'total_tunggakan' => $tunggakanIsolir,
+                'total_tagihan_berjalan' => $totalTagihanBerjalan,
             ];
         }
 
@@ -1344,6 +1379,13 @@ class CustomerController extends Controller
 
             if ($newStatus === 'gratis') {
                 $updateData['base_amount'] = 0;
+                // Lepas isolir otomatis jika pelanggan diubah menjadi gratis (kecuali sedang cuti berjangka)
+                if ($customer->status === 'suspended' && !$customer->suspend_end) {
+                    $updateData['status'] = 'active';
+                    $updateData['suspend_start'] = null;
+                    $updateData['billing_isolated_at'] = null;
+                    $updateData['billing_isolation_pending'] = false;
+                }
                 // Bersihkan tagihan berjalan yang belum lunas jika diubah ke gratis
                 \App\Models\Invoice::where('customer_id', $customer->id)
                     ->whereIn('status', ['unpaid', 'partial', 'overdue'])
@@ -1351,6 +1393,12 @@ class CustomerController extends Controller
             } elseif ($newStatus === 'free_home') {
                 $updateData['base_amount'] = 0;
                 $updateData['package_id'] = null;
+                if ($customer->status === 'suspended' && !$customer->suspend_end) {
+                    $updateData['status'] = 'active';
+                    $updateData['suspend_start'] = null;
+                    $updateData['billing_isolated_at'] = null;
+                    $updateData['billing_isolation_pending'] = false;
+                }
                 // Bersihkan tagihan berjalan yang belum lunas jika diubah ke free home
                 \App\Models\Invoice::where('customer_id', $customer->id)
                     ->whereIn('status', ['unpaid', 'partial', 'overdue'])
@@ -1383,6 +1431,17 @@ class CustomerController extends Controller
 
             \App\Models\AuditLog::createLog('Update Service Status', $customer, ['service_status' => $oldStatus], ['service_status' => $newStatus], 'Mengubah status layanan ke ' . ucfirst($newStatus));
         });
+
+        // Pastikan profil RADIUS ikut tersinkron (mencegah pelanggan gratis/berbayar nyangkut di grup isolir)
+        $freshCustomer = $customer->fresh(['ont', 'onts', 'package']);
+        if ($freshCustomer) {
+            app(\App\Services\RadiusService::class)->guard(function ($r) use ($freshCustomer) {
+                $r->syncCustomer($freshCustomer);
+                foreach (array_keys($r->customerAccounts($freshCustomer)) as $username) {
+                    $r->disconnect($username);
+                }
+            });
+        }
 
         $msg = match($newStatus) {
             'free_home' => "Pelanggan {$customer->name} berhasil diubah menjadi Layanan Free Home (Voucher Rumahan ONT).",

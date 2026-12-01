@@ -11,14 +11,21 @@
                     <div>
                         <p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Total Pelanggan Isolir</p>
                         <h3 class="text-2xl font-black text-slate-900 mt-0.5">{{ isolirSummary?.total_isolir ?? stats?.total?.value ?? 0 }}</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Layanan ditangguhkan</p>
+                        <p class="text-xs text-slate-500 mt-0.5">Isolir tunggakan / manual</p>
                     </div>
                 </div>
-                <div class="flex flex-col items-end">
+                <div class="flex flex-col items-end gap-1.5">
                     <span :class="['inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border', (isolirSummary?.total_isolir ?? 0) === 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200']">
                         <span :class="['w-1.5 h-1.5 rounded-full', (isolirSummary?.total_isolir ?? 0) === 0 ? 'bg-emerald-500' : 'bg-rose-500']"></span>
                         {{ (isolirSummary?.total_isolir ?? 0) === 0 ? 'Aman / Normal' : 'Perlu Tindak Lanjut' }}
                     </span>
+                    <Link
+                        v-if="(isolirSummary?.total_cuti ?? 0) > 0"
+                        href="/customers?status=stop_sementara"
+                        class="text-[11px] font-semibold text-slate-500 hover:text-indigo-600 transition-colors"
+                    >
+                        + {{ isolirSummary.total_cuti }} Cuti Sementara &rarr;
+                    </Link>
                 </div>
             </div>
 
@@ -29,9 +36,16 @@
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     </div>
                     <div>
-                        <p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Tunggakan Tagihan</p>
+                        <p class="text-xs text-slate-500 font-bold uppercase tracking-wider">Tunggakan Jatuh Tempo</p>
                         <h3 class="text-2xl font-black text-slate-900 mt-0.5">{{ formatRupiah(isolirSummary?.total_tunggakan ?? 0) }}</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Total tagihan terisolir</p>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            <template v-if="(isolirSummary?.total_tagihan_berjalan ?? 0) > (isolirSummary?.total_tunggakan ?? 0)">
+                                Total berjalan: {{ formatRupiah(isolirSummary?.total_tagihan_berjalan ?? 0) }}
+                            </template>
+                            <template v-else>
+                                Total tunggakan jatuh tempo
+                            </template>
+                        </p>
                     </div>
                 </div>
             </div>
