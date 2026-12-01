@@ -179,11 +179,406 @@ class OnlineUserController extends Controller
         }
 
         if ($count > 0) {
+            \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v1');
             return redirect()->back()
                 ->with('success', "Berhasil memutuskan sesi untuk pengguna {$username}. Sesi telah ditutup.");
         }
 
         return redirect()->back()
             ->with('error', "Gagal melakukan disconnect. Sesi user {$username} mungkin sudah terputus atau NAS tidak terjangkau.");
+    }
+
+    /**
+     * Bulk disconnect cerdas berbasis batch (Targeted CoA + Pooled RouterOS API Fallback + Opsional Sync RADIUS).
+     * Mengembalikan JSON terstruktur per pengguna agar UI dapat menampilkan progres real-time tanpa timeout.
+     */
+    public function bulkDisconnect(Request $request, RadiusService $radiusService): \Illuminate\Http\JsonResponse
+    {
+        $user = $request->user();
+        $isAdmin = $user && (in_array(strtolower((string) $user->role), ['admin', 'super admin', 'superadmin', 'super-admin'], true)
+            || $user->hasAnyRole(['admin', 'super admin', 'superadmin']));
+        abort_unless(
+            $user && ($isAdmin || $user->can('customers_active_suspend') || $user->can('menu_routers') || $user->can('menu_radius_nas')),
+            403,
+            'Anda tidak memiliki izin untuk melakukan kick massal.'
+        );
+
+        $validated = $request->validate([
+            'targets' => 'required|array|min:1|max:50',
+            'targets.*.username' => 'required|string|max:191',
+            'targets.*.customer_id' => 'nullable|integer',
+            'targets.*.code' => 'nullable|string|max:191',
+            'targets.*.name' => 'nullable|string|max:191',
+            'targets.*.nas_ip' => 'nullable|string|max:64',
+            'sync_radius' => 'nullable|boolean',
+            'reason' => 'nullable|string|max:255',
+        ]);
+
+        $syncRadius = (bool) ($validated['sync_radius'] ?? false);
+        $reason = trim((string) ($validated['reason'] ?? ''));
+
+        // Deduplikasi target berdasarkan username (case-insensitive)
+        $targets = [];
+        $seen = [];
+        foreach ($validated['targets'] as $item) {
+            $u = trim((string) ($item['username'] ?? ''));
+            if ($u === '' || $u === '-') continue;
+            $key = mb_strtolower($u);
+            if (isset($seen[$key])) continue;
+            $seen[$key] = true;
+            $targets[$key] = [
+                'username' => $u,
+                'code' => trim((string) ($item['code'] ?? '')),
+                'name' => trim((string) ($item['name'] ?? $u)),
+                'customer_id' => !empty($item['customer_id']) ? (int) $item['customer_id'] : null,
+                'nas_ip' => trim((string) ($item['nas_ip'] ?? '')),
+            ];
+        }
+
+        if (empty($targets)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tidak ada target username yang valid.',
+                'results' => [],
+                'summary' => ['total' => 0, 'kicked' => 0, 'already_offline' => 0, 'failed' => 0],
+            ], 422);
+        }
+
+        // Batasi scope area jika bukan admin/view_all
+        $accessibleCustomerIds = null;
+        if (!$isAdmin && !$user->can('customers_all_view_all')) {
+            $cIds = array_values(array_filter(array_column($targets, 'customer_id')));
+            if (!empty($cIds)) {
+                $scopeQuery = \App\Models\Customer::whereIn('id', $cIds);
+                if ($user->can('customers_all_view_area')) {
+                    $scopeQuery->whereIn('area_id', $user->getAccessibleAreaIds());
+                } else {
+                    $scopeQuery->where('sales_id', $user->id);
+                }
+                $accessibleCustomerIds = array_flip($scopeQuery->pluck('id')->all());
+            } else {
+                $accessibleCustomerIds = [];
+            }
+        }
+
+        // Pre-load Customer jika sync_radius aktif
+        $customersMap = collect();
+        if ($syncRadius) {
+            $cIds = array_values(array_filter(array_column($targets, 'customer_id')));
+            if (!empty($cIds)) {
+                $customersMap = \App\Models\Customer::with(['ont', 'onts', 'package'])
+                    ->whereIn('id', $cIds)
+                    ->get()
+                    ->keyBy('id');
+            }
+        }
+
+        // Pre-load seluruh sesi RadAcct online yang cocok dalam 1 query
+        $lookupNames = [];
+        foreach ($targets as $t) {
+            $lookupNames[] = $t['username'];
+            if ($t['code'] !== '') $lookupNames[] = $t['code'];
+        }
+        $lookupNames = array_values(array_unique($lookupNames));
+
+        $onlineSessionsByUser = RadAcct::online()
+            ->whereIn('username', $lookupNames)
+            ->orderByDesc('acctstarttime')
+            ->get()
+            ->groupBy(fn ($s) => mb_strtolower(trim((string) $s->username)));
+
+        // Pre-load NAS terdaftar
+        $allNases = Nas::all();
+        $nasByIp = [];
+        foreach ($allNases as $nas) {
+            foreach (array_filter([$nas->nasname, $nas->vpn_ip]) as $addr) {
+                $ip = \App\Support\NasAddress::ip($addr);
+                if ($ip) $nasByIp[$ip] = $nas;
+            }
+        }
+
+        $results = [];
+        $remainingForApi = [];
+
+        // Phase A & B: Optional Sync RADIUS + Targeted CoA Disconnect (hanya ke NAS sesi terkait)
+        foreach ($targets as $key => $t) {
+            $username = $t['username'];
+            $code = $t['code'];
+            $cid = $t['customer_id'];
+
+            if ($accessibleCustomerIds !== null && (!$cid || !isset($accessibleCustomerIds[$cid]))) {
+                $results[$key] = [
+                    'username' => $username,
+                    'name' => $t['name'],
+                    'customer_id' => $cid,
+                    'ok' => false,
+                    'already_offline' => false,
+                    'synced' => false,
+                    'method' => 'Ditolak',
+                    'message' => 'Di luar wilayah akses akun Anda',
+                ];
+                continue;
+            }
+
+            $synced = false;
+            if ($syncRadius && $cid && $customersMap->has($cid)) {
+                try {
+                    $radiusService->syncCustomer($customersMap->get($cid));
+                    $synced = true;
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning("[RADIUS BULK] Sync profile {$username} gagal: " . $e->getMessage());
+                }
+            }
+
+            $sessions = $onlineSessionsByUser->get($key)
+                ?? ($code !== '' ? $onlineSessionsByUser->get(mb_strtolower($code)) : null);
+
+            $coaOk = false;
+            if ($sessions && $sessions->isNotEmpty()) {
+                foreach ($sessions as $session) {
+                    if ($radiusService->disconnectSession($session)) {
+                        $coaOk = true;
+                    }
+                }
+                if ($coaOk) {
+                    $closeNames = array_values(array_unique(array_filter([$username, $code])));
+                    RadAcct::online()->whereIn('username', $closeNames)->update([
+                        'acctstoptime' => now(),
+                        'acctterminatecause' => 'Admin-Reset',
+                    ]);
+                }
+            } elseif ($t['nas_ip'] !== '') {
+                $targetIp = \App\Support\NasAddress::ip($t['nas_ip']);
+                if ($targetIp && isset($nasByIp[$targetIp])) {
+                    if ($radiusService->sendDisconnectToNas($nasByIp[$targetIp], $username, null, $targetIp)) {
+                        $coaOk = true;
+                        RadAcct::online()->where('username', $username)->update([
+                            'acctstoptime' => now(),
+                            'acctterminatecause' => 'Admin-Reset',
+                        ]);
+                    }
+                }
+            }
+
+            if ($coaOk) {
+                $results[$key] = [
+                    'username' => $username,
+                    'name' => $t['name'],
+                    'customer_id' => $cid,
+                    'ok' => true,
+                    'already_offline' => false,
+                    'synced' => $synced,
+                    'method' => 'RADIUS CoA',
+                    'message' => $synced ? 'Profil disinkronkan & sesi diputus (CoA ACK)' : 'Sesi berhasil diputus (CoA ACK)',
+                ];
+            } else {
+                $remainingForApi[$key] = array_merge($t, [
+                    'synced' => $synced,
+                    'had_radacct' => (bool) ($sessions && $sessions->isNotEmpty()),
+                ]);
+            }
+        }
+
+        // Phase C: Pooled RouterOS API Fallback (1 koneksi per NAS untuk seluruh sisa batch)
+        if (!empty($remainingForApi)) {
+            $ports = Router::whereNotNull('nas_id')->pluck('api_port', 'nas_id');
+            $priorityIps = array_values(array_unique(array_filter(array_map(
+                fn ($r) => \App\Support\NasAddress::ip($r['nas_ip'] ?? ''),
+                $remainingForApi
+            ))));
+
+            $orderedNases = $allNases->sortByDesc(function ($nas) use ($priorityIps) {
+                $ip1 = \App\Support\NasAddress::ip($nas->vpn_ip);
+                $ip2 = \App\Support\NasAddress::ip($nas->nasname);
+                return (in_array($ip1, $priorityIps, true) || in_array($ip2, $priorityIps, true)) ? 1 : 0;
+            });
+
+            $queriedNases = 0;
+            $client = app(RouterOsApiClient::class);
+
+            foreach ($orderedNases as $nas) {
+                if (empty($remainingForApi)) break;
+
+                $host = $nas->apiHost();
+                $apiUser = $nas->api_user;
+                $apiPass = (string) $nas->api_password;
+                $port = (int) ($ports->get($nas->id) ?: 8728);
+                if (!$host || !$apiUser || !$apiPass) continue;
+
+                try {
+                    $client->connect($host, $port, $apiUser, $apiPass, 1.5);
+                    $queriedNases++;
+
+                    // Ambil daftar active PPP & Hotspot sekaligus per NAS (jauh lebih cepat dari query 1 per 1)
+                    $pppMap = [];
+                    $pppRows = $client->command('/ppp/active/print', ['.proplist' => '.id,name'])['rows'] ?? [];
+                    foreach ($pppRows as $pr) {
+                        if (!empty($pr['.id']) && !empty($pr['name'])) {
+                            $pppMap[mb_strtolower(trim((string) $pr['name']))][] = $pr['.id'];
+                        }
+                    }
+
+                    $hsMap = [];
+                    $hsRows = $client->command('/ip/hotspot/active/print', ['.proplist' => '.id,user'])['rows'] ?? [];
+                    foreach ($hsRows as $hr) {
+                        if (!empty($hr['.id']) && !empty($hr['user'])) {
+                            $hsMap[mb_strtolower(trim((string) $hr['user']))][] = $hr['.id'];
+                        }
+                    }
+
+                    foreach ($remainingForApi as $key => $rem) {
+                        $matchKeys = array_values(array_unique(array_filter([
+                            mb_strtolower($rem['username']),
+                            $rem['code'] !== '' ? mb_strtolower($rem['code']) : null,
+                        ])));
+
+                        $removed = 0;
+                        foreach ($matchKeys as $mk) {
+                            foreach ($pppMap[$mk] ?? [] as $id) {
+                                $client->command('/ppp/active/remove', ['.id' => $id]);
+                                $removed++;
+                            }
+                            foreach ($hsMap[$mk] ?? [] as $id) {
+                                $client->command('/ip/hotspot/active/remove', ['.id' => $id]);
+                                $removed++;
+                            }
+                        }
+
+                        if ($removed > 0) {
+                            $closeNames = array_values(array_unique(array_filter([$rem['username'], $rem['code']])));
+                            RadAcct::online()->whereIn('username', $closeNames)->update([
+                                'acctstoptime' => now(),
+                                'acctterminatecause' => 'Admin-Reset',
+                            ]);
+
+                            $results[$key] = [
+                                'username' => $rem['username'],
+                                'name' => $rem['name'],
+                                'customer_id' => $rem['customer_id'],
+                                'ok' => true,
+                                'already_offline' => false,
+                                'synced' => $rem['synced'],
+                                'method' => 'RouterOS API',
+                                'message' => $rem['synced'] ? 'Profil disinkronkan & sesi diputus via API' : 'Sesi berhasil diputus via RouterOS API',
+                            ];
+                            unset($remainingForApi[$key]);
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning("[RADIUS BULK] RouterOS API {$host}:{$port} error: " . $e->getMessage());
+                } finally {
+                    try {
+                        $client->close();
+                    } catch (\Throwable $e) {
+                    }
+                }
+            }
+
+            // Sisa target yang tidak ditemukan di NAS mana pun
+            foreach ($remainingForApi as $key => $rem) {
+                if ($queriedNases > 0 && !$rem['had_radacct']) {
+                    $results[$key] = [
+                        'username' => $rem['username'],
+                        'name' => $rem['name'],
+                        'customer_id' => $rem['customer_id'],
+                        'ok' => true,
+                        'already_offline' => true,
+                        'synced' => $rem['synced'],
+                        'method' => 'Sudah Offline',
+                        'message' => 'Sesi tidak ditemukan aktif di NAS (sudah terputus)',
+                    ];
+                } elseif ($queriedNases > 0 && $rem['had_radacct']) {
+                    // Stale RadAcct session (tidak ada lagi di MikroTik aktif) -> bersihkan agar sinkron
+                    $closeNames = array_values(array_unique(array_filter([$rem['username'], $rem['code']])));
+                    RadAcct::online()->whereIn('username', $closeNames)->update([
+                        'acctstoptime' => now(),
+                        'acctterminatecause' => 'Admin-Reset',
+                    ]);
+                    $results[$key] = [
+                        'username' => $rem['username'],
+                        'name' => $rem['name'],
+                        'customer_id' => $rem['customer_id'],
+                        'ok' => true,
+                        'already_offline' => true,
+                        'synced' => $rem['synced'],
+                        'method' => 'Bersihkan Sesi',
+                        'message' => 'Sesi stale di RADIUS dibersihkan (sudah offline di NAS)',
+                    ];
+                } else {
+                    $results[$key] = [
+                        'username' => $rem['username'],
+                        'name' => $rem['name'],
+                        'customer_id' => $rem['customer_id'],
+                        'ok' => false,
+                        'already_offline' => false,
+                        'synced' => $rem['synced'],
+                        'method' => 'Gagal',
+                        'message' => 'CoA tidak merespons & API NAS tidak terjangkau',
+                    ];
+                }
+            }
+        }
+
+        // Bersihkan cache sesi live agar halaman langsung menampilkan kondisi terbaru
+        \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v1');
+
+        $orderedResults = [];
+        $kicked = 0;
+        $alreadyOffline = 0;
+        $failed = 0;
+        $kickedUsers = [];
+
+        foreach ($targets as $key => $t) {
+            $res = $results[$key] ?? [
+                'username' => $t['username'],
+                'name' => $t['name'],
+                'customer_id' => $t['customer_id'],
+                'ok' => false,
+                'already_offline' => false,
+                'synced' => false,
+                'method' => 'Gagal',
+                'message' => 'Tidak terproses',
+            ];
+            $orderedResults[] = $res;
+            if ($res['ok']) {
+                if (!empty($res['already_offline'])) {
+                    $alreadyOffline++;
+                } else {
+                    $kicked++;
+                    $kickedUsers[] = $res['username'];
+                }
+            } else {
+                $failed++;
+            }
+        }
+
+        // Catat audit log ringkas untuk batch ini
+        try {
+            $note = "Kick Massal: {$kicked} diputus, {$alreadyOffline} sudah offline, {$failed} gagal"
+                . ($syncRadius ? ' [Sync RADIUS]' : '')
+                . ($reason !== '' ? " | Catatan: {$reason}" : '')
+                . (!empty($kickedUsers) ? ' | Users: ' . implode(', ', array_slice($kickedUsers, 0, 15)) . (count($kickedUsers) > 15 ? ' ...' : '') : '');
+
+            \App\Models\AuditLog::createLog(
+                'Kick Massal Koneksi',
+                'RadiusBulkDisconnect',
+                ['total' => count($orderedResults)],
+                ['kicked' => $kicked, 'already_offline' => $alreadyOffline, 'failed' => $failed],
+                $note
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('[RADIUS BULK] AuditLog error: ' . $e->getMessage());
+        }
+
+        return response()->json([
+            'success' => $failed === 0,
+            'results' => $orderedResults,
+            'summary' => [
+                'total' => count($orderedResults),
+                'kicked' => $kicked,
+                'already_offline' => $alreadyOffline,
+                'failed' => $failed,
+            ],
+        ]);
     }
 }

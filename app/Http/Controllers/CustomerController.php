@@ -627,6 +627,196 @@ class CustomerController extends Controller
     }
 
     /**
+     * Ambil daftar target sesi aktif (online / isolir terhubung) untuk fitur Kick Massal Cerdas.
+     * Mendukung scope: 'filtered', 'isolir', 'online_all', 'all_connected' lintas seluruh halaman.
+     */
+    public function bulkKickTargets(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $user = $request->user();
+        $isAdmin = $user && (in_array(strtolower((string) $user->role), ['admin', 'super admin', 'superadmin', 'super-admin'], true)
+            || $user->hasAnyRole(['admin', 'super admin', 'superadmin']));
+        abort_unless($user && ($isAdmin || $user->can('customers_active_suspend')), 403, 'Anda tidak memiliki izin untuk melakukan kick sesi pelanggan.');
+
+        $scope = (string) $request->query('scope', 'filtered');
+        $liveData = $this->getLiveConnectionSessions();
+        $onlineLookup = $liveData['lookup'];
+
+        $areaInput = $request->area_id ?: $request->area;
+        $resolvedAreaId = null;
+        if ($scope === 'filtered' && $areaInput) {
+            if (is_numeric($areaInput)) {
+                $resolvedAreaId = (int) $areaInput;
+            } else {
+                $areaDict = DataScopeService::getAreaDictionary();
+                foreach ($areaDict as $id => $name) {
+                    if (mb_strtolower(trim((string) $name)) === mb_strtolower(trim((string) $areaInput))) {
+                        $resolvedAreaId = (int) $id;
+                        break;
+                    }
+                }
+            }
+        }
+
+        $customersQuery = Customer::with(['package', 'areaModel', 'ont.odp'])
+            ->whereIn('status', ['active', 'suspended'])
+            ->whereDoesntHave('package', fn ($q) => $q->where('access_mode', 'voucher'))
+            ->whereHas('ont')
+            ->when(!$isAdmin && !$user->can('customers_all_view_all'), function ($q) use ($user) {
+                if ($user->can('customers_all_view_area')) {
+                    $q->whereIn('area_id', $user->getAccessibleAreaIds());
+                } else {
+                    $q->where('sales_id', $user->id);
+                }
+            });
+
+        \App\Services\DataPrivacyMaskingService::applyCustomerFilter($customersQuery, 'customers.id', null, 'customers');
+
+        if ($scope === 'filtered') {
+            $customersQuery
+                ->when($resolvedAreaId, fn ($q) => $this->applyAreaFilter($q, $resolvedAreaId))
+                ->when($request->package_id, fn ($q, $pkg) => $q->where('package_id', $pkg));
+        }
+
+        $statusTab = (string) $request->query('status', 'all');
+        $rawMode = $request->query('mode') ?: $request->query('tab');
+        $modeFilter = ($scope === 'filtered' && $rawMode && $rawMode !== 'all') ? mb_strtolower((string) $rawMode) : 'all';
+        $search = $scope === 'filtered' ? trim((string) $request->query('search', '')) : '';
+        $needle = $search !== '' ? mb_strtolower($search) : '';
+
+        $targets = [];
+        $seenUsernames = [];
+        $onlineCount = 0;
+        $isolirCount = 0;
+
+        foreach ($customersQuery->get() as $c) {
+            $isHotspot = str_contains(mb_strtolower($c->package?->access_mode ?? $c->ont?->access_mode ?? ''), 'hotspot');
+            $primaryUsername = $isHotspot
+                ? ($c->ont?->hotspot_user ?: $c->ont?->pppoe_user ?: $c->customer_code)
+                : ($c->ont?->pppoe_user ?: $c->ont?->hotspot_user ?: $c->customer_code);
+
+            $s = null;
+            $candidates = array_filter([$primaryUsername, $c->ont?->pppoe_user, $c->ont?->hotspot_user, $c->customer_code]);
+            foreach ($candidates as $cand) {
+                $candKey = mb_strtolower(trim((string) $cand));
+                $candNoRealm = explode('@', $candKey)[0];
+                if (isset($onlineLookup[$candKey])) {
+                    $s = $onlineLookup[$candKey];
+                    break;
+                }
+                if (isset($onlineLookup[$candNoRealm])) {
+                    $s = $onlineLookup[$candNoRealm];
+                    break;
+                }
+            }
+            if (!$s && !empty($c->ont?->mac_address)) {
+                $cleanMac = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $c->ont->mac_address));
+                if (isset($onlineLookup['mac_' . $cleanMac])) {
+                    $s = $onlineLookup['mac_' . $cleanMac];
+                }
+            }
+
+            if (!$s) {
+                continue;
+            }
+
+            $username = trim((string) ($s['username'] ?? $primaryUsername ?? ''));
+            if ($username === '' || $username === '-') {
+                continue;
+            }
+
+            $isCuti = $c->status === 'suspended' && !empty($c->suspend_end);
+            $isIsolated = $c->status === 'suspended' && empty($c->suspend_end);
+            $isDisabled = (bool) $c->connection_disabled;
+            $isRestricted = $isIsolated || $isCuti || $isDisabled;
+            $statusConnection = $isRestricted ? 'isolir' : 'online';
+
+            if ($scope === 'isolir' && $statusConnection !== 'isolir') {
+                continue;
+            }
+            if ($scope === 'online_all' && $statusConnection !== 'online') {
+                continue;
+            }
+            if ($scope === 'filtered') {
+                if ($statusTab === 'online' && $statusConnection !== 'online') continue;
+                if ($statusTab === 'isolir' && $statusConnection !== 'isolir') continue;
+                if ($statusTab === 'offline') continue;
+            }
+
+            $accessMode = (string) ($c->package?->access_mode ?? $c->ont?->access_mode ?? 'pppoe');
+            if ($modeFilter !== 'all') {
+                $m = mb_strtolower($accessMode);
+                if ($m !== $modeFilter && !str_contains($m, $modeFilter)) {
+                    continue;
+                }
+            }
+
+            $row = [
+                'id' => $c->id,
+                'customer_id' => $c->id,
+                'customer_code' => $c->customer_code,
+                'name' => $c->name,
+                'phone' => $c->phone,
+                'area' => $c->areaModel?->name ?? $c->area,
+                'package' => $c->package?->name,
+                'username' => $username,
+                'access_mode' => $accessMode,
+                'ip_address' => $s['framedipaddress'] ?? null,
+                'mac_address' => $s['callingstationid'] ?? $c->ont?->mac_address,
+                'nas_ip' => $s['nasipaddress'] ?? null,
+                'odp_name' => $c->ont?->odp?->name,
+                'ont_sn' => $c->ont?->serial_number ?: $c->ont?->sn,
+                'status_connection' => $statusConnection,
+                'is_isolated' => $isIsolated,
+                'is_cuti' => $isCuti,
+                'is_disabled' => $isDisabled,
+            ];
+
+            if ($needle !== '') {
+                $matched = false;
+                foreach (['name', 'customer_code', 'phone', 'area', 'package', 'username', 'ip_address', 'mac_address', 'ont_sn', 'odp_name'] as $f) {
+                    if (!empty($row[$f]) && str_contains(mb_strtolower((string) $row[$f]), $needle)) {
+                        $matched = true;
+                        break;
+                    }
+                }
+                if (!$matched) {
+                    continue;
+                }
+            }
+
+            $uKey = mb_strtolower($username);
+            if (isset($seenUsernames[$uKey])) {
+                continue;
+            }
+            $seenUsernames[$uKey] = true;
+
+            if ($statusConnection === 'isolir') {
+                $isolirCount++;
+            } else {
+                $onlineCount++;
+            }
+
+            $targets[] = $row;
+        }
+
+        usort($targets, function ($a, $b) {
+            if ($a['status_connection'] !== $b['status_connection']) {
+                return $a['status_connection'] === 'isolir' ? -1 : 1;
+            }
+            return strcasecmp((string) $a['name'], (string) $b['name']);
+        });
+
+        return response()->json([
+            'targets' => $targets,
+            'summary' => [
+                'total' => count($targets),
+                'online' => $onlineCount,
+                'isolir' => $isolirCount,
+            ],
+        ]);
+    }
+
+    /**
      * Ambil seluruh sesi online aktif (Dual Source: RADIUS RadAcct + Live MikroTik RouterOS API)
      * Menggunakan cache cerdas agar beban router dan database tetap ringan & instan.
      */

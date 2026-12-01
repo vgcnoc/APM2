@@ -63,8 +63,10 @@
                     <tr>
                         <th v-if="selectable" class="w-10 text-center px-3">
                             <input type="checkbox" 
-                                class="rounded border-gray-300 text-blue-600 focus:ring-blue-500 shadow-sm" 
-                                :checked="isAllSelected" 
+                                class="rounded border-gray-300 text-blue-600 focus:ring-blue-500 shadow-sm disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer" 
+                                :checked="isAllSelected"
+                                :disabled="selectableRows.length === 0"
+                                :title="selectableRows.length === 0 ? 'Tidak ada baris yang dapat dipilih di halaman ini' : 'Pilih semua di halaman ini'"
                                 @change="toggleAll" />
                         </th>
                         <th v-for="col in columns" :key="col.key" :class="col.class">
@@ -99,8 +101,10 @@
                     >
                         <td v-if="selectable" class="w-10 text-center px-3">
                             <input type="checkbox" 
-                                class="rounded border-gray-300 text-blue-600 focus:ring-blue-500 shadow-sm" 
+                                class="rounded border-gray-300 text-blue-600 focus:ring-blue-500 shadow-sm disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer" 
                                 :value="row.id" 
+                                :disabled="!isRowSelectable(row)"
+                                :title="isRowSelectable(row) ? 'Pilih baris ini' : 'Tidak dapat dipilih'"
                                 v-model="localSelected" />
                         </td>
                         <slot name="row" :row="row" :index="index" />
@@ -155,6 +159,7 @@ const props = defineProps({
     searchPlaceholder: { type: String, default: 'Cari data...' },
     searchRoute: { type: String, default: '' },
     selectable: { type: Boolean, default: false },
+    selectableFilter: { type: Function, default: null },
     selected: { type: Array, default: () => [] },
     filters: { type: Object, default: () => ({}) },
     emptyTitle: { type: String, default: 'Tidak ada data ditemukan' },
@@ -171,22 +176,32 @@ const localSelected = computed({
     set: (val) => emit('update:selected', val)
 });
 
+function isRowSelectable(row) {
+    if (!props.selectableFilter) return true;
+    try {
+        return Boolean(props.selectableFilter(row));
+    } catch {
+        return true;
+    }
+}
+
+const selectableRows = computed(() => {
+    return (props.data || []).filter(isRowSelectable);
+});
+
 const isAllSelected = computed(() => {
-    return props.data && props.data.length > 0 && props.data.every(row => localSelected.value.includes(row.id));
+    return selectableRows.value.length > 0 && selectableRows.value.every(row => localSelected.value.includes(row.id));
 });
 
 function toggleAll(e) {
+    const currentIds = selectableRows.value.map(r => r.id);
     if (e.target.checked) {
-        // Add all current page items that aren't already selected
-        const currentIds = props.data.map(r => r.id);
         const newSelected = [...localSelected.value];
         currentIds.forEach(id => {
             if (!newSelected.includes(id)) newSelected.push(id);
         });
         localSelected.value = newSelected;
     } else {
-        // Remove all current page items from selected
-        const currentIds = props.data.map(r => r.id);
         localSelected.value = localSelected.value.filter(id => !currentIds.includes(id));
     }
 }

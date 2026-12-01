@@ -118,6 +118,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/{customer}/toggle-service-status', [CustomerController::class, 'toggleServiceStatus'])->name('toggle-service-status');
         Route::get('/isolir', [CustomerController::class, 'isolir'])->middleware('permission:menu_customers_all')->name('isolir');
         Route::get('/connections', [CustomerController::class, 'connections'])->name('connections');
+        Route::get('/connections/bulk-kick-targets', [CustomerController::class, 'bulkKickTargets'])->name('connections.bulk-kick-targets');
         Route::get('/online', [CustomerController::class, 'connections'])->name('online');
         Route::get('/offline', [CustomerController::class, 'connections'])->name('offline');
         Route::get('/canceled', [CustomerController::class, 'canceled'])->name('canceled');
@@ -935,6 +936,10 @@ Route::middleware(['auth'])->group(function () {
                 ->withoutMiddleware(['permission:menu_routers|menu_radius_nas', 'company_module:network'])
                 ->middleware(['permission:menu_routers|menu_radius_nas|menu_customers_online|customers_active_suspend|menu_vouchers_monitoring|voucher_monitoring_btn_kick'])
                 ->name('online-users.disconnect');
+            Route::post('online-users/bulk-disconnect', [\App\Http\Controllers\Radius\OnlineUserController::class, 'bulkDisconnect'])
+                ->withoutMiddleware(['permission:menu_routers|menu_radius_nas', 'company_module:network'])
+                ->middleware(['permission:menu_routers|menu_radius_nas|menu_customers_online|customers_active_suspend|menu_vouchers_monitoring|voucher_monitoring_btn_kick'])
+                ->name('online-users.bulk-disconnect');
 
             Route::get('auth-logs', [\App\Http\Controllers\Radius\AuthLogController::class, 'index'])
                 ->withoutMiddleware(['permission:menu_routers|menu_radius_nas'])

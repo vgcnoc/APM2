@@ -28,25 +28,51 @@
                 </span>
             </div>
 
-            <!-- Auto Refresh & Manual Reload -->
-            <div class="flex items-center gap-2 self-start md:self-auto">
+            <!-- Bulk Kick, Auto Refresh & Manual Reload -->
+            <div class="flex items-center flex-wrap gap-2 self-start md:self-auto">
+                <button
+                    v-if="canKick"
+                    id="btn-open-bulk-kick"
+                    type="button"
+                    @click="openBulkKickModal()"
+                    :disabled="(stats.online + (stats.isolir_online ?? 0)) === 0 && selectedIds.length === 0"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 shadow-sm shadow-rose-500/20 transition-all disabled:opacity-45 disabled:cursor-not-allowed focus:outline-none focus:ring-0 select-none cursor-pointer"
+                    title="Buka Pusat Kendali Kick Massal Cerdas"
+                >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
+                    <span>Kick Massal</span>
+                    <span
+                        v-if="selectedIds.length > 0"
+                        class="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-white/25 text-white"
+                    >
+                        {{ selectedIds.length }}
+                    </span>
+                </button>
+
                 <button
                     type="button"
                     @click="toggleAutoRefresh"
                     :class="[
                         'inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all duration-200 shadow-sm focus:outline-none focus:ring-0 select-none cursor-pointer',
-                        autoRefreshEnabled
+                        autoRefreshEnabled && !autoRefreshPaused
                             ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
-                            : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
+                            : (autoRefreshEnabled && autoRefreshPaused
+                                ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300'
+                                : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700')
                     ]"
-                    :title="autoRefreshEnabled ? 'Klik untuk mematikan auto refresh' : 'Klik untuk mengaktifkan auto refresh tiap 30 detik'"
+                    :title="autoRefreshPaused ? 'Auto refresh dijeda sementara saat memilih / kick massal' : (autoRefreshEnabled ? 'Klik untuk mematikan auto refresh' : 'Klik untuk mengaktifkan auto refresh tiap 30 detik')"
                 >
-                    <span v-if="autoRefreshEnabled" class="relative flex h-2 w-2">
+                    <span v-if="autoRefreshEnabled && !autoRefreshPaused" class="relative flex h-2 w-2">
                         <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                         <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                     </span>
+                    <span v-else-if="autoRefreshEnabled && autoRefreshPaused" class="w-2 h-2 rounded-full bg-amber-500"></span>
                     <span v-else class="w-2 h-2 rounded-full bg-gray-400"></span>
-                    <span>{{ autoRefreshEnabled ? `Auto NOC (${countdown}s)` : 'Auto: Off' }}</span>
+                    <span>
+                        {{ !autoRefreshEnabled ? 'Auto: Off' : (autoRefreshPaused ? 'Auto NOC (Dijeda)' : `Auto NOC (${countdown}s)`) }}
+                    </span>
                 </button>
 
                 <button
@@ -362,6 +388,9 @@
             searchPlaceholder="Cari nama, kode, phone, user, IP, MAC, SN, ODP..."
             :searchRoute="currentSearchRoute"
             :filters="tableFilters"
+            :selectable="canKick"
+            :selectableFilter="isRowKickable"
+            v-model:selected="selectedIds"
         >
             <!-- Dropdown Filters Slot -->
             <template #filters>
@@ -686,6 +715,457 @@
                 </td>
             </template>
         </DataTable>
+
+        <!-- Floating Sticky Bulk Action Dock -->
+        <Teleport to="body">
+            <Transition
+                enter-active-class="transition ease-out duration-200"
+                enter-from-class="translate-y-6 opacity-0"
+                enter-to-class="translate-y-0 opacity-100"
+                leave-active-class="transition ease-in duration-150"
+                leave-from-class="translate-y-0 opacity-100"
+                leave-to-class="translate-y-6 opacity-0"
+            >
+                <div
+                    v-if="canKick && selectedIds.length > 0 && !bulkModalOpen"
+                    class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-2xl"
+                >
+                    <div class="rounded-2xl bg-slate-900/95 dark:bg-gray-900/95 text-white backdrop-blur-md border border-slate-700/80 shadow-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-400/30 text-rose-300 font-black text-sm shrink-0">
+                                {{ selectedIds.length }}
+                            </span>
+                            <div class="min-w-0">
+                                <p class="text-xs font-extrabold tracking-wide text-white">
+                                    {{ selectedIds.length }} Sesi Terpilih untuk Kick
+                                </p>
+                                <p class="text-[11px] text-slate-300 flex items-center gap-2 flex-wrap">
+                                    <span v-if="selectedSummary.online > 0" class="text-emerald-300 font-semibold">{{ selectedSummary.online }} Aktif</span>
+                                    <span v-if="selectedSummary.isolir > 0" class="text-amber-300 font-semibold">{{ selectedSummary.isolir }} Isolir</span>
+                                    <span class="text-slate-400">• Auto-refresh dijeda</span>
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 ml-auto">
+                            <button
+                                type="button"
+                                @click="openBulkKickModal('filtered')"
+                                class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer"
+                                title="Pilih seluruh sesi online lintas halaman sesuai filter aktif"
+                            >
+                                Pilih Semua Filter
+                            </button>
+                            <button
+                                type="button"
+                                @click="clearSelection"
+                                class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                @click="openBulkKickModal('selected')"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold text-white bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 shadow-lg shadow-rose-900/40 transition-all cursor-pointer"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                                </svg>
+                                <span>Kick Terpilih ({{ selectedIds.length }})</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </Transition>
+
+            <!-- Smart Bulk Kick Command Center Modal -->
+            <Transition
+                enter-active-class="transition ease-out duration-200"
+                enter-from-class="opacity-0"
+                enter-to-class="opacity-100"
+                leave-active-class="transition ease-in duration-150"
+                leave-from-class="opacity-100"
+                leave-to-class="opacity-0"
+            >
+                <div
+                    v-if="bulkModalOpen"
+                    class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-xs"
+                    @click.self="closeBulkKickModal"
+                >
+                    <div class="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 shadow-2xl overflow-hidden">
+                        <!-- Modal Header -->
+                        <div class="px-5 py-4 border-b border-slate-200 dark:border-gray-800 bg-gradient-to-r from-rose-50/80 via-white to-amber-50/50 dark:from-rose-950/30 dark:via-gray-900 dark:to-amber-950/20 flex items-center justify-between gap-3 shrink-0">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center shadow-md shadow-rose-500/20 shrink-0">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                                    </svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <h3 class="text-base font-black text-slate-900 dark:text-white tracking-tight">
+                                        Kick Massal Cerdas (NOC)
+                                    </h3>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400">
+                                        Eksekusi batch CoA + RouterOS API terkelola, real-time log & anti-timeout
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                @click="closeBulkKickModal"
+                                :disabled="bulkRunning"
+                                class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-gray-800 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                title="Tutup"
+                            >
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- Modal Body (Scrollable) -->
+                        <div class="p-5 overflow-y-auto flex-1 space-y-4">
+                            <!-- PHASE 1: CONFIGURE & PREVIEW -->
+                            <template v-if="bulkPhase === 'configure'">
+                                <!-- Smart Scope Selector -->
+                                <div>
+                                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                                        1. Pilih Sumber Target Kick
+                                    </label>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                        <button
+                                            type="button"
+                                            @click="selectBulkScope('selected')"
+                                            :class="[
+                                                'text-left p-3 rounded-xl border transition-all cursor-pointer',
+                                                bulkScope === 'selected'
+                                                    ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 dark:border-rose-600 ring-2 ring-rose-300/50 dark:ring-rose-800/60'
+                                                    : 'bg-white dark:bg-gray-800/70 border-slate-200 dark:border-gray-700 hover:border-rose-300 dark:hover:border-rose-700'
+                                            ]"
+                                        >
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100">Terpilih Manual</span>
+                                                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">{{ selectedIds.length }}</span>
+                                            </div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Dari checkbox tabel</p>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            @click="selectBulkScope('filtered')"
+                                            :class="[
+                                                'text-left p-3 rounded-xl border transition-all cursor-pointer',
+                                                bulkScope === 'filtered'
+                                                    ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-400 dark:border-blue-600 ring-2 ring-blue-300/50 dark:ring-blue-800/60'
+                                                    : 'bg-white dark:bg-gray-800/70 border-slate-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-700'
+                                            ]"
+                                        >
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100">Filter Aktif</span>
+                                                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300">Lintas Hal</span>
+                                            </div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Area / Paket / Mode / Tab</p>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            @click="selectBulkScope('isolir')"
+                                            :class="[
+                                                'text-left p-3 rounded-xl border transition-all cursor-pointer',
+                                                bulkScope === 'isolir'
+                                                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600 ring-2 ring-amber-300/50 dark:ring-amber-800/60'
+                                                    : 'bg-white dark:bg-gray-800/70 border-slate-200 dark:border-gray-700 hover:border-amber-300 dark:hover:border-amber-700'
+                                            ]"
+                                        >
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100">Khusus Isolir</span>
+                                                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300">{{ stats.isolir_online ?? 0 }}</span>
+                                            </div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Semua sesi terblokir</p>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            @click="selectBulkScope('online_all')"
+                                            :class="[
+                                                'text-left p-3 rounded-xl border transition-all cursor-pointer',
+                                                bulkScope === 'online_all'
+                                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-600 ring-2 ring-emerald-300/50 dark:ring-emerald-800/60'
+                                                    : 'bg-white dark:bg-gray-800/70 border-slate-200 dark:border-gray-700 hover:border-emerald-300 dark:hover:border-emerald-700'
+                                            ]"
+                                        >
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100">Semua Online</span>
+                                                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300">{{ stats.online }}</span>
+                                            </div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Seluruh sesi aktif normal</p>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Smart Options -->
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 dark:bg-gray-800/60 p-3.5 rounded-xl border border-slate-200/80 dark:border-gray-700/80">
+                                    <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            v-model="bulkSyncRadius"
+                                            class="mt-0.5 rounded border-slate-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <span>
+                                            <span class="block text-xs font-bold text-slate-800 dark:text-slate-100">
+                                                Sinkronkan Profil RADIUS sebelum Kick
+                                            </span>
+                                            <span class="block text-[11px] text-slate-500 dark:text-slate-400">
+                                                Memastikan rate-limit paket / profil isolir terbaru langsung aktif saat ONT reconnect.
+                                            </span>
+                                        </span>
+                                    </label>
+
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                                            Catatan Audit (Opsional)
+                                        </label>
+                                        <input
+                                            type="text"
+                                            v-model="bulkReason"
+                                            maxlength="200"
+                                            placeholder="Contoh: Refresh profil pasca update paket / maintenance"
+                                            class="w-full rounded-lg border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:border-indigo-500 focus:ring-indigo-500/20"
+                                        />
+                                    </div>
+                                </div>
+
+                                <!-- Target Preview List -->
+                                <div class="rounded-xl border border-slate-200 dark:border-gray-700 overflow-hidden">
+                                    <div class="px-3.5 py-2.5 bg-slate-50 dark:bg-gray-800 border-b border-slate-200 dark:border-gray-700 flex flex-wrap items-center justify-between gap-2">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                                                Daftar Target ({{ bulkTargets.length }} sesi)
+                                            </span>
+                                            <span v-if="bulkTargetSummary.online > 0" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300">
+                                                {{ bulkTargetSummary.online }} Aktif
+                                            </span>
+                                            <span v-if="bulkTargetSummary.isolir > 0" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300">
+                                                {{ bulkTargetSummary.isolir }} Isolir
+                                            </span>
+                                        </div>
+                                        <input
+                                            v-if="bulkTargets.length > 5"
+                                            v-model="bulkPreviewSearch"
+                                            type="text"
+                                            placeholder="Filter target..."
+                                            class="px-2.5 py-1 text-[11px] rounded-lg border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-slate-700 dark:text-slate-200 w-44 focus:outline-none focus:border-indigo-500"
+                                        />
+                                    </div>
+
+                                    <div v-if="bulkLoadingTargets" class="py-10 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
+                                        <svg class="w-6 h-6 animate-spin text-indigo-500" fill="none" viewBox="0 0 24 24">
+                                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                        </svg>
+                                        <span class="text-xs font-semibold">Mengumpulkan sesi aktif dari RADIUS &amp; MikroTik...</span>
+                                    </div>
+
+                                    <div v-else-if="bulkTargets.length === 0" class="py-8 text-center px-4">
+                                        <p class="text-xs font-bold text-slate-600 dark:text-slate-300">Belum ada sesi aktif pada sumber target ini.</p>
+                                        <p class="text-[11px] text-slate-400 mt-1">Pilih checkbox di tabel atau ganti sumber target di atas.</p>
+                                    </div>
+
+                                    <div v-else class="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-gray-800">
+                                        <div
+                                            v-for="t in filteredBulkTargets"
+                                            :key="t.username"
+                                            class="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50/80 dark:hover:bg-gray-800/50 transition-colors"
+                                        >
+                                            <div class="min-w-0 flex items-center gap-2.5">
+                                                <span :class="[
+                                                    'w-2 h-2 rounded-full shrink-0',
+                                                    t.status_connection === 'isolir' ? 'bg-amber-500' : 'bg-emerald-500'
+                                                ]"></span>
+                                                <div class="min-w-0">
+                                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                                        <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[200px]">{{ t.name }}</span>
+                                                        <span class="font-mono text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold">{{ t.username }}</span>
+                                                        <span v-if="t.status_connection === 'isolir'" class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300">
+                                                            Isolir
+                                                        </span>
+                                                    </div>
+                                                    <div class="text-[10px] text-slate-400 font-mono flex items-center gap-2 flex-wrap">
+                                                        <span v-if="t.ip_address">{{ t.ip_address }}</span>
+                                                        <span v-if="t.area">• {{ t.area }}</span>
+                                                        <span v-if="t.package">• {{ t.package }}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                @click="removeBulkTarget(t.username)"
+                                                class="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors shrink-0 cursor-pointer"
+                                                title="Keluarkan dari daftar kick"
+                                            >
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                                </svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Safety Warning for Large Active Kick -->
+                                <div
+                                    v-if="bulkTargetSummary.online >= 10"
+                                    class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-start gap-2.5"
+                                >
+                                    <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                                    </svg>
+                                    <p class="text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed">
+                                        <strong>Perhatian Operasional:</strong> Terdapat <strong>{{ bulkTargetSummary.online }} pelanggan aktif normal</strong> dalam daftar. Koneksi mereka akan terputus sementara 5–15 detik saat ONT melakukan reconnect otomatis.
+                                    </p>
+                                </div>
+                            </template>
+
+                            <!-- PHASE 2: LIVE EXECUTION & REPORT -->
+                            <template v-else>
+                                <!-- Progress Bar & Live Counters -->
+                                <div class="p-4 rounded-xl bg-slate-50 dark:bg-gray-800/70 border border-slate-200 dark:border-gray-700 space-y-3">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div class="flex items-center gap-2">
+                                            <span v-if="bulkRunning" class="relative flex h-2.5 w-2.5">
+                                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                                                <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
+                                            </span>
+                                            <span v-else-if="bulkAborted" class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                                            <span v-else class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                                            <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                                                {{ bulkRunning
+                                                    ? `Memproses batch (${bulkProcessed} / ${bulkTotalToRun})...`
+                                                    : (bulkAborted ? `Dihentikan oleh operator (${bulkProcessed} / ${bulkTotalToRun})` : `Eksekusi Selesai (${bulkProcessed} / ${bulkTotalToRun})`) }}
+                                            </span>
+                                        </div>
+                                        <span class="text-sm font-black font-mono text-slate-900 dark:text-white">{{ bulkProgressPercent }}%</span>
+                                    </div>
+
+                                    <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-gray-700 overflow-hidden">
+                                        <div
+                                            class="h-full rounded-full transition-all duration-300"
+                                            :class="bulkRunStats.failed > 0 && !bulkRunning ? 'bg-gradient-to-r from-emerald-500 via-amber-500 to-rose-500' : 'bg-gradient-to-r from-rose-500 to-emerald-500'"
+                                            :style="{ width: `${bulkProgressPercent}%` }"
+                                        ></div>
+                                    </div>
+
+                                    <div class="grid grid-cols-3 gap-2 pt-1">
+                                        <div class="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-center">
+                                            <div class="text-lg font-black text-emerald-700 dark:text-emerald-300">{{ bulkRunStats.kicked }}</div>
+                                            <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Diputus</div>
+                                        </div>
+                                        <div class="p-2.5 rounded-lg bg-slate-100 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 text-center">
+                                            <div class="text-lg font-black text-slate-700 dark:text-slate-200">{{ bulkRunStats.already_offline }}</div>
+                                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Sudah Offline</div>
+                                        </div>
+                                        <div class="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-center">
+                                            <div class="text-lg font-black text-rose-700 dark:text-rose-300">{{ bulkRunStats.failed }}</div>
+                                            <div class="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Gagal</div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Live Execution Log -->
+                                <div class="rounded-xl border border-slate-200 dark:border-gray-700 overflow-hidden">
+                                    <div class="px-3.5 py-2 bg-slate-50 dark:bg-gray-800 border-b border-slate-200 dark:border-gray-700 flex items-center justify-between">
+                                        <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">Log Eksekusi Real-Time</span>
+                                        <span class="text-[11px] font-mono text-slate-400">{{ bulkResults.length }} entri</span>
+                                    </div>
+                                    <div class="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-gray-800">
+                                        <div
+                                            v-for="(res, idx) in bulkResults"
+                                            :key="`${res.username}-${idx}`"
+                                            class="px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
+                                        >
+                                            <div class="min-w-0 flex items-center gap-2">
+                                                <span v-if="res.ok && !res.already_offline" class="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 font-bold text-[10px]">✓</span>
+                                                <span v-else-if="res.ok && res.already_offline" class="w-5 h-5 rounded-full bg-slate-100 dark:bg-gray-800 text-slate-500 flex items-center justify-center shrink-0 font-bold text-[10px]">•</span>
+                                                <span v-else class="w-5 h-5 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 font-bold text-[10px]">✕</span>
+                                                <div class="min-w-0">
+                                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                                        <span class="font-bold text-slate-800 dark:text-slate-100 truncate max-w-[180px]">{{ res.name }}</span>
+                                                        <span class="font-mono text-[11px] text-slate-500 dark:text-slate-400">{{ res.username }}</span>
+                                                    </div>
+                                                    <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate">{{ res.message }}</p>
+                                                </div>
+                                            </div>
+                                            <span :class="[
+                                                'px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap shrink-0',
+                                                res.ok && !res.already_offline
+                                                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                                                    : (res.ok && res.already_offline
+                                                        ? 'bg-slate-100 dark:bg-gray-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-gray-700'
+                                                        : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800')
+                                            ]">
+                                                {{ res.method }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Modal Footer -->
+                        <div class="px-5 py-3.5 border-t border-slate-200 dark:border-gray-800 bg-slate-50/80 dark:bg-gray-900/90 flex items-center justify-between gap-2 shrink-0">
+                            <template v-if="bulkPhase === 'configure'">
+                                <button
+                                    type="button"
+                                    @click="closeBulkKickModal"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="executeBulkKick()"
+                                    :disabled="bulkLoadingTargets || bulkTargets.length === 0"
+                                    class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 shadow-md shadow-rose-500/20 disabled:opacity-45 disabled:cursor-not-allowed transition-all cursor-pointer"
+                                >
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                                    </svg>
+                                    <span>Eksekusi Kick ({{ bulkTargets.length }} Sesi)</span>
+                                </button>
+                            </template>
+
+                            <template v-else>
+                                <div class="flex items-center gap-2">
+                                    <button
+                                        v-if="bulkRunning"
+                                        type="button"
+                                        @click="abortBulkKick"
+                                        class="px-3.5 py-2 rounded-xl text-xs font-extrabold text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 hover:bg-amber-200 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700 transition-colors cursor-pointer"
+                                    >
+                                        Hentikan Proses
+                                    </button>
+                                    <button
+                                        v-if="!bulkRunning && bulkFailedTargets.length > 0"
+                                        type="button"
+                                        @click="retryFailedBulkKick"
+                                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 dark:hover:bg-rose-900/60 border border-rose-300 dark:border-rose-700 transition-colors cursor-pointer"
+                                    >
+                                        <span>Ulangi yang Gagal ({{ bulkFailedTargets.length }})</span>
+                                    </button>
+                                </div>
+                                <button
+                                    type="button"
+                                    @click="finishAndCloseBulkModal"
+                                    :disabled="bulkRunning"
+                                    class="px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                >
+                                    Tutup &amp; Muat Ulang
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </Transition>
+        </Teleport>
     </AppLayout>
 </template>
 
@@ -694,6 +1174,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import DataTable from '@/Components/DataTable.vue';
+import { checkUserPermission } from '@/Directives/can';
 import Swal from 'sweetalert2';
 
 const props = defineProps({
@@ -727,20 +1208,388 @@ const filterPackage = ref(props.filters?.package_id || '');
 const filterStatus = ref(props.filters?.status || 'all');
 const filterMode = ref(props.filters?.mode || 'all');
 
+// Permission & Bulk Kick State
+const canKick = computed(() => checkUserPermission('customers_active_suspend'));
+const selectedIds = ref([]);
+const selectedRowsMap = ref(new Map());
+
+function isRowKickable(row) {
+    return Boolean(row && row.is_online && row.username && row.username !== '-');
+}
+
+// Sinkronkan metadata baris terpilih lintas halaman & bersihkan baris yang sudah offline
+watch(() => props.customers?.data, (rows) => {
+    if (!Array.isArray(rows)) return;
+    const nextMap = new Map(selectedRowsMap.value);
+    const offlineIds = new Set();
+    rows.forEach((r) => {
+        if (isRowKickable(r)) {
+            if (selectedIds.value.includes(r.id)) {
+                nextMap.set(r.id, r);
+            }
+        } else {
+            offlineIds.add(r.id);
+            nextMap.delete(r.id);
+        }
+    });
+    if (offlineIds.size > 0) {
+        const cleaned = selectedIds.value.filter((id) => !offlineIds.has(id));
+        if (cleaned.length !== selectedIds.value.length) {
+            selectedIds.value = cleaned;
+        }
+    }
+    selectedRowsMap.value = nextMap;
+}, { immediate: true });
+
+watch(selectedIds, (ids) => {
+    const nextMap = new Map();
+    const currentRows = props.customers?.data || [];
+    const currentById = new Map(currentRows.map((r) => [r.id, r]));
+
+    ids.forEach((id) => {
+        const row = currentById.get(id) || selectedRowsMap.value.get(id);
+        if (row && isRowKickable(row)) {
+            nextMap.set(id, row);
+        }
+    });
+    selectedRowsMap.value = nextMap;
+    if (nextMap.size !== ids.length) {
+        selectedIds.value = Array.from(nextMap.keys());
+    }
+}, { deep: true });
+
+const selectedRowsList = computed(() => {
+    return selectedIds.value
+        .map((id) => selectedRowsMap.value.get(id))
+        .filter((r) => r && isRowKickable(r));
+});
+
+const selectedSummary = computed(() => {
+    let online = 0;
+    let isolir = 0;
+    selectedRowsList.value.forEach((r) => {
+        if (r.status_connection === 'isolir') isolir++;
+        else online++;
+    });
+    return { total: selectedRowsList.value.length, online, isolir };
+});
+
+function clearSelection() {
+    selectedIds.value = [];
+    selectedRowsMap.value = new Map();
+}
+
+// Smart Bulk Kick Command Center Modal State
+const bulkModalOpen = ref(false);
+const bulkPhase = ref('configure'); // 'configure' | 'running'
+const bulkScope = ref('selected'); // 'selected' | 'filtered' | 'isolir' | 'online_all'
+const bulkTargets = ref([]);
+const bulkLoadingTargets = ref(false);
+const bulkPreviewSearch = ref('');
+const bulkSyncRadius = ref(false);
+const bulkReason = ref('');
+const bulkRunning = ref(false);
+const bulkAborted = ref(false);
+const bulkProcessed = ref(0);
+const bulkTotalToRun = ref(0);
+const bulkResults = ref([]);
+let bulkAbortController = null;
+let bulkOriginalTargetsMap = new Map();
+
+const bulkTargetSummary = computed(() => {
+    let online = 0;
+    let isolir = 0;
+    bulkTargets.value.forEach((t) => {
+        if (t.status_connection === 'isolir') isolir++;
+        else online++;
+    });
+    return { total: bulkTargets.value.length, online, isolir };
+});
+
+const filteredBulkTargets = computed(() => {
+    const q = bulkPreviewSearch.value.trim().toLowerCase();
+    if (!q) return bulkTargets.value;
+    return bulkTargets.value.filter((t) =>
+        [t.name, t.username, t.ip_address, t.area, t.package, t.customer_code]
+            .some((v) => v && String(v).toLowerCase().includes(q))
+    );
+});
+
+const bulkProgressPercent = computed(() => {
+    if (bulkTotalToRun.value <= 0) return 0;
+    return Math.min(100, Math.round((bulkProcessed.value / bulkTotalToRun.value) * 100));
+});
+
+const bulkRunStats = computed(() => {
+    let kicked = 0;
+    let already_offline = 0;
+    let failed = 0;
+    bulkResults.value.forEach((r) => {
+        if (r.ok && !r.already_offline) kicked++;
+        else if (r.ok && r.already_offline) already_offline++;
+        else failed++;
+    });
+    return { kicked, already_offline, failed };
+});
+
+const bulkFailedTargets = computed(() => {
+    return bulkResults.value
+        .filter((r) => !r.ok)
+        .map((r) => bulkOriginalTargetsMap.get(String(r.username || '').toLowerCase()))
+        .filter(Boolean);
+});
+
+function getCsrfHeaders() {
+    const headers = {
+        'Accept': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+    };
+    const meta = typeof document !== 'undefined' ? document.querySelector('meta[name="csrf-token"]') : null;
+    if (meta?.content) {
+        headers['X-CSRF-TOKEN'] = meta.content;
+    }
+    if (typeof document !== 'undefined' && document.cookie) {
+        const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+        if (match) {
+            headers['X-XSRF-TOKEN'] = decodeURIComponent(match[1]);
+        }
+    }
+    return headers;
+}
+
+function mapRowToTarget(r) {
+    return {
+        id: r.id,
+        customer_id: r.customer_id ?? r.id,
+        customer_code: r.customer_code || '',
+        name: r.name || r.username,
+        username: r.username,
+        ip_address: r.ip_address || null,
+        nas_ip: r.nas_ip || null,
+        area: typeof r.area === 'object' ? (r.area?.name || '') : (r.area || ''),
+        package: typeof r.package === 'object' ? (r.package?.name || '') : (r.package || ''),
+        status_connection: r.status_connection || 'online',
+    };
+}
+
+async function openBulkKickModal(preferredScope = null) {
+    bulkModalOpen.value = true;
+    bulkPhase.value = 'configure';
+    bulkPreviewSearch.value = '';
+    bulkResults.value = [];
+    bulkProcessed.value = 0;
+    bulkTotalToRun.value = 0;
+    bulkAborted.value = false;
+
+    const initialScope = preferredScope
+        || (selectedRowsList.value.length > 0
+            ? 'selected'
+            : (filterStatus.value === 'isolir'
+                ? 'isolir'
+                : (hasActiveFilter.value ? 'filtered' : ((props.stats?.isolir_online ?? 0) > 0 && props.stats?.online === 0 ? 'isolir' : 'filtered'))));
+
+    await selectBulkScope(initialScope);
+}
+
+async function selectBulkScope(scope) {
+    bulkScope.value = scope;
+    bulkPreviewSearch.value = '';
+
+    if (scope === 'selected') {
+        bulkTargets.value = selectedRowsList.value.map(mapRowToTarget);
+        return;
+    }
+
+    bulkLoadingTargets.value = true;
+    bulkTargets.value = [];
+    try {
+        const params = new URLSearchParams();
+        params.set('scope', scope);
+        if (scope === 'filtered') {
+            if (filterArea.value) params.set('area_id', filterArea.value);
+            if (filterPackage.value) params.set('package_id', filterPackage.value);
+            if (filterStatus.value && filterStatus.value !== 'all') params.set('status', filterStatus.value);
+            if (filterMode.value && filterMode.value !== 'all') params.set('mode', filterMode.value);
+            const urlSearch = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('search') : '';
+            const activeSearch = urlSearch || props.filters?.search || '';
+            if (activeSearch) params.set('search', activeSearch);
+        }
+
+        const resp = await fetch(`/customers/connections/bulk-kick-targets?${params.toString()}`, {
+            method: 'GET',
+            credentials: 'same-origin',
+            headers: getCsrfHeaders(),
+        });
+
+        if (resp.status === 419) {
+            window.location.reload();
+            return;
+        }
+        if (!resp.ok) {
+            throw new Error(`Gagal memuat target (HTTP ${resp.status})`);
+        }
+        const data = await resp.json();
+        bulkTargets.value = Array.isArray(data.targets) ? data.targets : [];
+    } catch (err) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Gagal Memuat Target',
+            text: err?.message || 'Terjadi kesalahan saat mengambil daftar sesi aktif.',
+        });
+    } finally {
+        bulkLoadingTargets.value = false;
+    }
+}
+
+function removeBulkTarget(username) {
+    const key = String(username || '').toLowerCase();
+    bulkTargets.value = bulkTargets.value.filter((t) => String(t.username || '').toLowerCase() !== key);
+}
+
+async function executeBulkKick(customList = null) {
+    const list = Array.isArray(customList) ? customList : [...bulkTargets.value];
+    if (list.length === 0 || bulkRunning.value) return;
+
+    bulkPhase.value = 'running';
+    bulkRunning.value = true;
+    bulkAborted.value = false;
+    bulkProcessed.value = 0;
+    bulkTotalToRun.value = list.length;
+    bulkResults.value = [];
+    bulkOriginalTargetsMap = new Map(list.map((t) => [String(t.username || '').toLowerCase(), t]));
+    bulkAbortController = new AbortController();
+
+    const CHUNK_SIZE = 5;
+
+    try {
+        for (let i = 0; i < list.length; i += CHUNK_SIZE) {
+            if (bulkAborted.value) break;
+
+            const chunk = list.slice(i, i + CHUNK_SIZE);
+            const payload = {
+                targets: chunk.map((t) => ({
+                    username: t.username,
+                    customer_id: t.customer_id ?? t.id ?? null,
+                    code: t.customer_code || null,
+                    name: t.name || t.username,
+                    nas_ip: t.nas_ip || null,
+                })),
+                sync_radius: bulkSyncRadius.value,
+                reason: bulkReason.value.trim() || null,
+            };
+
+            try {
+                const resp = await fetch('/radius/online-users/bulk-disconnect', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    signal: bulkAbortController.signal,
+                    headers: {
+                        ...getCsrfHeaders(),
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(payload),
+                });
+
+                if (resp.status === 419) {
+                    bulkAborted.value = true;
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Sesi Login Berakhir',
+                        text: 'Halaman akan dimuat ulang agar token keamanan diperbarui.',
+                    }).then(() => window.location.reload());
+                    break;
+                }
+
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    const errMsg = data?.message || `HTTP ${resp.status}`;
+                    chunk.forEach((t) => {
+                        bulkResults.value.push({
+                            username: t.username,
+                            name: t.name || t.username,
+                            ok: false,
+                            already_offline: false,
+                            method: 'Error',
+                            message: errMsg,
+                        });
+                    });
+                } else if (Array.isArray(data.results)) {
+                    bulkResults.value.push(...data.results);
+                }
+            } catch (err) {
+                if (err?.name === 'AbortError') {
+                    bulkAborted.value = true;
+                    break;
+                }
+                chunk.forEach((t) => {
+                    bulkResults.value.push({
+                        username: t.username,
+                        name: t.name || t.username,
+                        ok: false,
+                        already_offline: false,
+                        method: 'Network Error',
+                        message: err?.message || 'Koneksi terputus saat mengirim batch',
+                    });
+                });
+            }
+
+            bulkProcessed.value = Math.min(list.length, i + chunk.length);
+        }
+    } finally {
+        bulkRunning.value = false;
+        bulkAbortController = null;
+    }
+}
+
+function abortBulkKick() {
+    bulkAborted.value = true;
+    if (bulkAbortController) {
+        try {
+            bulkAbortController.abort();
+        } catch {}
+    }
+}
+
+function retryFailedBulkKick() {
+    const failed = [...bulkFailedTargets.value];
+    if (failed.length === 0) return;
+    executeBulkKick(failed);
+}
+
+function closeBulkKickModal() {
+    if (bulkRunning.value) return;
+    if (bulkPhase.value === 'running' && bulkResults.value.length > 0) {
+        finishAndCloseBulkModal();
+        return;
+    }
+    bulkModalOpen.value = false;
+}
+
+function finishAndCloseBulkModal() {
+    if (bulkRunning.value) return;
+    bulkModalOpen.value = false;
+    clearSelection();
+    refreshData(false);
+}
+
 // Loading & Operation States
 const refreshing = ref(false);
 const kicking = ref(null);
 
-// NOC Auto-Refresh Engine (30s)
+// NOC Auto-Refresh Engine (30s) — otomatis dijeda saat memilih checkbox / modal bulk kick terbuka
 const autoRefreshEnabled = ref(true);
 const countdown = ref(30);
 let timerInterval = null;
+
+const autoRefreshPaused = computed(() => {
+    return selectedIds.value.length > 0 || bulkModalOpen.value || bulkRunning.value;
+});
 
 function startAutoRefreshTimer() {
     stopAutoRefreshTimer();
     countdown.value = 30;
     timerInterval = setInterval(() => {
-        if (!autoRefreshEnabled.value || refreshing.value || kicking.value) {
+        if (!autoRefreshEnabled.value || autoRefreshPaused.value || refreshing.value || kicking.value) {
             return;
         }
         if (countdown.value > 1) {
@@ -772,6 +1621,11 @@ onMounted(() => {
 
 onUnmounted(() => {
     stopAutoRefreshTimer();
+    if (bulkAbortController) {
+        try {
+            bulkAbortController.abort();
+        } catch {}
+    }
 });
 
 // Watch props.filters to keep reactive state in sync
@@ -916,7 +1770,11 @@ function kickSession(row) {
     }).then((result) => {
         if (result.isConfirmed) {
             kicking.value = row.username;
-            router.post('/radius/online-users/disconnect', { username: row.username }, {
+            router.post('/radius/online-users/disconnect', {
+                username: row.username,
+                code: row.customer_code || undefined,
+                nasipaddress: row.nas_ip || undefined,
+            }, {
                 preserveScroll: true,
                 onSuccess: () => {
                     Swal.fire({
