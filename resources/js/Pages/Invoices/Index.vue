@@ -161,6 +161,10 @@
         >
             <template #filters>
                 <div class="flex flex-wrap items-center gap-2.5 w-full">
+                    <label v-if="filterTabVal === 'semua'" v-can="'invoices_filter_period'" class="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-2.5 py-1.5 shadow-2xs text-xs font-semibold text-slate-700">
+                        <span>Periode Tagihan</span>
+                        <input type="month" v-model="filterPeriodVal" @change="applyFilters" class="border-0 p-0 text-xs text-gray-700 focus:ring-0 bg-transparent cursor-pointer" aria-label="Periode tagihan" />
+                    </label>
                     <!-- 1. Rentang Tanggal (Pill Capsule Rapi) -->
                     <div v-can="'invoices_filter_period'" class="flex items-center gap-1.5 bg-white border border-gray-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
                         <svg class="w-3.5 h-3.5 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -495,34 +499,35 @@
                     </div>
                 </td>
                 <td>
-                    <span v-if="row.last_payment_date" class="flex flex-col">
-                        <span class="text-[11px] text-gray-600">{{ row.last_payment_date }}</span>
+                    <span v-if="row.previous_payment" class="flex flex-col" :title="'Invoice lunas periode ' + row.previous_payment.period + (row.previous_payment.invoice_number ? ' • ' + row.previous_payment.invoice_number : '')">
+                        <span class="text-[11px] text-gray-600">{{ row.previous_payment.date }}</span>
+                        <span class="text-[9px] text-gray-400">Periode {{ row.previous_payment.period }}</span>
                         <span 
                             class="text-[9px] font-bold uppercase mt-0.5 tracking-tight flex items-center gap-0.5 flex-wrap"
                             :class="{
-                                'text-emerald-600': row.last_payment_method === 'reseller_balance',
-                                'text-indigo-600': row.last_payment_method === 'transfer' || row.last_payment_method === 'payment_gateway',
-                                'text-blue-600': row.last_payment_method === 'cash',
-                                'text-purple-600': row.last_payment_method === 'qris',
+                                'text-emerald-600': row.previous_payment.method === 'reseller_balance',
+                                'text-indigo-600': row.previous_payment.method === 'transfer' || row.previous_payment.method === 'payment_gateway',
+                                'text-blue-600': row.previous_payment.method === 'cash',
+                                'text-purple-600': row.previous_payment.method === 'qris',
                             }"
                         >
-                            <span>{{ formatPaymentMethod(row.last_payment_method) }}</span>
-                            <template v-if="row.last_payment_method === 'transfer' && extractBankName(row.last_payment_notes)">
-                                <span>- {{ extractBankName(row.last_payment_notes) }}</span>
+                            <span>{{ formatPaymentMethod(row.previous_payment.method) }}</span>
+                            <template v-if="row.previous_payment.method === 'transfer' && extractBankName(row.previous_payment.notes)">
+                                <span>- {{ extractBankName(row.previous_payment.notes) }}</span>
                             </template>
-                            <template v-else-if="row.last_payment_method === 'reseller_balance' && !row.last_payment_collector && extractResellerName(row.last_payment_notes)">
+                            <template v-else-if="row.previous_payment.method === 'reseller_balance' && !row.previous_payment.collector && extractResellerName(row.previous_payment.notes)">
                                 <span class="font-extrabold text-emerald-700">
-                                    - {{ extractResellerName(row.last_payment_notes) }}
+                                    - {{ extractResellerName(row.previous_payment.notes) }}
                                 </span>
                             </template>
                         </span>
 
                         <!-- Akun / Petugas yang Memproses Invoice -->
-                        <span v-if="row.last_payment_collector || extractResellerName(row.last_payment_notes)" class="text-[9px] text-slate-500 font-medium flex items-center gap-1 mt-0.5" :title="'Diproses oleh akun: ' + (row.last_payment_collector || extractResellerName(row.last_payment_notes))">
+                        <span v-if="row.previous_payment.collector || extractResellerName(row.previous_payment.notes)" class="text-[9px] text-slate-500 font-medium flex items-center gap-1 mt-0.5" :title="'Diproses oleh akun: ' + (row.previous_payment.collector || extractResellerName(row.previous_payment.notes))">
                             <svg class="w-2.5 h-2.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-                            <span class="truncate">Oleh: <strong class="text-slate-700 font-semibold">{{ row.last_payment_collector || extractResellerName(row.last_payment_notes) }}</strong></span>
+                            <span class="truncate">Oleh: <strong class="text-slate-700 font-semibold">{{ row.previous_payment.collector || extractResellerName(row.previous_payment.notes) }}</strong></span>
                         </span>
-                        <span v-else-if="row.last_payment_method === 'payment_gateway'" class="text-[9px] text-indigo-500 font-medium flex items-center gap-1 mt-0.5" title="Diproses otomatis oleh sistem payment gateway">
+                        <span v-else-if="row.previous_payment.method === 'payment_gateway'" class="text-[9px] text-indigo-500 font-medium flex items-center gap-1 mt-0.5" title="Diproses otomatis oleh sistem payment gateway">
                             <svg class="w-2.5 h-2.5 text-indigo-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                             <span>Oleh: <strong class="font-semibold">Sistem Otomatis</strong></span>
                         </span>
@@ -2551,6 +2556,7 @@ const filterAreaVal = ref(props.filters?.area_id || '');
 const filterPackageVal = ref(props.filters?.package_id || '');
 const filterBillingTypeVal = ref(props.filters?.billing_type || '');
 const filterBankVal = ref(props.filters?.bank || '');
+const filterPeriodVal = ref(props.filters?.period || '');
 const filterStartDate = ref(props.filters?.start_date || '');
 const filterEndDate = ref(props.filters?.end_date || '');
 
@@ -2641,6 +2647,7 @@ function applyFilters() {
         package_id: filterPackageVal.value || undefined,
         billing_type: filterBillingTypeVal.value || undefined,
         bank: filterBankVal.value || undefined,
+        period: filterTabVal.value === 'semua' ? (filterPeriodVal.value || undefined) : undefined,
         start_date: filterStartDate.value || undefined,
         end_date: filterEndDate.value || undefined,
     }, { preserveState: true, preserveScroll: true, replace: true });
@@ -2652,6 +2659,7 @@ function resetFilters() {
     filterPackageVal.value = '';
     filterBillingTypeVal.value = '';
     filterBankVal.value = '';
+    filterPeriodVal.value = '';
     filterStartDate.value = '';
     filterEndDate.value = '';
     applyFilters();
@@ -2691,6 +2699,7 @@ function exportExcel() {
     if (filterPackageVal.value) params.set('package_id', filterPackageVal.value);
     if (filterBillingTypeVal.value) params.set('billing_type', filterBillingTypeVal.value);
     if (filterBankVal.value) params.set('bank', filterBankVal.value);
+    if (filterTabVal.value === 'semua' && filterPeriodVal.value) params.set('period', filterPeriodVal.value);
     if (filterStartDate.value) params.set('start_date', filterStartDate.value);
     if (filterEndDate.value) params.set('end_date', filterEndDate.value);
     
@@ -2707,6 +2716,7 @@ function printList(mode = 'print') {
     if (filterPackageVal.value) params.set('package_id', filterPackageVal.value);
     if (filterBillingTypeVal.value) params.set('billing_type', filterBillingTypeVal.value);
     if (filterBankVal.value) params.set('bank', filterBankVal.value);
+    if (filterTabVal.value === 'semua' && filterPeriodVal.value) params.set('period', filterPeriodVal.value);
     if (filterStartDate.value) params.set('start_date', filterStartDate.value);
     if (filterEndDate.value) params.set('end_date', filterEndDate.value);
     
@@ -2720,6 +2730,7 @@ watch(() => props.filters, (newFilters) => {
     filterPackageVal.value = newFilters?.package_id || '';
     filterBillingTypeVal.value = newFilters?.billing_type || '';
     filterBankVal.value = newFilters?.bank || '';
+    filterPeriodVal.value = newFilters?.period || '';
     filterStartDate.value = newFilters?.start_date || '';
     filterEndDate.value = newFilters?.end_date || '';
 }, { deep: true });
