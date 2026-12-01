@@ -720,6 +720,84 @@
     .workspace-ui .group-badge__dot { display: none; }
     .workspace-ui .apm-sidebar input { border-radius: 10px; font-size: 11px; box-shadow: none; }
 
+    /* Executive Luxury Sidebar Overrides (.apm-sidebar-lux) */
+    .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button):focus:not(:focus-visible) {
+        outline: none !important;
+        box-shadow: none !important;
+    }
+    .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-group-btn {
+        background: transparent;
+    }
+    .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-group-btn:hover {
+        background-color: rgba(99, 102, 241, 0.06) !important;
+    }
+    html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-group-btn:hover {
+        background-color: rgba(129, 140, 248, 0.08) !important;
+    }
+    .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-group-btn svg {
+        color: currentColor !important;
+        stroke: currentColor !important;
+        stroke-width: 2px !important;
+    }
+    .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp .lux-group-icon svg {
+        color: currentColor !important;
+        stroke: currentColor !important;
+        stroke-width: 1.9px !important;
+    }
+    .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp span.lux-group-count {
+        color: #64748b !important;
+        font-weight: 600 !important;
+    }
+    html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp span.lux-group-count {
+        color: #94a3b8 !important;
+        font-weight: 600 !important;
+    }
+    .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp[aria-expanded="true"] span.lux-group-count {
+        color: #4338ca !important;
+    }
+    html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp[aria-expanded="true"] span.lux-group-count {
+        color: #a5b4fc !important;
+    }
+    .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active,
+    .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button).lux-nav-active,
+    .workspace-ui .apm-sidebar.apm-sidebar-lux nav [data-active="true"].lux-nav-active,
+    .workspace-ui .apm-sidebar.apm-sidebar-lux nav [aria-current="page"].lux-nav-active {
+        background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%) !important;
+        color: #ffffff !important;
+        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.24) !important;
+        border-radius: 10px !important;
+    }
+    .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > div,
+    .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active svg {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }
+    html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active,
+    html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button).lux-nav-active,
+    html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux nav [data-active="true"].lux-nav-active,
+    html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux nav [aria-current="page"].lux-nav-active {
+        background: linear-gradient(100deg, rgba(99, 102, 241, 0.26) 0%, rgba(139, 92, 246, 0.14) 100%) !important;
+        color: #e0e7ff !important;
+        box-shadow: inset 3px 0 0 #818cf8, inset 0 0 0 1px rgba(129, 140, 248, 0.22) !important;
+    }
+    html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > div,
+    html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active svg {
+        color: #c7d2fe !important;
+        stroke: #c7d2fe !important;
+    }
+    .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[aria-current="page"].lux-sub-active,
+    .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active {
+        background: rgba(79, 70, 229, 0.09) !important;
+        color: #4338ca !important;
+        box-shadow: none !important;
+    }
+    html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[aria-current="page"].lux-sub-active,
+    html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active {
+        background: rgba(129, 140, 248, 0.14) !important;
+        color: #c7d2fe !important;
+        box-shadow: none !important;
+    }
+
     /* Topbar Subtitle & Header Typography */
     .workspace-ui .apm-topbar p,
     .workspace-ui .workspace-page-heading p {
