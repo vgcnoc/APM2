@@ -184,7 +184,9 @@ class CustomerMaterialService
         ) {
             $installedMatId = $replacementData['installed_material_id'] ?? null;
             $installedMat = is_numeric($installedMatId) ? CustomerInstalledMaterial::find($installedMatId) : null;
-            if (!$installedMat && !empty($replacementData['item_name'])) {
+            // An ONT swap may already have installed the replacement before this handover.
+            // A fuzzy name search could otherwise mark that new ONT as dismantled.
+            if (!$installedMat && empty($replacementData['ont_id']) && empty($replacementData['skip_installed_material_lookup']) && !empty($replacementData['item_name'])) {
                 $installedMat = CustomerInstalledMaterial::where('customer_id', $customer->id)
                     ->where(function ($q) use ($replacementData) {
                         $q->where('item_name', $replacementData['item_name'])

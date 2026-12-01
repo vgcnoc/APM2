@@ -1138,6 +1138,27 @@ class PgkController extends Controller
             'additional_materials.*.notes' => 'nullable|string',
         ]);
 
+        $preserveRecordedMaterials = false;
+        if ($pgk->ont_replacement_status === 'installed') {
+            $installedOnt = $pgk->prepared_ont_id ? Ont::find($pgk->prepared_ont_id) : null;
+            if (!$installedOnt || (int) $installedOnt->customer_id !== (int) $pgk->customer_id || $request->input('ont_replacement_action') === 'cancelled') {
+                return redirect()->back()->with('error', 'Status pergantian ONT perlu diperiksa administrator sebelum laporan dilanjutkan.');
+            }
+            $preserveRecordedMaterials = $pgk->status !== 'completed' && MaterialTransaction::where('source_type', 'pgk')->where('source_id', $pgk->id)->where('type', 'in')->where('request_type', 'return_handover')->where('status', 'approved')->exists();
+            if ($preserveRecordedMaterials) {
+                if (!empty($request->input('additional_materials'))) {
+                    return redirect()->back()->with('error', 'Retur material sudah disetujui. Hubungi administrator jika material tambahan perlu diubah.');
+                }
+                foreach ($request->input('materials', []) as $input) {
+                    $id = $input['id'] ?? $input['pgk_material_id'] ?? null;
+                    $record = $id ? PgkMaterial::where('pgk_ticket_id', $pgk->id)->find($id) : null;
+                    if (!$record || abs((float) ($input['quantity_used'] ?? 0) - (float) $record->quantity_used) > 0.001 || (isset($input['quantity_returned']) && abs((float) $input['quantity_returned'] - (float) $record->quantity_returned) > 0.001)) {
+                        return redirect()->back()->with('error', 'Retur material sudah disetujui. Hubungi administrator jika jumlah material perlu diubah.');
+                    }
+                }
+            }
+        }
+
         $photoBeforePath = $pgk->photo_before;
         if ($request->hasFile('photo_before')) {
             $photoBeforePath = $request->file('photo_before')->store('pgk_photos', 'public');
@@ -1151,7 +1172,7 @@ class PgkController extends Controller
         $areaId = $pgk->area_id ?? $pgk->customer?->area_id;
 
         // 1. Handle Rekonsiliasi Material Bekal Awal (Serah Terima Pengembalian Gudang)
-        if (!empty($request->materials) && is_array($request->materials)) {
+        if (!$preserveRecordedMaterials && !empty($request->materials) && is_array($request->materials)) {
             \App\Services\MaterialHandoverService::replacePendingOrApprovedReturnHandover(
                 'pgk',
                 $pgk->id,
@@ -1309,7 +1330,15 @@ class PgkController extends Controller
         $ontSwapped = false;
         $ontReturned = false;
 
-        if ($preparedOnt && ($pgk->ont_replacement_status === 'prepared' || $ontAction)) {
+        if ($pgk->ont_replacement_status === 'installed' && $preparedOnt) {
+            if ((int) $preparedOnt->customer_id !== (int) $pgk->customer_id || $ontAction === 'cancelled') {
+                return redirect()->back()->with('error', 'Status pergantian ONT perlu diperiksa administrator sebelum laporan dilanjutkan.');
+            }
+            // A previous submission may already have installed the ONT before failing later.
+            // Continue its dismantle/report steps without installing or deducting stock again.
+            $oldOnt = $pgk->old_ont_id ? Ont::find($pgk->old_ont_id) : null;
+            $ontSwapped = true;
+        } elseif ($preparedOnt && ($pgk->ont_replacement_status === 'prepared' || $ontAction)) {
             if ($ontAction === 'installed') {
                 $customer = $pgk->customer;
                 $oldOnt = Ont::where('customer_id', $pgk->customer_id)
@@ -1552,11 +1581,8 @@ class PgkController extends Controller
         if ($ontSwapped && $oldOnt && !$handledOntDismantle && $pgk->customer) {
             $existingDismantle = \App\Models\CustomerMaterialDismantle::where('ticket_type', 'pgk')
                 ->where('ticket_id', $pgk->id)
-                ->where(function ($q) use ($oldOnt) {
+                ->where(function ($q) {
                     $q->where('item_name', 'like', '%ont%')->orWhere('item_name', 'like', '%modem%');
-                    if ($oldOnt->id) {
-                        $q->orWhere('ont_id', $oldOnt->id);
-                    }
                 })
                 ->exists();
 
@@ -1585,6 +1611,7 @@ class PgkController extends Controller
                         'replacement_type' => 'full',
                         'replacement_quantity' => 0,
                         'skip_installed_creation' => true,
+                        'skip_installed_material_lookup' => true,
                         'damage_reason' => $request->input('ont_replacement_notes') ?: 'Diganti unit baru pada tiket PGK #' . $pgk->ticket_number,
                     ]
                 );
