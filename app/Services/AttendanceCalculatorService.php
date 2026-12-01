@@ -1063,6 +1063,7 @@ class AttendanceCalculatorService
         // 1. Kumpulkan tanggal kehadiran unik (Reguler + Tim Khusus + Dinas Luar)
         $presentDates = [];
         $punctualityOffsets = []; // Menit hadir lebih awal/telat relatif terhadap shift
+        $usedShiftPatterns = []; // Deteksi karyawan rotasi lintas shift (mis. Long Shift + Shift Malam, atau Shift 1 + Shift 2 CS)
         $rawClockInSecs = [];
         $clockOutSecs = [];
         $totalLates = 0;
@@ -1105,6 +1106,13 @@ class AttendanceCalculatorService
             if (empty($punc['is_dinas_luar'])) {
                 $clampedEarly = max(-60, min(60, $punc['relative_early_minutes']));
                 $punctualityOffsets[] = $clampedEarly;
+
+                if ($resolvedShift && !empty($resolvedShift->start_time) && !empty($resolvedShift->end_time)) {
+                    $patKey = substr((string) $resolvedShift->start_time, 0, 5) . '-' . substr((string) $resolvedShift->end_time, 0, 5);
+                    if (!isset($usedShiftPatterns[$patKey])) {
+                        $usedShiftPatterns[$patKey] = $resolvedShift->name ?: $patKey;
+                    }
+                }
             }
 
             // Jam masuk & pulang untuk display
@@ -1180,23 +1188,32 @@ class AttendanceCalculatorService
         $leaves = (int) ($targetInfo['scheduled_leave_days'] ?? 0);
 
         // Rata-rata jam masuk & pulang (untuk display)
-        $avgClockInDisplaySec = !empty($rawClockInSecs) ? (array_sum($rawClockInSecs) / count($rawClockInSecs)) : null;
-        $avgClockInFormatted = $avgClockInDisplaySec !== null
-            ? sprintf("%02d:%02d WIB", (int) floor($avgClockInDisplaySec / 3600), (int) floor(((int) $avgClockInDisplaySec % 3600) / 60))
-            : '-';
-
-        $avgClockOutSec = !empty($clockOutSecs) ? (array_sum($clockOutSecs) / count($clockOutSecs)) : null;
-        $avgClockOutFormatted = $avgClockOutSec !== null
-            ? sprintf("%02d:%02d WIB", (int) floor($avgClockOutSec / 3600), (int) floor(((int) $avgClockOutSec % 3600) / 60))
-            : '-';
-
+        // Jika karyawan menjalani rotasi lintas shift (mis. Long Shift 08:00-23:00 & Shift Malam 23:00-08:00, atau Shift 1 & Shift 2 CS),
+        // rata-rata jam mentah (mis. 15:12 WIB) tidak relevan; tampilkan label rapi 'Rotasi Shift' / 'Sesuai Shift'.
+        $isRotatingShift = count($usedShiftPatterns) > 1;
         $todayStr = Carbon::today('Asia/Jakarta')->format('Y-m-d');
         $hasActiveAttendanceToday = $empAtts->contains(function ($a) use ($todayStr) {
             $d = is_string($a->date) ? substr($a->date, 0, 10) : $a->date->format('Y-m-d');
             return $d === $todayStr && !empty($a->clock_in) && empty($a->clock_out);
         });
-        if ($avgClockOutFormatted === '-' && $hasActiveAttendanceToday) {
-            $avgClockOutFormatted = 'Belum Pulang';
+
+        if ($isRotatingShift) {
+            $avgClockInFormatted = 'Rotasi Shift';
+            $avgClockOutFormatted = ($hasActiveAttendanceToday && empty($clockOutSecs)) ? 'Belum Pulang' : 'Sesuai Shift';
+        } else {
+            $avgClockInDisplaySec = !empty($rawClockInSecs) ? (array_sum($rawClockInSecs) / count($rawClockInSecs)) : null;
+            $avgClockInFormatted = $avgClockInDisplaySec !== null
+                ? sprintf("%02d:%02d WIB", (int) floor($avgClockInDisplaySec / 3600), (int) floor(((int) $avgClockInDisplaySec % 3600) / 60))
+                : '-';
+
+            $avgClockOutSec = !empty($clockOutSecs) ? (array_sum($clockOutSecs) / count($clockOutSecs)) : null;
+            $avgClockOutFormatted = $avgClockOutSec !== null
+                ? sprintf("%02d:%02d WIB", (int) floor($avgClockOutSec / 3600), (int) floor(((int) $avgClockOutSec % 3600) / 60))
+                : '-';
+
+            if ($avgClockOutFormatted === '-' && $hasActiveAttendanceToday) {
+                $avgClockOutFormatted = 'Belum Pulang';
+            }
         }
 
         // Rata-rata kedisiplinan hadir lebih awal relatif terhadap shift (dalam menit)
@@ -1308,9 +1325,13 @@ class AttendanceCalculatorService
             $representativeShift = $employee->relationLoaded('shift') ? $employee->shift : ($employee->shift_id ? $shiftsById->get($employee->shift_id) : null);
         }
 
-        $shiftDisplayName = $representativeShift ? $representativeShift->name : 'Reguler';
-        if ($representativeShift && $representativeShift->formatted_time) {
-            $shiftDisplayName .= " ({$representativeShift->formatted_time})";
+        if ($isRotatingShift) {
+            $shiftDisplayName = 'Rotasi: ' . implode(' / ', array_slice(array_values($usedShiftPatterns), 0, 3));
+        } else {
+            $shiftDisplayName = $representativeShift ? $representativeShift->name : 'Reguler';
+            if ($representativeShift && $representativeShift->formatted_time) {
+                $shiftDisplayName .= " ({$representativeShift->formatted_time})";
+            }
         }
 
         return [
@@ -1323,6 +1344,7 @@ class AttendanceCalculatorService
             'branch' => $employee->area ? $employee->area->name : ($employee->branch ?: 'Pusat'),
             'area_id' => $employee->area_id,
             'shift_name' => $shiftDisplayName,
+            'is_rotating_shift' => $isRotatingShift,
             'is_schedule_custom' => $targetInfo['is_schedule_custom'],
             'target_days' => $targetDays,
             'presents' => $presents,
