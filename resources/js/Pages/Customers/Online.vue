@@ -5,15 +5,19 @@
             <div class="flex items-center gap-2">
                 <span :class="[
                     'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border shadow-xs transition-colors',
-                    stats.online > 0
+                    (stats.online > 0 || (stats.isolir_online ?? 0) > 0)
                         ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
                         : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
                 ]">
                     <span class="relative flex h-2 w-2">
-                        <span v-if="stats.online > 0" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                        <span :class="['relative inline-flex rounded-full h-2 w-2', stats.online > 0 ? 'bg-emerald-500' : 'bg-amber-500']"></span>
+                        <span v-if="stats.online > 0 || (stats.isolir_online ?? 0) > 0" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                        <span :class="['relative inline-flex rounded-full h-2 w-2', (stats.online > 0 || (stats.isolir_online ?? 0) > 0) ? 'bg-emerald-500' : 'bg-amber-500']"></span>
                     </span>
-                    <span>{{ stats.online > 0 ? `RADIUS NOC LIVE (${stats.online} SESI)` : 'RADIUS STANDBY' }}</span>
+                    <span>
+                        {{ (stats.online > 0 || (stats.isolir_online ?? 0) > 0)
+                            ? `RADIUS NOC LIVE (${stats.online} AKTIF${(stats.isolir_online ?? 0) > 0 ? ` • ${stats.isolir_online} ISOLIR` : ''})`
+                            : 'RADIUS STANDBY' }}
+                    </span>
                 </span>
                 <span class="text-xs text-gray-400 dark:text-gray-500">|</span>
                 <span class="text-xs text-gray-500 dark:text-gray-400 font-medium">
@@ -91,7 +95,12 @@
                     <span class="text-[11px] font-semibold text-emerald-600/80 dark:text-emerald-500">sesi</span>
                 </div>
                 <div class="mt-1 flex items-center justify-between text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                    <span>{{ stats.health_rate }}% Terhubung</span>
+                    <span>
+                        {{ stats.health_rate }}% Aktif
+                        <span v-if="(stats.isolir_online ?? 0) > 0" class="text-amber-600 dark:text-amber-400 font-bold">
+                            • +{{ stats.isolir_online }} isolir
+                        </span>
+                    </span>
                     <span class="opacity-0 group-hover:opacity-100 transition-opacity font-bold">Filter &rarr;</span>
                 </div>
             </div>
@@ -264,6 +273,25 @@
                 </button>
 
                 <button
+                    id="tab-status-isolir"
+                    type="button"
+                    @click="filterStatusTab('isolir')"
+                    :class="[
+                        'px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all duration-200 flex items-center gap-1.5 focus:outline-none focus:ring-0 select-none cursor-pointer',
+                        filterStatus === 'isolir'
+                            ? 'bg-amber-600 dark:bg-amber-600 text-white shadow-sm'
+                            : 'text-gray-600 dark:text-gray-400 hover:text-amber-700 dark:hover:text-amber-400 hover:bg-amber-50/60 dark:hover:bg-amber-950/40'
+                    ]"
+                    title="Pelanggan isolir/cuti yang PPPoE-nya masih terhubung ke profil VIZBILLISOLIR (internet diblokir)"
+                >
+                    <span :class="['inline-block w-2 h-2 rounded-full', filterStatus === 'isolir' ? 'bg-white' : 'bg-amber-500']"></span>
+                    <span>Isolir</span>
+                    <span :class="['px-1.5 py-0.5 rounded-full text-[10px] font-black', filterStatus === 'isolir' ? 'bg-amber-700 dark:bg-amber-800 text-amber-100' : 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300']">
+                        {{ stats.tab_isolir ?? stats.isolir_online ?? 0 }}
+                    </span>
+                </button>
+
+                <button
                     id="tab-status-offline"
                     type="button"
                     @click="filterStatusTab('offline')"
@@ -411,14 +439,22 @@
                         <div class="relative shrink-0">
                             <div :class="[
                                 'w-9 h-9 rounded-xl flex items-center justify-center text-xs font-black text-white shadow-sm ring-2',
-                                row.is_online ? 'ring-emerald-400 dark:ring-emerald-500 shadow-emerald-100 dark:shadow-none' : 'ring-rose-300 dark:ring-rose-600 shadow-rose-100 dark:shadow-none',
+                                row.status_connection === 'online'
+                                    ? 'ring-emerald-400 dark:ring-emerald-500 shadow-emerald-100 dark:shadow-none'
+                                    : (row.status_connection === 'isolir'
+                                        ? 'ring-amber-400 dark:ring-amber-500 shadow-amber-100 dark:shadow-none'
+                                        : 'ring-rose-300 dark:ring-rose-600 shadow-rose-100 dark:shadow-none'),
                                 getAvatarColor(row.name)
                             ]">
                                 {{ (row.name || 'P').charAt(0).toUpperCase() }}
                             </div>
                             <span :class="[
                                 'absolute -bottom-1 -right-1 w-3 h-3 rounded-full border-2 border-white dark:border-gray-800',
-                                row.is_online ? 'bg-emerald-500 ring-1 ring-emerald-300' : 'bg-rose-500 ring-1 ring-rose-200'
+                                row.status_connection === 'online'
+                                    ? 'bg-emerald-500 ring-1 ring-emerald-300'
+                                    : (row.status_connection === 'isolir'
+                                        ? 'bg-amber-500 ring-1 ring-amber-300'
+                                        : 'bg-rose-500 ring-1 ring-rose-200')
                             ]"></span>
                         </div>
                         <div class="flex flex-col min-w-0">
@@ -456,7 +492,7 @@
                     <div class="flex flex-col gap-1 items-start">
                         <div class="flex items-center gap-1.5 flex-wrap">
                             <span
-                                v-if="row.is_online"
+                                v-if="row.status_connection === 'online'"
                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 uppercase tracking-wider"
                             >
                                 <span class="relative flex h-2 w-2">
@@ -464,6 +500,16 @@
                                     <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                                 </span>
                                 Online
+                            </span>
+                            <span
+                                v-else-if="row.status_connection === 'isolir'"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 uppercase tracking-wider"
+                                title="Sesi PPPoE tersambung ke profil isolir (VIZBILLISOLIR) — akses internet diblokir"
+                            >
+                                <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                                </svg>
+                                {{ row.is_cuti ? 'Cuti • Terblokir' : (row.is_disabled ? 'Disable • Terblokir' : 'Isolir • Terblokir') }}
                             </span>
                             <span
                                 v-else
@@ -474,16 +520,21 @@
                             </span>
 
                             <span
-                                v-if="row.customer_status === 'suspended'"
+                                v-if="row.status_connection === 'offline' && row.is_restricted"
                                 class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800"
                             >
-                                Isolir
+                                {{ row.is_cuti ? 'Cuti' : (row.is_disabled ? 'Disable' : 'Isolir') }}
                             </span>
                         </div>
 
                         <!-- IP Address / Disconnect Cause -->
                         <div v-if="row.is_online && row.ip_address" class="flex items-center gap-1">
-                            <span class="inline-flex px-1.5 py-0.5 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-bold text-slate-800 dark:text-slate-200">
+                            <span :class="[
+                                'inline-flex px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold',
+                                row.status_connection === 'isolir'
+                                    ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+                                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
+                            ]">
                                 {{ row.ip_address }}
                             </span>
                             <button
@@ -558,10 +609,15 @@
 
                 <!-- Metrik Uptime / Terakhir Terhubung -->
                 <td>
-                    <!-- Online: Uptime + Live Traffic -->
+                    <!-- Online / Isolir Terhubung: Uptime + Live Traffic -->
                     <div v-if="row.is_online" class="flex flex-col gap-0.5">
-                        <div class="flex items-center gap-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
-                            <svg class="w-3.5 h-3.5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div :class="[
+                            'flex items-center gap-1 text-xs font-bold whitespace-nowrap',
+                            row.status_connection === 'isolir'
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-emerald-700 dark:text-emerald-400'
+                        ]">
+                            <svg :class="['w-3.5 h-3.5', row.status_connection === 'isolir' ? 'text-amber-500' : 'text-emerald-500']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                             </svg>
                             Up: {{ formatUptime(row.session_time) }}
@@ -571,6 +627,9 @@
                             <span class="text-gray-300 dark:text-gray-600">/</span>
                             <span class="text-amber-600 dark:text-amber-400" title="Upload">↑ {{ formatBytes(row.upload) }}</span>
                         </div>
+                        <span v-if="row.status_connection === 'isolir'" class="text-[9px] font-semibold text-amber-600 dark:text-amber-400">
+                            Akses diblokir (VIZBILLISOLIR)
+                        </span>
                         <span class="text-[9px] text-gray-400 dark:text-gray-500">Login: {{ formatDate(row.start_time) }}</span>
                     </div>
 

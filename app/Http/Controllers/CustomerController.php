@@ -445,6 +445,11 @@ class CustomerController extends Controller
             }
 
             $isOnline = !is_null($s);
+            $isCuti = $c->status === 'suspended' && !empty($c->suspend_end);
+            $isIsolated = $c->status === 'suspended' && empty($c->suspend_end);
+            $isDisabled = (bool) $c->connection_disabled;
+            $isRestricted = $isIsolated || $isCuti || $isDisabled;
+            $statusConnection = !$isOnline ? 'offline' : ($isRestricted ? 'isolir' : 'online');
             $displayUsername = $primaryUsername ?: ($s['username'] ?? '-');
 
             $lastSession = null;
@@ -474,7 +479,11 @@ class CustomerController extends Controller
                 'username' => $displayUsername,
                 'access_mode' => $c->package?->access_mode ?? $c->ont?->access_mode ?? 'pppoe',
                 'is_online' => $isOnline,
-                'status_connection' => $isOnline ? 'online' : 'offline',
+                'is_isolated' => $isIsolated,
+                'is_cuti' => $isCuti,
+                'is_disabled' => $isDisabled,
+                'is_restricted' => $isRestricted,
+                'status_connection' => $statusConnection,
                 'ip_address' => $isOnline ? ($s['framedipaddress'] ?? null) : null,
                 'mac_address' => ($s['callingstationid'] ?? null) ?: ($lastSession?->callingstationid ?: $c->ont?->mac_address),
                 'nas_ip' => $s['nasipaddress'] ?? null,
@@ -492,14 +501,16 @@ class CustomerController extends Controller
 
         // 5. Hitung Statistik Keseluruhan (Global Summary)
         $totalAll = $rows->count();
-        $totalOnline = $rows->where('is_online', true)->count();
-        $totalOffline = $rows->where('is_online', false)->count();
-        $healthRate = $totalAll > 0 ? round(($totalOnline / $totalAll) * 100, 1) : 0;
+        $totalOnline = $rows->where('status_connection', 'online')->count();
+        $totalIsolirOnline = $rows->where('status_connection', 'isolir')->count();
+        $totalOffline = $rows->where('status_connection', 'offline')->count();
+        $totalActiveEligible = $rows->where('is_restricted', false)->count();
+        $healthRate = $totalActiveEligible > 0 ? round(($totalOnline / $totalActiveEligible) * 100, 1) : 0;
 
         $pppoeCount = $rows->filter(fn($r) => str_contains(mb_strtolower($r['access_mode'] ?? ''), 'pppoe'))->count();
         $hotspotCount = $rows->filter(fn($r) => str_contains(mb_strtolower($r['access_mode'] ?? ''), 'hotspot'))->count();
 
-        // 6. Filter Berdasarkan Tab Status: 'all', 'online', 'offline'
+        // 6. Filter Berdasarkan Tab Status: 'all', 'online', 'isolir', 'offline'
         $statusTab = $request->query('status');
         if (!$statusTab && $request->is('*offline*')) {
             $statusTab = 'offline';
@@ -519,15 +530,18 @@ class CustomerController extends Controller
             });
         }
         $tabTotal = $modeRows->count();
-        $tabOnline = $modeRows->where('is_online', true)->count();
-        $tabOffline = $modeRows->where('is_online', false)->count();
+        $tabOnline = $modeRows->where('status_connection', 'online')->count();
+        $tabIsolir = $modeRows->where('status_connection', 'isolir')->count();
+        $tabOffline = $modeRows->where('status_connection', 'offline')->count();
 
         // Hitung statistik kontekstual untuk Mode Pills (sesuai Status yang dipilih)
         $statusRows = $rows;
         if ($statusTab === 'online') {
-            $statusRows = $rows->where('is_online', true);
+            $statusRows = $rows->where('status_connection', 'online');
+        } elseif ($statusTab === 'isolir') {
+            $statusRows = $rows->where('status_connection', 'isolir');
         } elseif ($statusTab === 'offline') {
-            $statusRows = $rows->where('is_online', false);
+            $statusRows = $rows->where('status_connection', 'offline');
         }
         $modePppoeCount = $statusRows->filter(fn($r) => str_contains(mb_strtolower($r['access_mode'] ?? ''), 'pppoe'))->count();
         $modeHotspotCount = $statusRows->filter(fn($r) => str_contains(mb_strtolower($r['access_mode'] ?? ''), 'hotspot'))->count();
@@ -535,12 +549,14 @@ class CustomerController extends Controller
         $stats = [
             'total' => $totalAll,
             'online' => $totalOnline,
+            'isolir_online' => $totalIsolirOnline,
             'offline' => $totalOffline,
             'health_rate' => $healthRate,
             'pppoe_count' => $pppoeCount,
             'hotspot_count' => $hotspotCount,
             'tab_total' => $tabTotal,
             'tab_online' => $tabOnline,
+            'tab_isolir' => $tabIsolir,
             'tab_offline' => $tabOffline,
             'mode_pppoe_count' => $modePppoeCount,
             'mode_hotspot_count' => $modeHotspotCount,
@@ -548,9 +564,11 @@ class CustomerController extends Controller
 
         $filtered = $rows;
         if ($statusTab === 'online') {
-            $filtered = $filtered->where('is_online', true);
+            $filtered = $filtered->where('status_connection', 'online');
+        } elseif ($statusTab === 'isolir') {
+            $filtered = $filtered->where('status_connection', 'isolir');
         } elseif ($statusTab === 'offline') {
-            $filtered = $filtered->where('is_online', false);
+            $filtered = $filtered->where('status_connection', 'offline');
         }
 
         if ($modeFilter !== 'all') {
@@ -571,9 +589,10 @@ class CustomerController extends Controller
             });
         }
 
-        // 9. Sorting: Jika 'all', prioritaskan Online di atas, lalu abjad Nama
+        // 9. Sorting: Jika 'all', prioritaskan Online normal, lalu Isolir terhubung, lalu Offline, lalu abjad Nama
+        $statusRank = ['online' => 2, 'isolir' => 1, 'offline' => 0];
         $filtered = $filtered->sortBy([
-            fn($a, $b) => ($b['is_online'] ? 1 : 0) <=> ($a['is_online'] ? 1 : 0),
+            fn($a, $b) => ($statusRank[$b['status_connection']] ?? 0) <=> ($statusRank[$a['status_connection']] ?? 0),
             ['name', 'asc']
         ])->values();
 
