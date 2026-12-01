@@ -2741,13 +2741,13 @@ function getInvoiceRowClass(row) {
     const isPartial = (row.status === 'partial');
 
     if (hasPromise && isPartial) {
-        return '!bg-purple-50/70 hover:!bg-purple-100/80 border-l-4 !border-l-purple-500 transition-colors';
+        return 'invoice-row-promise-partial transition-colors';
     }
     if (hasPromise) {
-        return '!bg-amber-50/70 hover:!bg-amber-100/80 border-l-4 !border-l-amber-500 transition-colors';
+        return 'invoice-row-promise transition-colors';
     }
     if (isPartial) {
-        return '!bg-blue-50/70 hover:!bg-blue-100/80 border-l-4 !border-l-blue-500 transition-colors';
+        return 'invoice-row-partial transition-colors';
     }
     return '';
 }

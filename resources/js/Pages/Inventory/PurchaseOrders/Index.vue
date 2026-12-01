@@ -475,7 +475,7 @@
 
                                                     <!-- Items in cart -->
                                                     <TransitionGroup tag="div" name="cart" class="space-y-2">
-                                                        <div v-for="(item, index) in form.items" :key="item.material_id" class="p-3 bg-slate-50/70 border border-slate-200/90 rounded-xl hover:border-indigo-300 hover:bg-white transition-all space-y-2" :class="{'!border-rose-300 !bg-rose-50/30': isOverstock(item)}">
+                                                        <div v-for="(item, index) in form.items" :key="item.material_id" class="p-3 bg-slate-50/70 border border-slate-200/90 rounded-xl hover:border-indigo-300 hover:bg-white transition-all space-y-2" :class="{'!border-rose-300 !bg-rose-50/30 dark:!border-rose-500/40 dark:!bg-rose-500/10': isOverstock(item)}">
                                                             <!-- Item Header: Name & Remove Button -->
                                                             <div class="flex items-center justify-between gap-2">
                                                                 <div class="min-w-0 flex-1">

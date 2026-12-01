@@ -1029,3 +1029,47 @@ html.dark[data-bg-pattern="clean"] .apm-shell::before {
 }
 
 
+/* Invoice status highlight rows (comfortable contrast in both Light & Dark mode) */
+.data-table tbody tr.invoice-row-partial {
+    background-color: rgba(239, 246, 255, 0.72);
+    border-left: 4px solid #3b82f6 !important;
+}
+.data-table tbody tr.invoice-row-partial:hover {
+    background-color: rgba(219, 234, 254, 0.85);
+}
+.data-table tbody tr.invoice-row-promise {
+    background-color: rgba(255, 251, 235, 0.78);
+    border-left: 4px solid #f59e0b !important;
+}
+.data-table tbody tr.invoice-row-promise:hover {
+    background-color: rgba(254, 243, 199, 0.88);
+}
+.data-table tbody tr.invoice-row-promise-partial {
+    background-color: rgba(250, 245, 255, 0.78);
+    border-left: 4px solid #a855f7 !important;
+}
+.data-table tbody tr.invoice-row-promise-partial:hover {
+    background-color: rgba(243, 232, 255, 0.88);
+}
+
+html.dark .data-table tbody tr.invoice-row-partial {
+    background-color: rgba(59, 130, 246, 0.11) !important;
+    border-left: 4px solid #60a5fa !important;
+}
+html.dark .data-table tbody tr.invoice-row-partial:hover {
+    background-color: rgba(59, 130, 246, 0.20) !important;
+}
+html.dark .data-table tbody tr.invoice-row-promise {
+    background-color: rgba(245, 158, 11, 0.10) !important;
+    border-left: 4px solid #fbbf24 !important;
+}
+html.dark .data-table tbody tr.invoice-row-promise:hover {
+    background-color: rgba(245, 158, 11, 0.19) !important;
+}
+html.dark .data-table tbody tr.invoice-row-promise-partial {
+    background-color: rgba(168, 85, 247, 0.12) !important;
+    border-left: 4px solid #c084fc !important;
+}
+html.dark .data-table tbody tr.invoice-row-promise-partial:hover {
+    background-color: rgba(168, 85, 247, 0.22) !important;
+}
