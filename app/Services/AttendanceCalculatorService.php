@@ -2,15 +2,19 @@
 
 namespace App\Services;
 
+use App\Models\Area;
 use App\Models\Attendance;
 use App\Models\AttendanceLeave;
 use App\Models\Deduction;
 use App\Models\Employee;
+use App\Models\FieldDuty;
+use App\Models\Incentive;
 use App\Models\Payroll;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\SpecialAttendance;
 use App\Models\SpecialTeam;
+use App\Models\SpecialTeamMember;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use Carbon\Carbon;
@@ -745,20 +749,79 @@ class AttendanceCalculatorService
                 'total_scheduled_work_days' => 0,
                 'scheduled_off_days' => 0,
                 'scheduled_leave_days' => 0,
+                'scheduled_permit_days' => 0,
                 'scheduled_sick_days' => 0,
+                'scheduled_sick_with_cert_days' => 0,
+                'scheduled_sick_no_cert_days' => 0,
+                'scheduled_manual_alpha_days' => 0,
+                'missed_work_days' => 0,
+                'due_work_dates' => [],
+                'manual_alpha_dates' => [],
                 'is_schedule_custom' => false,
             ];
         }
+
+        $dueWorkDates = [];
+        $manualAlphaDates = [];
+        $offCount = 0;
+        $leaveCount = 0;
+        $permitCount = 0;
+        $sickWithCertCount = 0;
+        $sickNoCertCount = 0;
+
+        $classifyScheduleRow = function ($s, string $dStr) use (
+            $isWorkDayDue,
+            $shiftsById,
+            $presentDates,
+            $todayStr,
+            &$dueWorkDates,
+            &$manualAlphaDates,
+            &$offCount,
+            &$leaveCount,
+            &$permitCount,
+            &$sickWithCertCount,
+            &$sickNoCertCount
+        ) {
+            $st = strtolower((string) ($s->status ?? ''));
+            $notesLower = strtolower((string) ($s->notes ?? ''));
+            $isPresentOnDate = !empty($presentDates[$dStr]);
+
+            if ($st === 'work' && !empty($s->shift_id)) {
+                $shift = $s->relationLoaded('shift') && $s->shift
+                    ? $s->shift
+                    : ($shiftsById ? $shiftsById->get($s->shift_id) : Shift::find($s->shift_id));
+                if ($isWorkDayDue($dStr, $shift)) {
+                    $dueWorkDates[$dStr] = true;
+                }
+            } elseif ($st === 'alpha' || str_contains($notesLower, '[alpha') || str_contains($notesLower, 'mangkir')) {
+                if (!$isPresentOnDate && $dStr <= $todayStr) {
+                    $manualAlphaDates[$dStr] = true;
+                }
+            } elseif ($st === 'permit' || str_contains($notesLower, '[izin')) {
+                if (!$isPresentOnDate) {
+                    $permitCount++;
+                }
+            } elseif ($st === 'sick_no_cert' || ($st === 'sick' && str_contains($notesLower, 'tanpa surat'))) {
+                if (!$isPresentOnDate) {
+                    $sickNoCertCount++;
+                }
+            } elseif ($st === 'sick') {
+                if (!$isPresentOnDate) {
+                    $sickWithCertCount++;
+                }
+            } elseif ($st === 'leave') {
+                if (!$isPresentOnDate) {
+                    $leaveCount++;
+                }
+            } else {
+                $offCount++;
+            }
+        };
 
         // Cek apakah karyawan memiliki jadwal khusus di tabel work_schedules
         $hasCustomSchedules = $empSchedules && $empSchedules->isNotEmpty();
 
         if ($hasCustomSchedules) {
-            $workCount = 0;
-            $offCount = 0;
-            $leaveCount = 0;
-            $sickCount = 0;
-
             $schedulesMap = $empSchedules->keyBy(function ($s) {
                 return is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
             });
@@ -775,100 +838,89 @@ class AttendanceCalculatorService
                     $dStr = $cursor->format('Y-m-d');
                     $s = $schedulesMap->get($dStr);
                     if ($s) {
-                        if ($s->status === 'work' && !empty($s->shift_id)) {
-                            $shift = $s->relationLoaded('shift') && $s->shift
-                                ? $s->shift
-                                : ($shiftsById ? $shiftsById->get($s->shift_id) : Shift::find($s->shift_id));
-                            if ($isWorkDayDue($dStr, $shift)) {
-                                $workCount++;
-                            }
-                        } elseif ($s->status === 'off' || empty($s->shift_id)) {
-                            $offCount++;
-                        } elseif ($s->status === 'leave' || $s->status === 'permit') {
-                            $leaveCount++;
-                        } elseif ($s->status === 'sick') {
-                            $sickCount++;
-                        }
+                        $classifyScheduleRow($s, $dStr);
                     } elseif ($minScheduledDate && $dStr < $minScheduledDate) {
                         if ($cursor->isSunday()) {
                             $offCount++;
                         } else {
                             $shift = self::resolveEmployeeShiftForDate($employee, $dStr, null, $empSchedules, $shiftsById);
                             if ($isWorkDayDue($dStr, $shift)) {
-                                $workCount++;
+                                $dueWorkDates[$dStr] = true;
                             }
                         }
                     }
                     $cursor->addDay();
                 }
-
-                $targetDays = ($workCount === 0 && empty($presentDates)) ? 0 : max(1, $workCount);
-
-                return [
-                    'target_days' => $targetDays,
-                    'total_scheduled_work_days' => $workCount,
-                    'scheduled_off_days' => $offCount,
-                    'scheduled_leave_days' => $leaveCount,
-                    'scheduled_sick_days' => $sickCount,
-                    'is_schedule_custom' => true,
-                ];
             } else {
-                // Mode Off-Days: Jadwal Senin-Sabtu dikurangi tanggal-tanggal OFF/Libur yang dijadwalkan
-                $defaultDays = 0;
-                $offDays = 0;
-
+                // Mode Off-Days / Izin / Sakit: Jadwal Senin-Sabtu dikurangi tanggal-tanggal OFF/Libur/Izin/Sakit
                 $cursor = $effectiveStart->copy()->startOfDay();
                 while ($cursor->lte($effectiveAsOf)) {
                     $dStr = $cursor->format('Y-m-d');
                     $s = $schedulesMap->get($dStr);
 
-                    if ($s && ($s->status === 'off' || empty($s->shift_id))) {
-                        $offDays++;
+                    if ($s) {
+                        $classifyScheduleRow($s, $dStr);
                     } elseif (!$cursor->isSunday()) {
                         $shift = self::resolveEmployeeShiftForDate($employee, $dStr, null, $empSchedules, $shiftsById);
                         if ($isWorkDayDue($dStr, $shift)) {
-                            $defaultDays++;
+                            $dueWorkDates[$dStr] = true;
                         }
+                    } else {
+                        $offCount++;
                     }
                     $cursor->addDay();
                 }
-
-                $targetDays = ($defaultDays === 0 && empty($presentDates)) ? 0 : max(1, $defaultDays);
-
-                return [
-                    'target_days' => $targetDays,
-                    'total_scheduled_work_days' => $defaultDays,
-                    'scheduled_off_days' => $offDays,
-                    'scheduled_leave_days' => 0,
-                    'scheduled_sick_days' => 0,
-                    'is_schedule_custom' => true,
-                ];
             }
-        }
-
-        // Standar default tanpa WorkSchedule (Senin - Sabtu, Minggu off)
-        $defaultDays = 0;
-        $cursor = $effectiveStart->copy()->startOfDay();
-        while ($cursor->lte($effectiveAsOf)) {
-            $dStr = $cursor->format('Y-m-d');
-            if (!$cursor->isSunday()) {
-                $shift = self::resolveEmployeeShiftForDate($employee, $dStr, null, $empSchedules, $shiftsById);
-                if ($isWorkDayDue($dStr, $shift)) {
-                    $defaultDays++;
+        } else {
+            // Standar default tanpa WorkSchedule (Senin - Sabtu, Minggu off)
+            $cursor = $effectiveStart->copy()->startOfDay();
+            while ($cursor->lte($effectiveAsOf)) {
+                $dStr = $cursor->format('Y-m-d');
+                if (!$cursor->isSunday()) {
+                    $shift = self::resolveEmployeeShiftForDate($employee, $dStr, null, $empSchedules, $shiftsById);
+                    if ($isWorkDayDue($dStr, $shift)) {
+                        $dueWorkDates[$dStr] = true;
+                    }
+                } else {
+                    $offCount++;
                 }
+                $cursor->addDay();
             }
-            $cursor->addDay();
         }
 
-        $targetDays = ($defaultDays === 0 && empty($presentDates)) ? 0 : max(1, $defaultDays);
+        // Hitung hari kerja wajib yang terlewat (Alpha akurat tanpa double-subtraction izin/sakit)
+        $missedWorkDays = 0;
+        foreach ($dueWorkDates as $dStr => $_) {
+            if (empty($presentDates[$dStr])) {
+                $missedWorkDays++;
+            }
+        }
+        $manualAlphaCount = 0;
+        foreach ($manualAlphaDates as $dStr => $_) {
+            if (empty($presentDates[$dStr]) && empty($dueWorkDates[$dStr])) {
+                $missedWorkDays++;
+                $manualAlphaCount++;
+            }
+        }
+
+        $totalWorkCount = count($dueWorkDates) + $manualAlphaCount;
+        $presentCount = is_array($presentDates) ? count($presentDates) : 0;
+        $targetDays = $totalWorkCount > 0 ? $totalWorkCount : ($presentCount > 0 ? $presentCount : 0);
 
         return [
             'target_days' => $targetDays,
-            'total_scheduled_work_days' => $defaultDays,
-            'scheduled_off_days' => 0,
-            'scheduled_leave_days' => 0,
-            'scheduled_sick_days' => 0,
-            'is_schedule_custom' => false,
+            'total_scheduled_work_days' => $totalWorkCount,
+            'scheduled_off_days' => $offCount,
+            'scheduled_leave_days' => $leaveCount,
+            'scheduled_permit_days' => $permitCount,
+            'scheduled_sick_days' => $sickWithCertCount + $sickNoCertCount,
+            'scheduled_sick_with_cert_days' => $sickWithCertCount,
+            'scheduled_sick_no_cert_days' => $sickNoCertCount,
+            'scheduled_manual_alpha_days' => $manualAlphaCount,
+            'missed_work_days' => $missedWorkDays,
+            'due_work_dates' => array_keys($dueWorkDates),
+            'manual_alpha_dates' => array_keys($manualAlphaDates),
+            'is_schedule_custom' => $hasCustomSchedules,
         ];
     }
 
@@ -897,6 +949,8 @@ class AttendanceCalculatorService
                 'late_minutes' => 0,
                 'is_early_leave' => false,
                 'early_leave_minutes' => 0,
+                'is_dinas_luar' => in_array($att->attendance_type, ['dinas_luar', 'lembur'], true),
+                'is_dispensated' => false,
                 'shift_name' => $shift?->name ?: 'Standar',
                 'shift_time' => $shift?->formatted_time ?: '-',
             ];
@@ -905,6 +959,15 @@ class AttendanceCalculatorService
         $dateStr = is_string($att->date) ? substr($att->date, 0, 10) : $att->date->format('Y-m-d');
         $resolvedShift = $shift ?: ($att->relationLoaded('shift') ? $att->shift : ($att->shift_id ? Shift::find($att->shift_id) : null));
         $window = self::resolveShiftWindow($dateStr, $resolvedShift, $tz);
+
+        $isDinasOrLembur = in_array($att->attendance_type, ['dinas_luar', 'lembur'], true);
+        $notesLower = strtolower((string) ($att->notes ?? ''));
+        $isDispensated = ($att->status === 'present') && (
+            str_contains($notesLower, 'dispensasi') ||
+            str_contains($notesLower, 'kompensasi') ||
+            str_contains($notesLower, 'disesuaikan') ||
+            str_contains($notesLower, 'tepat waktu')
+        );
 
         $clockInTime = self::resolveClockInDateTime($att, $resolvedShift, $tz);
         $clockInFormatted = $clockInTime ? $clockInTime->format('H:i') . ' WIB' : '-';
@@ -920,7 +983,7 @@ class AttendanceCalculatorService
             }
             $clockOutFormatted = $clockOutTime->format('H:i') . ' WIB';
 
-            if ($window && !empty($window['end']) && $att->attendance_type !== 'dinas_luar') {
+            if ($window && !empty($window['end']) && !$isDinasOrLembur && !$isDispensated) {
                 $earlyTolerance = self::resolveEarlyLeaveTolerance();
                 $threshold = $window['end']->copy()->subMinutes($earlyTolerance);
                 if ($clockOutTime->lessThan($threshold)) {
@@ -929,24 +992,31 @@ class AttendanceCalculatorService
                     $earlyLeaveMinutes = max($earlyLeaveMinutes, $calcEarlyMins);
                 }
             }
-        } elseif (str_contains(strtolower($att->notes ?? ''), 'pulang lebih awal')) {
+        } elseif (!$isDinasOrLembur && !$isDispensated && str_contains($notesLower, 'pulang lebih awal')) {
             $isEarlyLeave = true;
         }
 
         $relativeEarlyMinutes = 0;
-        $isLate = ($att->status === 'late') || ((int) ($att->late_minutes ?? 0) > 0);
-        $lateMinutes = (int) ($att->late_minutes ?? 0);
+        if ($isDinasOrLembur || $isDispensated) {
+            $isLate = false;
+            $lateMinutes = 0;
+        } else {
+            $isLate = ($att->status === 'late') || ((int) ($att->late_minutes ?? 0) > 0);
+            $lateMinutes = (int) ($att->late_minutes ?? 0);
+        }
 
         if ($window && !empty($window['start']) && $clockInTime) {
             // Selisih menit antara jam masuk dengan jam mulai shift
             // Jika clock_in SEBELUM shift start -> nilai positif (hadir lebih awal)
             // Jika clock_in SESUDAH shift start -> nilai negatif (terlambat)
             $diffMinutes = (int) $clockInTime->diffInMinutes($window['start'], false);
-            $relativeEarlyMinutes = $diffMinutes;
+            $relativeEarlyMinutes = ($isDinasOrLembur || $isDispensated) ? max(0, $diffMinutes) : $diffMinutes;
 
-            // Jika telat tapi kolom late_minutes belum terisi
-            if ($diffMinutes < 0) {
-                $lateTol = (int) Setting::get('attendance_late_tolerance', 15);
+            // Hanya infer terlambat jika status kosong/belum diisi (jangan menimpa status 'present' hasil toleransi/dispensasi/dinas luar)
+            if (!$isDinasOrLembur && !$isDispensated && empty($att->status) && $diffMinutes < 0) {
+                $lateTol = isset($resolvedShift->tolerance_minutes) && $resolvedShift->tolerance_minutes !== null
+                    ? (int) $resolvedShift->tolerance_minutes
+                    : (int) Setting::get('attendance_late_tolerance', 15);
                 if (abs($diffMinutes) > $lateTol) {
                     $isLate = true;
                     $lateMinutes = max($lateMinutes, abs($diffMinutes));
@@ -964,6 +1034,8 @@ class AttendanceCalculatorService
             'late_minutes' => $lateMinutes,
             'is_early_leave' => $isEarlyLeave,
             'early_leave_minutes' => $earlyLeaveMinutes,
+            'is_dinas_luar' => $isDinasOrLembur,
+            'is_dispensated' => $isDispensated,
             'shift_name' => $resolvedShift?->name ?: 'Standar',
             'shift_time' => $resolvedShift?->formatted_time ?: '-',
         ];
@@ -1029,8 +1101,11 @@ class AttendanceCalculatorService
             }
 
             // Punctuality offset (clamped to [-60, +60] agar tidak ada pencilan ekstrim)
-            $clampedEarly = max(-60, min(60, $punc['relative_early_minutes']));
-            $punctualityOffsets[] = $clampedEarly;
+            // Kecualikan dinas_luar / lembur dari rata-rata offset shift reguler agar jadwal tugas lapangan tidak merusak rata-rata kedisiplinan
+            if (empty($punc['is_dinas_luar'])) {
+                $clampedEarly = max(-60, min(60, $punc['relative_early_minutes']));
+                $punctualityOffsets[] = $clampedEarly;
+            }
 
             // Jam masuk & pulang untuk display
             $cIn = Carbon::parse("{$dStr} {$att->clock_in}");
@@ -1041,10 +1116,10 @@ class AttendanceCalculatorService
                 $clockOutSecs[] = ($cOut->hour * 3600) + ($cOut->minute * 60) + $cOut->second;
             }
 
-            // Cek apakah hadir di hari OFF / Libur yang dijadwalkan
+            // Cek apakah hadir di hari OFF / Libur yang dijadwalkan (bukan hari kerja biasa / izin / sakit)
             $sched = $schedulesMap->get($dStr);
             $cDate = Carbon::parse($dStr);
-            if ($sched && ($sched->status === 'off' || empty($sched->shift_id))) {
+            if ($sched && strtolower((string) $sched->status) === 'off') {
                 $extraOffDayPresents++;
             } elseif (!$sched && $cDate->isSunday()) {
                 $extraOffDayPresents++;
@@ -1096,15 +1171,13 @@ class AttendanceCalculatorService
 
         $presents = count($presentDates);
 
-        // Alpha / Mangkir Kerja:
-        // Evaluasi hanya pada hari kerja yang sudah lewat di mana karyawan TIDAK hadir dan TIDAK memiliki izin/sakit
-        $alphas = 0;
-        if ($targetDays > $presents) {
-            $missedDays = $targetDays - $presents;
-            // Kurangi dengan jadwal izin / sakit yang sah
-            $excusedDays = ($targetInfo['scheduled_leave_days'] ?? 0) + ($targetInfo['scheduled_sick_days'] ?? 0);
-            $alphas = max(0, $missedDays - $excusedDays);
-        }
+        // Alpha / Mangkir Kerja dihitung akurat per tanggal jadwal kerja jatuh tempo yang tidak dihadiri
+        // (+ jadwal manual status 'alpha'), TANPA double-subtraction terhadap izin/sakit.
+        $alphas = (int) ($targetInfo['missed_work_days'] ?? 0);
+        $permits = (int) ($targetInfo['scheduled_permit_days'] ?? 0);
+        $sickWithCert = (int) ($targetInfo['scheduled_sick_with_cert_days'] ?? 0);
+        $sickNoCert = (int) ($targetInfo['scheduled_sick_no_cert_days'] ?? 0);
+        $leaves = (int) ($targetInfo['scheduled_leave_days'] ?? 0);
 
         // Rata-rata jam masuk & pulang (untuk display)
         $avgClockInDisplaySec = !empty($rawClockInSecs) ? (array_sum($rawClockInSecs) / count($rawClockInSecs)) : null;
@@ -1131,7 +1204,7 @@ class AttendanceCalculatorService
 
         // Label deskriptif ketepatan waktu
         $punctualityLabel = '-';
-        if ($presents > 0) {
+        if ($presents > 0 && !empty($punctualityOffsets)) {
             if ($avgRelativeEarlyMinutes > 0) {
                 $punctualityLabel = "+{$avgRelativeEarlyMinutes}m sebelum shift";
             } elseif ($avgRelativeEarlyMinutes === 0.0) {
@@ -1139,16 +1212,21 @@ class AttendanceCalculatorService
             } else {
                 $punctualityLabel = "Telat avg " . abs($avgRelativeEarlyMinutes) . "m";
             }
+        } elseif ($presents > 0) {
+            $punctualityLabel = "Tepat Waktu";
         }
 
         // ==============================================================
-        // FORMULA SKOR ABSEN TERBAIK YANG ADIL & CERDAS:
+        // FORMULA SKOR ABSEN TERBAIK YANG ADIL, TRANSPARAN & CERDAS:
         // ==============================================================
         // 1. Base Kehadiran: (Presents / TargetDays) * 100 (Maks 100 poin)
         // 2. Bonus Loyalitas: Kehadiran saat hari OFF/Libur terjadwal (+0.5 poin/hari, maks +5 poin)
         // 3. Penalti Terlambat: -(Telat * 0.25) - (Menit * 0.01)
         // 4. Penalti Pulang Cepat: -(Pulang Cepat * 0.5)
-        // 5. Penalti Alpha: -(Alpha * 2.0)
+        // 5. Penalti Lupa Absen Pulang (No-Out): -(No-Out * 0.5)
+        // 6. Penalti Izin & Sakit Tanpa Surat Dokter: -(Izin * 1.0) - (Sakit Tanpa Surat * 1.0)
+        //    (Sakit dengan Surat Dokter & Cuti Resmi tidak dikenakan penalti)
+        // 7. Penalti Alpha: -(Alpha * 2.0)
         if ($presents === 0) {
             $finalScore = 0;
             $baseAttendanceRate = 0;
@@ -1160,9 +1238,16 @@ class AttendanceCalculatorService
             $penaltyLate = ($totalLates * 0.25) + ($totalLateMinutes * 0.01);
             $penaltyEarly = ($totalEarlyLeaves * 0.5);
             $penaltyMissingOut = ($totalMissingOuts * 0.5);
+            $penaltyPermit = ($permits * 1.0);
+            $penaltySickNoCert = ($sickNoCert * 1.0);
             $penaltyAlpha = ($alphas * 2.0);
 
-            $finalScore = max(0.0, round($baseAttendanceRate + $bonusScore - $penaltyLate - $penaltyEarly - $penaltyMissingOut - $penaltyAlpha, 2));
+            $finalScore = max(0.0, round(
+                $baseAttendanceRate + $bonusScore
+                - $penaltyLate - $penaltyEarly - $penaltyMissingOut
+                - $penaltyPermit - $penaltySickNoCert - $penaltyAlpha,
+                2
+            ));
         }
 
         // Nama shift representatif karyawan:
@@ -1227,6 +1312,11 @@ class AttendanceCalculatorService
             'missing_outs' => $totalMissingOuts,
             'alphas' => $alphas,
             'early_leaves' => $totalEarlyLeaves,
+            'early_leave_minutes' => $totalEarlyMinutes,
+            'permits' => $permits,
+            'sick_with_cert' => $sickWithCert,
+            'sick_no_cert' => $sickNoCert,
+            'leaves' => $leaves,
             'score' => $finalScore,
             'base_attendance_rate' => round($baseAttendanceRate, 1),
             'bonus_score' => $bonusScore,
@@ -1240,6 +1330,700 @@ class AttendanceCalculatorService
             'is_branch_winner' => false,
             'is_global_winner' => false,
             'is_maintenance_winner' => false,
+        ];
+    }
+
+    /**
+     * Komparator urutan peringkat Absen Terbaik yang konsisten & adil berlapis.
+     */
+    public static function compareBestAttendanceRank(array $a, array $b): int
+    {
+        if ((float) $b['score'] != (float) $a['score']) {
+            return (float) $b['score'] <=> (float) $a['score'];
+        }
+        if ((int) $b['presents'] != (int) $a['presents']) {
+            return (int) $b['presents'] <=> (int) $a['presents'];
+        }
+        if ((int) ($a['alphas'] ?? 0) != (int) ($b['alphas'] ?? 0)) {
+            return (int) ($a['alphas'] ?? 0) <=> (int) ($b['alphas'] ?? 0);
+        }
+        if ((int) ($a['missing_outs'] ?? 0) != (int) ($b['missing_outs'] ?? 0)) {
+            return (int) ($a['missing_outs'] ?? 0) <=> (int) ($b['missing_outs'] ?? 0);
+        }
+        $aUnexcused = (int) ($a['permits'] ?? 0) + (int) ($a['sick_no_cert'] ?? 0);
+        $bUnexcused = (int) ($b['permits'] ?? 0) + (int) ($b['sick_no_cert'] ?? 0);
+        if ($aUnexcused != $bUnexcused) {
+            return $aUnexcused <=> $bUnexcused;
+        }
+        if ((int) ($a['late_minutes'] ?? 0) != (int) ($b['late_minutes'] ?? 0)) {
+            return (int) ($a['late_minutes'] ?? 0) <=> (int) ($b['late_minutes'] ?? 0);
+        }
+        if ((int) ($a['lates'] ?? 0) != (int) ($b['lates'] ?? 0)) {
+            return (int) ($a['lates'] ?? 0) <=> (int) ($b['lates'] ?? 0);
+        }
+        if ((int) ($a['early_leaves'] ?? 0) != (int) ($b['early_leaves'] ?? 0)) {
+            return (int) ($a['early_leaves'] ?? 0) <=> (int) ($b['early_leaves'] ?? 0);
+        }
+        return (float) ($b['avg_early_minutes'] ?? 0) <=> (float) ($a['avg_early_minutes'] ?? 0);
+    }
+
+    /**
+     * Cek apakah karyawan merupakan anggota Tim Khusus / Tim Serbu / BC-4
+     * (memiliki modul absensi dan reward tersendiri).
+     */
+    public static function isSpecialTeamEmployee(Employee $emp, ?Collection $specialAttendancesByEmp = null): bool
+    {
+        if (method_exists($emp, 'specialTeamMembers')) {
+            if ($emp->relationLoaded('specialTeamMembers')) {
+                if ($emp->specialTeamMembers && $emp->specialTeamMembers->isNotEmpty()) {
+                    return true;
+                }
+            } elseif ($emp->specialTeamMembers()->exists()) {
+                return true;
+            }
+        }
+        if ($specialAttendancesByEmp && $specialAttendancesByEmp->has($emp->id) && $specialAttendancesByEmp->get($emp->id)->isNotEmpty()) {
+            return true;
+        }
+        $position = (string) ($emp->position ?? '');
+        $empType = (string) ($emp->employee_type ?? '');
+        return (bool) preg_match('/(khusus|special|serbu|bc-?4)/i', $position . ' ' . $empType);
+    }
+
+    /**
+     * Ambil seluruh konfigurasi reward Absen Terbaik dari tabel settings.
+     */
+    public static function getBestAttendanceRewardsConfig(): array
+    {
+        $masterEnabled = Setting::get('attendance_reward_enabled', '1') === '1';
+        return [
+            'enabled' => $masterEnabled,
+            'global_enabled' => $masterEnabled && Setting::get('attendance_reward_global_enabled', '1') === '1',
+            'branch_enabled' => $masterEnabled && Setting::get('attendance_reward_branch_enabled', '1') === '1',
+            'maintenance_enabled' => $masterEnabled && Setting::get('attendance_reward_maintenance_enabled', '1') === '1',
+            'special_team_enabled' => $masterEnabled && Setting::get('attendance_reward_special_team_enabled', '1') === '1',
+            'global' => [
+                1 => (float) Setting::get('attendance_reward_global_1', 200000),
+                2 => (float) Setting::get('attendance_reward_global_2', 150000),
+                3 => (float) Setting::get('attendance_reward_global_3', 100000),
+            ],
+            'branch' => [
+                1 => (float) Setting::get('attendance_reward_branch_1', 200000),
+                2 => (float) Setting::get('attendance_reward_branch_2', 150000),
+                3 => (float) Setting::get('attendance_reward_branch_3', 100000),
+            ],
+            'maintenance' => [
+                1 => (float) Setting::get('attendance_reward_maint_1', 200000),
+                2 => (float) Setting::get('attendance_reward_maint_2', 150000),
+                3 => (float) Setting::get('attendance_reward_maint_3', 100000),
+            ],
+            'special' => [
+                1 => (float) Setting::get('attendance_reward_special_1', 200000),
+                2 => (float) Setting::get('attendance_reward_special_2', 150000),
+                3 => (float) Setting::get('attendance_reward_special_3', 100000),
+            ],
+        ];
+    }
+
+    /**
+     * Mesin kanonik kalkulasi Papan Peringkat Absen Terbaik (Reguler: Global / Per Cabang / Maintenance).
+     * Digunakan bersama oleh halaman Absen Terbaik, tombol Sinkron Payroll, dan Cron Auto-Generate
+     * sehingga hasil peringkat & nominal reward 100% identik di seluruh sistem.
+     */
+    public static function calculateBestAttendanceRankings(
+        int $year,
+        int $month,
+        string $scope = 'global',
+        ?int $selectedAreaId = null,
+        string $department = 'all'
+    ): array {
+        $tz = 'Asia/Jakarta';
+        $now = Carbon::now($tz);
+        if (!in_array($scope, ['global', 'branch', 'maintenance'], true)) {
+            $scope = 'global';
+        }
+
+        $startDate = Carbon::createFromDate($year, $month, 1, $tz)->startOfMonth();
+        $endDate = Carbon::createFromDate($year, $month, 1, $tz)->endOfMonth();
+        $isCurrentMonth = ($year === $now->year && $month === $now->month);
+        $isMonthCompleted = $endDate->copy()->endOfDay()->isPast();
+        $asOfDate = $isCurrentMonth ? $now->copy()->endOfDay() : $endDate->copy()->endOfDay();
+
+        $areas = Area::orderBy('name')->get();
+        $shiftsById = Shift::all()->keyBy('id');
+        $rewardsConfig = self::getBestAttendanceRewardsConfig();
+        $attSettings = self::getAttendanceSettings();
+
+        $employeesQuery = Employee::with(['area', 'shift', 'specialTeamMembers'])->activeOnly();
+        if ($scope === 'branch' && $selectedAreaId) {
+            $employeesQuery->where('area_id', $selectedAreaId);
+        }
+        $allEmployees = $employeesQuery->get();
+
+        $attendances = Attendance::with('shift')
+            ->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
+            ->get()
+            ->groupBy('employee_id');
+
+        $workSchedules = WorkSchedule::with('shift')
+            ->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
+            ->get()
+            ->groupBy('employee_id');
+
+        $specialAttendances = collect();
+        if (class_exists(SpecialAttendance::class)) {
+            try {
+                $specialAttendances = SpecialAttendance::whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
+                    ->get()
+                    ->groupBy('employee_id');
+            } catch (\Exception $e) {
+                $specialAttendances = collect();
+            }
+        }
+
+        $fieldDuties = collect();
+        if (class_exists(FieldDuty::class)) {
+            try {
+                $fieldDuties = FieldDuty::whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
+                    ->where('status', 'completed')
+                    ->get()
+                    ->groupBy('employee_id');
+            } catch (\Exception $e) {
+                $fieldDuties = collect();
+            }
+        }
+
+        $calculatedEmployees = [];
+        foreach ($allEmployees as $emp) {
+            if ($emp->isExemptFromAttendanceAndPayroll()) {
+                continue;
+            }
+            if (self::isSpecialTeamEmployee($emp, $specialAttendances)) {
+                continue;
+            }
+
+            $perf = self::calculateEmployeeBestAttendance(
+                $emp,
+                $attendances->get($emp->id, collect()),
+                $workSchedules->get($emp->id, collect()),
+                $startDate,
+                $endDate,
+                $asOfDate,
+                collect(),
+                $fieldDuties->get($emp->id, collect()),
+                $shiftsById,
+                $attSettings
+            );
+
+            $empDept = (string) ($emp->department ?? '');
+            $perf['is_maintenance'] = (bool) preg_match('/maintenance/i', ($emp->position ?? '') . ' ' . $empDept);
+            $calculatedEmployees[] = $perf;
+        }
+
+        $filteredCollection = collect($calculatedEmployees);
+        if ($scope === 'maintenance' || $department === 'maintenance') {
+            $filteredCollection = $filteredCollection->where('is_maintenance', true);
+        } elseif ($department !== 'all') {
+            $filteredCollection = $filteredCollection->filter(function ($item) use ($department) {
+                return stripos((string) $item['position'], $department) !== false;
+            });
+        }
+
+        $sortedEmployees = $filteredCollection->sort([self::class, 'compareBestAttendanceRank'])->values();
+        $qualifiedEmployees = $sortedEmployees->filter(function ($emp) {
+            return ($emp['presents'] ?? 0) > 0 && ($emp['score'] ?? 0) > 0;
+        })->values();
+
+        $podium = [];
+        if ($scope === 'global') {
+            // Nominasi Global: Juara 1 tiap cabang berkompetisi untuk Top 3 Global
+            $branchWinners = [];
+            $byBranch = $qualifiedEmployees->groupBy('branch');
+            foreach ($byBranch as $branchName => $branchGroup) {
+                $topInBranch = $branchGroup->first();
+                if ($topInBranch) {
+                    $topInBranch['is_branch_winner'] = true;
+                    $branchWinners[] = $topInBranch;
+                }
+            }
+
+            $sortedBranchWinners = collect($branchWinners)->sort([self::class, 'compareBestAttendanceRank'])->values();
+            $podiumList = [];
+            for ($i = 0; $i < min(3, $sortedBranchWinners->count()); $i++) {
+                $winner = $sortedBranchWinners[$i];
+                $rank = $i + 1;
+                $winner['rank'] = $rank;
+                $winner['reward_amount'] = $rewardsConfig['global_enabled'] ? ($rewardsConfig['global'][$rank] ?? 0) : 0;
+                $winner['reward_title'] = "Juara #{$rank} Global";
+                $winner['is_global_winner'] = true;
+                $podiumList[] = $winner;
+            }
+
+            // Fallback jika jumlah cabang < 3
+            if (count($podiumList) < 3 && $qualifiedEmployees->count() > count($podiumList)) {
+                $assignedIds = array_column($podiumList, 'id');
+                for ($i = 0; $i < $qualifiedEmployees->count() && count($podiumList) < 3; $i++) {
+                    $cand = $qualifiedEmployees[$i];
+                    if (!in_array($cand['id'], $assignedIds, true)) {
+                        $rank = count($podiumList) + 1;
+                        $cand['rank'] = $rank;
+                        $cand['reward_amount'] = $rewardsConfig['global_enabled'] ? ($rewardsConfig['global'][$rank] ?? 0) : 0;
+                        $cand['reward_title'] = "Juara #{$rank} Global";
+                        $cand['is_global_winner'] = true;
+                        $podiumList[] = $cand;
+                        $assignedIds[] = $cand['id'];
+                    }
+                }
+            }
+            $podium = $podiumList;
+        } elseif ($scope === 'maintenance') {
+            $podiumList = [];
+            for ($i = 0; $i < min(3, $qualifiedEmployees->count()); $i++) {
+                $winner = $qualifiedEmployees[$i];
+                $rank = $i + 1;
+                $winner['rank'] = $rank;
+                $winner['reward_amount'] = $rewardsConfig['maintenance_enabled'] ? ($rewardsConfig['maintenance'][$rank] ?? 0) : 0;
+                $winner['reward_title'] = "Juara #{$rank} Maintenance";
+                $winner['is_maintenance_winner'] = true;
+                $podiumList[] = $winner;
+            }
+            $podium = $podiumList;
+        } else {
+            // Scope: 'branch'
+            $podiumList = [];
+            $matchedArea = $selectedAreaId ? $areas->firstWhere('id', (int) $selectedAreaId) : null;
+            for ($i = 0; $i < min(3, $qualifiedEmployees->count()); $i++) {
+                $winner = $qualifiedEmployees[$i];
+                $rank = $i + 1;
+                $winner['rank'] = $rank;
+                $winner['reward_amount'] = $rewardsConfig['branch_enabled'] ? ($rewardsConfig['branch'][$rank] ?? 0) : 0;
+                $branchNameTitle = $matchedArea ? $matchedArea->name : ($winner['branch'] ?? '');
+                $winner['reward_title'] = $branchNameTitle ? "Juara #{$rank} Cabang {$branchNameTitle}" : "Juara #{$rank} Cabang";
+                $winner['is_branch_winner'] = true;
+                $podiumList[] = $winner;
+            }
+            $podium = $podiumList;
+        }
+
+        // Bangun tabel klasemen lengkap (Podium di atas, sisanya berurutan)
+        $rankedLeaderboard = [];
+        $podiumIds = array_column($podium, 'id');
+        foreach ($podium as $winner) {
+            $rankedLeaderboard[] = $winner;
+        }
+        $currentRank = count($podium) + 1;
+        foreach ($sortedEmployees as $emp) {
+            if (in_array($emp['id'], $podiumIds, true)) {
+                continue;
+            }
+            $hasAttended = ($emp['presents'] > 0 && $emp['score'] > 0);
+            $emp['rank'] = $hasAttended ? $currentRank : '-';
+            $emp['reward_amount'] = 0;
+            $emp['reward_title'] = null;
+            $rankedLeaderboard[] = $emp;
+            if ($hasAttended) {
+                $currentRank++;
+            }
+        }
+
+        $totalEmployeesCount = $filteredCollection->count();
+        $kpi = [
+            'total_employees' => $totalEmployeesCount,
+            'avg_score' => $totalEmployeesCount > 0 ? round($filteredCollection->avg('score'), 2) : 0,
+            'perfect_score_count' => $filteredCollection->where('score', '>=', 100)->where('presents', '>', 0)->count(),
+            'total_lates' => (int) $filteredCollection->sum('lates'),
+            'total_alphas' => (int) $filteredCollection->sum('alphas'),
+        ];
+
+        return [
+            'podium' => $podium,
+            'leaderboard' => $rankedLeaderboard,
+            'qualifiedEmployees' => $qualifiedEmployees,
+            'allCalculated' => collect($calculatedEmployees),
+            'kpi' => $kpi,
+            'areas' => $areas,
+            'rewardsConfig' => $rewardsConfig,
+            'is_month_completed' => $isMonthCompleted,
+            'is_current_month' => $isCurrentMonth,
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+        ];
+    }
+
+    /**
+     * Mesin kanonik Leaderboard Absen Terbaik Tim Khusus (Gabungan Tim Khusus, Tim Serbu, Tim BC-4).
+     */
+    public static function calculateSpecialTeamLeaderboard(string $month): array
+    {
+        $tz = 'Asia/Jakarta';
+        $now = Carbon::now($tz);
+        $monthStart = Carbon::parse($month . '-01', $tz)->startOfMonth()->format('Y-m-d');
+        $monthEnd = Carbon::parse($month . '-01', $tz)->endOfMonth()->format('Y-m-d');
+
+        $clockInEarlyLimitEnabled = Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1';
+        $clockInEarlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
+
+        $allSpecialTeamMembers = SpecialTeamMember::with(['employee', 'team'])
+            ->whereHas('team', fn($q) => $q->where('is_active', true))
+            ->get();
+
+        $allSpecialAttendancesMonth = SpecialAttendance::with(['employee', 'team'])
+            ->whereBetween('date', [$monthStart, $monthEnd])
+            ->get()
+            ->groupBy('employee_id');
+
+        $competingMatrix = [];
+        $processedEmpIds = [];
+
+        foreach ($allSpecialTeamMembers as $member) {
+            $emp = $member->employee;
+            if (!$emp || in_array($emp->id, $processedEmpIds, true)) continue;
+            if ($emp->isExemptFromAttendanceAndPayroll()) continue;
+            $processedEmpIds[] = $emp->id;
+
+            $memberTeam = $member->team;
+            if (!$memberTeam) continue;
+
+            $memberAtts = $allSpecialAttendancesMonth->get($emp->id, collect());
+            $presents = $memberAtts->whereNotNull('clock_in')->count();
+            $lates = $memberAtts->filter(fn($a) => $a->status === 'late' || (int) ($a->late_minutes ?? 0) > 0)->count();
+            $lateMinutes = (int) $memberAtts->sum('late_minutes');
+            $noClockOut = $memberAtts->filter(fn($att) => self::isSpecialMissingClockOut($att, $memberTeam, $now))->count();
+
+            $clockInSecs = [];
+            foreach ($memberAtts as $a) {
+                if ($a->clock_in) {
+                    $t = Carbon::parse($a->clock_in, $tz);
+                    $actualSec = ($t->hour * 3600) + ($t->minute * 60) + $t->second;
+
+                    $officialOpenSec = 0;
+                    if ($clockInEarlyLimitEnabled && !empty($memberTeam->start_time)) {
+                        $teamStart = Carbon::parse($memberTeam->start_time, $tz);
+                        $teamEarliest = $teamStart->copy()->subMinutes($clockInEarlyLimitMinutes);
+                        $officialOpenSec = ($teamEarliest->hour * 3600) + ($teamEarliest->minute * 60) + $teamEarliest->second;
+                    }
+
+                    $clockInSecs[] = ($officialOpenSec > 0 && $actualSec < $officialOpenSec) ? (8 * 3600) : $actualSec;
+                }
+            }
+            $avgClockIn = !empty($clockInSecs) ? (array_sum($clockInSecs) / count($clockInSecs)) : 86400;
+            $avgClockInFormatted = !empty($clockInSecs)
+                ? sprintf("%02d:%02d WIB", (int) floor($avgClockIn / 3600), (int) floor(((int) $avgClockIn % 3600) / 60))
+                : '-';
+
+            $latePenalty = (int) $memberAtts->sum(fn($rec) => min(100, (int) ($rec->late_minutes ?? 0) * 2));
+            $score = ($presents > 0) ? max(0, ($presents * 100) - $latePenalty - ($noClockOut * 50)) : 0;
+
+            $competingMatrix[] = [
+                'employee_id' => $emp->id,
+                'employee' => $emp,
+                'name' => $emp->name,
+                'position' => $emp->position ?? 'Staff',
+                'team_id' => $memberTeam->id,
+                'team_name' => $memberTeam->name,
+                'team_code' => $memberTeam->code,
+                'role' => $member->role,
+                'presents' => $presents,
+                'lates' => $lates,
+                'late_minutes' => $lateMinutes,
+                'no_clock_out' => $noClockOut,
+                'avg_clock_in' => $avgClockIn,
+                'avg_clock_in_formatted' => $avgClockInFormatted,
+                'score' => $score,
+            ];
+        }
+
+        return collect($competingMatrix)
+            ->filter(fn($item) => $item['presents'] > 0)
+            ->sort(function ($a, $b) {
+                if ($b['score'] !== $a['score']) return $b['score'] <=> $a['score'];
+                if ($b['presents'] !== $a['presents']) return $b['presents'] <=> $a['presents'];
+                if ($a['lates'] !== $b['lates']) return $a['lates'] <=> $b['lates'];
+                if ($a['late_minutes'] !== $b['late_minutes']) return $a['late_minutes'] <=> $b['late_minutes'];
+                if ($a['no_clock_out'] !== $b['no_clock_out']) return $a['no_clock_out'] <=> $b['no_clock_out'];
+                return ($a['avg_clock_in'] ?? 86400) <=> ($b['avg_clock_in'] ?? 86400);
+            })
+            ->values()
+            ->map(function ($item, $index) {
+                $item['global_rank'] = $index + 1;
+                return $item;
+            })
+            ->all();
+    }
+
+    /**
+     * Resolusi akun User yang terhubung ke Employee untuk sinkronisasi Payroll/Insentif.
+     */
+    protected static function resolveLinkedUserForEmployee(Employee $emp): ?User
+    {
+        if (!empty($emp->email)) {
+            $u = User::where('email', $emp->email)->first();
+            if ($u) return $u;
+        }
+        if (!empty($emp->phone)) {
+            $u = User::where('phone', $emp->phone)->first();
+            if ($u) return $u;
+        }
+        if (!empty($emp->name)) {
+            $u = User::where('name', $emp->name)->first();
+            if ($u) return $u;
+        }
+        return null;
+    }
+
+    /**
+     * Sinkronkan Reward Absen Terbaik secara kanonik ke modul Penggajian (Incentives).
+     * - Menghitung pemenang langsung di server (anti stale/tamper payload klien).
+     * - Menggunakan reference_id standar & membersihkan insentif pending lama jika peringkat berubah (anti dobel).
+     * - Melindungi periode yang sudah dibayar (Payroll status = paid).
+     *
+     * @param string      $month  Format YYYY-MM
+     * @param string|null $scope  null = semua kategori aktif ('global','branch','maintenance','special'), atau spesifik 'global'|'branch'|'maintenance'|'special'
+     * @param int|null    $areaId Opsional: jika $scope === 'branch', sinkron hanya cabang ini (null = seluruh cabang)
+     */
+    public static function syncBestAttendanceRewardsToPayroll(string $month, ?string $scope = null, ?int $areaId = null): array
+    {
+        $tz = 'Asia/Jakarta';
+        $monthStart = Carbon::parse($month . '-01', $tz)->startOfMonth();
+        $monthEnd = $monthStart->copy()->endOfMonth();
+        $year = $monthStart->year;
+        $monthNum = $monthStart->month;
+
+        if ($monthEnd->copy()->endOfDay()->isFuture()) {
+            return [
+                'success' => false,
+                'message' => 'Reward Absen Terbaik untuk periode bulan berjalan belum dapat disinkronkan ke payroll karena periode belum berakhir.',
+                'synced_count' => 0,
+                'skipped_paid' => 0,
+                'skipped_no_user' => 0,
+            ];
+        }
+
+        $rewardsConfig = self::getBestAttendanceRewardsConfig();
+        if (!$rewardsConfig['enabled']) {
+            return [
+                'success' => false,
+                'message' => 'Fitur Reward Absen Terbaik sedang dinonaktifkan di pengaturan sistem.',
+                'synced_count' => 0,
+                'skipped_paid' => 0,
+                'skipped_no_user' => 0,
+            ];
+        }
+
+        $scopesToSync = $scope ? [$scope] : ['global', 'branch', 'maintenance', 'special'];
+        $periodName = $monthStart->translatedFormat('F Y');
+        $incentiveDate = $monthEnd->format('Y-m-d');
+
+        // Kumpulkan daftar user_id yang Payroll-nya untuk bulan ini sudah berstatus paid (dilindungi)
+        $paidUserIds = Payroll::where('month', (int) $monthNum)
+            ->where('year', (int) $year)
+            ->where('status', 'paid')
+            ->pluck('user_id')
+            ->flip()
+            ->all();
+
+        $syncedCount = 0;
+        $skippedPaid = 0;
+        $skippedNoUser = 0;
+
+        $upsertReward = function (
+            int $employeeId,
+            string $referenceId,
+            string $description,
+            float $amount
+        ) use ($incentiveDate, $paidUserIds, &$syncedCount, &$skippedPaid, &$skippedNoUser) {
+            if ($amount <= 0) return;
+
+            $emp = Employee::excludeTokoAndDemo()->find($employeeId);
+            if (!$emp || $emp->isExemptFromAttendanceAndPayroll()) return;
+
+            $user = self::resolveLinkedUserForEmployee($emp);
+            if (!$user || $user->isExemptFromAttendanceAndPayroll()) {
+                $skippedNoUser++;
+                return;
+            }
+
+            if (isset($paidUserIds[$user->id])) {
+                $skippedPaid++;
+                return;
+            }
+
+            // Jika sudah ada insentif dengan reference_id ini yang statusnya bukan pending (misal sudah paid/approved), jangan timpa
+            $existingNonPending = Incentive::where('reference_id', $referenceId)
+                ->where('status', '!=', 'pending')
+                ->first();
+            if ($existingNonPending) {
+                $skippedPaid++;
+                return;
+            }
+
+            // Hapus baris pending lama untuk reference_id ini (termasuk jika pemenangnya berganti orang)
+            Incentive::where('reference_id', $referenceId)
+                ->where('status', 'pending')
+                ->delete();
+
+            Incentive::create([
+                'user_id' => $user->id,
+                'reference_id' => $referenceId,
+                'type' => 'auto',
+                'description' => $description,
+                'amount' => $amount,
+                'incentive_date' => $incentiveDate,
+                'status' => 'pending',
+            ]);
+            $syncedCount++;
+        };
+
+        // Pre-compute sekali saja data reguler jika diperlukan
+        $needRegular = array_intersect($scopesToSync, ['global', 'branch', 'maintenance']);
+        $regularGlobalData = !empty($needRegular)
+            ? self::calculateBestAttendanceRankings($year, $monthNum, 'global', null, 'all')
+            : null;
+
+        DB::transaction(function () use (
+            $scopesToSync,
+            $areaId,
+            $month,
+            $periodName,
+            $year,
+            $monthNum,
+            $rewardsConfig,
+            $regularGlobalData,
+            $upsertReward
+        ) {
+            // A. Global Top 3 (Juara 1 tiap cabang berkompetisi)
+            if (in_array('global', $scopesToSync, true) && $rewardsConfig['global_enabled']) {
+                // Bersihkan format pending lama (baik yang pakai reference_id maupun legacy tanpa reference_id)
+                Incentive::where('status', 'pending')
+                    ->where(function ($q) use ($month, $periodName) {
+                        $q->where('reference_id', 'like', "REWARD_GLOBAL_%_{$month}")
+                          ->orWhere(function ($q2) use ($periodName) {
+                              $q2->whereNull('reference_id')
+                                 ->where('type', 'auto')
+                                 ->where('description', 'like', "Reward Absen Terbaik (%Global%) Periode {$periodName}");
+                          });
+                    })
+                    ->delete();
+
+                foreach ($regularGlobalData['podium'] ?? [] as $winner) {
+                    $rank = (int) ($winner['rank'] ?? 0);
+                    $nominal = (float) ($winner['reward_amount'] ?? 0);
+                    if ($rank >= 1 && $rank <= 3 && $nominal > 0) {
+                        $upsertReward(
+                            (int) $winner['id'],
+                            "REWARD_GLOBAL_{$rank}_{$month}",
+                            "Reward Absen Terbaik (Juara #{$rank} Global) Periode {$periodName}",
+                            $nominal
+                        );
+                    }
+                }
+            }
+
+            // B. Per Cabang (Top 3 per Cabang)
+            if (in_array('branch', $scopesToSync, true) && $rewardsConfig['branch_enabled']) {
+                $areas = $regularGlobalData['areas'] ?? Area::orderBy('name')->get();
+                $targetAreas = $areaId ? $areas->where('id', $areaId) : $areas;
+                $allQualified = ($regularGlobalData['qualifiedEmployees'] ?? collect());
+
+                foreach ($targetAreas as $area) {
+                    Incentive::where('status', 'pending')
+                        ->where(function ($q) use ($area, $month, $periodName) {
+                            $q->where('reference_id', 'like', "REWARD_BRANCH_{$area->id}_%_{$month}")
+                              ->orWhere(function ($q2) use ($area, $periodName) {
+                                  $q2->whereNull('reference_id')
+                                     ->where('type', 'auto')
+                                     ->where('description', 'like', "Reward Absen Terbaik (%Cabang {$area->name}%) Periode {$periodName}");
+                              });
+                        })
+                        ->delete();
+
+                    $branchQualified = $allQualified
+                        ->filter(fn($emp) => (int) ($emp['area_id'] ?? 0) === (int) $area->id)
+                        ->sort([self::class, 'compareBestAttendanceRank'])
+                        ->values();
+
+                    for ($i = 0; $i < min(3, $branchQualified->count()); $i++) {
+                        $winner = $branchQualified[$i];
+                        $rank = $i + 1;
+                        $nominal = (float) ($rewardsConfig['branch'][$rank] ?? 0);
+                        if ($nominal > 0) {
+                            $upsertReward(
+                                (int) $winner['id'],
+                                "REWARD_BRANCH_{$area->id}_{$rank}_{$month}",
+                                "Reward Absen Terbaik (Juara #{$rank} Cabang {$area->name}) Periode {$periodName}",
+                                $nominal
+                            );
+                        }
+                    }
+                }
+            }
+
+            // C. Divisi Maintenance (Top 3 All Cabang)
+            if (in_array('maintenance', $scopesToSync, true) && $rewardsConfig['maintenance_enabled']) {
+                Incentive::where('status', 'pending')
+                    ->where(function ($q) use ($month, $periodName) {
+                        $q->where('reference_id', 'like', "REWARD_MAINT_%_{$month}")
+                          ->orWhere(function ($q2) use ($periodName) {
+                              $q2->whereNull('reference_id')
+                                 ->where('type', 'auto')
+                                 ->where('description', 'like', "Reward Absen Terbaik (%Maintenance%) Periode {$periodName}");
+                          });
+                    })
+                    ->delete();
+
+                $maintData = self::calculateBestAttendanceRankings($year, $monthNum, 'maintenance', null, 'all');
+                foreach ($maintData['podium'] ?? [] as $winner) {
+                    $rank = (int) ($winner['rank'] ?? 0);
+                    $nominal = (float) ($winner['reward_amount'] ?? 0);
+                    if ($rank >= 1 && $rank <= 3 && $nominal > 0) {
+                        $upsertReward(
+                            (int) $winner['id'],
+                            "REWARD_MAINT_{$rank}_{$month}",
+                            "Reward Absen Terbaik (Juara #{$rank} Maintenance) Periode {$periodName}",
+                            $nominal
+                        );
+                    }
+                }
+            }
+
+            // D. Tim Khusus (Top 3 Global Gabungan Tim Khusus, Tim Serbu, Tim BC-4)
+            if (in_array('special', $scopesToSync, true) && $rewardsConfig['special_team_enabled']) {
+                Incentive::where('status', 'pending')
+                    ->where('reference_id', 'like', "REWARD_SPECIAL_%_{$month}")
+                    ->delete();
+
+                $specialLeaderboard = self::calculateSpecialTeamLeaderboard($month);
+                for ($i = 0; $i < min(3, count($specialLeaderboard)); $i++) {
+                    $winner = $specialLeaderboard[$i];
+                    $rank = $i + 1;
+                    $nominal = (float) ($rewardsConfig['special'][$rank] ?? 0);
+                    if ($nominal > 0) {
+                        $upsertReward(
+                            (int) $winner['employee_id'],
+                            "REWARD_SPECIAL_GLOBAL_{$rank}_{$month}",
+                            "Reward Absen Terbaik Tim Khusus (Juara #{$rank} Global - {$winner['name']}) Periode {$periodName}",
+                            $nominal
+                        );
+                    }
+                }
+            }
+        });
+
+        $notes = [];
+        if ($skippedPaid > 0) {
+            $notes[] = "{$skippedPaid} dilewati karena payroll bulan tersebut sudah dibayar";
+        }
+        if ($skippedNoUser > 0) {
+            $notes[] = "{$skippedNoUser} dilewati karena akun user belum terhubung";
+        }
+        $extraNote = !empty($notes) ? ' (' . implode(', ', $notes) . ')' : '';
+
+        return [
+            'success' => true,
+            'message' => "Berhasil menyinkronkan {$syncedCount} reward juara periode {$periodName} ke modul Penggajian (Payroll){$extraNote}.",
+            'synced_count' => $syncedCount,
+            'skipped_paid' => $skippedPaid,
+            'skipped_no_user' => $skippedNoUser,
         ];
     }
 

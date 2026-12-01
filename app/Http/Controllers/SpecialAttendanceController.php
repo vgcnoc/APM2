@@ -319,9 +319,9 @@ class SpecialAttendanceController extends Controller
         $history = $historyQuery->orderBy('date', 'desc')->orderBy('clock_in', 'desc')->paginate(20)->withQueryString();
 
         // 7. Rekap Data Admin Bulanan (Tab 3)
-        $selectedMonth = $request->input('month', Carbon::now()->format('Y-m'));
-        $monthStart = Carbon::parse($selectedMonth . '-01')->startOfMonth()->format('Y-m-d');
-        $monthEnd = Carbon::parse($selectedMonth . '-01')->endOfMonth()->format('Y-m-d');
+        $selectedMonth = $request->input('month', Carbon::now('Asia/Jakarta')->format('Y-m'));
+        $monthStart = Carbon::parse($selectedMonth . '-01', 'Asia/Jakarta')->startOfMonth()->format('Y-m-d');
+        $monthEnd = Carbon::parse($selectedMonth . '-01', 'Asia/Jakarta')->endOfMonth()->format('Y-m-d');
 
         $adminAttendances = SpecialAttendance::with('employee')
             ->where('special_team_id', $currentTeam->id)
@@ -336,14 +336,14 @@ class SpecialAttendanceController extends Controller
 
             $memberAtts = $adminAttendances->get($emp->id, collect());
             $presents = $memberAtts->whereNotNull('clock_in')->count();
-            $lates = $memberAtts->where('status', 'late')->count();
+            $lates = $memberAtts->filter(fn($a) => $a->status === 'late' || (int) ($a->late_minutes ?? 0) > 0)->count();
             $lateMinutes = (int) $memberAtts->sum('late_minutes');
             $noClockOut = $memberAtts->filter(fn($att) => AttendanceCalculatorService::isSpecialMissingClockOut($att, $currentTeam, $now))->count();
 
             $clockInSecs = [];
             foreach ($memberAtts as $a) {
                 if ($a->clock_in) {
-                    $t = Carbon::parse($a->clock_in);
+                    $t = Carbon::parse($a->clock_in, 'Asia/Jakarta');
                     $clockInSecs[] = ($t->hour * 3600) + ($t->minute * 60) + $t->second;
                 }
             }
@@ -373,107 +373,13 @@ class SpecialAttendanceController extends Controller
         }
 
         // 8. Leaderboard & Absen Terbaik (Tab 4): Perlombaan Ke-3 Tim (Tim Khusus, Tim Serbu, Tim BC-4)
-        $allSpecialTeamMembers = SpecialTeamMember::with(['employee', 'team'])
-            ->whereHas('team', fn($q) => $q->where('is_active', true))
-            ->get();
-
-        $allSpecialAttendancesMonth = SpecialAttendance::with(['employee', 'team'])
-            ->whereBetween('date', [$monthStart, $monthEnd])
-            ->get()
-            ->groupBy('employee_id');
-
-        $competingMatrix = [];
-        $processedEmpIds = [];
-
-        foreach ($allSpecialTeamMembers as $member) {
-            $emp = $member->employee;
-            if (!$emp || in_array($emp->id, $processedEmpIds)) continue;
-            $processedEmpIds[] = $emp->id;
-
-            $memberTeam = $member->team ?: $currentTeam;
-            $memberAtts = $allSpecialAttendancesMonth->get($emp->id, collect());
-            $presents = $memberAtts->whereNotNull('clock_in')->count();
-            $lates = $memberAtts->where('status', 'late')->count();
-            $lateMinutes = (int) $memberAtts->sum('late_minutes');
-            $noClockOut = $memberAtts->filter(fn($att) => AttendanceCalculatorService::isSpecialMissingClockOut($att, $memberTeam, $now))->count();
-
-            // Rata-rata jam absen masuk untuk tie-breaker kedisiplinan
-            // Absen yang tidak sesuai aturan (mendahului jam buka resmi) diset ke jam 08:00 (28.800 detik)
-            // agar adil dan tidak mengalahkan karyawan yang disiplin menunggu jam buka resmi (misal 07:30).
-            $clockInSecs = [];
-            foreach ($memberAtts as $a) {
-                if ($a->clock_in) {
-                    $t = Carbon::parse($a->clock_in);
-                    $actualSec = ($t->hour * 3600) + ($t->minute * 60) + $t->second;
-
-                    $officialOpenSec = 0;
-                    if ($clockInEarlyLimitEnabled && !empty($memberTeam?->start_time)) {
-                        $teamStart = Carbon::parse($memberTeam->start_time);
-                        $teamEarliest = $teamStart->copy()->subMinutes($clockInEarlyLimitMinutes);
-                        $officialOpenSec = ($teamEarliest->hour * 3600) + ($teamEarliest->minute * 60) + $teamEarliest->second;
-                    }
-
-                    if ($officialOpenSec > 0 && $actualSec < $officialOpenSec) {
-                        $clockInSecs[] = 8 * 3600; // 08:00:00 WIB
-                    } else {
-                        $clockInSecs[] = $actualSec;
-                    }
-                }
-            }
-            $avgClockIn = !empty($clockInSecs) ? (array_sum($clockInSecs) / count($clockInSecs)) : 86400;
-            $avgClockInFormatted = !empty($clockInSecs)
-                ? sprintf("%02d:%02d WIB", (int) floor($avgClockIn / 3600), (int) floor(((int) $avgClockIn % 3600) / 60))
-                : '-';
-
-            // Poin dasar per kehadiran = 100, penalti menit telat = 2 pts (maksimal 100 pts per hari), penalti tanpa pulang = 50 pts
-            $latePenalty = (int) $memberAtts->sum(fn($rec) => min(100, (int) ($rec->late_minutes ?? 0) * 2));
-            $score = ($presents > 0) ? max(0, ($presents * 100) - $latePenalty - ($noClockOut * 50)) : 0;
-
-            $competingMatrix[] = [
-                'employee_id' => $emp->id,
-                'name' => $emp->name,
-                'position' => $emp->position ?? 'Staff',
-                'team_id' => $memberTeam->id,
-                'team_name' => $memberTeam->name,
-                'team_code' => $memberTeam->code,
-                'role' => $member->role,
-                'presents' => $presents,
-                'lates' => $lates,
-                'late_minutes' => $lateMinutes,
-                'no_clock_out' => $noClockOut,
-                'avg_clock_in' => $avgClockIn,
-                'avg_clock_in_formatted' => $avgClockInFormatted,
-                'score' => $score,
-            ];
-        }
-
-        $leaderboard = collect($competingMatrix)
-            ->filter(function ($item) {
-                return $item['presents'] > 0;
-            })
-            ->sort(function ($a, $b) {
-                if ($b['score'] !== $a['score']) {
-                    return $b['score'] <=> $a['score'];
-                }
-                if ($b['presents'] !== $a['presents']) {
-                    return $b['presents'] <=> $a['presents'];
-                }
-                if ($a['lates'] !== $b['lates']) {
-                    return $a['lates'] <=> $b['lates'];
-                }
-                if ($a['late_minutes'] !== $b['late_minutes']) {
-                    return $a['late_minutes'] <=> $b['late_minutes'];
-                }
-                if ($a['no_clock_out'] !== $b['no_clock_out']) {
-                    return $a['no_clock_out'] <=> $b['no_clock_out'];
-                }
-                return ($a['avg_clock_in'] ?? 86400) <=> ($b['avg_clock_in'] ?? 86400);
-            })
-            ->values()
-            ->map(function ($item, $index) {
-                $item['global_rank'] = $index + 1;
+        // Gunakan mesin kanonik AttendanceCalculatorService agar 100% identik dengan sinkronisasi Payroll & Cron
+        $leaderboard = collect(AttendanceCalculatorService::calculateSpecialTeamLeaderboard($selectedMonth))
+            ->map(function ($item) {
+                unset($item['employee']);
                 return $item;
-            });
+            })
+            ->values();
 
         $rewardsConfig = [
             'juara_1' => (int) Setting::get('attendance_reward_special_1', 200000),

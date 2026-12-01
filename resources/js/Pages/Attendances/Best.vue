@@ -212,28 +212,28 @@
                             <code class="text-[11px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-mono">
                                 (Hadir ÷ Target Hari) × 100
                             </code>
-                            <p class="text-[11px] text-slate-500 mt-1">Target hari kerja disesuaikan jadwal shift/roster masing-masing. Hari libur (OFF) terjadwal tidak dihitung sebagai beban alpha.</p>
+                            <p class="text-[11px] text-slate-500 mt-1">Target hari kerja disesuaikan jadwal shift/roster masing-masing. Hari libur (OFF), Cuti Resmi, dan Sakit dgn Surat Dokter tidak dihitung sebagai alpha.</p>
                         </div>
                         <div class="bg-white/80 p-3 rounded-xl border border-blue-100">
                             <span class="font-bold text-blue-900 block mb-1">2. Apresiasi Masuk Hari Libur:</span>
                             <code class="text-[11px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-mono">
                                 +0.5 Poin / Hari (Maks +5)
                             </code>
-                            <p class="text-[11px] text-slate-500 mt-1">Bonus poin apresiasi loyalitas bagi karyawan yang masuk kerja di hari libur jadwalnya.</p>
+                            <p class="text-[11px] text-slate-500 mt-1">Bonus poin apresiasi loyalitas bagi karyawan yang masuk kerja di hari libur (OFF) jadwalnya.</p>
                         </div>
                         <div class="bg-white/80 p-3 rounded-xl border border-blue-100">
                             <span class="font-bold text-blue-900 block mb-1">3. Kedisiplinan Jam Shift:</span>
                             <code class="text-[11px] bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded font-mono">
-                                -(Telat × 0.25) - (Mnt × 0.01)
+                                Telat -0.25/x -0.01/m • No-Out/Cepat -0.5/x
                             </code>
-                            <p class="text-[11px] text-slate-500 mt-1">Dievaluasi presisi terhadap jam mulai & selesai shift masing-masing (Shift Pagi, Siang, Sore, Malam setara & adil).</p>
+                            <p class="text-[11px] text-slate-500 mt-1">Dievaluasi presisi terhadap shift masing-masing. Tugas Luar (Dinas Luar) dan Dispensasi admin tidak dihitung terlambat.</p>
                         </div>
                         <div class="bg-white/80 p-3 rounded-xl border border-blue-100">
-                            <span class="font-bold text-blue-900 block mb-1">4. Penalti Alpha:</span>
+                            <span class="font-bold text-blue-900 block mb-1">4. Penalti Ketidakhadiran:</span>
                             <code class="text-[11px] bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded font-mono">
-                                -(Alpha × 2.0 Poin)
+                                Alpha -2.0 • Izin/Sakit Tanpa Surat -1.0
                             </code>
-                            <p class="text-[11px] text-slate-500 mt-1">Pengurangan skor untuk ketidakhadiran jadwal kerja tanpa keterangan izin / sakit yang sah.</p>
+                            <p class="text-[11px] text-slate-500 mt-1">Alpha (mangkir) dikurangi 2 poin; Izin atau Sakit Tanpa Surat Dokter dikurangi 1 poin/hari agar adil terhadap staf tanpa pelanggaran.</p>
                         </div>
                         <div class="bg-white/80 p-3 rounded-xl border border-blue-100">
                             <span class="font-bold text-blue-900 block mb-1">5. Reward ({{ currentScopeLabel }}):</span>
@@ -352,7 +352,7 @@
                         <div class="mt-5 relative inline-block">
                             <img
                                 v-if="podium[0].photo"
-                                :src="'/storage/' + podium[0].photo"
+                                :src="getPhotoUrl(podium[0].photo)"
                                 :alt="podium[0].name"
                                 class="w-20 h-20 rounded-full mx-auto object-cover border-4 border-amber-400 p-0.5 shadow-md"
                             />
@@ -411,6 +411,12 @@
                         </div>
                         <div class="text-right">
                             Pulang cepat: <strong class="text-slate-900 font-bold">{{ podium[0].early_leaves }}</strong>
+                        </div>
+                        <div v-if="(podium[0].missing_outs || 0) > 0" class="text-left text-purple-700">
+                            No-Out: <strong class="font-bold">{{ podium[0].missing_outs }}x</strong>
+                        </div>
+                        <div v-if="((podium[0].permits || 0) + (podium[0].sick_no_cert || 0)) > 0" class="text-right text-sky-700">
+                            Izin/Sakit: <strong class="font-bold">{{ (podium[0].permits || 0) + (podium[0].sick_no_cert || 0) }}h</strong>
                         </div>
                     </div>
 
@@ -473,7 +479,7 @@
                         <div class="mt-5 relative inline-block">
                             <img
                                 v-if="podium[1].photo"
-                                :src="'/storage/' + podium[1].photo"
+                                :src="getPhotoUrl(podium[1].photo)"
                                 :alt="podium[1].name"
                                 class="w-20 h-20 rounded-full mx-auto object-cover border-4 border-slate-300 p-0.5 shadow-md"
                             />
@@ -532,6 +538,12 @@
                         </div>
                         <div class="text-right">
                             Pulang cepat: <strong class="text-slate-900 font-bold">{{ podium[1].early_leaves }}</strong>
+                        </div>
+                        <div v-if="(podium[1].missing_outs || 0) > 0" class="text-left text-purple-700">
+                            No-Out: <strong class="font-bold">{{ podium[1].missing_outs }}x</strong>
+                        </div>
+                        <div v-if="((podium[1].permits || 0) + (podium[1].sick_no_cert || 0)) > 0" class="text-right text-sky-700">
+                            Izin/Sakit: <strong class="font-bold">{{ (podium[1].permits || 0) + (podium[1].sick_no_cert || 0) }}h</strong>
                         </div>
                     </div>
 
@@ -594,7 +606,7 @@
                         <div class="mt-5 relative inline-block">
                             <img
                                 v-if="podium[2].photo"
-                                :src="'/storage/' + podium[2].photo"
+                                :src="getPhotoUrl(podium[2].photo)"
                                 :alt="podium[2].name"
                                 class="w-20 h-20 rounded-full mx-auto object-cover border-4 border-amber-500/80 p-0.5 shadow-md"
                             />
@@ -653,6 +665,12 @@
                         </div>
                         <div class="text-right">
                             Pulang cepat: <strong class="text-slate-900 font-bold">{{ podium[2].early_leaves }}</strong>
+                        </div>
+                        <div v-if="(podium[2].missing_outs || 0) > 0" class="text-left text-purple-700">
+                            No-Out: <strong class="font-bold">{{ podium[2].missing_outs }}x</strong>
+                        </div>
+                        <div v-if="((podium[2].permits || 0) + (podium[2].sick_no_cert || 0)) > 0" class="text-right text-sky-700">
+                            Izin/Sakit: <strong class="font-bold">{{ (podium[2].permits || 0) + (podium[2].sick_no_cert || 0) }}h</strong>
                         </div>
                     </div>
 
@@ -793,7 +811,7 @@
                                     <div class="flex items-center gap-3">
                                         <img
                                             v-if="emp.photo"
-                                            :src="'/storage/' + emp.photo"
+                                            :src="getPhotoUrl(emp.photo)"
                                             :alt="emp.name"
                                             class="w-10 h-10 rounded-full object-cover shrink-0 border border-slate-200"
                                         />
@@ -871,11 +889,29 @@
                                         <div v-if="emp.lates > 0" class="text-amber-700 font-semibold">
                                             ⚠️ Telat: {{ emp.lates }}x ({{ emp.late_minutes }}m)
                                         </div>
-                                        <div v-else class="text-emerald-600 font-semibold">
-                                            ✓ Tepat Waktu
+                                        <div v-if="(emp.missing_outs || 0) > 0" class="text-purple-700 font-semibold">
+                                            🔔 No-Out: {{ emp.missing_outs }}x
+                                        </div>
+                                        <div v-if="(emp.early_leaves || 0) > 0" class="text-orange-700 font-semibold">
+                                            🏃 Pulang Cepat: {{ emp.early_leaves }}x
+                                        </div>
+                                        <div v-if="(emp.permits || 0) > 0" class="text-sky-700 font-semibold">
+                                            📝 Izin: {{ emp.permits }} hari
+                                        </div>
+                                        <div v-if="(emp.sick_no_cert || 0) > 0" class="text-orange-700 font-semibold">
+                                            🩺 Sakit Tanpa Surat: {{ emp.sick_no_cert }} hari
                                         </div>
                                         <div v-if="emp.alphas > 0" class="text-rose-600 font-bold">
                                             ✕ Alpha: {{ emp.alphas }} hari
+                                        </div>
+                                        <div
+                                            v-if="emp.lates === 0 && (emp.missing_outs || 0) === 0 && (emp.early_leaves || 0) === 0 && (emp.permits || 0) === 0 && (emp.sick_no_cert || 0) === 0 && emp.alphas === 0"
+                                            class="text-emerald-600 font-semibold"
+                                        >
+                                            ✓ Sempurna (Nihil Pelanggaran)
+                                        </div>
+                                        <div v-if="(emp.sick_with_cert || 0) > 0" class="text-[10px] text-slate-500">
+                                            🏥 Sakit Surat: {{ emp.sick_with_cert }}h (0 penalti)
                                         </div>
                                     </div>
                                 </td>
@@ -974,42 +1010,72 @@
                     <!-- Modal Body -->
                     <div class="p-5 sm:p-6 overflow-y-auto space-y-5">
                         <!-- Score Breakdown Box -->
-                        <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 text-center">
-                            <div>
-                                <div class="text-[11px] text-slate-500 font-medium">Kehadiran</div>
-                                <div class="text-sm font-black text-slate-900 mt-0.5">
-                                    {{ detailEmployee?.presents }} / {{ detailEmployee?.target_days }} hari
+                        <div class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
+                            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 text-center">
+                                <div>
+                                    <div class="text-[11px] text-slate-500 font-medium">Kehadiran</div>
+                                    <div class="text-sm font-black text-slate-900 mt-0.5">
+                                        {{ detailEmployee?.presents }} / {{ detailEmployee?.target_days }} hari
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="text-[11px] text-slate-500 font-medium">Jam Masuk (Avg)</div>
+                                    <div class="text-sm font-black text-emerald-700 mt-0.5">
+                                        {{ detailEmployee?.avg_clock_in_formatted || '-' }}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="text-[11px] text-slate-500 font-medium">Jam Pulang (Avg)</div>
+                                    <div class="text-sm font-black text-blue-700 mt-0.5">
+                                        {{ detailEmployee?.avg_clock_out_formatted || '-' }}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="text-[11px] text-slate-500 font-medium">Keterlambatan</div>
+                                    <div class="text-sm font-black text-amber-700 mt-0.5">
+                                        {{ detailEmployee?.lates }}x ({{ detailEmployee?.late_minutes }}m)
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="text-[11px] text-slate-500 font-medium">Alpha</div>
+                                    <div class="text-sm font-black text-rose-600 mt-0.5">
+                                        {{ detailEmployee?.alphas }} hari
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="text-[11px] text-slate-500 font-medium">Skor Akhir</div>
+                                    <div class="text-base font-black text-emerald-700 mt-0.5">
+                                        {{ detailEmployee?.score }}
+                                    </div>
                                 </div>
                             </div>
-                            <div>
-                                <div class="text-[11px] text-slate-500 font-medium">Jam Masuk (Avg)</div>
-                                <div class="text-sm font-black text-emerald-700 mt-0.5">
-                                    {{ detailEmployee?.avg_clock_in_formatted || '-' }}
-                                </div>
-                            </div>
-                            <div>
-                                <div class="text-[11px] text-slate-500 font-medium">Jam Pulang (Avg)</div>
-                                <div class="text-sm font-black text-blue-700 mt-0.5">
-                                    {{ detailEmployee?.avg_clock_out_formatted || '-' }}
-                                </div>
-                            </div>
-                            <div>
-                                <div class="text-[11px] text-slate-500 font-medium">Keterlambatan</div>
-                                <div class="text-sm font-black text-amber-700 mt-0.5">
-                                    {{ detailEmployee?.lates }}x ({{ detailEmployee?.late_minutes }}m)
-                                </div>
-                            </div>
-                            <div>
-                                <div class="text-[11px] text-slate-500 font-medium">Alpha</div>
-                                <div class="text-sm font-black text-rose-600 mt-0.5">
-                                    {{ detailEmployee?.alphas }} hari
-                                </div>
-                            </div>
-                            <div>
-                                <div class="text-[11px] text-slate-500 font-medium">Skor Akhir</div>
-                                <div class="text-base font-black text-emerald-700 mt-0.5">
-                                    {{ detailEmployee?.score }}
-                                </div>
+
+                            <!-- Rincian Faktor Tambahan (No-Out, Pulang Cepat, Izin, Sakit, Bonus Libur) -->
+                            <div
+                                v-if="(detailEmployee?.missing_outs || 0) > 0 || (detailEmployee?.early_leaves || 0) > 0 || (detailEmployee?.permits || 0) > 0 || (detailEmployee?.sick_no_cert || 0) > 0 || (detailEmployee?.sick_with_cert || 0) > 0 || (detailEmployee?.leaves || 0) > 0 || (detailEmployee?.extra_off_day_presents || 0) > 0"
+                                class="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-center gap-1.5 text-[11px]"
+                            >
+                                <span v-if="(detailEmployee?.extra_off_day_presents || 0) > 0" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold border border-amber-300">
+                                    ⭐ Hadir Libur: {{ detailEmployee.extra_off_day_presents }}x (+{{ (Math.min(5, detailEmployee.extra_off_day_presents * 0.5)).toFixed(1) }})
+                                </span>
+                                <span v-if="(detailEmployee?.missing_outs || 0) > 0" class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-bold border border-purple-200">
+                                    🔔 No-Out: {{ detailEmployee.missing_outs }}x (-{{ (detailEmployee.missing_outs * 0.5).toFixed(1) }})
+                                </span>
+                                <span v-if="(detailEmployee?.early_leaves || 0) > 0" class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-bold border border-orange-200">
+                                    🏃 Pulang Cepat: {{ detailEmployee.early_leaves }}x (-{{ (detailEmployee.early_leaves * 0.5).toFixed(1) }})
+                                </span>
+                                <span v-if="(detailEmployee?.permits || 0) > 0" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold border border-sky-200">
+                                    📝 Izin: {{ detailEmployee.permits }}h (-{{ detailEmployee.permits }}.0)
+                                </span>
+                                <span v-if="(detailEmployee?.sick_no_cert || 0) > 0" class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold border border-rose-200">
+                                    🩺 Sakit Tanpa Surat: {{ detailEmployee.sick_no_cert }}h (-{{ detailEmployee.sick_no_cert }}.0)
+                                </span>
+                                <span v-if="(detailEmployee?.sick_with_cert || 0) > 0" class="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 font-bold border border-teal-200">
+                                    🏥 Sakit Surat Dokter: {{ detailEmployee.sick_with_cert }}h (0 penalti)
+                                </span>
+                                <span v-if="(detailEmployee?.leaves || 0) > 0" class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold">
+                                    🌴 Cuti: {{ detailEmployee.leaves }}h (0 penalti)
+                                </span>
                             </div>
                         </div>
 
@@ -1029,16 +1095,19 @@
                                 <div
                                     v-for="(hist, hIdx) in employeeHistory"
                                     :key="hIdx"
-                                    class="p-3 bg-white border border-slate-100 rounded-xl flex items-center justify-between text-xs hover:border-slate-200 transition"
+                                    class="p-3 bg-white border border-slate-100 rounded-xl flex items-center justify-between gap-2 text-xs hover:border-slate-200 transition"
                                 >
-                                    <div>
+                                    <div class="min-w-0">
                                         <div class="flex items-center gap-2 flex-wrap">
                                             <span class="font-bold text-slate-800">{{ hist.formatted_date || hist.date }}</span>
                                             <span v-if="hist.shift" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
                                                 🕒 {{ hist.shift.name }} ({{ hist.shift.formatted_time || (hist.shift.start_time + ' - ' + hist.shift.end_time) }})
                                             </span>
+                                            <span v-if="hist.is_dinas_luar" class="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/70">
+                                                🧭 {{ hist.attendance_type === 'lembur' ? 'Lembur' : 'Tugas Luar' }}
+                                            </span>
                                         </div>
-                                        <div class="text-slate-500 text-[11px] mt-1 flex items-center gap-2 flex-wrap">
+                                        <div v-if="hist.record_type !== 'absence'" class="text-slate-500 text-[11px] mt-1 flex items-center gap-2 flex-wrap">
                                             <span class="inline-flex items-center gap-1 text-emerald-700 font-semibold">
                                                 <span>Masuk:</span>
                                                 <strong class="text-slate-800">{{ hist.formatted_clock_in || formatTime(hist.clock_in) }}</strong>
@@ -1048,29 +1117,91 @@
                                                 <span>Pulang:</span>
                                                 <strong class="text-slate-800">{{ hist.formatted_clock_out || formatTime(hist.clock_out) }}</strong>
                                             </span>
-                                            <span v-if="hist.punctuality_label" class="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60 ml-1">
+                                            <span
+                                                v-if="hist.punctuality_label"
+                                                :class="[
+                                                    'text-[10px] font-bold px-1.5 py-0.5 rounded border ml-1',
+                                                    hist.is_late
+                                                        ? 'text-amber-800 bg-amber-50 border-amber-200/80'
+                                                        : hist.is_dinas_luar
+                                                            ? 'text-indigo-800 bg-indigo-50 border-indigo-200/80'
+                                                            : 'text-emerald-800 bg-emerald-50 border-emerald-200/60'
+                                                ]"
+                                            >
                                                 ⚡ {{ hist.punctuality_label }}
                                             </span>
                                         </div>
+                                        <div v-else class="text-slate-500 text-[11px] mt-1">
+                                            <span>{{ hist.notes || hist.punctuality_label }}</span>
+                                        </div>
                                     </div>
-                                    <div class="text-right">
+                                    <div class="text-right flex flex-col items-end gap-1 shrink-0">
                                         <span
-                                            v-if="hist.status === 'late'"
+                                            v-if="hist.record_type === 'absence' && hist.status === 'alpha'"
+                                            class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]"
+                                        >
+                                            Alpha (-2.0)
+                                        </span>
+                                        <span
+                                            v-else-if="hist.record_type === 'absence' && hist.status === 'permit'"
+                                            class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold text-[10px]"
+                                        >
+                                            Izin (-1.0)
+                                        </span>
+                                        <span
+                                            v-else-if="hist.record_type === 'absence' && hist.status === 'sick_no_cert'"
+                                            class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-bold text-[10px]"
+                                        >
+                                            Sakit Tanpa Surat (-1.0)
+                                        </span>
+                                        <span
+                                            v-else-if="hist.record_type === 'absence' && hist.status === 'sick'"
+                                            class="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 font-bold text-[10px]"
+                                        >
+                                            Sakit (Surat Dokter)
+                                        </span>
+                                        <span
+                                            v-else-if="hist.record_type === 'absence' && hist.status === 'leave'"
+                                            class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold text-[10px]"
+                                        >
+                                            Cuti Resmi
+                                        </span>
+                                        <span
+                                            v-else-if="hist.is_late"
                                             class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]"
                                         >
                                             Telat {{ hist.late_minutes }}m
                                         </span>
                                         <span
+                                            v-else-if="hist.is_dinas_luar"
+                                            class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold text-[10px]"
+                                        >
+                                            {{ hist.attendance_type === 'lembur' ? 'Lembur' : 'Tugas Luar' }}
+                                        </span>
+                                        <span
                                             v-else-if="hist.clock_in"
                                             class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]"
                                         >
-                                            Tepat Waktu
+                                            {{ hist.is_dispensated ? 'Dispensasi' : 'Tepat Waktu' }}
                                         </span>
                                         <span
                                             v-else
                                             class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]"
                                         >
                                             Alpha
+                                        </span>
+
+                                        <span
+                                            v-if="hist.is_missing_out"
+                                            class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-bold text-[10px]"
+                                        >
+                                            No-Out (-0.5)
+                                        </span>
+                                        <span
+                                            v-if="hist.is_early_leave"
+                                            class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-bold text-[10px]"
+                                        >
+                                            Pulang Cepat {{ hist.early_leave_minutes > 0 ? hist.early_leave_minutes + 'm' : '' }}
                                         </span>
                                     </div>
                                 </div>
@@ -1196,13 +1327,14 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
-import { router, Link } from '@inertiajs/vue3';
+import { ref, computed, watch } from 'vue';
+import { router, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Swal from 'sweetalert2';
 import { usePermission } from '@/Composables/usePermission';
 
 const { can, hasRole } = usePermission();
+const page = usePage();
 
 const props = defineProps({
     filters: {
@@ -1253,7 +1385,28 @@ const now = new Date();
 const selectedMonth = ref(Number(props.filters.month) || (now.getMonth() + 1));
 const selectedYear = ref(Number(props.filters.year) || now.getFullYear());
 const currentScope = ref(props.filters.scope || 'global');
-const selectedAreaId = ref(props.filters.area_id || null);
+const selectedAreaId = ref(props.filters.area_id ? Number(props.filters.area_id) : null);
+
+watch(
+    () => props.filters,
+    (newFilters) => {
+        if (!newFilters) return;
+        if (newFilters.month) selectedMonth.value = Number(newFilters.month);
+        if (newFilters.year) selectedYear.value = Number(newFilters.year);
+        if (newFilters.scope) currentScope.value = newFilters.scope;
+        selectedAreaId.value = newFilters.area_id ? Number(newFilters.area_id) : null;
+    },
+    { deep: true }
+);
+
+const getPhotoUrl = (photo) => {
+    if (!photo) return '';
+    const str = String(photo).trim();
+    if (str.startsWith('http://') || str.startsWith('https://') || str.startsWith('/')) {
+        return str;
+    }
+    return '/storage/' + str;
+};
 
 const currentScopeLabel = computed(() => {
     if (currentScope.value === 'maintenance') return 'Maintenance (All)';
@@ -1280,7 +1433,7 @@ const currentRewards = computed(() => {
 const printScopeSubtitle = computed(() => {
     if (currentScope.value === 'maintenance') return 'KATEGORI KHUSUS DIVISI MAINTENANCE (ALL CABANG)';
     if (currentScope.value === 'branch') {
-        const area = props.areas.find(a => a.id === selectedAreaId.value);
+        const area = props.areas.find(a => Number(a.id) === Number(selectedAreaId.value));
         return area ? `TINGKAT CABANG: ${area.name.toUpperCase()}` : 'TINGKAT PER CABANG';
     }
     return 'TINGKAT GLOBAL PERUSAHAAN';
@@ -1434,19 +1587,38 @@ const syncToPayroll = async () => {
         {
             month: selectedMonth.value,
             year: selectedYear.value,
-            winners: props.podium,
+            scope: currentScope.value,
+            area_id: currentScope.value === 'branch' ? selectedAreaId.value : null,
         },
         {
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: (responsePage) => {
+                const flash = responsePage?.props?.flash || page.props?.flash || {};
+                if (flash.error) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Perhatian',
+                        text: flash.error,
+                        confirmButtonColor: '#2563eb',
+                    });
+                } else {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Berhasil!',
+                        text: flash.success || 'Reward juara absensi berhasil disinkronkan ke modul Penggajian (Payroll).',
+                        timer: 2500,
+                        showConfirmButton: false,
+                    });
+                }
+            },
+            onError: () => {
                 Swal.fire({
-                    icon: 'success',
-                    title: 'Berhasil!',
-                    text: 'Reward juara absensi berhasil disinkronkan ke modul Penggajian (Payroll).',
-                    timer: 2000,
-                    showConfirmButton: false,
+                    icon: 'error',
+                    title: 'Gagal',
+                    text: 'Terjadi kesalahan saat menyinkronkan reward ke Payroll.',
+                    confirmButtonColor: '#dc2626',
                 });
-            }
+            },
         }
     );
 };
