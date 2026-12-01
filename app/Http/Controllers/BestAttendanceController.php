@@ -254,7 +254,7 @@ class BestAttendanceController extends Controller
                 'is_dinas_luar' => false,
                 'is_dispensated' => false,
                 'relative_early_minutes' => 0,
-                'punctuality_label' => 'Alpha / Mangkir (-2.0 poin)',
+                'punctuality_label' => 'Alpha / Mangkir (-5.0 poin)',
                 'shift' => $resolvedShift ? [
                     'name' => $resolvedShift->name,
                     'start_time' => substr($resolvedShift->start_time, 0, 5),
@@ -278,14 +278,14 @@ class BestAttendanceController extends Controller
             if ($st === 'alpha' || str_contains($notesLower, '[alpha') || str_contains($notesLower, 'mangkir')) {
                 if ($dStr <= $todayStr) {
                     $absenceStatus = 'alpha';
-                    $absenceLabel = 'Alpha / Mangkir (-2.0 poin)';
+                    $absenceLabel = 'Alpha / Mangkir (-5.0 poin)';
                 }
             } elseif ($st === 'permit' || str_contains($notesLower, '[izin')) {
                 $absenceStatus = 'permit';
-                $absenceLabel = 'Izin Tidak Masuk (-1.0 poin)';
+                $absenceLabel = 'Izin Tidak Masuk (-2.5 poin)';
             } elseif ($st === 'sick_no_cert' || ($st === 'sick' && str_contains($notesLower, 'tanpa surat'))) {
                 $absenceStatus = 'sick_no_cert';
-                $absenceLabel = 'Sakit Tanpa Surat Dokter (-1.0 poin)';
+                $absenceLabel = 'Sakit Tanpa Surat Dokter (-2.5 poin)';
             } elseif ($st === 'sick') {
                 $absenceStatus = 'sick';
                 $absenceLabel = 'Sakit dgn Surat Dokter (0 penalti)';

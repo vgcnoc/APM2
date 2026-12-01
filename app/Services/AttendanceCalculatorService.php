@@ -1217,38 +1217,58 @@ class AttendanceCalculatorService
         }
 
         // ==============================================================
-        // FORMULA SKOR ABSEN TERBAIK YANG ADIL, TRANSPARAN & CERDAS:
+        // FORMULA SKOR ABSEN TERBAIK YANG 100% ADIL ANTAR DIVISI:
         // ==============================================================
-        // 1. Base Kehadiran: (Presents / TargetDays) * 100 (Maks 100 poin)
-        // 2. Bonus Loyalitas: Kehadiran saat hari OFF/Libur terjadwal (+0.5 poin/hari, maks +5 poin)
-        // 3. Penalti Terlambat: -(Telat * 0.25) - (Menit * 0.01)
-        // 4. Penalti Pulang Cepat: -(Pulang Cepat * 0.5)
-        // 5. Penalti Lupa Absen Pulang (No-Out): -(No-Out * 0.5)
-        // 6. Penalti Izin & Sakit Tanpa Surat Dokter: -(Izin * 1.0) - (Sakit Tanpa Surat * 1.0)
-        //    (Sakit dengan Surat Dokter & Cuti Resmi tidak dikenakan penalti)
-        // 7. Penalti Alpha: -(Alpha * 2.0)
+        // Semua divisi (Admin 26h, Teknisi 25h, CS 20-21h, Maintenance 18-21h)
+        // start setara berbasis rasio kehadiran terhadap jadwal divisinya masing-masing:
+        // 1. Bobot Kehadiran Jadwal Divisi: (Hadir / TargetDays) * 95 (Maks 95.00 poin)
+        // 2. Bobot Ketepatan Waktu Shift: (avg_early_minutes / early_limit) * 5 (0 s/d +5.00 poin)
+        //    -> Total skor normal maksimal = 100.00 poin & otomatis membedakan juara secara transparan!
+        // 3. Bonus Loyalitas Masuk Hari Libur (OFF): +0.5 poin/hari (Maks +5.00 poin)
+        // 4. Penalti Pelanggaran (agar staf nihil pelanggaran selalu unggul):
+        //    - Terlambat: -(Telat * 1.5) - (Menit * 0.02)
+        //    - Lupa Absen Pulang (No-Out): -(No-Out * 1.5)
+        //    - Pulang Cepat: -(Pulang Cepat * 1.5)
+        //    - Izin & Sakit Tanpa Surat Dokter: -(Izin * 2.5) - (Sakit Tanpa Surat * 2.5)
+        //      (Sakit dgn Surat Dokter & Cuti Resmi tetap 0 penalti)
+        //    - Alpha / Mangkir: -(Alpha * 5.0)
+        $earlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
+        $punctualityScore = 0.0;
         if ($presents === 0) {
             $finalScore = 0;
             $baseAttendanceRate = 0;
             $bonusScore = 0;
         } else {
-            $baseAttendanceRate = ($targetDays > 0) ? min(100.0, ($presents / $targetDays) * 100) : 0;
+            $baseAttendanceRate = ($targetDays > 0) ? min(95.0, ($presents / $targetDays) * 95.0) : 0;
+            $punctualityScore = ($avgRelativeEarlyMinutes > 0)
+                ? round(min(5.0, ($avgRelativeEarlyMinutes / $earlyLimitMinutes) * 5.0), 2)
+                : 0.0;
             $bonusScore = min(5.0, $extraOffDayPresents * 0.5);
 
-            $penaltyLate = ($totalLates * 0.25) + ($totalLateMinutes * 0.01);
-            $penaltyEarly = ($totalEarlyLeaves * 0.5);
-            $penaltyMissingOut = ($totalMissingOuts * 0.5);
-            $penaltyPermit = ($permits * 1.0);
-            $penaltySickNoCert = ($sickNoCert * 1.0);
-            $penaltyAlpha = ($alphas * 2.0);
+            $penaltyLate = ($totalLates * 1.5) + ($totalLateMinutes * 0.02);
+            $penaltyEarly = ($totalEarlyLeaves * 1.5);
+            $penaltyMissingOut = ($totalMissingOuts * 1.5);
+            $penaltyPermit = ($permits * 2.5);
+            $penaltySickNoCert = ($sickNoCert * 2.5);
+            $penaltyAlpha = ($alphas * 5.0);
 
             $finalScore = max(0.0, round(
-                $baseAttendanceRate + $bonusScore
+                $baseAttendanceRate + $punctualityScore + $bonusScore
                 - $penaltyLate - $penaltyEarly - $penaltyMissingOut
                 - $penaltyPermit - $penaltySickNoCert - $penaltyAlpha,
                 2
             ));
         }
+
+        $isZeroViolation = $presents > 0
+            && $targetDays > 0
+            && $presents >= $targetDays
+            && $totalLates === 0
+            && $totalMissingOuts === 0
+            && $totalEarlyLeaves === 0
+            && $alphas === 0
+            && $permits === 0
+            && $sickNoCert === 0;
 
         // Nama shift representatif karyawan:
         // Cerdas mengutamakan shift aktif hari ini dari roster, absensi terbaru periode ini, atau fallback default
@@ -1318,8 +1338,10 @@ class AttendanceCalculatorService
             'sick_no_cert' => $sickNoCert,
             'leaves' => $leaves,
             'score' => $finalScore,
-            'base_attendance_rate' => round($baseAttendanceRate, 1),
+            'base_attendance_rate' => round($baseAttendanceRate, 2),
+            'punctuality_score' => $punctualityScore,
             'bonus_score' => $bonusScore,
+            'is_zero_violation' => $isZeroViolation,
             'avg_early_minutes' => $avgRelativeEarlyMinutes,
             'punctuality_label' => $punctualityLabel,
             'avg_clock_in_formatted' => $avgClockInFormatted,
@@ -1334,15 +1356,14 @@ class AttendanceCalculatorService
     }
 
     /**
-     * Komparator urutan peringkat Absen Terbaik yang konsisten & adil berlapis.
+     * Komparator urutan peringkat Absen Terbaik yang 100% adil antar divisi.
+     * Tidak mendahulukan jumlah hari hadir mentah agar divisi CS & Maintenance
+     * setara dengan Admin & Teknisi.
      */
     public static function compareBestAttendanceRank(array $a, array $b): int
     {
         if ((float) $b['score'] != (float) $a['score']) {
             return (float) $b['score'] <=> (float) $a['score'];
-        }
-        if ((int) $b['presents'] != (int) $a['presents']) {
-            return (int) $b['presents'] <=> (int) $a['presents'];
         }
         if ((int) ($a['alphas'] ?? 0) != (int) ($b['alphas'] ?? 0)) {
             return (int) ($a['alphas'] ?? 0) <=> (int) ($b['alphas'] ?? 0);
@@ -1364,7 +1385,10 @@ class AttendanceCalculatorService
         if ((int) ($a['early_leaves'] ?? 0) != (int) ($b['early_leaves'] ?? 0)) {
             return (int) ($a['early_leaves'] ?? 0) <=> (int) ($b['early_leaves'] ?? 0);
         }
-        return (float) ($b['avg_early_minutes'] ?? 0) <=> (float) ($a['avg_early_minutes'] ?? 0);
+        if ((float) ($b['avg_early_minutes'] ?? 0) != (float) ($a['avg_early_minutes'] ?? 0)) {
+            return (float) ($b['avg_early_minutes'] ?? 0) <=> (float) ($a['avg_early_minutes'] ?? 0);
+        }
+        return (int) ($b['presents'] ?? 0) <=> (int) ($a['presents'] ?? 0);
     }
 
     /**
@@ -1530,9 +1554,20 @@ class AttendanceCalculatorService
         }
 
         $sortedEmployees = $filteredCollection->sort([self::class, 'compareBestAttendanceRank'])->values();
-        $qualifiedEmployees = $sortedEmployees->filter(function ($emp) {
+
+        // Kualifikasi Podium: untuk bulan selesai, syarat minimal 10 hari hadir agar karyawan baru
+        // yang baru masuk 2-3 hari di akhir bulan tidak mengalahkan karyawan aktif 1 bulan penuh
+        // (dengan fallback ke presents > 0 jika belum ada satupun yang mencapai 10 hari).
+        $baseQualified = $sortedEmployees->filter(function ($emp) {
             return ($emp['presents'] ?? 0) > 0 && ($emp['score'] ?? 0) > 0;
         })->values();
+
+        if ($isMonthCompleted) {
+            $fullMonthQualified = $baseQualified->filter(fn($emp) => ($emp['presents'] ?? 0) >= 10)->values();
+            $qualifiedEmployees = $fullMonthQualified->isNotEmpty() ? $fullMonthQualified : $baseQualified;
+        } else {
+            $qualifiedEmployees = $baseQualified;
+        }
 
         $podium = [];
         if ($scope === 'global') {
@@ -1630,7 +1665,7 @@ class AttendanceCalculatorService
         $kpi = [
             'total_employees' => $totalEmployeesCount,
             'avg_score' => $totalEmployeesCount > 0 ? round($filteredCollection->avg('score'), 2) : 0,
-            'perfect_score_count' => $filteredCollection->where('score', '>=', 100)->where('presents', '>', 0)->count(),
+            'perfect_score_count' => $filteredCollection->filter(fn($e) => !empty($e['is_zero_violation']))->count(),
             'total_lates' => (int) $filteredCollection->sum('lates'),
             'total_alphas' => (int) $filteredCollection->sum('alphas'),
         ];

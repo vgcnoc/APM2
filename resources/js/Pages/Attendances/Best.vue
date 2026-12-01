@@ -208,32 +208,32 @@
                     </p>
                     <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
                         <div class="bg-white/80 p-3 rounded-xl border border-blue-100">
-                            <span class="font-bold text-blue-900 block mb-1">1. Base Kehadiran Dinamis:</span>
+                            <span class="font-bold text-blue-900 block mb-1">1. Kehadiran Jadwal Divisi (95%):</span>
                             <code class="text-[11px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-mono">
-                                (Hadir ÷ Target Hari) × 100
+                                (Hadir ÷ Target Divisi) × 95
                             </code>
-                            <p class="text-[11px] text-slate-500 mt-1">Target hari kerja disesuaikan jadwal shift/roster masing-masing. Hari libur (OFF), Cuti Resmi, dan Sakit dgn Surat Dokter tidak dihitung sebagai alpha.</p>
+                            <p class="text-[11px] text-slate-500 mt-1">100% adil antar divisi: Admin (26h), Teknisi (25h), CS (20–21h), & Maintenance (18–21h) semua setara di 95 poin jika hadir penuh. OFF, Cuti, & Sakit Surat Dokter tidak dihitung alpha.</p>
                         </div>
                         <div class="bg-white/80 p-3 rounded-xl border border-blue-100">
-                            <span class="font-bold text-blue-900 block mb-1">2. Apresiasi Masuk Hari Libur:</span>
+                            <span class="font-bold text-blue-900 block mb-1">2. Kedisiplinan Shift (5%) + Libur:</span>
                             <code class="text-[11px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-mono">
-                                +0.5 Poin / Hari (Maks +5)
+                                Awal Shift 0–5 Poin • Libur +0.5/h
                             </code>
-                            <p class="text-[11px] text-slate-500 mt-1">Bonus poin apresiasi loyalitas bagi karyawan yang masuk kerja di hari libur (OFF) jadwalnya.</p>
+                            <p class="text-[11px] text-slate-500 mt-1">Datang lebih awal sebelum jam shift masing-masing memberi poin hingga +5.00 (total normal 100.00). Masuk hari OFF +0.5 poin (maks +5).</p>
                         </div>
                         <div class="bg-white/80 p-3 rounded-xl border border-blue-100">
-                            <span class="font-bold text-blue-900 block mb-1">3. Kedisiplinan Jam Shift:</span>
+                            <span class="font-bold text-blue-900 block mb-1">3. Penalti Jam Shift:</span>
                             <code class="text-[11px] bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded font-mono">
-                                Telat -0.25/x -0.01/m • No-Out/Cepat -0.5/x
+                                Telat -1.5/x -0.02/m • No-Out/Cepat -1.5/x
                             </code>
                             <p class="text-[11px] text-slate-500 mt-1">Dievaluasi presisi terhadap shift masing-masing. Tugas Luar (Dinas Luar) dan Dispensasi admin tidak dihitung terlambat.</p>
                         </div>
                         <div class="bg-white/80 p-3 rounded-xl border border-blue-100">
                             <span class="font-bold text-blue-900 block mb-1">4. Penalti Ketidakhadiran:</span>
                             <code class="text-[11px] bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded font-mono">
-                                Alpha -2.0 • Izin/Sakit Tanpa Surat -1.0
+                                Alpha -5.0 • Izin/Sakit Tanpa Surat -2.5
                             </code>
-                            <p class="text-[11px] text-slate-500 mt-1">Alpha (mangkir) dikurangi 2 poin; Izin atau Sakit Tanpa Surat Dokter dikurangi 1 poin/hari agar adil terhadap staf tanpa pelanggaran.</p>
+                            <p class="text-[11px] text-slate-500 mt-1">Menjamin staf nihil pelanggaran selalu unggul di atas staf yang memiliki Izin, Sakit Tanpa Surat Dokter, atau Alpha.</p>
                         </div>
                         <div class="bg-white/80 p-3 rounded-xl border border-blue-100">
                             <span class="font-bold text-blue-900 block mb-1">5. Reward ({{ currentScopeLabel }}):</span>
@@ -292,7 +292,7 @@
                         <div class="text-xl sm:text-2xl font-black text-slate-900 leading-none">
                             {{ kpi.perfect_score_count }}
                         </div>
-                        <div class="text-xs text-slate-500 font-semibold mt-1">Skor Sempurna</div>
+                        <div class="text-xs text-slate-500 font-semibold mt-1">Nihil Pelanggaran</div>
                     </div>
                 </div>
 
@@ -1050,25 +1050,28 @@
                                 </div>
                             </div>
 
-                            <!-- Rincian Faktor Tambahan (No-Out, Pulang Cepat, Izin, Sakit, Bonus Libur) -->
+                            <!-- Rincian Faktor Tambahan (Poin Ketepatan Waktu, No-Out, Pulang Cepat, Izin, Sakit, Bonus Libur) -->
                             <div
-                                v-if="(detailEmployee?.missing_outs || 0) > 0 || (detailEmployee?.early_leaves || 0) > 0 || (detailEmployee?.permits || 0) > 0 || (detailEmployee?.sick_no_cert || 0) > 0 || (detailEmployee?.sick_with_cert || 0) > 0 || (detailEmployee?.leaves || 0) > 0 || (detailEmployee?.extra_off_day_presents || 0) > 0"
+                                v-if="(detailEmployee?.punctuality_score || 0) > 0 || (detailEmployee?.missing_outs || 0) > 0 || (detailEmployee?.early_leaves || 0) > 0 || (detailEmployee?.permits || 0) > 0 || (detailEmployee?.sick_no_cert || 0) > 0 || (detailEmployee?.sick_with_cert || 0) > 0 || (detailEmployee?.leaves || 0) > 0 || (detailEmployee?.extra_off_day_presents || 0) > 0"
                                 class="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-center gap-1.5 text-[11px]"
                             >
+                                <span v-if="(detailEmployee?.punctuality_score || 0) > 0" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold border border-emerald-300">
+                                    ⚡ Poin Disiplin Shift: +{{ Number(detailEmployee.punctuality_score).toFixed(2) }}
+                                </span>
                                 <span v-if="(detailEmployee?.extra_off_day_presents || 0) > 0" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold border border-amber-300">
                                     ⭐ Hadir Libur: {{ detailEmployee.extra_off_day_presents }}x (+{{ (Math.min(5, detailEmployee.extra_off_day_presents * 0.5)).toFixed(1) }})
                                 </span>
                                 <span v-if="(detailEmployee?.missing_outs || 0) > 0" class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-bold border border-purple-200">
-                                    🔔 No-Out: {{ detailEmployee.missing_outs }}x (-{{ (detailEmployee.missing_outs * 0.5).toFixed(1) }})
+                                    🔔 No-Out: {{ detailEmployee.missing_outs }}x (-{{ (detailEmployee.missing_outs * 1.5).toFixed(1) }})
                                 </span>
                                 <span v-if="(detailEmployee?.early_leaves || 0) > 0" class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-bold border border-orange-200">
-                                    🏃 Pulang Cepat: {{ detailEmployee.early_leaves }}x (-{{ (detailEmployee.early_leaves * 0.5).toFixed(1) }})
+                                    🏃 Pulang Cepat: {{ detailEmployee.early_leaves }}x (-{{ (detailEmployee.early_leaves * 1.5).toFixed(1) }})
                                 </span>
                                 <span v-if="(detailEmployee?.permits || 0) > 0" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold border border-sky-200">
-                                    📝 Izin: {{ detailEmployee.permits }}h (-{{ detailEmployee.permits }}.0)
+                                    📝 Izin: {{ detailEmployee.permits }}h (-{{ (detailEmployee.permits * 2.5).toFixed(1) }})
                                 </span>
                                 <span v-if="(detailEmployee?.sick_no_cert || 0) > 0" class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold border border-rose-200">
-                                    🩺 Sakit Tanpa Surat: {{ detailEmployee.sick_no_cert }}h (-{{ detailEmployee.sick_no_cert }}.0)
+                                    🩺 Sakit Tanpa Surat: {{ detailEmployee.sick_no_cert }}h (-{{ (detailEmployee.sick_no_cert * 2.5).toFixed(1) }})
                                 </span>
                                 <span v-if="(detailEmployee?.sick_with_cert || 0) > 0" class="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 font-bold border border-teal-200">
                                     🏥 Sakit Surat Dokter: {{ detailEmployee.sick_with_cert }}h (0 penalti)
@@ -1140,19 +1143,19 @@
                                             v-if="hist.record_type === 'absence' && hist.status === 'alpha'"
                                             class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]"
                                         >
-                                            Alpha (-2.0)
+                                            Alpha (-5.0)
                                         </span>
                                         <span
                                             v-else-if="hist.record_type === 'absence' && hist.status === 'permit'"
                                             class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold text-[10px]"
                                         >
-                                            Izin (-1.0)
+                                            Izin (-2.5)
                                         </span>
                                         <span
                                             v-else-if="hist.record_type === 'absence' && hist.status === 'sick_no_cert'"
                                             class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-bold text-[10px]"
                                         >
-                                            Sakit Tanpa Surat (-1.0)
+                                            Sakit Tanpa Surat (-2.5)
                                         </span>
                                         <span
                                             v-else-if="hist.record_type === 'absence' && hist.status === 'sick'"
@@ -1195,7 +1198,7 @@
                                             v-if="hist.is_missing_out"
                                             class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-bold text-[10px]"
                                         >
-                                            No-Out (-0.5)
+                                            No-Out (-1.5)
                                         </span>
                                         <span
                                             v-if="hist.is_early_leave"
