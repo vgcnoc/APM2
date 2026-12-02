@@ -449,7 +449,9 @@ class CustomerController extends Controller
             $isIsolated = $c->status === 'suspended' && empty($c->suspend_end);
             $isDisabled = (bool) $c->connection_disabled;
             $isRestricted = $isIsolated || $isCuti || $isDisabled;
-            $statusConnection = !$isOnline ? 'offline' : ($isRestricted ? 'isolir' : 'online');
+            $statusConnection = $isRestricted
+                ? ($isOnline ? 'isolir_online' : 'isolir_offline')
+                : ($isOnline ? 'online' : 'offline');
             $displayUsername = $primaryUsername ?: ($s['username'] ?? '-');
 
             $lastSession = null;
@@ -500,11 +502,14 @@ class CustomerController extends Controller
         });
 
         // 5. Hitung Statistik Keseluruhan (Global Summary)
+        // Bucket saling lepas: Online Aktif + Offline Aktif (Perlu Cek) + Isolir/Cuti (Terhubung & Offline) = Total
         $totalAll = $rows->count();
         $totalOnline = $rows->where('status_connection', 'online')->count();
-        $totalIsolirOnline = $rows->where('status_connection', 'isolir')->count();
+        $totalIsolirOnline = $rows->where('status_connection', 'isolir_online')->count();
+        $totalIsolirOffline = $rows->where('status_connection', 'isolir_offline')->count();
+        $totalIsolirAll = $totalIsolirOnline + $totalIsolirOffline;
         $totalOffline = $rows->where('status_connection', 'offline')->count();
-        $totalActiveEligible = $rows->where('is_restricted', false)->count();
+        $totalActiveEligible = $totalOnline + $totalOffline;
         $healthRate = $totalActiveEligible > 0 ? round(($totalOnline / $totalActiveEligible) * 100, 1) : 0;
 
         $pppoeCount = $rows->filter(fn($r) => str_contains(mb_strtolower($r['access_mode'] ?? ''), 'pppoe'))->count();
@@ -531,7 +536,8 @@ class CustomerController extends Controller
         }
         $tabTotal = $modeRows->count();
         $tabOnline = $modeRows->where('status_connection', 'online')->count();
-        $tabIsolir = $modeRows->where('status_connection', 'isolir')->count();
+        $tabIsolir = $modeRows->where('is_restricted', true)->count();
+        $tabIsolirOnline = $modeRows->where('status_connection', 'isolir_online')->count();
         $tabOffline = $modeRows->where('status_connection', 'offline')->count();
 
         // Hitung statistik kontekstual untuk Mode Pills (sesuai Status yang dipilih)
@@ -539,7 +545,7 @@ class CustomerController extends Controller
         if ($statusTab === 'online') {
             $statusRows = $rows->where('status_connection', 'online');
         } elseif ($statusTab === 'isolir') {
-            $statusRows = $rows->where('status_connection', 'isolir');
+            $statusRows = $rows->where('is_restricted', true);
         } elseif ($statusTab === 'offline') {
             $statusRows = $rows->where('status_connection', 'offline');
         }
@@ -549,7 +555,9 @@ class CustomerController extends Controller
         $stats = [
             'total' => $totalAll,
             'online' => $totalOnline,
+            'isolir_total' => $totalIsolirAll,
             'isolir_online' => $totalIsolirOnline,
+            'isolir_offline' => $totalIsolirOffline,
             'offline' => $totalOffline,
             'health_rate' => $healthRate,
             'pppoe_count' => $pppoeCount,
@@ -557,6 +565,7 @@ class CustomerController extends Controller
             'tab_total' => $tabTotal,
             'tab_online' => $tabOnline,
             'tab_isolir' => $tabIsolir,
+            'tab_isolir_online' => $tabIsolirOnline,
             'tab_offline' => $tabOffline,
             'mode_pppoe_count' => $modePppoeCount,
             'mode_hotspot_count' => $modeHotspotCount,
@@ -566,7 +575,7 @@ class CustomerController extends Controller
         if ($statusTab === 'online') {
             $filtered = $filtered->where('status_connection', 'online');
         } elseif ($statusTab === 'isolir') {
-            $filtered = $filtered->where('status_connection', 'isolir');
+            $filtered = $filtered->where('is_restricted', true);
         } elseif ($statusTab === 'offline') {
             $filtered = $filtered->where('status_connection', 'offline');
         }
@@ -589,8 +598,8 @@ class CustomerController extends Controller
             });
         }
 
-        // 9. Sorting: Jika 'all', prioritaskan Online normal, lalu Isolir terhubung, lalu Offline, lalu abjad Nama
-        $statusRank = ['online' => 2, 'isolir' => 1, 'offline' => 0];
+        // 9. Sorting: Online normal paling atas -> Isolir terhubung -> Offline aktif -> Isolir offline, lalu abjad Nama
+        $statusRank = ['online' => 3, 'isolir_online' => 2, 'offline' => 1, 'isolir_offline' => 0];
         $filtered = $filtered->sortBy([
             fn($a, $b) => ($statusRank[$b['status_connection']] ?? 0) <=> ($statusRank[$a['status_connection']] ?? 0),
             ['name', 'asc']

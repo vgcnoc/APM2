@@ -308,12 +308,18 @@
                             ? 'bg-amber-600 dark:bg-amber-600 text-white shadow-sm'
                             : 'text-gray-600 dark:text-gray-400 hover:text-amber-700 dark:hover:text-amber-400 hover:bg-amber-50/60 dark:hover:bg-amber-950/40'
                     ]"
-                    title="Pelanggan isolir/cuti yang PPPoE-nya masih terhubung ke profil VIZBILLISOLIR (internet diblokir)"
+                    :title="`Total ${stats.tab_isolir ?? stats.isolir_total ?? 0} pelanggan isolir/cuti (${stats.tab_isolir_online ?? stats.isolir_online ?? 0} sedang terhubung ke VIZBILLISOLIR)`"
                 >
                     <span :class="['inline-block w-2 h-2 rounded-full', filterStatus === 'isolir' ? 'bg-white' : 'bg-amber-500']"></span>
-                    <span>Isolir</span>
+                    <span>Isolir / Cuti</span>
                     <span :class="['px-1.5 py-0.5 rounded-full text-[10px] font-black', filterStatus === 'isolir' ? 'bg-amber-700 dark:bg-amber-800 text-amber-100' : 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300']">
-                        {{ stats.tab_isolir ?? stats.isolir_online ?? 0 }}
+                        {{ stats.tab_isolir ?? stats.isolir_total ?? 0 }}
+                    </span>
+                    <span
+                        v-if="(stats.tab_isolir_online ?? stats.isolir_online ?? 0) > 0"
+                        :class="['text-[9px] font-bold hidden sm:inline', filterStatus === 'isolir' ? 'text-amber-100' : 'text-amber-600 dark:text-amber-400']"
+                    >
+                        ({{ stats.tab_isolir_online ?? stats.isolir_online }} sesi)
                     </span>
                 </button>
 
@@ -470,7 +476,7 @@
                                 'w-9 h-9 rounded-xl flex items-center justify-center text-xs font-black text-white shadow-sm ring-2',
                                 row.status_connection === 'online'
                                     ? 'ring-emerald-400 dark:ring-emerald-500 shadow-emerald-100 dark:shadow-none'
-                                    : (row.status_connection === 'isolir'
+                                    : (row.status_connection === 'isolir_online' || row.status_connection === 'isolir_offline'
                                         ? 'ring-amber-400 dark:ring-amber-500 shadow-amber-100 dark:shadow-none'
                                         : 'ring-rose-300 dark:ring-rose-600 shadow-rose-100 dark:shadow-none'),
                                 getAvatarColor(row.name)
@@ -481,9 +487,11 @@
                                 'absolute -bottom-1 -right-1 w-3 h-3 rounded-full border-2 border-white dark:border-gray-800',
                                 row.status_connection === 'online'
                                     ? 'bg-emerald-500 ring-1 ring-emerald-300'
-                                    : (row.status_connection === 'isolir'
+                                    : (row.status_connection === 'isolir_online'
                                         ? 'bg-amber-500 ring-1 ring-amber-300'
-                                        : 'bg-rose-500 ring-1 ring-rose-200')
+                                        : (row.status_connection === 'isolir_offline'
+                                            ? 'bg-amber-400/80 ring-1 ring-amber-200'
+                                            : 'bg-rose-500 ring-1 ring-rose-200'))
                             ]"></span>
                         </div>
                         <div class="flex flex-col min-w-0">
@@ -531,7 +539,7 @@
                                 Online
                             </span>
                             <span
-                                v-else-if="row.status_connection === 'isolir'"
+                                v-else-if="row.status_connection === 'isolir_online'"
                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 uppercase tracking-wider"
                                 title="Sesi PPPoE tersambung ke profil isolir (VIZBILLISOLIR) — akses internet diblokir"
                             >
@@ -541,18 +549,19 @@
                                 {{ row.is_cuti ? 'Cuti • Terblokir' : (row.is_disabled ? 'Disable • Terblokir' : 'Isolir • Terblokir') }}
                             </span>
                             <span
+                                v-else-if="row.status_connection === 'isolir_offline'"
+                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 uppercase tracking-wider"
+                                title="Pelanggan sedang diisolir / cuti dan tidak memiliki sesi aktif di NAS"
+                            >
+                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                {{ row.is_cuti ? 'Cuti • Offline' : (row.is_disabled ? 'Disable • Offline' : 'Isolir • Offline') }}
+                            </span>
+                            <span
                                 v-else
                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 uppercase tracking-wider"
                             >
                                 <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                                 Offline
-                            </span>
-
-                            <span
-                                v-if="row.status_connection === 'offline' && row.is_restricted"
-                                class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800"
-                            >
-                                {{ row.is_cuti ? 'Cuti' : (row.is_disabled ? 'Disable' : 'Isolir') }}
                             </span>
                         </div>
 
@@ -560,7 +569,7 @@
                         <div v-if="row.is_online && row.ip_address" class="flex items-center gap-1">
                             <span :class="[
                                 'inline-flex px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold',
-                                row.status_connection === 'isolir'
+                                row.status_connection === 'isolir_online'
                                     ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
                                     : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
                             ]">
@@ -642,11 +651,11 @@
                     <div v-if="row.is_online" class="flex flex-col gap-0.5">
                         <div :class="[
                             'flex items-center gap-1 text-xs font-bold whitespace-nowrap',
-                            row.status_connection === 'isolir'
+                            row.status_connection === 'isolir_online'
                                 ? 'text-amber-700 dark:text-amber-400'
                                 : 'text-emerald-700 dark:text-emerald-400'
                         ]">
-                            <svg :class="['w-3.5 h-3.5', row.status_connection === 'isolir' ? 'text-amber-500' : 'text-emerald-500']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg :class="['w-3.5 h-3.5', row.status_connection === 'isolir_online' ? 'text-amber-500' : 'text-emerald-500']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                             </svg>
                             Up: {{ formatUptime(row.session_time) }}
@@ -656,7 +665,7 @@
                             <span class="text-gray-300 dark:text-gray-600">/</span>
                             <span class="text-amber-600 dark:text-amber-400" title="Upload">↑ {{ formatBytes(row.upload) }}</span>
                         </div>
-                        <span v-if="row.status_connection === 'isolir'" class="text-[9px] font-semibold text-amber-600 dark:text-amber-400">
+                        <span v-if="row.status_connection === 'isolir_online'" class="text-[9px] font-semibold text-amber-600 dark:text-amber-400">
                             Akses diblokir (VIZBILLISOLIR)
                         </span>
                         <span class="text-[9px] text-gray-400 dark:text-gray-500">Login: {{ formatDate(row.start_time) }}</span>
@@ -980,13 +989,13 @@
                                             <div class="min-w-0 flex items-center gap-2.5">
                                                 <span :class="[
                                                     'w-2 h-2 rounded-full shrink-0',
-                                                    t.status_connection === 'isolir' ? 'bg-amber-500' : 'bg-emerald-500'
+                                                    (t.status_connection === 'isolir' || t.status_connection === 'isolir_online') ? 'bg-amber-500' : 'bg-emerald-500'
                                                 ]"></span>
                                                 <div class="min-w-0">
                                                     <div class="flex items-center gap-1.5 flex-wrap">
                                                         <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[200px]">{{ t.name }}</span>
                                                         <span class="font-mono text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold">{{ t.username }}</span>
-                                                        <span v-if="t.status_connection === 'isolir'" class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300">
+                                                        <span v-if="t.status_connection === 'isolir' || t.status_connection === 'isolir_online'" class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300">
                                                             Isolir
                                                         </span>
                                                     </div>
@@ -1268,7 +1277,7 @@ const selectedSummary = computed(() => {
     let online = 0;
     let isolir = 0;
     selectedRowsList.value.forEach((r) => {
-        if (r.status_connection === 'isolir') isolir++;
+        if (r.status_connection === 'isolir' || r.status_connection === 'isolir_online') isolir++;
         else online++;
     });
     return { total: selectedRowsList.value.length, online, isolir };
@@ -1300,7 +1309,7 @@ const bulkTargetSummary = computed(() => {
     let online = 0;
     let isolir = 0;
     bulkTargets.value.forEach((t) => {
-        if (t.status_connection === 'isolir') isolir++;
+        if (t.status_connection === 'isolir' || t.status_connection === 'isolir_online') isolir++;
         else online++;
     });
     return { total: bulkTargets.value.length, online, isolir };
