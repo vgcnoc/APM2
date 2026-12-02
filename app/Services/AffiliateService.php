@@ -148,13 +148,9 @@ class AffiliateService
 
     /**
      * Dapatkan tanggal jatuh tempo insentif komisi affiliate bulanan/upline karyawan.
-     * Komisi affiliate bulanan/downline (5.000, 2.000, 1.000) bulan November ditunda dan ditotalkan di bulan Desember.
      */
     public static function getEmployeeAffiliateIncentiveDate(): Carbon
     {
-        if (now()->month == 11 && now()->year == 2026) {
-            return Carbon::create(2026, 12, 1);
-        }
         return now();
     }
 

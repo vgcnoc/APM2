@@ -175,8 +175,8 @@ class PayrollController extends Controller
                         });
                     });
 
-                    // Komisi bulanan & upline affiliate karyawan (5.000, 2.000, 1.000) ditunda ke Desember 2026
-                    if (($month == 10 || $month == 11) && $year == 2026) {
+                    // Komisi bulanan & upline affiliate karyawan mulai berlaku penuh sejak November 2026 (hanya Oktober 2026 yang dikecualikan)
+                    if ($month == 10 && $year == 2026) {
                         $q->where(function($affQ) {
                             $affQ->whereNull('reference_id')
                                 ->orWhere(function($sq) {
@@ -695,8 +695,8 @@ class PayrollController extends Controller
                 ->whereYear('incentive_date', $year)
                 ->where('status', 'pending');
 
-            // Komisi bulanan & upline affiliate karyawan (5.000, 2.000, 1.000) ditunda ke Desember 2026
-            if (($month == 10 || $month == 11) && $year == 2026) {
+            // Komisi bulanan & upline affiliate karyawan mulai berlaku penuh sejak November 2026 (hanya Oktober 2026 yang dikecualikan)
+            if ($month == 10 && $year == 2026) {
                 $pendingIncentivesQuery->where(function($affQ) {
                     $affQ->whereNull('reference_id')
                         ->orWhere(function($sq) {
@@ -980,8 +980,8 @@ class PayrollController extends Controller
                     ->whereYear('incentive_date', $year)
                     ->where('status', 'pending');
 
-                // Komisi bulanan & upline affiliate karyawan (5.000, 2.000, 1.000) ditunda ke Desember 2026
-                if (($month == 10 || $month == 11) && $year == 2026) {
+                // Komisi bulanan & upline affiliate karyawan mulai berlaku penuh sejak November 2026 (hanya Oktober 2026 yang dikecualikan)
+                if ($month == 10 && $year == 2026) {
                     $pendingIncentivesQuery->where(function($affQ) {
                         $affQ->whereNull('reference_id')
                             ->orWhere(function($sq) {
