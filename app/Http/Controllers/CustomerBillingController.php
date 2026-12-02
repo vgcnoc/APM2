@@ -60,6 +60,155 @@ class CustomerBillingController extends Controller
     }
 
     /**
+     * Format nama bulan Indonesia lengkap / singkat.
+     */
+    private function formatIndonesianMonth(int $year, int $month, bool $short = false): string
+    {
+        $full = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        $abbr = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+            5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
+            9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+        $name = $short ? ($abbr[$month] ?? (string) $month) : ($full[$month] ?? (string) $month);
+        return $name . ' ' . $year;
+    }
+
+    /**
+     * Resolusi filter pilihan bulan/periode (default: Sudah Lunas bulan berjalan, Belum Lunas semua tunggakan aktif).
+     */
+    private function resolvePeriodFilter(Request $request): array
+    {
+        $raw = trim((string) $request->get('period', ''));
+        $now = Carbon::today();
+        $curYear = (int) $now->year;
+        $curMonth = (int) $now->month;
+        $hasManualDate = $request->filled('start_date') || $request->filled('end_date');
+
+        if ($raw === 'all') {
+            return [
+                'raw' => 'all',
+                'mode' => 'all',
+                'year' => null,
+                'month' => null,
+                'paid_badge' => $hasManualDate ? 'Filter Tgl' : 'Semua',
+                'label' => 'Semua Bulan (Akumulasi)',
+                'current_short' => $this->formatIndonesianMonth($curYear, $curMonth, true),
+            ];
+        }
+
+        if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $raw, $m)) {
+            $year = (int) $m[1];
+            $month = (int) $m[2];
+            return [
+                'raw' => sprintf('%04d-%02d', $year, $month),
+                'mode' => 'month',
+                'year' => $year,
+                'month' => $month,
+                'paid_badge' => $this->formatIndonesianMonth($year, $month, true),
+                'label' => $this->formatIndonesianMonth($year, $month, false),
+                'current_short' => $this->formatIndonesianMonth($curYear, $curMonth, true),
+            ];
+        }
+
+        // Default mode: tab belum lunas/nunggak tetap tampil semua agar tunggakan bulan lalu tidak hilang,
+        // sedangkan tab & kartu Sudah Lunas fokus ke bulan berjalan (kecuali user mengisi filter tanggal manual).
+        return [
+            'raw' => '',
+            'mode' => 'default',
+            'year' => $curYear,
+            'month' => $curMonth,
+            'paid_badge' => $hasManualDate ? 'Filter Tgl' : $this->formatIndonesianMonth($curYear, $curMonth, true),
+            'label' => $hasManualDate
+                ? 'Otomatis (Filter Tanggal)'
+                : 'Bulan Ini (Lunas ' . $this->formatIndonesianMonth($curYear, $curMonth, true) . ')',
+            'current_short' => $this->formatIndonesianMonth($curYear, $curMonth, true),
+        ];
+    }
+
+    /**
+     * Terapkan filter bulan/periode ke query tagihan sesuai tab.
+     */
+    private function applyPeriodFilter($query, string $tabType, array $periodInfo, bool $hasManualDate): void
+    {
+        if ($periodInfo['mode'] === 'month' && $periodInfo['year'] && $periodInfo['month']) {
+            $query->where('period_year', $periodInfo['year'])
+                  ->where('period_month', $periodInfo['month']);
+            return;
+        }
+
+        if ($periodInfo['mode'] === 'default' && $tabType === 'paid' && !$hasManualDate) {
+            $query->where('period_year', $periodInfo['year'])
+                  ->where('period_month', $periodInfo['month']);
+        }
+    }
+
+    /**
+     * Daftar bulan/periode tagihan yang tersedia untuk dropdown filter (cached 5 menit).
+     */
+    private function getAvailablePeriods(): array
+    {
+        $companyKey = session('active_company_id') ?: (auth()->user()?->company_id ?: 'default');
+        $curYear = (int) Carbon::today()->year;
+        $curMonth = (int) Carbon::today()->month;
+        $curKey = sprintf('%04d-%02d', $curYear, $curMonth);
+
+        return \Illuminate\Support\Facades\Cache::remember("cb_periods_v1_c{$companyKey}_{$curKey}", 300, function () use ($curYear, $curMonth) {
+            $rows = Invoice::where('is_reseller_balance', false)
+                ->where('invoice_number', 'not like', 'INV-MIG-%')
+                ->where('status', '!=', 'cancelled')
+                ->whereNotNull('period_year')
+                ->whereNotNull('period_month')
+                ->where(function ($sq) {
+                    $sq->where('period_year', '>', 2026)
+                        ->orWhere(function ($sub) {
+                            $sub->where('period_year', 2026)->where('period_month', '>', 10);
+                        })
+                        ->orWhere(function ($sub) {
+                            $sub->where('is_prorata', true)
+                                ->orWhere('billing_type', 'prorata');
+                        });
+                })
+                ->selectRaw('period_year, period_month')
+                ->groupBy('period_year', 'period_month')
+                ->orderByDesc('period_year')
+                ->orderByDesc('period_month')
+                ->get();
+
+            $map = [];
+            $curVal = sprintf('%04d-%02d', $curYear, $curMonth);
+            $map[$curVal] = [
+                'value' => $curVal,
+                'label' => $this->formatIndonesianMonth($curYear, $curMonth, false),
+                'short' => $this->formatIndonesianMonth($curYear, $curMonth, true),
+            ];
+
+            foreach ($rows as $row) {
+                $y = (int) $row->period_year;
+                $m = (int) $row->period_month;
+                if ($y < 2020 || $m < 1 || $m > 12) {
+                    continue;
+                }
+                $val = sprintf('%04d-%02d', $y, $m);
+                if (!isset($map[$val])) {
+                    $map[$val] = [
+                        'value' => $val,
+                        'label' => $this->formatIndonesianMonth($y, $m, false),
+                        'short' => $this->formatIndonesianMonth($y, $m, true),
+                    ];
+                }
+            }
+
+            krsort($map);
+            return array_values($map);
+        });
+    }
+
+    /**
      * Menu Penagihan Lapangan (Untuk Penagih/Kolektor Pelanggan Reguler)
      */
     public function index(Request $request)
@@ -70,9 +219,11 @@ class CustomerBillingController extends Controller
         }
 
         $userAccessibleAreaIds = auth()->user()->getAccessibleAreaIds();
+        $periodInfo = $this->resolvePeriodFilter($request);
+        $hasManualDate = $request->filled('start_date') || $request->filled('end_date');
 
-        // Helper untuk membangun query dengan filter area, desa, tanggal, dan search
-        $buildFilteredQuery = function ($tabType) use ($request, $userAccessibleAreaIds) {
+        // Helper untuk membangun query dengan filter bulan, area, desa, tanggal, dan search
+        $buildFilteredQuery = function ($tabType) use ($request, $userAccessibleAreaIds, $periodInfo, $hasManualDate) {
             $q = Invoice::where('is_reseller_balance', false)
                 ->where('invoice_number', 'not like', 'INV-MIG-%')
                 ->where('status', '!=', 'cancelled')
@@ -87,6 +238,9 @@ class CustomerBillingController extends Controller
                       });
                 })
                 ->whereHas('customer', fn($c) => $c->where('status', '!=', 'terminated')->whereNotIn('service_status', ['gratis', 'free_home']));
+
+            // Terapkan filter Bulan / Periode (default: Sudah Lunas = bulan berjalan, tab lain = semua tunggakan aktif)
+            $this->applyPeriodFilter($q, $tabType, $periodInfo, $hasManualDate);
 
             // Tagihan belum lunas yang tanggal terbitnya masih di masa depan (bulan depan, misal pascabayar terbit 1 Des 2026)
             // tidak boleh muncul di daftar kerja penagih lapangan sebelum tanggal terbit resminya tiba
@@ -454,10 +608,14 @@ class CustomerBillingController extends Controller
             'areas' => $areas,
             'desas' => $activeDesas,
             'area_desas' => $areaDesasMap,
+            'available_periods' => $this->getAvailablePeriods(),
+            'paid_period_badge' => $periodInfo['paid_badge'],
+            'current_month_short' => $periodInfo['current_short'],
             'is_admin' => $isAdmin,
             'collector_stats' => $collectorStats,
             'filters' => [
                 'tab' => $activeTab,
+                'period' => $periodInfo['raw'],
                 'area_id' => $request->area_id ?? '',
                 'desa' => $request->desa ?? '',
                 'start_date' => $request->start_date ?? '',
@@ -814,8 +972,10 @@ class CustomerBillingController extends Controller
         $isAdmin = $this->canValidateSettlements($user);
 
         $userAccessibleAreaIds = $user ? $user->getAccessibleAreaIds() : [];
+        $periodInfo = $this->resolvePeriodFilter($request);
+        $hasManualDate = $request->filled('start_date') || $request->filled('end_date');
 
-        $buildFilteredQuery = function ($tabType) use ($request, $userAccessibleAreaIds) {
+        $buildFilteredQuery = function ($tabType) use ($request, $userAccessibleAreaIds, $periodInfo, $hasManualDate) {
             $q = Invoice::where('is_reseller_balance', false)
                 ->where('invoice_number', 'not like', 'INV-MIG-%')
                 ->where('status', '!=', 'cancelled')
@@ -830,6 +990,9 @@ class CustomerBillingController extends Controller
                         });
                 })
                 ->whereHas('customer', fn ($c) => $c->where('status', '!=', 'terminated')->whereNotIn('service_status', ['gratis', 'free_home']));
+
+            // Terapkan filter Bulan / Periode yang sama dengan halaman utama
+            $this->applyPeriodFilter($q, $tabType, $periodInfo, $hasManualDate);
 
             // Tagihan belum lunas yang tanggal terbitnya masih di masa depan tidak boleh muncul di lembar kerja kolektor
             if ($tabType !== 'paid') {
@@ -1093,8 +1256,12 @@ class CustomerBillingController extends Controller
                 $colQuery->whereDate('payment_date', '<=', $request->end_date);
             }
             if (!$request->filled('start_date') && !$request->filled('end_date')) {
-                // Default tampilkan bulan berjalan agar ringkas dan relevan
-                $colQuery->whereYear('payment_date', $currentYear)->whereMonth('payment_date', $currentMonth);
+                if ($periodInfo['mode'] === 'month' && $periodInfo['year'] && $periodInfo['month']) {
+                    $colQuery->whereYear('payment_date', $periodInfo['year'])->whereMonth('payment_date', $periodInfo['month']);
+                } elseif ($periodInfo['mode'] === 'default') {
+                    // Default tampilkan bulan berjalan agar ringkas dan relevan
+                    $colQuery->whereYear('payment_date', $currentYear)->whereMonth('payment_date', $currentMonth);
+                }
             }
 
             $myCollectionRows = $colQuery->latest('payment_date')->latest('id')->limit(500)->get()->map(function ($pay) {
@@ -1169,6 +1336,8 @@ class CustomerBillingController extends Controller
             'company' => $company,
             'logoBase64' => $logoBase64,
             'filters' => $request->all(),
+            'filterPeriodLabel' => $periodInfo['label'],
+            'paidPeriodBadge' => $periodInfo['paid_badge'],
             'filterAreaName' => $filterAreaName,
             'filterDesaName' => $filterDesaName,
             'filterDateRange' => $filterDateRange,

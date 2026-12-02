@@ -261,9 +261,14 @@
                                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
                                 <span class="truncate">Sudah Lunas</span>
                             </span>
-                            <span v-if="activeTab === 'paid'" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-200/80 text-emerald-900 border border-emerald-300 shrink-0">
-                                Aktif
-                            </span>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <span v-if="paid_period_badge" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                    {{ paid_period_badge }}
+                                </span>
+                                <span v-if="activeTab === 'paid'" class="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-200/80 text-emerald-900 border border-emerald-300">
+                                    Aktif
+                                </span>
+                            </div>
                         </div>
                         <div class="text-sm sm:text-lg xl:text-xl font-black text-emerald-700 break-words leading-tight">
                             Rp {{ formatRupiah(stats?.paid?.total || 0) }}
@@ -308,7 +313,28 @@
                 <div class="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3">
                     
                     <!-- Filters Grid -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 flex-1 min-w-0">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5 flex-1 min-w-0">
+                        <!-- Filter Bulan / Periode -->
+                        <div class="min-w-0">
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1 flex items-center justify-between gap-1">
+                                <span class="truncate">Bulan / Periode</span>
+                                <span v-if="filterForm.period && filterForm.period !== 'all'" class="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 shrink-0">
+                                    Per Bulan
+                                </span>
+                            </label>
+                            <select 
+                                v-model="filterForm.period" 
+                                @change="executeFilter"
+                                class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
+                            >
+                                <option value="">Bulan Ini (Lunas {{ current_month_short || 'Berjalan' }})</option>
+                                <option v-for="p in available_periods" :key="p.value" :value="p.value">
+                                    {{ p.label }}
+                                </option>
+                                <option value="all">Semua Bulan (Akumulasi)</option>
+                            </select>
+                        </div>
+
                         <!-- Filter Area / Wilayah -->
                         <div class="min-w-0">
                             <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
@@ -416,7 +442,7 @@
                     <div class="flex items-center gap-2 text-xs text-gray-600">
                         <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 font-bold border border-indigo-100 shrink-0">🖨️</span>
                         <span class="font-semibold text-gray-700">Cetak & Export PDF Penagihan:</span>
-                        <span class="hidden md:inline text-gray-400">Otomatis mengikuti wilayah, desa, tanggal & tab aktif</span>
+                        <span class="hidden md:inline text-gray-400">Otomatis mengikuti bulan, wilayah, desa, tanggal & tab aktif</span>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
@@ -1338,6 +1364,18 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    available_periods: {
+        type: Array,
+        default: () => [],
+    },
+    paid_period_badge: {
+        type: String,
+        default: '',
+    },
+    current_month_short: {
+        type: String,
+        default: '',
+    },
     filters: {
         type: Object,
         default: () => ({}),
@@ -1387,6 +1425,7 @@ const formatRupiah = (number) => {
 // ── Filter State ──
 const filterForm = reactive({
     tab: props.filters?.tab || props.activeTab || 'unpaid',
+    period: props.filters?.period || '',
     area_id: props.filters?.area_id || '',
     desa: props.filters?.desa || '',
     start_date: props.filters?.start_date || '',
@@ -1395,7 +1434,7 @@ const filterForm = reactive({
 });
 
 const hasActiveFilters = computed(() => {
-    return !!(filterForm.area_id || filterForm.desa || filterForm.start_date || filterForm.end_date || filterForm.search);
+    return !!(filterForm.period || filterForm.area_id || filterForm.desa || filterForm.start_date || filterForm.end_date || filterForm.search);
 });
 
 // Daftar Desa dinamis mengikuti Area yang dipilih
@@ -1409,6 +1448,7 @@ const availableDesas = computed(() => {
 const executeFilter = () => {
     router.get(route('customer-billing.index'), {
         tab: filterForm.tab,
+        period: filterForm.period || undefined,
         area_id: filterForm.area_id || undefined,
         desa: filterForm.desa || undefined,
         start_date: filterForm.start_date || undefined,
@@ -1442,6 +1482,7 @@ const handleSearchInput = debounce(() => {
 }, 400);
 
 const resetFilters = () => {
+    filterForm.period = '';
     filterForm.area_id = '';
     filterForm.desa = '';
     filterForm.start_date = '';
@@ -1459,6 +1500,7 @@ const openExportReport = (mode = 'print', overrideScope = null) => {
     params.set('mode', mode);
     params.set('scope', scopeVal);
     params.set('tab', filterForm.tab || props.activeTab || 'unpaid');
+    if (filterForm.period) params.set('period', filterForm.period);
     if (filterForm.area_id) params.set('area_id', filterForm.area_id);
     if (filterForm.desa) params.set('desa', filterForm.desa);
     if (filterForm.start_date) params.set('start_date', filterForm.start_date);

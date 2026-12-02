@@ -344,6 +344,7 @@
         <table class="filter-strip">
             <tr>
                 <td><strong>Tab / Kategori:</strong> {{ $activeTabLabel }}</td>
+                <td><strong>Bulan / Periode:</strong> {{ $filterPeriodLabel ?? 'Bulan Ini' }}</td>
                 <td><strong>Wilayah / Area:</strong> {{ $filterAreaName }}</td>
                 <td><strong>Desa / Kelurahan:</strong> {{ $filterDesaName }}</td>
                 <td><strong>Rentang Tanggal:</strong> {{ $filterDateRange }}</td>
@@ -376,7 +377,7 @@
                         <div class="kpi-sub">{{ $stats['overdue']['count'] ?? 0 }} Lewat Tempo</div>
                     </td>
                     <td class="kpi-box" style="width: 16.66%; border-left: 3px solid #16a34a;">
-                        <div class="kpi-label">SUDAH LUNAS</div>
+                        <div class="kpi-label">SUDAH LUNAS @if(!empty($paidPeriodBadge))({{ strtoupper($paidPeriodBadge) }})@endif</div>
                         <div class="kpi-val">Rp {{ number_format($stats['paid']['total'] ?? 0, 0, ',', '.') }}</div>
                         <div class="kpi-sub">{{ $stats['paid']['count'] ?? 0 }} Lunas</div>
                     </td>
