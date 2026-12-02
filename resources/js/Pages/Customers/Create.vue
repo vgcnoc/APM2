@@ -110,8 +110,8 @@
                                         </button>
                                     </div>
 
-                                    <!-- Panduan Interaktif Cakupan Desa Sesuai Area yang Dipilih -->
-                                    <div v-if="selectedAreaVillages.length > 0" class="mt-2.5 p-3 bg-gradient-to-br from-indigo-50/90 via-blue-50/60 to-slate-50 border border-indigo-200/90 rounded-xl shadow-2xs">
+                                    <!-- Panduan Interaktif Cakupan Desa (hanya tampil setelah Area/Wilayah dipilih) -->
+                                    <div v-if="form.area && form.area !== 'new' && selectedAreaVillages.length > 0" class="mt-2.5 p-3 bg-gradient-to-br from-indigo-50/90 via-blue-50/60 to-slate-50 border border-indigo-200/90 rounded-xl shadow-2xs">
                                         <div class="flex items-center justify-between text-xs font-bold text-indigo-950 mb-1.5">
                                             <span class="flex items-center gap-1.5">
                                                 <span class="text-indigo-600">📍</span>
