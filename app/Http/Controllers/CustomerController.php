@@ -253,26 +253,21 @@ class CustomerController extends Controller
             ];
         }
 
-        $companyKey = session('active_company_id') ?: ($request->user()?->company_id ?: 'default');
         return Inertia::render('Customers/Index', [
             'isolirOnly' => $isolirOnly,
             'isolirSummary' => $isolirSummary,
             'customers' => $customers,
-            'packages' => fn () => \Illuminate\Support\Facades\Cache::remember("cust_idx_pkgs_v1_c{$companyKey}", 300, fn () => InternetPackage::active()->get(['id', 'name', 'price', 'speed_mbps'])->toArray()),
+            'packages' => fn () => InternetPackage::active()->get(['id', 'name', 'price', 'speed_mbps']),
             'areas' => fn () => DataScopeService::getScopedAreas($request->user(), 'customers_all'),
-            'odps' => function () use ($request, $companyKey) {
-                $u = $request->user();
-                $uScope = ($u && !$u->isAdmin() && !$u->can('customers_all_view_all')) ? ('u' . $u->id) : 'all';
-                return \Illuminate\Support\Facades\Cache::remember("cust_idx_odps_v1_c{$companyKey}_{$uScope}", 300, function () use ($u) {
-                    $odpFilterQuery = class_exists('\App\Models\Odp') ? \App\Models\Odp::orderBy('name') : null;
-                    if ($odpFilterQuery) {
-                        DataScopeService::applyOdpScope($odpFilterQuery, $u);
-                        return $odpFilterQuery->get(['id', 'name', 'area_id'])->toArray();
-                    }
-                    return [];
-                });
+            'odps' => function () use ($request) {
+                $odpFilterQuery = class_exists('\App\Models\Odp') ? \App\Models\Odp::orderBy('name') : null;
+                if ($odpFilterQuery) {
+                    DataScopeService::applyOdpScope($odpFilterQuery, $request->user());
+                    return $odpFilterQuery->get(['id', 'name', 'area_id']);
+                }
+                return [];
             },
-            'officers' => fn () => \Illuminate\Support\Facades\Cache::remember("cust_idx_officers_v1_c{$companyKey}", 60, fn () => \App\Models\User::forCurrentCompany()->where('is_on_duty', true)->get(['id', 'name', 'phone', 'role'])->toArray()),
+            'officers' => fn () => \App\Models\User::forCurrentCompany()->where('is_on_duty', true)->get(['id', 'name', 'phone', 'role'])->toArray(),
             'filters' => [
                 'search' => $request->search ? (string) $request->search : '',
                 'status' => $request->status ? (string) $request->status : '',
@@ -300,13 +295,13 @@ class CustomerController extends Controller
                 'disabled' => 'Disable Koneksi',
                 'inactive' => 'Nonaktif (Semua Isolir & Disable)',
             ],
-            'onlineUsernames' => \Illuminate\Support\Facades\Cache::remember('radacct_online_usernames_v1', 15, function () {
+            'onlineUsernames' => (function() {
                 try {
                     return \App\Models\Radius\RadAcct::online()->pluck('username')->toArray();
                 } catch (\Exception $e) {
                     return [];
                 }
-            }),
+            })(),
         ]);
     }
 
@@ -338,8 +333,8 @@ class CustomerController extends Controller
             }
         }
 
-        // 2. Query Pelanggan Aktif / Suspended yang memiliki ONT (tanpa voucher) menggunakan toBase() agar ringan & nol beban hidrasi Eloquent
-        $customersQuery = Customer::query()
+        // 2. Query Pelanggan Aktif / Suspended yang memiliki ONT (tanpa voucher)
+        $customersQuery = Customer::with(['package', 'areaModel', 'ont.odp'])
             ->whereIn('status', ['active', 'suspended'])
             ->whereDoesntHave('package', fn ($q) => $q->where('access_mode', 'voucher'))
             ->whereHas('ont')
@@ -353,60 +348,37 @@ class CustomerController extends Controller
             ->when($areaInput, fn($q) => $this->applyAreaFilter($q, $areaInput))
             ->when($request->package_id, fn ($q, $pkg) => $q->where('package_id', $pkg));
 
-        $customers = $customersQuery
-            ->select(['id', 'customer_code', 'name', 'phone', 'area_id', 'area', 'package_id', 'status', 'suspend_end', 'connection_disabled'])
-            ->toBase()
-            ->get();
+        $customers = $customersQuery->get();
 
-        $customerIds = $customers->pluck('id')->all();
-        $ontMap = !empty($customerIds)
-            ? DB::table('onts')
-                ->whereIn('customer_id', $customerIds)
-                ->orderBy('id', 'asc')
-                ->get(['id', 'customer_id', 'odp_id', 'pppoe_user', 'hotspot_user', 'access_mode', 'mac_address', 'serial_number'])
-                ->keyBy('customer_id')
-            : collect();
-        $pkgMap = \Illuminate\Support\Facades\Cache::remember('conn_pkg_map_v1', 300, fn () =>
-            DB::table('internet_packages')->get(['id', 'name', 'price', 'access_mode'])->keyBy('id')
-        );
-        $areaMap = \Illuminate\Support\Facades\Cache::remember('conn_area_map_v1', 300, fn () =>
-            DB::table('areas')->pluck('name', 'id')
-        );
-        $odpMap = \Illuminate\Support\Facades\Cache::remember('conn_odp_map_v1', 300, fn () =>
-            DB::table('odps')->pluck('name', 'id')
-        );
-
-        // 3. Riwayat sesi offline hanya diambil penuh bila ada pencarian (yang bisa mencocokkan MAC riwayat);
-        // tanpa pencarian, riwayat cukup diambil setelah paginasi untuk 20 baris tampil saja.
-        $needsOfflineHistoryForSearch = trim((string) $request->search) !== '';
+        // 3. Ambil riwayat sesi offline terakhir bagi pengguna yang saat ini tidak online
         $offlineUsernames = [];
-        if ($needsOfflineHistoryForSearch) {
-            foreach ($customers as $c) {
-                $ont = $ontMap->get($c->id);
-                $u1 = $ont->pppoe_user ?? null;
-                $u2 = $ont->hotspot_user ?? null;
+        // Pencarian dapat mencocokkan MAC riwayat; tanpa pencarian, riwayat
+        // cukup diambil setelah paginasi agar tidak memuat seluruh sesi lama.
+        $needsOfflineHistoryForSearch = trim((string) $request->search) !== '';
+        foreach ($needsOfflineHistoryForSearch ? $customers : collect() as $c) {
+            $u1 = $c->ont?->pppoe_user;
+            $u2 = $c->ont?->hotspot_user;
 
-                $cIsOnline = false;
-                foreach (array_filter([$u1, $u2, $c->customer_code]) as $un) {
-                    $k = mb_strtolower(trim((string) $un));
-                    $kNoRealm = explode('@', $k)[0];
-                    if (isset($onlineLookup[$k]) || isset($onlineLookup[$kNoRealm])) {
-                        $cIsOnline = true;
-                        break;
-                    }
+            $cIsOnline = false;
+            foreach (array_filter([$u1, $u2, $c->customer_code]) as $un) {
+                $k = mb_strtolower(trim((string) $un));
+                $kNoRealm = explode('@', $k)[0];
+                if (isset($onlineLookup[$k]) || isset($onlineLookup[$kNoRealm])) {
+                    $cIsOnline = true;
+                    break;
                 }
-                if (!$cIsOnline) {
-                    if ($u1) {
-                        $offlineUsernames[] = trim((string) $u1);
-                        $offlineUsernames[] = explode('@', trim((string) $u1))[0];
-                    }
-                    if ($u2) {
-                        $offlineUsernames[] = trim((string) $u2);
-                        $offlineUsernames[] = explode('@', trim((string) $u2))[0];
-                    }
-                    if ($c->customer_code) {
-                        $offlineUsernames[] = trim((string) $c->customer_code);
-                    }
+            }
+            if (!$cIsOnline) {
+                if ($u1) {
+                    $offlineUsernames[] = trim((string) $u1);
+                    $offlineUsernames[] = explode('@', trim((string) $u1))[0];
+                }
+                if ($u2) {
+                    $offlineUsernames[] = trim((string) $u2);
+                    $offlineUsernames[] = explode('@', trim((string) $u2))[0];
+                }
+                if ($c->customer_code) {
+                    $offlineUsernames[] = trim((string) $c->customer_code);
                 }
             }
         }
@@ -415,6 +387,7 @@ class CustomerController extends Controller
         $lastOfflineLookup = [];
         if (!empty($offlineUsernames)) {
             try {
+                // FreeRADIUS table column is 'acctterminatecause' (NOT 'terminate_cause')
                 $offlineSessions = \App\Models\Radius\RadAcct::whereIn('username', $offlineUsernames)
                     ->whereNotNull('acctstoptime')
                     ->where('acctstoptime', '!=', '0000-00-00 00:00:00')
@@ -437,20 +410,19 @@ class CustomerController extends Controller
         }
 
         // 4. Transformasi Data Baris
-        $rows = $customers->map(function ($c) use ($onlineLookup, $lastOfflineLookup, $ontMap, $pkgMap, $areaMap, $odpMap) {
-            $ont = $ontMap->get($c->id);
-            $pkg = $c->package_id ? $pkgMap->get($c->package_id) : null;
-            $mode = mb_strtolower((string) ($pkg->access_mode ?? $ont->access_mode ?? 'pppoe'));
+        $rows = $customers->map(function (Customer $c) use ($onlineLookup, $lastOfflineLookup) {
+            $mode = mb_strtolower((string) ($c->package?->access_mode ?? $c->ont?->access_mode ?? 'pppoe'));
             $isHotspot = str_contains($mode, 'hotspot');
             $primaryUsername = $isHotspot
-                ? (($ont->hotspot_user ?? null) ?: ($ont->pppoe_user ?? null))
-                : (($ont->pppoe_user ?? null) ?: ($ont->hotspot_user ?? null));
+                ? ($c->ont?->hotspot_user ?: $c->ont?->pppoe_user)
+                : ($c->ont?->pppoe_user ?: $c->ont?->hotspot_user);
 
+            // Cek sesi online dengan matching cerdas (case-insensitive & stripped @realm)
             $s = null;
             $candidates = array_filter([
                 $primaryUsername,
-                $ont->pppoe_user ?? null,
-                $ont->hotspot_user ?? null,
+                $c->ont?->pppoe_user,
+                $c->ont?->hotspot_user,
                 $c->customer_code
             ]);
 
@@ -467,8 +439,9 @@ class CustomerController extends Controller
                 }
             }
 
-            if (!$s && !empty($ont->mac_address)) {
-                $cleanMac = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $ont->mac_address));
+            // Juga cek MAC address ONT jika ada
+            if (!$s && !empty($c->ont?->mac_address)) {
+                $cleanMac = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $c->ont->mac_address));
                 if (isset($onlineLookup['mac_' . $cleanMac])) {
                     $s = $onlineLookup['mac_' . $cleanMac];
                 }
@@ -485,7 +458,7 @@ class CustomerController extends Controller
             $displayUsername = $primaryUsername ?: ($s['username'] ?? '-');
 
             $lastSession = null;
-            if (!$isOnline && !empty($lastOfflineLookup)) {
+            if (!$isOnline) {
                 foreach ($candidates as $cand) {
                     $candKey = mb_strtolower(trim((string) $cand));
                     $candNoRealm = explode('@', $candKey)[0];
@@ -505,11 +478,11 @@ class CustomerController extends Controller
                 'customer_code' => $c->customer_code,
                 'name' => $c->name,
                 'phone' => $c->phone,
-                'area' => ($c->area_id ? ($areaMap[$c->area_id] ?? null) : null) ?? $c->area,
-                'package' => $pkg->name ?? null,
-                'package_price' => $pkg->price ?? null,
+                'area' => $c->areaModel?->name ?? $c->area,
+                'package' => $c->package?->name,
+                'package_price' => $c->package?->price,
                 'username' => $displayUsername,
-                'access_mode' => $pkg->access_mode ?? $ont->access_mode ?? 'pppoe',
+                'access_mode' => $c->package?->access_mode ?? $c->ont?->access_mode ?? 'pppoe',
                 'is_online' => $isOnline,
                 'is_isolated' => $isIsolated,
                 'is_cuti' => $isCuti,
@@ -517,7 +490,7 @@ class CustomerController extends Controller
                 'is_restricted' => $isRestricted,
                 'status_connection' => $statusConnection,
                 'ip_address' => $isOnline ? ($s['framedipaddress'] ?? null) : null,
-                'mac_address' => ($s['callingstationid'] ?? null) ?: ($lastSession?->callingstationid ?: ($ont->mac_address ?? null)),
+                'mac_address' => ($s['callingstationid'] ?? null) ?: ($lastSession?->callingstationid ?: $c->ont?->mac_address),
                 'nas_ip' => $s['nasipaddress'] ?? null,
                 'start_time' => $s['start_time'] ?? null,
                 'session_time' => $s['session_time'] ?? 0,
@@ -526,8 +499,8 @@ class CustomerController extends Controller
                 'last_logout' => $lastSession?->acctstoptime ? (string) $lastSession->acctstoptime : null,
                 'disconnect_cause' => $lastSession?->acctterminatecause ?? null,
                 'customer_status' => $c->status,
-                'odp_name' => ($ont && $ont->odp_id) ? ($odpMap[$ont->odp_id] ?? null) : null,
-                'ont_sn' => $ont->serial_number ?? null,
+                'odp_name' => $c->ont?->odp?->name,
+                'ont_sn' => $c->ont?->serial_number ?: $c->ont?->sn,
             ];
         });
 
@@ -646,22 +619,22 @@ class CustomerController extends Controller
             ['path' => $request->url(), 'query' => $request->query()]
         );
 
-        // Ambil riwayat sesi offline terakhir hanya untuk 20 baris halaman aktif saat tidak sedang mencari
         if (!$needsOfflineHistoryForSearch) {
+            $pageCustomerIds = $paginated->getCollection()->pluck('id')->all();
+            $pageCustomers = $customers->whereIn('id', $pageCustomerIds)->keyBy('id');
             $pageUsernames = [];
             foreach ($paginated->getCollection() as $row) {
                 if ($row['is_online']) continue;
-                $ont = $ontMap->get($row['id']);
-                foreach (array_filter([$ont->pppoe_user ?? null, $ont->hotspot_user ?? null, $row['customer_code'] ?? null]) as $name) {
+                $c = $pageCustomers->get($row['id']);
+                foreach (array_filter([$c?->ont?->pppoe_user, $c?->ont?->hotspot_user, $c?->customer_code]) as $name) {
                     $name = trim((string) $name);
-                    if ($name === '') continue;
                     $pageUsernames[] = $name;
                     $pageUsernames[] = explode('@', $name)[0];
                 }
             }
             $pageUsernames = array_values(array_unique(array_filter($pageUsernames)));
             $pageHistory = [];
-            if (!empty($pageUsernames)) {
+            if ($pageUsernames) {
                 try {
                     $history = \App\Models\Radius\RadAcct::whereIn('username', $pageUsernames)
                         ->whereNotNull('acctstoptime')
@@ -677,33 +650,29 @@ class CustomerController extends Controller
                     \Illuminate\Support\Facades\Log::warning('[CustomerController::connections] Offline radacct query error: ' . $e->getMessage());
                 }
             }
-            if (!empty($pageHistory)) {
-                $paginated->getCollection()->transform(function ($row) use ($ontMap, $pageHistory) {
-                    if ($row['is_online']) return $row;
-                    $ont = $ontMap->get($row['id']);
-                    foreach (array_filter([$row['username'] !== '-' ? $row['username'] : null, $ont->pppoe_user ?? null, $ont->hotspot_user ?? null, $row['customer_code'] ?? null]) as $name) {
-                        $key = mb_strtolower(trim((string) $name));
-                        $last = $pageHistory[$key] ?? $pageHistory[explode('@', $key)[0]] ?? null;
-                        if ($last) {
-                            $row['mac_address'] = $last->callingstationid ?: $row['mac_address'];
-                            $row['last_logout'] = $last->acctstoptime ? (string) $last->acctstoptime : null;
-                            $row['disconnect_cause'] = $last->acctterminatecause;
-                            break;
-                        }
+            $paginated->getCollection()->transform(function ($row) use ($pageCustomers, $pageHistory) {
+                if ($row['is_online']) return $row;
+                $c = $pageCustomers->get($row['id']);
+                foreach (array_filter([$row['username'] !== '-' ? $row['username'] : null, $c?->ont?->pppoe_user, $c?->ont?->hotspot_user, $c?->customer_code]) as $name) {
+                    $key = mb_strtolower(trim((string) $name));
+                    $last = $pageHistory[$key] ?? $pageHistory[explode('@', $key)[0]] ?? null;
+                    if ($last) {
+                        $row['mac_address'] = $last->callingstationid ?: $row['mac_address'];
+                        $row['last_logout'] = $last->acctstoptime ? (string) $last->acctstoptime : null;
+                        $row['disconnect_cause'] = $last->acctterminatecause;
+                        break;
                     }
-                    return $row;
-                });
-            }
+                }
+                return $row;
+            });
         }
 
         return Inertia::render('Customers/Online', [
             'customers' => $paginated,
             'areas' => fn () => DataScopeService::getScopedAreas($request->user(), 'customers_all'),
-            'packages' => fn () => \Illuminate\Support\Facades\Cache::remember('conn_nonvoucher_pkgs_v1', 300, fn () =>
-                InternetPackage::where(function($q) {
-                    $q->whereNull('access_mode')->orWhere('access_mode', '!=', 'voucher');
-                })->orderBy('name')->get(['id', 'name'])->toArray()
-            ),
+            'packages' => fn () => InternetPackage::where(function($q) {
+                $q->whereNull('access_mode')->orWhere('access_mode', '!=', 'voucher');
+            })->orderBy('name')->get(['id', 'name']),
             'filters' => [
                 'search' => $request->search,
                 'area_id' => $resolvedAreaId,

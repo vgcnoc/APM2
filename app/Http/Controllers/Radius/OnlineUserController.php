@@ -62,7 +62,7 @@ class OnlineUserController extends Controller
         if (!empty($usernames)) {
             $customerMap = \App\Models\Customer::whereIn('customer_code', $usernames)
                 ->orWhereHas('ont', fn ($q) => $q->whereIn('pppoe_user', $usernames)->orWhereIn('hotspot_user', $usernames))
-                ->with(['package:id,name', 'area:id,name', 'ont:id,customer_id,pppoe_user,hotspot_user'])
+                ->with(['package:id,name', 'areaModel:id,name', 'ont:id,customer_id,pppoe_user,hotspot_user'])
                 ->get()
                 ->keyBy(function ($c) {
                     return $c->ont?->pppoe_user ?: ($c->ont?->hotspot_user ?: $c->customer_code);
@@ -90,7 +90,7 @@ class OnlineUserController extends Controller
                 $u->setAttribute('customer_id', $customer->id);
                 $u->setAttribute('customer_code', $customer->customer_code ?: ($customer->customer_id ?? ('CUST-' . $customer->id)));
                 $u->setAttribute('package_name', $customer->package?->name);
-                $u->setAttribute('area_name', $customer->area?->name);
+                $u->setAttribute('area_name', $customer->areaModel?->name ?: $customer->area);
                 $u->setAttribute('user_type', 'pppoe');
             } elseif ($voucher = $voucherMap->get($u->username)) {
                 $u->setAttribute('voucher_code', $voucher->code);

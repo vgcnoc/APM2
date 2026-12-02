@@ -390,58 +390,51 @@ class CustomerBillingController extends Controller
         }
         $areas = $areasQuery->get(['id', 'name']);
 
-        // Mapping desa dinamis (cached 10 menit agar tidak regex-scan ribuan alamat di setiap klik menu)
-        $companyKey = session('active_company_id') ?: (auth()->user()?->company_id ?: 'default');
-        $areaHash = md5($areas->pluck('id')->implode(','));
-        $desaCache = \Illuminate\Support\Facades\Cache::remember("cb_desas_v1_c{$companyKey}_{$areaHash}", 600, function () use ($areas) {
-            $areaDesasMap = [];
-            $allDesasCollection = collect();
+        // Mapping desa dinamis mengikuti data pelanggan yang di-input saat booking per area
+        $areaDesasMap = [];
+        $allDesasCollection = collect();
 
-            foreach ($areas as $areaItem) {
-                $areaId = $areaItem->id;
-                $dList = collect();
+        foreach ($areas as $areaItem) {
+            $areaId = $areaItem->id;
+            $dList = collect();
 
-                $areaCustAddrs = Customer::where(function($q) use ($areaId, $areaItem) {
-                    $q->where('area_id', $areaId)
-                      ->orWhere('area', $areaItem->name);
-                })->whereNotNull('address')->pluck('address');
+            // Pindai data pelanggan hasil booking di area ini (cocokkan via area_id atau nama area)
+            $areaCustAddrs = Customer::where(function($q) use ($areaId, $areaItem) {
+                $q->where('area_id', $areaId)
+                  ->orWhere('area', $areaItem->name);
+            })->whereNotNull('address')->pluck('address');
 
-                foreach ($areaCustAddrs as $addr) {
-                    if (preg_match_all('/(?:Kel\.?|Kelurahan|Desa)\s*([a-zA-Z0-9\s]+?)(?=\s+(?:Kec|Kab|RT|RW|No|\d)|[,\n\r\.\-]|$)/i', $addr, $matches)) {
-                        foreach ($matches[1] as $m) {
-                            $val = trim($m);
-                            if (strlen($val) >= 2 && strlen($val) <= 40 && !in_array(strtolower($val), ['kec', 'kab', 'rt', 'rw', 'jalan', 'jl'])) {
-                                $dList->push(ucwords(strtolower($val)));
-                            }
-                        }
-                    }
-                }
-
-                $cleanList = $dList->unique()->sort()->values()->all();
-                $areaDesasMap[$areaId] = $cleanList;
-                $allDesasCollection = $allDesasCollection->merge($cleanList);
-            }
-
-            $allCustAddrs = Customer::whereNotNull('address')->pluck('address');
-            foreach ($allCustAddrs as $addr) {
+            foreach ($areaCustAddrs as $addr) {
+                // Ekstraksi pola desa yang diinput saat booking: Kel. / Kelurahan / Desa <nama_desa>
                 if (preg_match_all('/(?:Kel\.?|Kelurahan|Desa)\s*([a-zA-Z0-9\s]+?)(?=\s+(?:Kec|Kab|RT|RW|No|\d)|[,\n\r\.\-]|$)/i', $addr, $matches)) {
                     foreach ($matches[1] as $m) {
                         $val = trim($m);
                         if (strlen($val) >= 2 && strlen($val) <= 40 && !in_array(strtolower($val), ['kec', 'kab', 'rt', 'rw', 'jalan', 'jl'])) {
-                            $allDesasCollection->push(ucwords(strtolower($val)));
+                            $dList->push(ucwords(strtolower($val)));
                         }
                     }
                 }
             }
 
-            return [
-                'map' => $areaDesasMap,
-                'all' => $allDesasCollection->unique()->sort()->values()->all(),
-            ];
-        });
+            $cleanList = $dList->unique()->sort()->values()->all();
+            $areaDesasMap[$areaId] = $cleanList;
+            $allDesasCollection = $allDesasCollection->merge($cleanList);
+        }
 
-        $areaDesasMap = $desaCache['map'];
-        $allDesas = $desaCache['all'];
+        // Pindai juga semua pelanggan lain untuk pilihan "Semua Wilayah"
+        $allCustAddrs = Customer::whereNotNull('address')->pluck('address');
+        foreach ($allCustAddrs as $addr) {
+            if (preg_match_all('/(?:Kel\.?|Kelurahan|Desa)\s*([a-zA-Z0-9\s]+?)(?=\s+(?:Kec|Kab|RT|RW|No|\d)|[,\n\r\.\-]|$)/i', $addr, $matches)) {
+                foreach ($matches[1] as $m) {
+                    $val = trim($m);
+                    if (strlen($val) >= 2 && strlen($val) <= 40 && !in_array(strtolower($val), ['kec', 'kab', 'rt', 'rw', 'jalan', 'jl'])) {
+                        $allDesasCollection->push(ucwords(strtolower($val)));
+                    }
+                }
+            }
+        }
+
+        $allDesas = $allDesasCollection->unique()->sort()->values()->all();
 
         // Jika ada filter area_id aktif, opsi desa disesuaikan dengan area tersebut
         $activeDesas = $request->filled('area_id') && isset($areaDesasMap[$request->area_id])
