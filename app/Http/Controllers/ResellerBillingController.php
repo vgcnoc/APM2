@@ -305,7 +305,14 @@ class ResellerBillingController extends Controller
             $q->where('is_reseller_balance', true);
         });
 
-        if (!empty($userAccessibleAreaIds) && !$user->hasRole(['super admin', 'admin', 'keuangan'])) {
+        $isGlobalFinance = $user && (
+            $user->hasAnyRole(['super admin', 'admin', 'keuangan', 'finance', 'hrd & finance', 'hrd & keuangan', 'manager', 'management'])
+            || str_contains(strtolower((string) ($user->role ?? '')), 'finance')
+            || str_contains(strtolower((string) ($user->role ?? '')), 'keuangan')
+            || $user->can('customer_settlements_approve')
+        );
+
+        if (!empty($userAccessibleAreaIds) && !$isGlobalFinance) {
             $baseQuery->whereHas('customer', fn($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
         }
 
@@ -335,7 +342,7 @@ class ResellerBillingController extends Controller
                 $q->where('is_reseller_balance', true);
             });
 
-        if (!empty($userAccessibleAreaIds) && !$user->hasRole(['super admin', 'admin', 'keuangan'])) {
+        if (!empty($userAccessibleAreaIds) && !$isGlobalFinance) {
             $query->whereHas('customer', fn($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
         }
 

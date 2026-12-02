@@ -14,6 +14,52 @@ use Carbon\Carbon;
 class CustomerBillingController extends Controller
 {
     /**
+     * Cek apakah user memiliki hak akses penuh sebagai Admin / Finance / Validator Setoran
+     * (mendukung role gabungan seperti 'hrd & finance', 'hrd & keuangan', serta izin granular Spatie).
+     */
+    private function canValidateSettlements(?\App\Models\User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        $allowedRoles = [
+            'admin',
+            'superadmin',
+            'super admin',
+            'super-admin',
+            'finance',
+            'keuangan',
+            'hrd & finance',
+            'hrd & keuangan',
+            'manager',
+            'management',
+            'manajer operasional',
+        ];
+
+        $userRole = strtolower(trim((string) ($user->role ?? '')));
+        if (in_array($userRole, $allowedRoles, true) || str_contains($userRole, 'finance') || str_contains($userRole, 'keuangan')) {
+            return true;
+        }
+
+        if (method_exists($user, 'getRoleNames')) {
+            foreach ($user->getRoleNames() as $rName) {
+                $r = strtolower(trim((string) $rName));
+                if (in_array($r, $allowedRoles, true) || str_contains($r, 'finance') || str_contains($r, 'keuangan')) {
+                    return true;
+                }
+            }
+        }
+
+        // Hormati izin granular Spatie: akun yang diberi hak approve validasi setoran wajib bisa melihat seluruh setoran
+        if (method_exists($user, 'can') && $user->can('customer_settlements_approve')) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * Menu Penagihan Lapangan (Untuk Penagih/Kolektor Pelanggan Reguler)
      */
     public function index(Request $request)
@@ -204,9 +250,7 @@ class CustomerBillingController extends Controller
         // ── Evaluasi Hak Akses Admin vs Karyawan & Nominal Terima Setoran Petugas ──
         $user = auth()->user();
         $userId = $user ? $user->id : 0;
-        $userRole = strtolower($user->role ?? '');
-        $isAdmin = in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin', 'finance', 'manager', 'management'])
-            || ($user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'finance', 'manager', 'management']));
+        $isAdmin = $this->canValidateSettlements($user);
 
         // Hitung nominal uang yang ditagih / diterima oleh akun petugas ini (collected_by)
         $myPaymentsQuery = Payment::where('collected_by', $userId)
@@ -465,9 +509,7 @@ class CustomerBillingController extends Controller
         $totalRemaining = max(0, (float) $invoice->amount - $verifiedPaid);
 
         $user = auth()->user();
-        $userRole = strtolower($user->role ?? '');
-        $isAdmin = in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin', 'finance', 'manager', 'management'])
-            || ($user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'finance', 'manager', 'management']));
+        $isAdmin = $this->canValidateSettlements($user);
 
         // Pelunasan langsung tanpa validasi (is_direct_payment) hanya diizinkan untuk Admin/Finance/Kasir
         $isDirect = !empty($validated['is_direct_payment']) && $isAdmin;
@@ -546,9 +588,7 @@ class CustomerBillingController extends Controller
     public function settlements(Request $request)
     {
         $user = auth()->user();
-        $userRole = strtolower($user->role ?? '');
-        $isAdmin = in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin', 'finance', 'manager', 'management'])
-            || ($user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'finance', 'manager', 'management']));
+        $isAdmin = $this->canValidateSettlements($user);
 
         $activeTab = $request->get('tab', 'pending');
         
@@ -764,9 +804,7 @@ class CustomerBillingController extends Controller
         $isPdf = ($request->get('mode') === 'pdf');
         $user = auth()->user();
         $userId = $user ? $user->id : 0;
-        $userRole = strtolower($user->role ?? '');
-        $isAdmin = in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin', 'finance', 'manager', 'management'])
-            || ($user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'finance', 'manager', 'management']));
+        $isAdmin = $this->canValidateSettlements($user);
 
         $userAccessibleAreaIds = $user ? $user->getAccessibleAreaIds() : [];
 
@@ -1163,9 +1201,7 @@ class CustomerBillingController extends Controller
     public function exportSettlements(Request $request)
     {
         $user = auth()->user();
-        $userRole = strtolower($user->role ?? '');
-        $isAdmin = in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin', 'finance', 'manager', 'management'])
-            || ($user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'finance', 'manager', 'management']));
+        $isAdmin = $this->canValidateSettlements($user);
 
         $scope = $request->get('scope', $request->get('tab', 'pending'));
         if (!in_array($scope, ['pending', 'verified', 'all'])) {
