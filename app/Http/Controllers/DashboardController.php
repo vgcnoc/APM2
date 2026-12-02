@@ -180,306 +180,372 @@ class DashboardController extends Controller
             return $query;
         };
 
-        // ── 1. Statistik Pelanggan ──────────────────────────
-        $custBase = Customer::query();
-        $applyCustomerArea($custBase);
+        $companyId = session('active_company_id') ?: ($user?->company_id ?: 'default');
+        $scopeKey = $canViewAllAreas ? 'all' : md5(implode(',', $userAccessibleAreaIds));
+        $bypassCache = $request->boolean('refresh') || $request->boolean('_refresh');
 
-        $customerStats = [
-            'total_active'     => (clone $custBase)->where('status', 'active')->whereNotNull('package_id')->count(),
-            'total_booking'    => (clone $custBase)->where('status', 'booking')->count(),
-            'total_survey'     => (clone $custBase)->whereIn('status', ['survey'])->count(),
-            'total_installing' => (clone $custBase)->where('status', 'installing')->count(),
-            'total_activation' => (clone $custBase)->where('status', 'menunggu_aktivasi')->count(),
-            'total_terminated' => (clone $custBase)->where('status', 'terminated')->count(),
-            'total_all'        => (clone $custBase)->count(),
-        ];
-
-        // ── 2. Statistik Infrastruktur ─────────────────────
-        $oltQuery = $applyInfraArea(Olt::query());
-        $odcQuery = $applyInfraArea(Odc::query());
-        $odpQuery = $applyInfraArea(Odp::query());
-        $ontQuery = $applyInfraArea(Ont::query());
-
-        $infraStats = [
-            'olt_total'   => (clone $oltQuery)->count(),
-            'olt_active'  => (clone $oltQuery)->where('status', 'active')->count(),
-            'odc_total'   => (clone $odcQuery)->count(),
-            'odc_active'  => (clone $odcQuery)->where('status', 'active')->count(),
-            'odp_total'   => (clone $odpQuery)->count(),
-            'odp_active'  => (clone $odpQuery)->where('status', '!=', 'full')->count(),
-            'ont_total'   => (clone $ontQuery)->count(),
-            'ont_active'  => (clone $ontQuery)->where('status', 'active')->count(),
-        ];
-
-        // ── 3. Tiket ───────────────────────────────────────
-        $ticketBase = Ticket::query();
-        $applyTicketArea($ticketBase);
-
-        $ticketStats = [
-            'open'           => (clone $ticketBase)->where('status', 'open')->count(),
-            'in_progress'    => (clone $ticketBase)->where('status', 'in_progress')->count(),
-            'resolved_today' => (clone $ticketBase)->where('status', 'resolved')
-                ->whereDate('resolved_at', today())->count(),
-        ];
-
-        // ── 4. Pendapatan & Invoice ────────────────────────
-        $currentMonth = now()->month;
-        $currentYear  = now()->year;
-
-        $invoiceBase = Invoice::query();
-        $applyInvoiceArea($invoiceBase);
-
-        $invoiceStats = [
-            'paid_this_month'   => (clone $invoiceBase)->where('period_month', $currentMonth)->where('period_year', $currentYear)->where('status', 'paid')->count(),
-            'unpaid_this_month' => (clone $invoiceBase)->where('period_month', $currentMonth)->where('period_year', $currentYear)->whereIn('status', ['unpaid', 'overdue'])->count(),
-        ];
-
-        // ── Tagihan & Pelanggan Jatuh Tempo (Overdue) ──────
-        $today = today();
-        $now = now();
-        $overdueInvoiceBase = (clone $invoiceBase)
-            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
-            ->where('invoice_number', 'not like', 'INV-MIG-%')
-            ->where('status', '!=', 'cancelled')
-            ->where('is_reseller_balance', false)
-            ->where(function ($q) use ($now, $today) {
-                $q->where(function ($sub) use ($now) {
-                    $sub->whereNotNull('isolation_at')
-                        ->where('isolation_at', '<=', $now);
-                })->orWhere(function ($sub) use ($today) {
-                    $sub->whereNull('isolation_at')
-                        ->where('due_date', '<', $today);
-                });
-            })
-            ->whereHas('customer', fn($q) => $q->where('status', '!=', 'terminated'));
-
-        $overdueCustomersCount = (clone $overdueInvoiceBase)->distinct('customer_id')->count('customer_id');
-        $overdueInvoicesCount  = (clone $overdueInvoiceBase)->count();
-        $overdueGross          = (float) (clone $overdueInvoiceBase)->sum('amount');
-        $partialPaidOverdue    = (float) Payment::whereIn(
-            'invoice_id',
-            (clone $overdueInvoiceBase)->where('status', 'partial')->select('id')
-        )->where('status', 'verified')->sum('amount');
-        $overdueRemainingAmount = max(0.0, $overdueGross - $partialPaidOverdue);
-
-        $customerStats['total_overdue']          = $overdueCustomersCount;
-        $customerStats['total_overdue_invoices'] = $overdueInvoicesCount;
-        $customerStats['total_overdue_amount']   = $overdueRemainingAmount;
-
-        $billingStats = [
-            'overdue_customers' => $overdueCustomersCount,
-            'overdue_invoices'  => $overdueInvoicesCount,
-            'overdue_amount'    => $overdueRemainingAmount,
-        ];
-
-        // ── Reseller Voucher Belum Bayar ────────────────────
-        $resellerUnpaidInvoices = (clone $invoiceBase)->where('is_reseller_balance', true)
-            ->whereHas('customer', fn($c) => $c->where('is_reseller', true))
-            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
-            ->with(['payments' => function ($q) {
-                $q->where('status', 'verified');
-            }])
-            ->get();
-
-        $resellerUnpaidCount = $resellerUnpaidInvoices->count();
-        $resellerUnpaidAmount = (float) $resellerUnpaidInvoices->sum(function ($inv) {
-            $paid = $inv->payments->sum('amount');
-            return max(0, (float) $inv->amount - (float) $paid);
-        });
-
-        $monthlyRevenue = (clone $invoiceBase)->where('period_month', $currentMonth)
-            ->where('period_year', $currentYear)
-            ->where('status', 'paid')
-            ->sum('amount');
-
-        $totalRevenue = (clone $invoiceBase)->where('status', 'paid')->sum('amount');
-
-        // Pendapatan per bulan (6 bulan terakhir) - 1 query teragregasi
-        $sixMonthsAgo = now()->subMonths(5)->startOfMonth();
-        $rawMonthlyRevenues = (clone $invoiceBase)
-            ->where('status', 'paid')
-            ->where(function($q) use ($sixMonthsAgo) {
-                $q->where('period_year', '>', $sixMonthsAgo->year)
-                  ->orWhere(function($sub) use ($sixMonthsAgo) {
-                      $sub->where('period_year', $sixMonthsAgo->year)
-                          ->where('period_month', '>=', $sixMonthsAgo->month);
-                  });
-            })
-            ->selectRaw('period_year, period_month, SUM(amount) as total')
-            ->groupBy('period_year', 'period_month')
-            ->get()
-            ->keyBy(fn($r) => "{$r->period_year}-{$r->period_month}");
-
-        $revenueChart = [];
-        for ($i = 5; $i >= 0; $i--) {
-            $date  = now()->subMonths($i);
-            $month = $date->month;
-            $year  = $date->year;
-            $key   = "{$year}-{$month}";
-            $total = isset($rawMonthlyRevenues[$key]) ? (float) $rawMonthlyRevenues[$key]->total : 0.0;
-
-            $revenueChart[] = [
-                'period_month' => $month,
-                'period_year'  => $year,
-                'total'        => $total,
-            ];
+        $coreCacheKey = "dash_core_v1_c{$companyId}_s{$scopeKey}_a{$selectedAreaId}";
+        if ($bypassCache) {
+            \Illuminate\Support\Facades\Cache::forget($coreCacheKey);
         }
 
-        // Rata-rata bulanan & total transaksi
-        $avgMonthly    = count($revenueChart) > 0 ? collect($revenueChart)->avg('total') : 0;
-        $totalInvoices = (clone $invoiceBase)->where('status', 'paid')->count();
+        $coreData = \Illuminate\Support\Facades\Cache::remember($coreCacheKey, 45, function () use (
+            $applyCustomerArea,
+            $applyInfraArea,
+            $applyTicketArea,
+            $applyInvoiceArea,
+            $canViewAllAreas,
+            $userAccessibleAreaIds,
+            $selectedAreaId
+        ) {
+            // ── 1. Statistik Pelanggan ──────────────────────────
+            $custBase = Customer::query();
+            $applyCustomerArea($custBase);
 
-        // Pelanggan baru bulan ini
-        $newCustomersThisMonth = (clone $custBase)->whereMonth('created_at', $currentMonth)
-            ->whereYear('created_at', $currentYear)
-            ->count();
+            $custAgg = (clone $custBase)->selectRaw("
+                COUNT(*) as total_all,
+                COALESCE(SUM(CASE WHEN status = 'active' AND package_id IS NOT NULL THEN 1 ELSE 0 END), 0) as total_active,
+                COALESCE(SUM(CASE WHEN status = 'booking' THEN 1 ELSE 0 END), 0) as total_booking,
+                COALESCE(SUM(CASE WHEN status = 'survey' THEN 1 ELSE 0 END), 0) as total_survey,
+                COALESCE(SUM(CASE WHEN status = 'installing' THEN 1 ELSE 0 END), 0) as total_installing,
+                COALESCE(SUM(CASE WHEN status = 'menunggu_aktivasi' THEN 1 ELSE 0 END), 0) as total_activation,
+                COALESCE(SUM(CASE WHEN status = 'terminated' THEN 1 ELSE 0 END), 0) as total_terminated
+            ")->first();
 
-        // ── 5. Pipeline Pelanggan (Terbaru) ─────────────────
-        $recentCustomers = (clone $custBase)->with(['package', 'areaModel'])
-            ->orderByDesc('created_at')
-            ->limit(10)
-            ->get()
-            ->map(fn($c) => [
-                'id'         => $c->id,
-                'name'       => $c->name,
-                'package'    => $c->package?->name ?? '-',
-                'area_name'  => $c->areaModel?->name ?? ($c->area ?: '-'),
-                'status'     => $c->status,
-                'initial'    => strtoupper(substr($c->name, 0, 1)),
-                'created_at' => $c->created_at->format('d M Y'),
-            ]);
-
-        // ── 6. Tiket Terbaru (5) ────────────────────────────
-        $recentTickets = (clone $ticketBase)->with(['customer', 'assignee'])
-            ->where('status', '!=', 'closed')
-            ->orderByDesc('created_at')
-            ->limit(5)
-            ->get()
-            ->map(fn($t) => [
-                'id'            => $t->id,
-                'ticket_number' => $t->ticket_number,
-                'customer_name' => $t->customer?->name,
-                'category'      => $t->category,
-                'priority'      => $t->priority,
-                'status'        => $t->status,
-                'assignee_name' => $t->assignee?->name,
-                'created_at'    => $t->created_at->format('d M Y'),
-            ]);
-
-        // ── 7. Aktivitas Terbaru ────────────────────────────
-        $recentActivities = AuditLog::orderByDesc('created_at')
-            ->limit(6)
-            ->get()
-            ->map(fn($a) => [
-                'id'          => $a->id,
-                'user_name'   => $a->user_name,
-                'action'      => $a->action,
-                'entity_type' => class_basename($a->entity_type ?? ''),
-                'notes'       => $a->notes,
-                'role'        => $a->role,
-                'created_at'  => $a->created_at->format('H:i'),
-                'created_date' => $a->created_at->format('d M Y H:i'),
-            ]);
-
-        // ── 8. Distribusi Paket Pelanggan ───────────────────
-        $packageDistribution = (clone $custBase)->where('status', 'active')
-            ->select('package_id', DB::raw('COUNT(*) as total'))
-            ->groupBy('package_id')
-            ->with('package:id,name')
-            ->get()
-            ->map(fn($item) => [
-                'name'  => $item->package?->name ?? 'Tanpa Paket',
-                'total' => $item->total,
-            ])
-            ->sortByDesc('total')
-            ->values();
-
-        // ── 9. Top 5 Area vs Detail Wilayah Terpilih ────────
-        $topAreasQuery = Customer::select('area_id', DB::raw('COUNT(*) as total'))
-            ->whereNotNull('area_id');
-        if (!$canViewAllAreas && count($userAccessibleAreaIds) > 0) {
-            $topAreasQuery->whereIn('area_id', $userAccessibleAreaIds);
-        }
-        $rawTopAreas = $topAreasQuery->groupBy('area_id')
-            ->orderByDesc('total')
-            ->limit(5)
-            ->get();
-        $areaIds = $rawTopAreas->pluck('area_id')->filter()->all();
-        $areaNames = Area::whereIn('id', $areaIds)->pluck('name', 'id');
-        $topAreas = $rawTopAreas->map(function ($item) use ($areaNames) {
-            return [
-                'id'    => $item->area_id,
-                'name'  => $areaNames[$item->area_id] ?? 'Unknown',
-                'total' => $item->total,
+            $customerStats = [
+                'total_active'     => (int) ($custAgg->total_active ?? 0),
+                'total_booking'    => (int) ($custAgg->total_booking ?? 0),
+                'total_survey'     => (int) ($custAgg->total_survey ?? 0),
+                'total_installing' => (int) ($custAgg->total_installing ?? 0),
+                'total_activation' => (int) ($custAgg->total_activation ?? 0),
+                'total_terminated' => (int) ($custAgg->total_terminated ?? 0),
+                'total_all'        => (int) ($custAgg->total_all ?? 0),
             ];
-        });
 
-        $totalCustomersInAreas = $topAreas->sum('total');
+            // ── 2. Statistik Infrastruktur ─────────────────────
+            $oltAgg = $applyInfraArea(Olt::query())->selectRaw("COUNT(*) as total, COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END), 0) as active")->first();
+            $odcAgg = $applyInfraArea(Odc::query())->selectRaw("COUNT(*) as total, COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END), 0) as active")->first();
+            $odpAgg = $applyInfraArea(Odp::query())->selectRaw("COUNT(*) as total, COALESCE(SUM(CASE WHEN status != 'full' OR status IS NULL THEN 1 ELSE 0 END), 0) as active")->first();
+            $ontAgg = $applyInfraArea(Ont::query())->selectRaw("COUNT(*) as total, COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END), 0) as active")->first();
 
-        // Detail Wilayah Spesifik jika ada area yang dipilih
-        $selectedAreaDetail = null;
-        if (is_numeric($selectedAreaId)) {
-            $curArea = Area::find($selectedAreaId);
-            if ($curArea) {
-                $curAreaCust = Customer::where('area_id', $curArea->id);
-                $selectedAreaDetail = [
-                    'id'               => $curArea->id,
-                    'name'             => $curArea->name,
-                    'address'          => $curArea->address ?: 'Wilayah Operasional',
-                    'radius_meters'    => $curArea->radius_meters ?? 0,
-                    'total_customers'  => (clone $curAreaCust)->count(),
-                    'active_customers' => (clone $curAreaCust)->where('status', 'active')->count(),
-                    'total_odp'        => Odp::where('area_id', $curArea->id)->count(),
-                    'total_odc'        => Odc::where('area_id', $curArea->id)->count(),
-                    'total_olt'        => Olt::where('area_id', $curArea->id)->count(),
-                    'total_ont'        => Ont::where('area_id', $curArea->id)->count(),
+            $infraStats = [
+                'olt_total'   => (int) ($oltAgg->total ?? 0),
+                'olt_active'  => (int) ($oltAgg->active ?? 0),
+                'odc_total'   => (int) ($odcAgg->total ?? 0),
+                'odc_active'  => (int) ($odcAgg->active ?? 0),
+                'odp_total'   => (int) ($odpAgg->total ?? 0),
+                'odp_active'  => (int) ($odpAgg->active ?? 0),
+                'ont_total'   => (int) ($ontAgg->total ?? 0),
+                'ont_active'  => (int) ($ontAgg->active ?? 0),
+            ];
+
+            // ── 3. Tiket ───────────────────────────────────────
+            $ticketBase = Ticket::query();
+            $applyTicketArea($ticketBase);
+            $todayDateStr = today()->toDateString();
+            $ticketAgg = (clone $ticketBase)->selectRaw("
+                COALESCE(SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END), 0) as open_cnt,
+                COALESCE(SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END), 0) as in_prog_cnt,
+                COALESCE(SUM(CASE WHEN status = 'resolved' AND DATE(resolved_at) = ? THEN 1 ELSE 0 END), 0) as resolved_today
+            ", [$todayDateStr])->first();
+
+            $ticketStats = [
+                'open'           => (int) ($ticketAgg->open_cnt ?? 0),
+                'in_progress'    => (int) ($ticketAgg->in_prog_cnt ?? 0),
+                'resolved_today' => (int) ($ticketAgg->resolved_today ?? 0),
+            ];
+
+            // ── 4. Pendapatan & Invoice ────────────────────────
+            $currentMonth = now()->month;
+            $currentYear  = now()->year;
+
+            $invoiceBase = Invoice::query();
+            $applyInvoiceArea($invoiceBase);
+
+            $invAgg = (clone $invoiceBase)->selectRaw("
+                COALESCE(SUM(CASE WHEN period_month = ? AND period_year = ? AND status = 'paid' THEN 1 ELSE 0 END), 0) as paid_this_month,
+                COALESCE(SUM(CASE WHEN period_month = ? AND period_year = ? AND status IN ('unpaid', 'overdue') THEN 1 ELSE 0 END), 0) as unpaid_this_month,
+                COALESCE(SUM(CASE WHEN period_month = ? AND period_year = ? AND status = 'paid' THEN amount ELSE 0 END), 0) as monthly_revenue,
+                COALESCE(SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END), 0) as total_revenue,
+                COALESCE(SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END), 0) as total_paid_invoices
+            ", [$currentMonth, $currentYear, $currentMonth, $currentYear, $currentMonth, $currentYear])->first();
+
+            $invoiceStats = [
+                'paid_this_month'   => (int) ($invAgg->paid_this_month ?? 0),
+                'unpaid_this_month' => (int) ($invAgg->unpaid_this_month ?? 0),
+            ];
+
+            // ── Tagihan & Pelanggan Jatuh Tempo (Overdue) ──────
+            $today = today();
+            $now = now();
+            $overdueInvoiceBase = (clone $invoiceBase)
+                ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+                ->where('invoice_number', 'not like', 'INV-MIG-%')
+                ->where('status', '!=', 'cancelled')
+                ->where('is_reseller_balance', false)
+                ->where(function ($q) use ($now, $today) {
+                    $q->where(function ($sub) use ($now) {
+                        $sub->whereNotNull('isolation_at')
+                            ->where('isolation_at', '<=', $now);
+                    })->orWhere(function ($sub) use ($today) {
+                        $sub->whereNull('isolation_at')
+                            ->where('due_date', '<', $today);
+                    });
+                })
+                ->whereHas('customer', fn($q) => $q->where('status', '!=', 'terminated'));
+
+            $overdueAgg = (clone $overdueInvoiceBase)->selectRaw("
+                COUNT(DISTINCT customer_id) as cust_cnt,
+                COUNT(*) as inv_cnt,
+                COALESCE(SUM(amount), 0) as gross_amt
+            ")->first();
+            $overdueCustomersCount = (int) ($overdueAgg->cust_cnt ?? 0);
+            $overdueInvoicesCount  = (int) ($overdueAgg->inv_cnt ?? 0);
+            $overdueGross          = (float) ($overdueAgg->gross_amt ?? 0);
+            $partialPaidOverdue    = (float) Payment::whereIn(
+                'invoice_id',
+                (clone $overdueInvoiceBase)->where('status', 'partial')->select('id')
+            )->where('status', 'verified')->sum('amount');
+            $overdueRemainingAmount = max(0.0, $overdueGross - $partialPaidOverdue);
+
+            $customerStats['total_overdue']          = $overdueCustomersCount;
+            $customerStats['total_overdue_invoices'] = $overdueInvoicesCount;
+            $customerStats['total_overdue_amount']   = $overdueRemainingAmount;
+
+            $billingStats = [
+                'overdue_customers' => $overdueCustomersCount,
+                'overdue_invoices'  => $overdueInvoicesCount,
+                'overdue_amount'    => $overdueRemainingAmount,
+            ];
+
+            // ── Reseller Voucher Belum Bayar ────────────────────
+            $resellerUnpaidInvoices = (clone $invoiceBase)->where('is_reseller_balance', true)
+                ->whereHas('customer', fn($c) => $c->where('is_reseller', true))
+                ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+                ->with(['payments' => function ($q) {
+                    $q->where('status', 'verified')->select('id', 'invoice_id', 'amount');
+                }])
+                ->get(['id', 'amount']);
+
+            $resellerUnpaidCount = $resellerUnpaidInvoices->count();
+            $resellerUnpaidAmount = (float) $resellerUnpaidInvoices->sum(function ($inv) {
+                $paid = $inv->payments->sum('amount');
+                return max(0, (float) $inv->amount - (float) $paid);
+            });
+
+            $monthlyRevenue = (float) ($invAgg->monthly_revenue ?? 0);
+            $totalRevenue = (float) ($invAgg->total_revenue ?? 0);
+            $totalInvoices = (int) ($invAgg->total_paid_invoices ?? 0);
+
+            // Pendapatan per bulan (6 bulan terakhir) - 1 query teragregasi
+            $sixMonthsAgo = now()->subMonths(5)->startOfMonth();
+            $rawMonthlyRevenues = (clone $invoiceBase)
+                ->where('status', 'paid')
+                ->where(function($q) use ($sixMonthsAgo) {
+                    $q->where('period_year', '>', $sixMonthsAgo->year)
+                      ->orWhere(function($sub) use ($sixMonthsAgo) {
+                          $sub->where('period_year', $sixMonthsAgo->year)
+                              ->where('period_month', '>=', $sixMonthsAgo->month);
+                      });
+                })
+                ->selectRaw('period_year, period_month, SUM(amount) as total')
+                ->groupBy('period_year', 'period_month')
+                ->get()
+                ->keyBy(fn($r) => "{$r->period_year}-{$r->period_month}");
+
+            $revenueChart = [];
+            for ($i = 5; $i >= 0; $i--) {
+                $date  = now()->subMonths($i);
+                $month = $date->month;
+                $year  = $date->year;
+                $key   = "{$year}-{$month}";
+                $total = isset($rawMonthlyRevenues[$key]) ? (float) $rawMonthlyRevenues[$key]->total : 0.0;
+
+                $revenueChart[] = [
+                    'period_month' => $month,
+                    'period_year'  => $year,
+                    'total'        => $total,
                 ];
             }
+
+            $avgMonthly = count($revenueChart) > 0 ? collect($revenueChart)->avg('total') : 0;
+
+            $newCustomersThisMonth = (clone $custBase)->whereMonth('created_at', $currentMonth)
+                ->whereYear('created_at', $currentYear)
+                ->count();
+
+            // ── 5. Pipeline Pelanggan (Terbaru) ─────────────────
+            $recentCustomers = (clone $custBase)->with(['package:id,name', 'areaModel:id,name'])
+                ->orderByDesc('created_at')
+                ->limit(10)
+                ->get(['id', 'name', 'package_id', 'area_id', 'area', 'status', 'created_at'])
+                ->map(fn($c) => [
+                    'id'         => $c->id,
+                    'name'       => $c->name,
+                    'package'    => $c->package?->name ?? '-',
+                    'area_name'  => $c->areaModel?->name ?? ($c->area ?: '-'),
+                    'status'     => $c->status,
+                    'initial'    => strtoupper(substr($c->name, 0, 1)),
+                    'created_at' => $c->created_at->format('d M Y'),
+                ])->all();
+
+            // ── 6. Tiket Terbaru (5) ────────────────────────────
+            $recentTickets = (clone $ticketBase)->with(['customer:id,name', 'assignee:id,name'])
+                ->where('status', '!=', 'closed')
+                ->orderByDesc('created_at')
+                ->limit(5)
+                ->get(['id', 'ticket_number', 'customer_id', 'category', 'priority', 'status', 'assigned_to', 'created_at'])
+                ->map(fn($t) => [
+                    'id'            => $t->id,
+                    'ticket_number' => $t->ticket_number,
+                    'customer_name' => $t->customer?->name,
+                    'category'      => $t->category,
+                    'priority'      => $t->priority,
+                    'status'        => $t->status,
+                    'assignee_name' => $t->assignee?->name,
+                    'created_at'    => $t->created_at->format('d M Y'),
+                ])->all();
+
+            // ── 7. Aktivitas Terbaru ────────────────────────────
+            $recentActivities = AuditLog::orderByDesc('created_at')
+                ->limit(6)
+                ->get(['id', 'user_name', 'action', 'entity_type', 'notes', 'role', 'created_at'])
+                ->map(fn($a) => [
+                    'id'          => $a->id,
+                    'user_name'   => $a->user_name,
+                    'action'      => $a->action,
+                    'entity_type' => class_basename($a->entity_type ?? ''),
+                    'notes'       => $a->notes,
+                    'role'        => $a->role,
+                    'created_at'  => $a->created_at->format('H:i'),
+                    'created_date' => $a->created_at->format('d M Y H:i'),
+                ])->all();
+
+            // ── 8. Distribusi Paket Pelanggan ───────────────────
+            $packageDistribution = (clone $custBase)->where('status', 'active')
+                ->select('package_id', DB::raw('COUNT(*) as total'))
+                ->groupBy('package_id')
+                ->with('package:id,name')
+                ->get()
+                ->map(fn($item) => [
+                    'name'  => $item->package?->name ?? 'Tanpa Paket',
+                    'total' => $item->total,
+                ])
+                ->sortByDesc('total')
+                ->values()
+                ->all();
+
+            // ── 9. Top 5 Area vs Detail Wilayah Terpilih ────────
+            $topAreasQuery = Customer::select('area_id', DB::raw('COUNT(*) as total'))
+                ->whereNotNull('area_id');
+            if (!$canViewAllAreas && count($userAccessibleAreaIds) > 0) {
+                $topAreasQuery->whereIn('area_id', $userAccessibleAreaIds);
+            }
+            $rawTopAreas = $topAreasQuery->groupBy('area_id')
+                ->orderByDesc('total')
+                ->limit(5)
+                ->get();
+            $areaIds = $rawTopAreas->pluck('area_id')->filter()->all();
+            $areaNames = Area::whereIn('id', $areaIds)->pluck('name', 'id');
+            $topAreas = $rawTopAreas->map(function ($item) use ($areaNames) {
+                return [
+                    'id'    => $item->area_id,
+                    'name'  => $areaNames[$item->area_id] ?? 'Unknown',
+                    'total' => $item->total,
+                ];
+            })->all();
+
+            $totalCustomersInAreas = collect($topAreas)->sum('total');
+
+            $selectedAreaDetail = null;
+            if (is_numeric($selectedAreaId)) {
+                $curArea = Area::find($selectedAreaId);
+                if ($curArea) {
+                    $curAreaCust = Customer::where('area_id', $curArea->id);
+                    $selectedAreaDetail = [
+                        'id'               => $curArea->id,
+                        'name'             => $curArea->name,
+                        'address'          => $curArea->address ?: 'Wilayah Operasional',
+                        'radius_meters'    => $curArea->radius_meters ?? 0,
+                        'total_customers'  => (clone $curAreaCust)->count(),
+                        'active_customers' => (clone $curAreaCust)->where('status', 'active')->count(),
+                        'total_odp'        => Odp::where('area_id', $curArea->id)->count(),
+                        'total_odc'        => Odc::where('area_id', $curArea->id)->count(),
+                        'total_olt'        => Olt::where('area_id', $curArea->id)->count(),
+                        'total_ont'        => Ont::where('area_id', $curArea->id)->count(),
+                    ];
+                }
+            }
+
+            return compact(
+                'customerStats', 'billingStats', 'infraStats', 'ticketStats', 'invoiceStats',
+                'resellerUnpaidCount', 'resellerUnpaidAmount', 'monthlyRevenue', 'totalRevenue',
+                'avgMonthly', 'totalInvoices', 'newCustomersThisMonth', 'revenueChart',
+                'recentCustomers', 'recentTickets', 'recentActivities', 'packageDistribution',
+                'topAreas', 'totalCustomersInAreas', 'selectedAreaDetail'
+            );
+        });
+
+        // ── 10. Data Presensi Widget & Absen Terburuk / Potongan (Cached) ──────
+        $worstMonth = $request->input('worst_month', Carbon::now('Asia/Jakarta')->format('Y-m'));
+        $empFilter = $request->input('employee_id');
+        $todayKey = Carbon::now('Asia/Jakarta')->toDateString();
+
+        $attCacheKey = "dash_att_v1_c{$companyId}_d{$todayKey}_e" . ($empFilter ?: 'all');
+        $worstCacheKey = "dash_worst_v1_c{$companyId}_a{$selectedAreaId}_m{$worstMonth}";
+        $rtSummaryKey = "dash_rt_sum_v1_c{$companyId}_s{$scopeKey}_a{$selectedAreaId}";
+
+        if ($bypassCache) {
+            \Illuminate\Support\Facades\Cache::forget($attCacheKey);
+            \Illuminate\Support\Facades\Cache::forget($worstCacheKey);
+            \Illuminate\Support\Facades\Cache::forget($rtSummaryKey);
         }
 
-        // ── 10. Data Presensi Widget & Absen Terburuk / Potongan ──────
-        $worstMonth = $request->input('worst_month', Carbon::now('Asia/Jakarta')->format('Y-m'));
-        $attendanceData = $this->getAttendanceDashboardData($request->input('employee_id'));
-        $worstAttendanceData = $this->getWorstAttendanceData($selectedAreaId, $worstMonth);
+        $attendanceData = \Illuminate\Support\Facades\Cache::remember($attCacheKey, 90, fn () => $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null));
+        $worstAttendanceData = \Illuminate\Support\Facades\Cache::remember($worstCacheKey, 180, fn () => $this->getWorstAttendanceData($selectedAreaId, $worstMonth));
+        $realtimeSummary = \Illuminate\Support\Facades\Cache::remember($rtSummaryKey, 45, fn () => self::realtimeWidgetSummary($this->getRealtimeData($user, $selectedAreaId)));
 
         return Inertia::render('Dashboard', [
-            'customerStats'        => $customerStats,
-            'billingStats'         => $billingStats,
-            'infraStats'           => $infraStats,
-            'ticketStats'          => $ticketStats,
-            'invoiceStats'         => $invoiceStats,
-            'resellerUnpaidCount'  => $resellerUnpaidCount,
-            'resellerUnpaidAmount' => $resellerUnpaidAmount,
-            'monthlyRevenue'       => (float) $monthlyRevenue,
-            'totalRevenue'         => (float) $totalRevenue,
-            'avgMonthlyRevenue'    => (float) $avgMonthly,
-            'totalInvoices'        => $totalInvoices,
-            'newCustomersThisMonth' => $newCustomersThisMonth,
-            'revenueChart'         => $revenueChart,
-            'recentCustomers'      => $recentCustomers,
-            'recentTickets'        => $recentTickets,
-            'recentActivities'     => $recentActivities,
-            'packageDistribution'  => $packageDistribution,
-            'topAreas'             => $topAreas,
-            'totalCustomersInAreas' => $totalCustomersInAreas,
+            'customerStats'        => $coreData['customerStats'],
+            'billingStats'         => $coreData['billingStats'],
+            'infraStats'           => $coreData['infraStats'],
+            'ticketStats'          => $coreData['ticketStats'],
+            'invoiceStats'         => $coreData['invoiceStats'],
+            'resellerUnpaidCount'  => $coreData['resellerUnpaidCount'],
+            'resellerUnpaidAmount' => $coreData['resellerUnpaidAmount'],
+            'monthlyRevenue'       => (float) $coreData['monthlyRevenue'],
+            'totalRevenue'         => (float) $coreData['totalRevenue'],
+            'avgMonthlyRevenue'    => (float) $coreData['avgMonthly'],
+            'totalInvoices'        => $coreData['totalInvoices'],
+            'newCustomersThisMonth' => $coreData['newCustomersThisMonth'],
+            'revenueChart'         => $coreData['revenueChart'],
+            'recentCustomers'      => $coreData['recentCustomers'],
+            'recentTickets'        => $coreData['recentTickets'],
+            'recentActivities'     => $coreData['recentActivities'],
+            'packageDistribution'  => $coreData['packageDistribution'],
+            'topAreas'             => $coreData['topAreas'],
+            'totalCustomersInAreas' => $coreData['totalCustomersInAreas'],
             'attendanceData'       => $attendanceData,
             'worstAttendanceData'  => $worstAttendanceData,
             'worstMonth'           => $worstMonth,
             'selectedAreaId'       => $selectedAreaId,
             'availableAreas'       => $availableAreas,
-            'selectedAreaDetail'   => $selectedAreaDetail,
+            'selectedAreaDetail'   => $coreData['selectedAreaDetail'],
             'canViewAllAreas'      => $canViewAllAreas,
             'canFilterArea'        => $canFilterArea,
-            'realtimeStats'        => self::realtimeWidgetSummary($this->getRealtimeData($user, $selectedAreaId)),
+            'realtimeStats'        => $realtimeSummary,
         ]);
     }
 
     private function teknisiDashboard(Request $request): Response
     {
         $userId = auth()->id();
+        $companyId = session('active_company_id') ?: (auth()->user()?->company_id ?: 'default');
         $worstMonth = $request->input('worst_month', Carbon::now('Asia/Jakarta')->format('Y-m'));
-        $attendanceData = $this->getAttendanceDashboardData($request->input('employee_id'));
-        $worstAttendanceData = $this->getWorstAttendanceData('all', $worstMonth);
+        $empFilter = $request->input('employee_id');
+        $todayKey = Carbon::now('Asia/Jakarta')->toDateString();
+        $attendanceData = \Illuminate\Support\Facades\Cache::remember("dash_att_v1_c{$companyId}_d{$todayKey}_e" . ($empFilter ?: 'all'), 90, fn () => $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null));
+        $worstAttendanceData = \Illuminate\Support\Facades\Cache::remember("dash_worst_v1_c{$companyId}_aall_m{$worstMonth}", 180, fn () => $this->getWorstAttendanceData('all', $worstMonth));
 
         // ── Statistik Tugas ─────────────────────────────────
         $stats = [
