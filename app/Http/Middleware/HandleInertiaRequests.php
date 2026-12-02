@@ -154,28 +154,33 @@ class HandleInertiaRequests extends Middleware
                 $user = $request->user();
                 if (!$user) return null;
                 $switchId = session('active_company_id');
-                if ($switchId && $switchId !== 'all') {
-                    $c = \App\Models\Company::find($switchId);
-                } else {
-                    $c = $user->company ?: \App\Models\Company::holding();
-                }
-                return $c ? [
-                    'id' => $c->id,
-                    'name' => $c->name,
-                    'code' => $c->code,
-                    'brand_name' => $c->brand_name,
-                    'logo_url' => $c->logo_url ? asset('storage/' . $c->logo_url) : null,
-                    'is_holding' => (bool) $c->is_holding,
-                    'allowed_modules' => $c->allowed_modules,
-                ] : null;
+                $targetId = ($switchId && $switchId !== 'all') ? (int) $switchId : ($user->company_id ?: 'holding');
+                return Cache::remember("inertia_company_{$targetId}", 300, function () use ($switchId, $user) {
+                    if ($switchId && $switchId !== 'all') {
+                        $c = \App\Models\Company::find($switchId);
+                    } else {
+                        $c = $user->company ?: \App\Models\Company::holding();
+                    }
+                    return $c ? [
+                        'id' => $c->id,
+                        'name' => $c->name,
+                        'code' => $c->code,
+                        'brand_name' => $c->brand_name,
+                        'logo_url' => $c->logo_url ? asset('storage/' . $c->logo_url) : null,
+                        'is_holding' => (bool) $c->is_holding,
+                        'allowed_modules' => $c->allowed_modules,
+                    ] : null;
+                });
             },
             'all_companies' => function () use ($request) {
                 $user = $request->user();
                 if ($user && method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
-                    return \App\Models\Company::where('status', 'active')
-                        ->orderBy('id', 'asc')
-                        ->get(['id', 'name', 'code', 'brand_name', 'is_holding'])
-                        ->toArray();
+                    return Cache::remember('inertia_all_active_companies', 300, function () {
+                        return \App\Models\Company::where('status', 'active')
+                            ->orderBy('id', 'asc')
+                            ->get(['id', 'name', 'code', 'brand_name', 'is_holding'])
+                            ->toArray();
+                    });
                 }
                 return [];
             },

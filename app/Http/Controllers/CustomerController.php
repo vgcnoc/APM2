@@ -831,7 +831,7 @@ class CustomerController extends Controller
      */
     private function getLiveConnectionSessions(): array
     {
-        return \Illuminate\Support\Facades\Cache::remember('live_connection_sessions_v1', 10, function () {
+        return \Illuminate\Support\Facades\Cache::remember('live_connection_sessions_v1', 15, function () {
             $lookup = [];
             $usernames = [];
 
@@ -889,8 +889,14 @@ class CustomerController extends Controller
                     $port = (int) ($ports->get($nas->id) ?: 8728);
                     if (!$host || !$user || !$pass) continue;
 
+                    // Backoff 3 menit untuk NAS yang gagal dihubungi agar tidak memblokir PHP-FPM setiap 15 detik
+                    $backoffKey = 'nas_api_backoff:' . $nas->id;
+                    if (\Illuminate\Support\Facades\Cache::has($backoffKey)) {
+                        continue;
+                    }
+
                     try {
-                        $client->connect($host, $port, $user, $pass, 1.0);
+                        $client->connect($host, $port, $user, $pass, 0.8);
 
                         // /ppp/active/print
                         try {
@@ -959,6 +965,7 @@ class CustomerController extends Controller
                         } catch (\Throwable $e) {}
 
                     } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Cache::put($backoffKey, true, 180);
                     } finally {
                         $client->close();
                     }

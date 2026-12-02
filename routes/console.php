@@ -21,7 +21,7 @@ $invoiceSchedule = Schedule::command('app:generate-invoices')
     ->timezone($billingTimezone)
     ->withoutOverlapping(60);
 $isolationSchedule = Schedule::command('billing:suspend-overdue')
-    ->everyMinute()
+    ->everyFiveMinutes()
     ->withoutOverlapping(60);
 
 // Only switch user via sudo when the scheduler runs as root (UID 0).

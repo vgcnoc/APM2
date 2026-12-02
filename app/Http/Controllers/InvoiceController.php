@@ -14,11 +14,13 @@ class InvoiceController extends Controller
         $today = now()->startOfDay();
         $cycleEnd = $request->filled('end_date') ? \Carbon\Carbon::parse($request->end_date)->endOfDay() : now()->endOfMonth();
 
-        // Sinkronisasi otomatis status invoice jika total pembayaran terverifikasi sudah mencapai nominal tagihan
-        Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])
-            ->where('amount', '>', 0)
-            ->whereRaw('(SELECT COALESCE(SUM(payments.amount), 0) FROM payments WHERE payments.invoice_id = invoices.id AND payments.status = ?) >= invoices.amount', ['verified'])
-            ->update(['status' => 'paid']);
+        // Sinkronisasi otomatis status invoice (dibatasi maks 1x per 5 menit agar GET /invoices tidak write-lock setiap buka/cari)
+        if (\Illuminate\Support\Facades\Cache::add('invoices:auto_sync_paid_lock', 1, 300)) {
+            Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])
+                ->where('amount', '>', 0)
+                ->whereRaw('(SELECT COALESCE(SUM(payments.amount), 0) FROM payments WHERE payments.invoice_id = invoices.id AND payments.status = ?) >= invoices.amount', ['verified'])
+                ->update(['status' => 'paid']);
+        }
 
         $query = Invoice::with(['customer' => function($q) use ($today, $cycleEnd) {
             $q->select('id', 'name', 'customer_code', 'phone', 'address', 'area_id', 'package_id', 'billing_type', 'tax_ppn', 'created_at', 'status', 'registration_date', 'activation_date', 'suspend_start', 'suspend_end')
