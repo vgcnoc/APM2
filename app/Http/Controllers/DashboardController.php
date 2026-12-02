@@ -2018,24 +2018,42 @@ class DashboardController extends Controller
                 }
             } catch (\Throwable $e) {}
 
-            // ── 5. Deteksi Cerdas Gangguan Massal (Smart Outage Detection, murni integer timestamp) ──
+            // ── 5. Deteksi Cerdas Gangguan 3-Tier (ODP Massal, Area/Feeder, NAS Offline, & Single Down Baru) ──
             $downClusters = [];
             $outageDetected = false;
             $outageSummary = '';
+            $recentSingleDownsRaw = [];
+            $nowTs = time();
 
             $isGlobalOutageOrNoRadius = ($pppoeTotal > 20 && $pppoeOnlineCount === 0);
             if (!$isGlobalOutageOrNoRadius) {
-                $nowTs = time();
                 $odpGroups = [];
+                $areaGroups = [];
                 foreach ($pppoeRaw as $item) {
                     if ($item['status'] !== 'down' || empty($item['has_real_event'])) continue;
-                    $odp = $item['odp_name'] ?? '';
-                    if ($odp === '' || $odp === 'Belum Ada ODP' || $odp === 'ODP Default') continue;
-                    if ($item['event_ts'] > 0 && abs($nowTs - $item['event_ts']) <= 7200) {
-                        $odpGroups[$odp][] = $item;
+                    $ageSec = $item['event_ts'] > 0 ? ($nowTs - $item['event_ts']) : 999999;
+                    if ($ageSec < 0) $ageSec = 0;
+
+                    // Tier 2: Pelanggan tunggal yang baru saja putus dalam 15 menit terakhir
+                    if ($ageSec <= 900 && count($recentSingleDownsRaw) < 15) {
+                        $recentSingleDownsRaw[] = $item;
+                    }
+
+                    // Tier 1: Evaluasi korelasi gangguan massal dalam 2 jam terakhir
+                    if ($ageSec <= 7200) {
+                        $odp = $item['odp_name'] ?? '';
+                        if ($odp !== '' && $odp !== 'Belum Ada ODP' && $odp !== 'ODP Default') {
+                            $odpGroups[$odp][] = $item;
+                        }
+                        $area = $item['area_name'] ?? '';
+                        if ($area !== '' && $area !== 'Default Area') {
+                            $areaGroups[$area][] = $item;
+                        }
                     }
                 }
 
+                // 5a. Klaster ODP (>= 2 pelanggan di ODP sama putus dalam <= 30 menit)
+                $clusteredCustIds = [];
                 foreach ($odpGroups as $odpName => $itemsInOdp) {
                     if (count($itemsInOdp) < 2) continue;
                     $timestamps = array_column($itemsInOdp, 'event_ts');
@@ -2049,9 +2067,11 @@ class DashboardController extends Controller
                     }
                     if ($hasSimultaneous) {
                         $custNames = array_map(fn($it) => $it['name'] . ' (' . $it['customer_code'] . ')', $itemsInOdp);
+                        foreach ($itemsInOdp as $it) $clusteredCustIds[$it['id']] = true;
                         $outageDetected = true;
                         $downClusters[] = [
                             'target_type'    => 'ODP',
+                            'severity'       => 'critical',
                             'target_name'    => $odpName,
                             'affected_count' => count($custNames),
                             'customers'      => $custNames,
@@ -2060,10 +2080,32 @@ class DashboardController extends Controller
                     }
                 }
 
-                if ($outageDetected) {
-                    $totalAffected = array_sum(array_column($downClusters, 'affected_count'));
-                    $odpListStr = implode(', ', array_column($downClusters, 'target_name'));
-                    $outageSummary = "⚠️ Terdeteksi {$totalAffected} pelanggan offline bersamaan pada ODP: {$odpListStr}. Segera periksa jalur distribusi.";
+                // 5b. Klaster Area/Feeder (>= 4 pelanggan di Area sama putus dalam <= 15 menit, termasuk yang belum punya ODP)
+                foreach ($areaGroups as $areaName => $itemsInArea) {
+                    $unclustered = array_values(array_filter($itemsInArea, fn($it) => !isset($clusteredCustIds[$it['id']])));
+                    if (count($unclustered) < 4) continue;
+                    $timestamps = array_column($unclustered, 'event_ts');
+                    sort($timestamps);
+                    // Sliding window 15 menit (900 detik) mencari minimal 4 pelanggan
+                    $hasBurst = false;
+                    for ($i = 0, $n = count($timestamps); $i <= $n - 4; $i++) {
+                        if (($timestamps[$i + 3] - $timestamps[$i]) <= 900) {
+                            $hasBurst = true;
+                            break;
+                        }
+                    }
+                    if ($hasBurst) {
+                        $custNames = array_map(fn($it) => $it['name'] . ' (' . $it['customer_code'] . ')', array_slice($unclustered, 0, 25));
+                        $outageDetected = true;
+                        $downClusters[] = [
+                            'target_type'    => 'AREA',
+                            'severity'       => 'critical',
+                            'target_name'    => $areaName,
+                            'affected_count' => count($unclustered),
+                            'customers'      => $custNames,
+                            'message'        => "Lonjakan " . count($unclustered) . " pelanggan putus serentak di wilayah {$areaName} (indikasi jalur feeder / OLT / listrik padam).",
+                        ];
+                    }
                 }
             }
 
@@ -2136,6 +2178,69 @@ class DashboardController extends Controller
                 $capacity = ['max_capacity' => 0, 'source' => 'unknown', 'cpu_load' => null, 'devices' => []];
             }
 
+            // 8b. Evaluasi Router NAS Offline & Finalisasi Smart Outage 3-Tier
+            $nasOfflineList = [];
+            $onlineNasCount = 0;
+            $totalNasCount = 0;
+            foreach (($capacity['devices'] ?? []) as $dev) {
+                if (($dev['type'] ?? '') !== 'router') continue;
+                $totalNasCount++;
+                if (($dev['status'] ?? '') === 'online') {
+                    $onlineNasCount++;
+                } else {
+                    $nasOfflineList[] = [
+                        'nas_id' => $dev['nas_id'] ?? null,
+                        'name'   => $dev['name'] ?? 'Router NAS',
+                        'error'  => $dev['error'] ?? 'Tidak terjangkau via API/VPN',
+                    ];
+                }
+            }
+
+            $allNasDown = ($totalNasCount > 0 && $onlineNasCount === 0);
+            if ($allNasDown) {
+                $outageDetected = true;
+                array_unshift($downClusters, [
+                    'target_type'    => 'ROUTER_NAS',
+                    'severity'       => 'critical',
+                    'target_name'    => implode(', ', array_column($nasOfflineList, 'name')),
+                    'affected_count' => $totalNasCount,
+                    'customers'      => array_map(fn($n) => $n['name'] . ' (' . $n['error'] . ')', $nasOfflineList),
+                    'message'        => 'Seluruh Router NAS tidak dapat dijangkau. Periksa koneksi VPN / API / listrik router utama!',
+                ]);
+            }
+
+            if ($outageDetected) {
+                $parts = [];
+                if ($allNasDown) {
+                    $parts[] = 'Seluruh Router NAS offline (' . implode(', ', array_column($nasOfflineList, 'name')) . ')';
+                }
+                $custClusters = array_values(array_filter($downClusters, fn($c) => ($c['target_type'] ?? '') !== 'ROUTER_NAS'));
+                if (!empty($custClusters)) {
+                    $totalAffected = array_sum(array_column($custClusters, 'affected_count'));
+                    $targetNames = implode(', ', array_column($custClusters, 'target_name'));
+                    $parts[] = "{$totalAffected} pelanggan offline bersamaan pada {$targetNames}";
+                }
+                $outageSummary = '⚠️ ' . implode(' · ', $parts) . '. Segera lakukan pengecekan NOC.';
+            } elseif (!empty($nasOfflineList)) {
+                $outageSummary = 'Sebagian Router NAS tidak terjangkau: ' . implode(', ', array_column($nasOfflineList, 'name')) . '.';
+            }
+
+            $recentSingleDowns = array_map(function ($it) {
+                $f = $this->formatRealtimeFeedItem($it);
+                $f['is_fiber_cut'] = str_contains($f['disconnect_cause'], 'Lost-Carrier') || str_contains($f['disconnect_cause'], 'Port-Error');
+                return $f;
+            }, $recentSingleDownsRaw);
+
+            $alertSeverity = $outageDetected
+                ? 'critical'
+                : ((!empty($recentSingleDowns) || !empty($nasOfflineList)) ? 'warning' : 'normal');
+
+            $fingerprintParts = array_map(
+                fn($c) => ($c['target_type'] ?? '') . ':' . ($c['target_name'] ?? '') . ':' . ($c['affected_count'] ?? 0),
+                $downClusters
+            );
+            $alertFingerprint = !empty($fingerprintParts) ? md5(implode('|', $fingerprintParts)) : '';
+
             // Siapkan preview modal PPPoE (50 teratas: prioritaskan yang down terbaru agar sample kartu selalu terisi)
             $pppoePreviewRaw = array_slice($pppoeRaw, 0, 50);
             $hasDownInPreview = false;
@@ -2194,9 +2299,14 @@ class DashboardController extends Controller
                     'period_label'           => $periodLabel,
                 ],
                 'smart_outage'          => [
-                    'detected' => $outageDetected,
-                    'summary'  => $outageSummary,
-                    'clusters' => $downClusters,
+                    'detected'            => $outageDetected,
+                    'severity'            => $alertSeverity,
+                    'fingerprint'         => $alertFingerprint,
+                    'summary'             => $outageSummary,
+                    'clusters'            => $downClusters,
+                    'nas_offline'         => $nasOfflineList,
+                    'recent_single_downs' => $recentSingleDowns,
+                    'recent_down_count'   => count($recentSingleDowns),
                 ],
                 'last_updated'          => now()->timezone('Asia/Jakarta')->format('H:i:s'),
                 'last_updated_full'     => now()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',

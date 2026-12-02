@@ -67,6 +67,14 @@
                             <span>🔍 Investigasi ODP</span>
                         </button>
                         <button
+                            @click="shareOutageToWhatsApp"
+                            type="button"
+                            class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+                            title="Kirim laporan gangguan ke WhatsApp Grup NOC / Teknisi"
+                        >
+                            <span>📲 WA Grup</span>
+                        </button>
+                        <button
                             @click="copyOutageReport"
                             type="button"
                             class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
@@ -86,6 +94,49 @@
                 </div>
             </div>
         </transition>
+
+        <!-- ═══ 1B. TIER-2 WARNING STRIP (Pelanggan Baru Putus <=15m / Sebagian Router NAS Offline) ═══ -->
+        <div
+            v-if="!stats.smart_outage?.detected && (nasOfflineList.length > 0 || recentSingleDowns.length > 0) && !isWarningDismissed"
+            class="mb-5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
+        >
+            <div class="flex items-center gap-3 min-w-0">
+                <span class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center text-base shrink-0">
+                    📡
+                </span>
+                <div class="min-w-0 text-xs">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500 text-white">
+                            Peringatan NOC
+                        </span>
+                        <span v-if="recentSingleDowns.length > 0" class="font-bold text-amber-900 dark:text-amber-200">
+                            {{ recentSingleDowns.length }} pelanggan baru terputus (≤15 menit terakhir)
+                        </span>
+                        <span v-if="recentSingleDowns.length > 0 && nasOfflineList.length > 0" class="text-amber-400">·</span>
+                        <span v-if="nasOfflineList.length > 0" class="font-semibold text-amber-800 dark:text-amber-300">
+                            {{ nasOfflineList.length }} Router NAS offline ({{ nasOfflineList.map(n => n.name).join(', ') }})
+                        </span>
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button
+                    @click="openOutageModal"
+                    type="button"
+                    class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition cursor-pointer shadow-2xs"
+                >
+                    🔍 Lihat Rincian
+                </button>
+                <button
+                    @click="isWarningDismissed = true"
+                    type="button"
+                    class="p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/40 rounded-lg transition cursor-pointer"
+                    title="Sembunyikan strip peringatan ini"
+                >
+                    ✕
+                </button>
+            </div>
+        </div>
 
         <!-- ═══ 2. COMPREHENSIVE FILTER & LIVE CONTROL BAR ═══ -->
         <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 p-4 md:p-5 mb-6 transition-all">
@@ -150,6 +201,28 @@
                         <span>{{ countdown }}s</span>
                     </div>
 
+                    <!-- Live NOC Status Pill (Klik untuk Pusat Alarm & Insiden) -->
+                    <button
+                        @click="openOutageModal"
+                        type="button"
+                        :class="stats.smart_outage?.detected
+                            ? 'bg-rose-600 text-white border-rose-600 shadow-md shadow-rose-500/30 animate-pulse'
+                            : ((nasOfflineList.length > 0 || recentSingleDowns.length > 0)
+                                ? 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800')"
+                        class="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition flex items-center gap-1.5 cursor-pointer hover:opacity-90"
+                        title="Buka Pusat Peringatan & Insiden NOC"
+                    >
+                        <span
+                            class="w-2 h-2 rounded-full"
+                            :class="stats.smart_outage?.detected ? 'bg-white' : ((nasOfflineList.length > 0 || recentSingleDowns.length > 0) ? 'bg-amber-500 animate-ping' : 'bg-emerald-500')"
+                        ></span>
+                        <span v-if="stats.smart_outage?.detected">🚨 {{ stats.smart_outage.clusters?.length || 1 }} Gangguan</span>
+                        <span v-else-if="recentSingleDowns.length > 0">{{ recentSingleDowns.length }} Baru Putus</span>
+                        <span v-else-if="nasOfflineList.length > 0">{{ nasOfflineList.length }} NAS Offline</span>
+                        <span v-else>NOC Aman</span>
+                    </button>
+
                     <!-- Quick Alarm Sound Toggle Button -->
                     <button
                         @click="toggleAlarmSound"
@@ -159,6 +232,28 @@
                         :title="isAlarmSoundEnabled ? 'Alarm Suara Gangguan: AKTIF (Klik untuk Bisu)' : 'Alarm Suara Gangguan: BISU (Klik untuk Nyalakan)'"
                     >
                         <span>{{ isAlarmSoundEnabled ? '🔔' : '🔕' }}</span>
+                    </button>
+
+                    <!-- Tombol Tes Sirine Langsung di Toolbar -->
+                    <button
+                        @click="testAlarmSound"
+                        type="button"
+                        class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition flex items-center gap-1 cursor-pointer active:scale-95 shadow-2xs"
+                        title="Uji coba bunyi alarm sirine NOC di browser sekarang"
+                    >
+                        <span>🔊</span>
+                        <span class="hidden xl:inline">Tes</span>
+                    </button>
+
+                    <!-- Toggle Notifikasi Desktop Windows/Browser -->
+                    <button
+                        @click="toggleDesktopNotif"
+                        type="button"
+                        :class="isDesktopNotifEnabled ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800' : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'"
+                        class="p-2 rounded-xl border text-xs font-bold transition flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 shadow-2xs"
+                        :title="isDesktopNotifEnabled ? 'Notifikasi Desktop: AKTIF (muncul meski tab diminimize)' : 'Aktifkan Notifikasi Desktop agar tetap muncul saat buka aplikasi lain'"
+                    >
+                        <span>🖥️</span>
                     </button>
 
                     <!-- Manual Refresh Button -->
@@ -976,49 +1071,136 @@
             </div>
         </div>
 
-        <!-- ═══ 6. MODAL INVESTIGASI GANGGUAN MASSAL (SMART OUTAGE) ═══ -->
+        <!-- ═══ 6. MODAL PUSAT PERINGATAN & INVESTIGASI INSIDEN NOC (3-TIER) ═══ -->
         <div v-if="activeModal === 'outage'" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-            <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-xl w-full shadow-2xl border border-slate-100 dark:border-slate-800 overflow-hidden">
-                <div class="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-rose-50 dark:bg-rose-950/30">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-100 dark:border-slate-800 overflow-hidden">
+                <div class="p-5 md:p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between" :class="stats.smart_outage?.detected ? 'bg-rose-50 dark:bg-rose-950/30' : 'bg-slate-50 dark:bg-slate-800/60'">
                     <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-rose-500 text-white flex items-center justify-center text-xl shadow-md">
-                            ⚠️
+                        <div class="w-10 h-10 rounded-xl text-white flex items-center justify-center text-xl shadow-md" :class="stats.smart_outage?.detected ? 'bg-rose-600' : ((nasOfflineList.length || recentSingleDowns.length) ? 'bg-amber-500' : 'bg-emerald-600')">
+                            {{ stats.smart_outage?.detected ? '🚨' : ((nasOfflineList.length || recentSingleDowns.length) ? '📡' : '✅') }}
                         </div>
                         <div>
-                            <h3 class="text-base font-black text-rose-700 dark:text-rose-300">Deteksi Gangguan Massal Jalur</h3>
-                            <p class="text-xs text-rose-600/80">Analisa cerdas korelasi pelanggan terputus bersamaan</p>
+                            <h3 class="text-base font-black text-slate-900 dark:text-white">Pusat Peringatan & Alarm NOC Realtime</h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Klaster ODP/Area, status Router NAS, & pelanggan baru putus (≤15 menit)</p>
                         </div>
                     </div>
-                    <button @click="activeModal = null" class="w-8 h-8 rounded-full bg-white/80 dark:bg-slate-800 text-slate-400 hover:text-slate-600 flex items-center justify-center">
+                    <button @click="activeModal = null" class="w-8 h-8 rounded-full bg-white/80 dark:bg-slate-800 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer">
                         ✕
                     </button>
                 </div>
 
-                <div class="p-6 space-y-4 max-h-[400px] overflow-y-auto">
-                    <div
-                        v-for="(cl, idx) in stats.smart_outage?.clusters"
-                        :key="idx"
-                        class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60"
-                    >
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="font-bold text-xs text-slate-900 dark:text-white">📍 {{ cl.target_type }}: {{ cl.target_name }}</span>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white">{{ cl.affected_count }} Pelanggan Down</span>
+                <div class="p-5 md:p-6 space-y-4 max-h-[460px] overflow-y-auto">
+                    <!-- Section A: Critical Mass Outage Clusters (ODP / AREA / ALL NAS) -->
+                    <div v-if="stats.smart_outage?.clusters?.length" class="space-y-2.5">
+                        <h4 class="text-[11px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+                            <span>🚨</span> Gangguan Kritis / Jalur Massal ({{ stats.smart_outage.clusters.length }})
+                        </h4>
+                        <div
+                            v-for="(cl, idx) in stats.smart_outage.clusters"
+                            :key="idx"
+                            class="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-800/60"
+                        >
+                            <div class="flex items-center justify-between mb-1.5 gap-2">
+                                <span class="font-bold text-xs text-slate-900 dark:text-white">
+                                    {{ cl.target_type === 'ROUTER_NAS' ? '📡' : (cl.target_type === 'AREA' ? '🌐' : '📍') }} {{ cl.target_type }}: {{ cl.target_name }}
+                                </span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white shrink-0">
+                                    {{ cl.affected_count }} {{ cl.target_type === 'ROUTER_NAS' ? 'Router' : 'Pelanggan' }} Down
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-700 dark:text-slate-300 mb-2">{{ cl.message }}</p>
+                            <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                                <strong>Terdampak:</strong>
+                                <p class="mt-0.5 font-mono text-[10px] leading-relaxed">{{ cl.customers?.join(', ') }}</p>
+                            </div>
                         </div>
-                        <p class="text-xs text-slate-600 dark:text-slate-300 mb-2">{{ cl.message }}</p>
-                        <div class="text-[11px] text-slate-500">
-                            <strong>Pelanggan terdampak:</strong>
-                            <p class="mt-0.5 font-mono text-[10px]">{{ cl.customers?.join(', ') }}</p>
+                    </div>
+
+                    <!-- Section B: Partial Router NAS Offline -->
+                    <div v-if="nasOfflineList.length" class="space-y-2">
+                        <h4 class="text-[11px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                            <span>📡</span> Router NAS Tidak Terjangkau ({{ nasOfflineList.length }})
+                        </h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div
+                                v-for="nas in nasOfflineList"
+                                :key="nas.nas_id || nas.name"
+                                class="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs"
+                            >
+                                <div class="font-bold text-amber-900 dark:text-amber-200 flex items-center justify-between">
+                                    <span>{{ nas.name }}</span>
+                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-500 text-white">OFFLINE</span>
+                                </div>
+                                <p class="text-[10px] text-amber-700 dark:text-amber-300/80 mt-1 truncate" :title="nas.error">{{ nas.error }}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section C: Recent Single Customer Downs (<= 15 minutes) -->
+                    <div v-if="recentSingleDowns.length" class="space-y-2">
+                        <h4 class="text-[11px] font-black uppercase tracking-wider text-orange-600 dark:text-orange-400 flex items-center gap-1.5">
+                            <span>⚡</span> Pelanggan Baru Terputus ≤15 Menit Terakhir ({{ recentSingleDowns.length }})
+                        </h4>
+                        <div class="space-y-2">
+                            <div
+                                v-for="item in recentSingleDowns"
+                                :key="item.id"
+                                class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between gap-3"
+                            >
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="text-xs font-bold text-slate-900 dark:text-white">{{ item.name }}</span>
+                                        <span class="text-[10px] font-mono text-slate-400">({{ item.customer_code }})</span>
+                                        <span v-if="item.is_fiber_cut" class="px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-100 text-rose-700 border border-rose-200">
+                                            FIBER / ONT
+                                        </span>
+                                    </div>
+                                    <p class="text-[10px] text-rose-600 dark:text-rose-400 font-semibold mt-0.5">{{ item.disconnect_cause }}</p>
+                                    <p class="text-[10px] text-slate-400 mt-0.5">
+                                        ⏱️ {{ item.full_time }} · 📍 {{ item.area_name }} · 🗄️ {{ item.odp_name }}
+                                    </p>
+                                </div>
+                                <a
+                                    v-if="item.whatsapp_url"
+                                    :href="item.whatsapp_url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold shrink-0 shadow-2xs"
+                                >
+                                    💬 WA
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- All Clear State -->
+                    <div v-if="!stats.smart_outage?.clusters?.length && !nasOfflineList.length && !recentSingleDowns.length" class="text-center py-8">
+                        <div class="text-4xl mb-2">🛡️</div>
+                        <p class="text-sm font-black text-emerald-700 dark:text-emerald-400">Semua Jalur & Router NAS Aman</p>
+                        <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                            Tidak ada gangguan massal ODP/Area, tidak ada Router NAS offline, dan tidak ada pelanggan baru putus dalam 15 menit terakhir.
+                        </p>
+                        <div class="mt-4 flex items-center justify-center gap-2 flex-wrap">
+                            <button @click="testAlarmSound" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">
+                                🔊 Tes Sirine Kritis
+                            </button>
+                            <button @click="playSoftWarningBeep" type="button" class="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-xs font-bold cursor-pointer">
+                                🔔 Tes Beep Single Down
+                            </button>
                         </div>
                     </div>
                 </div>
 
-                <div class="p-4 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center gap-2">
-                    <div class="flex items-center gap-2">
-                        <button @click="copyOutageReport" type="button" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 transition cursor-pointer">
-                            📋 Salin Teks
+                <div class="p-4 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800 flex flex-wrap justify-between items-center gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button @click="copyOutageReport" type="button" class="px-3.5 py-2 bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 transition cursor-pointer">
+                            📋 Salin Laporan
                         </button>
-                        <Link :href="route('network-data.index')" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer">
-                            <span>🗺️ Buka Data Jaringan</span>
+                        <button @click="shareOutageToWhatsApp" type="button" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer">
+                            <span>📲 Kirim ke WA Grup</span>
+                        </button>
+                        <Link :href="route('network-data.index')" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer">
+                            <span>🗺️ Data Jaringan</span>
                         </Link>
                     </div>
                     <button @click="activeModal = null" type="button" class="px-4 py-2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl text-xs font-bold cursor-pointer">
@@ -1263,6 +1445,51 @@
                 </div>
             </div>
         </div>
+        <!-- ═══ 10. FLOATING LIVE NOC ALERT TOASTS (Pojok Kanan Bawah untuk Pelanggan Baru Putus) ═══ -->
+        <div v-if="liveAlertToasts.length" class="fixed bottom-4 right-4 z-[70] flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2rem)] pointer-events-none">
+            <div
+                v-for="t in liveAlertToasts"
+                :key="t.key"
+                class="pointer-events-auto rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border-l-4 p-3.5 flex items-start justify-between gap-2.5 transition-all"
+                :class="t.level === 'critical' ? 'border-l-rose-600 border border-rose-200 dark:border-rose-800' : 'border-l-amber-500 border border-amber-200 dark:border-amber-800'"
+            >
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-sm">{{ t.level === 'critical' ? '🚨' : '⚠️' }}</span>
+                        <span class="text-[11px] font-black uppercase tracking-wide" :class="t.level === 'critical' ? 'text-rose-600' : 'text-amber-700 dark:text-amber-400'">
+                            {{ t.title }}
+                        </span>
+                    </div>
+                    <p class="text-xs font-bold text-slate-900 dark:text-white mt-0.5 truncate">{{ t.name }}</p>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{{ t.detail }}</p>
+                    <div class="mt-2 flex items-center gap-2">
+                        <a
+                            v-if="t.whatsapp_url"
+                            :href="t.whatsapp_url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] font-bold"
+                        >
+                            💬 Hubungi WA
+                        </a>
+                        <button
+                            @click="openOutageModal"
+                            type="button"
+                            class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer"
+                        >
+                            Detail NOC
+                        </button>
+                    </div>
+                </div>
+                <button
+                    @click="dismissLiveToast(t.key)"
+                    type="button"
+                    class="text-slate-400 hover:text-slate-600 text-xs font-bold p-1 cursor-pointer"
+                >
+                    ✕
+                </button>
+            </div>
+        </div>
     </AppLayout>
 </template>
 
@@ -1335,7 +1562,15 @@ const realtimeWidgetRef = ref(null);
 const lastUpdated = ref(props.realtimeStats?.last_updated || new Date().toLocaleTimeString('id-ID'));
 const activeModal = ref(null);
 const isOutageDismissed = ref(false);
+const isWarningDismissed = ref(false);
 const isAlarmSoundEnabled = ref(true);
+const isDesktopNotifEnabled = ref(false);
+const liveAlertToasts = ref([]);
+const seenDownIds = new Set();
+let lastOutageFingerprint = props.realtimeStats?.smart_outage?.fingerprint || '';
+
+const nasOfflineList = computed(() => stats.value.smart_outage?.nas_offline || []);
+const recentSingleDowns = computed(() => stats.value.smart_outage?.recent_single_downs || []);
 let audioCtx = null;
 let alarmIntervalTimer = null;
 let unlockAudioGesture = null;
@@ -1609,6 +1844,7 @@ const fetchRealtimeData = async ({ force = false } = {}) => {
                 feedCurrentPage.value = res.data.connection_feed_meta.current_page;
             }
             lastUpdated.value = res.data.last_updated || new Date().toLocaleTimeString('id-ID');
+            evaluateLiveAlerts(res.data);
         }
     } catch (e) {
         if (!axios.isCancel(e) && e?.name !== 'CanceledError') {
@@ -1743,9 +1979,175 @@ const toggleAlarmSound = () => {
     }
 };
 
+// Play gentle 2-tone ping for single customer newly disconnected (distinct from critical siren)
+const playSoftWarningBeep = () => {
+    try {
+        const ctx = initAudioContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const notes = [
+            { freq: 659.25, start: 0.00, dur: 0.12 },
+            { freq: 523.25, start: 0.16, dur: 0.18 },
+        ];
+        notes.forEach(({ freq, start, dur }) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + start);
+            gain.gain.setValueAtTime(0.0001, now + start);
+            gain.gain.exponentialRampToValueAtTime(0.18, now + start + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + start);
+            osc.stop(now + start + dur + 0.05);
+        });
+    } catch (e) {
+        console.warn('Soft warning beep error:', e);
+    }
+};
+
+const pushLiveToast = (toast) => {
+    const key = toast.key || `${Date.now()}-${Math.random()}`;
+    if (liveAlertToasts.value.some((t) => t.key === key)) return;
+    liveAlertToasts.value = [{ ...toast, key }, ...liveAlertToasts.value].slice(0, 4);
+    setTimeout(() => {
+        dismissLiveToast(key);
+    }, toast.level === 'critical' ? 20000 : 12000);
+};
+
+const dismissLiveToast = (key) => {
+    liveAlertToasts.value = liveAlertToasts.value.filter((t) => t.key !== key);
+};
+
+const sendDesktopNotification = (title, body) => {
+    if (!isDesktopNotifEnabled.value || typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    try {
+        new Notification(title, { body, tag: 'vizbill-noc-alert' });
+    } catch (e) {}
+};
+
+const toggleDesktopNotif = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+        Swal.fire({ icon: 'info', title: 'Browser Tidak Mendukung', text: 'Browser ini tidak mendukung Notifikasi Desktop.' });
+        return;
+    }
+    if (isDesktopNotifEnabled.value) {
+        isDesktopNotifEnabled.value = false;
+        try { localStorage.setItem('noc_desktop_notif', '0'); } catch (e) {}
+        return;
+    }
+    let perm = Notification.permission;
+    if (perm === 'default') {
+        perm = await Notification.requestPermission();
+    }
+    if (perm === 'granted') {
+        isDesktopNotifEnabled.value = true;
+        try { localStorage.setItem('noc_desktop_notif', '1'); } catch (e) {}
+        sendDesktopNotification('Notifikasi NOC Aktif', 'Anda akan menerima popup otomatis saat ada jalur/pelanggan baru putus.');
+    } else {
+        Swal.fire({ icon: 'warning', title: 'Izin Ditolak', text: 'Aktifkan izin Notifications untuk situs ini di pengaturan browser Anda.' });
+    }
+};
+
+const evaluateLiveAlerts = (data) => {
+    const so = data?.smart_outage || {};
+
+    // 1. Jika muncul fingerprint gangguan massal BARU, buka kembali banner & nyalakan sirine
+    const fp = so.fingerprint || '';
+    if (so.detected && fp && fp !== lastOutageFingerprint) {
+        lastOutageFingerprint = fp;
+        isOutageDismissed.value = false;
+        if (isAlarmSoundEnabled.value) startAlarmLoop();
+        sendDesktopNotification('🚨 GANGGUAN MASSAL NOC TERDETEKSI', so.summary || 'Periksa Dashboard Realtime segera!');
+        pushLiveToast({
+            key: `crit-${fp}`,
+            level: 'critical',
+            title: 'Gangguan Jalur / Router Kritis',
+            name: (so.clusters || []).map((c) => `${c.target_type}: ${c.target_name}`).join(', ') || 'Insiden NOC',
+            detail: so.summary || 'Gangguan massal terdeteksi.',
+            whatsapp_url: null,
+        });
+    } else if (!so.detected) {
+        lastOutageFingerprint = '';
+    }
+
+    // 2. Deteksi pelanggan tunggal BARU putus (<=15 menit) yang belum pernah dinotifikasi di sesi ini
+    const singles = so.recent_single_downs || [];
+    let hasNewSingle = false;
+    for (const item of singles) {
+        const uniq = `${item.id}-${item.exact_timestamp}`;
+        if (!seenDownIds.has(uniq)) {
+            seenDownIds.add(uniq);
+            hasNewSingle = true;
+            pushLiveToast({
+                key: `down-${uniq}`,
+                level: 'warning',
+                title: item.is_fiber_cut ? 'Pelanggan Putus (Fiber/ONT)' : 'Pelanggan Baru Offline',
+                name: `${item.name} (${item.customer_code})`,
+                detail: `${item.disconnect_cause} · ${item.odp_name} · ${item.full_time}`,
+                whatsapp_url: item.whatsapp_url || null,
+            });
+            sendDesktopNotification(
+                `⚠️ Pelanggan Putus: ${item.name}`,
+                `${item.disconnect_cause} · ${item.odp_name} (${item.area_name})`
+            );
+        }
+    }
+    if (hasNewSingle) {
+        isWarningDismissed.value = false;
+        if (isAlarmSoundEnabled.value && !so.detected) {
+            playSoftWarningBeep();
+        }
+    }
+};
+
+const buildIncidentReportText = () => {
+    const so = stats.value.smart_outage || {};
+    const lines = [];
+    lines.push(`🚨 *LAPORAN MONITORING NOC REALTIME*`);
+    lines.push(`Waktu: ${stats.value.last_updated_full || lastUpdated.value}`);
+    lines.push('');
+    if (so.clusters?.length) {
+        lines.push('*[GANGGUAN KRITIS / MASSAL]*');
+        so.clusters.forEach((cl, idx) => {
+            lines.push(`${idx + 1}. ${cl.target_type}: *${cl.target_name}* (${cl.affected_count} terdampak)`);
+            lines.push(`   ${cl.message}`);
+            if (cl.customers?.length) {
+                lines.push(`   Daftar: ${cl.customers.slice(0, 10).join(', ')}${cl.customers.length > 10 ? ', ...' : ''}`);
+            }
+        });
+        lines.push('');
+    }
+    if (nasOfflineList.value.length) {
+        lines.push('*[ROUTER NAS OFFLINE]*');
+        nasOfflineList.value.forEach((n) => lines.push(`• ${n.name} (${n.error})`));
+        lines.push('');
+    }
+    if (recentSingleDowns.value.length) {
+        lines.push(`*[PELANGGAN BARU PUTUS ≤15 MENIT (${recentSingleDowns.value.length})]*`);
+        recentSingleDowns.value.slice(0, 8).forEach((it) => {
+            lines.push(`• ${it.name} (${it.customer_code}) · ${it.odp_name} · ${it.disconnect_cause}`);
+        });
+    }
+    if (!so.clusters?.length && !nasOfflineList.value.length && !recentSingleDowns.value.length) {
+        lines.push('✅ Semua jalur & router dalam kondisi normal.');
+    }
+    return lines.join('\n');
+};
+
 const testAlarmSound = () => {
     initAudioContext();
     playAlertSound();
+    pushLiveToast({
+        key: `test-${Date.now()}`,
+        level: 'critical',
+        title: 'Tes Alarm Sirine NOC',
+        name: 'Sistem Suara & Notifikasi Berfungsi Normal',
+        detail: 'Sirine 4-nada untuk gangguan massal • Beep 2-nada untuk 1 pelanggan baru putus.',
+        whatsapp_url: null,
+    });
 };
 
 const openOutageModal = () => {
@@ -1758,10 +2160,19 @@ const dismissOutage = () => {
     isOutageDismissed.value = true;
 };
 
-const copyOutageReport = () => {
-    const summary = stats.value.smart_outage?.summary || 'Tidak ada gangguan massal.';
-    navigator.clipboard.writeText(summary);
-    alert('Laporan gangguan berhasil disalin ke clipboard!');
+const copyOutageReport = async () => {
+    const text = buildIncidentReportText();
+    try {
+        await navigator.clipboard.writeText(text);
+        Swal.fire({ icon: 'success', title: 'Tersalin!', text: 'Laporan insiden NOC disalin ke clipboard.', timer: 1600, showConfirmButton: false });
+    } catch (e) {
+        alert(text);
+    }
+};
+
+const shareOutageToWhatsApp = () => {
+    const text = buildIncidentReportText();
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
 };
 
 // Auto start/stop alarm on live outage state change
@@ -1898,13 +2309,22 @@ const deleteAllExpiredVouchers = async () => {
 
 // Lifecycle
 onMounted(() => {
-    // Load stored sound preference from browser localStorage
+    // Load stored sound & desktop notification preferences from localStorage
     try {
         const savedSound = localStorage.getItem('noc_smart_outage_sound');
         if (savedSound !== null) {
             isAlarmSoundEnabled.value = savedSound === '1';
         }
+        const savedDesktop = localStorage.getItem('noc_desktop_notif');
+        if (savedDesktop === '1' && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+            isDesktopNotifEnabled.value = true;
+        }
     } catch (e) {}
+
+    // Seed daftar single-down awal agar toast hanya muncul untuk pelanggan yang BARU putus setelah halaman dibuka
+    (stats.value.smart_outage?.recent_single_downs || []).forEach((it) => {
+        seenDownIds.add(`${it.id}-${it.exact_timestamp}`);
+    });
 
     // Setup browser gesture unlock for Web Audio API
     unlockAudioGesture = () => {
