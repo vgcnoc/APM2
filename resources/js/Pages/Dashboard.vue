@@ -178,15 +178,6 @@
         <!-- ═══ Pencarian Cepat Pelanggan & Foto Rumah (Tampil untuk Semua User) ═══ -->
         <CustomerSearchWidget class="mb-6" :initial-area-id="selectedAreaId" :available-areas="availableAreas" />
 
-        <!-- ═══ Realtime Live Monitoring Widget ═══ -->
-        <div v-can="'dashboard_card_realtime'" class="mb-6">
-            <RealtimeWidget
-                :stats="realtimeStats"
-                :area-id="selectedAreaId"
-                :auto-poll="true"
-            />
-        </div>
-
         <!-- ═══ Stat Cards (Operasional Umum & Pelanggan) ═══ -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 sm:gap-5 mb-6">
             <!-- 1. Pelanggan Aktif -->
@@ -643,11 +634,9 @@ import { router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import DashboardAttendanceWidget from '@/Components/Attendance/DashboardAttendanceWidget.vue';
 import DashboardWorstAttendanceWidget from '@/Components/Attendance/DashboardWorstAttendanceWidget.vue';
-import RealtimeWidget from '@/Components/Dashboard/RealtimeWidget.vue';
 import CustomerSearchWidget from '@/Components/Dashboard/CustomerSearchWidget.vue';
 
 const props = defineProps({
-    realtimeStats: { type: Object, default: () => ({}) },
     customerStats: Object,
     billingStats: { type: Object, default: () => ({}) },
     infraStats: Object,

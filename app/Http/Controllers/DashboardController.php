@@ -493,17 +493,14 @@ class DashboardController extends Controller
 
         $attCacheKey = "dash_att_v1_c{$companyId}_d{$todayKey}_e" . ($empFilter ?: 'all');
         $worstCacheKey = "dash_worst_v1_c{$companyId}_a{$selectedAreaId}_m{$worstMonth}";
-        $rtSummaryKey = "dash_rt_sum_v1_c{$companyId}_s{$scopeKey}_a{$selectedAreaId}";
 
         if ($bypassCache) {
             \Illuminate\Support\Facades\Cache::forget($attCacheKey);
             \Illuminate\Support\Facades\Cache::forget($worstCacheKey);
-            \Illuminate\Support\Facades\Cache::forget($rtSummaryKey);
         }
 
         $attendanceData = \Illuminate\Support\Facades\Cache::remember($attCacheKey, 90, fn () => $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null));
         $worstAttendanceData = \Illuminate\Support\Facades\Cache::remember($worstCacheKey, 180, fn () => $this->getWorstAttendanceData($selectedAreaId, $worstMonth));
-        $realtimeSummary = \Illuminate\Support\Facades\Cache::remember($rtSummaryKey, 45, fn () => self::realtimeWidgetSummary($this->getRealtimeData($user, $selectedAreaId)));
 
         return Inertia::render('Dashboard', [
             'customerStats'        => $coreData['customerStats'],
@@ -533,7 +530,6 @@ class DashboardController extends Controller
             'selectedAreaDetail'   => $coreData['selectedAreaDetail'],
             'canViewAllAreas'      => $canViewAllAreas,
             'canFilterArea'        => $canFilterArea,
-            'realtimeStats'        => $realtimeSummary,
         ]);
     }
 
