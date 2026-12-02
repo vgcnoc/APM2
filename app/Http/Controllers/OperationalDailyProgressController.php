@@ -329,10 +329,10 @@ class OperationalDailyProgressController extends Controller
                 ->toArray();
 
             $materialTransactions = MaterialTransaction::where('type', 'in')
-                ->with(['items:id,material_transaction_id,material_id,quantity,unit_price,total_price', 'items.material:id,name,unit', 'areaModel:id,name'])
+                ->with(['items:id,material_transaction_id,material_id,material_name,quantity,unit,price_per_unit,total_price', 'items.material:id,name,unit', 'areaModel:id,name'])
                 ->latest('id')
                 ->limit(100)
-                ->get(['id', 'transaction_number', 'type', 'transaction_date', 'area_id', 'notes', 'created_at'])
+                ->get(['id', 'transaction_number', 'type', 'status', 'date', 'technician_name', 'purpose', 'source_type', 'area', 'area_id', 'notes', 'total_cost', 'created_at'])
                 ->toArray();
 
             return compact('availableTechnicians', 'availableOdps', 'availableOdcs', 'materials', 'materialTransactions');
