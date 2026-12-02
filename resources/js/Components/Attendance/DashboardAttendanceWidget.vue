@@ -1420,9 +1420,31 @@ const captureSnapshot = () => {
     if (!videoRef.value || !canvasRef.value) return;
 
     const video = videoRef.value;
+    if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+        Swal.fire({
+            icon: 'info',
+            title: 'Kamera Sedang Memuat',
+            text: 'Gambar kamera belum siap. Tunggu 1 detik hingga wajah terlihat jelas, lalu tekan Ambil Foto Selfie lagi.',
+            confirmButtonColor: '#2563eb',
+        });
+        return;
+    }
+
     const canvas = canvasRef.value;
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
+    const maxDim = 960;
+    let width = video.videoWidth;
+    let height = video.videoHeight;
+    if (width > maxDim || height > maxDim) {
+        if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+        } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+        }
+    }
+    canvas.width = width;
+    canvas.height = height;
 
     const ctx = canvas.getContext('2d');
     if (cameraFacing.value === 'user') {
@@ -1529,7 +1551,6 @@ const submitAttendance = () => {
                 {
                     preserveScroll: true,
                     onSuccess: (page) => {
-                        isSubmitting.value = false;
                         if (page.props.flash?.error) {
                             Swal.fire({
                                 icon: 'error',
@@ -1539,9 +1560,27 @@ const submitAttendance = () => {
                             });
                         } else {
                             closeModal();
+                            if (page.props.flash?.success) {
+                                Swal.fire({
+                                    icon: 'success',
+                                    title: 'Absen Masuk Berhasil',
+                                    text: page.props.flash.success,
+                                    timer: 2200,
+                                    showConfirmButton: false,
+                                });
+                            }
                         }
                     },
-                    onError: () => {
+                    onError: (errors) => {
+                        const firstErr = Object.values(errors || {})[0] || 'Gagal mengirim absen masuk. Pastikan foto selfie sudah diambil dengan benar.';
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Gagal Absen Masuk',
+                            text: firstErr,
+                            confirmButtonColor: '#e11d48',
+                        });
+                    },
+                    onFinish: () => {
                         isSubmitting.value = false;
                     },
                 }
@@ -1561,7 +1600,6 @@ const submitAttendance = () => {
                 {
                     preserveScroll: true,
                     onSuccess: (page) => {
-                        isSubmitting.value = false;
                         if (page.props.flash?.error) {
                             Swal.fire({
                                 icon: 'error',
@@ -1571,9 +1609,27 @@ const submitAttendance = () => {
                             });
                         } else {
                             closeModal();
+                            if (page.props.flash?.success) {
+                                Swal.fire({
+                                    icon: 'success',
+                                    title: 'Absen Pulang Berhasil',
+                                    text: page.props.flash.success,
+                                    timer: 2200,
+                                    showConfirmButton: false,
+                                });
+                            }
                         }
                     },
-                    onError: () => {
+                    onError: (errors) => {
+                        const firstErr = Object.values(errors || {})[0] || 'Gagal mengirim absen pulang. Pastikan foto selfie sudah diambil dengan benar.';
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Gagal Absen Pulang',
+                            text: firstErr,
+                            confirmButtonColor: '#e11d48',
+                        });
+                    },
+                    onFinish: () => {
                         isSubmitting.value = false;
                     },
                 }
@@ -1601,7 +1657,6 @@ const submitAttendance = () => {
             {
                 preserveScroll: true,
                 onSuccess: (page) => {
-                    isSubmitting.value = false;
                     if (page.props.flash?.error) {
                         Swal.fire({
                             icon: 'error',
@@ -1611,9 +1666,27 @@ const submitAttendance = () => {
                         });
                     } else {
                         closeModal();
+                        if (page.props.flash?.success) {
+                            Swal.fire({
+                                icon: 'success',
+                                title: 'Absen Masuk Berhasil',
+                                text: page.props.flash.success,
+                                timer: 2200,
+                                showConfirmButton: false,
+                            });
+                        }
                     }
                 },
-                onError: () => {
+                onError: (errors) => {
+                    const firstErr = Object.values(errors || {})[0] || 'Gagal mengirim absen masuk. Pastikan foto selfie sudah diambil dengan benar.';
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Gagal Absen Masuk',
+                        text: firstErr,
+                        confirmButtonColor: '#e11d48',
+                    });
+                },
+                onFinish: () => {
                     isSubmitting.value = false;
                 },
             }
@@ -1634,7 +1707,6 @@ const submitAttendance = () => {
             {
                 preserveScroll: true,
                 onSuccess: (page) => {
-                    isSubmitting.value = false;
                     if (page.props.flash?.error) {
                         Swal.fire({
                             icon: 'error',
@@ -1644,9 +1716,27 @@ const submitAttendance = () => {
                         });
                     } else {
                         closeModal();
+                        if (page.props.flash?.success) {
+                            Swal.fire({
+                                icon: 'success',
+                                title: 'Absen Pulang Berhasil',
+                                text: page.props.flash.success,
+                                timer: 2200,
+                                showConfirmButton: false,
+                            });
+                        }
                     }
                 },
-                onError: () => {
+                onError: (errors) => {
+                    const firstErr = Object.values(errors || {})[0] || 'Gagal mengirim absen pulang. Pastikan foto selfie sudah diambil dengan benar.';
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Gagal Absen Pulang',
+                        text: firstErr,
+                        confirmButtonColor: '#e11d48',
+                    });
+                },
+                onFinish: () => {
                     isSubmitting.value = false;
                 },
             }

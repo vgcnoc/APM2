@@ -2061,9 +2061,31 @@ const takeSnapshot = () => {
     if (!videoRef.value || !canvasRef.value) return;
 
     const video = videoRef.value;
+    if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+        Swal.fire({
+            icon: 'info',
+            title: 'Kamera Sedang Memuat',
+            text: 'Gambar kamera belum siap. Tunggu 1 detik hingga wajah terlihat jelas, lalu ambil foto lagi.',
+            confirmButtonColor: '#1e3a8a',
+        });
+        return;
+    }
+
     const canvas = canvasRef.value;
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
+    const maxDim = 960;
+    let width = video.videoWidth;
+    let height = video.videoHeight;
+    if (width > maxDim || height > maxDim) {
+        if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+        } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+        }
+    }
+    canvas.width = width;
+    canvas.height = height;
 
     const ctx = canvas.getContext('2d');
     if (cameraFacing.value === 'user') {
@@ -2147,12 +2169,21 @@ const submitAttendance = () => {
     }
     const routeName = actionType.value === 'in' ? 'special-attendances.clock-in' : 'special-attendances.clock-out';
     attendanceForm.post(route(routeName), {
-        onSuccess: () => {
+        onSuccess: (page) => {
+            if (page?.props?.flash?.error) {
+                Swal.fire({
+                    icon: 'error',
+                    title: actionType.value === 'in' ? 'Gagal Absen Masuk' : 'Gagal Absen Pulang',
+                    text: page.props.flash.error,
+                    confirmButtonColor: '#e11d48',
+                });
+                return;
+            }
             closeCameraModal();
             Swal.fire({
                 icon: 'success',
                 title: actionType.value === 'in' ? 'Absen Masuk Berhasil!' : 'Absen Pulang Berhasil!',
-                text: `Absensi ${props.currentTeam?.name} berhasil dicatat.`,
+                text: page?.props?.flash?.success || `Absensi ${props.currentTeam?.name} berhasil dicatat.`,
                 timer: 2000,
                 showConfirmButton: false,
             });

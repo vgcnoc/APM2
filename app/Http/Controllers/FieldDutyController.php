@@ -189,11 +189,15 @@ class FieldDutyController extends Controller
         $dateStr = Carbon::parse($fieldDuty->date)->format('Y-m-d');
 
         // Simpan Foto Selfie
-        $photoPath = $this->saveBase64Photo(
-            $request->photo,
-            'field_duties',
-            "duty_in_{$fieldDuty->id}_{$dateStr}"
-        );
+        try {
+            $photoPath = $this->saveBase64Photo(
+                $request->photo,
+                'field_duties',
+                "duty_in_{$fieldDuty->id}_{$dateStr}"
+            );
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         $fieldDuty->update([
             'check_in_time' => $currentTime,
@@ -263,11 +267,15 @@ class FieldDutyController extends Controller
         $dateStr = Carbon::parse($fieldDuty->date)->format('Y-m-d');
 
         // Simpan Foto Selfie Selesai Tugas
-        $photoPath = $this->saveBase64Photo(
-            $request->photo,
-            'field_duties',
-            "duty_out_{$fieldDuty->id}_{$dateStr}"
-        );
+        try {
+            $photoPath = $this->saveBase64Photo(
+                $request->photo,
+                'field_duties',
+                "duty_out_{$fieldDuty->id}_{$dateStr}"
+            );
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         $fieldDuty->update([
             'check_out_time' => $currentTime,
@@ -494,25 +502,34 @@ class FieldDutyController extends Controller
     }
 
     /**
-     * Helper simpan string base64 gambar selfie ke storage disk
+     * Helper simpan string base64 gambar selfie ke storage disk (dengan validasi keabsahan gambar & nama file unik)
      */
     private function saveBase64Photo(string $base64Data, string $folder, string $filename): string
     {
-        if (preg_match('/^data:image\/(\w+);base64,/', $base64Data, $type)) {
-            $data = substr($base64Data, strpos($base64Data, ',') + 1);
-            $type = strtolower($type[1]);
+        $raw = trim($base64Data);
+        if (preg_match('/^data:image\/(jpeg|jpg|png|webp);base64,/i', $raw, $type)) {
+            $data = substr($raw, strpos($raw, ',') + 1);
+            $ext = strtolower($type[1]) === 'jpeg' ? 'jpg' : strtolower($type[1]);
         } else {
-            $data = $base64Data;
-            $type = 'jpg';
+            $data = preg_replace('/^data:[^,]+,/', '', $raw);
+            $ext = 'jpg';
         }
 
-        $decoded = base64_decode($data);
-        if ($decoded === false) {
-            throw new \Exception('Gagal memproses gambar selfie tugas luar.');
+        $decoded = base64_decode(str_replace(' ', '+', $data), true);
+        if ($decoded === false || strlen($decoded) < 500) {
+            throw new \Exception('Foto selfie tugas luar tidak valid atau kosong. Silakan ambil ulang foto selfie Anda.');
         }
 
-        $filePath = "{$folder}/{$filename}_" . time() . ".{$type}";
-        Storage::disk('public')->put($filePath, $decoded);
+        $imgInfo = @getimagesizefromstring($decoded);
+        if ($imgInfo === false || empty($imgInfo[0]) || empty($imgInfo[1])) {
+            throw new \Exception('File foto selfie tugas luar rusak atau bukan gambar yang sah. Silakan ambil ulang.');
+        }
+
+        $suffix = time() . '_' . substr(bin2hex(random_bytes(3)), 0, 6);
+        $filePath = "{$folder}/{$filename}_{$suffix}.{$ext}";
+        if (!Storage::disk('public')->put($filePath, $decoded)) {
+            throw new \Exception('Gagal menyimpan file foto selfie tugas luar ke penyimpanan server. Silakan coba lagi.');
+        }
 
         return $filePath;
     }

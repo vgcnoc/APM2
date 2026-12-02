@@ -486,20 +486,19 @@ class DashboardController extends Controller
             );
         });
 
-        // ── 10. Data Presensi Widget & Absen Terburuk / Potongan (Cached) ──────
+        // ── 10. Data Presensi Widget (Selalu Real-Time Per-User) & Absen Terburuk (Cached) ──
         $worstMonth = $request->input('worst_month', Carbon::now('Asia/Jakarta')->format('Y-m'));
         $empFilter = $request->input('employee_id');
-        $todayKey = Carbon::now('Asia/Jakarta')->toDateString();
 
-        $attCacheKey = "dash_att_v1_c{$companyId}_d{$todayKey}_e" . ($empFilter ?: 'all');
         $worstCacheKey = "dash_worst_v1_c{$companyId}_a{$selectedAreaId}_m{$worstMonth}";
 
         if ($bypassCache) {
-            \Illuminate\Support\Facades\Cache::forget($attCacheKey);
             \Illuminate\Support\Facades\Cache::forget($worstCacheKey);
         }
 
-        $attendanceData = \Illuminate\Support\Facades\Cache::remember($attCacheKey, 90, fn () => $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null));
+        // PENTING: Jangan cache getAttendanceDashboardData() secara global karena bersifat personal per-user
+        // dan wajib langsung berubah seketika setelah karyawan melakukan Absen Masuk / Pulang.
+        $attendanceData = $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null);
         $worstAttendanceData = \Illuminate\Support\Facades\Cache::remember($worstCacheKey, 180, fn () => $this->getWorstAttendanceData($selectedAreaId, $worstMonth));
 
         return Inertia::render('Dashboard', [
@@ -539,8 +538,9 @@ class DashboardController extends Controller
         $companyId = session('active_company_id') ?: (auth()->user()?->company_id ?: 'default');
         $worstMonth = $request->input('worst_month', Carbon::now('Asia/Jakarta')->format('Y-m'));
         $empFilter = $request->input('employee_id');
-        $todayKey = Carbon::now('Asia/Jakarta')->toDateString();
-        $attendanceData = \Illuminate\Support\Facades\Cache::remember("dash_att_v1_c{$companyId}_d{$todayKey}_e" . ($empFilter ?: 'all'), 90, fn () => $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null));
+        // PENTING: Selalu ambil presensi secara real-time per-user agar status Absen Masuk/Pulang langsung ter-update
+        // dan tidak pernah tertukar antar akun teknisi/karyawan.
+        $attendanceData = $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null);
         $worstAttendanceData = \Illuminate\Support\Facades\Cache::remember("dash_worst_v1_c{$companyId}_aall_m{$worstMonth}", 180, fn () => $this->getWorstAttendanceData('all', $worstMonth));
 
         // ── Statistik Tugas ─────────────────────────────────
