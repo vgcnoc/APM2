@@ -252,83 +252,97 @@ class OperationalDailyProgressController extends Controller
             false
         );
 
-        // Cek Status Gateway WA
-        $waGatewayStatus = false;
-        try {
-            $waService = app(WhatsAppGatewayService::class);
-            $gwInfo = $waService->getStatus();
-            $waGatewayStatus = !empty($gwInfo['connected']);
-        } catch (\Throwable $e) {
-            $waGatewayStatus = false;
-        }
-
-        // Ambil Daftar Teknisi Lapangan untuk Penugasan Cepat (Teknisi & Maintenance)
-        $rawTechnicians = User::forAssignment()->where(function ($q) {
-            $q->whereHas('roles', function ($r) {
-                $r->where(function ($rq) {
-                    $rq->where('name', 'LIKE', '%teknisi%')
-                       ->orWhere('name', 'LIKE', '%maintenance%')
-                       ->orWhere('name', 'LIKE', '%lapangan%')
-                       ->orWhere('name', 'LIKE', '%jaringan%')
-                       ->orWhere('name', 'LIKE', '%serbu%');
-                });
-            })->orWhere(function ($uq) {
-                $uq->where('role', 'LIKE', '%teknisi%')
-                   ->orWhere('role', 'LIKE', '%maintenance%')
-                   ->orWhere('role', 'LIKE', '%lapangan%')
-                   ->orWhere('role', 'LIKE', '%jaringan%')
-                   ->orWhere('role', 'LIKE', '%serbu%');
-            });
-        })->with('roles')->orderBy('name')->get(['id', 'name', 'phone', 'area_id', 'role']);
-
-        $allEmpsMap = Employee::get(['id', 'name', 'position', 'area_id']);
-        $empMapByName = [];
-        foreach ($allEmpsMap as $em) {
-            if ($nm = mb_strtolower(trim((string)$em->name))) {
-                $empMapByName[$nm] = $em;
+        // Cek Status Gateway WA (cached 60 detik agar tidak blocking HTTP external setiap klik menu)
+        $waGatewayStatus = \Illuminate\Support\Facades\Cache::remember('wa_gateway_status_bool_v1', 60, function () {
+            try {
+                $waService = app(WhatsAppGatewayService::class);
+                $gwInfo = $waService->getStatus();
+                return !empty($gwInfo['connected']);
+            } catch (\Throwable $e) {
+                return false;
             }
-        }
-
-        $availableTechnicians = $rawTechnicians->map(function ($u) use ($empMapByName) {
-            $nm = mb_strtolower(trim((string)$u->name));
-            $emp = $empMapByName[$nm] ?? null;
-            $pos = mb_strtolower(trim((string)($emp?->position ?? '')));
-            $roleCol = mb_strtolower(trim((string)($u->role ?? '')));
-            $isMaint = str_contains($pos, 'maintenance') || str_contains($roleCol, 'maintenance');
-            if (!$isMaint && $u->relationLoaded('roles')) {
-                foreach ($u->roles as $r) {
-                    if (str_contains(mb_strtolower((string)$r->name), 'maintenance')) {
-                        $isMaint = true;
-                        break;
-                    }
-                }
-            }
-            return [
-                'id' => $u->id,
-                'name' => $u->name,
-                'phone' => $u->phone,
-                'area_id' => $u->area_id,
-                'is_maintenance' => $isMaint,
-                'division' => $isMaint ? 'maintenance' : 'teknisi',
-                'role_label' => $isMaint ? 'Maintenance' : 'Teknisi',
-            ];
         });
 
-        $availableOdps = Odp::select('id', 'name', 'area_id')->orderBy('name')->limit(500)->get();
-        $availableOdcs = Odc::select('id', 'name', 'area_id')->orderBy('name')->limit(150)->get();
+        // Master dropdown & transaksi material (cached 120 detik + trim nested stocks agar payload ringan)
+        $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
+        $staticMaster = \Illuminate\Support\Facades\Cache::remember("op_daily_master_v1_c{$companyKey}", 120, function () {
+            $rawTechnicians = User::forAssignment()->where(function ($q) {
+                $q->whereHas('roles', function ($r) {
+                    $r->where(function ($rq) {
+                        $rq->where('name', 'LIKE', '%teknisi%')
+                           ->orWhere('name', 'LIKE', '%maintenance%')
+                           ->orWhere('name', 'LIKE', '%lapangan%')
+                           ->orWhere('name', 'LIKE', '%jaringan%')
+                           ->orWhere('name', 'LIKE', '%serbu%');
+                    });
+                })->orWhere(function ($uq) {
+                    $uq->where('role', 'LIKE', '%teknisi%')
+                       ->orWhere('role', 'LIKE', '%maintenance%')
+                       ->orWhere('role', 'LIKE', '%lapangan%')
+                       ->orWhere('role', 'LIKE', '%jaringan%')
+                       ->orWhere('role', 'LIKE', '%serbu%');
+                });
+            })->with('roles:id,name')->orderBy('name')->get(['id', 'name', 'phone', 'area_id', 'role']);
 
-        $materials = Material::where(function ($q) {
-                $q->where('is_active', true)->orWhereNull('is_active');
-            })
-            ->with('stocks')
-            ->orderBy('name')
-            ->get(['id', 'name', 'unit', 'stock', 'price_per_unit', 'category']);
+            $allEmpsMap = Employee::get(['id', 'name', 'position', 'area_id']);
+            $empMapByName = [];
+            foreach ($allEmpsMap as $em) {
+                if ($nm = mb_strtolower(trim((string)$em->name))) {
+                    $empMapByName[$nm] = $em;
+                }
+            }
 
-        $materialTransactions = MaterialTransaction::where('type', 'in')
-            ->with(['items.material.stocks', 'areaModel'])
-            ->latest('id')
-            ->limit(200)
-            ->get();
+            $availableTechnicians = $rawTechnicians->map(function ($u) use ($empMapByName) {
+                $nm = mb_strtolower(trim((string)$u->name));
+                $emp = $empMapByName[$nm] ?? null;
+                $pos = mb_strtolower(trim((string)($emp?->position ?? '')));
+                $roleCol = mb_strtolower(trim((string)($u->role ?? '')));
+                $isMaint = str_contains($pos, 'maintenance') || str_contains($roleCol, 'maintenance');
+                if (!$isMaint && $u->relationLoaded('roles')) {
+                    foreach ($u->roles as $r) {
+                        if (str_contains(mb_strtolower((string)$r->name), 'maintenance')) {
+                            $isMaint = true;
+                            break;
+                        }
+                    }
+                }
+                return [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                    'phone' => $u->phone,
+                    'area_id' => $u->area_id,
+                    'is_maintenance' => $isMaint,
+                    'division' => $isMaint ? 'maintenance' : 'teknisi',
+                    'role_label' => $isMaint ? 'Maintenance' : 'Teknisi',
+                ];
+            })->values()->all();
+
+            $availableOdps = Odp::select('id', 'name', 'area_id')->orderBy('name')->limit(500)->get()->toArray();
+            $availableOdcs = Odc::select('id', 'name', 'area_id')->orderBy('name')->limit(150)->get()->toArray();
+
+            $materials = Material::where(function ($q) {
+                    $q->where('is_active', true)->orWhereNull('is_active');
+                })
+                ->with('stocks')
+                ->orderBy('name')
+                ->get(['id', 'name', 'unit', 'stock', 'price_per_unit', 'category'])
+                ->toArray();
+
+            $materialTransactions = MaterialTransaction::where('type', 'in')
+                ->with(['items:id,material_transaction_id,material_id,quantity,unit_price,total_price', 'items.material:id,name,unit', 'areaModel:id,name'])
+                ->latest('id')
+                ->limit(100)
+                ->get(['id', 'transaction_number', 'type', 'transaction_date', 'area_id', 'notes', 'created_at'])
+                ->toArray();
+
+            return compact('availableTechnicians', 'availableOdps', 'availableOdcs', 'materials', 'materialTransactions');
+        });
+
+        $availableTechnicians = $staticMaster['availableTechnicians'];
+        $availableOdps = $staticMaster['availableOdps'];
+        $availableOdcs = $staticMaster['availableOdcs'];
+        $materials = $staticMaster['materials'];
+        $materialTransactions = $staticMaster['materialTransactions'];
 
         return Inertia::render('Operational/DailyProgress', [
             'defaultTab' => $request->input('tab', 'gangguan'),

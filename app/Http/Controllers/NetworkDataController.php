@@ -98,6 +98,19 @@ class NetworkDataController extends Controller
             $split = trim($split);
         }
 
+        // Fast-path cache (60 detik) untuk tampilan default tanpa filter (saat klik menu Data Jaringan)
+        $isUnfilteredDefault = !$oltId && !$odcId && !$odpId && !$areaId && !$status && !$search && !$split && !$request->boolean('refresh');
+        $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
+        $userScopeKey = ($user && !$user->isAdmin() && !$user->can('network_data_view_all'))
+            ? ('u' . $user->id . '_' . md5(implode(',', $user->getAccessibleAreaIds())))
+            : 'all';
+        $maskFlag = \App\Services\DataPrivacyMaskingService::isEnabledForUser($user, 'network_data') ? 'm1' : 'm0';
+        $defaultCacheKey = "network_data_idx_v1_c{$companyKey}_{$userScopeKey}_{$maskFlag}";
+
+        if ($isUnfilteredDefault && \Illuminate\Support\Facades\Cache::has($defaultCacheKey)) {
+            return Inertia::render('NetworkData/Index', \Illuminate\Support\Facades\Cache::get($defaultCacheKey));
+        }
+
         // Helper closures untuk klasifikasi Split
         $isOdcSplit = function ($query) {
             $query->where(function ($q) {
@@ -568,13 +581,13 @@ class NetworkDataController extends Controller
             ->orderByRaw('COALESCE(parent_odp_id, id) ASC, CASE WHEN parent_odp_id IS NULL THEN 0 ELSE 1 END ASC, id ASC');
         DataScopeService::applyOdpScope($odpFilterQuery, $user);
 
-        return Inertia::render('NetworkData/Index', [
-            'olts' => $oltFilterQuery->get(),
-            'odcs' => $odcFilterQuery->get(),
-            'display_odcs' => $displayOdcs,
-            'odps_filter' => $odpFilterQuery->get(),
+        $payload = [
+            'olts' => $oltFilterQuery->get()->toArray(),
+            'odcs' => $odcFilterQuery->get()->toArray(),
+            'display_odcs' => $displayOdcs instanceof \Illuminate\Support\Collection ? $displayOdcs->toArray() : $displayOdcs,
+            'odps_filter' => $odpFilterQuery->get()->toArray(),
             'areas' => DataScopeService::getScopedAreas($user, 'network_data'),
-            'odps' => $odps,
+            'odps' => $odps instanceof \Illuminate\Support\Collection ? $odps->toArray() : $odps,
             'splitter_ratios' => Odc::query()
                 ->whereNotNull('splitter_ratio')
                 ->where('splitter_ratio', '!=', '')
@@ -583,7 +596,8 @@ class NetworkDataController extends Controller
                 ->map(fn ($r) => trim($r))
                 ->filter()
                 ->unique()
-                ->values(),
+                ->values()
+                ->all(),
             'stats' => [
                 'total_odc' => $totalOdc,
                 'total_odp' => $totalOdp,
@@ -596,10 +610,16 @@ class NetworkDataController extends Controller
                 'stop_permanen' => $stopPermanen,
                 'proses_cbp' => $totalProsesCbp,
             ],
-            'terminated_customers' => $terminatedCustomers,
-            'cbp_requests' => $cbpRequests,
+            'terminated_customers' => $terminatedCustomers->toArray(),
+            'cbp_requests' => $cbpRequests->toArray(),
             'filters' => $request->only(['olt_id', 'odc_id', 'odp_id', 'area_id', 'status', 'search', 'split']),
-        ]);
+        ];
+
+        if ($isUnfilteredDefault) {
+            \Illuminate\Support\Facades\Cache::put($defaultCacheKey, $payload, 60);
+        }
+
+        return Inertia::render('NetworkData/Index', $payload);
     }
 
     public function terminated(Request $request): Response
