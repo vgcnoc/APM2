@@ -77,7 +77,14 @@ class RouterTrafficService
     {
         $port = (int) (Router::where('nas_id', $nas->id)->value('api_port') ?: 8728);
         $key = hash('sha256', implode('|', [$nas->id, $nas->apiHost(), $port, $nas->api_user, $nas->api_password]));
-        return app(RouterProbeCache::class)->remember('traffic:v3:api:'.$key, 30, function () use ($nas, $port) {
+        $cacheKey = 'traffic:v3:api:' . $key;
+        $backoffKey = 'traffic:v3:offline:' . $nas->id;
+
+        if (Cache::has($backoffKey)) {
+            return ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
+        }
+
+        return app(RouterProbeCache::class)->remember($cacheKey, 30, function () use ($nas, $port, $backoffKey) {
             $result = ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
             if (!$nas->apiHost() || !$nas->api_user || !$nas->api_password) return $result;
             $client = app(RouterOsApiClient::class);
@@ -85,6 +92,13 @@ class RouterTrafficService
                 $client->connect($nas->apiHost(), $port, $nas->api_user, (string) $nas->api_password, 1.0);
                 $interfaces = $client->command('/interface/print', ['.proplist' => 'name,running,type'])['rows'];
                 $result['status'] = 'online';
+                // Sekalian baca /system/resource pada koneksi TCP yang sama agar RouterCapacityService tidak login 2x
+                try {
+                    $sysRes = $client->command('/system/resource/print')['rows'][0] ?? [];
+                    if (!empty($sysRes)) {
+                        app(RouterCapacityService::class)->seedFromResource($nas, $sysRes);
+                    }
+                } catch (Throwable $e) {}
                 $running = array_values(array_filter($interfaces, fn ($i) => ($i['running'] ?? 'false') === 'true'));
                 $target = null;
                 try {
@@ -120,7 +134,11 @@ class RouterTrafficService
                 }
                 try { $result['ppp_active'] = array_values(array_filter(array_column($client->command('/ppp/active/print', ['.proplist' => 'name'])['rows'], 'name'))); } catch (Throwable $e) {}
                 try { $result['hotspot_active'] = array_values(array_filter(array_column($client->command('/ip/hotspot/active/print', ['.proplist' => 'user'])['rows'], 'user'))); } catch (Throwable $e) {}
-            } catch (Throwable $e) { /* Explicit unavailable state, not a fabricated zero measurement. */ }
+            } catch (Throwable $e) {
+                // Backoff 3 menit jika router tidak terjangkau agar tidak memperlambat setiap refresh dashboard realtime
+                Cache::put($backoffKey, 1, 180);
+                app(RouterCapacityService::class)->markOffline($nas, $e->getMessage());
+            }
             finally { $client->close(); }
             return $result;
         });
@@ -157,12 +175,17 @@ class RouterTrafficService
         try {
             $today = now()->timezone('Asia/Jakarta');
             $start = $today->copy()->startOfDay()->setTimezone(config('app.timezone', 'UTC'));
-            $rows = RadAcct::whereIn('nasipaddress', $nas->accountingAddresses())->where(fn ($q) => $q->where('acctstarttime', '>=', $start)->orWhere('acctstoptime', '>=', $start)->orWhere('acctupdatetime', '>=', $start))->get();
+            $startTs = $start->timestamp;
+            $rows = RadAcct::whereIn('nasipaddress', $nas->accountingAddresses())
+                ->where(fn ($q) => $q->where('acctstarttime', '>=', $start)->orWhere('acctstoptime', '>=', $start)->orWhere('acctupdatetime', '>=', $start))
+                ->select(['radacctid', 'acctstarttime', 'acctinputoctets', 'acctoutputoctets'])
+                ->toBase()
+                ->get();
             $key = 'traffic:v3:daily:'.$today->toDateString().':'.$nas->id;
             $state = Cache::get($key, []);
             foreach ($rows as $row) {
                 $currentIn = (float) $row->acctinputoctets; $currentOut = (float) $row->acctoutputoctets;
-                $startedToday = $row->acctstarttime && $row->acctstarttime->gte($start);
+                $startedToday = !empty($row->acctstarttime) && (strtotime((string) $row->acctstarttime) >= $startTs);
                 $entry = $state[$row->radacctid] ?? ['baseline_in' => $startedToday ? 0 : $currentIn, 'baseline_out' => $startedToday ? 0 : $currentOut, 'partial' => !$startedToday];
                 $entry['in'] = max(0, $currentIn - $entry['baseline_in']);
                 $entry['out'] = max(0, $currentOut - $entry['baseline_out']);

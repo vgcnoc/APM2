@@ -259,8 +259,8 @@
                     <div class="relative">
                         <input
                             v-model="searchKeyword"
-                            @keydown.enter="triggerManualRefresh"
-                            @change="onFilterChange"
+                            @input="onSearchInput"
+                            @keydown.enter="onFilterChange"
                             type="text"
                             placeholder="Cari Nama/IP/ODP/HP..."
                             class="w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-7 focus:ring-purple-500 focus:border-purple-500"
@@ -707,7 +707,7 @@
                     <h3 class="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                         <span>📡 Log Aktivitas Koneksi UP & DOWN Terkini</span>
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                            {{ filteredConnectionFeed.length }} Sesi
+                            {{ feedTotalItems }} Sesi
                         </span>
                     </h3>
                     <p class="text-xs text-slate-400 mt-0.5">
@@ -718,7 +718,7 @@
                 <div class="flex items-center gap-2 flex-wrap">
                     <span class="text-xs text-slate-400 font-medium">Tampilan Cepat:</span>
                     <button
-                        @click="tableFilterStatus = 'all'"
+                        @click="setTableFilterStatus('all')"
                         type="button"
                         class="px-2.5 py-1 rounded-lg text-xs font-bold transition"
                         :class="tableFilterStatus === 'all' ? 'bg-purple-600 text-white shadow-2xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'"
@@ -726,7 +726,7 @@
                         Semua
                     </button>
                     <button
-                        @click="tableFilterStatus = 'up'"
+                        @click="setTableFilterStatus('up')"
                         type="button"
                         class="px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1"
                         :class="tableFilterStatus === 'up' ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-slate-100 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400'"
@@ -734,7 +734,7 @@
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> UP (Online)
                     </button>
                     <button
-                        @click="tableFilterStatus = 'down'"
+                        @click="setTableFilterStatus('down')"
                         type="button"
                         class="px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1"
                         :class="tableFilterStatus === 'down' ? 'bg-rose-600 text-white shadow-2xs' : 'bg-slate-100 dark:bg-slate-800 text-rose-600 dark:text-rose-400'"
@@ -742,7 +742,7 @@
                         <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> DOWN (Offline)
                     </button>
                     <button
-                        @click="tableFilterStatus = 'isolir'"
+                        @click="setTableFilterStatus('isolir')"
                         type="button"
                         class="px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1"
                         :class="tableFilterStatus === 'isolir' ? 'bg-amber-600 text-white shadow-2xs' : 'bg-slate-100 dark:bg-slate-800 text-amber-600 dark:text-amber-400'"
@@ -750,7 +750,7 @@
                         <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> ISOLIR
                     </button>
                     <button
-                        @click="tableFilterStatus = 'expired'"
+                        @click="setTableFilterStatus('expired')"
                         type="button"
                         class="px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1"
                         :class="tableFilterStatus === 'expired' ? 'bg-red-600 text-white shadow-2xs' : 'bg-slate-100 dark:bg-slate-800 text-red-600 dark:text-red-400'"
@@ -918,7 +918,7 @@
                         <select
                             id="feedPerPageSelect"
                             v-model.number="feedPerPage"
-                            @change="feedCurrentPage = 1"
+                            @change="onPerPageChange"
                             class="text-xs py-1 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:ring-purple-500 focus:border-purple-500 cursor-pointer font-bold"
                         >
                             <option :value="10">10 / hal</option>
@@ -1267,7 +1267,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { router, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import Swal from 'sweetalert2';
@@ -1326,9 +1326,11 @@ const activeStatus = ref(props.selectedStatus);
 const searchKeyword = ref(props.searchQuery);
 const tableFilterStatus = ref('all');
 
-// Live State Data
-const stats = ref({ ...props.realtimeStats });
+// Live State Data (shallowRef mencegah Vue membuat puluhan ribu nested Proxy setiap polling)
+const stats = shallowRef({ ...props.realtimeStats });
 const isRefreshing = ref(false);
+let activeAbortController = null;
+let searchDebounceTimer = null;
 const realtimeWidgetRef = ref(null);
 const lastUpdated = ref(props.realtimeStats?.last_updated || new Date().toLocaleTimeString('id-ID'));
 const activeModal = ref(null);
@@ -1484,62 +1486,51 @@ const latestRxY = computed(() => {
     return 95 - (last.rx / maxVal) * 85;
 });
 
-// Filtered Connection Feed
-const filteredConnectionFeed = computed(() => {
-    let list = stats.value.connection_feed || [];
+// Server-Paginated Connection Feed (hemat >95% payload & tanpa beban filter ribuan objek di browser)
+const feedCurrentPage = ref(props.realtimeStats?.connection_feed_meta?.current_page || 1);
+const feedPerPage = ref(props.realtimeStats?.connection_feed_meta?.per_page || 10);
 
-    // Filter status table tabs
-    if (tableFilterStatus.value !== 'all') {
-        list = list.filter((i) => i.status === tableFilterStatus.value);
-    }
+const feedMeta = computed(() => stats.value.connection_feed_meta || null);
+const filteredConnectionFeed = computed(() => stats.value.connection_feed || []);
 
-    // Filter search keyword
-    if (searchKeyword.value) {
-        const q = searchKeyword.value.toLowerCase();
-        list = list.filter(
-            (i) =>
-                (i.name && i.name.toLowerCase().includes(q)) ||
-                (i.customer_code && i.customer_code.toLowerCase().includes(q)) ||
-                (i.username && i.username.toLowerCase().includes(q)) ||
-                (i.ip_address && i.ip_address.toLowerCase().includes(q)) ||
-                (i.odp_name && i.odp_name.toLowerCase().includes(q)) ||
-                (i.phone && i.phone.toLowerCase().includes(q))
-        );
-    }
-
-    return list;
+const feedTotalItems = computed(() => {
+    if (feedMeta.value) return Number(feedMeta.value.total || 0);
+    return filteredConnectionFeed.value.length;
 });
-
-// Pagination State for Connection Feed (Paginasi 10)
-const feedCurrentPage = ref(1);
-const feedPerPage = ref(10); // default 10 per page
-
-// Reset page to 1 when filters or search keyword change
-watch([tableFilterStatus, searchKeyword], () => {
-    feedCurrentPage.value = 1;
+const feedTotalPages = computed(() => {
+    if (feedMeta.value) return Math.max(1, Number(feedMeta.value.last_page || 1));
+    return Math.max(1, Math.ceil(feedTotalItems.value / feedPerPage.value));
 });
-
-const feedTotalItems = computed(() => filteredConnectionFeed.value.length);
-const feedTotalPages = computed(() => Math.max(1, Math.ceil(feedTotalItems.value / feedPerPage.value)));
-
-// Auto-adjust page if current page exceeds total pages
-watch(feedTotalPages, (newTotal) => {
-    if (feedCurrentPage.value > newTotal) {
-        feedCurrentPage.value = newTotal;
-    }
+const feedStartIndex = computed(() => {
+    if (feedMeta.value) return Math.max(0, Number(feedMeta.value.from || 1) - 1);
+    return (feedCurrentPage.value - 1) * feedPerPage.value;
 });
-
-const feedStartIndex = computed(() => (feedCurrentPage.value - 1) * feedPerPage.value);
-const feedEndIndex = computed(() => Math.min(feedStartIndex.value + feedPerPage.value, feedTotalItems.value));
-
+const feedEndIndex = computed(() => {
+    if (feedMeta.value) return Number(feedMeta.value.to || 0);
+    return Math.min(feedStartIndex.value + feedPerPage.value, feedTotalItems.value);
+});
 const paginatedConnectionFeed = computed(() => {
+    if (feedMeta.value) return filteredConnectionFeed.value;
     return filteredConnectionFeed.value.slice(feedStartIndex.value, feedStartIndex.value + feedPerPage.value);
 });
 
 const goToFeedPage = (page) => {
-    if (page >= 1 && page <= feedTotalPages.value) {
+    if (page >= 1 && page <= feedTotalPages.value && page !== feedCurrentPage.value) {
         feedCurrentPage.value = page;
+        fetchRealtimeData({ force: false });
     }
+};
+
+const onPerPageChange = () => {
+    feedCurrentPage.value = 1;
+    fetchRealtimeData({ force: false });
+};
+
+const setTableFilterStatus = (status) => {
+    if (tableFilterStatus.value === status) return;
+    tableFilterStatus.value = status;
+    feedCurrentPage.value = 1;
+    fetchRealtimeData({ force: false });
 };
 
 // Calculate visible page numbers for pagination buttons
@@ -1573,36 +1564,66 @@ const visibleFeedPages = computed(() => {
 });
 
 // Methods
-const onFilterChange = () => {
-    triggerManualRefresh();
+const onSearchInput = () => {
+    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => {
+        feedCurrentPage.value = 1;
+        fetchRealtimeData({ force: false });
+    }, 350);
 };
 
-const triggerManualRefresh = async () => {
-    if (isRefreshing.value) return;
+const onFilterChange = () => {
+    feedCurrentPage.value = 1;
+    fetchRealtimeData({ force: false });
+};
+
+const fetchRealtimeData = async ({ force = false } = {}) => {
+    if (activeAbortController) {
+        activeAbortController.abort();
+    }
+    const controller = new AbortController();
+    activeAbortController = controller;
     isRefreshing.value = true;
     try {
+        const params = {
+            area_id: activeAreaId.value,
+            nas_id: activeNasId.value,
+            period: activePeriod.value,
+            service: activeService.value,
+            status: activeStatus.value,
+            search: searchKeyword.value,
+            feed_page: feedCurrentPage.value,
+            feed_per_page: feedPerPage.value,
+            table_status: tableFilterStatus.value,
+        };
+        if (force) {
+            params.force = 1;
+        }
         const res = await axios.get('/dashboard/realtime-api', {
-            params: {
-                area_id: activeAreaId.value,
-                nas_id: activeNasId.value,
-                period: activePeriod.value,
-                service: activeService.value,
-                status: activeStatus.value,
-                search: searchKeyword.value,
-                _refresh: 1,
-            },
+            params,
+            signal: controller.signal,
         });
         if (res.data) {
             stats.value = res.data;
+            if (res.data.connection_feed_meta?.current_page) {
+                feedCurrentPage.value = res.data.connection_feed_meta.current_page;
+            }
             lastUpdated.value = res.data.last_updated || new Date().toLocaleTimeString('id-ID');
         }
     } catch (e) {
-        console.warn('Refresh error:', e);
+        if (!axios.isCancel(e) && e?.name !== 'CanceledError') {
+            console.warn('Refresh error:', e);
+        }
     } finally {
-        isRefreshing.value = false;
-        countdown.value = pollInterval.value;
+        if (activeAbortController === controller) {
+            activeAbortController = null;
+            isRefreshing.value = false;
+            countdown.value = pollInterval.value;
+        }
     }
 };
+
+const triggerManualRefresh = () => fetchRealtimeData({ force: true });
 
 // ═══ AUDIO ALARM ENGINE (Web Audio API Synthesizer) ═══
 const initAudioContext = () => {
@@ -1805,12 +1826,12 @@ const deleteSingleExpiredVoucher = async (item) => {
     try {
         const res = await axios.post(`/dashboard/vouchers/${item.id}/delete`);
         if (res.data?.success) {
-            if (stats.value.expired_vouchers) {
-                stats.value.expired_vouchers = stats.value.expired_vouchers.filter((v) => v.id !== item.id);
-            }
-            if (stats.value.expired_voucher_count > 0) {
-                stats.value.expired_voucher_count--;
-            }
+            const nextVouchers = (stats.value.expired_vouchers || []).filter((v) => v.id !== item.id);
+            stats.value = {
+                ...stats.value,
+                expired_vouchers: nextVouchers,
+                expired_voucher_count: Math.max(0, (stats.value.expired_voucher_count || 0) - 1),
+            };
             Swal.fire({
                 title: 'Berhasil!',
                 text: res.data.message || 'Voucher berhasil dihapus.',
@@ -1850,8 +1871,11 @@ const deleteAllExpiredVouchers = async () => {
     try {
         const res = await axios.post('/dashboard/vouchers/delete-expired');
         if (res.data?.success) {
-            stats.value.expired_vouchers = [];
-            stats.value.expired_voucher_count = 0;
+            stats.value = {
+                ...stats.value,
+                expired_vouchers: [],
+                expired_voucher_count: 0,
+            };
             Swal.fire({
                 title: 'Dibersihkan!',
                 text: res.data.message || 'Semua voucher expired berhasil dihapus.',
@@ -1901,12 +1925,12 @@ onMounted(() => {
     }
 
     timerInterval = setInterval(() => {
-        if (pollInterval.value <= 0) return;
+        if (pollInterval.value <= 0 || document.hidden) return;
         if (countdown.value > 1) {
             countdown.value--;
         } else {
             countdown.value = pollInterval.value;
-            triggerManualRefresh();
+            fetchRealtimeData({ force: false });
         }
     }, 1000);
 });
@@ -1914,6 +1938,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
     stopAlarmLoop();
     if (timerInterval) clearInterval(timerInterval);
+    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+    if (activeAbortController) activeAbortController.abort();
     if (unlockAudioGesture) {
         window.removeEventListener('click', unlockAudioGesture);
         window.removeEventListener('keydown', unlockAudioGesture);

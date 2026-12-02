@@ -1134,6 +1134,9 @@ class DashboardController extends Controller
         $selectedService = $request->input('service', 'all');
         $selectedStatus = $request->input('status', 'all');
         $searchQuery = (string) $request->input('search', '');
+        $feedPage = max(1, (int) $request->input('feed_page', 1));
+        $feedPerPage = min(100, max(10, (int) $request->input('feed_per_page', 10)));
+        $tableStatus = (string) $request->input('table_status', 'all');
 
         // List NAS Router MikroTik yang tersedia
         $availableNas = [];
@@ -1151,7 +1154,11 @@ class DashboardController extends Controller
             $selectedPeriod,
             $selectedService,
             $selectedStatus,
-            $searchQuery
+            $searchQuery,
+            false,
+            $feedPage,
+            $feedPerPage,
+            $tableStatus
         );
 
         return Inertia::render('DashboardRealtime', [
@@ -1180,7 +1187,10 @@ class DashboardController extends Controller
         $selectedService = $request->input('service', 'all');
         $selectedStatus = $request->input('status', 'all');
         $searchQuery = (string) $request->input('search', '');
-        $forceRefresh = $request->boolean('force') || $request->has('_refresh');
+        $forceRefresh = $request->boolean('force');
+        $feedPage = max(1, (int) $request->input('feed_page', 1));
+        $feedPerPage = min(100, max(10, (int) $request->input('feed_per_page', 10)));
+        $tableStatus = (string) $request->input('table_status', 'all');
 
         $stats = $this->getRealtimeData(
             $user,
@@ -1190,7 +1200,10 @@ class DashboardController extends Controller
             $selectedService,
             $selectedStatus,
             $searchQuery,
-            $forceRefresh
+            $forceRefresh,
+            $feedPage,
+            $feedPerPage,
+            $tableStatus
         );
 
         return response()->json($request->boolean('summary') ? self::realtimeWidgetSummary($stats) : $stats);
@@ -1407,6 +1420,82 @@ class DashboardController extends Controller
     }
 
     /**
+     * Format satu item sesi koneksi (Carbon WIB + diffForHumans + WhatsApp URL) HANYA untuk baris yang tampil.
+     */
+    private function formatRealtimeFeedItem(array $item): array
+    {
+        if (!empty($item['_formatted'])) {
+            return $item;
+        }
+
+        $tz = 'Asia/Jakarta';
+        $eventTs = (int) ($item['event_ts'] ?? 0);
+        $eventTime = $eventTs > 0 ? Carbon::createFromTimestamp($eventTs, $tz) : Carbon::now($tz);
+        $mode = $item['time_mode'] ?? 'down_none';
+
+        if ($mode === 'online_session') {
+            $fullTimeStr = $eventTime->translatedFormat('d M Y, H:i:s') . ' WIB';
+            $timeAgoStr = 'Aktif ' . $eventTime->diffForHumans(null, true);
+        } elseif ($mode === 'online_router') {
+            $actLabel = !empty($item['activation_date'])
+                ? Carbon::parse($item['activation_date'])->timezone($tz)->translatedFormat('d M Y')
+                : 'Live';
+            $fullTimeStr = "Sesi Aktif ({$actLabel})";
+            $timeAgoStr = 'Sedang Online (Live Router)';
+        } elseif ($mode === 'down_session') {
+            $fullTimeStr = $eventTime->translatedFormat('d M Y, H:i:s') . ' WIB';
+            $timeAgoStr = 'Down ' . $eventTime->diffForHumans();
+        } elseif ($mode === 'hotspot') {
+            $fullTimeStr = $eventTime->translatedFormat('d M Y, H:i:s') . ' WIB';
+            $timeAgoStr = $eventTime->diffForHumans();
+        } else {
+            $fullTimeStr = !empty($item['activation_date'])
+                ? 'Aktivasi: ' . Carbon::parse($item['activation_date'])->timezone($tz)->translatedFormat('d M Y')
+                : 'Belum Tercatat Sesi';
+            $timeAgoStr = 'Belum ada log disconnect RADIUS';
+        }
+
+        $waUrl = null;
+        if (($item['service_type'] ?? 'pppoe') === 'pppoe' && !empty($item['phone']) && $item['phone'] !== '-') {
+            $phoneClean = preg_replace('/[^0-9]/', '', (string) $item['phone']);
+            if (str_starts_with($phoneClean, '0')) {
+                $phoneClean = '62' . substr($phoneClean, 1);
+            }
+            if ($phoneClean !== '') {
+                $waStatusText = ($item['status'] ?? '') === 'up'
+                    ? 'aktif normal'
+                    : ($mode === 'down_session'
+                        ? "terputus sejak {$fullTimeStr}"
+                        : 'sedang tidak terhubung (offline)');
+                $waMsg = rawurlencode("Halo Bpk/Ibu {$item['name']} ({$item['customer_code']}), kami mendeteksi koneksi internet Anda {$waStatusText}. Apakah membutuhkan bantuan teknisi?");
+                $waUrl = "https://wa.me/{$phoneClean}?text={$waMsg}";
+            }
+        }
+
+        return [
+            'id'               => $item['id'],
+            'service_type'     => $item['service_type'],
+            'access_label'     => $item['access_label'],
+            'customer_code'    => $item['customer_code'],
+            'name'             => $item['name'],
+            'phone'            => $item['phone'],
+            'username'         => $item['username'],
+            'area_name'        => $item['area_name'],
+            'odp_name'         => $item['odp_name'],
+            'ip_address'       => $item['ip_address'],
+            'mac_address'      => $item['mac_address'],
+            'status'           => $item['status'],
+            'has_real_event'   => $item['has_real_event'],
+            'exact_timestamp'  => $eventTime->toIso8601String(),
+            'full_time'        => $fullTimeStr,
+            'time_ago'         => $timeAgoStr,
+            'disconnect_cause' => $item['disconnect_cause'],
+            'package_name'     => $item['package_name'],
+            'whatsapp_url'     => $waUrl,
+        ];
+    }
+
+    /**
      * Helper komprehensif perhitungan statistik realtime, trafik internet, UP/DOWN lengkap,
      * PPPoE & Hotspot, isi saldo & penjualan voucher hari ini, serta deteksi gangguan cerdas.
      */
@@ -1418,580 +1507,546 @@ class DashboardController extends Controller
         $service = 'all',
         $statusFilter = 'all',
         string $search = '',
-        bool $forceRefresh = false
+        bool $forceRefresh = false,
+        int $feedPage = 1,
+        int $feedPerPage = 10,
+        string $tableStatus = 'all'
     ): array {
         $user = $user ?? auth()->user();
-        $cacheKey = 'realtime_dash_' . md5(json_encode([
-            $user?->id,
-            $areaId,
-            $nasId,
-            $period,
-            $service,
-            $statusFilter,
-            $search
-        ]));
-
-        if ($forceRefresh) {
-            \Illuminate\Support\Facades\Cache::forget($cacheKey);
-        }
-
-        return \Illuminate\Support\Facades\Cache::remember($cacheKey, 15, function () use ($user, $areaId, $nasId, $period, $service, $statusFilter, $search) {
-            Carbon::setLocale('id');
+        Carbon::setLocale('id');
 
         $canViewAllAreas = $user && (
-            $user->hasRole('admin') || 
-            $user->role === 'admin' || 
-            $user->hasRole('super admin') || 
-            $user->role === 'super admin' || 
-            $user->can('dashboard_view_all') || 
+            $user->hasRole('admin') ||
+            $user->role === 'admin' ||
+            $user->hasRole('super admin') ||
+            $user->role === 'super admin' ||
+            $user->can('dashboard_view_all') ||
             $user->can('customers_all_view_all')
         );
 
-        $userAccessibleAreaIds = $user ? $user->getAccessibleAreaIds() : [];
+        $userAccessibleAreaIds = $user ? array_values(array_map('intval', $user->getAccessibleAreaIds())) : [];
+        sort($userAccessibleAreaIds);
+        $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
 
-        // Scope filter helper untuk tabel dengan kolom area_id (mendukung filter area spesifik maupun Router NAS spesifik)
-        $applyAreaScope = function ($query, $tablePrefix = '') use ($areaId, $nasId, $canViewAllAreas, $userAccessibleAreaIds) {
-            $col = $tablePrefix ? "{$tablePrefix}.area_id" : 'area_id';
-            if (!$canViewAllAreas) $query->whereIn($col, $userAccessibleAreaIds);
-            if (is_numeric($areaId)) {
-                $query->where($col, (int) $areaId);
-            } elseif (is_numeric($nasId)) {
-                $nasAreaIds = Router::where('nas_id', (int) $nasId)->whereNotNull('area_id')->pluck('area_id')->all();
-                if (!empty($nasAreaIds)) {
-                    $query->whereIn($col, $nasAreaIds);
-                }
-            }
-            return $query;
-        };
+        // Cache dataset dasar per-scope (berbagi antar admin/NOC pada scope yang sama, bukan per user_id)
+        $baseCacheKey = 'realtime_dash_v2_' . md5(json_encode([
+            $companyKey,
+            $canViewAllAreas ? 'all' : $userAccessibleAreaIds,
+            $areaId,
+            $nasId,
+            $period,
+        ]));
 
-        // Hitung batas periode waktu (Periode: Hari Ini, 24 Jam Terakhir, 7 Hari Terakhir, Bulan Ini)
-        $periodStart = match ($period) {
-            '24h' => now()->subHours(24),
-            '7d'  => now()->subDays(7)->startOfDay(),
-            '30d' => now()->startOfMonth(),
-            default => today()->startOfDay(),
-        };
-        $periodLabel = match ($period) {
-            '24h' => '24 Jam Terakhir',
-            '7d'  => '7 Hari Terakhir',
-            '30d' => 'Bulan Ini',
-            default => 'Hari Ini',
-        };
-
-        // ── 0. Pengukuran Trafik Jaringan Internet 100% Real (RouterOS API / RADIUS) ──
-        $trafficService = app(RouterTrafficService::class);
-        $allowedNasIds = app(RouterCapacityService::class)->nasIdsForScope($areaId, $canViewAllAreas, $userAccessibleAreaIds);
-        $realTraffic = $trafficService->getRealTraffic($nasId, $allowedNasIds);
-
-        // ── 1. Ambil Sesi RADIUS Online & Disconnect Terakhir ───────────────────────
-        $onlineLookup = [];
-        $lastDisconnectLookup = [];
-        $scopedNas = Nas::when($allowedNasIds !== null, fn ($q) => $q->whereIn('id', $allowedNasIds))
-            ->when(is_numeric($nasId), fn ($q) => $q->where('id', (int) $nasId))
-            ->when(!is_numeric($nasId) && !in_array($nasId, [null, '', 'all'], true), fn ($q) => $q->whereRaw('1 = 0'))->get();
-        $nasAddresses = $scopedNas->flatMap(fn ($nas) => $nas->accountingAddresses())->unique()->values()->all();
-        $shouldFilterByNasIp = ($allowedNasIds !== null || is_numeric($nasId)) && !empty($nasAddresses);
-
-        try {
-            if (class_exists(RadAcct::class)) {
-                $radQuery = RadAcct::online()->orderByDesc('acctstarttime');
-                if ($shouldFilterByNasIp) {
-                    $radQuery->whereIn('nasipaddress', $nasAddresses);
-                }
-                $radOnlineRows = $radQuery->get([
-                    'radacctid', 'username', 'framedipaddress', 'callingstationid',
-                    'nasipaddress', 'acctstarttime', 'acctupdatetime', 'acctsessiontime',
-                    'acctinputoctets', 'acctoutputoctets'
-                ]);
-
-                foreach ($radOnlineRows as $rs) {
-                    $rawUser = trim((string) $rs->username);
-                    if ($rawUser === '') continue;
-                    $k = mb_strtolower($rawUser);
-                    $kNoRealm = explode('@', $k)[0];
-                    if (!isset($onlineLookup[$k])) {
-                        $onlineLookup[$k] = $rs;
-                    }
-                    if (!isset($onlineLookup[$kNoRealm])) {
-                        $onlineLookup[$kNoRealm] = $rs;
-                    }
-                    if (!empty($rs->callingstationid)) {
-                        $cleanMac = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $rs->callingstationid));
-                        if ($cleanMac && !isset($onlineLookup['mac_' . $cleanMac])) {
-                            $onlineLookup['mac_' . $cleanMac] = $rs;
-                        }
-                    }
-                }
-
-                // Sesi disconnect terakhir per username
-                $lastDisconnectQuery = RadAcct::whereNotNull('acctstoptime');
-                if ($shouldFilterByNasIp) {
-                    $lastDisconnectQuery->whereIn('nasipaddress', $nasAddresses);
-                }
-                $lastDisconnectRows = $lastDisconnectQuery
-                    ->orderByDesc('acctstoptime')
-                    ->limit(5000)
-                    ->get(['username', 'acctstoptime', 'callingstationid', 'framedipaddress', 'acctterminatecause', 'acctsessiontime', 'acctinputoctets', 'acctoutputoctets']);
-
-                foreach ($lastDisconnectRows as $ld) {
-                    $rawUser = trim((string) $ld->username);
-                    if ($rawUser === '') continue;
-                    $k = mb_strtolower($rawUser);
-                    $kNoRealm = explode('@', $k)[0];
-                    if (!isset($lastDisconnectLookup[$k])) {
-                        $lastDisconnectLookup[$k] = $ld;
-                    }
-                    if (!isset($lastDisconnectLookup[$kNoRealm])) {
-                        $lastDisconnectLookup[$kNoRealm] = $ld;
-                    }
-                    if (!empty($ld->callingstationid)) {
-                        $cleanMac = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $ld->callingstationid));
-                        if ($cleanMac && !isset($lastDisconnectLookup['mac_' . $cleanMac])) {
-                            $lastDisconnectLookup['mac_' . $cleanMac] = $ld;
-                        }
-                    }
-                }
-            }
-        } catch (\Throwable $e) {}
-
-        $activePppLower = array_map(fn($u) => mb_strtolower(trim((string) $u)), $realTraffic['active_ppp_users'] ?? []);
-        $activeHotspotLower = array_map(fn($u) => mb_strtolower(trim((string) $u)), $realTraffic['active_hotspot_users'] ?? []);
-        $allActiveRouterUsersLower = array_unique(array_merge($activePppLower, $activeHotspotLower));
-
-        // ── 2. Data Pelanggan PPPoE / Member Hotspot & Status UP/DOWN Lengkap (100% Real) ──
-        $custBase = Customer::query()
-            ->whereNotNull('package_id')
-            ->with(['areaModel', 'ont.odp', 'package']);
-        $applyAreaScope($custBase);
-
-        if (!empty($search)) {
-            $custBase->where(function ($sub) use ($search) {
-                $sub->where('name', 'like', "%{$search}%")
-                    ->orWhere('customer_code', 'like', "%{$search}%")
-                    ->orWhere('phone', 'like', "%{$search}%")
-                    ->orWhere('address', 'like', "%{$search}%")
-                    ->orWhereHas('ont', function ($oq) use ($search) {
-                        $oq->where('pppoe_user', 'like', "%{$search}%")
-                           ->orWhere('hotspot_user', 'like', "%{$search}%")
-                           ->orWhere('mac_address', 'like', "%{$search}%");
-                    });
-            });
+        if ($forceRefresh) {
+            \Illuminate\Support\Facades\Cache::forget($baseCacheKey);
         }
 
-        // Monitoring realtime hanya untuk layanan yang masih berjalan atau
-        // sedang diisolir (memiliki ONT dan bukan paket voucher). Pelanggan booking,
-        // survey, instalasi, terminated, maupun canceled adalah arsip proses layanan
-        // dan tidak boleh tampil sebagai koneksi DOWN.
-        $rawCustomers = (clone $custBase)
-            ->whereIn('status', ['active', 'suspended'])
-            ->whereDoesntHave('package', fn ($q) => $q->where('access_mode', 'voucher'))
-            ->whereHas('ont')
-            ->get();
+        $base = \Illuminate\Support\Facades\Cache::remember($baseCacheKey, 25, function () use ($areaId, $nasId, $period, $canViewAllAreas, $userAccessibleAreaIds) {
+            Carbon::setLocale('id');
 
-        $pppoeItems = [];
-        $pppoeOnlineCount = 0;
-        $pppoeDownCount = 0;
-        $pppoeIsolirCount = 0;
+            $nasAreaIdsForFilter = null;
+            if (!is_numeric($areaId) && is_numeric($nasId)) {
+                $nasAreaIdsForFilter = Router::where('nas_id', (int) $nasId)->whereNotNull('area_id')->pluck('area_id')->all();
+            }
 
-        foreach ($rawCustomers as $c) {
-            $modeRaw = mb_strtolower((string) ($c->package?->access_mode ?? $c->ont?->access_mode ?? 'pppoe'));
-            $isMemberHotspot = str_contains($modeRaw, 'hotspot');
-            $primaryUser = $isMemberHotspot
-                ? ($c->ont?->hotspot_user ?: $c->ont?->pppoe_user ?: $c->customer_code)
-                : ($c->ont?->pppoe_user ?: $c->ont?->hotspot_user ?: $c->customer_code);
-
-            $candidates = array_values(array_unique(array_filter([
-                $primaryUser,
-                $c->ont?->pppoe_user,
-                $c->ont?->hotspot_user,
-                $c->customer_code,
-            ])));
-
-            $s = null;
-            $matchedRouterOnline = false;
-            foreach ($candidates as $cand) {
-                $candKey = mb_strtolower(trim((string) $cand));
-                $candNoRealm = explode('@', $candKey)[0];
-                if (isset($onlineLookup[$candKey])) {
-                    $s = $onlineLookup[$candKey];
-                    break;
+            // Scope filter helper untuk tabel dengan kolom area_id
+            $applyAreaScope = function ($query, $tablePrefix = '') use ($areaId, $nasAreaIdsForFilter, $canViewAllAreas, $userAccessibleAreaIds) {
+                $col = $tablePrefix ? "{$tablePrefix}.area_id" : 'area_id';
+                if (!$canViewAllAreas) $query->whereIn($col, $userAccessibleAreaIds ?: [0]);
+                if (is_numeric($areaId)) {
+                    $query->where($col, (int) $areaId);
+                } elseif (!empty($nasAreaIdsForFilter)) {
+                    $query->whereIn($col, $nasAreaIdsForFilter);
                 }
-                if (isset($onlineLookup[$candNoRealm])) {
-                    $s = $onlineLookup[$candNoRealm];
-                    break;
+                return $query;
+            };
+
+            $periodStart = match ($period) {
+                '24h' => now()->subHours(24),
+                '7d'  => now()->subDays(7)->startOfDay(),
+                '30d' => now()->startOfMonth(),
+                default => today()->startOfDay(),
+            };
+            $periodLabel = match ($period) {
+                '24h' => '24 Jam Terakhir',
+                '7d'  => '7 Hari Terakhir',
+                '30d' => 'Bulan Ini',
+                default => 'Hari Ini',
+            };
+
+            // ── 0. Pengukuran Trafik Jaringan Internet 100% Real (RouterOS API / RADIUS) ──
+            $trafficService = app(RouterTrafficService::class);
+            $capacityService = app(RouterCapacityService::class);
+            $allowedNasIds = $capacityService->nasIdsForScope($areaId, $canViewAllAreas, $userAccessibleAreaIds);
+            $realTraffic = $trafficService->getRealTraffic($nasId, $allowedNasIds);
+
+            // ── 1. Ambil Sesi RADIUS Online & Disconnect Terakhir (Flat toBase, nol hidrasi Eloquent) ──
+            $onlineLookup = [];
+            $lastDisconnectLookup = [];
+            $scopedNas = Nas::when($allowedNasIds !== null, fn ($q) => $q->whereIn('id', $allowedNasIds))
+                ->when(is_numeric($nasId), fn ($q) => $q->where('id', (int) $nasId))
+                ->when(!is_numeric($nasId) && !in_array($nasId, [null, '', 'all'], true), fn ($q) => $q->whereRaw('1 = 0'))
+                ->get();
+            $nasAddresses = $scopedNas->flatMap(fn ($nas) => $nas->accountingAddresses())->unique()->values()->all();
+            $shouldFilterByNasIp = ($allowedNasIds !== null || is_numeric($nasId)) && !empty($nasAddresses);
+
+            try {
+                if (class_exists(RadAcct::class)) {
+                    $radQuery = RadAcct::online()->orderByDesc('acctstarttime');
+                    if ($shouldFilterByNasIp) {
+                        $radQuery->whereIn('nasipaddress', $nasAddresses);
+                    }
+                    $radOnlineRows = $radQuery->toBase()->get([
+                        'username', 'framedipaddress', 'callingstationid', 'acctstarttime',
+                    ]);
+
+                    foreach ($radOnlineRows as $rs) {
+                        $rawUser = trim((string) $rs->username);
+                        if ($rawUser === '') continue;
+                        $k = strtolower($rawUser);
+                        $atPos = strpos($k, '@');
+                        $kNoRealm = $atPos !== false ? substr($k, 0, $atPos) : $k;
+                        if (!isset($onlineLookup[$k])) $onlineLookup[$k] = $rs;
+                        if (!isset($onlineLookup[$kNoRealm])) $onlineLookup[$kNoRealm] = $rs;
+                        if (!empty($rs->callingstationid)) {
+                            $cleanMac = strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $rs->callingstationid));
+                            if ($cleanMac && !isset($onlineLookup['mac_' . $cleanMac])) {
+                                $onlineLookup['mac_' . $cleanMac] = $rs;
+                            }
+                        }
+                    }
+
+                    // Sesi disconnect terakhir per username (flat toBase, dibatasi 2.000 terbaru)
+                    $lastDisconnectQuery = RadAcct::whereNotNull('acctstoptime');
+                    if ($shouldFilterByNasIp) {
+                        $lastDisconnectQuery->whereIn('nasipaddress', $nasAddresses);
+                    }
+                    $lastDisconnectRows = $lastDisconnectQuery
+                        ->orderByDesc('acctstoptime')
+                        ->limit(2000)
+                        ->toBase()
+                        ->get(['username', 'acctstoptime', 'callingstationid', 'framedipaddress', 'acctterminatecause']);
+
+                    foreach ($lastDisconnectRows as $ld) {
+                        $rawUser = trim((string) $ld->username);
+                        if ($rawUser === '') continue;
+                        $k = strtolower($rawUser);
+                        $atPos = strpos($k, '@');
+                        $kNoRealm = $atPos !== false ? substr($k, 0, $atPos) : $k;
+                        if (!isset($lastDisconnectLookup[$k])) $lastDisconnectLookup[$k] = $ld;
+                        if (!isset($lastDisconnectLookup[$kNoRealm])) $lastDisconnectLookup[$kNoRealm] = $ld;
+                        if (!empty($ld->callingstationid)) {
+                            $cleanMac = strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $ld->callingstationid));
+                            if ($cleanMac && !isset($lastDisconnectLookup['mac_' . $cleanMac])) {
+                                $lastDisconnectLookup['mac_' . $cleanMac] = $ld;
+                            }
+                        }
+                    }
                 }
-                if (in_array($candKey, $allActiveRouterUsersLower, true) || in_array($candNoRealm, $allActiveRouterUsersLower, true)) {
-                    $matchedRouterOnline = true;
+            } catch (\Throwable $e) {}
+
+            // O(1) hash map untuk pencocokan sesi aktif RouterOS
+            $activeRouterMap = [];
+            foreach (($realTraffic['active_ppp_users'] ?? []) as $u) {
+                $k = strtolower(trim((string) $u));
+                if ($k !== '') $activeRouterMap[$k] = true;
+            }
+            $activeHotspotMap = [];
+            foreach (($realTraffic['active_hotspot_users'] ?? []) as $u) {
+                $k = strtolower(trim((string) $u));
+                if ($k !== '') {
+                    $activeRouterMap[$k] = true;
+                    $activeHotspotMap[$k] = true;
                 }
             }
 
-            if (!$s && !empty($c->ont?->mac_address)) {
-                $cleanMac = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $c->ont->mac_address));
-                if ($cleanMac && isset($onlineLookup['mac_' . $cleanMac])) {
-                    $s = $onlineLookup['mac_' . $cleanMac];
+            // ── 2. Data Pelanggan PPPoE / Member Hotspot via Flat SQL JOIN (0 hidrasi Eloquent) ──
+            $custQuery = Customer::query()
+                ->join('onts', function ($join) {
+                    $join->on('onts.customer_id', '=', 'customers.id')
+                        ->where(function ($q) {
+                            $q->whereNull('onts.status')->orWhere('onts.status', '!=', 'rusak');
+                        });
+                })
+                ->leftJoin('internet_packages as pkg', 'pkg.id', '=', 'customers.package_id')
+                ->leftJoin('areas as ar', 'ar.id', '=', 'customers.area_id')
+                ->leftJoin('odps', 'odps.id', '=', 'onts.odp_id')
+                ->whereNotNull('customers.package_id')
+                ->whereIn('customers.status', ['active', 'suspended'])
+                ->where(function ($q) {
+                    $q->whereNull('pkg.access_mode')->orWhere('pkg.access_mode', '!=', 'voucher');
+                });
+            $applyAreaScope($custQuery, 'customers');
+
+            $rawCustomers = $custQuery
+                ->orderByDesc('onts.id')
+                ->applyScopes()
+                ->toBase()
+                ->get([
+                    'customers.id',
+                    'customers.customer_code',
+                    'customers.name',
+                    'customers.phone',
+                    'customers.status',
+                    'customers.service_status',
+                    'customers.activation_date',
+                    'customers.created_at',
+                    'onts.pppoe_user',
+                    'onts.hotspot_user',
+                    'onts.mac_address',
+                    'onts.access_mode as ont_access_mode',
+                    'pkg.name as package_name',
+                    'pkg.access_mode as pkg_access_mode',
+                    'ar.name as area_name',
+                    'odps.name as odp_name',
+                ]);
+
+            $pppoeRaw = [];
+            $seenCust = [];
+            $pppoeOnlineCount = 0;
+            $pppoeDownCount = 0;
+            $pppoeIsolirCount = 0;
+
+            $causeLabels = [
+                'User-Request'    => 'Klien Memutuskan Koneksi (User-Request)',
+                'Lost-Carrier'    => 'Kabel Fiber Putus / ONT Padam (Lost-Carrier)',
+                'Session-Timeout' => 'Batas Waktu Sesi Habis (Session-Timeout)',
+                'Admin-Reset'     => 'Direset Admin / Sistem (Admin-Reset)',
+                'NAS-Request'     => 'Permintaan Router NAS (NAS-Request)',
+                'Port-Error'      => 'Gangguan Port / Fisik (Port-Error)',
+            ];
+
+            foreach ($rawCustomers as $c) {
+                if (isset($seenCust[$c->id])) continue;
+                $seenCust[$c->id] = true;
+
+                $modeRaw = strtolower((string) ($c->pkg_access_mode ?? $c->ont_access_mode ?? 'pppoe'));
+                $isMemberHotspot = str_contains($modeRaw, 'hotspot');
+                $primaryUser = $isMemberHotspot
+                    ? ($c->hotspot_user ?: $c->pppoe_user ?: $c->customer_code)
+                    : ($c->pppoe_user ?: $c->hotspot_user ?: $c->customer_code);
+
+                $s = null;
+                $matchedRouterOnline = false;
+                $last = null;
+
+                foreach ([$primaryUser, $c->pppoe_user, $c->hotspot_user, $c->customer_code] as $cand) {
+                    if ($cand === null || $cand === '') continue;
+                    $candKey = strtolower(trim((string) $cand));
+                    if ($candKey === '') continue;
+                    $atPos = strpos($candKey, '@');
+                    $candNoRealm = $atPos !== false ? substr($candKey, 0, $atPos) : $candKey;
+
+                    if (!$s) {
+                        if (isset($onlineLookup[$candKey])) {
+                            $s = $onlineLookup[$candKey];
+                        } elseif (isset($onlineLookup[$candNoRealm])) {
+                            $s = $onlineLookup[$candNoRealm];
+                        } elseif (isset($activeRouterMap[$candKey]) || isset($activeRouterMap[$candNoRealm])) {
+                            $matchedRouterOnline = true;
+                        }
+                    }
+                    if (!$last) {
+                        if (isset($lastDisconnectLookup[$candKey])) {
+                            $last = $lastDisconnectLookup[$candKey];
+                        } elseif (isset($lastDisconnectLookup[$candNoRealm])) {
+                            $last = $lastDisconnectLookup[$candNoRealm];
+                        }
+                    }
+                    if ($s && $last) break;
                 }
-            }
 
-            $isOnline = !is_null($s) || $matchedRouterOnline;
-
-            $last = null;
-            foreach ($candidates as $cand) {
-                $candKey = mb_strtolower(trim((string) $cand));
-                $candNoRealm = explode('@', $candKey)[0];
-                if (isset($lastDisconnectLookup[$candKey])) {
-                    $last = $lastDisconnectLookup[$candKey];
-                    break;
+                if ((!$s || !$last) && !empty($c->mac_address)) {
+                    $cleanMac = strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $c->mac_address));
+                    if ($cleanMac) {
+                        if (!$s && isset($onlineLookup['mac_' . $cleanMac])) $s = $onlineLookup['mac_' . $cleanMac];
+                        if (!$last && isset($lastDisconnectLookup['mac_' . $cleanMac])) $last = $lastDisconnectLookup['mac_' . $cleanMac];
+                    }
                 }
-                if (isset($lastDisconnectLookup[$candNoRealm])) {
-                    $last = $lastDisconnectLookup[$candNoRealm];
-                    break;
+
+                $isOnline = !is_null($s) || $matchedRouterOnline;
+                $isIsolir = ($c->status === 'suspended') || ($c->service_status === 'isolir');
+
+                if ($isIsolir) {
+                    $statusKey = 'isolir';
+                    $pppoeIsolirCount++;
+                } elseif ($isOnline) {
+                    $statusKey = 'up';
+                    $pppoeOnlineCount++;
+                } else {
+                    $statusKey = 'down';
+                    $pppoeDownCount++;
                 }
-            }
-            if (!$last && !empty($c->ont?->mac_address)) {
-                $cleanMac = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $c->ont->mac_address));
-                if ($cleanMac && isset($lastDisconnectLookup['mac_' . $cleanMac])) {
-                    $last = $lastDisconnectLookup['mac_' . $cleanMac];
+
+                $hasRealSessionTime = $isOnline ? !empty($s?->acctstarttime) : !empty($last?->acctstoptime);
+                if ($isOnline) {
+                    if (!empty($s?->acctstarttime)) {
+                        $eventTs = (int) strtotime((string) $s->acctstarttime);
+                        $timeMode = 'online_session';
+                    } else {
+                        $eventTs = (int) strtotime((string) ($c->activation_date ?: $c->created_at ?: 'now'));
+                        $timeMode = 'online_router';
+                    }
+                } elseif (!empty($last?->acctstoptime)) {
+                    $eventTs = (int) strtotime((string) $last->acctstoptime);
+                    $timeMode = 'down_session';
+                } else {
+                    $eventTs = (int) strtotime((string) ($c->activation_date ?: $c->created_at ?: '2026-01-01'));
+                    $timeMode = 'down_none';
                 }
-            }
 
-            $isIsolir = in_array($c->status, ['suspended']) || $c->service_status === 'isolir';
-
-            if ($isIsolir) {
-                $statusKey = 'isolir';
-                $pppoeIsolirCount++;
-            } elseif ($isOnline) {
-                $statusKey = 'up';
-                $pppoeOnlineCount++;
-            } else {
-                $statusKey = 'down';
-                $pppoeDownCount++;
-            }
-
-            // Waktu Lengkap WIB dan Waktu Relatif (Hanya gunakan waktu sesi RADIUS asli, jangan gunakan updated_at edit profil sebagai waktu putus!)
-            $hasRealSessionTime = $isOnline ? !empty($s?->acctstarttime) : !empty($last?->acctstoptime);
-            if ($isOnline) {
-                $eventTime = $s?->acctstarttime
-                    ? Carbon::parse($s->acctstarttime)
-                    : Carbon::parse($c->activation_date ?? $c->created_at);
-                $fullTimeStr = $s?->acctstarttime
-                    ? $eventTime->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB'
-                    : 'Sesi Aktif (' . ($c->activation_date ? Carbon::parse($c->activation_date)->timezone('Asia/Jakarta')->translatedFormat('d M Y') : 'Live') . ')';
-                $timeAgoStr = $s?->acctstarttime
-                    ? 'Aktif ' . $eventTime->diffForHumans(null, true)
-                    : 'Sedang Online (Live Router)';
-            } elseif ($last?->acctstoptime) {
-                $eventTime = Carbon::parse($last->acctstoptime);
-                $fullTimeStr = $eventTime->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB';
-                $timeAgoStr = 'Down ' . $eventTime->diffForHumans();
-            } else {
-                $fallbackDate = $c->activation_date ? Carbon::parse($c->activation_date)->startOfDay() : Carbon::parse($c->created_at ?? '2026-01-01');
-                $eventTime = $fallbackDate;
-                $fullTimeStr = $c->activation_date
-                    ? 'Aktivasi: ' . Carbon::parse($c->activation_date)->timezone('Asia/Jakarta')->translatedFormat('d M Y')
-                    : 'Belum Tercatat Sesi';
-                $timeAgoStr = 'Belum ada log disconnect RADIUS';
-            }
-
-            // Keterangan Penyebab Disconnect (Up/Down/Isolir)
-            $cause = $last?->acctterminatecause ?? null;
-            if ($isIsolir && !$isOnline) {
-                $causeDesc = 'Layanan Diisolir (Suspended)';
-            } elseif ($isOnline) {
-                $causeDesc = 'Koneksi Normal (Sesi Aktif)';
-            } else {
-                if ($cause === 'User-Request') {
-                    $causeDesc = 'Klien Memutuskan Koneksi (User-Request)';
-                } elseif ($cause === 'Lost-Carrier') {
-                    $causeDesc = 'Kabel Fiber Putus / ONT Padam (Lost-Carrier)';
-                } elseif ($cause === 'Session-Timeout') {
-                    $causeDesc = 'Batas Waktu Sesi Habis (Session-Timeout)';
-                } elseif ($cause === 'Admin-Reset') {
-                    $causeDesc = 'Direset Admin / Sistem (Admin-Reset)';
-                } elseif ($cause === 'NAS-Request') {
-                    $causeDesc = 'Permintaan Router NAS (NAS-Request)';
-                } elseif ($cause === 'Port-Error') {
-                    $causeDesc = 'Gangguan Port / Fisik (Port-Error)';
-                } elseif ($last?->acctstoptime) {
+                $cause = $last?->acctterminatecause ?? null;
+                if ($isIsolir && !$isOnline) {
+                    $causeDesc = 'Layanan Diisolir (Suspended)';
+                } elseif ($isOnline) {
+                    $causeDesc = 'Koneksi Normal (Sesi Aktif)';
+                } elseif ($cause && isset($causeLabels[$cause])) {
+                    $causeDesc = $causeLabels[$cause];
+                } elseif (!empty($last?->acctstoptime)) {
                     $causeDesc = 'Koneksi Terputus (' . ($cause ?: 'Offline') . ')';
                 } else {
                     $causeDesc = 'Belum Terhubung / Offline';
                 }
+
+                $pppoeRaw[] = [
+                    'id'               => $c->id,
+                    'service_type'     => 'pppoe',
+                    'access_label'     => $isMemberHotspot ? 'HOTSPOT' : 'PPPOE',
+                    'customer_code'    => (string) ($c->customer_code ?? '-'),
+                    'name'             => (string) ($c->name ?? 'Pelanggan'),
+                    'phone'            => (string) ($c->phone ?? '-'),
+                    'username'         => (string) ($primaryUser ?? '-'),
+                    'area_name'        => (string) ($c->area_name ?? 'Default Area'),
+                    'odp_name'         => (string) ($c->odp_name ?? 'Belum Ada ODP'),
+                    'ip_address'       => (string) ($s?->framedipaddress ?? $last?->framedipaddress ?? '-'),
+                    'mac_address'      => (string) ($s?->callingstationid ?? $last?->callingstationid ?? $c->mac_address ?? '-'),
+                    'status'           => $statusKey,
+                    'has_real_event'   => $hasRealSessionTime,
+                    'event_ts'         => $eventTs,
+                    'time_mode'        => $timeMode,
+                    'activation_date'  => $c->activation_date,
+                    'disconnect_cause' => $causeDesc,
+                    'package_name'     => (string) ($c->package_name ?? 'Paket Reguler'),
+                ];
             }
 
-            // Nomor telepon & Link WhatsApp Follow-up Cerdas
-            $phoneClean = preg_replace('/[^0-9]/', '', (string) $c->phone);
-            if (str_starts_with($phoneClean, '0')) {
-                $phoneClean = '62' . substr($phoneClean, 1);
-            }
-            $waStatusText = $isOnline
-                ? "aktif normal"
-                : ($last?->acctstoptime
-                    ? "terputus sejak {$eventTime->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s')} WIB"
-                    : "sedang tidak terhubung (offline)");
-            $waMsg = rawurlencode("Halo Bpk/Ibu {$c->name} ({$c->customer_code}), kami mendeteksi koneksi internet Anda {$waStatusText}. Apakah membutuhkan bantuan teknisi?");
-            $waUrl = !empty($phoneClean) ? "https://wa.me/{$phoneClean}?text={$waMsg}" : null;
+            usort($pppoeRaw, static function ($a, $b) {
+                $realCmp = ((int) $b['has_real_event']) <=> ((int) $a['has_real_event']);
+                return $realCmp !== 0 ? $realCmp : ($b['event_ts'] <=> $a['event_ts']);
+            });
 
-            $pppoeItems[] = [
-                'id'               => $c->id,
-                'service_type'     => 'pppoe',
-                'access_label'     => $isMemberHotspot ? 'HOTSPOT' : 'PPPOE',
-                'customer_code'    => $c->customer_code,
-                'name'             => $c->name,
-                'phone'            => $c->phone ?? '-',
-                'username'         => $primaryUser,
-                'area_name'        => $c->areaModel?->name ?? 'Default Area',
-                'odp_name'         => $c->ont?->odp?->name ?? 'Belum Ada ODP',
-                'ip_address'       => $s?->framedipaddress ?? $last?->framedipaddress ?? '-',
-                'mac_address'      => $s?->callingstationid ?? $last?->callingstationid ?? $c->ont?->mac_address ?? '-',
-                'status'           => $statusKey,
-                'has_real_event'   => $hasRealSessionTime,
-                'exact_timestamp'  => $eventTime->toIso8601String(),
-                'full_time'        => $fullTimeStr,
-                'time_ago'         => $timeAgoStr,
-                'disconnect_cause' => $causeDesc,
-                'package_name'     => $c->package?->name ?? 'Paket Reguler',
-                'whatsapp_url'     => $waUrl,
-            ];
-        }
+            $pppoeTotal = count($pppoeRaw);
+            $pppoeUptimeRate = $pppoeTotal > 0 ? round(($pppoeOnlineCount / $pppoeTotal) * 100, 1) : 100;
 
-        usort($pppoeItems, function ($a, $b) {
-            $realA = !empty($a['has_real_event']) ? 1 : 0;
-            $realB = !empty($b['has_real_event']) ? 1 : 0;
-            if ($realA !== $realB) {
-                return $realB <=> $realA;
-            }
-            return strcmp($b['exact_timestamp'], $a['exact_timestamp']);
-        });
+            // ── 3. Data Hotspot & Voucher Terjual Hari Ini ──────────────────────────────
+            $hotspotRaw = [];
+            $hotspotOnlineCount = 0;
+            $hotspotDownCount = 0;
+            $voucherAvailableCount = 0;
+            $voucherSalesToday = 0;
+            $voucherCountToday = 0;
+            $voucherBreakdown = [];
+            $recentVouchers = [];
+            $expiredVoucherCount = 0;
+            $expiredVouchersList = [];
 
-        $pppoeTotal = count($pppoeItems);
-        $pppoeUptimeRate = $pppoeTotal > 0 ? round(($pppoeOnlineCount / $pppoeTotal) * 100, 1) : 100;
-
-        // ── 3. Data Hotspot & Voucher Terjual Hari Ini ──────────────────────────────
-        $hotspotItems = [];
-        $hotspotOnlineCount = 0;
-        $hotspotDownCount = 0;
-        $voucherAvailableCount = 0;
-        $voucherSalesToday = 0;
-        $voucherCountToday = 0;
-        $voucherBreakdown = [];
-        $recentVouchers = [];
-        $expiredVoucherCount = 0;
-        $expiredVouchersList = [];
-
-        try {
-            if (class_exists(Voucher::class)) {
-                // Auto sinkronkan status voucher yang durasinya telah habis menjadi expired
-                try {
-                    \App\Http\Controllers\VoucherController::checkAndExpireVouchers();
-                } catch (\Throwable $e) {}
-
-                $voucherAvailableCount = Voucher::where('status', 'available')->count();
-                $expiredVoucherCount = Voucher::where('status', 'expired')->count();
-
-                $expiredVouchersList = Voucher::with(['profile', 'reseller.customer', 'reseller.user', 'customer.areaModel'])
-                    ->where('status', 'expired')
-                    ->orderByDesc('updated_at')
-                    ->limit(50)
-                    ->get()
-                    ->map(fn($v) => [
-                        'id'              => $v->id,
-                        'code'            => $v->code,
-                        'username'        => $v->username ?: $v->code,
-                        'profile_name'    => $v->profile?->name ?? 'Hotspot Reguler',
-                        'duration'        => $v->profile?->duration ?? '-',
-                        'price'           => (float) ($v->profile?->price ?? 0),
-                        'price_formatted' => 'Rp ' . number_format($v->profile?->price ?? 0, 0, ',', '.'),
-                        'reseller_name'   => $v->reseller?->customer?->name ?? $v->reseller?->user?->name ?? $v->reseller?->name ?? 'Admin / Langsung',
-                        'area_name'       => $v->customer?->areaModel?->name ?? 'Hotspot Area',
-                        'is_free'         => (bool) ($v->is_free ?? false),
-                        'used_at'         => $v->used_at ? Carbon::parse($v->used_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB' : '-',
-                        'expired_at'      => Carbon::parse($v->updated_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
-                        'time_ago'        => Carbon::parse($v->updated_at)->diffForHumans(),
-                    ]);
-
-                // Voucher yang digunakan / terjual sesuai periode
-                $todayUsedVouchers = Voucher::with(['profile', 'reseller.user'])
-                    ->where('status', 'used')
-                    ->where('used_at', '>=', $periodStart)
-                    ->get();
-
-                $voucherCountToday = $todayUsedVouchers->count();
-                $voucherSalesToday = (float) $todayUsedVouchers->sum(fn($v) => (float) ($v->profile?->price ?? 0));
-
-                // Breakdown per profile HANYA untuk voucher yang benar-benar terjual hari ini (100% Real)
-                $targetBreakdownVouchers = $todayUsedVouchers;
-
-                $grouped = $targetBreakdownVouchers->groupBy(fn($v) => $v->profile?->name ?? 'Hotspot Reguler');
-                foreach ($grouped as $profName => $groupItems) {
-                    $itemPrice = (float) ($groupItems->first()->profile?->price ?? 0);
-                    $subTotal = (float) $groupItems->sum(fn($v) => (float) ($v->profile?->price ?? 0));
-                    $voucherBreakdown[] = [
-                        'profile_name' => $profName,
-                        'count'        => $groupItems->count(),
-                        'price'        => $itemPrice,
-                        'price_formatted' => 'Rp ' . number_format($itemPrice, 0, ',', '.'),
-                        'subtotal'     => $subTotal,
-                        'subtotal_formatted' => 'Rp ' . number_format($subTotal, 0, ',', '.'),
-                    ];
-                }
-
-                // Ambil daftar sesi Hotspot terbaru (50 item)
-                $sampleVouchers = Voucher::with(['profile', 'reseller.user'])
-                    ->whereIn('status', ['used', 'expired'])
-                    ->orderByDesc('used_at')
-                    ->take(50)
-                    ->get();
-
-                foreach ($sampleVouchers as $v) {
-                    $vUser = $v->username ?: $v->code;
-                    $vUserKey = mb_strtolower(trim((string) $vUser));
-                    $vSession = $onlineLookup[$vUserKey] ?? null;
-                    $vLast = $lastDisconnectLookup[$vUserKey] ?? null;
-                    $isVOnline = !is_null($vSession) || in_array($vUserKey, $activeHotspotLower, true);
-                    if ($isVOnline) {
-                        $vStatus = 'up';
-                        $hotspotOnlineCount++;
-                    } elseif ($v->status === 'expired') {
-                        $vStatus = 'expired';
-                        $hotspotDownCount++;
-                    } else {
-                        $vStatus = 'down';
-                        $hotspotDownCount++;
+            try {
+                if (class_exists(Voucher::class)) {
+                    // Throttle expire sync maksimal 1x per 60 detik agar tidak menulis DB di setiap buka menu
+                    if (\Illuminate\Support\Facades\Cache::add('rt_voucher_expire_lock', 1, 60)) {
+                        try {
+                            \App\Http\Controllers\VoucherController::checkAndExpireVouchers();
+                        } catch (\Throwable $e) {}
                     }
 
-                    $usedTime = $vSession?->acctstarttime
-                        ? Carbon::parse($vSession->acctstarttime)
-                        : ($vLast?->acctstoptime
-                            ? Carbon::parse($vLast->acctstoptime)
-                            : ($v->used_at ? Carbon::parse($v->used_at) : Carbon::parse($v->updated_at)));
-                    $disconnectCause = $vStatus === 'up' ? 'Sesi Aktif' : ($vStatus === 'expired' ? 'Masa Aktif Habis (Expired)' : 'Masa Aktif Selesai / Offline');
-                    $hotspotItems[] = [
-                        'id'               => $v->id,
-                        'service_type'     => 'hotspot',
-                        'access_label'     => 'HOTSPOT',
-                        'customer_code'    => $v->code,
-                        'name'             => 'Hotspot: ' . $v->code,
-                        'phone'            => '-',
-                        'username'         => $vUser,
-                        'area_name'        => 'Hotspot Area',
-                        'odp_name'         => 'Access Point',
-                        'ip_address'       => $vSession?->framedipaddress ?? $vLast?->framedipaddress ?? '-',
-                        'mac_address'      => $vSession?->callingstationid ?? $vLast?->callingstationid ?? '-',
-                        'status'           => $vStatus,
-                        'has_real_event'   => true,
-                        'exact_timestamp'  => $usedTime->toIso8601String(),
-                        'full_time'        => $usedTime->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
-                        'time_ago'         => $usedTime->diffForHumans(),
-                        'disconnect_cause' => $disconnectCause,
-                        'package_name'     => $v->profile?->name ?? 'Hotspot Reguler',
-                        'price'            => (float) ($v->profile?->price ?? 0),
-                        'price_formatted'  => 'Rp ' . number_format($v->profile?->price ?? 0, 0, ',', '.'),
-                        'reseller_name'    => $v->reseller?->name ?? $v->reseller?->user?->name ?? 'Admin / Langsung',
-                        'whatsapp_url'     => null,
-                    ];
+                    $voucherCounts = Voucher::whereIn('status', ['available', 'expired'])
+                        ->selectRaw('status, COUNT(*) as cnt')
+                        ->groupBy('status')
+                        ->pluck('cnt', 'status');
+                    $voucherAvailableCount = (int) ($voucherCounts['available'] ?? 0);
+                    $expiredVoucherCount = (int) ($voucherCounts['expired'] ?? 0);
 
-                    if (count($recentVouchers) < 15) {
-                        $recentVouchers[] = [
+                    $expiredVouchersList = Voucher::with(['profile:id,name,duration,price', 'reseller.customer:id,name', 'reseller.user:id,name', 'customer.areaModel:id,name'])
+                        ->where('status', 'expired')
+                        ->orderByDesc('updated_at')
+                        ->limit(50)
+                        ->get(['id', 'code', 'username', 'profile_id', 'reseller_id', 'customer_id', 'is_free', 'used_at', 'updated_at'])
+                        ->map(fn($v) => [
+                            'id'              => $v->id,
+                            'code'            => $v->code,
+                            'username'        => $v->username ?: $v->code,
+                            'profile_name'    => $v->profile?->name ?? 'Hotspot Reguler',
+                            'duration'        => $v->profile?->duration ?? '-',
+                            'price'           => (float) ($v->profile?->price ?? 0),
+                            'price_formatted' => 'Rp ' . number_format($v->profile?->price ?? 0, 0, ',', '.'),
+                            'reseller_name'   => $v->reseller?->customer?->name ?? $v->reseller?->user?->name ?? $v->reseller?->name ?? 'Admin / Langsung',
+                            'area_name'       => $v->customer?->areaModel?->name ?? 'Hotspot Area',
+                            'is_free'         => (bool) ($v->is_free ?? false),
+                            'used_at'         => $v->used_at ? Carbon::parse($v->used_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB' : '-',
+                            'expired_at'      => Carbon::parse($v->updated_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
+                            'time_ago'        => Carbon::parse($v->updated_at)->diffForHumans(),
+                        ])->values()->all();
+
+                    // Agregasi voucher terjual per profil langsung di SQL
+                    $salesRows = Voucher::query()
+                        ->leftJoin('voucher_profiles as vp', 'vp.id', '=', 'vouchers.profile_id')
+                        ->where('vouchers.status', 'used')
+                        ->where('vouchers.used_at', '>=', $periodStart)
+                        ->selectRaw("COALESCE(vp.name, 'Hotspot Reguler') as profile_name, COALESCE(vp.price, 0) as price, COUNT(*) as cnt, SUM(COALESCE(vp.price, 0)) as subtotal")
+                        ->groupBy('profile_name', 'price')
+                        ->applyScopes()
+                        ->toBase()
+                        ->get();
+
+                    foreach ($salesRows as $sr) {
+                        $cnt = (int) $sr->cnt;
+                        $price = (float) $sr->price;
+                        $subTotal = (float) $sr->subtotal;
+                        $voucherCountToday += $cnt;
+                        $voucherSalesToday += $subTotal;
+                        $voucherBreakdown[] = [
+                            'profile_name'       => $sr->profile_name,
+                            'count'              => $cnt,
+                            'price'              => $price,
+                            'price_formatted'    => 'Rp ' . number_format($price, 0, ',', '.'),
+                            'subtotal'           => $subTotal,
+                            'subtotal_formatted' => 'Rp ' . number_format($subTotal, 0, ',', '.'),
+                        ];
+                    }
+
+                    // Daftar sesi Hotspot terbaru (50 item)
+                    $sampleVouchers = Voucher::with(['profile:id,name,price', 'reseller.user:id,name'])
+                        ->whereIn('status', ['used', 'expired'])
+                        ->orderByDesc('used_at')
+                        ->take(50)
+                        ->get(['id', 'code', 'username', 'status', 'profile_id', 'reseller_id', 'used_at', 'updated_at']);
+
+                    foreach ($sampleVouchers as $v) {
+                        $vUser = $v->username ?: $v->code;
+                        $vUserKey = strtolower(trim((string) $vUser));
+                        $vSession = $onlineLookup[$vUserKey] ?? null;
+                        $vLast = $lastDisconnectLookup[$vUserKey] ?? null;
+                        $isVOnline = !is_null($vSession) || isset($activeHotspotMap[$vUserKey]);
+                        if ($isVOnline) {
+                            $vStatus = 'up';
+                            $hotspotOnlineCount++;
+                        } elseif ($v->status === 'expired') {
+                            $vStatus = 'expired';
+                            $hotspotDownCount++;
+                        } else {
+                            $vStatus = 'down';
+                            $hotspotDownCount++;
+                        }
+
+                        $usedRaw = $vSession?->acctstarttime ?: ($vLast?->acctstoptime ?: ($v->used_at ?: $v->updated_at));
+                        $usedTs = (int) strtotime((string) $usedRaw);
+                        $disconnectCause = $vStatus === 'up' ? 'Sesi Aktif' : ($vStatus === 'expired' ? 'Masa Aktif Habis (Expired)' : 'Masa Aktif Selesai / Offline');
+                        $hotspotRaw[] = [
                             'id'               => $v->id,
-                            'code'             => $v->code,
-                            'profile_name'     => $v->profile?->name ?? 'Hotspot Reguler',
-                            'price'            => (float) ($v->profile?->price ?? 0),
-                            'price_formatted'  => 'Rp ' . number_format($v->profile?->price ?? 0, 0, ',', '.'),
-                            'full_time'        => $usedTime->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
-                            'time_ago'         => $usedTime->diffForHumans(),
-                            'reseller_name'    => $v->reseller?->name ?? $v->reseller?->user?->name ?? 'Admin / Langsung',
+                            'service_type'     => 'hotspot',
+                            'access_label'     => 'HOTSPOT',
+                            'customer_code'    => (string) $v->code,
+                            'name'             => 'Hotspot: ' . $v->code,
+                            'phone'            => '-',
+                            'username'         => (string) $vUser,
+                            'area_name'        => 'Hotspot Area',
+                            'odp_name'         => 'Access Point',
+                            'ip_address'       => (string) ($vSession?->framedipaddress ?? $vLast?->framedipaddress ?? '-'),
+                            'mac_address'      => (string) ($vSession?->callingstationid ?? $vLast?->callingstationid ?? '-'),
+                            'status'           => $vStatus,
+                            'has_real_event'   => true,
+                            'event_ts'         => $usedTs,
+                            'time_mode'        => 'hotspot',
+                            'activation_date'  => null,
+                            'disconnect_cause' => $disconnectCause,
+                            'package_name'     => (string) ($v->profile?->name ?? 'Hotspot Reguler'),
+                        ];
+
+                        if (count($recentVouchers) < 15) {
+                            $usedTime = $usedTs > 0 ? Carbon::createFromTimestamp($usedTs, 'Asia/Jakarta') : Carbon::now('Asia/Jakarta');
+                            $recentVouchers[] = [
+                                'id'              => $v->id,
+                                'code'            => $v->code,
+                                'profile_name'    => $v->profile?->name ?? 'Hotspot Reguler',
+                                'price'           => (float) ($v->profile?->price ?? 0),
+                                'price_formatted' => 'Rp ' . number_format($v->profile?->price ?? 0, 0, ',', '.'),
+                                'full_time'       => $usedTime->translatedFormat('d M Y, H:i:s') . ' WIB',
+                                'time_ago'        => $usedTime->diffForHumans(),
+                                'reseller_name'   => $v->reseller?->name ?? $v->reseller?->user?->name ?? 'Admin / Langsung',
+                            ];
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {}
+
+            $hotspotTotal = $hotspotOnlineCount + $hotspotDownCount;
+            $hotspotUptimeRate = $hotspotTotal > 0 ? round(($hotspotOnlineCount / $hotspotTotal) * 100, 1) : 100;
+
+            // ── 4. Isi Saldo Reseller / Agen Hari Ini ─────────────────────────────────────
+            $topupAmountToday = 0;
+            $topupCountToday = 0;
+            $topupTotalAll = 0;
+            $recentTopups = [];
+
+            try {
+                if (class_exists(ResellerTransaction::class)) {
+                    $topupAgg = ResellerTransaction::where('type', 'credit')
+                        ->selectRaw('SUM(amount) as total_all, SUM(CASE WHEN created_at >= ? THEN amount ELSE 0 END) as today_amount, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) as today_count', [$periodStart, $periodStart])
+                        ->first();
+                    $topupTotalAll = (float) ($topupAgg->total_all ?? 0);
+                    $topupAmountToday = (float) ($topupAgg->today_amount ?? 0);
+                    $topupCountToday = (int) ($topupAgg->today_count ?? 0);
+
+                    $recentTx = ResellerTransaction::where('type', 'credit')
+                        ->with(['reseller.user:id,name'])
+                        ->orderByDesc('created_at')
+                        ->take(6)
+                        ->get(['id', 'reseller_id', 'amount', 'description', 'created_at']);
+
+                    foreach ($recentTx as $tx) {
+                        $tTime = Carbon::parse($tx->created_at)->timezone('Asia/Jakarta');
+                        $recentTopups[] = [
+                            'id'               => $tx->id,
+                            'reseller_name'    => $tx->reseller?->name ?? $tx->reseller?->user?->name ?? ('Mitra #' . $tx->reseller_id),
+                            'amount'           => (float) $tx->amount,
+                            'amount_formatted' => 'Rp ' . number_format($tx->amount, 0, ',', '.'),
+                            'description'      => $tx->description ?: 'Top Up Saldo Mandiri / Payment Gateway',
+                            'full_time'        => $tTime->translatedFormat('d M Y, H:i:s') . ' WIB',
+                            'time_ago'         => $tTime->diffForHumans(),
                         ];
                     }
                 }
-            }
-        } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {}
 
-        $hotspotTotal = $hotspotOnlineCount + $hotspotDownCount;
-        $hotspotUptimeRate = $hotspotTotal > 0 ? round(($hotspotOnlineCount / $hotspotTotal) * 100, 1) : 100;
+            // ── 5. Deteksi Cerdas Gangguan Massal (Smart Outage Detection, murni integer timestamp) ──
+            $downClusters = [];
+            $outageDetected = false;
+            $outageSummary = '';
 
-        // ── 4. Isi Saldo Reseller / Agen Hari Ini ─────────────────────────────────────
-        $topupAmountToday = 0;
-        $topupCountToday = 0;
-        $topupTotalAll = 0;
-        $recentTopups = [];
-
-        try {
-            if (class_exists(ResellerTransaction::class)) {
-                $topupTodayQuery = ResellerTransaction::where('type', 'credit')->where('created_at', '>=', $periodStart);
-                $topupAmountToday = (float) $topupTodayQuery->sum('amount');
-                $topupCountToday = $topupTodayQuery->count();
-
-                $topupTotalAll = (float) ResellerTransaction::where('type', 'credit')->sum('amount');
-
-                $recentTx = ResellerTransaction::where('type', 'credit')
-                    ->with(['reseller.user'])
-                    ->orderByDesc('created_at')
-                    ->take(6)
-                    ->get();
-
-                foreach ($recentTx as $tx) {
-                    $tTime = Carbon::parse($tx->created_at);
-                    $recentTopups[] = [
-                        'id'               => $tx->id,
-                        'reseller_name'    => $tx->reseller?->name ?? $tx->reseller?->user?->name ?? ('Mitra #' . $tx->reseller_id),
-                        'amount'           => (float) $tx->amount,
-                        'amount_formatted' => 'Rp ' . number_format($tx->amount, 0, ',', '.'),
-                        'description'      => $tx->description ?: 'Top Up Saldo Mandiri / Payment Gateway',
-                        'full_time'        => $tTime->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
-                        'time_ago'         => $tTime->diffForHumans(),
-                    ];
-                }
-            }
-        } catch (\Throwable $e) {}
-
-        // ── 6. Deteksi Cerdas Gangguan Massal (Smart Outage Detection) ────────────────
-        $downClusters = [];
-        $outageDetected = false;
-        $outageSummary = '';
-
-        // Hindari false alarm jika seluruh sistem / RADIUS belum memiliki sesi aktif sama sekali
-        $isGlobalOutageOrNoRadius = ($pppoeTotal > 20 && $pppoeOnlineCount === 0);
-
-        if (!$isGlobalOutageOrNoRadius) {
-            $now = Carbon::now();
-            // Hanya evaluasi pelanggan yang benar-benar memiliki sesi RADIUS terputus baru-baru ini (maksimal 2 jam terakhir) dengan ODP valid
-            $recentDownPPPoE = array_filter($pppoeItems, function ($item) use ($now) {
-                if ($item['status'] !== 'down' || empty($item['has_real_event'])) return false;
-                $odp = $item['odp_name'] ?? '';
-                if (empty($odp) || $odp === 'Belum Ada ODP' || $odp === 'ODP Default') return false;
-
-                // Pastikan disconnect baru terjadi (dalam 2 jam terakhir)
-                if (!empty($item['exact_timestamp'])) {
-                    try {
-                        $diffMinutes = $now->diffInMinutes(Carbon::parse($item['exact_timestamp']));
-                        return $diffMinutes <= 120; // 2 jam terakhir
-                    } catch (\Throwable $e) {
-                        return false;
+            $isGlobalOutageOrNoRadius = ($pppoeTotal > 20 && $pppoeOnlineCount === 0);
+            if (!$isGlobalOutageOrNoRadius) {
+                $nowTs = time();
+                $odpGroups = [];
+                foreach ($pppoeRaw as $item) {
+                    if ($item['status'] !== 'down' || empty($item['has_real_event'])) continue;
+                    $odp = $item['odp_name'] ?? '';
+                    if ($odp === '' || $odp === 'Belum Ada ODP' || $odp === 'ODP Default') continue;
+                    if ($item['event_ts'] > 0 && abs($nowTs - $item['event_ts']) <= 7200) {
+                        $odpGroups[$odp][] = $item;
                     }
                 }
-                return false;
-            });
 
-            // Kelompokkan pelanggan DOWN berdasarkan ODP
-            $odpGroups = [];
-            foreach ($recentDownPPPoE as $item) {
-                $odpKey = $item['odp_name'];
-                $odpGroups[$odpKey][] = $item;
-            }
-
-            foreach ($odpGroups as $odpName => $itemsInOdp) {
-                // Periksa apakah ada minimal 2 pelanggan yang terputus bersamaan dalam selisih <= 30 menit
-                if (count($itemsInOdp) >= 2) {
-                    $timestamps = array_map(fn($it) => Carbon::parse($it['exact_timestamp'])->timestamp, $itemsInOdp);
+                foreach ($odpGroups as $odpName => $itemsInOdp) {
+                    if (count($itemsInOdp) < 2) continue;
+                    $timestamps = array_column($itemsInOdp, 'event_ts');
                     sort($timestamps);
                     $hasSimultaneous = false;
-                    for ($i = 0; $i < count($timestamps) - 1; $i++) {
-                        if (($timestamps[$i + 1] - $timestamps[$i]) <= 1800) { // 30 menit
+                    for ($i = 0, $n = count($timestamps) - 1; $i < $n; $i++) {
+                        if (($timestamps[$i + 1] - $timestamps[$i]) <= 1800) {
                             $hasSimultaneous = true;
                             break;
                         }
                     }
-
                     if ($hasSimultaneous) {
                         $custNames = array_map(fn($it) => $it['name'] . ' (' . $it['customer_code'] . ')', $itemsInOdp);
                         $outageDetected = true;
@@ -2004,199 +2059,246 @@ class DashboardController extends Controller
                         ];
                     }
                 }
+
+                if ($outageDetected) {
+                    $totalAffected = array_sum(array_column($downClusters, 'affected_count'));
+                    $odpListStr = implode(', ', array_column($downClusters, 'target_name'));
+                    $outageSummary = "⚠️ Terdeteksi {$totalAffected} pelanggan offline bersamaan pada ODP: {$odpListStr}. Segera periksa jalur distribusi.";
+                }
             }
 
-            if ($outageDetected) {
-                $totalAffected = array_sum(array_column($downClusters, 'affected_count'));
-                $odpListStr = implode(', ', array_column($downClusters, 'target_name'));
-                $outageSummary = "⚠️ Terdeteksi {$totalAffected} pelanggan offline bersamaan pada ODP: {$odpListStr}. Segera periksa jalur distribusi.";
-            }
-        }
+            // ── 6. Gabung & Urutkan Feed Mentah ────────────────────────────────────────
+            $allEventsRaw = array_merge($pppoeRaw, $hotspotRaw);
+            usort($allEventsRaw, static function ($a, $b) {
+                $realCmp = ((int) $b['has_real_event']) <=> ((int) $a['has_real_event']);
+                return $realCmp !== 0 ? $realCmp : ($b['event_ts'] <=> $a['event_ts']);
+            });
 
-        // ── 7. Feed Aktivitas Koneksi UP & DOWN Terkini ──────────────────────────────
-        $allEvents = array_merge($pppoeItems, $hotspotItems);
-        // Prioritaskan sesi yang memiliki riwayat waktu RADIUS nyata (has_real_event = true), lalu urutkan waktu terbaru
-        usort($allEvents, function ($a, $b) {
-            $realA = !empty($a['has_real_event']) ? 1 : 0;
-            $realB = !empty($b['has_real_event']) ? 1 : 0;
-            if ($realA !== $realB) {
-                return $realB <=> $realA;
+            // ── 7. Unpaid & Isolir Billing & Pending Count ─────────────────────────────
+            $invoiceBase = Invoice::query()
+                ->where('is_reseller_balance', false)
+                ->where('invoice_number', 'not like', 'INV-MIG-%')
+                ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+                ->where(function ($q) {
+                    $q->where('period_year', '>', 2026)
+                      ->orWhere(function ($sub) {
+                          $sub->where('period_year', 2026)->where('period_month', '>', 10);
+                      })
+                      ->orWhere(function ($sub) {
+                          $sub->where('is_prorata', true)->orWhere('billing_type', 'prorata');
+                      });
+                });
+            $invoiceBase->whereHas('customer', fn ($q) => $applyAreaScope($q)->where('status', '!=', 'terminated')->whereNotIn('service_status', ['gratis', 'free_home']));
+            $unpaidCount = (clone $invoiceBase)->count();
+
+            $unpaidCustomers = (clone $invoiceBase)
+                ->with(['customer:id,name,customer_code,phone,area_id', 'customer.areaModel:id,name'])
+                ->orderByDesc('id')
+                ->limit(10)
+                ->get(['id', 'customer_id', 'invoice_number', 'amount'])
+                ->map(fn($inv) => [
+                    'id'             => $inv->id,
+                    'customer_name'  => $inv->customer?->name ?? 'Pelanggan',
+                    'customer_code'  => $inv->customer?->customer_code ?? '-',
+                    'invoice_number' => $inv->invoice_number,
+                    'area_name'      => $inv->customer?->areaModel?->name ?? 'Area Default',
+                    'amount'         => $inv->amount,
+                    'customer_phone' => $inv->customer?->phone ?? '-',
+                ])->values()->all();
+
+            $isolirBase = Customer::query()->where(function ($q) {
+                $q->where('status', 'suspended')->orWhere('service_status', 'isolir');
+            });
+            $applyAreaScope($isolirBase);
+            $isolirCount = (clone $isolirBase)->count();
+
+            $isolirCustomers = (clone $isolirBase)
+                ->with(['areaModel:id,name'])
+                ->orderByDesc('id')
+                ->limit(10)
+                ->get(['id', 'name', 'customer_code', 'phone', 'area_id'])
+                ->map(fn($c) => [
+                    'id'            => $c->id,
+                    'name'          => $c->name,
+                    'customer_code' => $c->customer_code,
+                    'area_name'     => $c->areaModel?->name ?? 'Area Default',
+                    'phone'         => $c->phone ?? '-',
+                ])->values()->all();
+
+            $pendingQuery = Customer::query()->whereNotNull('package_id')->whereIn('status', ['booking', 'survey', 'installing', 'menunggu_aktivasi']);
+            $applyAreaScope($pendingQuery);
+            $pendingCount = $pendingQuery->count();
+
+            // ── 8. Kapasitas CPU Router MikroTik (otomatis hit cache dari probeRouter di atas!) ──
+            try {
+                $capacity = $capacityService->detect($allowedNasIds);
+            } catch (\Throwable $e) {
+                $capacity = ['max_capacity' => 0, 'source' => 'unknown', 'cpu_load' => null, 'devices' => []];
             }
-            return strcmp($b['exact_timestamp'], $a['exact_timestamp']);
+
+            // Siapkan preview modal PPPoE (50 teratas: prioritaskan yang down terbaru agar sample kartu selalu terisi)
+            $pppoePreviewRaw = array_slice($pppoeRaw, 0, 50);
+            $hasDownInPreview = false;
+            foreach ($pppoePreviewRaw as $pItem) {
+                if ($pItem['status'] === 'down') { $hasDownInPreview = true; break; }
+            }
+            if (!$hasDownInPreview && $pppoeDownCount > 0) {
+                $downSamples = array_slice(array_values(array_filter($pppoeRaw, fn($i) => $i['status'] === 'down')), 0, 5);
+                $pppoePreviewRaw = array_slice(array_merge($downSamples, $pppoePreviewRaw), 0, 50);
+            }
+
+            return [
+                'all_events_raw'        => $allEventsRaw,
+                'pppoe_preview_raw'     => $pppoePreviewRaw,
+                'hotspot_preview_raw'   => array_slice($hotspotRaw, 0, 50),
+                'capacity'              => $capacity,
+                'traffic'               => $realTraffic,
+                'pppoe_meta'            => [
+                    'online'      => $pppoeOnlineCount,
+                    'down'        => $pppoeDownCount,
+                    'isolir'      => $pppoeIsolirCount,
+                    'total'       => $pppoeTotal,
+                    'uptime_rate' => $pppoeUptimeRate,
+                ],
+                'hotspot_meta'          => [
+                    'online'      => $hotspotOnlineCount,
+                    'down'        => $hotspotDownCount,
+                    'expired'     => $expiredVoucherCount,
+                    'available'   => $voucherAvailableCount,
+                    'total'       => $hotspotTotal,
+                    'uptime_rate' => $hotspotUptimeRate,
+                ],
+                'pending_count'         => $pendingCount,
+                'expired_voucher_count' => $expiredVoucherCount,
+                'expired_vouchers'      => $expiredVouchersList,
+                'unpaid_count'          => $unpaidCount,
+                'isolir_count'          => $isolirCount,
+                'unpaid_customers'      => $unpaidCustomers,
+                'isolir_customers'      => $isolirCustomers,
+                'period_label'          => $periodLabel,
+                'topup'                 => [
+                    'today_amount'           => $topupAmountToday,
+                    'today_amount_formatted' => 'Rp ' . number_format($topupAmountToday, 0, ',', '.'),
+                    'today_count'            => $topupCountToday,
+                    'total_all_time'         => $topupTotalAll,
+                    'total_all_formatted'    => 'Rp ' . number_format($topupTotalAll, 0, ',', '.'),
+                    'recent_topups'          => $recentTopups,
+                    'period_label'           => $periodLabel,
+                ],
+                'voucher_sales'         => [
+                    'today_amount'           => $voucherSalesToday,
+                    'today_amount_formatted' => 'Rp ' . number_format($voucherSalesToday, 0, ',', '.'),
+                    'today_count'            => $voucherCountToday,
+                    'breakdown'              => $voucherBreakdown,
+                    'recent_vouchers'        => $recentVouchers,
+                    'period_label'           => $periodLabel,
+                ],
+                'smart_outage'          => [
+                    'detected' => $outageDetected,
+                    'summary'  => $outageSummary,
+                    'clusters' => $downClusters,
+                ],
+                'last_updated'          => now()->timezone('Asia/Jakarta')->format('H:i:s'),
+                'last_updated_full'     => now()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
+            ];
         });
 
-        // Filter penerapan Search & Service & Status jika ada parameter
-        if (!empty($search)) {
-            $qLower = mb_strtolower($search);
-            $allEvents = array_values(array_filter($allEvents, function ($ev) use ($qLower) {
-                return str_contains(mb_strtolower($ev['name']), $qLower) ||
-                       str_contains(mb_strtolower($ev['customer_code']), $qLower) ||
-                       str_contains(mb_strtolower($ev['username']), $qLower) ||
-                       str_contains(mb_strtolower($ev['ip_address']), $qLower) ||
-                       str_contains(mb_strtolower($ev['mac_address']), $qLower) ||
-                       str_contains(mb_strtolower($ev['odp_name']), $qLower) ||
-                       str_contains(mb_strtolower($ev['phone']), $qLower);
+        // ── 9. Filter & Paginasi Feed di Server (Hanya kirim 10-100 baris aktif, bukan 1.579 baris!) ──
+        $events = $base['all_events_raw'];
+
+        $searchTrim = trim($search);
+        if ($searchTrim !== '') {
+            $qLower = strtolower($searchTrim);
+            $events = array_values(array_filter($events, static function ($ev) use ($qLower) {
+                return str_contains(strtolower($ev['name']), $qLower) ||
+                       str_contains(strtolower($ev['customer_code']), $qLower) ||
+                       str_contains(strtolower($ev['username']), $qLower) ||
+                       str_contains(strtolower($ev['ip_address']), $qLower) ||
+                       str_contains(strtolower($ev['mac_address']), $qLower) ||
+                       str_contains(strtolower($ev['odp_name']), $qLower) ||
+                       str_contains(strtolower($ev['phone']), $qLower);
             }));
         }
 
         if ($service !== 'all') {
-            $allEvents = array_values(array_filter($allEvents, fn($ev) => $ev['service_type'] === $service || mb_strtolower($ev['access_label'] ?? '') === $service));
+            $serviceLower = strtolower((string) $service);
+            $events = array_values(array_filter($events, static fn($ev) => $ev['service_type'] === $serviceLower || strtolower((string) ($ev['access_label'] ?? '')) === $serviceLower));
         }
 
         if ($statusFilter !== 'all') {
-            $allEvents = array_values(array_filter($allEvents, fn($ev) => $ev['status'] === $statusFilter));
+            $events = array_values(array_filter($events, static fn($ev) => $ev['status'] === $statusFilter));
         }
 
-        // Sediakan seluruh feed aktivitas agar tab filter (Semua/UP/DOWN/ISOLIR/EXPIRED) & paginasi lengkap 100%
-        $connectionFeed = $allEvents;
-
-        // ── 8. Unpaid & Isolir Billing ──────────────────────────────────────────────
-        $invoiceBase = Invoice::query()
-            ->where('is_reseller_balance', false)
-            ->where('invoice_number', 'not like', 'INV-MIG-%')
-            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
-            ->where(function ($q) {
-                $q->where('period_year', '>', 2026)
-                  ->orWhere(function ($sub) {
-                      $sub->where('period_year', 2026)->where('period_month', '>', 10);
-                  })
-                  ->orWhere(function ($sub) {
-                      $sub->where('is_prorata', true)->orWhere('billing_type', 'prorata');
-                  });
-            });
-        $invoiceBase->whereHas('customer', fn ($q) => $applyAreaScope($q)->where('status', '!=', 'terminated')->whereNotIn('service_status', ['gratis', 'free_home']));
-        $unpaidCount = (clone $invoiceBase)->count();
-
-        $unpaidCustomers = (clone $invoiceBase)
-            ->with(['customer.areaModel'])
-            ->orderByDesc('id')
-            ->limit(10)
-            ->get()
-            ->map(fn($inv) => [
-                'id'             => $inv->id,
-                'customer_name'  => $inv->customer?->name ?? 'Pelanggan',
-                'customer_code'  => $inv->customer?->customer_code ?? '-',
-                'invoice_number' => $inv->invoice_number,
-                'area_name'      => $inv->customer?->areaModel?->name ?? 'Area Default',
-                'amount'         => $inv->amount,
-                'customer_phone' => $inv->customer?->phone ?? '-',
-            ]);
-
-        $isolirBase = Customer::query()->where(function ($q) {
-            $q->where('status', 'suspended')->orWhere('service_status', 'isolir');
-        });
-        $applyAreaScope($isolirBase);
-        $isolirCount = (clone $isolirBase)->count();
-
-        $isolirCustomers = (clone $isolirBase)
-            ->with(['areaModel'])
-            ->orderByDesc('id')
-            ->limit(10)
-            ->get()
-            ->map(fn($c) => [
-                'id'            => $c->id,
-                'name'          => $c->name,
-                'customer_code' => $c->customer_code,
-                'area_name'     => $c->areaModel?->name ?? 'Area Default',
-                'phone'         => $c->phone ?? '-',
-            ]);
-
-        // ── 9. Deteksi Kapasitas Maksimal CPU Router MikroTik (Cerdas) ──────────────
-        $capacityService = app(\App\Services\RouterCapacityService::class);
-        try {
-            $capacity = $capacityService->detect(
-                $capacityService->nasIdsForScope($areaId, $canViewAllAreas, $userAccessibleAreaIds)
-            );
-        } catch (\Throwable $e) {
-            $capacity = ['max_capacity' => 0, 'source' => 'unknown', 'cpu_load' => null, 'devices' => []];
+        // Hitung counter tab status sebelum menerapkan quick-tab tabel
+        $tabCounts = ['all' => count($events), 'up' => 0, 'down' => 0, 'isolir' => 0, 'expired' => 0];
+        foreach ($events as $ev) {
+            $st = $ev['status'] ?? '';
+            if (isset($tabCounts[$st])) $tabCounts[$st]++;
         }
-        $maxCapacity = max(1, (int) $capacity['max_capacity']);
+
+        if ($tableStatus !== 'all' && in_array($tableStatus, ['up', 'down', 'isolir', 'expired'], true)) {
+            $events = array_values(array_filter($events, static fn($ev) => $ev['status'] === $tableStatus));
+        }
+
+        $feedTotal = count($events);
+        $feedPerPage = min(100, max(10, $feedPerPage));
+        $feedLastPage = max(1, (int) ceil($feedTotal / $feedPerPage));
+        $feedPage = min($feedLastPage, max(1, $feedPage));
+        $feedOffset = ($feedPage - 1) * $feedPerPage;
+        $pageSlice = array_slice($events, $feedOffset, $feedPerPage);
+
+        $connectionFeed = array_map(fn($it) => $this->formatRealtimeFeedItem($it), $pageSlice);
+        $pppoePreview = array_map(fn($it) => $this->formatRealtimeFeedItem($it), $base['pppoe_preview_raw']);
+        $hotspotPreview = array_map(fn($it) => $this->formatRealtimeFeedItem($it), $base['hotspot_preview_raw']);
+
+        $capacity = $base['capacity'];
+        $maxCapacity = max(1, (int) ($capacity['max_capacity'] ?? 0));
+        $pppoeMeta = $base['pppoe_meta'];
+        $hotspotMeta = $base['hotspot_meta'];
+
         if ($service === 'pppoe') {
-            $effectiveOnline = $pppoeOnlineCount;
+            $effectiveOnline = $pppoeMeta['online'];
         } elseif ($service === 'hotspot') {
-            $effectiveOnline = $hotspotOnlineCount;
+            $effectiveOnline = $hotspotMeta['online'];
         } else {
-            $effectiveOnline = $pppoeOnlineCount + $hotspotOnlineCount;
+            $effectiveOnline = $pppoeMeta['online'] + $hotspotMeta['online'];
         }
 
         return [
-            // Metrik Utama Realtime
             'real_online'           => $effectiveOnline,
             'max_capacity'          => $maxCapacity,
-            'capacity_source'       => $capacity['source'],
-            'capacity_cpu_load'     => $capacity['cpu_load'],
-            'capacity_devices'      => $capacity['devices'],
-            'online_voucher'        => $hotspotOnlineCount,
-            'online_billing'        => $pppoeOnlineCount,
-            'pending_count'         => (clone $custBase)->whereIn('status', ['booking', 'survey', 'installing', 'menunggu_aktivasi'])->count(),
-            'expired_voucher_count' => $expiredVoucherCount,
-            'expired_vouchers'      => $expiredVouchersList,
-            'unpaid_count'          => $unpaidCount,
-            'isolir_count'          => $isolirCount,
-            'unpaid_customers'      => $unpaidCustomers,
-            'isolir_customers'      => $isolirCustomers,
-            'period_label'          => $periodLabel,
-
-            // Trafik Internet Lengkap (100% Real)
-            // Preserve unavailable/null and coverage metadata all the way to the UI.
-            'traffic' => $realTraffic,
-
-            // PPPoE Stats & Items
-            'pppoe' => [
-                'online'      => $pppoeOnlineCount,
-                'down'        => $pppoeDownCount,
-                'isolir'      => $pppoeIsolirCount,
-                'total'       => $pppoeTotal,
-                'uptime_rate' => $pppoeUptimeRate,
-                'items'       => array_slice($pppoeItems, 0, 200),
+            'capacity_source'       => $capacity['source'] ?? 'unknown',
+            'capacity_cpu_load'     => $capacity['cpu_load'] ?? null,
+            'capacity_devices'      => $capacity['devices'] ?? [],
+            'online_voucher'        => $hotspotMeta['online'],
+            'online_billing'        => $pppoeMeta['online'],
+            'pending_count'         => $base['pending_count'],
+            'expired_voucher_count' => $base['expired_voucher_count'],
+            'expired_vouchers'      => $base['expired_vouchers'],
+            'unpaid_count'          => $base['unpaid_count'],
+            'isolir_count'          => $base['isolir_count'],
+            'unpaid_customers'      => $base['unpaid_customers'],
+            'isolir_customers'      => $base['isolir_customers'],
+            'period_label'          => $base['period_label'],
+            'traffic'               => $base['traffic'],
+            'pppoe'                 => array_merge($pppoeMeta, ['items' => $pppoePreview]),
+            'hotspot'               => array_merge($hotspotMeta, ['items' => $hotspotPreview]),
+            'topup'                 => $base['topup'],
+            'voucher_sales'         => $base['voucher_sales'],
+            'connection_feed'       => $connectionFeed,
+            'connection_feed_meta'  => [
+                'total'        => $feedTotal,
+                'per_page'     => $feedPerPage,
+                'current_page' => $feedPage,
+                'last_page'    => $feedLastPage,
+                'from'         => $feedTotal > 0 ? ($feedOffset + 1) : 0,
+                'to'           => min($feedOffset + $feedPerPage, $feedTotal),
+                'counts'       => $tabCounts,
             ],
-
-            // Hotspot Stats & Items
-            'hotspot' => [
-                'online'      => $hotspotOnlineCount,
-                'down'        => $hotspotDownCount,
-                'expired'     => $expiredVoucherCount,
-                'available'   => $voucherAvailableCount,
-                'total'       => $hotspotTotal,
-                'uptime_rate' => $hotspotUptimeRate,
-                'items'       => array_slice($hotspotItems, 0, 100),
-            ],
-
-            // Transaksi Isi Saldo
-            'topup' => [
-                'today_amount'           => $topupAmountToday,
-                'today_amount_formatted' => 'Rp ' . number_format($topupAmountToday, 0, ',', '.'),
-                'today_count'            => $topupCountToday,
-                'total_all_time'         => $topupTotalAll,
-                'total_all_formatted'    => 'Rp ' . number_format($topupTotalAll, 0, ',', '.'),
-                'recent_topups'          => $recentTopups,
-                'period_label'           => $periodLabel,
-            ],
-
-            // Voucher Terjual Sesuai Periode
-            'voucher_sales' => [
-                'today_amount'           => $voucherSalesToday,
-                'today_amount_formatted' => 'Rp ' . number_format($voucherSalesToday, 0, ',', '.'),
-                'today_count'            => $voucherCountToday,
-                'breakdown'              => $voucherBreakdown,
-                'recent_vouchers'        => $recentVouchers,
-                'period_label'           => $periodLabel,
-            ],
-
-            // Live Connection Events Feed (UP & DOWN dengan Waktu Lengkap)
-            'connection_feed' => $connectionFeed,
-
-            // Deteksi Gangguan Massal Cerdas
-            'smart_outage' => [
-                'detected' => $outageDetected,
-                'summary'  => $outageSummary,
-                'clusters' => $downClusters,
-            ],
-
-            'last_updated'      => now()->timezone('Asia/Jakarta')->format('H:i:s'),
-            'last_updated_full' => now()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
+            'smart_outage'          => $base['smart_outage'],
+            'last_updated'          => $base['last_updated'],
+            'last_updated_full'     => $base['last_updated_full'],
         ];
-        });
     }
 
     /**

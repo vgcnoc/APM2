@@ -37,6 +37,8 @@ class RouterCapacityService
 
     private const DEFAULT_SESSIONS_PER_CORE_GHZ = 200;
     private const LIVE_CACHE_SECONDS = 60;
+    private const OFFLINE_CACHE_SECONDS = 180;
+    private const CONNECT_TIMEOUT_SECONDS = 1.0;
 
     /**
      * Hitung kapasitas total untuk daftar NAS (null = semua NAS).
@@ -110,15 +112,19 @@ class RouterCapacityService
         $liveKey = "router_cpu_live_{$nas->id}";
         $lastKey = "router_cpu_last_{$nas->id}";
 
-        $live = Cache::remember($liveKey, self::LIVE_CACHE_SECONDS, function () use ($nas, $lastKey) {
-            $result = $this->readRouterResource($nas);
-            if ($result['status'] === 'online') {
-                Cache::forever($lastKey, $result);
+        $live = Cache::get($liveKey);
+        if (!is_array($live)) {
+            $live = $this->readRouterResource($nas);
+            if (($live['status'] ?? '') === 'online') {
+                Cache::put($liveKey, $live, self::LIVE_CACHE_SECONDS);
+                Cache::forever($lastKey, $live);
+            } else {
+                // Backoff 3 menit agar NAS offline tidak memblokir setiap request realtime
+                Cache::put($liveKey, $live, self::OFFLINE_CACHE_SECONDS);
             }
-            return $result;
-        });
+        }
 
-        if ($live['status'] === 'online') {
+        if (($live['status'] ?? '') === 'online') {
             return $live;
         }
 
@@ -133,6 +139,61 @@ class RouterCapacityService
         }
 
         return $live; // offline & belum pernah terdeteksi (capacity 0)
+    }
+
+    /**
+     * Seed hasil pembacaan /system/resource dari koneksi API yang sudah terbuka (hindari login ganda ke MikroTik).
+     */
+    public function seedFromResource(Nas $nas, array $res): void
+    {
+        if (empty($res)) {
+            return;
+        }
+        $name = $nas->shortname ?: $nas->nasname;
+        $cores = max(1, (int) ($res['cpu-count'] ?? 1));
+        $mhz   = (int) ($res['cpu-frequency'] ?? 0);
+        $arch  = strtolower((string) ($res['architecture-name'] ?? ''));
+
+        $payload = [
+            'type'        => 'router',
+            'nas_id'      => $nas->id,
+            'name'        => $name,
+            'status'      => 'online',
+            'board'       => $res['board-name'] ?? null,
+            'cpu'         => $res['cpu'] ?? null,
+            'arch'        => $arch ?: null,
+            'cores'       => $cores,
+            'mhz'         => $mhz,
+            'cpu_load'    => isset($res['cpu-load']) ? (int) $res['cpu-load'] : null,
+            'version'     => $res['version'] ?? null,
+            'capacity'    => $this->estimateCapacity($cores, $mhz, $arch),
+            'detected_at' => now()->timezone('Asia/Jakarta')->format('d M Y H:i'),
+            'error'       => null,
+        ];
+
+        Cache::put("router_cpu_live_{$nas->id}", $payload, self::LIVE_CACHE_SECONDS);
+        Cache::forever("router_cpu_last_{$nas->id}", $payload);
+    }
+
+    /**
+     * Tandai NAS sedang offline pada cache kapasitas agar tidak dicoba connect ulang segera setelah gagal.
+     */
+    public function markOffline(Nas $nas, string $error = 'Router tidak terjangkau'): void
+    {
+        $liveKey = "router_cpu_live_{$nas->id}";
+        if (Cache::has($liveKey)) {
+            return;
+        }
+        Cache::put($liveKey, [
+            'type'        => 'router',
+            'nas_id'      => $nas->id,
+            'name'        => $nas->shortname ?: $nas->nasname,
+            'status'      => 'offline',
+            'capacity'    => 0,
+            'cpu_load'    => null,
+            'detected_at' => now()->timezone('Asia/Jakarta')->format('d M Y H:i'),
+            'error'       => $error,
+        ], self::OFFLINE_CACHE_SECONDS);
     }
 
     private function readRouterResource(Nas $nas): array
@@ -157,7 +218,7 @@ class RouterCapacityService
 
         $client = new RouterOsApiClient();
         try {
-            $client->connect($host, $port, $nas->api_user, (string) $nas->api_password);
+            $client->connect($host, $port, $nas->api_user, (string) $nas->api_password, self::CONNECT_TIMEOUT_SECONDS);
             $res = $client->command('/system/resource/print')['rows'][0] ?? [];
         } catch (Throwable $e) {
             return $base + ['error' => $e->getMessage()];
