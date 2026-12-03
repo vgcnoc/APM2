@@ -250,7 +250,7 @@ class AffiliateService
      */
     public static function recordBookingCommission(Customer $customer): ?AffiliateCommission
     {
-        if (\App\Models\Customer::$isMigrating || !self::isOperationalFeeEligible($customer)) {
+        if ((\App\Models\Customer::$isMigrating && \App\Models\Customer::$migrationBypassCommission) || !self::isOperationalFeeEligible($customer)) {
             return null;
         }
 

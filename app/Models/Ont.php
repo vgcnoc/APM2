@@ -199,39 +199,42 @@ class Ont extends Model
                 }
 
                 // Jalankan sinkronisasi RADIUS setelah transaksi DB commit agar tidak memicu CoA/cross-connection lock di dalam transaksi
-                \Illuminate\Support\Facades\DB::afterCommit(function () use ($customerId, $oldPppoe, $newPppoe, $oldHotspot, $newHotspot) {
-                    try {
-                        $customer = \App\Models\Customer::find($customerId);
-                        if (!$customer) {
-                            return;
-                        }
+                // Hormati proteksi Safe Bypass saat Data Migration Center aktif
+                if (!(\App\Models\Customer::$isMigrating && \App\Models\Customer::$migrationBypassRadius)) {
+                    \Illuminate\Support\Facades\DB::afterCommit(function () use ($customerId, $oldPppoe, $newPppoe, $oldHotspot, $newHotspot) {
+                        try {
+                            $customer = \App\Models\Customer::find($customerId);
+                            if (!$customer) {
+                                return;
+                            }
 
-                        $radius = app(\App\Services\RadiusService::class);
-                        if (!$radius || !$radius->enabled()) {
-                            return;
-                        }
+                            $radius = app(\App\Services\RadiusService::class);
+                            if (!$radius || !$radius->enabled()) {
+                                return;
+                            }
 
-                        if ($oldPppoe && $oldPppoe !== $newPppoe) {
-                            $radius->guard(function ($rad) use ($oldPppoe) {
-                                $rad->removeUser($oldPppoe);
-                                $rad->disconnect($oldPppoe);
-                            });
-                        }
-                        if ($oldHotspot && $oldHotspot !== $newHotspot) {
-                            $radius->guard(function ($rad) use ($oldHotspot) {
-                                $rad->removeUser($oldHotspot);
-                                $rad->disconnect($oldHotspot);
-                            });
-                        }
+                            if ($oldPppoe && $oldPppoe !== $newPppoe) {
+                                $radius->guard(function ($rad) use ($oldPppoe) {
+                                    $rad->removeUser($oldPppoe);
+                                    $rad->disconnect($oldPppoe);
+                                });
+                            }
+                            if ($oldHotspot && $oldHotspot !== $newHotspot) {
+                                $radius->guard(function ($rad) use ($oldHotspot) {
+                                    $rad->removeUser($oldHotspot);
+                                    $rad->disconnect($oldHotspot);
+                                });
+                            }
 
-                        // Jangan jalankan syncCustomer/CoA disconnect pada pelanggan tahap pra-aktivasi (booking/survey/installing)
-                        if (!in_array($customer->status, ['booking', 'survey', 'installing'], true)) {
-                            $radius->syncCustomer($customer);
+                            // Jangan jalankan syncCustomer/CoA disconnect pada pelanggan tahap pra-aktivasi (booking/survey/installing)
+                            if (!in_array($customer->status, ['booking', 'survey', 'installing'], true)) {
+                                $radius->syncCustomer($customer);
+                            }
+                        } catch (\Throwable $e) {
+                            \Illuminate\Support\Facades\Log::warning('[Ont::saved] Sync error: ' . $e->getMessage());
                         }
-                    } catch (\Throwable $e) {
-                        \Illuminate\Support\Facades\Log::warning('[Ont::saved] Sync error: ' . $e->getMessage());
-                    }
-                });
+                    });
+                }
             }
         });
 

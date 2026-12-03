@@ -113,6 +113,9 @@ class Customer extends Model
 
     public static bool $isPurging = false;
     public static bool $isMigrating = false;
+    public static bool $migrationBypassRadius = true;
+    public static bool $migrationBypassCommission = true;
+    public static bool $migrationBypassWhatsapp = true;
 
 
     /**
@@ -696,8 +699,10 @@ class Customer extends Model
         });
 
         static::updated(function (Customer $customer) {
+            $bypassCommission = static::$isMigrating && static::$migrationBypassCommission;
+
             // 1. Sinkronisasi Affiliate Booking Commission jika sales_id berubah
-            if ($customer->status === 'active' && !static::$isMigrating && \App\Services\AffiliateService::isOperationalFeeEligible($customer) && $customer->wasChanged('sales_id') && $customer->sales_id && !in_array($customer->service_status, ['gratis', 'free_home'])) {
+            if ($customer->status === 'active' && !$bypassCommission && \App\Services\AffiliateService::isOperationalFeeEligible($customer) && $customer->wasChanged('sales_id') && $customer->sales_id && !in_array($customer->service_status, ['gratis', 'free_home'])) {
                 try {
                     \App\Services\AffiliateService::recordBookingCommission($customer);
                 } catch (\Throwable $e) {
@@ -709,7 +714,7 @@ class Customer extends Model
             $dateVal = $customer->activation_date ?: ($customer->registration_date ?: $customer->created_at);
             $isOct2026Eligible = !$customer->is_migrated || ($dateVal && \Carbon\Carbon::parse($dateVal)->startOfDay()->gte(\Carbon\Carbon::parse('2026-10-01')->startOfDay()));
 
-            if ($customer->status === 'active' && !static::$isMigrating && $isOct2026Eligible && ($customer->wasChanged('status') || $customer->wasChanged('activation_date') || $customer->wasChanged('sales_id') || $customer->wasChanged('area_id'))) {
+            if ($customer->status === 'active' && !$bypassCommission && $isOct2026Eligible && ($customer->wasChanged('status') || $customer->wasChanged('activation_date') || $customer->wasChanged('sales_id') || $customer->wasChanged('area_id'))) {
                 try {
                     \App\Services\TargetMarketService::processCustomerActivation($customer);
                 } catch (\Throwable $e) {
@@ -717,7 +722,7 @@ class Customer extends Model
                 }
             }
 
-            if ($customer->wasChanged('status') && $customer->status !== 'active' && $customer->getOriginal('status') === 'active' && !static::$isMigrating) {
+            if ($customer->wasChanged('status') && $customer->status !== 'active' && $customer->getOriginal('status') === 'active' && !$bypassCommission) {
                 try {
                     \App\Services\TargetMarketService::handleCustomerDeactivation($customer);
                 } catch (\Throwable $e) {

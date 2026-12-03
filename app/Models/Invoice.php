@@ -129,7 +129,7 @@ class Invoice extends Model
         });
 
         static::updated(function (Invoice $invoice) {
-            if (\App\Models\Customer::$isMigrating) {
+            if (\App\Models\Customer::$isMigrating && \App\Models\Customer::$migrationBypassCommission) {
                 return;
             }
             if ($invoice->wasChanged('status') && $invoice->status === 'paid' && !$invoice->is_reseller_balance) {

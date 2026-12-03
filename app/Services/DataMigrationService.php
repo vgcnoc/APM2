@@ -23,6 +23,7 @@ use App\Models\MaterialStock;
 use App\Models\MaterialTransaction;
 use App\Models\MaterialTransactionItem;
 use App\Models\CustomerInstalledMaterial;
+use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -30,6 +31,75 @@ use Illuminate\Support\Str;
 
 class DataMigrationService
 {
+    /**
+     * Parse Indonesian/US formatted currency or numeric amount safely.
+     * Examples:
+     *   "Rp 175.000"    -> 175000.0
+     *   "175,000"       -> 175000.0
+     *   "3.500.000,50"  -> 3500000.5
+     *   "3,500,000.50"  -> 3500000.5
+     *   "175000"        -> 175000.0
+     */
+    public static function parseCurrencyAmount($value): float
+    {
+        if ($value === null || $value === '' || $value === '-') {
+            return 0.0;
+        }
+        if (is_int($value) || is_float($value)) {
+            return (float) $value;
+        }
+
+        $str = trim((string) $value);
+        // Strip currency symbols, spaces, and letters (e.g. "Rp", "IDR")
+        $str = preg_replace('/[^\d.,\-]/', '', $str);
+        if ($str === '' || $str === '-' || $str === '.' || $str === ',') {
+            return 0.0;
+        }
+
+        $hasDot = str_contains($str, '.');
+        $hasComma = str_contains($str, ',');
+
+        if ($hasDot && $hasComma) {
+            // Whichever separator appears last is the decimal separator
+            if (strrpos($str, ',') > strrpos($str, '.')) {
+                // Indonesian format: 3.500.000,50
+                $str = str_replace('.', '', $str);
+                $str = str_replace(',', '.', $str);
+            } else {
+                // US format: 3,500,000.50
+                $str = str_replace(',', '', $str);
+            }
+        } elseif ($hasDot) {
+            // Multiple dots (1.500.000) OR single dot followed by exactly 3 digits (175.000) => thousands separator
+            if (substr_count($str, '.') > 1 || preg_match('/^\-?\d{1,3}\.\d{3}$/', $str)) {
+                $str = str_replace('.', '', $str);
+            }
+        } elseif ($hasComma) {
+            // Multiple commas (3,500,000) OR single comma followed by exactly 3 digits (175,000) => thousands separator
+            if (substr_count($str, ',') > 1 || preg_match('/^\-?\d{1,3},\d{3}$/', $str)) {
+                $str = str_replace(',', '', $str);
+            } else {
+                // Decimal comma (e.g. 175000,50)
+                $str = str_replace(',', '.', $str);
+            }
+        }
+
+        return is_numeric($str) ? (float) $str : 0.0;
+    }
+
+    /**
+     * Resolve boolean option supporting legacy/plural aliases.
+     */
+    protected static function resolveBoolOption(array $options, array $keys, bool $default = true): bool
+    {
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $options)) {
+                return filter_var($options[$key], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? (bool) $options[$key];
+            }
+        }
+        return $default;
+    }
+
     /**
      * Parse flexible date (handles YYYY-MM-DD, DD/MM/YYYY, and Excel serial numbers like 43770)
      */
@@ -1565,6 +1635,11 @@ class DataMigrationService
                 ->toArray();
         } catch (\Throwable $e) {}
 
+        $seenCustomerCodes = [];
+        $seenInvoiceNumbers = [];
+        $seenEmployeeEmails = [];
+        $seenOntSerials = [];
+
         foreach ($rows as $index => $row) {
             $rowNum = $index + 1;
             $rowErrors = [];
@@ -1579,26 +1654,26 @@ class DataMigrationService
                         $areasCache, $packagesCache, $usersCache, $userNamesCache, $customersCache,
                         $options, $areasNormalizedCache, $userPhonesCache, $affiliateCodesCache, $employeesIakCache,
                         $odpsCache, $odpsNormalizedCache, $odpsStrippedNormCache, $allUsersList, $allEmployeesList,
-                        $rowInfos, $holdingPackagesCache, $globalCustomersCache
+                        $rowInfos, $holdingPackagesCache, $globalCustomersCache, $seenCustomerCodes
                     );
                     break;
                 case 'network':
                     $this->validateNetworkRow($row, $rowErrors, $rowWarnings, $mapped, $areasCache, $customersCache, $odpsCache, $options, $rowInfos);
                     break;
                 case 'booking_survey':
-                    $this->validateSurveyRow($row, $rowErrors, $rowWarnings, $mapped, $customersCache, $usersCache, $odpsCache, $odpsNormalizedCache, $odpsStrippedNormCache, $allUsersList, $allEmployeesList, $rowInfos, $userNamesCache, $userPhonesCache, $affiliateCodesCache, $employeesIakCache);
+                    $this->validateSurveyRow($row, $rowErrors, $rowWarnings, $mapped, $customersCache, $usersCache, $odpsCache, $odpsNormalizedCache, $odpsStrippedNormCache, $allUsersList, $allEmployeesList, $rowInfos, $userNamesCache, $userPhonesCache, $affiliateCodesCache, $employeesIakCache, $options);
                     break;
                 case 'installation_activation':
-                    $this->validateInstallationRow($row, $rowErrors, $rowWarnings, $mapped, $customersCache, $odpsCache, $odpsNormalizedCache, $odpsStrippedNormCache, $rowInfos, $usersCache, $userNamesCache, $userPhonesCache, $affiliateCodesCache, $employeesIakCache, $allUsersList, $allEmployeesList);
+                    $this->validateInstallationRow($row, $rowErrors, $rowWarnings, $mapped, $customersCache, $odpsCache, $odpsNormalizedCache, $odpsStrippedNormCache, $rowInfos, $usersCache, $userNamesCache, $userPhonesCache, $affiliateCodesCache, $employeesIakCache, $allUsersList, $allEmployeesList, $options, $seenOntSerials);
                     break;
                 case 'invoices':
-                    $this->validateInvoiceRow($row, $rowErrors, $rowWarnings, $mapped, $customersCache, $invoicesCache, $rowInfos);
+                    $this->validateInvoiceRow($row, $rowErrors, $rowWarnings, $mapped, $customersCache, $invoicesCache, $rowInfos, $seenInvoiceNumbers);
                     break;
                 case 'payments':
                     $this->validatePaymentRow($row, $rowErrors, $rowWarnings, $mapped, $invoicesCache, $usersCache, $rowInfos);
                     break;
                 case 'employees':
-                    $this->validateEmployeeRow($row, $rowErrors, $rowWarnings, $mapped, $areasCache, $employeesCache, $employeesIakCache, $options, $areasNormalizedCache, $rowInfos);
+                    $this->validateEmployeeRow($row, $rowErrors, $rowWarnings, $mapped, $areasCache, $employeesCache, $employeesIakCache, $options, $areasNormalizedCache, $rowInfos, $seenEmployeeEmails);
                     break;
             }
 
@@ -1650,7 +1725,11 @@ class DataMigrationService
         }
 
         $duplicateMode = $options['duplicate_mode'] ?? 'skip'; // skip | update
-        $autoCreateArea = $options['auto_create_area'] ?? true;
+        $autoCreateArea = self::resolveBoolOption($options, ['auto_create_areas', 'auto_create_area'], true);
+        $bypassMaterialStock = self::resolveBoolOption($options, ['bypass_material_stock'], true);
+        $bypassCommission = self::resolveBoolOption($options, ['bypass_commission'], true);
+        $bypassRadius = self::resolveBoolOption($options, ['bypass_radius'], true);
+        $bypassWhatsapp = self::resolveBoolOption($options, ['bypass_whatsapp'], true);
         $batchId = 'BATCH-' . strtoupper($category) . '-' . date('YmdHis');
 
         $insertedCount = 0;
@@ -1665,6 +1744,9 @@ class DataMigrationService
         $runtimePackagesCache = [];
 
         Customer::$isMigrating = true;
+        Customer::$migrationBypassRadius = $bypassRadius;
+        Customer::$migrationBypassCommission = $bypassCommission;
+        Customer::$migrationBypassWhatsapp = $bypassWhatsapp;
         DB::beginTransaction();
         try {
             foreach ($dryRun['rows'] as $r) {
@@ -1683,10 +1765,10 @@ class DataMigrationService
                         $res = $this->importNetworkItem($data, $duplicateMode, $autoCreateArea);
                         break;
                     case 'booking_survey':
-                        $res = $this->importSurveyItem($data, $duplicateMode);
+                        $res = $this->importSurveyItem($data, $duplicateMode, $options);
                         break;
                     case 'installation_activation':
-                        $res = $this->importInstallationItem($data, $duplicateMode);
+                        $res = $this->importInstallationItem($data, $duplicateMode, $options);
                         break;
                     case 'invoices':
                         $res = $this->importInvoiceItem($data, $duplicateMode);
@@ -1731,16 +1813,17 @@ class DataMigrationService
                 default => new Customer(),
             };
 
+            $batchLabel = !empty($options['batch_label']) ? (' [' . $options['batch_label'] . ']') : '';
             AuditLog::createLog(
                 "Data Migration ({$category})",
                 $logEntity,
                 null,
                 'imported',
-                "Batch {$batchId}: Sukses {$insertedCount} baru, {$updatedCount} diperbarui, {$skippedCount} dilewati."
+                "Batch {$batchId}{$batchLabel}: Sukses {$insertedCount} baru, {$updatedCount} diperbarui, {$skippedCount} dilewati."
             );
 
-            // Auto-sync material stocks if migration affected cables or ONTs
-            if (in_array($category, ['customers', 'network', 'installation', 'onts'], true)) {
+            // Auto-sync material stocks ONLY when bypass_material_stock is explicitly disabled
+            if (!$bypassMaterialStock && in_array($category, ['customers', 'network', 'installation_activation'], true)) {
                 self::syncMigrationMaterialStocks();
             }
 
@@ -1770,6 +1853,9 @@ class DataMigrationService
             ];
         } finally {
             Customer::$isMigrating = false;
+            Customer::$migrationBypassRadius = true;
+            Customer::$migrationBypassCommission = true;
+            Customer::$migrationBypassWhatsapp = true;
         }
     }
 
@@ -1834,7 +1920,8 @@ class DataMigrationService
         $allEmployeesList = [],
         &$infos = [],
         $holdingPackagesCache = [],
-        $globalCustomersCache = []
+        $globalCustomersCache = [],
+        array &$seenCustomerCodes = []
     ) {
         $name = trim((string)($row['nama_lengkap'] ?? $row['nama'] ?? ''));
         $rawPhone = trim((string)($row['nomor_wa'] ?? $row['phone'] ?? $row['no_wa'] ?? ''));
@@ -1886,13 +1973,23 @@ class DataMigrationService
             } elseif (isset($globalCustomersCache[$customerCode])) {
                 $warnings[] = "Kode pelanggan '{$customerCode}' sudah terdaftar pada perusahaan/mitra lain; sistem akan otomatis menerbitkan kode unik baru untuk mitra ini.";
                 $customerCode = '';
+            } elseif (isset($seenCustomerCodes[strtolower($customerCode)])) {
+                $warnings[] = "Duplikat dalam berkas: Kode pelanggan '{$customerCode}' muncul lebih dari sekali di file ini.";
+            }
+            if (!empty($customerCode)) {
+                $seenCustomerCodes[strtolower($customerCode)] = true;
             }
         }
 
         // Area check (flexible matching: 'BC-3' matches 'BC 3')
+        $autoCreateArea = self::resolveBoolOption($options, ['auto_create_areas', 'auto_create_area'], true);
         $areaId = self::resolveAreaIdFromCache($areaName, $areasCache, $areasNormalizedCache);
         if (!$areaId && !empty($areaName)) {
-            $warnings[] = "Area '{$areaName}' belum ada di master data; sistem akan otomatis membuatnya.";
+            if ($autoCreateArea) {
+                $warnings[] = "Area '{$areaName}' belum ada di master data; sistem akan otomatis membuatnya.";
+            } else {
+                $errors[] = "Area '{$areaName}' tidak ditemukan di master data (opsi Auto-Buat Area nonaktif).";
+            }
         }
 
         // Package check
@@ -1965,7 +2062,7 @@ class DataMigrationService
             $serviceStatus = 'berbayar';
         }
 
-        $baseAmount = (float) ($row['tarif_bulanan'] ?? $row['base_amount'] ?? 0);
+        $baseAmount = self::parseCurrencyAmount($row['tarif_bulanan'] ?? $row['base_amount'] ?? 0);
         if ($serviceStatus === 'gratis' || $serviceStatus === 'free_home') {
             $baseAmount = 0;
         } elseif ($packageId) {
@@ -2125,7 +2222,7 @@ class DataMigrationService
             'package_id' => $packageId,
             'package_name' => $packageName ?: null,
             'base_amount' => $baseAmount,
-            'installation_fee' => (float) ($row['biaya_pasang'] ?? 0),
+            'installation_fee' => self::parseCurrencyAmount($row['biaya_pasang'] ?? 0),
             'service_status' => $serviceStatus,
             'billing_type' => in_array(strtolower($row['jenis_billing'] ?? ''), ['prabayar', 'pascabayar']) ? strtolower($row['jenis_billing']) : \App\Models\Setting::get('billing_type', 'prabayar'),
             'status' => $status,
@@ -2234,6 +2331,14 @@ class DataMigrationService
             $portStatus = $customerId ? 'used' : 'available';
         }
 
+        $autoCreateArea = self::resolveBoolOption($options, ['auto_create_areas', 'auto_create_area'], true);
+        if (!empty($areaName)) {
+            $areaMatched = self::resolveAreaIdFromCache($areaName, $areasCache);
+            if (!$areaMatched && !$autoCreateArea) {
+                $errors[] = "Area '{$areaName}' tidak ditemukan di master data (opsi Auto-Buat Area nonaktif).";
+            }
+        }
+
         $mapped = [
             'olt_name' => $oltName,
             'olt_ip' => $row['ip_olt'] ?? null,
@@ -2252,10 +2357,11 @@ class DataMigrationService
             'area_name' => $areaName ?: 'Default',
             'latitude' => self::parseCoordinate($row['latitude'] ?? null, 'lat'),
             'longitude' => self::parseCoordinate($row['longitude'] ?? null, 'lng'),
+            'photo' => $row['foto_odp'] ?? $row['photo_odp'] ?? null,
         ];
     }
 
-    protected function validateSurveyRow($row, &$errors, &$warnings, &$mapped, $customersCache, $usersCache, $odpsCache, $odpsNormalizedCache = [], $odpsStrippedNormCache = [], $allUsersList = [], $allEmployeesList = [], &$infos = [], $userNamesCache = [], $userPhonesCache = [], $affiliateCodesCache = [], $employeesIakCache = [])
+    protected function validateSurveyRow($row, &$errors, &$warnings, &$mapped, $customersCache, $usersCache, $odpsCache, $odpsNormalizedCache = [], $odpsStrippedNormCache = [], $allUsersList = [], $allEmployeesList = [], &$infos = [], $userNamesCache = [], $userPhonesCache = [], $affiliateCodesCache = [], $employeesIakCache = [], $options = [])
     {
         $customerCode = $row['kode_pelanggan'] ?? '';
         if (empty($customerCode)) $errors[] = 'Kode Pelanggan wajib diisi.';
@@ -2302,7 +2408,12 @@ class DataMigrationService
                 $odpId = $odpObj->id;
                 $odpName = $odpObj->name;
             } else {
-                $infos[] = "ODP '{$odpName}' belum terdaftar di master ODP; sistem akan otomatis membuat ODP baru saat migrasi.";
+                $autoCreateOdps = self::resolveBoolOption($options, ['auto_create_odps', 'auto_create_odp'], true);
+                if ($autoCreateOdps) {
+                    $infos[] = "ODP '{$odpName}' belum terdaftar di master ODP; sistem akan otomatis membuat ODP baru saat migrasi.";
+                } else {
+                    $warnings[] = "ODP '{$odpName}' belum terdaftar di master ODP (opsi Auto-Buat ODP nonaktif).";
+                }
             }
         }
         if ($feasibility === 'feasible' && empty($odpName)) {
@@ -2324,15 +2435,23 @@ class DataMigrationService
         ];
     }
 
-    protected function validateInstallationRow($row, &$errors, &$warnings, &$mapped, $customersCache, $odpsCache, $odpsNormalizedCache = [], $odpsStrippedNormCache = [], &$infos = [], $usersCache = [], $userNamesCache = [], $userPhonesCache = [], $affiliateCodesCache = [], $employeesIakCache = [], $allUsersList = [], $allEmployeesList = [])
+    protected function validateInstallationRow($row, &$errors, &$warnings, &$mapped, $customersCache, $odpsCache, $odpsNormalizedCache = [], $odpsStrippedNormCache = [], &$infos = [], $usersCache = [], $userNamesCache = [], $userPhonesCache = [], $affiliateCodesCache = [], $employeesIakCache = [], $allUsersList = [], $allEmployeesList = [], $options = [], array &$seenOntSerials = [])
     {
         $customerCode = $row['kode_pelanggan'] ?? '';
         if (empty($customerCode)) $errors[] = 'Kode Pelanggan wajib diisi.';
         $customerId = $customersCache[$customerCode] ?? null;
         if (!$customerId) $errors[] = "Pelanggan '{$customerCode}' tidak ditemukan.";
 
-        $sn = $row['sn_ont'] ?? '';
-        if (empty($sn)) $errors[] = 'Serial Number ONT wajib diisi.';
+        $sn = trim((string)($row['sn_ont'] ?? ''));
+        if (empty($sn)) {
+            $errors[] = 'Serial Number ONT wajib diisi.';
+        } else {
+            $snLower = strtolower($sn);
+            if (isset($seenOntSerials[$snLower])) {
+                $warnings[] = "Duplikat dalam berkas: Serial Number ONT '{$sn}' muncul lebih dari sekali di file ini.";
+            }
+            $seenOntSerials[$snLower] = true;
+        }
 
         $installTechParts = [];
         if (!empty($row['teknisi_pasang'])) $installTechParts[] = $row['teknisi_pasang'];
@@ -2370,21 +2489,26 @@ class DataMigrationService
                 $odpId = $odpObj->id;
                 $odpName = $odpObj->name;
             } else {
-                $infos[] = "ODP '{$odpName}' belum terdaftar di master ODP; sistem akan otomatis membuat ODP baru saat migrasi.";
+                $autoCreateOdps = self::resolveBoolOption($options, ['auto_create_odps', 'auto_create_odp'], true);
+                if ($autoCreateOdps) {
+                    $infos[] = "ODP '{$odpName}' belum terdaftar di master ODP; sistem akan otomatis membuat ODP baru saat migrasi.";
+                } else {
+                    $warnings[] = "ODP '{$odpName}' belum terdaftar di master ODP (opsi Auto-Buat ODP nonaktif).";
+                }
             }
         } else {
             $warnings[] = "Nama ODP tidak diisi; penautan port ODP akan dilewati jika belum ada data.";
         }
 
         $portNum = (int) ($row['nomor_port_odp'] ?? 1);
-        $rxPower = (float) ($row['redaman_rx'] ?? -20.0);
+        $rxPower = self::parseRxPower($row['redaman_rx'] ?? null, -20.0);
 
         $mapped = [
             'customer_id' => $customerId,
             'technician_id' => $installTechId,
             'technician_ids' => $installTechIds,
             'serial_number' => $sn,
-            'mac_address' => $row['mac_address'] ?? null,
+            'mac_address' => self::sanitizeMacAddress($row['mac_address'] ?? null),
             'brand' => $row['merk_ont'] ?? 'ZTE',
             'model' => $row['tipe_model'] ?? 'F609',
             'odp_id' => $odpId,
@@ -2407,7 +2531,7 @@ class DataMigrationService
         ];
     }
 
-    protected function validateInvoiceRow($row, &$errors, &$warnings, &$mapped, $customersCache, $invoicesCache)
+    protected function validateInvoiceRow($row, &$errors, &$warnings, &$mapped, $customersCache, $invoicesCache, &$infos = [], array &$seenInvoiceNumbers = [])
     {
         $customerCode = $row['kode_pelanggan'] ?? '';
         if (empty($customerCode)) $errors[] = 'Kode Pelanggan wajib diisi.';
@@ -2419,14 +2543,19 @@ class DataMigrationService
         if ($month < 1 || $month > 12) $errors[] = 'Bulan periode harus bernilai 1 - 12.';
         if ($year < 2000 || $year > 2099) $errors[] = 'Tahun periode tidak valid.';
 
-        $amount = (float) ($row['total_tagihan'] ?? 0);
+        $amount = self::parseCurrencyAmount($row['total_tagihan'] ?? 0);
         if ($amount <= 0) $warnings[] = 'Nominal tagihan bernilai 0 atau negatif.';
 
-        $invNum = $row['nomor_invoice'] ?? null;
+        $invNum = trim((string)($row['nomor_invoice'] ?? '')) ?: null;
         $isExisting = false;
-        if ($invNum && isset($invoicesCache[$invNum])) {
-            $isExisting = true;
-            $warnings[] = "Invoice {$invNum} sudah ada; data akan disinkronkan.";
+        if ($invNum) {
+            if (isset($invoicesCache[$invNum])) {
+                $isExisting = true;
+                $warnings[] = "Invoice {$invNum} sudah ada; data akan disinkronkan.";
+            } elseif (isset($seenInvoiceNumbers[strtolower($invNum)])) {
+                $warnings[] = "Duplikat dalam berkas: Nomor Invoice '{$invNum}' muncul lebih dari sekali di file ini.";
+            }
+            $seenInvoiceNumbers[strtolower($invNum)] = true;
         }
 
         $status = strtolower($row['status_invoice'] ?? 'unpaid');
@@ -2447,14 +2576,14 @@ class DataMigrationService
         ];
     }
 
-    protected function validatePaymentRow($row, &$errors, &$warnings, &$mapped, $invoicesCache, $usersCache)
+    protected function validatePaymentRow($row, &$errors, &$warnings, &$mapped, $invoicesCache, $usersCache, &$infos = [])
     {
         $invNum = $row['nomor_invoice'] ?? '';
         if (empty($invNum)) $errors[] = 'Nomor Invoice wajib diisi.';
         $invoiceId = $invoicesCache[$invNum] ?? null;
         if (!$invoiceId) $errors[] = "Nomor Invoice '{$invNum}' tidak terdaftar.";
 
-        $amount = (float) ($row['nominal_bayar'] ?? 0);
+        $amount = self::parseCurrencyAmount($row['nominal_bayar'] ?? 0);
         if ($amount <= 0) $errors[] = 'Nominal pembayaran harus > 0.';
 
         $method = strtolower($row['metode_bayar'] ?? 'transfer');
@@ -2542,7 +2671,6 @@ class DataMigrationService
                                 'email' => $salesEmail,
                                 'password' => bcrypt('password123'),
                                 'role' => 'sales',
-                                'job_position' => 'Sales',
                             ]);
                             try {
                                 $salesUser->assignRole('sales');
@@ -2555,9 +2683,10 @@ class DataMigrationService
             }
         }
 
-        // Auto-create ODP if missing or not yet in master data
+        // Auto-create ODP if missing or not yet in master data (hormati opsi auto_create_odps)
+        $autoCreateOdps = self::resolveBoolOption($options, ['auto_create_odps', 'auto_create_odp'], true);
         $odpId = $data['odp_id'] ?? null;
-        if (!empty($data['odp_name'])) {
+        if (!empty($data['odp_name']) && ($odpId || $autoCreateOdps)) {
             $reqPort = !empty($data['port_number']) ? (int)$data['port_number'] : 1;
             $odpObj = self::getOrCreateOdp(
                 $data['odp_name'],
@@ -2610,8 +2739,6 @@ class DataMigrationService
                         $newPkg = InternetPackage::create([
                             'company_id' => $activeCompanyId,
                             'name' => $packageName,
-                            'code' => strtoupper(Str::slug($packageName, '_')),
-                            'type' => 'broadband',
                             'speed_mbps' => $speed,
                             'price' => $price,
                             'is_active' => true,
@@ -3110,8 +3237,9 @@ class DataMigrationService
                 }
             }
 
-            // 6. Fee market affiliate orang luar yang 35.000 dimunculkan setelah aktivasi
-            if ($targetCust->status === 'active' && $targetCust->sales_id && !in_array($targetCust->service_status, ['gratis', 'free_home'])) {
+            // 6. Fee market affiliate orang luar yang 35.000 dimunculkan setelah aktivasi (hormati bypass_commission)
+            $bypassCommission = self::resolveBoolOption($options, ['bypass_commission'], true);
+            if (!$bypassCommission && $targetCust->status === 'active' && $targetCust->sales_id && !in_array($targetCust->service_status, ['gratis', 'free_home'])) {
                 try {
                     \App\Services\AffiliateService::recordBookingCommission($targetCust);
                 } catch (\Throwable $e) {
@@ -3125,14 +3253,18 @@ class DataMigrationService
 
     protected function importNetworkItem(array $data, string $dupMode, bool $autoCreateArea): string
     {
-        // 1. Resolve area
-        $area = Area::firstOrCreate(['name' => $data['area_name']]);
+        // 1. Resolve area flexibly & hormati $autoCreateArea
+        $area = self::findAreaByFlexibleName($data['area_name']);
+        if (!$area && $autoCreateArea) {
+            $area = Area::firstOrCreate(['name' => trim((string)$data['area_name']) ?: 'Default']);
+        }
+        $areaId = $area?->id;
 
         // 2. Resolve or create OLT
         $olt = Olt::firstOrCreate(
             ['name' => $data['olt_name']],
             [
-                'area_id' => $area->id,
+                'area_id' => $areaId,
                 'ip_address' => $data['olt_ip'] ?? '192.168.1.1',
                 'brand' => 'ZTE',
                 'total_pon_ports' => 16,
@@ -3164,7 +3296,7 @@ class DataMigrationService
                 'olt_id' => $olt->id,
                 'pon_id' => $oltPon->id,
                 'pon_port' => $data['pon_port'],
-                'area_id' => $area->id,
+                'area_id' => $areaId,
                 'splitter_ratio' => $data['splitter_ratio'] ?? '1:4',
                 'capacity' => $odcCapacity,
                 'status' => 'active',
@@ -3185,26 +3317,29 @@ class DataMigrationService
             if ($dupMode === 'update' || empty($odc->olt_id)) {
                 $odcUpdates['olt_id'] = $olt->id;
             }
-            if ($dupMode === 'update' || empty($odc->area_id)) {
-                $odcUpdates['area_id'] = $area->id;
+            if ($areaId && ($dupMode === 'update' || empty($odc->area_id))) {
+                $odcUpdates['area_id'] = $areaId;
             }
             if (!empty($odcUpdates)) {
                 $odc->update($odcUpdates);
             }
         }
 
-        // 5. Resolve ODP (Pastikan total_ports selalu terbaca dan diperbarui)
+        // 5. Resolve ODP (Pastikan total_ports & foto_odp tersimpan/diperbarui)
+        $odpPhoto = $this->resolvePhotoPath($data['photo'] ?? null, 'odps');
         $odp = Odp::where('name', $data['odp_name'])->first();
+        $odpExisted = (bool) $odp;
         if (!$odp) {
             $odp = Odp::create([
                 'name' => $data['odp_name'],
                 'odc_id' => $odc->id,
-                'area_id' => $area->id,
+                'area_id' => $areaId,
                 'total_ports' => $data['total_ports'],
                 'used_ports' => 0,
                 'status' => 'active',
                 'latitude' => self::parseCoordinate($data['latitude'] ?? null, 'lat'),
                 'longitude' => self::parseCoordinate($data['longitude'] ?? null, 'lng'),
+                'photo' => $odpPhoto,
             ]);
         } else {
             $odpUpdates = [];
@@ -3214,8 +3349,8 @@ class DataMigrationService
             if ($dupMode === 'update' || empty($odp->odc_id)) {
                 $odpUpdates['odc_id'] = $odc->id;
             }
-            if ($dupMode === 'update' || empty($odp->area_id)) {
-                $odpUpdates['area_id'] = $area->id;
+            if ($areaId && ($dupMode === 'update' || empty($odp->area_id))) {
+                $odpUpdates['area_id'] = $areaId;
             }
             $parsedLat = self::parseCoordinate($data['latitude'] ?? null, 'lat');
             if ($parsedLat !== null && ($dupMode === 'update' || empty($odp->latitude))) {
@@ -3224,6 +3359,9 @@ class DataMigrationService
             $parsedLng = self::parseCoordinate($data['longitude'] ?? null, 'lng');
             if ($parsedLng !== null && ($dupMode === 'update' || empty($odp->longitude))) {
                 $odpUpdates['longitude'] = $parsedLng;
+            }
+            if ($odpPhoto && ($dupMode === 'update' || empty($odp->photo))) {
+                $odpUpdates['photo'] = $odpPhoto;
             }
             if (!empty($odpUpdates)) {
                 $odp->update($odpUpdates);
@@ -3286,7 +3424,7 @@ class DataMigrationService
                     'odp_id' => $odp->id,
                     'odp_port_id' => $odpPort?->id,
                     'port_number' => $portToUse,
-                    'area_id' => $area->id,
+                    'area_id' => $areaId,
                     'vlan_id' => $data['vlan_id'],
                     'brand' => $ontBrand ?: 'ZTE',
                     'model' => $ontModel ?: 'F609',
@@ -3328,7 +3466,7 @@ class DataMigrationService
                         'source_reference' => $targetCust->customer_code,
                         'user_id' => 1,
                         'customer_id' => $targetCust->id,
-                        'area_id' => $targetCust->area_id ?: $area->id,
+                        'area_id' => $targetCust->area_id ?: $areaId,
                         'notes' => "Material migrasi terpasang:\n- ONT: {$ontMat->name} (SN: {$data['serial_number']})",
                         'total_cost' => 0,
                     ]
@@ -3366,13 +3504,14 @@ class DataMigrationService
             'status' => ($usedCount >= $odp->total_ports) ? 'full' : 'active'
         ]);
 
-        return 'inserted';
+        return $odpExisted ? 'updated' : 'inserted';
     }
 
-    protected function importSurveyItem(array $data, string $dupMode): string
+    protected function importSurveyItem(array $data, string $dupMode, array $options = []): string
     {
-        // Otomatis buat / temukan ODP jika belum ada
-        if (empty($data['odp_id']) && !empty($data['odp_name'])) {
+        // Otomatis buat / temukan ODP jika belum ada (hormati auto_create_odps)
+        $autoCreateOdps = self::resolveBoolOption($options, ['auto_create_odps', 'auto_create_odp'], true);
+        if (empty($data['odp_id']) && !empty($data['odp_name']) && $autoCreateOdps) {
             $cust = Customer::find($data['customer_id']);
             $odpObj = self::getOrCreateOdp(
                 $data['odp_name'],
@@ -3431,16 +3570,21 @@ class DataMigrationService
             }
         }
 
-        // Update customer status to survey
-        Customer::where('id', $data['customer_id'])->update(['status' => 'survey']);
+        // Hanya naikkan status pelanggan dari tahap awal ('booking'/kosong) ke 'survey'; jangan downgrade pelanggan 'installing'/'active'/'suspended'/'terminated'
+        Customer::where('id', $data['customer_id'])
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhereIn('status', ['', 'booking', 'pending']);
+            })
+            ->update(['status' => 'survey']);
 
-        return 'inserted';
+        return $existing ? 'updated' : 'inserted';
     }
 
-    protected function importInstallationItem(array $data, string $dupMode): string
+    protected function importInstallationItem(array $data, string $dupMode, array $options = []): string
     {
-        // Otomatis buat / temukan ODP jika belum ada
-        if (empty($data['odp_id']) && !empty($data['odp_name'])) {
+        // Otomatis buat / temukan ODP jika belum ada (hormati auto_create_odps)
+        $autoCreateOdps = self::resolveBoolOption($options, ['auto_create_odps', 'auto_create_odp'], true);
+        if (empty($data['odp_id']) && !empty($data['odp_name']) && $autoCreateOdps) {
             $cust = Customer::find($data['customer_id']);
             $odpObj = self::getOrCreateOdp(
                 $data['odp_name'],
@@ -3459,6 +3603,7 @@ class DataMigrationService
 
         $sn = $data['serial_number'];
         $ont = Ont::where('serial_number', $sn)->first();
+        $ontExisted = (bool) $ont;
 
         $photoRedaman = $this->resolvePhotoPath($data['photo_redaman'] ?? null, 'onts');
         $photoOdp = $this->resolvePhotoPath($data['photo_odp'] ?? null, 'onts');
@@ -3489,7 +3634,7 @@ class DataMigrationService
                 'status' => 'active',
             ]);
         } else {
-            Ont::create([
+            $ont = Ont::create([
                 'serial_number' => $sn,
                 'customer_id' => $data['customer_id'],
                 'odp_id' => $data['odp_id'],
@@ -3631,7 +3776,7 @@ class DataMigrationService
             }
         }
 
-        return 'inserted';
+        return $ontExisted ? 'updated' : 'inserted';
     }
 
     protected function importInvoiceItem(array $data, string $dupMode): string
@@ -3708,7 +3853,7 @@ class DataMigrationService
         return 'inserted';
     }
 
-    protected function validateEmployeeRow($row, &$errors, &$warnings, &$mapped, $areasCache, $employeesCache, $employeesIakCache, $options, $areasNormalizedCache = [])
+    protected function validateEmployeeRow($row, &$errors, &$warnings, &$mapped, $areasCache, $employeesCache, $employeesIakCache, $options, $areasNormalizedCache = [], &$infos = [], array &$seenEmployeeEmails = [])
     {
         $name = trim($row['nama_lengkap'] ?? $row['nama'] ?? $row['name'] ?? '');
         $email = trim(strtolower($row['email'] ?? $row['alamat_email'] ?? ''));
@@ -3749,14 +3894,17 @@ class DataMigrationService
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $errors[] = "Format email '{$email}' tidak valid.";
         } else {
-            // Check existing employee by email
+            // Check existing employee by email & in-file duplicate
             if (isset($employeesCache[$email])) {
                 if (($options['duplicate_mode'] ?? 'skip') === 'update') {
                     $warnings[] = "Karyawan dengan email '{$email}' sudah ada; data profil akan diperbarui.";
                 } else {
                     $warnings[] = "Karyawan dengan email '{$email}' sudah terdaftar; baris ini akan dilewati.";
                 }
+            } elseif (isset($seenEmployeeEmails[$email])) {
+                $warnings[] = "Duplikat dalam berkas: Email karyawan '{$email}' muncul lebih dari sekali di file ini.";
             }
+            $seenEmployeeEmails[$email] = true;
         }
 
         // Check duplicate IAK
@@ -3769,11 +3917,12 @@ class DataMigrationService
         }
 
         // Area check (flexible matching: 'BC-3' matches 'BC 3')
+        $autoCreateArea = self::resolveBoolOption($options, ['auto_create_areas', 'auto_create_area'], true);
         $areaId = null;
         if (!empty($areaName)) {
             $areaId = self::resolveAreaIdFromCache($areaName, $areasCache, $areasNormalizedCache);
             if (!$areaId) {
-                if (!empty($options['auto_create_areas'])) {
+                if ($autoCreateArea) {
                     $warnings[] = "Area '{$areaName}' belum ada di database; akan otomatis dibuatkan baru.";
                 } else {
                     $errors[] = "Area penempatan '{$areaName}' tidak ditemukan di database.";
@@ -3797,11 +3946,8 @@ class DataMigrationService
             }
         }
 
-        // Clean salary
-        if (is_string($baseSalary)) {
-            $cleanSalary = preg_replace('/[^0-9.]/', '', str_replace(',', '.', $baseSalary));
-            $baseSalary = (float) $cleanSalary;
-        }
+        // Clean salary (supports Indonesian "3.500.000", US "3,500,000", "Rp 3.500.000", etc.)
+        $baseSalary = self::parseCurrencyAmount($baseSalary);
 
         $mapped = [
             'name' => $name,
@@ -3908,11 +4054,12 @@ class DataMigrationService
                 ]);
             }
 
-            // Sync role based on position
-            if (!empty($data['position'])) {
-                $roleName = strtolower(trim($data['position']));
-                \Spatie\Permission\Models\Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
-                $user->syncRoles([$roleName]);
+            // Sync mapped system role (jangan buat role kosong baru dari teks jabatan mentah)
+            if (!empty($mappedRole)) {
+                $spatieRole = \Spatie\Permission\Models\Role::where('name', $mappedRole)->where('guard_name', 'web')->first();
+                if ($spatieRole) {
+                    $user->syncRoles([$spatieRole->name]);
+                }
             }
         }
 
@@ -4107,10 +4254,11 @@ class DataMigrationService
                 ['stock' => 0, 'initial_stock' => 0, 'total_rolls' => 0, 'total_packs' => 0, 'total_pieces' => 0]
             );
 
-            $matStock->initial_stock = $totalMeter;
-            $matStock->stock = 0; // Sisa stok nol karena seluruh kabel migrasi sudah terpasang ke pelanggan
-            $matStock->total_rolls = 0;
-            $matStock->save();
+            // Hanya tingkatkan initial_stock jika lebih besar; JANGAN PERNAH menimpa sisa stok operasional gudang (stock/total_rolls) jadi 0!
+            if ((float)$matStock->initial_stock < $totalMeter) {
+                $matStock->initial_stock = $totalMeter;
+                $matStock->save();
+            }
 
             $totalMeterAll += $totalMeter;
             $totalRollAll += $totalRoll;
@@ -4121,14 +4269,15 @@ class DataMigrationService
                 'customers_count' => $items->count(),
                 'total_meter' => $totalMeter,
                 'total_rolls' => $totalRoll,
-                'remaining_stock' => 0,
+                'remaining_stock' => (float) $matStock->stock,
             ];
         }
 
-        $freeconMaterial->initial_stock = $totalMeterAll;
-        $freeconMaterial->stock = 0; // Sisa stok nol karena seluruh kabel sudah terpasang ke pelanggan
-        $freeconMaterial->total_rolls = 0;
-        $freeconMaterial->save();
+        // Pertahankan stok operasional aktif gudang global
+        if ((float)$freeconMaterial->initial_stock < $totalMeterAll) {
+            $freeconMaterial->initial_stock = $totalMeterAll;
+            $freeconMaterial->save();
+        }
 
         return [
             'status' => 'success',
@@ -4136,7 +4285,7 @@ class DataMigrationService
             'material_name' => $freeconMaterial->name,
             'total_meter' => $totalMeterAll,
             'total_rolls' => $totalRollAll,
-            'remaining_stock' => 0,
+            'remaining_stock' => (float) $freeconMaterial->stock,
             'areas' => $areaResults,
         ];
     }
@@ -4146,9 +4295,14 @@ class DataMigrationService
      */
     public static function syncMigrationOntStocks(): array
     {
-        $allOnts = Ont::with('customer')->get();
+        // Hanya proses ONT milik pelanggan hasil migrasi (jangan timpa instalasi lapangan operasional!)
+        $allOnts = Ont::with('customer')
+            ->whereHas('customer', function ($q) {
+                $q->where('is_migrated', true);
+            })
+            ->get();
         if ($allOnts->isEmpty()) {
-            return ['status' => 'no_data', 'message' => 'Tidak ada data perangkat ONT ditemukan'];
+            return ['status' => 'no_data', 'message' => 'Tidak ada data perangkat ONT migrasi ditemukan'];
         }
 
         $totalOntUnitsAll = 0;
@@ -4296,12 +4450,14 @@ class DataMigrationService
                     ['material_id' => $mat->id, 'area_id' => $areaId],
                     ['stock' => 0, 'initial_stock' => 0, 'total_rolls' => 0, 'total_packs' => 0, 'total_pieces' => 0]
                 );
-                $matStock->initial_stock = $count;
-                $matStock->stock = 0; // Sisa stok nol karena seluruh unit ONT migrasi sudah terpasang ke pelanggan
-                $matStock->save();
+                // Hanya sesuaikan initial_stock jika perlu; JANGAN PERNAH menimpa stok operasional gudang jadi 0!
+                if ((float)$matStock->initial_stock < $count) {
+                    $matStock->initial_stock = $count;
+                    $matStock->save();
+                }
             }
 
-            $inOntTrans->total_cost = $areaTotalCost;
+            $inOntTrans->total_cost = 0;
             $inOntTrans->save();
 
             $ontAreaResults[] = [
@@ -4315,19 +4471,20 @@ class DataMigrationService
             $totalOntUnitsAll += $areaTotalUnits;
         }
 
-        // 3. Update stok global untuk semua material ONT yang terlibat
+        // 3. Update initial_stock global untuk material ONT yang terlibat tanpa meng-nol-kan stok gudang operasional
         $ontMaterials = Material::whereIn('id', array_keys($touchedMaterialIds))->get();
         foreach ($ontMaterials as $ontMat) {
             $sumInitial = MaterialStock::where('material_id', $ontMat->id)->sum('initial_stock');
-            $ontMat->initial_stock = $sumInitial;
-            $ontMat->stock = 0; // Sisa stok nol karena seluruh unit ONT migrasi sudah terpasang ke pelanggan
-            $ontMat->save();
+            if ((float)$ontMat->initial_stock < $sumInitial) {
+                $ontMat->initial_stock = $sumInitial;
+                $ontMat->save();
+            }
 
             $ontMaterialResults[] = [
                 'id' => $ontMat->id,
                 'name' => $ontMat->name,
-                'initial_stock' => $sumInitial,
-                'stock' => 0,
+                'initial_stock' => (float) $ontMat->initial_stock,
+                'stock' => (float) $ontMat->stock,
                 'category' => $ontMat->category,
             ];
         }

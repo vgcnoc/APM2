@@ -45,20 +45,37 @@ class DataMigrationController extends Controller
     }
 
     /**
+     * Cek konsisten apakah user merupakan admin/super admin holding atau memiliki permission spesifik
+     */
+    protected function hasMigrationPermission(string $permission): bool
+    {
+        $user = auth()->user();
+        if (!$user) {
+            return false;
+        }
+        $isSuperAdmin = method_exists($user, 'isSuperAdmin')
+            ? $user->isSuperAdmin()
+            : (in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin'], true) || $user->hasRole('admin'));
+
+        return $isSuperAdmin || $user->hasRole('admin') || $user->can($permission);
+    }
+
+    /**
      * Tampilan Antarmuka Data Migration Center
      */
     public function index(Request $request): Response
     {
         $this->ensureHoldingAccess();
 
-        if (!auth()->user()->can('menu_data_migration') && !auth()->user()->hasRole('admin')) {
+        if (!$this->hasMigrationPermission('menu_data_migration')) {
             abort(403, 'Anda tidak memiliki hak akses ke Data Migration Center.');
         }
 
         $categories = DataMigrationService::getCategoryDefinitions();
 
-        // Recent migration logs
-        $logs = AuditLog::where('action', 'like', 'Data Migration%')
+        // Recent migration logs (eager load user agar nama operator tampil akurat)
+        $logs = AuditLog::with('user:id,name')
+            ->where('action', 'like', 'Data Migration%')
             ->whereHas('user', function ($q) {
                 $q->forCurrentCompany();
             })
@@ -102,7 +119,7 @@ class DataMigrationController extends Controller
     {
         $this->ensureHoldingAccess();
 
-        if (!auth()->user()->can('data_migration_template_download') && !auth()->user()->hasRole('admin')) {
+        if (!$this->hasMigrationPermission('data_migration_template_download')) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengunduh template.');
         }
 
@@ -124,7 +141,7 @@ class DataMigrationController extends Controller
     {
         $this->ensureHoldingAccess();
 
-        if (!auth()->user()->can('data_migration_dry_run') && !auth()->user()->hasRole('admin')) {
+        if (!$this->hasMigrationPermission('data_migration_dry_run')) {
             return response()->json(['error' => 'Akses ditolak.'], 403);
         }
 
@@ -173,7 +190,7 @@ class DataMigrationController extends Controller
     {
         $this->ensureHoldingAccess();
 
-        if (!auth()->user()->can('data_migration_execute') && !auth()->user()->hasRole('admin')) {
+        if (!$this->hasMigrationPermission('data_migration_execute')) {
             return response()->json(['error' => 'Akses ditolak untuk eksekusi impor.'], 403);
         }
 
@@ -202,6 +219,10 @@ class DataMigrationController extends Controller
     public function downloadErrorReport(Request $request): StreamedResponse
     {
         $this->ensureHoldingAccess();
+
+        if (!$this->hasMigrationPermission('data_migration_dry_run')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengunduh laporan error.');
+        }
 
         $rows = $request->input('errors', []);
         $category = $request->input('category', 'data');

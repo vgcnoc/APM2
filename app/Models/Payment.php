@@ -78,7 +78,9 @@ class Payment extends Model
         }
 
         if ($newStatus === 'paid' && !$invoice->is_reseller_balance && $invoice->customer) {
-            app(\App\Services\BillingIsolationService::class)->releaseAfterPayment($invoice->customer);
+            if (!(\App\Models\Customer::$isMigrating && \App\Models\Customer::$migrationBypassRadius)) {
+                app(\App\Services\BillingIsolationService::class)->releaseAfterPayment($invoice->customer);
+            }
         }
     }
 

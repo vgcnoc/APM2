@@ -108,8 +108,8 @@
                                 </svg>
                             </div>
 
-                            <span class="truncate max-w-full">{{ cat.title }}</span>
-                            <span class="text-[10px] opacity-80 mt-0.5 font-normal">
+                            <span class="leading-tight text-center text-[11px] sm:text-xs line-clamp-2 max-w-full" :title="cat.title">{{ getCategoryShortLabel(key, cat.title) }}</span>
+                            <span class="text-[10px] opacity-80 mt-1 font-normal">
                                 {{ Object.keys(cat.headers).length }} Kolom
                             </span>
                         </button>
@@ -643,9 +643,10 @@
                                         </h3>
                                     </div>
                                     <p class="text-xs sm:text-sm !text-slate-200 mt-1 max-w-2xl">
-                                        Semua data valid akan dimasukkan ke database dalam 
-                                        <span class="text-emerald-400 font-semibold">Database Transaction</span> tunggal. 
-                                        Jika terjadi galat fatal tak terduga, database akan di-rollback secara otomatis ke kondisi semula.
+                                        Semua data valid akan dimasukkan ke database dalam
+                                        <span class="text-emerald-400 font-semibold">Database Transaction</span>
+                                        (1 transaksi atomik untuk ≤300 baris, atau per batch 150 baris untuk file besar).
+                                        Jika terjadi galat fatal pada suatu transaksi/batch, transaksi tersebut akan di-rollback otomatis.
                                     </p>
                                 </div>
 
@@ -719,14 +720,14 @@
                                 <span class="text-slate-400">/invoices →</span>
                             </a>
                             <a
-                                href="/payments"
+                                href="/customer-billing"
                                 class="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 transition text-xs font-semibold text-slate-700"
                             >
                                 <span class="flex items-center gap-2">
                                     <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                                    Menu Pembayaran Kasir
+                                    Menu Pembayaran & Tagihan
                                 </span>
-                                <span class="text-slate-400">/payments →</span>
+                                <span class="text-slate-400">/customer-billing →</span>
                             </a>
                             <a
                                 href="/employees"
@@ -770,10 +771,10 @@
                                         </td>
                                         <td class="px-3 py-2 text-slate-800 font-medium">
                                             <div>{{ log.action }}</div>
-                                            <div class="text-[11px] text-slate-500">{{ log.description }}</div>
+                                            <div class="text-[11px] text-slate-500">{{ log.notes || log.description || '-' }}</div>
                                         </td>
                                         <td class="px-3 py-2 text-slate-600 whitespace-nowrap">
-                                            {{ log.user ? log.user.name : 'System' }}
+                                            {{ log.user?.name || log.user_name || 'System' }}
                                         </td>
                                         <td class="px-3 py-2 text-slate-400 font-mono text-[11px]">
                                             {{ log.ip_address || '-' }}
@@ -925,6 +926,20 @@ const activeStatusFilter = ref('all');
 
 // Execution State
 const isExecuting = ref(false);
+
+const categoryShortLabels = {
+    customers: 'Pelanggan (6 Tahap)',
+    network: 'Jaringan FTTH',
+    booking_survey: 'Booking & Survey',
+    installation_activation: 'Instalasi & ONT',
+    invoices: 'Tagihan / Invoice',
+    payments: 'Pembayaran',
+    employees: 'Karyawan & SDM',
+};
+
+function getCategoryShortLabel(key, fallback) {
+    return categoryShortLabels[key] || fallback || key;
+}
 
 // Methods
 function selectCategory(key) {
@@ -1169,12 +1184,17 @@ function formatCellDateIfSerial(key, val) {
         return `${y}-${m}-${d}`;
     }
 
-    // If it's a numeric Excel serial date (e.g. 43770, 44089, 44470, 45363)
-    const num = Number(val);
-    const isDateField = /tgl|tanggal|date|join|tempo|bayar|aktivasi|survey|registrasi/i.test(key);
-    const isNotCurrencyOrPhone = !/gaji|tarif|biaya|amount|price|port|meter|rx|power|telepon|phone|hp|wa|rek|rekening|nip|iak/i.test(key);
+    // NEVER convert currency, fee, quantity, phone, ID, port, or code columns into dates
+    const isNonDateNumericField = /(?:nominal|jumlah|total|gaji|tarif|biaya|amount|price|tagihan|diskon|port|meter|jarak|rx|power|redaman|telepon|phone|hp|wa|rek|rekening|nip|iak|kode|sn|vlan|metode|status|bulan|tahun|lat|lng|long)/i.test(key);
+    if (isNonDateNumericField) {
+        return typeof val === 'string' ? val.trim() : String(val);
+    }
 
-    if (!isNaN(num) && num >= 10000 && num <= 75000 && (isDateField || (typeof val === 'number' && isNotCurrencyOrPhone))) {
+    // Strict date column detection (e.g. tgl_bayar, tgl_registrasi, tgl_aktivasi, tgl_jatuh_tempo, tgl_bergabung, tgl_survey, join_date)
+    const isStrictDateField = /(?:^|_)(?:tgl|tanggal|date|jatuh_tempo|jadwal_survey|jadwal_pasang)(?:$|_)/i.test(key);
+    const num = Number(val);
+
+    if (isStrictDateField && !isNaN(num) && num >= 10000 && num <= 75000) {
         // Convert Excel serial days to UTC date (accounting for 1900 leap year bug offset: 25569)
         const date = new Date(Math.round((num - 25569) * 86400 * 1000));
         if (!isNaN(date.getTime())) {
@@ -1185,7 +1205,7 @@ function formatCellDateIfSerial(key, val) {
         }
     }
 
-    return typeof val === 'string' ? val.trim() : val;
+    return typeof val === 'string' ? val.trim() : String(val);
 }
 
 function formatDisplayValue(header, val) {
@@ -1200,7 +1220,8 @@ async function parseExcelFile(file) {
     const workbook = XLSX.read(data, { type: 'array', cellDates: true, dateNF: 'yyyy-mm-dd' });
     const firstSheetName = workbook.SheetNames[0];
     const worksheet = workbook.Sheets[firstSheetName];
-    const rawJson = XLSX.utils.sheet_to_json(worksheet, { defval: '', raw: false });
+    // Gunakan raw: true agar nominal angka & objek Date tidak rusak oleh format ribuan/locale Excel
+    const rawJson = XLSX.utils.sheet_to_json(worksheet, { defval: '', raw: true });
 
     if (!rawJson || rawJson.length === 0) {
         parsedRows.value = [];
@@ -1256,54 +1277,79 @@ function inspectRow(item) {
     inspectedRow.value = item;
 }
 
-// Dry Run Call
+// Dry Run Call (chunked otomatis untuk file besar >500 baris agar bebas timeout/payload limit)
 async function runDryRun() {
     if (parsedRows.value.length === 0) return;
 
     isDryRunning.value = true;
     try {
-        const payload = {
-            category: selectedCategoryKey.value,
-            rows: parsedRows.value,
-            options: migrationOptions.value,
-        };
+        const chunkSize = 500;
+        const totalInput = parsedRows.value.length;
+        const totalChunks = Math.ceil(totalInput / chunkSize);
 
-        const res = await axios.post('/settings/data-migration/dry-run', payload);
+        let mergedRows = [];
+        let errorCount = 0;
+        let validCount = 0;
+        let warningCount = 0;
 
-        if (res.data && res.data.success) {
-            const summary = res.data.summary || {};
-            const errorCount = Number(summary.error_count ?? summary.errors ?? 0);
-            const validCount = Number(summary.valid_count ?? summary.valid ?? 0);
-            const warningCount = Number(summary.warning_count ?? summary.warnings ?? 0);
-            const totalRows = Number(summary.total_rows ?? summary.total ?? (res.data.rows?.length || 0));
+        for (let c = 0; c < totalChunks; c++) {
+            const offset = c * chunkSize;
+            const chunk = parsedRows.value.slice(offset, offset + chunkSize);
 
-            dryRunSummary.value = {
-                ...summary,
-                error_count: errorCount,
-                valid_count: validCount,
-                warning_count: warningCount,
-                total_rows: totalRows,
+            const payload = {
+                category: selectedCategoryKey.value,
+                rows: chunk,
+                options: migrationOptions.value,
             };
-            dryRunRows.value = res.data.rows || [];
-            activeStatusFilter.value = 'all';
 
-            if (errorCount === 0) {
-                Swal.fire({
-                    icon: 'success',
-                    title: 'Dry-Run Berhasil!',
-                    text: `Seluruh ${validCount} baris data lolos validasi dan siap diimpor ke database.`,
-                    timer: 2500,
-                    showConfirmButton: false,
-                });
-            } else {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Ditemukan Kesalahan Validasi',
-                    text: `Terdapat ${errorCount} baris yang bermasalah. Anda dapat meneliti rincian di tabel bawah atau mengunduh laporan error.`,
-                });
+            const res = await axios.post('/settings/data-migration/dry-run', payload);
+            if (!res.data || !res.data.success) {
+                throw new Error(res.data?.message || 'Gagal menjalankan validasi.');
             }
+
+            const summary = res.data.summary || {};
+            errorCount += Number(summary.error_count ?? summary.errors ?? 0);
+            validCount += Number(summary.valid_count ?? summary.valid ?? 0);
+            warningCount += Number(summary.warning_count ?? summary.warnings ?? 0);
+
+            const chunkRows = (res.data.rows || []).map((r, idx) => ({
+                ...r,
+                row_index: offset + idx + 1,
+            }));
+            mergedRows = mergedRows.concat(chunkRows);
+        }
+
+        const totalRows = mergedRows.length;
+        const readyCount = validCount + warningCount;
+
+        dryRunSummary.value = {
+            total: totalRows,
+            valid: validCount,
+            warnings: warningCount,
+            errors: errorCount,
+            error_count: errorCount,
+            valid_count: validCount,
+            warning_count: warningCount,
+            total_rows: totalRows,
+        };
+        dryRunRows.value = mergedRows;
+        activeStatusFilter.value = 'all';
+
+        if (errorCount === 0) {
+            const warnNote = warningCount > 0 ? ` (${warningCount} baris memiliki catatan peringatan/warning)` : '';
+            Swal.fire({
+                icon: 'success',
+                title: 'Dry-Run Berhasil!',
+                text: `Seluruh ${readyCount} baris data lolos validasi${warnNote} dan siap diimpor ke database.`,
+                timer: 3000,
+                showConfirmButton: false,
+            });
         } else {
-            throw new Error(res.data.message || 'Gagal menjalankan validasi.');
+            Swal.fire({
+                icon: 'warning',
+                title: 'Ditemukan Kesalahan Validasi',
+                text: `Terdapat ${errorCount} baris yang bermasalah dari ${totalRows} baris. Teliti rincian di tabel bawah atau unduh laporan error.`,
+            });
         }
     } catch (err) {
         console.error('Dry-run error:', err);
@@ -1362,6 +1408,7 @@ async function downloadErrorReport() {
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (err) {
         console.error('Download error report failed:', err);
         Swal.fire({
@@ -1378,6 +1425,15 @@ async function executeImport() {
 
     const totalRows = parsedRows.value.length;
 
+    const activeBypasses = [];
+    if (migrationOptions.value.bypass_commission) activeBypasses.push('Komisi');
+    if (migrationOptions.value.bypass_material_stock) activeBypasses.push('Stok Gudang');
+    if (migrationOptions.value.bypass_whatsapp) activeBypasses.push('WhatsApp');
+    if (migrationOptions.value.bypass_radius) activeBypasses.push('RADIUS/MikroTik');
+    const bypassLabel = activeBypasses.length > 0
+        ? `Aktif (${activeBypasses.join(', ')})`
+        : '<span class="text-rose-600 font-bold">NONAKTIF (Semua efek operasional berjalan live!)</span>';
+
     const confirmResult = await Swal.fire({
         title: 'Konfirmasi Eksekusi Migrasi',
         html: `
@@ -1387,7 +1443,7 @@ async function executeImport() {
                     <div><strong>Modul:</strong> ${currentCategory.value.title}</div>
                     <div><strong>Total Baris:</strong> ${totalRows} baris</div>
                     <div><strong>Mode Duplikat:</strong> ${migrationOptions.value.duplicate_mode.toUpperCase()}</div>
-                    <div><strong>Bypass Protections:</strong> Aktif (Komisi, Stok, WA, RADIUS aman)</div>
+                    <div><strong>Bypass Protections:</strong> ${bypassLabel}</div>
                 </div>
                 <p class="text-rose-600 font-semibold">Tindakan ini akan mencatat log resmi ke AuditLog sistem.</p>
             </div>
@@ -1433,7 +1489,8 @@ async function executeImport() {
         }
     });
 
-    const batchSize = 75;
+    // Gunakan 1 transaksi atomik penuh untuk <= 300 baris; chunk 150 baris untuk file sangat besar
+    const batchSize = totalRows <= 300 ? totalRows : 150;
     const totalBatches = Math.ceil(totalRows / batchSize);
 
     let totalCreated = 0;
@@ -1469,7 +1526,10 @@ async function executeImport() {
             const payload = {
                 category: selectedCategoryKey.value,
                 rows: chunk,
-                options: migrationOptions.value,
+                options: {
+                    ...migrationOptions.value,
+                    ...(totalBatches > 1 ? { batch_label: `Batch ${b + 1}/${totalBatches}` } : {}),
+                },
             };
 
             try {
