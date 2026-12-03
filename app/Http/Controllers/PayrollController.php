@@ -95,12 +95,16 @@ class PayrollController extends Controller
         $year = (int) $request->get('year', now()->year);
         $monthStr = sprintf('%04d-%02d', $year, $month);
 
-        // Auto-Sync Cerdas: Sinkronkan otomatis potongan presensi dan insentif target market secara realtime
-        try {
-            \App\Services\TargetMarketService::syncToPayroll($month, $year);
-            \App\Services\AttendanceCalculatorService::syncMonthlyToPayroll($monthStr);
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning("[Payroll Auto-Sync] " . $e->getMessage());
+        // Auto-Sync Cerdas: dibatasi maks 1x per 3 menit agar buka/pindah menu Payroll tidak menjalankan 150+ query sinkronisasi setiap klik
+        $syncCompanyId = session('active_company_id') ?: (auth()->user()?->company_id ?: 'default');
+        $syncLockKey = "payroll_autosync_lock_c{$syncCompanyId}_{$monthStr}";
+        if ($request->boolean('force_sync') || \Illuminate\Support\Facades\Cache::add($syncLockKey, 1, 180)) {
+            try {
+                \App\Services\TargetMarketService::syncToPayroll($month, $year);
+                \App\Services\AttendanceCalculatorService::syncMonthlyToPayroll($monthStr);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("[Payroll Auto-Sync] " . $e->getMessage());
+            }
         }
         
         // Pengaturan Tanggal Pencairan & Tarif BPJS
@@ -209,20 +213,27 @@ class PayrollController extends Controller
             }
         }
 
+        // Preload semua karyawan dalam 1 query agar tidak terjadi N+1 lookup per user
+        $allEmpsForMatch = \App\Models\Employee::all();
+        $empByEmail = [];
+        $empByName = [];
+        $empByPhone = [];
+        foreach ($allEmpsForMatch as $eRow) {
+            if (!empty($eRow->email)) $empByEmail[strtolower(trim($eRow->email))] = $eRow;
+            if (!empty($eRow->name)) $empByName[strtolower(trim($eRow->name))] = $eRow;
+            if (!empty($eRow->phone)) $empByPhone[trim($eRow->phone)] = $eRow;
+        }
+
         $users = $usersQuery->get()
-            ->map(function ($user) use (&$recapBpjs) {
+            ->map(function ($user) use (&$recapBpjs, $empByEmail, $empByName, $empByPhone) {
                 $payroll = $user->payrolls->first();
                 $isPaid = $payroll && $payroll->status === 'paid';
 
                 $rawBaseSalary = (float) $user->base_salary;
-                $emp = $user->employee ?: \App\Models\Employee::where('email', $user->email)
-                    ->orWhere('name', $user->name)
-                    ->orWhere(function($q) use ($user) {
-                        if (!empty($user->phone)) {
-                            $q->where('phone', $user->phone);
-                        }
-                    })
-                    ->first();
+                $emp = $user->employee
+                    ?: ($empByEmail[strtolower(trim((string) $user->email))] ?? null)
+                    ?: ($empByName[strtolower(trim((string) $user->name))] ?? null)
+                    ?: (!empty($user->phone) ? ($empByPhone[trim((string) $user->phone)] ?? null) : null);
                 if ($rawBaseSalary <= 0) {
                     if ($emp && (float) $emp->base_salary > 0) {
                         $rawBaseSalary = (float) $emp->base_salary;

@@ -15,20 +15,32 @@ class NetworkTopologyController extends Controller
         $user = $request->user();
         $areaId = $request->input('area_id');
 
+        $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
+        $scopeKey = ($user && !$user->hasRole('admin') && !$user->can('network_data_view_all'))
+            ? ('u' . $user->id)
+            : 'all';
+        $cacheKey = "network_topology_v1_c{$companyKey}_{$scopeKey}_a" . ($areaId ?: 'all');
+
+        if (!$request->boolean('refresh') && \Illuminate\Support\Facades\Cache::has($cacheKey)) {
+            return Inertia::render('Infrastructure/Topology/Index', \Illuminate\Support\Facades\Cache::get($cacheKey));
+        }
+
         $query = Olt::with([
-            'area',
-            'areas',
-            'pons' => fn ($pq) => $pq->orderBy('port_number'),
-            'pons.odcs' => fn ($oq) => $oq->orderByRaw('COALESCE(parent_odc_id, id) ASC, CASE WHEN parent_odc_id IS NULL THEN 0 ELSE 1 END ASC, id ASC'),
+            'area:id,name',
+            'areas:id,name',
+            'pons' => fn ($pq) => $pq->select('id', 'olt_id', 'port_number', 'name', 'capacity', 'status')->orderBy('port_number'),
+            'pons.odcs' => fn ($oq) => $oq->select('id', 'name', 'olt_id', 'pon_id', 'pon_port', 'area_id', 'parent_odc_id', 'splitter_ratio', 'capacity', 'status', 'type', 'is_split')
+                ->orderByRaw('COALESCE(parent_odc_id, id) ASC, CASE WHEN parent_odc_id IS NULL THEN 0 ELSE 1 END ASC, id ASC'),
             'pons.odcs.parent:id,name,parent_odc_id',
             'pons.odcs.children:id,name,parent_odc_id',
-            'pons.odcs.area',
-            'pons.odcs.odps' => fn ($odpq) => $odpq->orderByRaw('COALESCE(parent_odp_id, id) ASC, CASE WHEN parent_odp_id IS NULL THEN 0 ELSE 1 END ASC, id ASC'),
+            'pons.odcs.area:id,name',
+            'pons.odcs.odps' => fn ($odpq) => $odpq->select('id', 'name', 'odc_id', 'area_id', 'parent_odp_id', 'total_ports', 'used_ports', 'status', 'type', 'is_split', 'latitude', 'longitude')
+                ->orderByRaw('COALESCE(parent_odp_id, id) ASC, CASE WHEN parent_odp_id IS NULL THEN 0 ELSE 1 END ASC, id ASC'),
             'pons.odcs.odps.parent:id,name,parent_odp_id',
             'pons.odcs.odps.children:id,name,parent_odp_id',
-            'pons.odcs.odps.area',
-            'pons.odcs.odps.ports' => fn ($portq) => $portq->orderBy('port_number'),
-            'pons.odcs.odps.ports.ont:id,serial_number,brand,model,rx_power,tx_power,status,wifi_ssid,ip_login,customer_id,odp_port_id',
+            'pons.odcs.odps.area:id,name',
+            'pons.odcs.odps.ports' => fn ($portq) => $portq->select('id', 'odp_id', 'port_number', 'status')->orderBy('port_number'),
+            'pons.odcs.odps.ports.ont:id,serial_number,brand,model,rx_power,tx_power,status,wifi_ssid,ip_login,customer_id,odp_port_id,odp_id',
             'pons.odcs.odps.ports.ont.customer' => fn ($cq) => $cq->select('id', 'name', 'customer_code', 'phone', 'address', 'status', 'package_id'),
             'pons.odcs.odps.ports.ont.customer.package:id,name',
         ]);
@@ -85,8 +97,12 @@ class NetworkTopologyController extends Controller
 
                                     if ($odp->ports) {
                                         foreach ($odp->ports as $port) {
-                                            if ($port->ont && $port->ont->customer) {
-                                                $connectedCustomers++;
+                                            if ($port->ont) {
+                                                $port->ont->setAppends([]);
+                                                if ($port->ont->customer) {
+                                                    $port->ont->customer->setAppends([]);
+                                                    $connectedCustomers++;
+                                                }
                                             }
                                         }
                                     }
@@ -118,11 +134,14 @@ class NetworkTopologyController extends Controller
             'connected_customers' => $connectedCustomers,
         ];
 
-        return Inertia::render('Infrastructure/Topology/Index', [
-            'olts' => $olts,
-            'areas' => $areas,
+        $payload = [
+            'olts' => $olts->toArray(),
+            'areas' => $areas instanceof \Illuminate\Support\Collection ? $areas->toArray() : $areas,
             'filters' => $request->only('area_id'),
             'stats' => $stats,
-        ]);
+        ];
+        \Illuminate\Support\Facades\Cache::put($cacheKey, $payload, 60);
+
+        return Inertia::render('Infrastructure/Topology/Index', $payload);
     }
 }

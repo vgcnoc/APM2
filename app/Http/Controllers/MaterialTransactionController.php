@@ -102,7 +102,14 @@ class MaterialTransactionController extends Controller
             $areaQuery->whereIn('id', $accessibleAreas);
         }
         $areas = $areaQuery->get();
-        $materials = \App\Models\Material::with('stocks')->orderBy('name')->get();
+        $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
+        $materials = \Illuminate\Support\Facades\Cache::remember("mat_trx_materials_v1_c{$companyKey}", 60, function () {
+            return \App\Models\Material::select('id', 'name', 'category', 'unit', 'stock', 'price_per_unit', 'selling_price', 'meter_per_roll', 'requires_sn', 'requires_mac', 'is_active')
+                ->with('stocks:id,material_id,area_id,stock,total_rolls,total_packs,total_pieces')
+                ->orderBy('name')
+                ->get()
+                ->toArray();
+        });
 
         return Inertia::render('MaterialTransactions/Index', [
             'transactions' => $transactions,

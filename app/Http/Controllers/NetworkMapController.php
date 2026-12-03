@@ -61,6 +61,27 @@ class NetworkMapController extends Controller
         $user = $request->user() ?: auth()->user();
         $this->authorizeMap($user);
 
+        // 5. Initial Focus jika ada query parameter
+        $initialFocus = [
+            'type' => $request->query('focus'), // 'customer' | 'odp' | 'odc' | 'area'
+            'id' => $request->query('id'),
+            'lat' => $request->query('lat'),
+            'lng' => $request->query('lng'),
+            'zoom' => $request->query('zoom', 16),
+        ];
+
+        $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
+        $isAdmin = $user && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin');
+        $scopeKey = $isAdmin ? 'all' : ('u' . $user->id);
+        $maskKey = \App\Services\DataPrivacyMaskingService::isEnabledForUser($user, 'network_map') ? 'm1' : 'm0';
+        $mapCacheKey = "network_map_v1_c{$companyKey}_{$scopeKey}_{$maskKey}";
+
+        if (!$request->boolean('refresh') && Cache::has($mapCacheKey)) {
+            $cached = Cache::get($mapCacheKey);
+            $cached['initialFocus'] = $initialFocus;
+            return Inertia::render('NetworkMap/Index', $cached);
+        }
+
         // 1. Data ODC
         $odcQuery = Odc::select('id', 'name', 'latitude', 'longitude', 'location as address', 'capacity', 'status', 'area_id')
             ->with(['area:id,name'])
@@ -73,11 +94,16 @@ class NetworkMapController extends Controller
             ->with(['odc:id,name', 'area:id,name'])
             ->withCount('onts as customer_count');
 
-        // 3. Data Pelanggan
+        // 3. Data Pelanggan (pilih kolom lean pada ONT agar tidak select * 40 kolom x 1600+ ONT)
         $customerQuery = $this->mapCustomers($user)->select('id', 'name', 'customer_code', 'phone', 'latitude', 'longitude', 'address', 'is_reseller', 'status', 'service_status', 'area_id', 'package_id', 'connection_disabled', 'connection_access_pending')
             ->whereNotNull('latitude')
             ->whereNotNull('longitude')
-            ->with(['package:id,name,speed_mbps', 'areaModel:id,name', 'ont.odp:id,name,odc_id']);
+            ->with([
+                'package:id,name,speed_mbps',
+                'areaModel:id,name',
+                'ont:id,customer_id,serial_number,status,rx_power,odp_id,port_number,pppoe_user,hotspot_user,access_mode',
+                'ont.odp:id,name,odc_id',
+            ]);
 
         // 4. Data Area / Wilayah
         $areaQuery = Area::select('id', 'name', 'description', 'address', 'latitude', 'longitude', 'radius_meters')
@@ -195,22 +221,16 @@ class NetworkMapController extends Controller
             ];
         })->values();
 
-        // 5. Initial Focus jika ada query parameter
-        $initialFocus = [
-            'type' => $request->query('focus'), // 'customer' | 'odp' | 'odc' | 'area'
-            'id' => $request->query('id'),
-            'lat' => $request->query('lat'),
-            'lng' => $request->query('lng'),
-            'zoom' => $request->query('zoom', 16),
+        $payload = [
+            'odcs' => $odcs->toArray(),
+            'odps' => $odps->toArray(),
+            'customers' => $customers->toArray(),
+            'areas' => $areas->toArray(),
         ];
+        Cache::put($mapCacheKey, $payload, 45);
+        $payload['initialFocus'] = $initialFocus;
 
-        return Inertia::render('NetworkMap/Index', [
-            'odcs' => $odcs,
-            'odps' => $odps,
-            'customers' => $customers,
-            'areas' => $areas,
-            'initialFocus' => $initialFocus,
-        ]);
+        return Inertia::render('NetworkMap/Index', $payload);
     }
 
     /**

@@ -913,7 +913,7 @@ class CustomerController extends Controller
      */
     private function getLiveConnectionSessions(): array
     {
-        return \Illuminate\Support\Facades\Cache::remember('live_connection_sessions_v1', 15, function () {
+        return \Illuminate\Support\Facades\Cache::remember('live_connection_sessions_v1', 30, function () {
             $lookup = [];
             $usernames = [];
 
@@ -2163,15 +2163,35 @@ class CustomerController extends Controller
             $openCustomer = $openCustomerQuery->find($request->open_report);
         }
 
+        $companyKey = session('active_company_id') ?: (auth()->user()?->company_id ?: 'default');
+
         return Inertia::render('Customers/Survey', [
             'customers' => $customers,
-            // Full ODPs must remain visible when editing the customer's own occupied port.
-            'availableOdps' => fn () => Odp::whereIn('status', ['active', 'full'])->with(['odc.olt', 'odc.area', 'area', 'ports'])->get(),
-            'technicians' => fn () => User::forAssignment()
-                ->with('employee')
-                ->orderBy('name')
-                ->get(['id', 'name', 'phone', 'email', 'role']),
-            'areas' => fn () => \App\Models\Area::orderBy('name')->pluck('name')->all(),
+            // Full ODPs must remain visible when editing the customer's own occupied port — select lean columns + cache 60s.
+            'availableOdps' => fn () => \Illuminate\Support\Facades\Cache::remember("survey_available_odps_v1_c{$companyKey}", 60, function () {
+                return Odp::whereIn('status', ['active', 'full'])
+                    ->select('id', 'name', 'odc_id', 'area_id', 'total_ports', 'used_ports', 'status', 'latitude', 'longitude')
+                    ->with([
+                        'odc:id,name,olt_id,area_id',
+                        'odc.olt:id,name',
+                        'odc.area:id,name',
+                        'area:id,name',
+                        'ports:id,odp_id,port_number,status',
+                    ])
+                    ->orderBy('name')
+                    ->get()
+                    ->toArray();
+            }),
+            'technicians' => fn () => \Illuminate\Support\Facades\Cache::remember("survey_technicians_v1_c{$companyKey}", 60, function () {
+                return User::forAssignment()
+                    ->with('employee:id,email,name,position,area_id')
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'phone', 'email', 'role'])
+                    ->toArray();
+            }),
+            'areas' => fn () => \Illuminate\Support\Facades\Cache::remember("survey_areas_v1_c{$companyKey}", 120, function () {
+                return \App\Models\Area::orderBy('name')->pluck('name')->all();
+            }),
             'stats' => $stats,
             'filters' => $request->only(['search', 'tab', 'technician_id', 'date', 'area', 'open_report']),
             'openCustomer' => $openCustomer,

@@ -18,11 +18,20 @@ class DataPrivacyMaskingService
     const CACHE_KEY_SUMMARY = 'data_masking_active_summary';
 
     /**
+     * In-request memoization for decoded settings
+     */
+    protected static ?array $memoizedSettings = null;
+
+    /**
      * Get all settings with defaults
      */
     public static function getSettings(): array
     {
-        return [
+        if (self::$memoizedSettings !== null) {
+            return self::$memoizedSettings;
+        }
+
+        return self::$memoizedSettings = [
             'enabled' => Setting::get('data_masking_enabled', '0') === '1',
             'mode' => Setting::get('data_masking_mode', 'omset'), // 'omset' or 'customer_count'
             'target_omset' => (float) Setting::get('data_masking_target_omset', '100000000'),
@@ -44,6 +53,7 @@ class DataPrivacyMaskingService
      */
     public static function updateSettings(array $data): array
     {
+        self::$memoizedSettings = null;
         if (isset($data['enabled'])) {
             Setting::set('data_masking_enabled', $data['enabled'] ? '1' : '0');
         }

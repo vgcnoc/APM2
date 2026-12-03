@@ -718,51 +718,113 @@ class Ont extends Model
     /**
      * Dapatkan VLAN ID Hotspot otomatis dari konfigurasi OLT PON topologi jaringan
      */
+    /**
+     * Static in-request + short-cached topology VLAN lookup map (odp_id => ['pppoe' => ..., 'hotspot' => ...])
+     * Menghilangkan ratusan query N+1 lazy-load odp->odc->olt saat serialisasi ONT di seluruh menu!
+     */
+    protected static ?array $topologyVlanCache = null;
+
+    public static function clearTopologyVlanCache(): void
+    {
+        self::$topologyVlanCache = null;
+        try {
+            $cId = session('active_company_id') ?: (auth()->user()?->company_id ?: 'default');
+            \Illuminate\Support\Facades\Cache::forget("ont_topology_vlan_map_v1_c{$cId}");
+        } catch (\Throwable $e) {}
+    }
+
+    protected static function getTopologyVlanMap(): array
+    {
+        if (self::$topologyVlanCache !== null) {
+            return self::$topologyVlanCache;
+        }
+
+        $cId = 'default';
+        try {
+            $cId = session('active_company_id') ?: (auth()->user()?->company_id ?: 'default');
+        } catch (\Throwable $e) {}
+
+        return self::$topologyVlanCache = \Illuminate\Support\Facades\Cache::remember("ont_topology_vlan_map_v1_c{$cId}", 120, function () {
+            $map = [];
+            try {
+                $olts = \App\Models\Olt::select('id', 'pon_vlans', 'default_vlan')->get()->keyBy('id');
+                $odcs = \App\Models\Odc::select('id', 'olt_id', 'pon_port')->get()->keyBy('id');
+                $odps = \App\Models\Odp::select('id', 'odc_id')->get();
+
+                $oltParsed = [];
+                foreach ($olts as $oltId => $olt) {
+                    $ponVlans = is_string($olt->pon_vlans) ? json_decode($olt->pon_vlans, true) : $olt->pon_vlans;
+                    $byPort = [];
+                    if (is_array($ponVlans)) {
+                        foreach ($ponVlans as $p) {
+                            $portKey = (string) ($p['port'] ?? '');
+                            if ($portKey === '' || empty($p['vlans']) || !is_array($p['vlans'])) continue;
+                            $pppoe = null;
+                            $hotspot = null;
+                            foreach ($p['vlans'] as $vlan) {
+                                $mode = strtoupper($vlan['access_mode'] ?? '');
+                                $name = strtolower($vlan['name'] ?? '');
+                                $vid = !empty($vlan['vlan_id']) ? (string) $vlan['vlan_id'] : null;
+                                if (!$vid) continue;
+                                if ($hotspot === null && ($mode === 'HOTSPOT' || str_contains($name, 'hotspot'))) {
+                                    $hotspot = $vid;
+                                }
+                                if ($pppoe === null && ($mode === 'PPPOE' || str_contains($name, 'pppoe'))) {
+                                    $pppoe = $vid;
+                                }
+                            }
+                            $byPort[$portKey] = ['pppoe' => $pppoe, 'hotspot' => $hotspot];
+                        }
+                    }
+                    $oltParsed[$oltId] = [
+                        'default_vlan' => !empty($olt->default_vlan) ? (string) $olt->default_vlan : null,
+                        'ports' => $byPort,
+                    ];
+                }
+
+                foreach ($odps as $odp) {
+                    $odc = $odp->odc_id ? ($odcs[$odp->odc_id] ?? null) : null;
+                    if (!$odc || !$odc->olt_id || !isset($oltParsed[$odc->olt_id])) continue;
+                    $oltInfo = $oltParsed[$odc->olt_id];
+                    $portInfo = $odc->pon_port ? ($oltInfo['ports'][(string) $odc->pon_port] ?? null) : null;
+                    $map[(int) $odp->id] = [
+                        'pppoe' => $portInfo['pppoe'] ?? $oltInfo['default_vlan'],
+                        'hotspot' => $portInfo['hotspot'] ?? null,
+                    ];
+                }
+            } catch (\Throwable $e) {}
+
+            return $map;
+        });
+    }
+
+    /**
+     * Dapatkan VLAN ID Hotspot otomatis dari konfigurasi OLT PON topologi jaringan (O(1), tanpa N+1)
+     */
     public function resolveHotspotVlanId(): ?string
     {
         if (!empty($this->hotspot_vlan_id)) {
             return (string) $this->hotspot_vlan_id;
         }
 
-        $odp = $this->relationLoaded('odp') ? $this->odp : null;
-        if (!$odp && $this->relationLoaded('customer') && $this->customer) {
-            $odp = $this->customer->relationLoaded('surveys') ? $this->customer->surveys?->first()?->odp : null;
+        $odpId = $this->odp_id;
+        if (!$odpId && $this->relationLoaded('odp') && $this->odp) {
+            $odpId = $this->odp->id;
         }
-        if (!$odp && $this->odp_id) {
-            $odp = $this->odp;
+        if (!$odpId && $this->relationLoaded('customer') && $this->customer && $this->customer->relationLoaded('surveys')) {
+            $odpId = $this->customer->surveys?->first()?->odp_id;
         }
 
-        if ($odp) {
-            $odc = $odp->relationLoaded('odc') ? $odp->odc : $odp->odc;
-            if ($odc) {
-                $olt = $odc->relationLoaded('olt') ? $odc->olt : $odc->olt;
-                $ponPort = $odc->pon_port;
-
-                if ($olt && $ponPort && !empty($olt->pon_vlans)) {
-                    $ponVlans = is_string($olt->pon_vlans) ? json_decode($olt->pon_vlans, true) : $olt->pon_vlans;
-                    if (is_array($ponVlans)) {
-                        $portConfig = collect($ponVlans)->first(fn($p) => ($p['port'] ?? null) == $ponPort);
-                        if ($portConfig && !empty($portConfig['vlans']) && is_array($portConfig['vlans'])) {
-                            foreach ($portConfig['vlans'] as $vlan) {
-                                $mode = strtoupper($vlan['access_mode'] ?? '');
-                                $name = strtolower($vlan['name'] ?? '');
-                                if ($mode === 'HOTSPOT' || str_contains($name, 'hotspot')) {
-                                    if (!empty($vlan['vlan_id'])) {
-                                        return (string) $vlan['vlan_id'];
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        if ($odpId) {
+            $map = self::getTopologyVlanMap();
+            return $map[(int) $odpId]['hotspot'] ?? null;
         }
 
         return null;
     }
 
     /**
-     * Dapatkan VLAN ID PPPoE otomatis dari konfigurasi OLT PON topologi jaringan
+     * Dapatkan VLAN ID PPPoE otomatis dari konfigurasi OLT PON topologi jaringan (O(1), tanpa N+1)
      */
     public function resolvePppoeVlanId(): ?string
     {
@@ -770,42 +832,17 @@ class Ont extends Model
             return (string) $this->vlan_id;
         }
 
-        $odp = $this->relationLoaded('odp') ? $this->odp : null;
-        if (!$odp && $this->relationLoaded('customer') && $this->customer) {
-            $odp = $this->customer->relationLoaded('surveys') ? $this->customer->surveys?->first()?->odp : null;
+        $odpId = $this->odp_id;
+        if (!$odpId && $this->relationLoaded('odp') && $this->odp) {
+            $odpId = $this->odp->id;
         }
-        if (!$odp && $this->odp_id) {
-            $odp = $this->odp;
+        if (!$odpId && $this->relationLoaded('customer') && $this->customer && $this->customer->relationLoaded('surveys')) {
+            $odpId = $this->customer->surveys?->first()?->odp_id;
         }
 
-        if ($odp) {
-            $odc = $odp->relationLoaded('odc') ? $odp->odc : $odp->odc;
-            if ($odc) {
-                $olt = $odc->relationLoaded('olt') ? $odc->olt : $odc->olt;
-                $ponPort = $odc->pon_port;
-
-                if ($olt && $ponPort && !empty($olt->pon_vlans)) {
-                    $ponVlans = is_string($olt->pon_vlans) ? json_decode($olt->pon_vlans, true) : $olt->pon_vlans;
-                    if (is_array($ponVlans)) {
-                        $portConfig = collect($ponVlans)->first(fn($p) => ($p['port'] ?? null) == $ponPort);
-                        if ($portConfig && !empty($portConfig['vlans']) && is_array($portConfig['vlans'])) {
-                            foreach ($portConfig['vlans'] as $vlan) {
-                                $mode = strtoupper($vlan['access_mode'] ?? '');
-                                $name = strtolower($vlan['name'] ?? '');
-                                if ($mode === 'PPPOE' || str_contains($name, 'pppoe')) {
-                                    if (!empty($vlan['vlan_id'])) {
-                                        return (string) $vlan['vlan_id'];
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if ($olt && !empty($olt->default_vlan)) {
-                    return (string) $olt->default_vlan;
-                }
-            }
+        if ($odpId) {
+            $map = self::getTopologyVlanMap();
+            return $map[(int) $odpId]['pppoe'] ?? null;
         }
 
         return null;

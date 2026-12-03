@@ -340,38 +340,39 @@ class CustomerBillingController extends Controller
             return $q;
         };
 
-        // Hitung statistik untuk kelima tab sesuai filter aktif
-        $unpaidItems = $buildFilteredQuery('unpaid')->with('payments')->get(['id', 'amount', 'status']);
-        $unpaidCount = $unpaidItems->count();
-        $unpaidTotal = (float) $unpaidItems->sum(function($inv) {
-            $paid = $inv->payments->where('status', 'verified')->sum('amount');
-            return max(0, $inv->amount - $paid);
-        });
+        // Hitung statistik untuk kelima tab dengan SQL agregat murni (tanpa hidrasi ribuan model Eloquent + payments)
+        $aggregateRemaining = function (string $tabName) use ($buildFilteredQuery): array {
+            $baseQ = $buildFilteredQuery($tabName);
+            $row = $baseQ->toBase()
+                ->leftJoin(\Illuminate\Support\Facades\DB::raw("(SELECT invoice_id, SUM(amount) AS verified_paid FROM payments WHERE status = 'verified' GROUP BY invoice_id) AS p_sum"), 'p_sum.invoice_id', '=', 'invoices.id')
+                ->selectRaw('COUNT(invoices.id) AS cnt, COALESCE(SUM(GREATEST(0, invoices.amount - COALESCE(p_sum.verified_paid, 0))), 0) AS rem_total, COALESCE(SUM(invoices.amount), 0) AS gross_total')
+                ->first();
+            return [
+                'count' => (int) ($row->cnt ?? 0),
+                'remaining' => (float) ($row->rem_total ?? 0),
+                'gross' => (float) ($row->gross_total ?? 0),
+            ];
+        };
 
-        $partialItems = $buildFilteredQuery('partial')->with('payments')->get(['id', 'amount', 'status']);
-        $partialCount = $partialItems->count();
-        $partialTotal = (float) $partialItems->sum(function($inv) {
-            $paid = $inv->payments->where('status', 'verified')->sum('amount');
-            return max(0, $inv->amount - $paid);
-        });
+        $unpaidAgg = $aggregateRemaining('unpaid');
+        $unpaidCount = $unpaidAgg['count'];
+        $unpaidTotal = $unpaidAgg['remaining'];
 
-        $promiseItems = $buildFilteredQuery('promise')->with('payments')->get(['id', 'amount', 'status']);
-        $promiseCount = $promiseItems->count();
-        $promiseTotal = (float) $promiseItems->sum(function($inv) {
-            $paid = $inv->payments->where('status', 'verified')->sum('amount');
-            return max(0, $inv->amount - $paid);
-        });
+        $partialAgg = $aggregateRemaining('partial');
+        $partialCount = $partialAgg['count'];
+        $partialTotal = $partialAgg['remaining'];
 
-        $overdueItems = $buildFilteredQuery('overdue')->with('payments')->get(['id', 'amount', 'status']);
-        $overdueCount = $overdueItems->count();
-        $overdueTotal = (float) $overdueItems->sum(function($inv) {
-            $paid = $inv->payments->where('status', 'verified')->sum('amount');
-            return max(0, $inv->amount - $paid);
-        });
+        $promiseAgg = $aggregateRemaining('promise');
+        $promiseCount = $promiseAgg['count'];
+        $promiseTotal = $promiseAgg['remaining'];
 
-        $paidItems = $buildFilteredQuery('paid')->with('payments')->get(['id', 'amount', 'status']);
-        $paidCount = $paidItems->count();
-        $paidTotal = (float) $paidItems->sum('amount');
+        $overdueAgg = $aggregateRemaining('overdue');
+        $overdueCount = $overdueAgg['count'];
+        $overdueTotal = $overdueAgg['remaining'];
+
+        $paidAgg = $aggregateRemaining('paid');
+        $paidCount = $paidAgg['count'];
+        $paidTotal = $paidAgg['gross'];
 
         // Uang yang sudah diterima hari ini
         $todayPaymentsQuery = Payment::whereDate('payment_date', Carbon::today())

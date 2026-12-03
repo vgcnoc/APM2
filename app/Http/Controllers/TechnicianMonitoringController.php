@@ -67,9 +67,11 @@ class TechnicianMonitoringController extends Controller
             $technicianQuery->where('area_id', $areaId);
         }
 
-        $technicians = $technicianQuery->orderBy('name')->get();
+        $technicians = $technicianQuery->with('area:id,name')->orderBy('name')->get();
 
-        // Ambil Data Statistik Per Teknisi
+        // Ambil Data Statistik Per Teknisi dalam 1x bulk query per tabel (menghilangkan 500+ N+1 queries)
+        $bulkData = $this->loadBulkPerformanceData($technicians->pluck('id')->all(), $startDate, $endDate, $areaId);
+
         $technicianStats = [];
         $globalTrouble = [
             'total' => 0,
@@ -98,7 +100,7 @@ class TechnicianMonitoringController extends Controller
         ];
 
         foreach ($technicians as $tech) {
-            $tStats = $this->calculateTechnicianPerformance($tech, $startDate, $endDate, $areaId);
+            $tStats = $this->calculateTechnicianPerformanceFromBulk($tech, $bulkData);
             $technicianStats[] = $tStats;
 
             // Akumulasi Global Trouble
@@ -201,6 +203,243 @@ class TechnicianMonitoringController extends Controller
                 'tab' => $activeTab,
             ],
         ]);
+    }
+
+    /**
+     * Bulk-load seluruh data tiket/jadwal/survey/rollout untuk rentang tanggal (menggantikan 500+ N+1 queries)
+     */
+    private function loadBulkPerformanceData(array $techIds, Carbon $startDate, Carbon $endDate, $areaId = null): array
+    {
+        $todayStr = Carbon::today()->format('Y-m-d');
+        $startStr = $startDate->format('Y-m-d');
+        $endStr = $endDate->format('Y-m-d');
+
+        $bucketByTech = function ($rows, callable $getTechIds) {
+            $map = [];
+            foreach ($rows as $row) {
+                $ids = array_unique(array_filter(array_map('intval', $getTechIds($row))));
+                foreach ($ids as $tid) {
+                    $map[$tid][] = $row;
+                }
+            }
+            return $map;
+        };
+
+        // 1. PGK
+        $pgkRows = PgkTicket::with('technicians:id')
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->when($areaId, fn($q) => $q->where('area_id', $areaId))
+            ->get(['id', 'status', 'lead_technician_id', 'resolved_by', 'created_at', 'resolved_at']);
+        $pgkByTech = $bucketByTech($pgkRows, fn($r) => array_merge([$r->lead_technician_id, $r->resolved_by], $r->technicians->pluck('id')->all()));
+
+        // 2. PGJ
+        $pgjRows = PgjTicket::with('technicians:id')
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->when($areaId, fn($q) => $q->where('area_id', $areaId))
+            ->get(['id', 'status', 'lead_technician_id', 'resolved_by']);
+        $pgjByTech = $bucketByTech($pgjRows, fn($r) => array_merge([$r->lead_technician_id, $r->resolved_by], $r->technicians->pluck('id')->all()));
+
+        // 3. PGS
+        $pgsRows = PgsTicket::with('technicians:id')
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->when($areaId, fn($q) => $q->where('area_id', $areaId))
+            ->get(['id', 'status', 'lead_technician_id', 'resolved_by']);
+        $pgsByTech = $bucketByTech($pgsRows, fn($r) => array_merge([$r->lead_technician_id, $r->resolved_by], $r->technicians->pluck('id')->all()));
+
+        // 4. CBP
+        $cbpRows = CbpRequest::with('technicians:id')
+            ->where(function ($dq) use ($startDate, $endDate) {
+                $dq->whereBetween('scheduled_date', [$startDate, $endDate])
+                   ->orWhereBetween('created_at', [$startDate, $endDate])
+                   ->orWhereBetween('completed_at', [$startDate, $endDate]);
+            })
+            ->get(['id', 'status', 'assigned_to']);
+        $cbpByTech = $bucketByTech($cbpRows, fn($r) => array_merge([$r->assigned_to], $r->technicians->pluck('id')->all()));
+
+        // 5. General Tickets
+        $ticketRows = Ticket::with('schedules:id,ticket_id,technician_id')
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->get(['id', 'status', 'assigned_to']);
+        $ticketByTech = $bucketByTech($ticketRows, fn($r) => array_merge([$r->assigned_to], $r->schedules->pluck('technician_id')->all()));
+
+        // 6. Installation Schedules
+        $installRows = TechnicianSchedule::where('type', 'installation')
+            ->whereIn('technician_id', $techIds ?: [0])
+            ->whereBetween('scheduled_date', [$startStr, $endStr])
+            ->when($areaId, fn($q) => $q->whereHas('customer', fn($c) => $c->where('area_id', $areaId)))
+            ->with(['customer:id,status,area_id', 'customer.ont:id,customer_id,photo_ont'])
+            ->get(['id', 'technician_id', 'customer_id', 'status']);
+        $installByTech = [];
+        foreach ($installRows as $sch) {
+            $sch->customer?->ont?->setAppends([]);
+            $installByTech[(int)$sch->technician_id][] = $sch;
+        }
+
+        // 7. Surveys
+        $surveyAgg = Survey::whereIn('surveyor_id', $techIds ?: [0])
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->when($areaId, fn($q) => $q->whereHas('customer', fn($c) => $c->where('area_id', $areaId)))
+            ->selectRaw("surveyor_id, COUNT(*) as total, SUM(CASE WHEN feasibility = 'feasible' THEN 1 ELSE 0 END) as feasible_count")
+            ->groupBy('surveyor_id')
+            ->get()
+            ->keyBy('surveyor_id');
+
+        // 8. Rollout Work Orders
+        $rolloutRows = InfrastructureWorkOrder::with('technicians:id')
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->get(['id', 'status', 'technician_id']);
+        $rolloutByTech = $bucketByTech($rolloutRows, fn($r) => array_merge([$r->technician_id], $r->technicians->pluck('id')->all()));
+
+        // 9. Today active jobs & troubles
+        $todayJobsByTech = TechnicianSchedule::whereIn('technician_id', $techIds ?: [0])
+            ->where('scheduled_date', $todayStr)
+            ->selectRaw('technician_id, COUNT(*) as cnt')
+            ->groupBy('technician_id')
+            ->pluck('cnt', 'technician_id')
+            ->all();
+
+        $todayPgkRows = PgkTicket::with('technicians:id')
+            ->where('scheduled_date', $todayStr)
+            ->get(['id', 'lead_technician_id']);
+        $todayTroublesByTech = $bucketByTech($todayPgkRows, fn($r) => array_merge([$r->lead_technician_id], $r->technicians->pluck('id')->all()));
+
+        return [
+            'pgk' => $pgkByTech,
+            'pgj' => $pgjByTech,
+            'pgs' => $pgsByTech,
+            'cbp' => $cbpByTech,
+            'ticket' => $ticketByTech,
+            'install' => $installByTech,
+            'survey' => $surveyAgg,
+            'rollout' => $rolloutByTech,
+            'today_jobs' => $todayJobsByTech,
+            'today_troubles' => $todayTroublesByTech,
+        ];
+    }
+
+    private function calculateTechnicianPerformanceFromBulk(User $tech, array $bulk): array
+    {
+        $techId = (int) $tech->id;
+
+        $countStatuses = function (array $rows, array $doneStatuses, array $progStatuses, array $pendStatuses): array {
+            $total = count($rows);
+            $done = 0; $prog = 0; $pend = 0;
+            foreach ($rows as $r) {
+                if (in_array($r->status, $doneStatuses, true)) $done++;
+                elseif (in_array($r->status, $progStatuses, true)) $prog++;
+                elseif (in_array($r->status, $pendStatuses, true)) $pend++;
+            }
+            return [$total, $done, $prog, $pend];
+        };
+
+        $pgkRows = $bulk['pgk'][$techId] ?? [];
+        [$pgkTotal, $pgkCompleted, $pgkInProgress, $pgkPending] = $countStatuses($pgkRows, ['resolved', 'closed'], ['in_progress'], ['admin_handling', 'scheduled']);
+
+        $pgjRows = $bulk['pgj'][$techId] ?? [];
+        [$pgjTotal, $pgjCompleted, $pgjInProgress, $pgjPending] = $countStatuses($pgjRows, ['resolved', 'closed'], ['in_progress'], ['reported', 'scheduled']);
+
+        $pgsRows = $bulk['pgs'][$techId] ?? [];
+        [$pgsTotal, $pgsCompleted, $pgsInProgress, $pgsPending] = $countStatuses($pgsRows, ['resolved', 'closed'], ['in_progress'], ['reported', 'scheduled']);
+
+        $cbpRows = $bulk['cbp'][$techId] ?? [];
+        [$cbpTotal, $cbpCompleted, $cbpInProgress, $cbpPending] = $countStatuses($cbpRows, ['completed'], ['in_progress'], ['pending', 'scheduled', 'assigned']);
+
+        $ticketRows = $bulk['ticket'][$techId] ?? [];
+        [$ticketTotal, $ticketCompleted, $ticketInProgress, $ticketPending] = $countStatuses($ticketRows, ['resolved', 'closed'], ['in_progress'], ['open', 'assigned']);
+
+        $totalHours = 0;
+        $resolvedCount = 0;
+        foreach ($pgkRows as $t) {
+            if ($t->resolved_at && $t->created_at) {
+                $diffHours = Carbon::parse($t->created_at)->diffInHours(Carbon::parse($t->resolved_at));
+                if ($diffHours <= 168) {
+                    $totalHours += $diffHours;
+                    $resolvedCount++;
+                }
+            }
+        }
+        $avgResolutionHours = $resolvedCount > 0 ? round($totalHours / $resolvedCount, 1) : 2.5;
+
+        $troubleTotal = $pgkTotal + $pgjTotal + $pgsTotal + $cbpTotal + $ticketTotal;
+        $troubleCompleted = $pgkCompleted + $pgjCompleted + $pgsCompleted + $cbpCompleted + $ticketCompleted;
+        $troubleInProgress = $pgkInProgress + $pgjInProgress + $pgsInProgress + $cbpInProgress + $ticketInProgress;
+        $troublePending = $pgkPending + $pgjPending + $pgsPending + $cbpPending + $ticketPending;
+        $troubleRate = $troubleTotal > 0 ? round(($troubleCompleted / $troubleTotal) * 100) : 0;
+
+        $installSchedules = $bulk['install'][$techId] ?? [];
+        $installTotal = count($installSchedules);
+        $installCompleted = 0;
+        $installInProgress = 0;
+        $installPending = 0;
+        foreach ($installSchedules as $sch) {
+            $cust = $sch->customer;
+            if ($sch->status === 'completed' || ($cust && in_array($cust->status, ['active', 'activation'])) || ($cust && $cust->ont && $cust->ont->photo_ont)) {
+                $installCompleted++;
+            } elseif ($sch->status === 'in_progress' || ($cust && $cust->status === 'installed')) {
+                $installInProgress++;
+            } else {
+                $installPending++;
+            }
+        }
+
+        $surveyRow = $bulk['survey']->get($techId);
+        $surveysTotal = (int) ($surveyRow->total ?? 0);
+        $surveysFeasible = (int) ($surveyRow->feasible_count ?? 0);
+
+        $rolloutRows = $bulk['rollout'][$techId] ?? [];
+        $rolloutTotal = count($rolloutRows);
+        $rolloutCompleted = 0;
+        foreach ($rolloutRows as $ro) {
+            if ($ro->status === 'completed') $rolloutCompleted++;
+        }
+
+        $installRate = $installTotal > 0 ? round(($installCompleted / $installTotal) * 100) : 0;
+        $score = ($installCompleted * 3) + ($troubleCompleted * 2) + ($surveysFeasible * 1) + ($rolloutCompleted * 3);
+
+        $activeJobsToday = (int) ($bulk['today_jobs'][$techId] ?? 0);
+        $activeTroublesToday = count($bulk['today_troubles'][$techId] ?? []);
+        $statusToday = ($activeJobsToday + $activeTroublesToday) > 0
+            ? "Aktif (" . ($activeJobsToday + $activeTroublesToday) . " Penugasan Hari Ini)"
+            : 'Standby';
+
+        return [
+            'technician' => [
+                'id' => $tech->id,
+                'name' => $tech->name,
+                'phone' => $tech->phone,
+                'email' => $tech->email,
+                'area_name' => $tech->area ? $tech->area->name : 'Semua Area',
+                'status_today' => $statusToday,
+            ],
+            'trouble' => [
+                'total' => $troubleTotal,
+                'completed' => $troubleCompleted,
+                'in_progress' => $troubleInProgress,
+                'pending' => $troublePending,
+                'completion_rate' => $troubleRate,
+                'avg_resolution_hours' => $avgResolutionHours,
+                'breakdown' => [
+                    'pgk' => $pgkTotal,
+                    'pgj' => $pgjTotal,
+                    'pgs' => $pgsTotal,
+                    'cbp' => $cbpTotal,
+                    'general' => $ticketTotal,
+                ],
+            ],
+            'installation' => [
+                'total' => $installTotal,
+                'completed' => $installCompleted,
+                'in_progress' => $installInProgress,
+                'pending' => $installPending,
+                'completion_rate' => $installRate,
+                'surveys_total' => $surveysTotal,
+                'surveys_feasible' => $surveysFeasible,
+                'rollout_total' => $rolloutTotal,
+                'rollout_completed' => $rolloutCompleted,
+            ],
+            'total_jobs_completed' => ($troubleCompleted + $installCompleted + $surveysTotal + $rolloutCompleted),
+            'score' => $score,
+        ];
     }
 
     /**

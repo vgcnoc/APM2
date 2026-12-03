@@ -6,8 +6,10 @@ export const cachedGpsActive = ref(null);
 export const cachedGpsLocationName = ref('');
 export const cachedGpsAccuracy = ref(null);
 let lastVerifiedAt = 0;
+let permissionListenerBound = false;
+let singletonHeartbeatTimer = null;
 
-export function isGpsRecentlyVerified(maxAgeMs = 55000) {
+export function isGpsRecentlyVerified(maxAgeMs = 180000) {
     return cachedGpsActive.value === true && (Date.now() - lastVerifiedAt) < maxAgeMs;
 }
 
@@ -21,5 +23,18 @@ export function markGpsVerified(locationName, accuracy) {
 export function markGpsOffline() {
     cachedGpsActive.value = false;
     lastVerifiedAt = 0;
+}
+
+export function isGpsPermissionInitialized() {
+    return permissionListenerBound;
+}
+
+export function markGpsPermissionInitialized() {
+    permissionListenerBound = true;
+}
+
+export function ensureGpsHeartbeat(callback, intervalMs = 180000) {
+    if (singletonHeartbeatTimer !== null) return;
+    singletonHeartbeatTimer = setInterval(callback, intervalMs);
 }
 

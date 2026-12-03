@@ -26,9 +26,12 @@ class PgkController extends Controller
 {
     public function __construct()
     {
-        // Pastikan role 'kepala teknisi' ada
+        // Pastikan role 'kepala teknisi' ada (cached 24 jam agar tidak query di setiap request)
         try {
-            Role::firstOrCreate(['name' => 'kepala teknisi']);
+            \Illuminate\Support\Facades\Cache::remember('role_kepala_teknisi_exists', 86400, function () {
+                Role::firstOrCreate(['name' => 'kepala teknisi']);
+                return true;
+            });
         } catch (\Throwable $e) {
             // ignore
         }
@@ -133,28 +136,47 @@ class PgkController extends Controller
 
         $tickets = $query->latest('id')->paginate($request->per_page ?? 15)->withQueryString();
 
-        // Hitungan statistik dengan scope
+        // Hitungan statistik dengan scope dalam 1 query GROUP BY
         $baseCountQuery = PgkTicket::query();
         DataScopeService::applyPgkScope($baseCountQuery, $user);
+        $statusCounts = (clone $baseCountQuery)
+            ->selectRaw('status, COUNT(*) as cnt')
+            ->groupBy('status')
+            ->pluck('cnt', 'status')
+            ->all();
 
         $counts = [
-            'all' => (clone $baseCountQuery)->count(),
-            'admin_handling' => (clone $baseCountQuery)->where('status', 'admin_handling')->count(),
-            'escalated_to_lead' => (clone $baseCountQuery)->where('status', 'escalated_to_lead')->count(),
-            'scheduled' => (clone $baseCountQuery)->where('status', 'scheduled')->count(),
-            'in_progress' => (clone $baseCountQuery)->where('status', 'in_progress')->count(),
-            'completed' => (clone $baseCountQuery)->whereIn('status', ['completed', 'resolved_by_admin'])->count(),
+            'all' => array_sum($statusCounts),
+            'admin_handling' => (int) ($statusCounts['admin_handling'] ?? 0),
+            'escalated_to_lead' => (int) ($statusCounts['escalated_to_lead'] ?? 0),
+            'scheduled' => (int) ($statusCounts['scheduled'] ?? 0),
+            'in_progress' => (int) ($statusCounts['in_progress'] ?? 0),
+            'completed' => (int) (($statusCounts['completed'] ?? 0) + ($statusCounts['resolved_by_admin'] ?? 0)),
         ];
+
+        $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
+        $scopeKey = ($user && !$user->hasRole('admin') && !$user->can('customers_view_all'))
+            ? ('u' . $user->id)
+            : 'all';
 
         return Inertia::render('Pgk/Index', [
             'tickets' => $tickets,
             'counts' => $counts,
-            'customers' => function () use ($user) {
-                $customerQuery = Customer::whereIn('status', ['active', 'suspended', 'isolir', 'installing'])
-                    ->select('id', 'name', 'customer_code', 'phone', 'address', 'area_id', 'area', 'package_id', 'is_reseller')
-                    ->with(['package:id,name', 'areaModel:id,name', 'ont:id,customer_id,serial_number,status,rx_power,odp_id', 'ont.odp:id,name']);
-                DataScopeService::applyCustomerScope($customerQuery, $user);
-                return $customerQuery->get();
+            'customers' => function () use ($user, $companyKey, $scopeKey) {
+                return \Illuminate\Support\Facades\Cache::remember("pgk_customers_dropdown_v1_c{$companyKey}_{$scopeKey}", 60, function () use ($user) {
+                    $customerQuery = Customer::whereIn('status', ['active', 'suspended', 'isolir', 'installing'])
+                        ->select('id', 'name', 'customer_code', 'phone', 'address', 'area_id', 'area', 'package_id', 'is_reseller')
+                        ->with(['package:id,name', 'areaModel:id,name', 'ont:id,customer_id,serial_number,status,rx_power,odp_id', 'ont.odp:id,name']);
+                    DataScopeService::applyCustomerScope($customerQuery, $user);
+                    return $customerQuery->get()->map(function ($c) {
+                        $c->setAppends([]);
+                        if ($c->ont) {
+                            $c->ont->setAppends([]);
+                            $c->ont->odp?->setAppends([]);
+                        }
+                        return $c->toArray();
+                    })->all();
+                });
             },
             'areas' => fn () => DataScopeService::getScopedAreas($user, 'pgk'),
             'technicians' => function () {

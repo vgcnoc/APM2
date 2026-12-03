@@ -1073,6 +1073,11 @@ class SpecialAttendanceController extends Controller
                     ->get()
                     ->groupBy('employee_id');
 
+                $memberEmails = $allMembers->pluck('employee.email')->filter()->unique()->values()->all();
+                $usersByEmail = !empty($memberEmails)
+                    ? User::whereIn('email', $memberEmails)->get()->keyBy(fn($u) => strtolower(trim((string) $u->email)))
+                    : collect();
+
                 $performance = [];
                 $processedEmpIds = [];
 
@@ -1081,7 +1086,7 @@ class SpecialAttendanceController extends Controller
                     if (!$emp || in_array($emp->id, $processedEmpIds) || !$emp->email || $emp->isExemptFromAttendanceAndPayroll()) continue;
                     $processedEmpIds[] = $emp->id;
 
-                    $u = User::where('email', $emp->email)->first();
+                    $u = $usersByEmail->get(strtolower(trim((string) $emp->email)));
                     if (!$u || $u->isExemptFromAttendanceAndPayroll()) continue;
 
                     $mTeam = $member->team;

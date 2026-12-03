@@ -189,9 +189,9 @@
                         </div>
                         <div v-else class="my-2 border-t border-slate-200/70 dark:border-slate-800 mx-3"></div>
 
-                        <!-- Group Items List -->
+                        <!-- Group Items List (v-if agar grup tertutup tidak merender ratusan DOM node di setiap perpindahan menu) -->
                         <div
-                            v-show="!sidebarOpen || !isGroupCollapsed(grp)"
+                            v-if="!sidebarOpen || !isGroupCollapsed(grp)"
                             :class="sidebarOpen ? 'space-y-0.5 mt-0.5 ml-[21px] mr-2 pl-2.5 border-l border-slate-200/90 dark:border-slate-700/70' : 'space-y-1 mt-0.5'"
                         >
                             <template v-for="(item, itemIdx) in grp.items" :key="itemIdx">
@@ -293,9 +293,9 @@
                                         </svg>
                                     </button>
 
-                                    <!-- Submenu Tree Guide (When Dropdown Open) -->
+                                    <!-- Submenu Tree Guide (When Dropdown Open - lazy mount dengan v-if) -->
                                     <div
-                                        v-show="sidebarOpen && isDropdownOpen(item)"
+                                        v-if="sidebarOpen && isDropdownOpen(item)"
                                         class="mt-0.5 ml-4 pl-2.5 border-l border-slate-200/80 dark:border-slate-700/70 space-y-0.5"
                                     >
                                         <template v-for="(child, childIndex) in item.children" :key="childIndex">
@@ -674,7 +674,17 @@ import PatternPicker from '@/Components/PatternPicker.vue';
 import { useTheme } from '@/Composables/useTheme';
 import { usePermission } from '@/Composables/usePermission';
 import { useSidebarState } from '@/Composables/useSidebarState';
-import { cachedGpsActive, cachedGpsLocationName, cachedGpsAccuracy, isGpsRecentlyVerified, markGpsVerified, markGpsOffline } from '@/Composables/useGpsSessionCache';
+import {
+    cachedGpsActive,
+    cachedGpsLocationName,
+    cachedGpsAccuracy,
+    isGpsRecentlyVerified,
+    markGpsVerified,
+    markGpsOffline,
+    isGpsPermissionInitialized,
+    markGpsPermissionInitialized,
+    ensureGpsHeartbeat,
+} from '@/Composables/useGpsSessionCache';
 
 defineProps({
     title: { type: String, default: 'Dashboard' },
@@ -808,9 +818,8 @@ const requestGpsLocation = (isUserClick = false) => {
 };
 
 const startGpsHeartbeat = () => {
-    clearInterval(gpsHeartbeatTimer);
-    gpsHeartbeatTimer = setInterval(() => {
-        if (!isEmployee.value || typeof window === 'undefined' || !navigator.geolocation) return;
+    ensureGpsHeartbeat(() => {
+        if (!isEmployee.value || typeof window === 'undefined' || !navigator.geolocation || document.hidden) return;
 
         navigator.geolocation.getCurrentPosition(
             (pos) => {
@@ -819,9 +828,9 @@ const startGpsHeartbeat = () => {
             () => {
                 gpsActive.value = false;
             },
-            { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 }
         );
-    }, 60000);
+    }, 180000);
 };
 
 const isGroupCollapsed = (grp) => {
@@ -1765,32 +1774,35 @@ onMounted(() => {
         window.addEventListener('keydown', handleGlobalKeydown);
     }
 
-    // Mandatory GPS Check untuk seluruh karyawan
+    // Mandatory GPS Check untuk seluruh karyawan (singleton agar tidak memicu ulang di setiap perpindahan menu)
     if (isEmployee.value && typeof window !== 'undefined') {
-        if (navigator.permissions && navigator.permissions.query) {
-            navigator.permissions.query({ name: 'geolocation' }).then((perm) => {
-                if (perm.state === 'granted') {
-                    if (!isGpsRecentlyVerified()) {
-                        requestGpsLocation(false);
-                    }
-                } else {
-                    showGpsModal.value = true;
-                    requestGpsLocation(false);
-                }
-
-                perm.onchange = () => {
+        if (!isGpsRecentlyVerified() && !isGpsPermissionInitialized()) {
+            markGpsPermissionInitialized();
+            if (navigator.permissions && navigator.permissions.query) {
+                navigator.permissions.query({ name: 'geolocation' }).then((perm) => {
                     if (perm.state === 'granted') {
-                        requestGpsLocation(false);
+                        if (!isGpsRecentlyVerified()) {
+                            requestGpsLocation(false);
+                        }
                     } else {
-                        gpsActive.value = false;
                         showGpsModal.value = true;
+                        requestGpsLocation(false);
                     }
-                };
-            }).catch(() => {
+
+                    perm.onchange = () => {
+                        if (perm.state === 'granted') {
+                            requestGpsLocation(false);
+                        } else {
+                            gpsActive.value = false;
+                            showGpsModal.value = true;
+                        }
+                    };
+                }).catch(() => {
+                    requestGpsLocation(false);
+                });
+            } else {
                 requestGpsLocation(false);
-            });
-        } else {
-            requestGpsLocation(false);
+            }
         }
 
         startGpsHeartbeat();
@@ -1804,8 +1816,6 @@ onBeforeUnmount(() => {
     if (typeof window !== 'undefined') {
         window.removeEventListener('keydown', handleGlobalKeydown);
     }
-
-    clearInterval(gpsHeartbeatTimer);
 });
 
 const iconPaths = {

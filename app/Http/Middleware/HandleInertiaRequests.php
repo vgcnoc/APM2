@@ -41,7 +41,7 @@ class HandleInertiaRequests extends Middleware
                 $updatedTs = $user->updated_at ? $user->updated_at->timestamp : 0;
                 $cacheKey = "inertia_auth_u{$user->id}_t{$updatedTs}_v{$rbacVer}_p" . ($loginPortal ?: 'std');
 
-                $cachedMeta = Cache::remember($cacheKey, 90, function () use ($user, $loginPortal) {
+                $cachedMeta = Cache::remember($cacheKey, 600, function () use ($user, $loginPortal) {
                     $customerData = null;
                     if ($user->role === 'customer') {
                         $customer = \App\Models\Customer::where('user_id', $user->id)

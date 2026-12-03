@@ -9,8 +9,12 @@ import { applyDeviceScale } from './Composables/deviceScale';
 
 // Optimasi Partial Reload otomatis saat filter/pencarian pada halaman yang sama
 const SHARED_STATIC_PROPS = [
+    'auth',
     'officers',
+    'dataMasking',
     'billingSettings',
+    'current_company',
+    'all_companies',
     'app_logo',
     'app_favicon',
     'company_logo',

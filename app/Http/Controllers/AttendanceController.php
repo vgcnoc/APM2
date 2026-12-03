@@ -433,8 +433,14 @@ class AttendanceController extends Controller
             ->whereBetween('date', [$monthStart->format('Y-m-d'), $monthEnd->format('Y-m-d')])
             ->get();
 
+        // Preload user map by email dalam 1 query (menghilangkan N+1 query per karyawan)
+        $empEmails = $allEmployees->pluck('email')->filter()->unique()->values()->all();
+        $usersByEmail = !empty($empEmails)
+            ? User::whereIn('email', $empEmails)->get(['id', 'email'])->keyBy(fn($u) => strtolower(trim((string) $u->email)))
+            : collect();
+
         // Rekap per Karyawan (Konsolidasi Absensi Reguler & Tim Khusus)
-        $monthlyRecap = $allEmployees->map(function ($emp) use ($monthAttendances, $monthSpecialAttendances, $monthStart, $monthEnd) {
+        $monthlyRecap = $allEmployees->map(function ($emp) use ($monthAttendances, $monthSpecialAttendances, $usersByEmail) {
             $empAtts = $monthAttendances->where('employee_id', $emp->id);
             $empSpecAtts = $monthSpecialAttendances->where('employee_id', $emp->id);
 
@@ -450,8 +456,8 @@ class AttendanceController extends Controller
             $totalFieldDuty = $empAtts->where('attendance_type', 'dinas_luar')->count();
             $totalSynced = $empAtts->where('is_synced_to_payroll', true)->count() + $empSpecAtts->where('is_synced_to_payroll', true)->count();
 
-            // Cek apakah karyawan terhubung ke user di sistem payroll
-            $linkedUser = User::where('email', $emp->email)->first();
+            // Cek apakah karyawan terhubung ke user di sistem payroll (O(1) dari map)
+            $linkedUser = $emp->email ? $usersByEmail->get(strtolower(trim((string) $emp->email))) : null;
 
             return [
                 'employee_id' => $emp->id,

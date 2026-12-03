@@ -92,8 +92,10 @@ class RoleController extends Controller
 
     public function index(Request $request)
     {
-        // Auto-sync permissions to DB on page load
-        $this->syncPermissionsToDb();
+        // Auto-sync permissions to DB dibatasi maks 1x per 5 menit agar buka menu Role & Akses cepat
+        if (\Illuminate\Support\Facades\Cache::add('roles_sync_perms_lock_v1', 1, 300)) {
+            $this->syncPermissionsToDb();
+        }
 
         $cId = Role::resolveActiveCompanyId();
         $activeComp = \App\Models\Company::find($cId);
