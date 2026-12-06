@@ -1,17 +1,278 @@
 <script setup>
-import { useTheme } from '@/Composables/useTheme';
-const { isDarkMode, toggleTheme } = useTheme();
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { Link, usePage } from '@inertiajs/vue3';
+import { useTheme, getThemeById } from '@/Composables/useTheme';
+
+const page = usePage();
+const {
+    themes,
+    activeThemeId,
+    activeTheme,
+    companyDefaultThemeId,
+    hasPersonalOverride,
+    isDarkMode,
+    setTheme,
+    resetToCompanyDefault,
+} = useTheme();
+
+const isOpen = ref(false);
+const dropdownRef = ref(null);
+
+const darkThemes = computed(() => themes.filter((t) => t.mode === 'dark'));
+const lightThemes = computed(() => themes.filter((t) => t.mode === 'light'));
+const companyDefaultThemeObj = computed(() => getThemeById(companyDefaultThemeId.value));
+
+const canManageBranding = computed(() => {
+    const user = page.props.auth?.user;
+    if (!user) return false;
+    const role = String(user.role || '').toLowerCase();
+    if (['admin', 'super admin', 'superadmin', 'super-admin'].includes(role)) return true;
+    const perms = Array.isArray(user.permissions) ? user.permissions : [];
+    return perms.includes('menu_settings_branding');
+});
+
+function handleOutsideClick(e) {
+    if (dropdownRef.value && !dropdownRef.value.contains(e.target)) {
+        isOpen.value = false;
+    }
+}
+
+function handleKeydown(e) {
+    if (e.key === 'Escape' && isOpen.value) {
+        isOpen.value = false;
+    }
+}
+
+function selectTheme(id) {
+    setTheme(id, { persist: true });
+    isOpen.value = false;
+}
+
+function useCompanyDefault() {
+    resetToCompanyDefault();
+    isOpen.value = false;
+}
+
+onMounted(() => {
+    document.addEventListener('click', handleOutsideClick);
+    document.addEventListener('keydown', handleKeydown);
+});
+
+onBeforeUnmount(() => {
+    document.removeEventListener('click', handleOutsideClick);
+    document.removeEventListener('keydown', handleKeydown);
+});
 </script>
 
 <template>
-    <button type="button" @click="toggleTheme" class="theme-toggle inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
-        :aria-label="isDarkMode ? 'Gunakan mode terang' : 'Gunakan mode gelap'" :aria-pressed="isDarkMode"
-        :title="isDarkMode ? 'Gunakan mode terang' : 'Gunakan mode gelap'">
-        <svg v-if="isDarkMode" class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364-.707-.707M6.343 6.343l-.707-.707m12.728 0-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" />
-        </svg>
-        <svg v-else class="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M20.354 15.354A9 9 0 0 1 8.646 3.646 9.003 9.003 0 0 0 12 21a9.003 9.003 0 0 0 8.354-5.646Z" />
-        </svg>
-    </button>
+    <div ref="dropdownRef" class="relative inline-block text-left">
+        <button
+            type="button"
+            @click="isOpen = !isOpen"
+            class="theme-toggle inline-flex h-9 px-2.5 shrink-0 items-center justify-center gap-2 rounded-xl border transition-all cursor-pointer active:scale-95"
+            :aria-expanded="isOpen"
+            aria-haspopup="menu"
+            :title="`Tema aktif: ${activeTheme.name} (${activeTheme.modeLabel})`"
+            aria-label="Pilih tema tampilan aplikasi"
+        >
+            <!-- Mini Swatch -->
+            <span
+                class="w-4 h-4 rounded-full border shrink-0 flex items-center justify-center overflow-hidden shadow-2xs"
+                :style="{
+                    backgroundColor: activeTheme.preview.canvas,
+                    borderColor: activeTheme.preview.accent,
+                }"
+            >
+                <span
+                    class="w-2 h-2 rounded-full"
+                    :style="{ backgroundColor: activeTheme.preview.accent }"
+                ></span>
+            </span>
+
+            <span class="hidden lg:inline text-[11px] font-bold max-w-[105px] truncate">
+                {{ activeTheme.name }}
+            </span>
+
+            <svg
+                class="w-3.5 h-3.5 opacity-60 transition-transform duration-150 shrink-0"
+                :class="isOpen ? 'rotate-180' : ''"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+            >
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+            </svg>
+        </button>
+
+        <transition
+            enter-active-class="transition duration-150 ease-out"
+            enter-from-class="transform scale-95 opacity-0"
+            enter-to-class="transform scale-100 opacity-100"
+            leave-active-class="transition duration-100 ease-in"
+            leave-from-class="transform scale-100 opacity-100"
+            leave-to-class="transform scale-95 opacity-0"
+        >
+            <div
+                v-if="isOpen"
+                role="menu"
+                class="absolute right-0 mt-2 w-[310px] sm:w-[370px] origin-top-right rounded-2xl border shadow-2xl p-3 z-50"
+                :style="{
+                    backgroundColor: 'var(--ws-surface)',
+                    borderColor: 'var(--ws-border)',
+                    color: 'var(--ws-text)',
+                }"
+            >
+                <!-- Header -->
+                <div
+                    class="pb-2 mb-2.5 border-b flex items-center justify-between gap-2"
+                    :style="{ borderColor: 'var(--ws-border)' }"
+                >
+                    <div class="min-w-0">
+                        <p class="text-xs font-extrabold truncate" :style="{ color: 'var(--ws-heading)' }">
+                            🎨 Tema Tampilan ({{ themes.length }})
+                        </p>
+                        <p class="text-[10px] truncate" :style="{ color: 'var(--ws-muted)' }">
+                            Pilih tema favorit untuk perangkat ini
+                        </p>
+                    </div>
+
+                    <button
+                        v-if="hasPersonalOverride"
+                        type="button"
+                        @click="useCompanyDefault"
+                        class="px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer shrink-0"
+                        :style="{
+                            backgroundColor: 'var(--ws-subtle)',
+                            borderColor: 'var(--ws-border)',
+                            color: 'var(--ws-accent-text)',
+                        }"
+                        title="Ikuti tema default perusahaan"
+                    >
+                        Reset Default
+                    </button>
+                </div>
+
+                <!-- Scrollable Theme Groups -->
+                <div class="max-h-[65vh] overflow-y-auto space-y-3 pr-0.5" style="scrollbar-width: thin;">
+                    <!-- Dark Themes -->
+                    <div>
+                        <p class="text-[10px] font-extrabold uppercase tracking-wider mb-1.5 px-0.5" :style="{ color: 'var(--ws-muted)' }">
+                            🌙 Mode Gelap ({{ darkThemes.length }})
+                        </p>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button
+                                v-for="t in darkThemes"
+                                :key="t.id"
+                                type="button"
+                                role="menuitem"
+                                @click="selectTheme(t.id)"
+                                class="flex items-center gap-2 p-2 rounded-xl text-left transition-all cursor-pointer border"
+                                :style="{
+                                    backgroundColor: activeThemeId === t.id ? 'var(--ws-accent-soft)' : 'var(--ws-subtle)',
+                                    borderColor: activeThemeId === t.id ? 'var(--ws-accent)' : 'var(--ws-border)',
+                                }"
+                            >
+                                <span
+                                    class="w-7 h-7 rounded-lg shrink-0 border flex items-center justify-center relative overflow-hidden"
+                                    :style="{
+                                        backgroundColor: t.preview.canvas,
+                                        borderColor: t.preview.border,
+                                    }"
+                                >
+                                    <span class="w-3 h-3 rounded-full" :style="{ backgroundColor: t.preview.accent }"></span>
+                                    <span
+                                        class="absolute bottom-0.5 right-0.5 w-1.5 h-1.5 rounded-full"
+                                        :style="{ backgroundColor: t.preview.accent2 }"
+                                    ></span>
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-1">
+                                        <span class="text-[11px] font-bold truncate" :style="{ color: 'var(--ws-heading)' }">
+                                            {{ t.name }}
+                                        </span>
+                                        <span v-if="t.id === companyDefaultThemeId" class="text-[9px] text-emerald-500 shrink-0" title="Default Perusahaan">★</span>
+                                    </div>
+                                    <span
+                                        v-if="activeThemeId === t.id"
+                                        class="text-[9px] font-bold block"
+                                        :style="{ color: 'var(--ws-accent-text)' }"
+                                    >
+                                        ✓ Aktif
+                                    </span>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Light Themes -->
+                    <div>
+                        <p class="text-[10px] font-extrabold uppercase tracking-wider mb-1.5 px-0.5" :style="{ color: 'var(--ws-muted)' }">
+                            ☀️ Mode Terang ({{ lightThemes.length }})
+                        </p>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button
+                                v-for="t in lightThemes"
+                                :key="t.id"
+                                type="button"
+                                role="menuitem"
+                                @click="selectTheme(t.id)"
+                                class="flex items-center gap-2 p-2 rounded-xl text-left transition-all cursor-pointer border"
+                                :style="{
+                                    backgroundColor: activeThemeId === t.id ? 'var(--ws-accent-soft)' : 'var(--ws-subtle)',
+                                    borderColor: activeThemeId === t.id ? 'var(--ws-accent)' : 'var(--ws-border)',
+                                }"
+                            >
+                                <span
+                                    class="w-7 h-7 rounded-lg shrink-0 border flex items-center justify-center relative overflow-hidden"
+                                    :style="{
+                                        backgroundColor: t.preview.canvas,
+                                        borderColor: t.preview.border,
+                                    }"
+                                >
+                                    <span class="w-3 h-3 rounded-full" :style="{ backgroundColor: t.preview.accent }"></span>
+                                    <span
+                                        class="absolute bottom-0.5 right-0.5 w-1.5 h-1.5 rounded-full"
+                                        :style="{ backgroundColor: t.preview.accent2 }"
+                                    ></span>
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-1">
+                                        <span class="text-[11px] font-bold truncate" :style="{ color: 'var(--ws-heading)' }">
+                                            {{ t.name }}
+                                        </span>
+                                        <span v-if="t.id === companyDefaultThemeId" class="text-[9px] text-emerald-500 shrink-0" title="Default Perusahaan">★</span>
+                                    </div>
+                                    <span
+                                        v-if="activeThemeId === t.id"
+                                        class="text-[9px] font-bold block"
+                                        :style="{ color: 'var(--ws-accent-text)' }"
+                                    >
+                                        ✓ Aktif
+                                    </span>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div
+                    class="mt-2.5 pt-2 border-t flex items-center justify-between gap-2 text-[10px]"
+                    :style="{ borderColor: 'var(--ws-border)', color: 'var(--ws-muted)' }"
+                >
+                    <span class="truncate">★ Default: <strong :style="{ color: 'var(--ws-heading)' }">{{ companyDefaultThemeObj.name }}</strong></span>
+                    <Link
+                        v-if="canManageBranding"
+                        href="/settings/branding"
+                        @click="isOpen = false"
+                        class="font-bold whitespace-nowrap hover:underline shrink-0"
+                        :style="{ color: 'var(--ws-accent-text)' }"
+                    >
+                        Galeri Tema →
+                    </Link>
+                </div>
+            </div>
+        </transition>
+    </div>
 </template>

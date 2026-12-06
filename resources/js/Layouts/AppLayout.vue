@@ -492,10 +492,7 @@
                             </span>
                         </div>
 
-                        <!-- Corak Background Picker -->
-                        <PatternPicker />
-
-                        <!-- Theme Toggle Button (Dark / Light Mode) -->
+                        <!-- Theme Switcher (12 Premium Themes) -->
                         <ThemeToggle />
 
                         <!-- Live GPS Badge for Employees -->
@@ -670,7 +667,6 @@ import { Link, usePage, router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLogo from '@/Components/AppLogo.vue';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
-import PatternPicker from '@/Components/PatternPicker.vue';
 import { useTheme } from '@/Composables/useTheme';
 import { usePermission } from '@/Composables/usePermission';
 import { useSidebarState } from '@/Composables/useSidebarState';

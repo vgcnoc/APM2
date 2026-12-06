@@ -11,6 +11,7 @@
 
     @php
         $favicon = \App\Models\Setting::get('app_favicon');
+        $defaultTheme = \App\Http\Controllers\SettingController::resolveAppTheme();
     @endphp
     @if($favicon)
         <link rel="icon" href="{{ asset('storage/' . $favicon) }}">
@@ -24,18 +25,39 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 
-    <!-- Dark Mode & Background Pattern Init Script (Anti-FOUC) -->
+    <!-- Multi-Theme Init Script (Anti-FOUC) -->
     <script>
         (function() {
             try {
-                var theme = localStorage.getItem('apm_theme');
-                if (theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-                    document.documentElement.classList.add('dark');
+                var validThemes = [
+                    'obsidian-cyber', 'matrix-noc', 'royal-purple', 'carbon-amber', 'stealth-crimson', 'midnight-cobalt',
+                    'arctic-clean', 'azure-ocean', 'ivory-executive', 'emerald-breeze', 'lavender-mist', 'slate-platinum'
+                ];
+                var darkThemes = [
+                    'obsidian-cyber', 'matrix-noc', 'royal-purple', 'carbon-amber', 'stealth-crimson', 'midnight-cobalt'
+                ];
+                var serverDefault = @json($defaultTheme);
+                if (validThemes.indexOf(serverDefault) === -1) serverDefault = 'arctic-clean';
+                window.__APP_DEFAULT_THEME__ = serverDefault;
+
+                // Bersihkan key tema lama secara permanen
+                localStorage.removeItem('apm_theme');
+                localStorage.removeItem('apm_bg_pattern');
+
+                var saved = localStorage.getItem('apm_ui_theme');
+                var active = (saved && validThemes.indexOf(saved) !== -1) ? saved : serverDefault;
+                var isDark = darkThemes.indexOf(active) !== -1;
+
+                var root = document.documentElement;
+                root.setAttribute('data-theme', active);
+                root.removeAttribute('data-bg-pattern');
+                if (isDark) {
+                    root.classList.add('dark');
+                    root.style.colorScheme = 'dark';
                 } else {
-                    document.documentElement.classList.remove('dark');
+                    root.classList.remove('dark');
+                    root.style.colorScheme = 'light';
                 }
-                var pattern = localStorage.getItem('apm_bg_pattern') || 'royal-batik';
-                document.documentElement.setAttribute('data-bg-pattern', pattern);
             } catch (e) {}
         })();
 

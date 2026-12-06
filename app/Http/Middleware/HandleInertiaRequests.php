@@ -193,6 +193,7 @@ class HandleInertiaRequests extends Middleware
             'company_phone' => fn () => \App\Models\Setting::get('company_phone'),
             'company_email' => fn () => \App\Models\Setting::get('company_email'),
             'company_website' => fn () => \App\Models\Setting::get('company_website'),
+            'app_theme' => fn () => \App\Http\Controllers\SettingController::resolveAppTheme(),
         ];
     }
 }

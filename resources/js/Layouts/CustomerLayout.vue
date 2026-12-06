@@ -44,7 +44,6 @@
 
                     <!-- Right Controls -->
                     <div class="flex items-center gap-2 sm:gap-2.5">
-                        <PatternPicker />
                         <ThemeToggle />
                         <!-- Admin Return Button (jika yang login adalah staf/admin) -->
                         <Link
@@ -156,7 +155,6 @@ import { ref, computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import AppLogo from '@/Components/AppLogo.vue';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
-import PatternPicker from '@/Components/PatternPicker.vue';
 
 const page = usePage();
 const showUserMenu = ref(false);

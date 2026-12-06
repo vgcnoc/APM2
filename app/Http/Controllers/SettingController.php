@@ -9,6 +9,29 @@ use Illuminate\Support\Facades\Storage;
 
 class SettingController extends Controller
 {
+    public const VALID_THEMES = [
+        'obsidian-cyber',
+        'matrix-noc',
+        'royal-purple',
+        'carbon-amber',
+        'stealth-crimson',
+        'midnight-cobalt',
+        'arctic-clean',
+        'azure-ocean',
+        'ivory-executive',
+        'emerald-breeze',
+        'lavender-mist',
+        'slate-platinum',
+    ];
+
+    public const DEFAULT_THEME = 'arctic-clean';
+
+    public static function resolveAppTheme(): string
+    {
+        $saved = (string) Setting::get('app_theme', self::DEFAULT_THEME);
+        return in_array($saved, self::VALID_THEMES, true) ? $saved : self::DEFAULT_THEME;
+    }
+
     public function branding()
     {
         $appLogo = Setting::get('app_logo');
@@ -24,6 +47,7 @@ class SettingController extends Controller
             'company_phone' => Setting::get('company_phone', ''),
             'company_email' => Setting::get('company_email', ''),
             'company_website' => Setting::get('company_website', ''),
+            'default_theme' => self::resolveAppTheme(),
         ]);
     }
 
@@ -761,8 +785,12 @@ class SettingController extends Controller
             'company_phone' => 'nullable|string|max:50',
             'company_email' => 'nullable|email|max:255',
             'company_website' => 'nullable|string|max:255',
+            'app_theme' => ['nullable', 'string', 'in:' . implode(',', self::VALID_THEMES)],
         ]);
 
+        if ($request->filled('app_theme')) {
+            Setting::set('app_theme', $request->input('app_theme'));
+        }
         if ($request->has('app_name')) Setting::set('app_name', $request->app_name ?? '');
         if ($request->has('company_name')) Setting::set('company_name', $request->company_name ?? '');
         if ($request->has('company_address')) Setting::set('company_address', $request->company_address ?? '');
@@ -843,7 +871,12 @@ class SettingController extends Controller
                 'app_logo' => $appLogo ? asset('storage/' . $appLogo) : null,
                 'app_favicon' => $appFavicon ? asset('storage/' . $appFavicon) : null,
                 'company_logo' => $compLogo ? asset('storage/' . $compLogo) : null,
+                'app_theme' => self::resolveAppTheme(),
             ]);
+        }
+
+        if ($request->filled('app_theme') && !$request->has('app_name') && !$request->has('company_name')) {
+            return redirect()->back()->with('success', 'Tema default perusahaan berhasil diperbarui.');
         }
 
         return redirect()->back()->with('success', 'Branding dan logo profil berhasil diperbarui.');

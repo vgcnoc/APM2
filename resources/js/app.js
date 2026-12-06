@@ -2,8 +2,8 @@ import { createApp, h } from 'vue';
 import { createInertiaApp, router, Link } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import '../css/app.css';
-import '../css/dark.css';
 import '../css/workspace.css';
+import '../css/themes.css';
 import { applyTheme } from './Composables/useTheme';
 import { applyDeviceScale } from './Composables/deviceScale';
 
@@ -102,7 +102,7 @@ if (typeof window !== 'undefined') {
     });
 }
 
-// Workspace 90%; portal sales dan auth tetap mengikuti skala native perangkat.
+// Inisialisasi tema aplikasi sebelum render pertama
 applyTheme();
 
 router.on('navigate', (event) => {
@@ -110,7 +110,7 @@ router.on('navigate', (event) => {
         window.__pageProps = event.detail.page.props;
     }
     applyDeviceScale(event.detail?.page?.component, event.detail?.page?.props);
-    applyTheme();
+    applyTheme(event.detail?.page?.props?.app_theme);
 });
 
 router.on('success', (event) => {
@@ -118,7 +118,7 @@ router.on('success', (event) => {
         window.__pageProps = event.detail.page.props;
     }
     applyDeviceScale(event.detail?.page?.component, event.detail?.page?.props);
-    applyTheme();
+    applyTheme(event.detail?.page?.props?.app_theme);
 });
 
 import { canDirective, checkUserPermission } from './Directives/can';
@@ -148,6 +148,7 @@ createInertiaApp({
     setup({ el, App, props, plugin }) {
         window.__pageProps = props.initialPage.props;
         applyDeviceScale(props.initialPage.component, props.initialPage.props);
+        applyTheme(props.initialPage.props?.app_theme);
         const app = createApp({ render: () => h(App, props) });
         app.config.globalProperties.route = window.route;
 

@@ -5,7 +5,6 @@ import { Dialog, DialogPanel, DialogTitle } from '@headlessui/vue';
 import { Bars3Icon, ChevronRightIcon, PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline';
 import AffiliateSidebar from '@/Components/AffiliateSidebar.vue';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
-import PatternPicker from '@/Components/PatternPicker.vue';
 import { affiliateSections, affiliateSection } from '@/Composables/affiliateNavigation';
 
 const props = defineProps({ title: String, subtitle: String, section: String });
@@ -54,7 +53,6 @@ onUnmounted(() => desktopMedia?.removeEventListener('change', closeMenuOnDesktop
                         </svg>
                         <span>Panel Admin ISP</span>
                     </Link>
-                    <PatternPicker />
                     <ThemeToggle />
                     <Link v-if="currentSection !== 'booking'" href="/affiliate/booking/create" class="sales-booking-button"><PlusIcon /><span>Booking Baru</span></Link>
                 </div>
@@ -81,8 +79,7 @@ onUnmounted(() => desktopMedia?.removeEventListener('change', closeMenuOnDesktop
 </template>
 
 <style>
-.affiliate-workspace { --sales-canvas: #f5f7fb; --sales-surface: #fff; --sales-subtle: #f0f4f9; --sales-text: #1b2940; --sales-muted: #687b95; --sales-line: #e4eaf2; --sales-accent: #326baf; --sales-accent-soft: #e9f1fc; font-family: 'Inter', system-ui, sans-serif; color: var(--sales-text); background: var(--sales-canvas); min-height: 100svh; }
-html.dark .affiliate-workspace { --sales-canvas: #0b111c; --sales-surface: #121d2d; --sales-subtle: #182538; --sales-text: #e7eef9; --sales-muted: #96a8c0; --sales-line: #94aec426; --sales-accent: #9bc8f1; --sales-accent-soft: #7caeee14; }
+.affiliate-workspace { --sales-canvas: var(--ws-canvas, #f2f6fa); --sales-surface: var(--ws-surface, #fff); --sales-subtle: var(--ws-subtle, #f6f9fc); --sales-text: var(--ws-heading, #0c1f33); --sales-muted: var(--ws-muted, #5d738a); --sales-line: var(--ws-border, #dbe5f0); --sales-accent: var(--ws-accent, #0284c7); --sales-accent-soft: var(--ws-accent-soft, #e0f2fe); font-family: 'Inter', system-ui, sans-serif; color: var(--sales-text); background: var(--sales-canvas); min-height: 100svh; }
 .sales-sidebar { position: fixed; inset: 0 auto 0 0; width: 252px; z-index: 35; background: var(--sales-surface); border-right: 1px solid var(--sales-line); }
 .sales-sidebar-content { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .sales-sidebar-content > :not(.sales-navigation) { flex-shrink: 0; }
@@ -170,173 +167,4 @@ html.dark .sales-mobile-dialog[role="dialog"], html.dark .sales-withdraw-dialog[
     .sales-page-footer { padding: 0 16px 24px; flex-wrap: wrap; gap: 7px; }
 }
 @media (prefers-reduced-motion: reduce) { .sales-mobile-panel { animation: none; } .sales-nav-link { transition: none; } }
-
-html[data-bg-pattern="violet-wave"] .affiliate-workspace {
-    --sales-canvas: #faf5ff;
-    --sales-surface: #ffffff;
-    --sales-subtle: #f4ebfc;
-    --sales-text: #24083d;
-    --sales-muted: #7b4ea3;
-    --sales-line: #e1c4f6;
-    --sales-accent: #9333ea;
-    --sales-accent-soft: #f3e8ff;
-}
-html.dark[data-bg-pattern="violet-wave"] .affiliate-workspace {
-    --sales-canvas: #0d0417;
-    --sales-surface: #18092a;
-    --sales-subtle: #130622;
-    --sales-text: #faf5ff;
-    --sales-muted: #a885d8;
-    --sales-line: #381561;
-    --sales-accent: #a855f7;
-    --sales-accent-soft: #2e0854;
-}
-
-html[data-bg-pattern="azure-stream"] .affiliate-workspace {
-    --sales-canvas: #f0f8ff;
-    --sales-surface: #ffffff;
-    --sales-subtle: #e5f3fd;
-    --sales-text: #08253e;
-    --sales-muted: #4e7399;
-    --sales-line: #b9dcf7;
-    --sales-accent: #0284c7;
-    --sales-accent-soft: #e0f2fe;
-}
-html.dark[data-bg-pattern="azure-stream"] .affiliate-workspace {
-    --sales-canvas: #030d17;
-    --sales-surface: #081829;
-    --sales-subtle: #051221;
-    --sales-text: #e0f2fe;
-    --sales-muted: #6ba1cc;
-    --sales-line: #163a5f;
-    --sales-accent: #38bdf8;
-    --sales-accent-soft: #082f49;
-}
-
-html[data-bg-pattern="emerald-jade"] .affiliate-workspace {
-    --sales-canvas: #f2fbf6;
-    --sales-surface: #ffffff;
-    --sales-subtle: #e3f7ec;
-    --sales-text: #062b16;
-    --sales-muted: #417a58;
-    --sales-line: #b7e7cb;
-    --sales-accent: #059669;
-    --sales-accent-soft: #d1fae5;
-}
-html.dark[data-bg-pattern="emerald-jade"] .affiliate-workspace {
-    --sales-canvas: #02140a;
-    --sales-surface: #062414;
-    --sales-subtle: #041a0e;
-    --sales-text: #ecfdf5;
-    --sales-muted: #6ee7b7;
-    --sales-line: #11502e;
-    --sales-accent: #10b981;
-    --sales-accent-soft: #064e3b;
-}
-
-html[data-bg-pattern="sunset-coral"] .affiliate-workspace {
-    --sales-canvas: #fdf6f4;
-    --sales-surface: #ffffff;
-    --sales-subtle: #fbe7e4;
-    --sales-text: #3b1411;
-    --sales-muted: #955650;
-    --sales-line: #f1bdb4;
-    --sales-accent: #e11d48;
-    --sales-accent-soft: #ffe4e6;
-}
-html.dark[data-bg-pattern="sunset-coral"] .affiliate-workspace {
-    --sales-canvas: #180708;
-    --sales-surface: #280d10;
-    --sales-subtle: #20090c;
-    --sales-text: #fff1f2;
-    --sales-muted: #c97b84;
-    --sales-line: #5a1c22;
-    --sales-accent: #f43f5e;
-    --sales-accent-soft: #4c0519;
-}
-
-html[data-bg-pattern="carbon-stealth"] .affiliate-workspace {
-    --sales-canvas: #f3f4f6;
-    --sales-surface: #ffffff;
-    --sales-subtle: #e9ebef;
-    --sales-text: #0f172a;
-    --sales-muted: #64748b;
-    --sales-line: #c8ced8;
-    --sales-accent: #475569;
-    --sales-accent-soft: #e2e8f0;
-}
-html.dark[data-bg-pattern="carbon-stealth"] .affiliate-workspace {
-    --sales-canvas: #0c0e11;
-    --sales-surface: #14171d;
-    --sales-subtle: #0f1217;
-    --sales-text: #f9fafb;
-    --sales-muted: #9ca3af;
-    --sales-line: #2c3341;
-    --sales-accent: #94a3b8;
-    --sales-accent-soft: #1e2430;
-}
-
-html[data-bg-pattern="neon-cyber"] .affiliate-workspace {
-    --sales-canvas: #f0fdfa;
-    --sales-surface: #ffffff;
-    --sales-subtle: #defaf3;
-    --sales-text: #02261e;
-    --sales-muted: #277768;
-    --sales-line: #a3eddc;
-    --sales-accent: #0d9488;
-    --sales-accent-soft: #ccfbf1;
-}
-html.dark[data-bg-pattern="neon-cyber"] .affiliate-workspace {
-    --sales-canvas: #020f0c;
-    --sales-surface: #051f18;
-    --sales-subtle: #031712;
-    --sales-text: #5eead4;
-    --sales-muted: #2dd4bf;
-    --sales-line: #0e4537;
-    --sales-accent: #14b8a6;
-    --sales-accent-soft: #042f2e;
-}
-
-html[data-bg-pattern="royal-batik"] .affiliate-workspace {
-    --sales-canvas: #faf4ef;
-    --sales-surface: #ffffff;
-    --sales-subtle: #f5ede4;
-    --sales-text: #2d120a;
-    --sales-muted: #825345;
-    --sales-line: #dfcebe;
-    --sales-accent: #c2410c;
-    --sales-accent-soft: #ffedd5;
-}
-html.dark[data-bg-pattern="royal-batik"] .affiliate-workspace {
-    --sales-canvas: #160503;
-    --sales-surface: #220b07;
-    --sales-subtle: #1c0805;
-    --sales-text: #fff5f0;
-    --sales-muted: #b58578;
-    --sales-line: #441a12;
-    --sales-accent: #ea580c;
-    --sales-accent-soft: #38120a;
-}
-
-html[data-bg-pattern="gold-wood"] .affiliate-workspace {
-    --sales-canvas: #faf5ee;
-    --sales-surface: #ffffff;
-    --sales-subtle: #f5eee3;
-    --sales-text: #26190c;
-    --sales-muted: #78654e;
-    --sales-line: #dfd3be;
-    --sales-accent: #b45309;
-    --sales-accent-soft: #fef3c7;
-}
-html.dark[data-bg-pattern="gold-wood"] .affiliate-workspace {
-    --sales-canvas: #15110a;
-    --sales-surface: #1e1810;
-    --sales-subtle: #19140c;
-    --sales-text: #fef7ee;
-    --sales-muted: #ab977c;
-    --sales-line: #3d301f;
-    --sales-accent: #f59e0b;
-    --sales-accent-soft: #2e210e;
-}
-
 </style>

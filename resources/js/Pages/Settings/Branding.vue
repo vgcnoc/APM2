@@ -1,11 +1,267 @@
 <template>
-    <AppLayout title="Profil Perusahaan" subtitle="Pengaturan identitas dan informasi kontak perusahaan">
+    <AppLayout title="Branding & Tampilan" subtitle="Pengaturan galeri tema tampilan aplikasi, identitas, dan informasi kontak perusahaan">
         <div class="max-w-[1600px] w-full mx-auto space-y-6 font-sans">
             <!-- Success message -->
-            <div v-if="$page.props.flash?.success" class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-xs font-bold flex items-center gap-2">
+            <div v-if="$page.props.flash?.success" class="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-200 px-4 py-3 rounded-2xl text-xs font-bold flex items-center gap-2">
                 <span>✅</span>
                 <span>{{ $page.props.flash.success }}</span>
             </div>
+
+            <!-- ══ GALERI TEMA TAMPILAN APLIKASI (12 TEMA PREMIUM) ══ -->
+            <section
+                class="rounded-3xl border shadow-sm overflow-hidden transition-colors"
+                :style="{
+                    backgroundColor: 'var(--ws-surface)',
+                    borderColor: 'var(--ws-border)',
+                }"
+            >
+                <!-- Header Galeri Tema -->
+                <div
+                    class="p-5 sm:p-6 border-b flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+                    :style="{
+                        borderColor: 'var(--ws-border)',
+                        backgroundColor: 'var(--ws-subtle)',
+                    }"
+                >
+                    <div class="space-y-1">
+                        <div class="flex items-center gap-2.5 flex-wrap">
+                            <span class="text-lg leading-none select-none">🎨</span>
+                            <h3 class="text-base sm:text-lg font-extrabold tracking-tight" :style="{ color: 'var(--ws-heading)' }">
+                                Galeri Tema Tampilan Aplikasi ({{ themes.length }} Tema Premium)
+                            </h3>
+                            <span
+                                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold"
+                                :style="{
+                                    backgroundColor: 'var(--ws-accent-soft)',
+                                    color: 'var(--ws-accent-text)',
+                                }"
+                            >
+                                Aktif: {{ activeTheme.name }}
+                            </span>
+                        </div>
+                        <p class="text-xs leading-relaxed" :style="{ color: 'var(--ws-muted)' }">
+                            {{ darkThemesCount }} Mode Gelap + {{ lightThemesCount }} Mode Terang — klik kartu untuk pratinjau instan, lalu tetapkan sebagai default perusahaan &amp; portal.
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <button
+                            v-if="activeThemeId !== savedDefaultTheme"
+                            type="button"
+                            @click="revertPreviewToDefault"
+                            :disabled="isSavingTheme"
+                            class="px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50"
+                            :style="{
+                                backgroundColor: 'var(--ws-surface)',
+                                borderColor: 'var(--ws-border)',
+                                color: 'var(--ws-text)',
+                            }"
+                        >
+                            Kembali ke Default
+                        </button>
+
+                        <button
+                            type="button"
+                            @click="saveCompanyDefaultTheme"
+                            :disabled="isSavingTheme || activeThemeId === savedDefaultTheme"
+                            class="px-4 sm:px-5 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:cursor-default"
+                            :style="activeThemeId === savedDefaultTheme
+                                ? {
+                                    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                                    color: '#10b981',
+                                    border: '1px solid rgba(16, 185, 129, 0.35)',
+                                    boxShadow: 'none',
+                                }
+                                : {
+                                    background: 'linear-gradient(135deg, var(--ws-accent) 0%, var(--ws-accent-2, var(--ws-accent)) 100%)',
+                                    color: '#ffffff',
+                                    boxShadow: '0 6px 20px -4px var(--ws-accent-glow)',
+                                }"
+                        >
+                            <svg v-if="isSavingTheme" class="animate-spin h-4 w-4 text-current" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span v-else-if="activeThemeId === savedDefaultTheme">✓</span>
+                            <span v-else>★</span>
+                            <span v-if="isSavingTheme">Menyimpan Tema Default...</span>
+                            <span v-else-if="activeThemeId === savedDefaultTheme">Sudah Default Perusahaan</span>
+                            <span v-else>Jadikan Tema Aktif Default Perusahaan</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Filter Mode Gelap / Terang -->
+                <div class="px-5 sm:px-6 pt-4 flex items-center justify-between gap-3 flex-wrap">
+                    <div class="inline-flex items-center gap-1.5 p-1 rounded-xl border" :style="{ backgroundColor: 'var(--ws-subtle)', borderColor: 'var(--ws-border)' }">
+                        <button
+                            v-for="tab in themeFilterTabs"
+                            :key="tab.id"
+                            type="button"
+                            @click="themeFilter = tab.id"
+                            class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                            :style="themeFilter === tab.id
+                                ? {
+                                    backgroundColor: 'var(--ws-accent)',
+                                    color: '#ffffff',
+                                }
+                                : {
+                                    backgroundColor: 'transparent',
+                                    color: 'var(--ws-muted)',
+                                }"
+                        >
+                            {{ tab.label }}
+                        </button>
+                    </div>
+
+                    <div class="text-[11px] font-medium" :style="{ color: 'var(--ws-muted)' }">
+                        Default Perusahaan Saat Ini:
+                        <strong class="font-bold" :style="{ color: 'var(--ws-heading)' }">{{ savedDefaultThemeObj.name }}</strong>
+                    </div>
+                </div>
+
+                <!-- Grid Kartu Tema -->
+                <div class="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    <button
+                        v-for="theme in filteredThemes"
+                        :key="theme.id"
+                        type="button"
+                        @click="previewThemeCard(theme.id)"
+                        class="group relative rounded-2xl p-3.5 text-left transition-all duration-200 flex flex-col cursor-pointer focus:outline-none"
+                        :style="{
+                            backgroundColor: activeThemeId === theme.id ? 'var(--ws-raised)' : 'var(--ws-subtle)',
+                            border: activeThemeId === theme.id
+                                ? '2px solid var(--ws-accent)'
+                                : '1.5px solid var(--ws-border)',
+                            boxShadow: activeThemeId === theme.id
+                                ? '0 0 0 3px var(--ws-accent-glow)'
+                                : 'none',
+                        }"
+                    >
+                        <!-- Mini Dashboard Wireframe Preview -->
+                        <div
+                            class="w-full h-[88px] rounded-xl p-2 flex gap-2 border overflow-hidden transition-transform duration-200 group-hover:scale-[1.015]"
+                            :style="{
+                                backgroundColor: theme.preview.canvas,
+                                borderColor: theme.preview.border,
+                            }"
+                        >
+                            <!-- Mini Sidebar -->
+                            <div
+                                class="w-[27%] rounded-lg p-1.5 flex flex-col gap-1.5 border"
+                                :style="{
+                                    backgroundColor: theme.preview.sidebar,
+                                    borderColor: theme.preview.border,
+                                }"
+                            >
+                                <span class="h-1.5 w-4/5 rounded-full" :style="{ backgroundColor: theme.preview.pill1 }"></span>
+                                <span class="h-1.5 w-3/5 rounded-full opacity-75" :style="{ backgroundColor: theme.preview.pill2 }"></span>
+                                <span class="h-1.5 w-2/3 rounded-full opacity-55" :style="{ backgroundColor: theme.preview.pill3 }"></span>
+                            </div>
+
+                            <!-- Mini Content Area -->
+                            <div class="flex-1 flex flex-col gap-1.5 min-w-0">
+                                <!-- Mini Topbar -->
+                                <div
+                                    class="h-4 rounded-md px-1.5 flex items-center justify-between border"
+                                    :style="{
+                                        backgroundColor: theme.preview.topbar,
+                                        borderColor: theme.preview.border,
+                                    }"
+                                >
+                                    <span class="h-1 w-8 rounded-full opacity-40" :style="{ backgroundColor: theme.preview.pill2 }"></span>
+                                    <span class="h-1.5 w-3.5 rounded-full" :style="{ backgroundColor: theme.preview.accent }"></span>
+                                </div>
+
+                                <!-- Mini Two Cards -->
+                                <div class="flex-1 grid grid-cols-2 gap-1.5">
+                                    <div
+                                        class="rounded-md border p-1.5 flex flex-col justify-between"
+                                        :style="{
+                                            backgroundColor: theme.preview.card,
+                                            borderColor: theme.preview.border,
+                                            borderTop: '2px solid ' + theme.preview.accent,
+                                        }"
+                                    >
+                                        <span class="h-1 w-2/3 rounded-full opacity-50" :style="{ backgroundColor: theme.preview.pill2 }"></span>
+                                        <span class="h-1.5 w-1/2 rounded-full opacity-80" :style="{ backgroundColor: theme.preview.accent }"></span>
+                                    </div>
+                                    <div
+                                        class="rounded-md border p-1.5 flex flex-col justify-between"
+                                        :style="{
+                                            backgroundColor: theme.preview.card,
+                                            borderColor: theme.preview.border,
+                                            borderTop: '2px solid ' + theme.preview.accent2,
+                                        }"
+                                    >
+                                        <span class="h-1 w-3/4 rounded-full opacity-50" :style="{ backgroundColor: theme.preview.pill2 }"></span>
+                                        <span class="h-1.5 w-2/5 rounded-full opacity-80" :style="{ backgroundColor: theme.preview.accent2 }"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Theme Info -->
+                        <div class="mt-3 flex items-center justify-between gap-2">
+                            <span class="text-xs sm:text-[13px] font-extrabold truncate" :style="{ color: 'var(--ws-heading)' }">
+                                {{ theme.name }}
+                            </span>
+                            <span
+                                class="text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0"
+                                :style="theme.mode === 'dark'
+                                    ? {
+                                        backgroundColor: 'rgba(139, 92, 246, 0.18)',
+                                        color: isDarkMode ? '#c4b5fd' : '#6d28d9',
+                                    }
+                                    : {
+                                        backgroundColor: 'rgba(245, 158, 11, 0.18)',
+                                        color: isDarkMode ? '#fcd34d' : '#b45309',
+                                    }"
+                            >
+                                {{ theme.modeLabel }}
+                            </span>
+                        </div>
+
+                        <p class="mt-1 text-[11px] leading-snug line-clamp-2" :style="{ color: 'var(--ws-muted)' }">
+                            {{ theme.description }}
+                        </p>
+
+                        <!-- Status Badges -->
+                        <div class="mt-auto pt-2.5 flex items-center justify-between gap-2 min-h-[24px]">
+                            <span
+                                v-if="theme.id === savedDefaultTheme"
+                                class="inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400"
+                            >
+                                <span>★</span>
+                                <span>Default Perusahaan</span>
+                            </span>
+                            <span
+                                v-else-if="theme.id === activeThemeId"
+                                class="inline-flex items-center gap-1 text-[10px] font-extrabold"
+                                :style="{ color: 'var(--ws-accent-text)' }"
+                            >
+                                <span>●</span>
+                                <span>Pratinjau Aktif</span>
+                            </span>
+                            <span v-else class="text-[10px] font-medium opacity-0 group-hover:opacity-100 transition-opacity" :style="{ color: 'var(--ws-muted)' }">
+                                Klik untuk pratinjau
+                            </span>
+
+                            <!-- Color Swatch Dots -->
+                            <div class="flex items-center gap-1 shrink-0">
+                                <span
+                                    class="w-2.5 h-2.5 rounded-full border border-white/40"
+                                    :style="{ backgroundColor: theme.preview.accent }"
+                                ></span>
+                                <span
+                                    class="w-2.5 h-2.5 rounded-full border border-white/40"
+                                    :style="{ backgroundColor: theme.preview.accent2 }"
+                                ></span>
+                            </div>
+                        </div>
+                    </button>
+                </div>
+            </section>
             
             <form @submit.prevent="submitForm" enctype="multipart/form-data">
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -113,8 +369,8 @@
                                         Hapus Logo Invoice
                                     </button>
                                 </div>
-                                <div class="text-[11px] text-gray-600 bg-blue-50/50 p-4 rounded-2xl border border-blue-100/80 leading-relaxed">
-                                    <p class="font-bold text-blue-900 mb-1">💡 Tips Logo Invoice:</p>
+                                <div class="text-[11px] text-gray-600 dark:text-slate-300 bg-blue-50/60 dark:bg-blue-950/30 p-4 rounded-2xl border border-blue-100/80 dark:border-blue-800/50 leading-relaxed">
+                                    <p class="font-bold text-blue-900 dark:text-blue-200 mb-1">💡 Tips Logo Invoice:</p>
                                     <p>Logo perusahaan biasanya berbentuk kotak atau horizontal dan akan dicetak pada kop surat invoice PDF, kwitansi, serta bukti pembayaran pelanggan.</p>
                                 </div>
                             </div>
@@ -156,9 +412,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch } from 'vue';
+import { ref, reactive, computed, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useTheme, getThemeById } from '@/Composables/useTheme';
 import Swal from 'sweetalert2';
 
 const props = defineProps({
@@ -171,7 +428,87 @@ const props = defineProps({
     company_phone: String,
     company_email: String,
     company_website: String,
+    default_theme: {
+        type: String,
+        default: 'arctic-clean',
+    },
 });
+
+const {
+    themes,
+    activeThemeId,
+    activeTheme,
+    isDarkMode,
+    setTheme,
+    commitCompanyDefaultTheme,
+} = useTheme();
+
+const savedDefaultTheme = ref(props.default_theme || 'arctic-clean');
+const themeFilter = ref('all');
+const isSavingTheme = ref(false);
+
+watch(() => props.default_theme, (val) => {
+    if (val) savedDefaultTheme.value = val;
+});
+
+const darkThemesCount = computed(() => themes.filter((t) => t.mode === 'dark').length);
+const lightThemesCount = computed(() => themes.filter((t) => t.mode === 'light').length);
+const savedDefaultThemeObj = computed(() => getThemeById(savedDefaultTheme.value));
+
+const themeFilterTabs = computed(() => [
+    { id: 'all', label: `Semua (${themes.length})` },
+    { id: 'dark', label: `Mode Gelap (${darkThemesCount.value})` },
+    { id: 'light', label: `Mode Terang (${lightThemesCount.value})` },
+]);
+
+const filteredThemes = computed(() => {
+    if (themeFilter.value === 'all') return themes;
+    return themes.filter((t) => t.mode === themeFilter.value);
+});
+
+const previewThemeCard = (themeId) => {
+    setTheme(themeId, { persist: true });
+};
+
+const revertPreviewToDefault = () => {
+    commitCompanyDefaultTheme(savedDefaultTheme.value);
+};
+
+const saveCompanyDefaultTheme = () => {
+    const targetThemeId = activeThemeId.value;
+    if (!targetThemeId || targetThemeId === savedDefaultTheme.value) return;
+
+    isSavingTheme.value = true;
+    router.post(route('settings.branding.update'), { app_theme: targetThemeId }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            isSavingTheme.value = false;
+            savedDefaultTheme.value = targetThemeId;
+            commitCompanyDefaultTheme(targetThemeId);
+            const picked = getThemeById(targetThemeId);
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'success',
+                title: 'Tema Default Disimpan!',
+                text: `Tema "${picked.name}" kini menjadi default perusahaan & portal.`,
+                showConfirmButton: false,
+                timer: 3000,
+                timerProgressBar: true,
+            });
+        },
+        onError: (errors) => {
+            isSavingTheme.value = false;
+            const msg = Object.values(errors || {})[0] || 'Gagal menyimpan tema default perusahaan.';
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal Menyimpan Tema',
+                text: msg,
+                confirmButtonColor: '#dc2626',
+            });
+        },
+    });
+};
 
 const appFileInput = ref(null);
 const faviconInput = ref(null);

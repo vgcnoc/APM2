@@ -1,0 +1,606 @@
+/* ==========================================================================
+   VIZBILL MULTI-THEME DESIGN ENGINE (12 PREMIUM THEMES: 6 DARK + 6 LIGHT)
+   Single Source of Truth for Workspace, Admin, Affiliate, Client & Customer UI.
+   Screen-only: printed documents (invoices, receipts, reports) stay crisp white.
+   ========================================================================== */
+
+@media screen {
+    /* ── 1. OBSIDIAN CYBER (Gelap - Default Klasik NOC Cyan Elektrik) ────── */
+    html[data-theme="obsidian-cyber"] {
+        --ws-canvas: #060b16;
+        --ws-shell: #0a1222;
+        --ws-surface: #0d172a;
+        --ws-subtle: #091120;
+        --ws-raised: #14233d;
+        --ws-hover: #1b2f52;
+        --ws-border: #1d3252;
+        --ws-heading: #f1f7ff;
+        --ws-text: #cbd8eb;
+        --ws-muted: #7c96b8;
+        --ws-accent: #06b6d4;
+        --ws-accent-2: #38bdf8;
+        --ws-accent-soft: rgba(6, 182, 212, 0.14);
+        --ws-accent-text: #22d3ee;
+        --ws-accent-glow: rgba(6, 182, 212, 0.28);
+        --ws-accent-gradient: linear-gradient(135deg, #0891b2 0%, #0284c7 100%);
+        --ws-shadow: 0 6px 24px rgba(2, 6, 16, 0.45), 0 1px 0 rgba(56, 189, 248, 0.05) inset;
+        --ws-focus: 0 0 0 3px rgba(6, 182, 212, 0.25);
+        --ws-welcome-bg: linear-gradient(110deg, #0d1f36 0%, #0b1629 65%, #0c2235 100%);
+    }
+
+    /* ── 2. MATRIX NOC (Gelap - Hijau Emerald Tajam Ala Ruang NOC) ───────── */
+    html[data-theme="matrix-noc"] {
+        --ws-canvas: #04100a;
+        --ws-shell: #071911;
+        --ws-surface: #0a2117;
+        --ws-subtle: #071710;
+        --ws-raised: #103123;
+        --ws-hover: #174230;
+        --ws-border: #194734;
+        --ws-heading: #ecfdf5;
+        --ws-text: #c4ebd8;
+        --ws-muted: #6ea98e;
+        --ws-accent: #10b981;
+        --ws-accent-2: #34d399;
+        --ws-accent-soft: rgba(16, 185, 129, 0.15);
+        --ws-accent-text: #34d399;
+        --ws-accent-glow: rgba(16, 185, 129, 0.28);
+        --ws-accent-gradient: linear-gradient(135deg, #059669 0%, #10b981 100%);
+        --ws-shadow: 0 6px 24px rgba(1, 10, 6, 0.5), 0 1px 0 rgba(52, 211, 153, 0.05) inset;
+        --ws-focus: 0 0 0 3px rgba(16, 185, 129, 0.25);
+        --ws-welcome-bg: linear-gradient(110deg, #0b2b1e 0%, #081e15 65%, #0d3022 100%);
+    }
+
+    /* ── 3. ROYAL PURPLE (Gelap - Ungu Midnight & Aksen Emas Mewah) ──────── */
+    html[data-theme="royal-purple"] {
+        --ws-canvas: #0c0618;
+        --ws-shell: #130b26;
+        --ws-surface: #180f30;
+        --ws-subtle: #120a24;
+        --ws-raised: #241745;
+        --ws-hover: #2f1f59;
+        --ws-border: #3a2569;
+        --ws-heading: #f8f5ff;
+        --ws-text: #dfd6f7;
+        --ws-muted: #9f8ec9;
+        --ws-accent: #a855f7;
+        --ws-accent-2: #f59e0b;
+        --ws-accent-soft: rgba(168, 85, 247, 0.17);
+        --ws-accent-text: #c084fc;
+        --ws-accent-glow: rgba(168, 85, 247, 0.32);
+        --ws-accent-gradient: linear-gradient(135deg, #9333ea 0%, #d97706 100%);
+        --ws-shadow: 0 6px 26px rgba(6, 2, 16, 0.55), 0 1px 0 rgba(192, 132, 252, 0.06) inset;
+        --ws-focus: 0 0 0 3px rgba(168, 85, 247, 0.28);
+        --ws-welcome-bg: linear-gradient(110deg, #211242 0%, #160d2e 65%, #26163a 100%);
+    }
+
+    /* ── 4. CARBON AMBER (Gelap - Hangat & Nyaman Untuk Shift Malam) ─────── */
+    html[data-theme="carbon-amber"] {
+        --ws-canvas: #100c08;
+        --ws-shell: #18120c;
+        --ws-surface: #1f1710;
+        --ws-subtle: #17110b;
+        --ws-raised: #2c2117;
+        --ws-hover: #382a1d;
+        --ws-border: #443422;
+        --ws-heading: #fef7ec;
+        --ws-text: #e8d8c3;
+        --ws-muted: #ad9578;
+        --ws-accent: #f59e0b;
+        --ws-accent-2: #fb923c;
+        --ws-accent-soft: rgba(245, 158, 11, 0.16);
+        --ws-accent-text: #fbbf24;
+        --ws-accent-glow: rgba(245, 158, 11, 0.28);
+        --ws-accent-gradient: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
+        --ws-shadow: 0 6px 24px rgba(10, 6, 2, 0.52), 0 1px 0 rgba(251, 191, 36, 0.05) inset;
+        --ws-focus: 0 0 0 3px rgba(245, 158, 11, 0.26);
+        --ws-welcome-bg: linear-gradient(110deg, #291e12 0%, #1c150e 65%, #2d2013 100%);
+    }
+
+    /* ── 5. STEALTH CRIMSON (Gelap - Kontras Taktis Merah Ruby Gelap) ────── */
+    html[data-theme="stealth-crimson"] {
+        --ws-canvas: #120609;
+        --ws-shell: #1b0a0f;
+        --ws-surface: #220d13;
+        --ws-subtle: #19090e;
+        --ws-raised: #33141d;
+        --ws-hover: #421a26;
+        --ws-border: #522130;
+        --ws-heading: #fff1f4;
+        --ws-text: #f4ced7;
+        --ws-muted: #ba8492;
+        --ws-accent: #f43f5e;
+        --ws-accent-2: #fb7185;
+        --ws-accent-soft: rgba(244, 63, 94, 0.16);
+        --ws-accent-text: #fb7185;
+        --ws-accent-glow: rgba(244, 63, 94, 0.30);
+        --ws-accent-gradient: linear-gradient(135deg, #e11d48 0%, #f43f5e 100%);
+        --ws-shadow: 0 6px 24px rgba(12, 2, 5, 0.55), 0 1px 0 rgba(251, 113, 133, 0.05) inset;
+        --ws-focus: 0 0 0 3px rgba(244, 63, 94, 0.28);
+        --ws-welcome-bg: linear-gradient(110deg, #2e111a 0%, #1f0c12 65%, #34131d 100%);
+    }
+
+    /* ── 6. MIDNIGHT COBALT (Gelap - Biru Safir Pekat & Neon Elektrik) ───── */
+    html[data-theme="midnight-cobalt"] {
+        --ws-canvas: #060c1e;
+        --ws-shell: #0b1530;
+        --ws-surface: #0f1c3d;
+        --ws-subtle: #0a142d;
+        --ws-raised: #182b59;
+        --ws-hover: #213870;
+        --ws-border: #253f7a;
+        --ws-heading: #eff6ff;
+        --ws-text: #cbdcf7;
+        --ws-muted: #829ec9;
+        --ws-accent: #3b82f6;
+        --ws-accent-2: #60a5fa;
+        --ws-accent-soft: rgba(59, 130, 246, 0.18);
+        --ws-accent-text: #60a5fa;
+        --ws-accent-glow: rgba(59, 130, 246, 0.30);
+        --ws-accent-gradient: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+        --ws-shadow: 0 6px 24px rgba(2, 6, 20, 0.5), 0 1px 0 rgba(96, 165, 250, 0.06) inset;
+        --ws-focus: 0 0 0 3px rgba(59, 130, 246, 0.28);
+        --ws-welcome-bg: linear-gradient(110deg, #132654 0%, #0d1a38 65%, #162b5c 100%);
+    }
+
+    /* ── 7. ARCTIC CLEAN (Terang - Putih Bersih Minimalis & Biru Laut) ───── */
+    html[data-theme="arctic-clean"],
+    html:not([data-theme]) {
+        --ws-canvas: #f2f6fa;
+        --ws-shell: #ffffff;
+        --ws-surface: #ffffff;
+        --ws-subtle: #f6f9fc;
+        --ws-raised: #eaf1f8;
+        --ws-hover: #e1ecf5;
+        --ws-border: #dbe5f0;
+        --ws-heading: #0c1f33;
+        --ws-text: #243b53;
+        --ws-muted: #5d738a;
+        --ws-accent: #0284c7;
+        --ws-accent-2: #0ea5e9;
+        --ws-accent-soft: #e0f2fe;
+        --ws-accent-text: #0369a1;
+        --ws-accent-glow: rgba(2, 132, 199, 0.22);
+        --ws-accent-gradient: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+        --ws-shadow: 0 2px 3px -2px rgb(12 31 51 / 0.05), 0 6px 22px -12px rgb(12 31 51 / 0.10);
+        --ws-focus: 0 0 0 3px rgba(2, 132, 199, 0.16);
+        --ws-welcome-bg: linear-gradient(105deg, #e8f4fd 0%, #ffffff 65%, #edf6fb 100%);
+    }
+
+    /* ── 8. AZURE OCEAN (Terang - Biru Korporat Sejuk & Elegan) ──────────── */
+    html[data-theme="azure-ocean"] {
+        --ws-canvas: #eef4ff;
+        --ws-shell: #ffffff;
+        --ws-surface: #ffffff;
+        --ws-subtle: #f4f8ff;
+        --ws-raised: #e3edff;
+        --ws-hover: #d7e5ff;
+        --ws-border: #cdddf7;
+        --ws-heading: #0f1f44;
+        --ws-text: #223661;
+        --ws-muted: #586d96;
+        --ws-accent: #2563eb;
+        --ws-accent-2: #3b82f6;
+        --ws-accent-soft: #dbeafe;
+        --ws-accent-text: #1d4ed8;
+        --ws-accent-glow: rgba(37, 99, 235, 0.22);
+        --ws-accent-gradient: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 100%);
+        --ws-shadow: 0 2px 4px -2px rgb(15 31 68 / 0.06), 0 8px 24px -12px rgb(37 99 235 / 0.12);
+        --ws-focus: 0 0 0 3px rgba(37, 99, 235, 0.18);
+        --ws-welcome-bg: linear-gradient(105deg, #e5efff 0%, #ffffff 65%, #edf4ff 100%);
+    }
+
+    /* ── 9. IVORY EXECUTIVE (Terang - Kertas Gading Hangat Anti-Silau) ───── */
+    html[data-theme="ivory-executive"] {
+        --ws-canvas: #f6f1e7;
+        --ws-shell: #fffdf9;
+        --ws-surface: #fffdf9;
+        --ws-subtle: #f2ebe0;
+        --ws-raised: #e9dfd0;
+        --ws-hover: #e1d5c2;
+        --ws-border: #ddd0ba;
+        --ws-heading: #261d12;
+        --ws-text: #453726;
+        --ws-muted: #7a6852;
+        --ws-accent: #4f46e5;
+        --ws-accent-2: #d97706;
+        --ws-accent-soft: #ede9fe;
+        --ws-accent-text: #4338ca;
+        --ws-accent-glow: rgba(79, 70, 229, 0.20);
+        --ws-accent-gradient: linear-gradient(135deg, #4338ca 0%, #d97706 100%);
+        --ws-shadow: 0 2px 4px -2px rgb(46 32 14 / 0.06), 0 8px 24px -12px rgb(46 32 14 / 0.10);
+        --ws-focus: 0 0 0 3px rgba(79, 70, 229, 0.18);
+        --ws-welcome-bg: linear-gradient(105deg, #f8f1e3 0%, #fffdf9 65%, #f3ebdc 100%);
+    }
+
+    /* ── 10. EMERALD BREEZE (Terang - Hijau Mint Segar & Kontras Modern) ─── */
+    html[data-theme="emerald-breeze"] {
+        --ws-canvas: #eef9f3;
+        --ws-shell: #ffffff;
+        --ws-surface: #ffffff;
+        --ws-subtle: #f3fbf6;
+        --ws-raised: #dff4e8;
+        --ws-hover: #d1eedd;
+        --ws-border: #c5e6d4;
+        --ws-heading: #072a1a;
+        --ws-text: #184731;
+        --ws-muted: #4b7a64;
+        --ws-accent: #059669;
+        --ws-accent-2: #10b981;
+        --ws-accent-soft: #d1fae5;
+        --ws-accent-text: #047857;
+        --ws-accent-glow: rgba(5, 150, 105, 0.22);
+        --ws-accent-gradient: linear-gradient(135deg, #047857 0%, #10b981 100%);
+        --ws-shadow: 0 2px 4px -2px rgb(7 42 26 / 0.05), 0 8px 24px -12px rgb(5 150 105 / 0.12);
+        --ws-focus: 0 0 0 3px rgba(5, 150, 105, 0.18);
+        --ws-welcome-bg: linear-gradient(105deg, #e1f8ec 0%, #ffffff 65%, #edf9f2 100%);
+    }
+
+    /* ── 11. LAVENDER MIST (Terang - Ungu Pastel Lembut & Modern) ────────── */
+    html[data-theme="lavender-mist"] {
+        --ws-canvas: #f5f0ff;
+        --ws-shell: #ffffff;
+        --ws-surface: #ffffff;
+        --ws-subtle: #f9f6ff;
+        --ws-raised: #ece3ff;
+        --ws-hover: #e2d5ff;
+        --ws-border: #d9cbfa;
+        --ws-heading: #201042;
+        --ws-text: #3a2466;
+        --ws-muted: #6d5799;
+        --ws-accent: #7c3aed;
+        --ws-accent-2: #a855f7;
+        --ws-accent-soft: #ede9fe;
+        --ws-accent-text: #6d28d9;
+        --ws-accent-glow: rgba(124, 58, 237, 0.22);
+        --ws-accent-gradient: linear-gradient(135deg, #6d28d9 0%, #9333ea 100%);
+        --ws-shadow: 0 2px 4px -2px rgb(32 16 66 / 0.05), 0 8px 24px -12px rgb(124 58 237 / 0.12);
+        --ws-focus: 0 0 0 3px rgba(124, 58, 237, 0.18);
+        --ws-welcome-bg: linear-gradient(105deg, #efe7ff 0%, #ffffff 65%, #f5f0ff 100%);
+    }
+
+    /* ── 12. SLATE PLATINUM (Terang - Abu Titanium Profesional & Tegas) ──── */
+    html[data-theme="slate-platinum"] {
+        --ws-canvas: #eef2f6;
+        --ws-shell: #ffffff;
+        --ws-surface: #ffffff;
+        --ws-subtle: #f5f7fa;
+        --ws-raised: #e4e9f0;
+        --ws-hover: #d8e0ea;
+        --ws-border: #cfd8e3;
+        --ws-heading: #0f172a;
+        --ws-text: #334155;
+        --ws-muted: #64748b;
+        --ws-accent: #334155;
+        --ws-accent-2: #0f172a;
+        --ws-accent-soft: #e2e8f0;
+        --ws-accent-text: #1e293b;
+        --ws-accent-glow: rgba(51, 65, 85, 0.20);
+        --ws-accent-gradient: linear-gradient(135deg, #1e293b 0%, #475569 100%);
+        --ws-shadow: 0 2px 4px -2px rgb(15 23 42 / 0.06), 0 8px 22px -12px rgb(15 23 42 / 0.10);
+        --ws-focus: 0 0 0 3px rgba(51, 65, 85, 0.18);
+        --ws-welcome-bg: linear-gradient(105deg, #e8edf4 0%, #ffffff 65%, #f1f4f8 100%);
+    }
+
+    /* ── Shared Variable Mapping Across All Portals & Layouts ────────────── */
+    html[data-theme],
+    html[data-theme] .workspace-ui,
+    html[data-theme] body.workspace-ui-page {
+        --apm-canvas: var(--ws-canvas);
+        --apm-shell: var(--ws-shell);
+        --apm-surface: var(--ws-surface);
+        --apm-recessed: var(--ws-subtle);
+        --apm-raised: var(--ws-raised);
+        --apm-hover: var(--ws-hover);
+        --apm-text: var(--ws-heading);
+        --apm-secondary: var(--ws-text);
+        --apm-muted: var(--ws-muted);
+        --apm-border: var(--ws-border);
+        --apm-accent: var(--ws-accent);
+        --apm-shadow: var(--ws-shadow);
+    }
+
+    html[data-theme] .affiliate-workspace {
+        --sales-canvas: var(--ws-canvas);
+        --sales-surface: var(--ws-surface);
+        --sales-subtle: var(--ws-subtle);
+        --sales-text: var(--ws-heading);
+        --sales-muted: var(--ws-muted);
+        --sales-line: var(--ws-border);
+        --sales-accent: var(--ws-accent);
+        --sales-accent-soft: var(--ws-accent-soft);
+    }
+
+    /* ── Base Canvas, Surfaces, Sidebar & Topbar ─────────────────────────── */
+    html[data-theme] {
+        background: var(--ws-canvas);
+    }
+
+    html[data-theme] body:not(.auth-device-scale) {
+        background: var(--ws-canvas) !important;
+        color: var(--ws-text);
+        -webkit-font-smoothing: antialiased;
+    }
+
+    html[data-theme] .apm-shell {
+        background-color: var(--ws-canvas) !important;
+        color: var(--ws-text);
+    }
+
+    html[data-theme] .apm-sidebar {
+        background: var(--ws-shell) !important;
+        border-color: var(--ws-border) !important;
+    }
+
+    html[data-theme] .apm-topbar {
+        background: var(--ws-shell) !important;
+        border-color: var(--ws-border) !important;
+    }
+
+    /* ── Dark Theme Specific Component Surfaces & Overlays ───────────────── */
+    html.dark {
+        color-scheme: dark;
+    }
+
+    html.dark .apm-sidebar {
+        box-shadow: 1px 0 0 rgba(0, 0, 0, 0.25) !important;
+    }
+
+    html.dark .apm-topbar {
+        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) !important;
+    }
+
+    html.dark :is(.glass, .glass-card, .stat-card) {
+        background: var(--apm-surface);
+        border-color: var(--apm-border);
+        box-shadow: var(--apm-shadow);
+    }
+
+    html.dark .stat-card:hover {
+        border-color: var(--ws-accent);
+    }
+
+    html.dark :is(.btn-secondary, .btn-outline) {
+        background: var(--apm-surface);
+        border-color: var(--apm-border);
+        color: var(--apm-secondary);
+        --tw-ring-offset-color: var(--apm-surface);
+    }
+
+    html.dark :is(.btn-secondary, .btn-outline, .btn-ghost):hover {
+        background: var(--apm-raised);
+        color: var(--apm-text);
+    }
+
+    html.dark .btn-ghost {
+        color: var(--apm-secondary);
+    }
+
+    html.dark .form-label {
+        color: var(--apm-secondary);
+    }
+
+    html.dark :is(.signal-excellent, .signal-good) { color: #58d8ae; }
+    html.dark .signal-fair { color: #f0c56f; }
+    html.dark .signal-poor { color: #fa9797; }
+    html.dark .signal-unknown { color: var(--apm-muted); }
+
+    html.dark body:not(.auth-device-scale) :is(.shadow-sm, .shadow-xs, .shadow-2xs) {
+        --tw-shadow: var(--apm-shadow);
+    }
+
+    html.dark body:not(.auth-device-scale) :is(.shadow-xl, .shadow-2xl) {
+        --tw-shadow: 0 24px 70px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+    }
+
+    html.dark .apm-sidebar a[class*="bg-gradient-to-r"],
+    html.dark .apm-sidebar button[class*="bg-gradient-to-r"] {
+        background-image: linear-gradient(100deg, var(--ws-accent-soft), transparent);
+        color: var(--ws-accent-text);
+        box-shadow: inset 3px 0 0 var(--ws-accent), inset 0 0 0 1px var(--ws-border);
+    }
+
+    html.dark .group-badge {
+        padding-left: 0;
+        background: transparent;
+        border-color: transparent;
+        font-size: 10px;
+        letter-spacing: 0.095em;
+        color: var(--apm-muted);
+        box-shadow: none;
+    }
+
+    html.dark .group-badge__dot {
+        width: 5px;
+        height: 5px;
+        box-shadow: none;
+        animation: none;
+        opacity: 0.85;
+    }
+
+    html.dark :is(.sidebar-link, [class*="sidebar-link-"], [class*="sidebar-sub-"]) {
+        color: var(--apm-secondary);
+        background: transparent;
+        border-color: transparent;
+        box-shadow: none;
+    }
+
+    html.dark :is(.sidebar-link, [class*="sidebar-link-"], [class*="sidebar-sub-"]):hover {
+        color: var(--apm-text);
+        background: var(--apm-raised);
+    }
+
+    html.dark :is(.sidebar-link, [class*="sidebar-link-"], [class*="sidebar-sub-"]).active {
+        color: var(--ws-accent-text);
+        background: var(--ws-accent-soft);
+        border-color: var(--ws-border);
+    }
+
+    html.dark .badge { border: 1px solid var(--apm-border); }
+    html.dark :is(.badge-active, .badge-resolved) { background: rgba(88, 216, 174, 0.12); color: #58d8ae; border-color: rgba(88, 216, 174, 0.24); }
+    html.dark :is(.badge-booking, .badge-in_progress) { background: rgba(240, 197, 111, 0.12); color: #f0c56f; border-color: rgba(240, 197, 111, 0.24); }
+    html.dark .badge-survey { background: rgba(124, 179, 255, 0.12); color: #7cb3ff; border-color: rgba(124, 179, 255, 0.24); }
+    html.dark .badge-installing { background: rgba(166, 180, 255, 0.12); color: #a6b4ff; border-color: rgba(166, 180, 255, 0.24); }
+    html.dark .badge-suspended { background: rgba(244, 174, 115, 0.12); color: #f4ae73; border-color: rgba(244, 174, 115, 0.24); }
+    html.dark :is(.badge-terminated, .badge-open) { background: rgba(249, 147, 170, 0.12); color: #f993aa; border-color: rgba(249, 147, 170, 0.24); }
+    html.dark .badge-closed { background: var(--apm-raised); color: var(--apm-secondary); }
+
+    html.dark body:not(.auth-device-scale) :is(h1, h2, h3, h4, h5, h6) {
+        color: var(--apm-text);
+    }
+
+    html.dark body:not(.auth-device-scale) :is(.form-input, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]), select, textarea) {
+        background-color: var(--apm-recessed);
+        border-color: var(--apm-border);
+        color: var(--apm-text);
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
+        caret-color: var(--apm-accent);
+    }
+
+    html.dark body:not(.auth-device-scale) :is(input, textarea)::placeholder {
+        color: var(--apm-muted);
+        opacity: 0.85;
+    }
+
+    html.dark body:not(.auth-device-scale) :is(.form-input, input, select, textarea):focus {
+        border-color: var(--apm-accent);
+        --tw-ring-color: var(--ws-accent-glow);
+    }
+
+    html.dark body:not(.auth-device-scale) :is(.form-input, input, select, textarea):disabled {
+        background-color: var(--apm-shell);
+        color: var(--apm-muted);
+        opacity: 0.72;
+    }
+
+    html.dark body:not(.auth-device-scale) :is(input[type="checkbox"], input[type="radio"]):not(:checked) {
+        background-color: var(--apm-recessed);
+        border-color: var(--apm-muted);
+    }
+
+    html.dark body:not(.auth-device-scale) :is(input[type="checkbox"], input[type="radio"]):checked {
+        color: var(--ws-accent);
+        border-color: var(--ws-accent);
+        background-color: var(--ws-accent);
+    }
+
+    html.dark body:not(.auth-device-scale) :is(select option, select optgroup) {
+        background: var(--apm-surface);
+        color: var(--apm-text);
+    }
+
+    html.dark body:not(.auth-device-scale) input[type="file"]::file-selector-button {
+        background: var(--apm-raised);
+        color: var(--ws-accent-text);
+        border-color: var(--apm-border);
+    }
+
+    html.dark body:not(.auth-device-scale) input:-webkit-autofill {
+        -webkit-text-fill-color: var(--apm-text);
+        -webkit-box-shadow: 0 0 0 1000px var(--apm-recessed) inset;
+    }
+
+    html.dark body:not(.auth-device-scale) :is(button, a, input, select, textarea):focus-visible {
+        outline: 2px solid var(--apm-accent);
+        outline-offset: 3px;
+    }
+
+    html.dark body:not(.auth-device-scale) :is(.data-table thead, table thead) {
+        background: var(--apm-recessed);
+        border-color: var(--apm-border);
+    }
+
+    html.dark body:not(.auth-device-scale) table thead th {
+        color: var(--apm-muted);
+        border-color: var(--apm-border);
+    }
+
+    html.dark body:not(.auth-device-scale) :is(.data-table tbody td, table tbody) {
+        color: var(--apm-secondary);
+    }
+
+    html.dark body:not(.auth-device-scale) table tbody tr {
+        border-color: var(--apm-border);
+    }
+
+    html.dark body:not(.auth-device-scale) table tbody tr:hover {
+        background-color: var(--ws-accent-soft);
+    }
+
+    /* ── Theme Switcher Button ───────────────────────────────────────────── */
+    .theme-toggle {
+        background: var(--ws-surface);
+        border-color: var(--ws-border);
+        color: var(--ws-text);
+    }
+
+    .theme-toggle:hover {
+        background: var(--ws-raised);
+        border-color: var(--ws-accent);
+    }
+
+    html.dark .theme-toggle {
+        background: var(--apm-raised);
+        border-color: var(--apm-border);
+        color: var(--apm-text);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    html.dark .theme-toggle:hover {
+        background: var(--apm-hover);
+        border-color: var(--ws-accent);
+    }
+
+    html.dark body:not(.auth-device-scale) .apm-switch-thumb {
+        background: #eef5ff;
+    }
+
+    html.dark .apm-brand-name {
+        fill: var(--apm-text);
+    }
+
+    /* ── Third-Party Widgets (SweetAlert2, ApexCharts, Leaflet, Scrollbars) ─ */
+    html.dark .swal2-popup {
+        color: var(--apm-text);
+        background: var(--apm-surface);
+        border: 1px solid var(--apm-border);
+        border-radius: 1.25rem;
+        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.52);
+    }
+    html.dark :is(.swal2-title, .swal2-html-container) { color: var(--apm-text); }
+    html.dark .swal2-validation-message { background: var(--apm-raised); color: #f99aaf; }
+    html.dark .swal2-close { color: var(--apm-muted); }
+
+    html.dark .apexcharts-text { fill: var(--apm-muted) !important; }
+    html.dark :is(.apexcharts-gridline, .apexcharts-xaxis-tick) { stroke: var(--apm-border); }
+    html.dark .apexcharts-legend-text { color: var(--apm-secondary) !important; }
+    html.dark :is(.apexcharts-tooltip, .apexcharts-tooltip-title, .apexcharts-menu, .apexcharts-xaxistooltip, .apexcharts-yaxistooltip) {
+        color: var(--apm-text) !important;
+        background: var(--apm-raised) !important;
+        border-color: var(--apm-border) !important;
+        box-shadow: var(--apm-shadow);
+    }
+    html.dark .apexcharts-menu-item:hover { background: var(--apm-hover) !important; }
+
+    html.dark :is(.leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-control-layers) {
+        background: var(--apm-surface);
+        color: var(--apm-text);
+        border-color: var(--apm-border);
+    }
+    html.dark .leaflet-bar a { background: var(--apm-surface); color: var(--apm-text); border-color: var(--apm-border); }
+    html.dark .leaflet-bar a:hover { background: var(--apm-hover); }
+
+    html.dark ::-webkit-scrollbar-thumb { background-color: var(--apm-border); }
+    html.dark ::-webkit-scrollbar-thumb:hover { background-color: var(--apm-muted); }
+    html.dark { scrollbar-color: var(--apm-border) transparent; }
+
+    /* ── Selection highlight follows theme accent ────────────────────────── */
+    html[data-theme] ::selection {
+        background-color: var(--ws-accent-soft);
+        color: var(--ws-accent-text);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .theme-toggle, .apm-shell, .apm-topbar { transition: none !important; }
+}

@@ -190,10 +190,7 @@
                             <span>Panel Admin ISP</span>
                         </Link>
 
-                        <!-- Corak Background Picker -->
-                        <PatternPicker />
-
-                        <!-- Dark / Light Theme Toggle -->
+                        <!-- Theme Switcher -->
                         <ThemeToggle />
 
                         <!-- User Profile Dropdown -->
@@ -394,7 +391,6 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import AppLogo from '@/Components/AppLogo.vue';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
-import PatternPicker from '@/Components/PatternPicker.vue';
 import { initTheme } from '@/Composables/useTheme';
 
 const page = usePage();
