@@ -1,6 +1,7 @@
 <template>
     <AppLayout title="Master Kategori Pemasukan">
         <div class="max-w-[1600px] w-full mx-auto space-y-6 font-sans">
+            <MasterDataTabs />
             <!-- Flash message banner -->
             <div v-if="$page.props.flash?.success" class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-xs font-bold flex items-center gap-2">
                 <span>✅</span>
@@ -23,6 +24,13 @@
                     <p class="text-xs sm:text-sm text-slate-500 mt-1 font-medium">Kelola pos pengelompokan sumber pendapatan non-tagihan, jasa setting, dan kas masuk</p>
                 </div>
                 <div class="flex items-center gap-2">
+                    <Link
+                        :href="route('financial-reports.index')"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-xs rounded-xl shadow-2xs transition-all"
+                    >
+                        <span>📖</span>
+                        <span>Buku Kas</span>
+                    </Link>
                     <button 
                         @click="openModal()" 
                         class="inline-flex items-center px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-xs rounded-xl shadow-sm hover:shadow transition-all cursor-pointer"
@@ -31,31 +39,6 @@
                         <span>Tambah Kategori Pemasukan</span>
                     </button>
                 </div>
-            </div>
-
-            <!-- Navigation Tabs (Pemasukan vs Pengeluaran) -->
-            <div class="flex items-center gap-2 p-1.5 bg-slate-100 rounded-2xl w-fit">
-                <Link 
-                    :href="route('expense-categories.index')" 
-                    class="px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:text-slate-900 transition-all flex items-center gap-1.5"
-                >
-                    <span>🏷️</span>
-                    <span>Kategori Pengeluaran</span>
-                </Link>
-                <Link 
-                    :href="route('income-categories.index')" 
-                    class="px-4 py-2 text-xs font-bold rounded-xl bg-white text-emerald-700 shadow-xs transition-all flex items-center gap-1.5"
-                >
-                    <span>💰</span>
-                    <span>Kategori Pemasukan</span>
-                </Link>
-                <Link 
-                    :href="route('financial-reports.index')" 
-                    class="px-4 py-2 text-xs font-bold rounded-xl text-slate-600 hover:text-slate-900 transition-all flex items-center gap-1.5"
-                >
-                    <span>📖</span>
-                    <span>Kembali ke Buku Kas</span>
-                </Link>
             </div>
 
             <!-- KPI / Stat Cards -->
@@ -364,6 +347,7 @@
 import { ref } from 'vue';
 import { router, useForm, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import MasterDataTabs from '@/Components/MasterDataTabs.vue';
 import Swal from 'sweetalert2';
 
 function debounce(func, wait) {

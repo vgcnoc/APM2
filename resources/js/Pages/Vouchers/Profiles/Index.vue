@@ -1,5 +1,6 @@
 <template>
     <AppLayout title="Profil Voucher" subtitle="Kelola daftar profil, durasi, kecepatan, shared user, dan fee reseller">
+        <MasterDataTabs />
         <div class="space-y-6">
             <!-- HEADER -->
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -750,6 +751,7 @@
 import { ref, computed, nextTick } from 'vue';
 import { useForm, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import MasterDataTabs from '@/Components/MasterDataTabs.vue';
 import Swal from 'sweetalert2';
 import LimitRateCalculator from '@/Components/LimitRateCalculator.vue';
 

@@ -1494,23 +1494,13 @@ const menuItems = [
         ]
     },
     {
-        type: 'dropdown',
+        type: 'link',
+        href: '/master-data',
         icon: 'box',
         label: 'Master Data',
         theme: 'violet',
-        active: (url) => ['/internet-packages', '/vouchers/profiles', '/settings/areas', '/settings/income-categories', '/settings/expense-categories', '/positions', '/shifts', '/settings/master-fees', '/settings/payroll-categories'].some(path => (url || '').startsWith(path)),
+        active: (url) => ['/master-data', '/internet-packages', '/vouchers/profiles', '/settings/areas', '/settings/income-categories', '/settings/expense-categories', '/positions', '/shifts', '/settings/master-fees', '/settings/payroll-categories'].some(path => (url || '').startsWith(path)),
         permission: ['menu_internet_packages', 'menu_vouchers_profiles', 'menu_settings_areas', 'menu_income_categories', 'menu_expense_categories', 'menu_financial_reports', 'menu_hr_positions', 'menu_shifts', 'menu_master_fees', 'menu_payroll_categories'],
-        children: [
-            { href: '/internet-packages', label: 'Paket Langganan & Tarif', active: (url) => (url || '').startsWith('/internet-packages'), permission: 'menu_internet_packages' },
-            { href: '/vouchers/profiles', label: 'Profil Voucher', active: (url) => (url || '').startsWith('/vouchers/profiles'), permission: 'menu_vouchers_profiles', module: 'vouchers' },
-            { href: '/settings/areas', label: 'Master Area', active: (url) => (url || '').startsWith('/settings/areas'), permission: 'menu_settings_areas' },
-            { href: '/settings/income-categories', label: 'Kategori Pemasukan', active: (url) => (url || '').startsWith('/settings/income-categories'), permission: ['menu_income_categories', 'menu_settings_areas', 'menu_financial_reports'] },
-            { href: '/settings/expense-categories', label: 'Kategori Pengeluaran', active: (url) => (url || '').startsWith('/settings/expense-categories'), permission: ['menu_expense_categories', 'menu_settings_areas', 'menu_financial_reports'] },
-            { href: '/positions', label: 'Posisi / Jabatan', active: (url) => (url || '').startsWith('/positions'), permission: 'menu_hr_positions' },
-            { href: '/shifts', label: 'Shift Kerja', active: (url) => (url || '').startsWith('/shifts'), permission: 'menu_shifts' },
-            { href: '/settings/master-fees', label: 'Master Fee Teknisi/Sales', active: (url) => (url || '').startsWith('/settings/master-fees'), permission: 'menu_master_fees' },
-            { href: '/settings/payroll-categories', label: 'Kategori Insentif/Potongan', active: (url) => (url || '').startsWith('/settings/payroll-categories'), permission: 'menu_payroll_categories' },
-        ]
     },
     {
         type: 'dropdown',

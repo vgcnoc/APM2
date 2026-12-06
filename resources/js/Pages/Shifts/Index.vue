@@ -1,5 +1,6 @@
 <template>
     <AppLayout title="Shift Kerja" subtitle="Kelola jadwal jam kerja dan pembagian shift karyawan">
+        <MasterDataTabs />
         <div class="space-y-6">
             <!-- Header Ringkasan & Statistik -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -445,6 +446,7 @@
 import { ref, computed } from 'vue';
 import { useForm, router, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import MasterDataTabs from '@/Components/MasterDataTabs.vue';
 import { usePermission } from '@/Composables/usePermission';
 
 const { can, hasRole } = usePermission();

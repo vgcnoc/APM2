@@ -1,5 +1,6 @@
 <template>
     <AppLayout title="Paket Langganan & Tarif" subtitle="Kelola paket aktif, tarif bulanan, promo, dan biaya pasang baru">
+        <MasterDataTabs />
         <!-- HEADER -->
         <div class="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
@@ -1362,6 +1363,7 @@
 import { ref, computed, nextTick } from 'vue';
 import { router, useForm, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import MasterDataTabs from '@/Components/MasterDataTabs.vue';
 
 const props = defineProps({
     packages: Object,

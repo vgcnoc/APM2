@@ -909,6 +909,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('settings/companies/{company}/update', [\App\Http\Controllers\CompanyController::class, 'update'])->name('companies.update.post');
     Route::post('settings/companies/switch/{id}', [\App\Http\Controllers\CompanyController::class, 'switchCompany'])->name('companies.switch');
 
+    // ── Master Data Hub (1 Menu Sidebar -> Redirect ke Tab Pertama sesuai RBAC) ──
+    Route::get('/master-data', [\App\Http\Controllers\SettingController::class, 'masterDataRedirect'])->name('master-data.index');
+
     // ── Master Paket Internet & Tarif ─────────────────────────
     Route::middleware(['permission:menu_internet_packages'])->group(function () {
         Route::resource('internet-packages', \App\Http\Controllers\InternetPackageController::class)->except(['create', 'show', 'edit']);

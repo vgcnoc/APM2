@@ -32,6 +32,68 @@ class SettingController extends Controller
         return in_array($saved, self::VALID_THEMES, true) ? $saved : self::DEFAULT_THEME;
     }
 
+    /**
+     * Redirect pintar untuk 1 menu Master Data menuju tab pertama yang sesuai hak akses user.
+     * Tidak mengubah/membypass middleware RBAC masing-masing route tujuan.
+     */
+    public function masterDataRedirect(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return redirect()->route('login');
+        }
+
+        $primaryRole = strtolower(trim((string) ($user->role ?? '')));
+        $roleNames = method_exists($user, 'getRoleNames')
+            ? $user->getRoleNames()->map(fn ($r) => strtolower(trim((string) $r)))->toArray()
+            : [];
+        $isAdmin = in_array($primaryRole, ['admin', 'super admin', 'superadmin', 'super-admin'], true)
+            || !empty(array_intersect($roleNames, ['admin', 'super admin', 'superadmin', 'super-admin']));
+
+        $perms = method_exists($user, 'getAllPermissions')
+            ? $user->getAllPermissions()->pluck('name')->toArray()
+            : [];
+
+        $hasAnyPerm = function (array $required) use ($isAdmin, $perms): bool {
+            if ($isAdmin) return true;
+            foreach ($required as $p) {
+                if (in_array($p, $perms, true)) return true;
+            }
+            return false;
+        };
+
+        $switchId = session('active_company_id');
+        if ($switchId && $switchId !== 'all') {
+            $company = \App\Models\Company::find($switchId);
+        } else {
+            $company = $user->company ?: \App\Models\Company::holding();
+        }
+        $hasVouchersModule = !$company || $company->is_holding || $company->hasModule('vouchers');
+
+        $tabs = [
+            ['url' => '/internet-packages', 'perms' => ['menu_internet_packages']],
+            ['url' => '/vouchers/profiles', 'perms' => ['menu_vouchers_profiles'], 'module_ok' => $hasVouchersModule],
+            ['url' => '/settings/areas', 'perms' => ['menu_settings_areas']],
+            ['url' => '/settings/income-categories', 'perms' => ['menu_income_categories', 'menu_settings_areas', 'menu_financial_reports']],
+            ['url' => '/settings/expense-categories', 'perms' => ['menu_expense_categories', 'menu_settings_areas', 'menu_financial_reports']],
+            ['url' => '/positions', 'perms' => ['menu_hr_positions']],
+            ['url' => '/shifts', 'perms' => ['menu_shifts']],
+            ['url' => '/settings/master-fees', 'perms' => ['menu_master_fees']],
+            ['url' => '/settings/payroll-categories', 'perms' => ['menu_payroll_categories']],
+        ];
+
+        foreach ($tabs as $tab) {
+            if (array_key_exists('module_ok', $tab) && !$tab['module_ok']) {
+                continue;
+            }
+            if ($hasAnyPerm($tab['perms'])) {
+                return redirect($tab['url']);
+            }
+        }
+
+        abort(403, 'Anda tidak memiliki akses ke menu Master Data.');
+    }
+
     public function branding()
     {
         $appLogo = Setting::get('app_logo');

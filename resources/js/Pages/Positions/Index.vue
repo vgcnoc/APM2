@@ -1,5 +1,6 @@
 <template>
     <AppLayout title="Posisi / Jabatan" subtitle="Kelola master data posisi dan jabatan karyawan">
+        <MasterDataTabs />
         <div class="space-y-6">
             <!-- Summary -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -188,6 +189,7 @@
 import { ref, computed } from 'vue';
 import { router, useForm, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import MasterDataTabs from '@/Components/MasterDataTabs.vue';
 import { usePermission } from '@/Composables/usePermission';
 
 const { can, hasRole } = usePermission();

@@ -1,6 +1,7 @@
 <template>
     <AppLayout title="Master Insentif & Potongan">
         <div class="max-w-[1600px] w-full mx-auto space-y-6 font-sans py-2 px-4 sm:px-6 lg:px-8">
+            <MasterDataTabs />
             <!-- Flash message banner -->
             <div v-if="$page.props.flash?.success" class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-xs">
                 <span>✅</span>
@@ -520,6 +521,7 @@
 import { ref } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import MasterDataTabs from '@/Components/MasterDataTabs.vue';
 import Swal from 'sweetalert2';
 
 function debounce(func, wait) {
