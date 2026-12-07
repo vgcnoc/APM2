@@ -18,6 +18,44 @@ use Illuminate\Support\Facades\Cache;
 
 class NetworkMapController extends Controller
 {
+    /**
+     * Validasi kelayakan koordinat untuk ditampilkan di GIS Map:
+     * - Harus berada di rentang wilayah geografis Indonesia (-11.5..6.5, 94.5..141.5)
+     * - Bukan koordinat dummy bulat tanpa presisi (misal -6.0, 106.0 / -7.0, 106.0)
+     * - Jika titik referensi Area tersedia, tolak outlier ekstrem (> 100 km dari seluruh Area)
+     */
+    private function isValidMapCoordinate($lat, $lng, array $areaCenters = []): bool
+    {
+        if (!is_numeric($lat) || !is_numeric($lng)) {
+            return false;
+        }
+        $fLat = (float) $lat;
+        $fLng = (float) $lng;
+        if ($fLat == 0.0 || $fLng == 0.0) {
+            return false;
+        }
+        if ($fLat < -11.5 || $fLat > 6.5 || $fLng < 94.5 || $fLng > 141.5) {
+            return false;
+        }
+        // Tolak koordinat bulat dummy (misal -6.000000, 106.000000 atau -7.000000, 106.000000)
+        if (floor($fLat) == $fLat && floor($fLng) == $fLng) {
+            return false;
+        }
+        if (!empty($areaCenters)) {
+            $withinAny = false;
+            foreach ($areaCenters as [$aLat, $aLng]) {
+                if ($this->haversineGreatCircleDistance($fLat, $fLng, $aLat, $aLng) <= 100000) {
+                    $withinAny = true;
+                    break;
+                }
+            }
+            if (!$withinAny) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private function authorizeMap(User $user): void
     {
         abort_unless(in_array($user->role, ['admin', 'super admin', 'superadmin', 'super-admin'], true)
@@ -122,17 +160,24 @@ class NetworkMapController extends Controller
             }
         }
 
+        $rawAreas = $areaQuery->get();
+        $areaCenters = $rawAreas
+            ->filter(fn($a) => is_numeric($a->latitude) && is_numeric($a->longitude) && (float)$a->latitude != 0.0 && (float)$a->longitude != 0.0)
+            ->map(fn($a) => [(float)$a->latitude, (float)$a->longitude])
+            ->values()
+            ->all();
+
         $odps = $odpQuery->get()
-            ->filter(fn($item) => (float)$item->latitude != 0 && (float)$item->longitude != 0)
+            ->filter(fn($item) => $this->isValidMapCoordinate($item->latitude, $item->longitude, $areaCenters))
             ->values();
 
         $odcs = $odcQuery->get()
-            ->map(function ($odc) use ($odps) {
+            ->map(function ($odc) use ($odps, $areaCenters) {
                 $lat = (float)($odc->latitude ?: 0);
                 $lng = (float)($odc->longitude ?: 0);
 
                 // Auto-fallback: Jika ODC belum punya koordinat, hitung centroid rata-rata dari ODP terkait
-                if ($lat == 0 || $lng == 0) {
+                if (!$this->isValidMapCoordinate($lat, $lng, $areaCenters)) {
                     $connectedOdps = $odps->where('odc_id', $odc->id);
                     if ($connectedOdps->count() > 0) {
                         $lat = (float)$connectedOdps->avg('latitude');
@@ -140,7 +185,7 @@ class NetworkMapController extends Controller
                     }
                 }
 
-                if ($lat == 0 || $lng == 0) {
+                if (!$this->isValidMapCoordinate($lat, $lng, $areaCenters)) {
                     return null;
                 }
 
@@ -161,7 +206,7 @@ class NetworkMapController extends Controller
             ->values();
 
         $customers = $customerQuery->get()
-            ->filter(fn($item) => (float)$item->latitude != 0 && (float)$item->longitude != 0)
+            ->filter(fn($item) => $this->isValidMapCoordinate($item->latitude, $item->longitude, $areaCenters))
             ->map(function ($customer) {
                 return [
                     'id' => $customer->id,
@@ -186,8 +231,6 @@ class NetworkMapController extends Controller
                 ];
             })
             ->values();
-
-        $rawAreas = $areaQuery->get();
 
         $areas = $rawAreas->map(function ($area) use ($odps, $customers) {
             $lat = (float)($area->latitude ?: 0);

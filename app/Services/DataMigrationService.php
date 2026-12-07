@@ -152,7 +152,9 @@ class DataMigrationService
 
     /**
      * Parse & sanitize geographic coordinates (auto-correcting missing/shifted decimal points)
-     * e.g. 1067.08877 -> 106.708877, -7010714 -> -7.010714
+     * e.g. 1067.08877 -> 106.708877, -7010714 -> -7.010714.
+     * Menolak koordinat dummy bulat (-6, 106 / -7, 106), longitude yang nyasar ke kolom latitude,
+     * serta titik di luar batas geografis Indonesia.
      */
     public static function parseCoordinate($val, string $type = 'lat'): ?float
     {
@@ -179,23 +181,40 @@ class DataMigrationService
             return null;
         }
 
+        // Tolak angka bulat dummy tanpa desimal (misal -6, -7, 106, 107) sebelum auto-shift
+        if (abs($num) <= 180 && floor($num) == $num) {
+            return null;
+        }
+
         if ($type === 'lat') {
-            // Latitude range: [-90, 90]
-            $limit = 10;
-            while (abs($num) > 90 && --$limit > 0) {
+            // Jangan ubah longitude yang salah masuk kolom latitude (misal -106.719 -> -10.6719)
+            if (abs($num) >= 90 && abs($num) <= 180) {
+                return null;
+            }
+            // Hanya perbaiki desimal hilang jika memang angka besar (>= 1000 atau 50..90 spt -69.98)
+            if (abs($num) >= 1000) {
+                $limit = 10;
+                while (abs($num) > 15 && --$limit > 0) {
+                    $num /= 10;
+                }
+            } elseif (abs($num) > 50 && abs($num) < 90) {
                 $num /= 10;
             }
-            if ($num < -90 || $num > 90) {
+            // Validasi batas realistis latitude Indonesia (-11.5 s/d +6.5)
+            if ($num < -11.5 || $num > 6.5) {
                 return null;
             }
             return round($num, 8);
         } else {
-            // Longitude range: [-180, 180]
-            $limit = 10;
-            while (abs($num) > 180 && --$limit > 0) {
-                $num /= 10;
+            // Hanya perbaiki desimal hilang untuk angka besar (> 180)
+            if (abs($num) > 180) {
+                $limit = 10;
+                while (abs($num) > 180 && --$limit > 0) {
+                    $num /= 10;
+                }
             }
-            if ($num < -180 || $num > 180) {
+            // Validasi batas realistis longitude Indonesia (94.5 s/d 141.5)
+            if ($num < 94.5 || $num > 141.5) {
                 return null;
             }
             return round($num, 8);
