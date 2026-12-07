@@ -1,6 +1,7 @@
 <template>
     <AppLayout title="Pelanggan Free Home" subtitle="Manajemen pelanggan Voucher Rumahan ONT (Non-PPPoE & Non-Invoice)">
         <div class="max-w-7xl mx-auto space-y-6 pb-12 font-sans">
+            <CustomerCategoryTabs />
             
             <!-- Alert Messages -->
             <div v-if="$page.props.flash?.success" class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-sm font-medium shadow-sm flex items-center gap-2">
@@ -564,6 +565,7 @@
 import { ref, reactive, computed, watch } from 'vue';
 import { router, Link, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CustomerCategoryTabs from '@/Components/CustomerCategoryTabs.vue';
 
 const props = defineProps({
     customers: Object,

@@ -111,6 +111,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/installed', [CustomerController::class, 'installed'])->name('installed');
         Route::get('/activation', [CustomerController::class, 'activation'])->name('activation');
         Route::get('/active', [CustomerController::class, 'active'])->name('active');
+        Route::get('/categories', [CustomerController::class, 'categoriesRedirect'])->name('categories');
         Route::get('/paid', [CustomerController::class, 'paid'])->name('paid');
         Route::get('/berbayar', [CustomerController::class, 'paid'])->name('berbayar');
         Route::get('/gratis', [CustomerController::class, 'gratis'])->name('gratis');

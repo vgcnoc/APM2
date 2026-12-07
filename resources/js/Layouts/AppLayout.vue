@@ -1075,28 +1075,26 @@ const menuItems = [
             if (nonDataPrefixes.some(p => u.startsWith(p))) return false;
             return u === '/customers' || u.startsWith('/customers/') || u.startsWith('/customers?');
         },
-        permission: ['menu_customers_all', 'menu_customers_online', 'menu_customers_gratis', 'menu_customers_free_home', 'menu_customers_terminated'],
+        permission: ['menu_customers_all', 'menu_customers_active', 'menu_customers_isolir', 'menu_customers_online', 'menu_customers_gratis', 'menu_customers_free_home', 'menu_customers_terminated'],
         children: [
             {
                 href: '/customers',
                 label: 'Semua Pelanggan',
                 active: (url) => {
                     const u = url || '';
-                    const otherPrefixes = ['/customers/booking', '/customers/survey', '/customers/installed', '/customers/activation', '/customers/canceled', '/customers/paid', '/customers/berbayar', '/customers/gratis', '/customers/free-home', '/customers/online', '/customers/offline', '/customers/connections', '/customers/terminated', '/customers/isolir'];
+                    const otherPrefixes = ['/customers/booking', '/customers/survey', '/customers/installed', '/customers/activation', '/customers/canceled', '/customers/categories', '/customers/paid', '/customers/berbayar', '/customers/gratis', '/customers/free-home', '/customers/online', '/customers/offline', '/customers/connections', '/customers/terminated', '/customers/isolir'];
                     return u === '/customers' || u.startsWith('/customers?') || (u.startsWith('/customers/') && !otherPrefixes.some(p => u.startsWith(p)));
                 },
                 permission: 'menu_customers_all'
             },
             { 
-                href: '/customers/paid', 
-                label: '⭐ Pelanggan Berbayar', 
-                active: (url) => (url || '').startsWith('/customers/paid') || (url || '').startsWith('/customers/berbayar'), 
-                permission: 'menu_customers_active' 
+                href: '/customers/categories', 
+                label: '⭐ Pelanggan Berbayar & Khusus', 
+                active: (url) => ['/customers/categories', '/customers/paid', '/customers/berbayar', '/customers/gratis', '/customers/free-home'].some(p => (url || '').startsWith(p)), 
+                permission: ['menu_customers_active', 'menu_customers_gratis', 'menu_customers_free_home'] 
             },
             { href: '/customers/online', label: 'Status Koneksi (Online / Offline)', active: (url) => (url || '').startsWith('/customers/online') || (url || '').startsWith('/customers/offline') || (url || '').startsWith('/customers/connections'), permission: 'menu_customers_online' },
             { href: '/customers/isolir', label: 'Pelanggan Isolir', active: (url) => (url || '').split('?')[0] === '/customers/isolir', permission: 'menu_customers_isolir' },
-            { href: '/customers/gratis', label: 'Pelanggan Gratis & CSR', active: (url) => (url || '').startsWith('/customers/gratis'), permission: 'menu_customers_gratis' },
-            { href: '/customers/free-home', label: 'Pelanggan Free Home', active: (url) => (url || '').startsWith('/customers/free-home'), permission: 'menu_customers_free_home' },
             { href: '/customers/terminated', label: 'Stop Permanen (Terminated)', active: (url) => (url || '').startsWith('/customers/terminated'), permission: 'menu_customers_terminated' },
         ]
     },

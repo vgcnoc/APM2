@@ -1,6 +1,7 @@
 <template>
     <AppLayout title="Pelanggan Berbayar" subtitle="Manajemen pelanggan internet reguler, pemantauan tagihan & status layanan realtime">
         <div class="max-w-7xl mx-auto space-y-6 pb-12 font-sans">
+            <CustomerCategoryTabs />
             
             <!-- Alert Flash Messages -->
             <div v-if="$page.props.flash?.success" class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-sm font-medium shadow-2xs flex items-center gap-2">
@@ -700,6 +701,7 @@
 import { ref, computed } from 'vue';
 import { router, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CustomerCategoryTabs from '@/Components/CustomerCategoryTabs.vue';
 import Swal from 'sweetalert2';
 
 const props = defineProps({

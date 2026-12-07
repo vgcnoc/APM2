@@ -1090,12 +1090,49 @@ class CustomerController extends Controller
     }
 
     /**
+     * Redirect pintar untuk 1 menu gabungan (Pelanggan Berbayar, Gratis & Free Home)
+     * menuju tab pertama yang sesuai hak akses user tanpa mengubah RBAC yang ada.
+     */
+    public function categoriesRedirect(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return redirect()->route('login');
+        }
+
+        $primaryRole = strtolower(trim((string) ($user->role ?? '')));
+        $roleNames = method_exists($user, 'getRoleNames')
+            ? $user->getRoleNames()->map(fn ($r) => strtolower(trim((string) $r)))->toArray()
+            : [];
+        $isAdmin = in_array($primaryRole, ['admin', 'super admin', 'superadmin', 'super-admin'], true)
+            || !empty(array_intersect($roleNames, ['admin', 'super admin', 'superadmin', 'super-admin']));
+
+        $perms = method_exists($user, 'getAllPermissions')
+            ? $user->getAllPermissions()->pluck('name')->toArray()
+            : [];
+
+        $hasPerm = fn (string $p): bool => $isAdmin || in_array($p, $perms, true);
+
+        if ($hasPerm('menu_customers_active')) {
+            return redirect('/customers/paid');
+        }
+        if ($hasPerm('menu_customers_gratis')) {
+            return redirect('/customers/gratis');
+        }
+        if ($hasPerm('menu_customers_free_home')) {
+            return redirect('/customers/free-home');
+        }
+
+        abort(403, 'Anda tidak memiliki hak akses untuk membuka menu kategori pelanggan ini.');
+    }
+
+    /**
      * Menu Khusus Data Pelanggan Berbayar Lengkap dengan Status Pembayaran & Tagihan
      */
     public function paid(Request $request): Response
     {
         $user = auth()->user();
-        if ($user && !$user->hasRole('admin') && !$user->can('menu_customers_all') && !$user->can('menu_invoices')) {
+        if ($user && !$user->hasRole('admin') && !$user->can('menu_customers_active') && !$user->can('menu_customers_all') && !$user->can('menu_invoices')) {
             abort(403, 'Anda tidak memiliki hak akses untuk membuka Menu Pelanggan Berbayar.');
         }
 
