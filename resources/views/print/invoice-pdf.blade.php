@@ -91,6 +91,69 @@
         ],
     ];
     $p = $palettes[$activeTemplate] ?? $palettes['executive_indigo'];
+
+    // Adaptive transparent logo recoloring for DomPDF (since DomPDF ignores CSS filter)
+    $renderedLogo = $logoBase64 ?? null;
+    if (!empty($renderedLogo) && extension_loaded('gd') && str_starts_with($renderedLogo, 'data:image/')) {
+        try {
+            $commaPos = strpos($renderedLogo, ',');
+            $rawImgBytes = $commaPos !== false ? base64_decode(substr($renderedLogo, $commaPos + 1), true) : false;
+            if ($rawImgBytes !== false) {
+                $srcImg = @imagecreatefromstring($rawImgBytes);
+                if ($srcImg !== false) {
+                    $srcW = imagesx($srcImg);
+                    $srcH = imagesy($srcImg);
+                    // Only recolor when image actually has transparent corners (PNG/WebP with alpha)
+                    $c0 = imagecolorsforindex($srcImg, imagecolorat($srcImg, 0, 0));
+                    $c1 = imagecolorsforindex($srcImg, imagecolorat($srcImg, max(0, $srcW - 1), 0));
+                    $hasTransparentBg = ($c0['alpha'] >= 100 && $c1['alpha'] >= 100);
+
+                    if ($hasTransparentBg) {
+                        $maxW = 360;
+                        $dstW = $srcW > $maxW ? $maxW : $srcW;
+                        $dstH = $srcW > $maxW ? max(1, (int) round($srcH * ($maxW / $srcW))) : $srcH;
+
+                        $workImg = imagecreatetruecolor($dstW, $dstH);
+                        imagealphablending($workImg, false);
+                        imagesavealpha($workImg, true);
+                        $clear = imagecolorallocatealpha($workImg, 0, 0, 0, 127);
+                        imagefilledrectangle($workImg, 0, 0, $dstW, $dstH, $clear);
+                        imagecopyresampled($workImg, $srcImg, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
+
+                        $targetHex = $activeTemplate === 'thermal_pro'
+                            ? '#000000'
+                            : ($activeTemplate === 'ocean_corporate' ? '#0f294a' : ($p['headerText'] ?? '#ffffff'));
+                        $hexClean = ltrim($targetHex, '#');
+                        $tr = hexdec(substr($hexClean, 0, 2));
+                        $tg = hexdec(substr($hexClean, 2, 2));
+                        $tb = hexdec(substr($hexClean, 4, 2));
+
+                        for ($y = 0; $y < $dstH; $y++) {
+                            for ($x = 0; $x < $dstW; $x++) {
+                                $rgba = imagecolorsforindex($workImg, imagecolorat($workImg, $x, $y));
+                                if ($rgba['alpha'] < 127) {
+                                    $col = imagecolorallocatealpha($workImg, $tr, $tg, $tb, $rgba['alpha']);
+                                    imagesetpixel($workImg, $x, $y, $col);
+                                }
+                            }
+                        }
+
+                        ob_start();
+                        imagepng($workImg, null, 6);
+                        $tintedPng = ob_get_clean();
+                        imagedestroy($workImg);
+
+                        if (!empty($tintedPng)) {
+                            $renderedLogo = 'data:image/png;base64,' . base64_encode($tintedPng);
+                        }
+                    }
+                    imagedestroy($srcImg);
+                }
+            }
+        } catch (\Throwable $e) {
+            // Fallback to original $logoBase64 safely
+        }
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -287,8 +350,8 @@
     @if($activeTemplate === 'thermal_pro')
         <!-- ══ THERMAL POS PDF (80mm) ══ -->
         <div class="text-center" style="margin-bottom: 6px;">
-            @if(!empty($logoBase64))
-                <img src="{{ $logoBase64 }}" alt="Logo" style="max-height: 34px; max-width: 120px; margin-bottom: 4px;"><br>
+            @if(!empty($renderedLogo))
+                <img src="{{ $renderedLogo }}" alt="Logo" style="max-height: 34px; max-width: 140px; margin-bottom: 4px;"><br>
             @endif
             <div style="font-size: 11px; font-weight: bold; text-transform: uppercase;">{{ $companyName }}</div>
             <div style="font-size: 7.8px; color: #334155;">{{ $company['address'] ?? '' }}</div>
@@ -355,11 +418,9 @@
                     <td style="width: 65%; vertical-align: middle;">
                         <table>
                             <tr>
-                                @if(!empty($logoBase64))
-                                    <td style="width: 1%; padding-right: 12px; vertical-align: middle;">
-                                        <div style="background: #ffffff; padding: 5px 8px; border-radius: 6px; display: inline-block;">
-                                            <img src="{{ $logoBase64 }}" alt="Logo" style="max-width: 130px; max-height: 46px; display: block;">
-                                        </div>
+                                @if(!empty($renderedLogo))
+                                    <td style="width: 1%; padding-right: 14px; vertical-align: middle;">
+                                        <img src="{{ $renderedLogo }}" alt="Logo" style="max-width: 155px; max-height: 44px; display: block;">
                                     </td>
                                 @endif
                                 <td style="vertical-align: middle;">

@@ -268,6 +268,7 @@
             --table-head-text: #312e81;
             --total-bg: linear-gradient(135deg, #1e1b4b 0%, #4338ca 100%);
             --total-text: #ffffff;
+            --logo-filter: brightness(0) invert(1);
         }
 
         /* 2. Emerald Fintech */
@@ -286,6 +287,7 @@
             --card-border: #d1fae5;
             --total-bg: linear-gradient(135deg, #065f46 0%, #059669 100%);
             --total-text: #ffffff;
+            --logo-filter: brightness(0) saturate(100%) invert(21%) sepia(48%) saturate(1280%) hue-rotate(132deg) brightness(92%) contrast(96%);
         }
         .tpl-emerald_fintech::before {
             content: '';
@@ -311,6 +313,7 @@
             --total-bg: linear-gradient(135deg, #11141c 0%, #242a38 100%);
             --total-text: #f8e7b5;
             --display-font: 'Playfair Display', Georgia, serif;
+            --logo-filter: brightness(0) invert(89%) sepia(26%) saturate(520%) hue-rotate(354deg) brightness(102%) contrast(94%);
         }
         .tpl-obsidian_gold .sheet-header {
             border-bottom: 3px solid #d4af37;
@@ -331,6 +334,7 @@
             --card-border: #e9d5ff;
             --total-bg: linear-gradient(135deg, #3b0764 0%, #7c3aed 100%);
             --total-text: #ffffff;
+            --logo-filter: brightness(0) invert(1);
         }
 
         /* 5. Ocean Corporate (B2B) */
@@ -349,6 +353,7 @@
             --card-border: #dbeafe;
             --total-bg: #0f294a;
             --total-text: #ffffff;
+            --logo-filter: brightness(0) saturate(100%) invert(14%) sepia(56%) saturate(2200%) hue-rotate(196deg) brightness(92%) contrast(96%);
             border-left: 7px solid #1d4ed8;
         }
         .tpl-ocean_corporate .sheet-header {
@@ -371,6 +376,7 @@
             --card-border: #e2e8f0;
             --total-bg: #0f172a;
             --total-text: #ffffff;
+            --logo-filter: brightness(0) saturate(100%) invert(7%) sepia(24%) saturate(1400%) hue-rotate(188deg) brightness(96%) contrast(96%);
             border-radius: 12px;
         }
         .tpl-nordic_minimal .sheet-header {
@@ -394,6 +400,7 @@
             --total-bg: linear-gradient(135deg, #3b2614 0%, #78350f 100%);
             --total-text: #fef3c7;
             --display-font: 'Playfair Display', Georgia, serif;
+            --logo-filter: brightness(0) saturate(100%) invert(18%) sepia(42%) saturate(1450%) hue-rotate(12deg) brightness(88%) contrast(96%);
         }
         .tpl-warm_ivory .sheet-header {
             border-bottom: 2px solid #d9b982;
@@ -432,23 +439,24 @@
             z-index: 1;
         }
         .brand-logo-box {
-            background: #ffffff;
-            padding: 7px 11px;
-            border-radius: 12px;
-            border: 1px solid rgba(15, 23, 42, 0.08);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            background: transparent;
+            padding: 0;
+            border: none;
+            border-radius: 0;
+            box-shadow: none;
             display: flex;
             align-items: center;
-            justify-content: center;
+            justify-content: flex-start;
             flex-shrink: 0;
         }
         .brand-logo-box img {
-            max-height: 48px;
-            max-width: 150px;
+            max-height: 44px;
+            max-width: 175px;
             width: auto;
             height: auto;
             object-fit: contain;
             display: block;
+            filter: var(--logo-filter, none);
         }
         .brand-monogram {
             width: 48px;
