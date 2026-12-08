@@ -28,16 +28,42 @@
             position: relative;
         }
         @media print {
+            @page {
+                size: A4 portrait;
+                margin: 7mm;
+            }
             body {
                 background-color: #ffffff;
                 padding: 0;
+                font-size: 10.5px;
+                line-height: 1.35;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
             }
             .sheet {
                 border: none;
                 box-shadow: none;
-                padding: 15px 20px;
+                padding: 8px 12px;
                 max-width: 100%;
                 border-radius: 0;
+            }
+            .header-table { padding-bottom: 10px !important; margin-bottom: 10px !important; }
+            .meta-grid {
+                display: flex !important;
+                flex-direction: row !important;
+                gap: 10px !important;
+                margin-bottom: 10px !important;
+            }
+            .meta-col { padding: 8px 10px !important; }
+            .project-banner { padding: 7px 10px !important; margin-bottom: 10px !important; }
+            table.items-table { margin-bottom: 10px !important; }
+            table.items-table th, table.items-table td { padding: 6px 8px !important; font-size: 10px !important; }
+            .bottom-section {
+                display: flex !important;
+                flex-direction: row !important;
+                gap: 12px !important;
+                margin-bottom: 12px !important;
+                page-break-inside: avoid;
             }
             .no-print {
                 display: none !important;

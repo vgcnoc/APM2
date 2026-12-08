@@ -981,8 +981,8 @@
             filter: grayscale(100%) contrast(1.25);
         }
 
-        /* ── Responsive ───────────────────────────────────────────── */
-        @media (max-width: 720px) {
+        /* ── Responsive (Screen Only — Never Collapse When Printing!) ── */
+        @media screen and (max-width: 720px) {
             .sheet-header { flex-direction: column; align-items: flex-start; padding: 22px 20px; }
             .doc-meta-right { text-align: left; }
             .sheet-body { padding: 20px; }
@@ -1017,8 +1017,15 @@
                 break-inside: avoid;
             }
             .sheet-header {
+                display: flex !important;
+                flex-direction: row !important;
+                align-items: center !important;
+                justify-content: space-between !important;
                 padding: 13px 18px !important;
                 gap: 12px !important;
+            }
+            .doc-meta-right {
+                text-align: right !important;
             }
             .brand-logo-box img {
                 max-height: 32px !important;
@@ -1038,12 +1045,22 @@
 
             .sheet-body { padding: 11px 18px 12px !important; }
 
-            .kpi-strip { gap: 7px !important; margin-bottom: 9px !important; }
+            .kpi-strip {
+                display: grid !important;
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                gap: 7px !important;
+                margin-bottom: 9px !important;
+            }
             .kpi-box { padding: 6px 9px !important; border-radius: 8px !important; }
             .kpi-label { font-size: 8px !important; margin-bottom: 1px !important; }
             .kpi-val { font-size: 11.5px !important; }
 
-            .info-grid { gap: 9px !important; margin-bottom: 9px !important; }
+            .info-grid {
+                display: grid !important;
+                grid-template-columns: 1.15fr 1fr !important;
+                gap: 9px !important;
+                margin-bottom: 9px !important;
+            }
             .info-card { padding: 8px 11px !important; border-radius: 8px !important; }
             .card-eyebrow { font-size: 8px !important; margin-bottom: 4px !important; padding-bottom: 3px !important; }
             .customer-name { font-size: 12px !important; margin-bottom: 3px !important; }
@@ -1058,7 +1075,11 @@
             .item-sub { font-size: 9px !important; line-height: 1.25 !important; }
             .speed-pill { font-size: 8px !important; padding: 0.5px 5px !important; }
 
-            .bottom-grid { gap: 9px !important; }
+            .bottom-grid {
+                display: grid !important;
+                grid-template-columns: 1.12fr 1fr !important;
+                gap: 9px !important;
+            }
             .bank-card { padding: 8px 11px !important; border-radius: 8px !important; }
             .bank-list { gap: 4px !important; }
             .bank-row { padding: 4px 8px !important; border-radius: 6px !important; }
@@ -1082,12 +1103,25 @@
             .history-table { font-size: 9px !important; }
             .history-table th, .history-table td { padding: 4px 7px !important; }
 
-            .sign-grid { margin-top: 10px !important; padding-top: 8px !important; gap: 12px !important; }
+            .sign-grid {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                margin-top: 10px !important;
+                padding-top: 8px !important;
+                gap: 12px !important;
+            }
             .sign-role { font-size: 9px !important; margin-bottom: 22px !important; }
             .sign-name { font-size: 10px !important; min-width: 130px !important; padding-top: 3px !important; }
             .sign-sub { font-size: 8.5px !important; }
 
-            .sheet-footer { padding: 6px 18px !important; font-size: 8.5px !important; }
+            .sheet-footer {
+                display: flex !important;
+                flex-direction: row !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                padding: 6px 18px !important;
+                font-size: 8.5px !important;
+            }
 
             /* Compact Mode A5 (Setengah A4) */
             body.paper-a5 .sheet-header { padding: 9px 14px !important; }
