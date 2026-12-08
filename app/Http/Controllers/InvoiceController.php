@@ -1318,13 +1318,30 @@ class InvoiceController extends Controller
 
         if ($request->query('mode') === 'pdf') {
             $logoBase64 = $this->resolveCompanyLogoBase64($company['logo'] ?? null);
+            $paper = $request->query('paper') === 'a5' ? 'a5' : 'a4';
+
             $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('print.invoice-pdf', [
                 'invoice' => $invoice,
                 'company' => $company,
                 'banks' => $banks,
                 'logoBase64' => $logoBase64,
                 'template' => $template,
-            ])->setPaper($template === 'thermal_pro' ? [0, 0, 226.77, 680] : 'a4', 'portrait');
+                'paper' => $paper,
+            ]);
+
+            if ($template === 'thermal_pro') {
+                // Dynamic compact thermal roll height (no wasted blank paper tail)
+                $bankLines = ($invoice->status !== 'paid') ? count($banks) : 0;
+                $thermalHeightPt = 335
+                    + (!empty($logoBase64) ? 35 : 0)
+                    + ($bankLines * 24)
+                    + (!empty($invoice->notes) ? 24 : 0);
+                $pdf->setPaper([0, 0, 226.77, max(340, min(540, $thermalHeightPt))], 'portrait');
+            } elseif ($paper === 'a5') {
+                $pdf->setPaper('a5', 'portrait');
+            } else {
+                $pdf->setPaper('a4', 'portrait');
+            }
 
             $prefix = $invoice->status === 'paid' ? 'Kwitansi' : 'Invoice';
             return $pdf->download($prefix . '_' . ($invoice->invoice_number ?: $invoice->id) . '.pdf');

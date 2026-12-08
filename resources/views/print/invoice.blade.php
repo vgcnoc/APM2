@@ -543,32 +543,32 @@
 
         /* ── Body ─────────────────────────────────────────────────── */
         .sheet-body {
-            padding: 26px 34px 30px;
+            padding: 18px 26px 20px;
         }
 
         /* Quick KPI Strip */
         .kpi-strip {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            gap: 12px;
-            margin-bottom: 20px;
+            gap: 10px;
+            margin-bottom: 14px;
         }
         .kpi-box {
             background: var(--accent-soft);
             border: 1px solid var(--accent-border);
-            border-radius: 13px;
-            padding: 11px 14px;
+            border-radius: 11px;
+            padding: 8px 12px;
         }
         .kpi-label {
-            font-size: 9.5px;
+            font-size: 9px;
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.08em;
             color: #64748b;
-            margin-bottom: 3px;
+            margin-bottom: 2px;
         }
         .kpi-val {
-            font-size: 14px;
+            font-size: 13.5px;
             font-weight: 800;
             color: #0f172a;
         }
@@ -580,40 +580,40 @@
         .info-grid {
             display: grid;
             grid-template-columns: 1.15fr 1fr;
-            gap: 16px;
-            margin-bottom: 22px;
+            gap: 12px;
+            margin-bottom: 14px;
         }
         .info-card {
             background: var(--card-bg);
             border: 1px solid var(--card-border);
-            border-radius: 14px;
-            padding: 15px 18px;
+            border-radius: 12px;
+            padding: 11px 14px;
         }
         .card-eyebrow {
-            font-size: 9.5px;
+            font-size: 9px;
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.1em;
             color: var(--accent);
-            margin-bottom: 8px;
-            padding-bottom: 6px;
+            margin-bottom: 6px;
+            padding-bottom: 4px;
             border-bottom: 1px solid var(--card-border);
         }
         .customer-name {
-            font-size: 15px;
+            font-size: 14px;
             font-weight: 800;
             color: #0f172a;
-            margin: 0 0 6px;
+            margin: 0 0 4px;
         }
         .meta-rows {
             display: grid;
-            gap: 4px;
+            gap: 3px;
         }
         .meta-row {
             display: flex;
             justify-content: space-between;
-            gap: 10px;
-            font-size: 11.5px;
+            gap: 8px;
+            font-size: 11px;
         }
         .meta-row-left {
             color: #64748b;
@@ -626,29 +626,29 @@
             text-align: right;
         }
         .cust-detail-line {
-            font-size: 11.5px;
+            font-size: 11px;
             color: #475569;
-            margin: 3px 0;
-            line-height: 1.4;
+            margin: 2px 0;
+            line-height: 1.35;
         }
         .code-chip {
             display: inline-block;
-            font-size: 10.5px;
+            font-size: 10px;
             font-weight: 700;
-            padding: 2px 8px;
+            padding: 1.5px 7px;
             border-radius: 6px;
             background: var(--accent-soft);
             color: var(--accent);
             border: 1px solid var(--accent-border);
-            margin-bottom: 6px;
+            margin-bottom: 4px;
         }
 
         /* Items Table */
         .items-wrap {
             border: 1px solid var(--card-border);
-            border-radius: 14px;
+            border-radius: 12px;
             overflow: hidden;
-            margin-bottom: 20px;
+            margin-bottom: 14px;
         }
         .items-table {
             width: 100%;
@@ -657,16 +657,16 @@
         .items-table thead th {
             background: var(--table-head-bg);
             color: var(--table-head-text);
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.08em;
-            padding: 11px 16px;
+            padding: 8px 13px;
             text-align: left;
             border-bottom: 1px solid var(--card-border);
         }
         .items-table tbody td {
-            padding: 14px 16px;
+            padding: 10px 13px;
             border-bottom: 1px solid #f1f5f9;
             color: #334155;
             vertical-align: top;
@@ -677,21 +677,21 @@
         .text-right { text-align: right !important; }
         .text-center { text-align: center !important; }
         .item-title {
-            font-size: 13.5px;
+            font-size: 12.5px;
             font-weight: 800;
             color: #0f172a;
-            margin-bottom: 3px;
+            margin-bottom: 2px;
         }
         .item-sub {
-            font-size: 11px;
+            font-size: 10.5px;
             color: #64748b;
-            line-height: 1.4;
+            line-height: 1.35;
         }
         .speed-pill {
             display: inline-block;
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: 700;
-            padding: 1px 7px;
+            padding: 1px 6px;
             border-radius: 999px;
             background: var(--accent-soft);
             color: var(--accent);
@@ -703,41 +703,41 @@
         .bottom-grid {
             display: grid;
             grid-template-columns: 1.12fr 1fr;
-            gap: 18px;
+            gap: 12px;
             align-items: start;
         }
         .bank-card {
             background: var(--card-bg);
             border: 1px solid var(--card-border);
-            border-radius: 14px;
-            padding: 15px 18px;
+            border-radius: 12px;
+            padding: 11px 14px;
         }
         .bank-list {
             display: grid;
-            gap: 8px;
+            gap: 6px;
         }
         .bank-row {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 10px;
-            padding: 8px 10px;
+            gap: 8px;
+            padding: 6px 9px;
             background: #ffffff;
             border: 1px solid var(--card-border);
-            border-radius: 10px;
+            border-radius: 8px;
         }
         .bank-name {
-            font-size: 11px;
+            font-size: 10.5px;
             font-weight: 800;
             color: var(--accent);
             text-transform: uppercase;
         }
         .bank-holder {
-            font-size: 10.5px;
+            font-size: 10px;
             color: #64748b;
         }
         .bank-num {
-            font-size: 12.5px;
+            font-size: 11.5px;
             font-weight: 800;
             color: #0f172a;
             letter-spacing: 0.03em;
@@ -747,18 +747,18 @@
         .totals-card {
             background: #ffffff;
             border: 1px solid var(--card-border);
-            border-radius: 14px;
+            border-radius: 12px;
             overflow: hidden;
         }
         .totals-inner {
-            padding: 14px 18px;
+            padding: 10px 14px;
             display: grid;
-            gap: 7px;
+            gap: 5px;
         }
         .tot-row {
             display: flex;
             justify-content: space-between;
-            font-size: 12px;
+            font-size: 11.5px;
             color: #475569;
         }
         .tot-row.paid-row {
@@ -772,28 +772,28 @@
         .tot-grand-bar {
             background: var(--total-bg);
             color: var(--total-text);
-            padding: 13px 18px;
+            padding: 10px 14px;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
         .tot-grand-label {
-            font-size: 11px;
+            font-size: 10.5px;
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.08em;
             opacity: 0.88;
         }
         .tot-grand-val {
-            font-size: 17px;
+            font-size: 15.5px;
             font-weight: 800;
         }
         .remaining-strip {
-            padding: 9px 18px;
+            padding: 7px 14px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: 12px;
+            font-size: 11.5px;
             font-weight: 800;
             border-top: 1px solid var(--card-border);
         }
@@ -808,21 +808,21 @@
 
         /* Official Stamp Badge */
         .stamp-wrap {
-            margin-top: 14px;
+            margin-top: 10px;
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
         }
         .official-stamp {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            padding: 6px 14px;
-            border-radius: 10px;
-            border: 2px solid;
-            font-size: 11px;
+            gap: 5px;
+            padding: 4px 11px;
+            border-radius: 8px;
+            border: 1.5px solid;
+            font-size: 10px;
             font-weight: 800;
-            letter-spacing: 0.12em;
+            letter-spacing: 0.1em;
             text-transform: uppercase;
         }
         .official-stamp.paid {
@@ -843,36 +843,36 @@
 
         /* Payment History Ledger */
         .history-section {
-            margin-top: 20px;
+            margin-top: 12px;
         }
         .history-heading {
-            font-size: 10.5px;
+            font-size: 9.5px;
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.08em;
             color: #475569;
-            margin-bottom: 8px;
+            margin-bottom: 5px;
         }
         .history-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 11.5px;
+            font-size: 10.5px;
             border: 1px solid var(--card-border);
-            border-radius: 10px;
+            border-radius: 9px;
             overflow: hidden;
         }
         .history-table th {
             background: var(--card-bg);
             color: #475569;
-            padding: 8px 12px;
+            padding: 6px 10px;
             text-align: left;
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: 800;
             text-transform: uppercase;
             border-bottom: 1px solid var(--card-border);
         }
         .history-table td {
-            padding: 8px 12px;
+            padding: 6px 10px;
             border-bottom: 1px solid #f1f5f9;
         }
         .history-table tr:last-child td { border-bottom: none; }
@@ -881,43 +881,43 @@
         .sign-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 24px;
-            margin-top: 26px;
-            padding-top: 18px;
+            gap: 18px;
+            margin-top: 16px;
+            padding-top: 12px;
             border-top: 1px dashed #cbd5e1;
         }
         .sign-col {
             text-align: center;
         }
         .sign-role {
-            font-size: 11px;
+            font-size: 10.5px;
             color: #64748b;
-            margin-bottom: 48px;
+            margin-bottom: 34px;
         }
         .sign-name {
             display: inline-block;
-            min-width: 170px;
-            padding-top: 5px;
+            min-width: 155px;
+            padding-top: 4px;
             border-top: 1px solid #334155;
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 800;
             color: #0f172a;
         }
         .sign-sub {
-            font-size: 10px;
+            font-size: 9.5px;
             color: #64748b;
-            margin-top: 2px;
+            margin-top: 1px;
         }
 
         .sheet-footer {
             background: var(--card-bg);
             border-top: 1px solid var(--card-border);
-            padding: 12px 34px;
+            padding: 9px 26px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 12px;
-            font-size: 10.5px;
+            gap: 10px;
+            font-size: 10px;
             color: #64748b;
         }
 
@@ -990,34 +990,143 @@
             .sheet-footer { flex-direction: column; align-items: flex-start; padding: 12px 20px; }
         }
 
-        /* ── Print Styles ─────────────────────────────────────────── */
+        /* ── Print Styles (Super Compact — Guaranteed 1 Page) ─────── */
         @media print {
             @page {
                 size: {{ $activeTemplate === 'thermal_pro' ? '80mm auto' : 'A4 portrait' }};
-                margin: {{ $activeTemplate === 'thermal_pro' ? '2mm' : '8mm' }};
+                margin: {{ $activeTemplate === 'thermal_pro' ? '1.5mm' : '6mm' }};
             }
-            body {
+            html, body {
+                margin: 0 !important;
+                padding: 0 !important;
                 background: #ffffff !important;
+                font-size: 10px !important;
+                line-height: 1.32 !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
             }
             .toolbar { display: none !important; }
-            .stage { padding: 0 !important; display: block !important; }
+            .stage { padding: 0 !important; margin: 0 !important; display: block !important; }
             .sheet {
                 max-width: 100% !important;
+                width: 100% !important;
                 box-shadow: none !important;
-                border-radius: 10px !important;
-                border: 1px solid #d1d5db !important;
+                border-radius: 8px !important;
+                border: 1px solid #cbd5e1 !important;
+                page-break-inside: avoid;
+                break-inside: avoid;
             }
+            .sheet-header {
+                padding: 13px 18px !important;
+                gap: 12px !important;
+            }
+            .brand-logo-box img {
+                max-height: 32px !important;
+                max-width: 145px !important;
+            }
+            .brand-monogram {
+                width: 36px !important;
+                height: 36px !important;
+                font-size: 14px !important;
+                border-radius: 10px !important;
+            }
+            .company-name { font-size: 15px !important; }
+            .company-meta { font-size: 9px !important; margin-top: 2px !important; line-height: 1.3 !important; }
+            .doc-kicker { font-size: 8.5px !important; margin-bottom: 1px !important; }
+            .doc-number { font-size: 15px !important; }
+            .status-pill { margin-top: 4px !important; padding: 2px 9px !important; font-size: 8.5px !important; }
+
+            .sheet-body { padding: 11px 18px 12px !important; }
+
+            .kpi-strip { gap: 7px !important; margin-bottom: 9px !important; }
+            .kpi-box { padding: 6px 9px !important; border-radius: 8px !important; }
+            .kpi-label { font-size: 8px !important; margin-bottom: 1px !important; }
+            .kpi-val { font-size: 11.5px !important; }
+
+            .info-grid { gap: 9px !important; margin-bottom: 9px !important; }
+            .info-card { padding: 8px 11px !important; border-radius: 8px !important; }
+            .card-eyebrow { font-size: 8px !important; margin-bottom: 4px !important; padding-bottom: 3px !important; }
+            .customer-name { font-size: 12px !important; margin-bottom: 3px !important; }
+            .code-chip { font-size: 8.5px !important; padding: 1px 6px !important; margin-bottom: 3px !important; }
+            .cust-detail-line, .meta-row { font-size: 9.5px !important; margin: 1px 0 !important; line-height: 1.28 !important; }
+            .meta-rows { gap: 2px !important; }
+
+            .items-wrap { margin-bottom: 9px !important; border-radius: 8px !important; }
+            .items-table thead th { padding: 6px 10px !important; font-size: 8.5px !important; }
+            .items-table tbody td { padding: 7px 10px !important; }
+            .item-title { font-size: 11px !important; margin-bottom: 1px !important; }
+            .item-sub { font-size: 9px !important; line-height: 1.25 !important; }
+            .speed-pill { font-size: 8px !important; padding: 0.5px 5px !important; }
+
+            .bottom-grid { gap: 9px !important; }
+            .bank-card { padding: 8px 11px !important; border-radius: 8px !important; }
+            .bank-list { gap: 4px !important; }
+            .bank-row { padding: 4px 8px !important; border-radius: 6px !important; }
+            .bank-name { font-size: 9px !important; }
+            .bank-holder { font-size: 8.5px !important; }
+            .bank-num { font-size: 10px !important; }
+
+            .totals-card { border-radius: 8px !important; }
+            .totals-inner { padding: 7px 11px !important; gap: 3px !important; }
+            .tot-row { font-size: 9.8px !important; }
+            .tot-grand-bar { padding: 7px 11px !important; }
+            .tot-grand-label { font-size: 9px !important; }
+            .tot-grand-val { font-size: 13.5px !important; }
+            .remaining-strip { padding: 5px 11px !important; font-size: 9.8px !important; }
+
+            .stamp-wrap { margin-top: 6px !important; gap: 8px !important; }
+            .official-stamp { padding: 3px 9px !important; font-size: 8.5px !important; border-radius: 6px !important; }
+
+            .history-section { margin-top: 8px !important; }
+            .history-heading { font-size: 8.5px !important; margin-bottom: 3px !important; }
+            .history-table { font-size: 9px !important; }
+            .history-table th, .history-table td { padding: 4px 7px !important; }
+
+            .sign-grid { margin-top: 10px !important; padding-top: 8px !important; gap: 12px !important; }
+            .sign-role { font-size: 9px !important; margin-bottom: 22px !important; }
+            .sign-name { font-size: 10px !important; min-width: 130px !important; padding-top: 3px !important; }
+            .sign-sub { font-size: 8.5px !important; }
+
+            .sheet-footer { padding: 6px 18px !important; font-size: 8.5px !important; }
+
+            /* Compact Mode A5 (Setengah A4) */
+            body.paper-a5 .sheet-header { padding: 9px 14px !important; }
+            body.paper-a5 .brand-logo-box img { max-height: 26px !important; max-width: 120px !important; }
+            body.paper-a5 .company-name { font-size: 13px !important; }
+            body.paper-a5 .doc-number { font-size: 13px !important; }
+            body.paper-a5 .sheet-body { padding: 8px 14px 9px !important; }
+            body.paper-a5 .kpi-strip { margin-bottom: 6px !important; gap: 5px !important; }
+            body.paper-a5 .kpi-box { padding: 4px 7px !important; }
+            body.paper-a5 .kpi-val { font-size: 10.5px !important; }
+            body.paper-a5 .info-grid { margin-bottom: 6px !important; gap: 6px !important; }
+            body.paper-a5 .info-card { padding: 6px 9px !important; }
+            body.paper-a5 .items-wrap { margin-bottom: 6px !important; }
+            body.paper-a5 .items-table thead th,
+            body.paper-a5 .items-table tbody td { padding: 4.5px 8px !important; }
+            body.paper-a5 .bottom-grid { gap: 6px !important; }
+            body.paper-a5 .sign-grid { margin-top: 7px !important; padding-top: 6px !important; }
+            body.paper-a5 .sign-role { margin-bottom: 16px !important; }
+            body.paper-a5 .sheet-footer { padding: 4.5px 14px !important; font-size: 8px !important; }
+
+            /* Compact Thermal POS */
             .thermal-sheet {
                 width: 100% !important;
                 box-shadow: none !important;
                 border: none !important;
                 border-radius: 0 !important;
-                padding: 4px !important;
+                padding: 2px !important;
+                font-size: 9.5px !important;
+                line-height: 1.28 !important;
             }
+            .thermal-sheet .th-logo { max-height: 28px !important; margin-bottom: 3px !important; }
+            .thermal-sheet .th-divider,
+            .thermal-sheet .th-divider-double { margin: 5px 0 !important; }
+            .thermal-sheet .th-row { margin: 1.5px 0 !important; }
+            .thermal-sheet .th-status { margin-top: 3px !important; padding: 1.5px 7px !important; font-size: 9.5px !important; }
+
             .sign-grid, .bottom-grid, .history-section {
                 page-break-inside: avoid;
+                break-inside: avoid;
             }
         }
     </style>
@@ -1048,13 +1157,17 @@
                         {{ $isPaid ? 'Lihat Belum Lunas' : 'Lihat Status Lunas' }}
                     </a>
                 @else
-                    <a href="{{ url()->current() }}?mode=pdf&template={{ $activeTemplate }}" class="btn-tool btn-pdf">
+                    <a href="{{ url()->current() }}?mode=pdf&template={{ $activeTemplate }}" class="btn-tool btn-pdf" id="pdfDownloadLink">
                         ⬇ Download PDF
                     </a>
                 @endif
                 @if($activeTemplate === 'thermal_pro')
                     <button type="button" class="btn-tool btn-pdf" onclick="toggleThermalWidth()" id="thermalWidthBtn">
                         Lebar: 80mm
+                    </button>
+                @else
+                    <button type="button" class="btn-tool btn-pdf" onclick="togglePaperSize()" id="paperSizeBtn" title="Ganti ukuran kertas cetak antara A4 (1 halaman) dan A5 (hemat ½ lembar A4)">
+                        Kertas: A4 (1 Hal)
                     </button>
                 @endif
                 <button type="button" class="btn-tool btn-print" onclick="window.print()">
@@ -1427,16 +1540,42 @@
         @endif
     </div>
 
-    @if($activeTemplate === 'thermal_pro')
-        <script>
+    <style id="dynamicPageRule"></style>
+    <script>
+        @if($activeTemplate === 'thermal_pro')
             function toggleThermalWidth() {
                 var sheet = document.getElementById('thermalSheet');
                 var btn = document.getElementById('thermalWidthBtn');
+                var pageStyle = document.getElementById('dynamicPageRule');
                 if (!sheet || !btn) return;
                 var is58 = sheet.classList.toggle('width-58');
                 btn.textContent = is58 ? 'Lebar: 58mm' : 'Lebar: 80mm';
+                if (pageStyle) {
+                    pageStyle.textContent = is58
+                        ? '@media print { @page { size: 58mm auto; margin: 1mm; } }'
+                        : '@media print { @page { size: 80mm auto; margin: 1.5mm; } }';
+                }
             }
-        </script>
-    @endif
+        @else
+            function togglePaperSize() {
+                var btn = document.getElementById('paperSizeBtn');
+                var pageStyle = document.getElementById('dynamicPageRule');
+                var pdfLink = document.getElementById('pdfDownloadLink');
+                var isA5 = document.body.classList.toggle('paper-a5');
+                if (btn) {
+                    btn.textContent = isA5 ? 'Kertas: A5 (Hemat ½ A4)' : 'Kertas: A4 (1 Hal)';
+                }
+                if (pageStyle) {
+                    pageStyle.textContent = isA5
+                        ? '@media print { @page { size: A5 portrait; margin: 4mm; } }'
+                        : '@media print { @page { size: A4 portrait; margin: 6mm; } }';
+                }
+                if (pdfLink) {
+                    var baseHref = pdfLink.getAttribute('href').replace(/&paper=a5/g, '');
+                    pdfLink.setAttribute('href', isA5 ? (baseHref + '&paper=a5') : baseHref);
+                }
+            }
+        @endif
+    </script>
 </body>
 </html>

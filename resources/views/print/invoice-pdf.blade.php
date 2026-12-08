@@ -162,14 +162,21 @@
     <title>{{ $docTitle }} #{{ $invoice->invoice_number }}</title>
     <style>
         @page {
-            size: {{ $activeTemplate === 'thermal_pro' ? '80mm 240mm' : 'A4 portrait' }};
-            margin: {{ $activeTemplate === 'thermal_pro' ? '4mm 4mm' : '11mm 13mm' }};
+            @if($activeTemplate === 'thermal_pro')
+                margin: 2.5mm 3mm;
+            @elseif(($paper ?? 'a4') === 'a5')
+                size: A5 portrait;
+                margin: 5mm 6mm;
+            @else
+                size: A4 portrait;
+                margin: 7mm 9mm;
+            @endif
         }
         * { box-sizing: border-box; }
         body {
             font-family: {{ $activeTemplate === 'thermal_pro' ? 'DejaVu Sans Mono, Courier, monospace' : $p['font'] }};
-            font-size: {{ $activeTemplate === 'thermal_pro' ? '9px' : '10px' }};
-            line-height: 1.45;
+            font-size: {{ $activeTemplate === 'thermal_pro' ? '8.5px' : (($paper ?? 'a4') === 'a5' ? '8.5px' : '9.2px') }};
+            line-height: 1.32;
             color: #1e293b;
             margin: 0;
             padding: 0;
@@ -185,51 +192,51 @@
         .hero-box {
             background: {{ $p['headerBg'] }};
             color: {{ $p['headerText'] }};
-            border-bottom: 3px solid {{ $p['headerBorder'] }};
-            padding: 16px 18px;
-            margin-bottom: 12px;
+            border-bottom: 2.5px solid {{ $p['headerBorder'] }};
+            padding: {{ ($paper ?? 'a4') === 'a5' ? '9px 12px' : '11px 14px' }};
+            margin-bottom: {{ ($paper ?? 'a4') === 'a5' ? '7px' : '9px' }};
         }
         .company-title {
-            font-size: 16px;
+            font-size: {{ ($paper ?? 'a4') === 'a5' ? '13px' : '14.5px' }};
             font-weight: bold;
             color: {{ $p['headerText'] }};
-            margin: 0 0 3px 0;
+            margin: 0 0 2px 0;
         }
         .company-sub {
-            font-size: 8.8px;
+            font-size: {{ ($paper ?? 'a4') === 'a5' ? '7.5px' : '8.2px' }};
             color: {{ $p['headerSub'] }};
-            line-height: 1.38;
+            line-height: 1.3;
         }
         .badge {
             display: inline-block;
-            padding: 3px 9px;
+            padding: 2px 8px;
             border-radius: 10px;
-            font-size: 8.5px;
+            font-size: 8px;
             font-weight: bold;
             text-transform: uppercase;
-            letter-spacing: 0.6px;
+            letter-spacing: 0.5px;
         }
         .badge-paid { background: #10b981; color: #ffffff; }
         .badge-partial { background: #f59e0b; color: #ffffff; }
         .badge-unpaid { background: #ef4444; color: #ffffff; }
 
         /* KPI Row */
-        .kpi-table { margin-bottom: 12px; }
+        .kpi-table { margin-bottom: {{ ($paper ?? 'a4') === 'a5' ? '7px' : '9px' }}; }
         .kpi-cell {
             background: {{ $p['accentSoft'] }};
             border: 1px solid {{ $p['accentBorder'] }};
-            padding: 8px 10px;
+            padding: {{ ($paper ?? 'a4') === 'a5' ? '5px 8px' : '6px 9px' }};
             vertical-align: top;
         }
         .kpi-label {
-            font-size: 8px;
+            font-size: 7.5px;
             font-weight: bold;
             text-transform: uppercase;
             color: #64748b;
-            margin-bottom: 2px;
+            margin-bottom: 1px;
         }
         .kpi-val {
-            font-size: 11.5px;
+            font-size: {{ ($paper ?? 'a4') === 'a5' ? '10px' : '11px' }};
             font-weight: bold;
             color: #0f172a;
         }
@@ -238,43 +245,43 @@
         .card-cell {
             background: {{ $p['cardBg'] }};
             border: 1px solid {{ $p['cardBorder'] }};
-            padding: 10px 12px;
+            padding: {{ ($paper ?? 'a4') === 'a5' ? '6px 9px' : '8px 10px' }};
             vertical-align: top;
         }
         .eyebrow {
-            font-size: 8.2px;
+            font-size: 7.8px;
             font-weight: bold;
             text-transform: uppercase;
-            letter-spacing: 0.6px;
+            letter-spacing: 0.5px;
             color: {{ $p['accent'] }};
             border-bottom: 1px solid {{ $p['cardBorder'] }};
-            padding-bottom: 4px;
-            margin-bottom: 6px;
+            padding-bottom: 3px;
+            margin-bottom: 4px;
         }
         .meta-inner td {
-            padding: 2px 0;
-            font-size: 9.2px;
+            padding: 1.5px 0;
+            font-size: {{ ($paper ?? 'a4') === 'a5' ? '8px' : '8.8px' }};
             vertical-align: top;
         }
         .meta-lbl { color: #64748b; font-weight: bold; width: 39%; }
         .meta-val { color: #0f172a; }
 
         /* Items Table */
-        .items-table { margin: 12px 0; }
+        .items-table { margin: {{ ($paper ?? 'a4') === 'a5' ? '7px 0' : '9px 0' }}; }
         .items-table th {
             background: {{ $p['thBg'] }};
             color: {{ $p['thText'] }};
-            font-size: 8.5px;
+            font-size: 8px;
             font-weight: bold;
             text-transform: uppercase;
-            padding: 8px 10px;
+            padding: {{ ($paper ?? 'a4') === 'a5' ? '5px 8px' : '6px 9px' }};
             border: 1px solid {{ $p['cardBorder'] }};
             text-align: left;
         }
         .items-table td {
-            padding: 10px;
+            padding: {{ ($paper ?? 'a4') === 'a5' ? '5.5px 8px' : '7px 9px' }};
             border: 1px solid {{ $p['cardBorder'] }};
-            font-size: 9.8px;
+            font-size: {{ ($paper ?? 'a4') === 'a5' ? '8.5px' : '9.2px' }};
             vertical-align: top;
         }
 
@@ -283,14 +290,14 @@
             border: 1px solid {{ $p['cardBorder'] }};
         }
         .totals-box td {
-            padding: 5px 10px;
+            padding: {{ ($paper ?? 'a4') === 'a5' ? '3.5px 8px' : '4.5px 9px' }};
             border-bottom: 1px solid #eef2f6;
-            font-size: 9.5px;
+            font-size: {{ ($paper ?? 'a4') === 'a5' ? '8.2px' : '9px' }};
         }
         .totals-grand td {
             background: {{ $p['totalBg'] }};
             color: {{ $p['totalText'] }};
-            font-size: 11px;
+            font-size: {{ ($paper ?? 'a4') === 'a5' ? '9.5px' : '10.5px' }};
             font-weight: bold;
             padding: 8px 10px;
             border: none;
@@ -326,22 +333,22 @@
             font-size: 8.8px;
         }
 
-        .sign-table { margin-top: 18px; page-break-inside: avoid; }
-        .sign-table td { width: 50%; text-align: center; vertical-align: top; font-size: 9.2px; }
-        .sign-space { height: 46px; }
+        .sign-table { margin-top: {{ ($paper ?? 'a4') === 'a5' ? '8px' : '12px' }}; page-break-inside: avoid; }
+        .sign-table td { width: 50%; text-align: center; vertical-align: top; font-size: {{ ($paper ?? 'a4') === 'a5' ? '8px' : '8.8px' }}; }
+        .sign-space { height: {{ ($paper ?? 'a4') === 'a5' ? '22px' : '30px' }}; }
         .sign-line {
             display: inline-block;
-            min-width: 155px;
+            min-width: 140px;
             border-top: 1px solid #334155;
             padding-top: 3px;
             font-weight: bold;
             color: #0f172a;
         }
         .footer-bar {
-            margin-top: 14px;
+            margin-top: {{ ($paper ?? 'a4') === 'a5' ? '7px' : '10px' }};
             border-top: 1px dashed #cbd5e1;
-            padding-top: 6px;
-            font-size: 8px;
+            padding-top: 5px;
+            font-size: 7.5px;
             color: #64748b;
         }
     </style>
