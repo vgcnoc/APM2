@@ -113,6 +113,31 @@ class SettingController extends Controller
         ]);
     }
 
+    public const VALID_INVOICE_TEMPLATES = [
+        'executive_indigo',
+        'emerald_fintech',
+        'obsidian_gold',
+        'royal_violet',
+        'ocean_corporate',
+        'nordic_minimal',
+        'warm_ivory',
+        'thermal_pro',
+    ];
+
+    public const DEFAULT_INVOICE_TEMPLATE = 'executive_indigo';
+
+    public static function resolveInvoiceTemplate(?string $raw = null): string
+    {
+        $val = $raw ?: (string) Setting::get('invoice_template', self::DEFAULT_INVOICE_TEMPLATE);
+        if (in_array($val, self::VALID_INVOICE_TEMPLATES, true)) {
+            return $val;
+        }
+        if ($val === 'thermal') {
+            return 'thermal_pro';
+        }
+        return self::DEFAULT_INVOICE_TEMPLATE;
+    }
+
     public function billing()
     {
         return Inertia::render('Settings/Billing', [
@@ -135,7 +160,7 @@ class SettingController extends Controller
             'tax_ppn' => Setting::get('tax_ppn', '0'),
             'tax_bhp' => Setting::get('tax_bhp', '0'),
             'tax_uso' => Setting::get('tax_uso', '0'),
-            'invoice_template' => Setting::get('invoice_template', 'modern'),
+            'invoice_template' => self::resolveInvoiceTemplate(),
         ]);
     }
 
@@ -692,7 +717,7 @@ class SettingController extends Controller
             'tax_ppn' => 'nullable|numeric|min:0|max:100',
             'tax_bhp' => 'nullable|numeric|min:0|max:100',
             'tax_uso' => 'nullable|numeric|min:0|max:100',
-            'invoice_template' => 'nullable|string|in:modern,classic,thermal,minimalist,geometric_mesh,luxury_gold,cyber_circuit,corporate_wave,retro_kraft,aurora_flow',
+            'invoice_template' => ['nullable', 'string', 'in:' . implode(',', self::VALID_INVOICE_TEMPLATES)],
         ]);
 
         if ($request->has('billing_cycle')) {
@@ -768,16 +793,18 @@ class SettingController extends Controller
 
     public function previewInvoiceTemplate(Request $request)
     {
-        $template = $request->query('template', Setting::get('invoice_template', 'modern'));
+        $template = self::resolveInvoiceTemplate($request->query('template'));
 
         $dummyCustomer = (object) [
             'name' => 'Budi Santoso',
             'customer_code' => 'CUST-0089',
             'address' => 'Jl. Merdeka No. 45, RT 02/RW 04, Kel. Sukamaju',
             'phone' => '0812-3456-7890',
+            'area' => 'BC 1 - Sirnajaya',
             'tax_ppn' => Setting::get('tax_ppn', '0'),
             'package' => (object) [
                 'name' => 'Home Ultra 50 Mbps',
+                'speed_mbps' => 50,
                 'price' => 250000,
             ],
         ];
@@ -787,11 +814,16 @@ class SettingController extends Controller
             'invoice_number' => 'INV/' . date('Ym') . '/0089',
             'issued_date' => now(),
             'due_date' => app(\App\Services\BillingIsolationSchedule::class)->forIssueDate(now())->setTimezone(config('billing.timezone', 'Asia/Jakarta')),
-            'status' => 'unpaid',
+            'promise_date' => null,
+            'status' => $request->query('status', 'unpaid'),
+            'billing_type' => 'reguler',
+            'is_prorata' => false,
+            'notes' => 'Layanan Internet Fiber Optik Unlimited 24/7',
             'amount' => 250000,
-            'total_paid' => 0,
-            'remaining' => 250000,
+            'total_paid' => $request->query('status') === 'paid' ? 250000 : 0,
+            'remaining' => $request->query('status') === 'paid' ? 0 : 250000,
             'period_label' => now()->translatedFormat('F Y'),
+            'created_at' => now(),
             'customer' => $dummyCustomer,
             'payments' => collect([]),
         ];

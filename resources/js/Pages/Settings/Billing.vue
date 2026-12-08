@@ -571,56 +571,170 @@
 
                         <!-- 6. Template & Desain Invoice -->
                         <div class="space-y-4">
-                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
-                                <div class="flex items-center gap-2">
-                                    <div class="w-8 h-8 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
+                                <div class="flex items-center gap-2.5">
+                                    <div class="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
                                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                     </div>
                                     <div>
-                                        <h3 class="text-lg font-bold text-gray-900">Template & Desain Invoice</h3>
-                                        <p class="text-xs text-gray-500">Pilih format tampilan cetak invoice standar untuk pelanggan Anda.</p>
+                                        <h3 class="text-lg font-bold text-gray-900">Template & Desain Invoice Pelanggan</h3>
+                                        <p class="text-xs text-gray-500">Pilih 1 dari 8 desain invoice modern &amp; elegan untuk cetak A4, download PDF, dan kirim WhatsApp.</p>
                                     </div>
                                 </div>
-                                <a :href="'/settings/invoice-template/preview?template=' + form.invoice_template" target="_blank" class="px-3.5 py-1.5 text-xs font-bold bg-violet-50 text-violet-700 hover:bg-violet-100 rounded-lg border border-violet-200 transition-colors inline-flex items-center gap-1.5 shadow-sm self-start sm:self-auto cursor-pointer">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                                    Lihat Pratinjau Desain
-                                </a>
+                                <div class="flex items-center gap-2 self-start sm:self-auto">
+                                    <a :href="'/settings/invoice-template/preview?template=' + form.invoice_template + '&status=unpaid'" target="_blank" class="px-3 py-1.5 text-xs font-bold bg-violet-50 text-violet-700 hover:bg-violet-100 rounded-lg border border-violet-200 transition-colors inline-flex items-center gap-1.5 shadow-sm cursor-pointer">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                        Pratinjau Tagihan
+                                    </a>
+                                    <a :href="'/settings/invoice-template/preview?template=' + form.invoice_template + '&status=paid'" target="_blank" class="px-3 py-1.5 text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-colors inline-flex items-center gap-1.5 shadow-sm cursor-pointer">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                        Pratinjau Lunas
+                                    </a>
+                                </div>
                             </div>
 
-                            <!-- Pilihan 10 Template Invoice Bermotif & Elegan -->
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <!-- Galeri 8 Template Invoice Modern & Elegan -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                                 <label
                                     v-for="tpl in invoiceTemplates"
                                     :key="tpl.id"
-                                    class="relative flex flex-col p-4 rounded-xl border cursor-pointer transition-all hover:shadow-md"
-                                    :class="form.invoice_template === tpl.id ? 'border-indigo-600 bg-indigo-50/20 ring-2 ring-indigo-500 shadow-sm' : 'border-gray-200 bg-white hover:border-gray-300'"
+                                    class="group relative flex flex-col rounded-2xl border cursor-pointer transition-all duration-200 overflow-hidden"
+                                    :class="form.invoice_template === tpl.id
+                                        ? 'border-indigo-600 ring-2 ring-indigo-500/70 shadow-md bg-indigo-50/20'
+                                        : 'border-gray-200 bg-white hover:border-gray-300 hover:shadow-md'"
                                 >
-                                    <div class="flex items-start justify-between">
-                                        <div class="flex items-center gap-2">
-                                            <span class="text-xl">{{ tpl.icon }}</span>
-                                            <span class="font-bold text-sm text-gray-900">{{ tpl.name }}</span>
-                                        </div>
-                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full" :class="tpl.badgeClass">
-                                            {{ tpl.badge }}
+                                    <!-- Mini Invoice Visual Preview -->
+                                    <div class="relative p-3 bg-slate-100/80 border-b border-gray-200/70 flex items-center justify-center h-[132px]">
+                                        <!-- Selected check pill -->
+                                        <span
+                                            v-if="form.invoice_template === tpl.id"
+                                            class="absolute top-2 right-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white shadow-sm"
+                                        >
+                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                            Aktif
                                         </span>
-                                    </div>
-                                    <p class="text-xs text-gray-500 mt-2 leading-relaxed flex-1">
-                                        {{ tpl.desc }}
-                                    </p>
-                                    <div class="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-400">
-                                        <div class="flex items-center gap-2">
-                                            <span>{{ tpl.tag }}</span>
-                                            <a
-                                                :href="'/settings/invoice-template/preview?template=' + tpl.id"
-                                                target="_blank"
-                                                @click.stop
-                                                class="text-indigo-600 hover:text-indigo-800 font-bold underline text-[11px] inline-flex items-center gap-0.5 cursor-pointer"
-                                                title="Buka pratinjau invoice dengan template ini"
-                                            >
-                                                Pratinjau ↗
-                                            </a>
+
+                                        <!-- Thermal POS Mini Wireframe -->
+                                        <div
+                                            v-if="tpl.isThermal"
+                                            class="w-[92px] h-[108px] rounded-lg bg-white border border-slate-300 shadow-sm p-2 flex flex-col justify-between font-mono overflow-hidden"
+                                        >
+                                            <div class="text-center border-b border-dashed border-slate-300 pb-1">
+                                                <div class="w-10 h-1.5 bg-slate-800 rounded mx-auto mb-1"></div>
+                                                <div class="w-14 h-1 bg-slate-300 rounded mx-auto"></div>
+                                            </div>
+                                            <div class="space-y-1 my-1">
+                                                <div class="flex justify-between"><span class="w-8 h-1 bg-slate-300 rounded"></span><span class="w-5 h-1 bg-slate-600 rounded"></span></div>
+                                                <div class="flex justify-between"><span class="w-10 h-1 bg-slate-300 rounded"></span><span class="w-4 h-1 bg-slate-600 rounded"></span></div>
+                                                <div class="flex justify-between"><span class="w-7 h-1 bg-slate-300 rounded"></span><span class="w-6 h-1 bg-slate-600 rounded"></span></div>
+                                            </div>
+                                            <div class="bg-slate-900 text-white rounded px-1.5 py-1 flex items-center justify-between">
+                                                <span class="w-5 h-1 bg-slate-400 rounded"></span>
+                                                <span class="w-7 h-1.5 bg-white rounded"></span>
+                                            </div>
+                                            <div class="border-t border-dashed border-slate-300 pt-1 text-center">
+                                                <div class="w-10 h-1 bg-slate-300 rounded mx-auto"></div>
+                                            </div>
                                         </div>
-                                        <input type="radio" :value="tpl.id" v-model="form.invoice_template" class="w-4 h-4 text-indigo-600 border-gray-300 focus:ring-indigo-500">
+
+                                        <!-- A4 Mini Invoice Wireframe -->
+                                        <div
+                                            v-else
+                                            class="w-full max-w-[196px] h-[108px] rounded-lg shadow-sm border overflow-hidden flex flex-col transition-transform duration-200 group-hover:scale-[1.02]"
+                                            :style="{
+                                                background: tpl.paperBg || '#ffffff',
+                                                borderColor: tpl.cardBorder,
+                                                borderLeft: tpl.leftBar ? '4px solid ' + tpl.leftBar : undefined
+                                            }"
+                                        >
+                                            <!-- Optional Top Accent Stripe -->
+                                            <div v-if="tpl.topStripe" class="h-1 w-full shrink-0" :style="{ background: tpl.topStripe }"></div>
+
+                                            <!-- Mini Header -->
+                                            <div
+                                                class="px-2.5 py-2 flex items-center justify-between shrink-0"
+                                                :style="{
+                                                    background: tpl.headerBg,
+                                                    borderBottom: tpl.headerBottomBorder || 'none'
+                                                }"
+                                            >
+                                                <div class="flex items-center gap-1.5">
+                                                    <div class="w-4 h-4 rounded-md shrink-0" :style="{ background: tpl.logoBoxBg, border: '1px solid ' + tpl.logoBoxBorder }"></div>
+                                                    <div class="space-y-1">
+                                                        <div class="w-12 h-1.5 rounded-full" :style="{ background: tpl.headerTitleBar }"></div>
+                                                        <div class="w-8 h-1 rounded-full opacity-70" :style="{ background: tpl.headerSubBar }"></div>
+                                                    </div>
+                                                </div>
+                                                <div class="text-right space-y-1">
+                                                    <div class="w-9 h-1.5 rounded-full ml-auto" :style="{ background: tpl.headerTitleBar }"></div>
+                                                    <div class="w-6 h-1 rounded-full ml-auto opacity-80" :style="{ background: tpl.accent }"></div>
+                                                </div>
+                                            </div>
+
+                                            <!-- Mini Body -->
+                                            <div class="p-2 flex-1 flex flex-col justify-between gap-1.5">
+                                                <!-- KPI / Info Row -->
+                                                <div class="grid grid-cols-2 gap-1.5">
+                                                    <div class="rounded p-1 border" :style="{ background: tpl.softBg, borderColor: tpl.cardBorder }">
+                                                        <div class="w-7 h-1 rounded-full mb-1" :style="{ background: tpl.accent, opacity: 0.7 }"></div>
+                                                        <div class="w-12 h-1 rounded-full bg-slate-300"></div>
+                                                    </div>
+                                                    <div class="rounded p-1 border" :style="{ background: tpl.softBg, borderColor: tpl.cardBorder }">
+                                                        <div class="w-6 h-1 rounded-full mb-1" :style="{ background: tpl.accent, opacity: 0.7 }"></div>
+                                                        <div class="w-10 h-1 rounded-full bg-slate-300"></div>
+                                                    </div>
+                                                </div>
+
+                                                <!-- Mini Table + Total Bar -->
+                                                <div class="space-y-1">
+                                                    <div class="h-2.5 rounded-sm px-1.5 flex items-center justify-between" :style="{ background: tpl.tableHeadBg }">
+                                                        <span class="w-8 h-1 rounded-full" :style="{ background: tpl.tableHeadBar }"></span>
+                                                        <span class="w-5 h-1 rounded-full" :style="{ background: tpl.tableHeadBar }"></span>
+                                                    </div>
+                                                    <div class="flex items-center justify-between px-1">
+                                                        <span class="w-14 h-1 rounded-full bg-slate-300"></span>
+                                                        <span class="w-7 h-1 rounded-full bg-slate-500"></span>
+                                                    </div>
+                                                    <div class="flex items-center justify-between pt-0.5">
+                                                        <div class="flex items-center gap-1">
+                                                            <span class="w-2.5 h-2.5 rounded-full" :style="{ background: tpl.accent }"></span>
+                                                            <span class="w-8 h-1 rounded-full bg-slate-300"></span>
+                                                        </div>
+                                                        <div class="px-1.5 py-0.5 rounded" :style="{ background: tpl.totalBg }">
+                                                            <div class="w-8 h-1 rounded-full" :style="{ background: tpl.totalBar }"></div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Card Details -->
+                                    <div class="p-3.5 flex flex-col flex-1">
+                                        <div class="flex items-start justify-between gap-2">
+                                            <span class="font-bold text-sm text-gray-900 leading-snug">{{ tpl.name }}</span>
+                                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap" :class="tpl.badgeClass">
+                                                {{ tpl.badge }}
+                                            </span>
+                                        </div>
+                                        <p class="text-[11.5px] text-gray-500 mt-1.5 leading-relaxed flex-1">
+                                            {{ tpl.desc }}
+                                        </p>
+                                        <div class="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-400">
+                                            <span class="truncate pr-2">{{ tpl.tag }}</span>
+                                            <div class="flex items-center gap-2.5 shrink-0">
+                                                <a
+                                                    :href="'/settings/invoice-template/preview?template=' + tpl.id"
+                                                    target="_blank"
+                                                    @click.stop
+                                                    class="text-indigo-600 hover:text-indigo-800 font-bold text-[11px] inline-flex items-center gap-0.5 cursor-pointer"
+                                                    title="Buka pratinjau invoice dengan template ini"
+                                                >
+                                                    Pratinjau ↗
+                                                </a>
+                                                <input type="radio" :value="tpl.id" v-model="form.invoice_template" class="w-4 h-4 text-indigo-600 border-gray-300 focus:ring-indigo-500">
+                                            </div>
+                                        </div>
                                     </div>
                                 </label>
                             </div>
@@ -968,7 +1082,7 @@ const form = useForm({
     invoice_issue_date: props.invoice_issue_date || '1',
     isolate_day: props.isolate_day ?? 4,
     isolate_time: props.isolate_time || '00:00',
-    invoice_template: props.invoice_template || 'modern',
+    invoice_template: props.invoice_template || 'executive_indigo',
     payment_banks: props.payment_banks ? JSON.parse(JSON.stringify(props.payment_banks)) : [],
     pg_provider: props.pg_provider || 'none',
     pg_environment: props.pg_environment || 'sandbox',
@@ -1002,94 +1116,167 @@ watch(() => props.invoice_template, (val) => { if (val) form.invoice_template = 
 
 const invoiceTemplates = [
     {
-        id: 'modern',
-        name: 'Modern Clean',
-        icon: '🌟',
-        badge: 'Standar Populer',
+        id: 'executive_indigo',
+        name: 'Executive Indigo',
+        badge: 'Rekomendasi',
         badgeClass: 'bg-indigo-100 text-indigo-700',
-        desc: 'Header gradien biru elegan, card info pelanggan rapi, tabel biaya terstruktur, dan kartu rekening transfer jelas. Paling fleksibel untuk kirim via WhatsApp PDF & Cetak A4.',
-        tag: 'Ukuran: A4 / WhatsApp PDF',
+        desc: 'Header gradien midnight indigo berwibawa, kartu ringkasan KPI bersih, rincian tagihan modern, dan blok rekening transfer yang sangat jelas.',
+        tag: 'A4 / PDF WhatsApp',
+        paperBg: '#ffffff',
+        headerBg: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 52%, #4338ca 100%)',
+        logoBoxBg: 'rgba(255,255,255,0.16)',
+        logoBoxBorder: 'rgba(255,255,255,0.28)',
+        headerTitleBar: '#ffffff',
+        headerSubBar: '#c7d2fe',
+        accent: '#4338ca',
+        softBg: '#f8faff',
+        cardBorder: '#dbe4f0',
+        tableHeadBg: '#eef2ff',
+        tableHeadBar: '#312e81',
+        totalBg: 'linear-gradient(135deg, #1e1b4b 0%, #4338ca 100%)',
+        totalBar: '#ffffff',
     },
     {
-        id: 'geometric_mesh',
-        name: 'Futuristic Fiber Mesh',
-        icon: '⚡',
-        badge: 'Motif Heksagonal',
-        badgeClass: 'bg-sky-100 text-sky-700 border border-sky-200',
-        desc: 'Header gelap kosmik bermotif jaring heksagonal serat optik (fiber mesh), aksen neon cyan cyber, telemetry card, dan stempel verifikasi NOC high-speed.',
-        tag: 'Gaya: Motif Serat Fiber',
+        id: 'emerald_fintech',
+        name: 'Emerald Fintech',
+        badge: 'Modern Fresh',
+        badgeClass: 'bg-emerald-100 text-emerald-800',
+        desc: 'Gaya fintech modern dengan aksen pita emerald di puncak halaman, tampilan putih bersih, tipografi presisi, dan sangat nyaman dibaca di layar HP.',
+        tag: 'A4 / Hemat Tinta',
+        paperBg: '#ffffff',
+        topStripe: 'linear-gradient(90deg, #059669 0%, #14b8a6 55%, #34d399 100%)',
+        headerBg: '#ffffff',
+        headerBottomBorder: '1px solid #d1fae5',
+        logoBoxBg: '#ecfdf5',
+        logoBoxBorder: '#a7f3d0',
+        headerTitleBar: '#064e3b',
+        headerSubBar: '#64748b',
+        accent: '#059669',
+        softBg: '#f7fcfa',
+        cardBorder: '#d1fae5',
+        tableHeadBg: '#ecfdf5',
+        tableHeadBar: '#065f46',
+        totalBg: 'linear-gradient(135deg, #065f46 0%, #059669 100%)',
+        totalBar: '#ffffff',
     },
     {
-        id: 'luxury_gold',
-        name: 'Royal Gold & Carbon',
-        icon: '👑',
-        badge: 'Motif Karbon VIP',
-        badgeClass: 'bg-amber-100 text-amber-800 border border-amber-200',
-        desc: 'Tampilan ultra premium bermotif tenun serat karbon (carbon-fiber weave), garis ganda emas sampanye (metallic gold), tipografi klasik berkelas, dan segel resmi VIP.',
-        tag: 'Gaya: Enterprise & VIP',
+        id: 'obsidian_gold',
+        name: 'Obsidian Gold VIP',
+        badge: 'Luxury VIP',
+        badgeClass: 'bg-amber-100 text-amber-900',
+        desc: 'Kombinasi hitam obsidian mewah dengan garis emas sampanye dan tipografi editorial serif. Cocok untuk klien bisnis, dedicated, dan paket prioritas.',
+        tag: 'Enterprise & VIP',
+        paperBg: '#ffffff',
+        headerBg: 'linear-gradient(135deg, #0b0d13 0%, #171c26 65%, #232936 100%)',
+        headerBottomBorder: '2px solid #d4af37',
+        logoBoxBg: 'rgba(212,175,55,0.18)',
+        logoBoxBorder: 'rgba(212,175,55,0.55)',
+        headerTitleBar: '#f8e7b5',
+        headerSubBar: '#cbd5e1',
+        accent: '#b4831a',
+        softBg: '#fcfbf7',
+        cardBorder: '#e9dec2',
+        tableHeadBg: '#141821',
+        tableHeadBar: '#f3d78a',
+        totalBg: 'linear-gradient(135deg, #11141c 0%, #242a38 100%)',
+        totalBar: '#f8e7b5',
     },
     {
-        id: 'cyber_circuit',
-        name: 'Cyber NOC Circuit',
-        icon: '🌐',
-        badge: 'Motif PCB Emerald',
-        badgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
-        desc: 'Tema Network Operations Center (NOC) dengan motif jalur sirkuit PCB hijau neon, tipografi terminal monospaced, dan hash enkripsi digital verification.',
-        tag: 'Gaya: Tech NOC Terminal',
+        id: 'royal_violet',
+        name: 'Royal Violet Studio',
+        badge: 'Vibrant ISP',
+        badgeClass: 'bg-violet-100 text-violet-800',
+        desc: 'Gradien royal violet yang elegan dan berkarakter modern, dipadukan kartu info lembut ungu pastel serta badge status yang menonjol.',
+        tag: 'Modern Tech ISP',
+        paperBg: '#ffffff',
+        headerBg: 'linear-gradient(135deg, #1e0838 0%, #4c1d95 52%, #7c3aed 100%)',
+        logoBoxBg: 'rgba(255,255,255,0.16)',
+        logoBoxBorder: 'rgba(233,213,255,0.35)',
+        headerTitleBar: '#ffffff',
+        headerSubBar: '#e9d5ff',
+        accent: '#7c3aed',
+        softBg: '#faf8ff',
+        cardBorder: '#e9d5ff',
+        tableHeadBg: '#f5f3ff',
+        tableHeadBar: '#5b21b6',
+        totalBg: 'linear-gradient(135deg, #3b0764 0%, #7c3aed 100%)',
+        totalBar: '#ffffff',
     },
     {
-        id: 'corporate_wave',
-        name: 'Guilloche Security Wave',
-        icon: '🌊',
-        badge: 'Motif Gelombang Sekuritas',
-        badgeClass: 'bg-teal-100 text-teal-800 border border-teal-200',
-        desc: 'Format tagihan perbankan resmi dengan motif pola gelombang harmonik guilloche sekuritas, ornamen sertifikat anti-pemalsuan, dan watermark resmi.',
-        tag: 'Gaya: Banknote Security',
+        id: 'ocean_corporate',
+        name: 'Ocean Corporate',
+        badge: 'Formal B2B',
+        badgeClass: 'bg-blue-100 text-blue-800',
+        desc: 'Desain korporasi resmi dengan aksen garis biru sisi kiri, header tabel navy gelap, dan struktur perpajakan PPN yang rapi untuk instansi & B2B.',
+        tag: 'Instansi & Korporat',
+        paperBg: '#ffffff',
+        leftBar: '#1d4ed8',
+        headerBg: '#ffffff',
+        headerBottomBorder: '1.5px solid #1d4ed8',
+        logoBoxBg: '#eff6ff',
+        logoBoxBorder: '#bfdbfe',
+        headerTitleBar: '#0f172a',
+        headerSubBar: '#64748b',
+        accent: '#1d4ed8',
+        softBg: '#f8fbff',
+        cardBorder: '#dbeafe',
+        tableHeadBg: '#0f294a',
+        tableHeadBar: '#ffffff',
+        totalBg: '#0f294a',
+        totalBar: '#ffffff',
     },
     {
-        id: 'aurora_flow',
-        name: 'Dynamic Aurora Flow',
-        icon: '✨',
-        badge: 'Motif Gradasi Prisma',
-        badgeClass: 'bg-purple-100 text-purple-700 border border-purple-200',
-        desc: 'Gradasi dinamis aurora violet-cyan modern dengan lengkungan wave kontur prisma, kartu membulat modern glassmorphism, dan tampilan ramah pengguna.',
-        tag: 'Gaya: Vibrant Modern Tech',
+        id: 'nordic_minimal',
+        name: 'Nordic Minimalist',
+        badge: 'Ultra Clean',
+        badgeClass: 'bg-slate-200 text-slate-800',
+        desc: 'Estetika Skandinavia monokrom berkelas tinggi dengan kontras tajam, garis tipis presisi, dan super hemat tinta untuk cetak laser kantor.',
+        tag: 'Monokrom & Hemat Tinta',
+        paperBg: '#ffffff',
+        headerBg: '#ffffff',
+        headerBottomBorder: '1.5px solid #0f172a',
+        logoBoxBg: '#f1f5f9',
+        logoBoxBorder: '#cbd5e1',
+        headerTitleBar: '#0f172a',
+        headerSubBar: '#64748b',
+        accent: '#0f172a',
+        softBg: '#ffffff',
+        cardBorder: '#e2e8f0',
+        tableHeadBg: '#f8fafc',
+        tableHeadBar: '#0f172a',
+        totalBg: '#0f172a',
+        totalBar: '#ffffff',
     },
     {
-        id: 'retro_kraft',
-        name: 'Vintage Postal Kraft',
-        icon: '📜',
-        badge: 'Motif Perangko Klasik',
-        badgeClass: 'bg-yellow-100 text-yellow-800 border border-yellow-200',
-        desc: 'Sentuhan kertas kraft vintage bertekstur titik halus dengan cap pos (postmark) stempel perangko tinta merah klasik, garis buku kas ganda, dan font mesin ketik.',
-        tag: 'Gaya: Retro & Authentic Ledger',
+        id: 'warm_ivory',
+        name: 'Warm Ivory Prestige',
+        badge: 'Editorial',
+        badgeClass: 'bg-orange-100 text-orange-800',
+        desc: 'Nuansa kertas gading hangat (ivory) berpadu aksen perunggu dan font serif klasik yang eksklusif, ramah mata, dan terasa seperti surat resmi premium.',
+        tag: 'Eksklusif & Klasik',
+        paperBg: '#fffdf9',
+        headerBg: 'linear-gradient(135deg, #fbf6ec 0%, #f5ebd9 100%)',
+        headerBottomBorder: '1.5px solid #d9b982',
+        logoBoxBg: '#ffffff',
+        logoBoxBorder: '#e2cda4',
+        headerTitleBar: '#2a1d11',
+        headerSubBar: '#6b543c',
+        accent: '#b45309',
+        softBg: '#fcf9f3',
+        cardBorder: '#e8dac2',
+        tableHeadBg: '#f6efe2',
+        tableHeadBar: '#47321d',
+        totalBg: 'linear-gradient(135deg, #3b2614 0%, #78350f 100%)',
+        totalBar: '#fef3c7',
     },
     {
-        id: 'classic',
-        name: 'Classic Corporate',
-        icon: '🏛️',
-        badge: 'Formal Surat',
-        badgeClass: 'bg-slate-100 text-slate-700',
-        desc: 'Format surat resmi perusahaan dengan kop surat garis ganda, rincian perpajakan (PPN/DPP) lengkap, serta kolom tanda tangan basah & stempel resmi.',
-        tag: 'Cocok: Instansi & Bisnis B2B',
-    },
-    {
-        id: 'minimalist',
-        name: 'Elegant Minimalist',
-        icon: '🎨',
-        badge: 'Modern Tech',
-        badgeClass: 'bg-purple-100 text-purple-700',
-        desc: 'Desain monokromatik kontras tinggi dengan kartu sisa tagihan beraksen hitam gelap modern. Tampilan bersih, tipografi tajam, dan hemat tinta cetak.',
-        tag: 'Gaya: Monokrom & Tech ISP',
-    },
-    {
-        id: 'thermal',
-        name: 'Struk Thermal (POS)',
-        icon: '🧾',
-        badge: 'Hemat Kertas',
-        badgeClass: 'bg-blue-100 text-blue-700',
-        desc: 'Format struk monospaced ringkas khusus printer kasir atau printer mini bluetooth (58mm / 80mm). Praktis untuk penagih lapangan & loket kasir biller.',
-        tag: 'Ukuran: 58mm / 80mm Thermal',
+        id: 'thermal_pro',
+        name: 'Thermal POS Pro',
+        badge: '58mm / 80mm',
+        badgeClass: 'bg-sky-100 text-sky-800',
+        desc: 'Struk thermal monospaced modern dengan switcher instan 80mm / 58mm, barcode verifikasi, dan format ringkas siap cetak printer Bluetooth / kasir.',
+        tag: 'Printer Kasir & Kolektor',
+        isThermal: true,
     },
 ];
 

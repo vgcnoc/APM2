@@ -1314,6 +1314,8 @@ class InvoiceController extends Controller
             $banks = json_decode(\App\Models\Setting::get('payment_banks', '[]'), true) ?: [];
         }
 
+        $template = \App\Http\Controllers\SettingController::resolveInvoiceTemplate($request->query('template'));
+
         if ($request->query('mode') === 'pdf') {
             $logoBase64 = $this->resolveCompanyLogoBase64($company['logo'] ?? null);
             $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('print.invoice-pdf', [
@@ -1321,13 +1323,12 @@ class InvoiceController extends Controller
                 'company' => $company,
                 'banks' => $banks,
                 'logoBase64' => $logoBase64,
-            ])->setPaper('a4', 'portrait');
+                'template' => $template,
+            ])->setPaper($template === 'thermal_pro' ? [0, 0, 226.77, 680] : 'a4', 'portrait');
 
             $prefix = $invoice->status === 'paid' ? 'Kwitansi' : 'Invoice';
             return $pdf->download($prefix . '_' . ($invoice->invoice_number ?: $invoice->id) . '.pdf');
         }
-
-        $template = $request->query('template', \App\Models\Setting::get('invoice_template', 'modern'));
 
         return view('print.invoice', compact('invoice', 'company', 'banks', 'template'));
     }

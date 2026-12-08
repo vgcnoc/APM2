@@ -1,536 +1,608 @@
+@php
+    $customer = $invoice->customer ?? null;
+    $paymentsCollection = collect($invoice->payments ?? []);
+    $verifiedPaid = (float) ($paymentsCollection->count() > 0
+        ? $paymentsCollection->where('status', 'verified')->sum('amount')
+        : ($invoice->total_paid ?? 0));
+    $pendingPaid = (float) ($paymentsCollection->count() > 0
+        ? $paymentsCollection->where('status', 'pending')->sum('amount')
+        : 0);
+    $totalAmount = (float) ($invoice->amount ?? 0);
+    $remaining = max(0, $totalAmount - $verifiedPaid);
+
+    $taxPpn = (float) ($customer->tax_ppn ?? \App\Models\Setting::get('tax_ppn', '0'));
+    $subtotal = $totalAmount;
+    $taxAmount = 0;
+    if ($taxPpn > 0) {
+        $subtotal = round($totalAmount / (1 + ($taxPpn / 100)));
+        $taxAmount = $totalAmount - $subtotal;
+    }
+
+    $banks = $banks ?? (json_decode(\App\Models\Setting::get('payment_banks', '[]'), true) ?: []);
+    $activeTemplate = \App\Http\Controllers\SettingController::resolveInvoiceTemplate($template ?? null);
+
+    $isPaid = (($invoice->status ?? '') === 'paid' || ($totalAmount > 0 && $remaining <= 0));
+    $isPartial = (!$isPaid && (($invoice->status ?? '') === 'partial' || $verifiedPaid > 0));
+    $statusLabel = $isPaid ? 'LUNAS' : ($isPartial ? 'BAYAR SEBAGIAN' : 'BELUM LUNAS');
+    $docTitle = $isPaid ? 'KWITANSI PEMBAYARAN' : 'INVOICE TAGIHAN';
+
+    $lastPayment = $paymentsCollection->sortByDesc('payment_date')->first();
+    $collectorName = $lastPayment?->collector?->name ?? (auth()->user()->name ?? 'Admin Billing');
+
+    $issuedDateStr = !empty($invoice->issued_date)
+        ? \Carbon\Carbon::parse($invoice->issued_date)->translatedFormat('d F Y')
+        : (!empty($invoice->created_at) ? \Carbon\Carbon::parse($invoice->created_at)->translatedFormat('d F Y') : '-');
+    $dueDateStr = !empty($invoice->due_date)
+        ? \Carbon\Carbon::parse($invoice->due_date)->translatedFormat('d F Y')
+        : '-';
+    $promiseDateStr = (!empty($invoice->promise_date) && !$isPaid)
+        ? \Carbon\Carbon::parse($invoice->promise_date)->translatedFormat('d F Y')
+        : null;
+
+    $companyName = $company['name'] ?? config('app.name', 'VIZBILL');
+    $areaName = $customer?->areaModel?->name ?? ($customer?->area ?? '-');
+    $packageName = $customer?->package?->name ?? 'Paket Internet Reguler';
+    $packageSpeed = $customer?->package?->speed_mbps ?? null;
+    $billingModeLabel = (!empty($invoice->is_prorata) || ($invoice->billing_type ?? '') === 'prorata') ? 'Tagihan Prorata' : 'Langganan Bulanan';
+    $verifyHash = strtoupper(substr(md5(($invoice->invoice_number ?? 'INV') . '|' . $totalAmount), 0, 10));
+
+    $palettes = [
+        'executive_indigo' => [
+            'headerBg' => '#1e1b4b', 'headerText' => '#ffffff', 'headerSub' => '#c7d2fe', 'headerBorder' => '#4338ca',
+            'accent' => '#4338ca', 'accentSoft' => '#eef2ff', 'accentBorder' => '#c7d2fe',
+            'thBg' => '#eef2ff', 'thText' => '#312e81', 'cardBg' => '#f8fafc', 'cardBorder' => '#e2e8f0',
+            'totalBg' => '#1e1b4b', 'totalText' => '#ffffff', 'font' => 'DejaVu Sans, Helvetica, Arial, sans-serif',
+        ],
+        'emerald_fintech' => [
+            'headerBg' => '#065f46', 'headerText' => '#ffffff', 'headerSub' => '#a7f3d0', 'headerBorder' => '#10b981',
+            'accent' => '#059669', 'accentSoft' => '#ecfdf5', 'accentBorder' => '#a7f3d0',
+            'thBg' => '#ecfdf5', 'thText' => '#065f46', 'cardBg' => '#f7fcfa', 'cardBorder' => '#d1fae5',
+            'totalBg' => '#065f46', 'totalText' => '#ffffff', 'font' => 'DejaVu Sans, Helvetica, Arial, sans-serif',
+        ],
+        'obsidian_gold' => [
+            'headerBg' => '#11141c', 'headerText' => '#f8e7b5', 'headerSub' => '#cbd5e1', 'headerBorder' => '#d4af37',
+            'accent' => '#9a6e14', 'accentSoft' => '#fdfaf0', 'accentBorder' => '#ead79c',
+            'thBg' => '#141821', 'thText' => '#f3d78a', 'cardBg' => '#fcfbf7', 'cardBorder' => '#e9dec2',
+            'totalBg' => '#11141c', 'totalText' => '#f8e7b5', 'font' => 'DejaVu Sans, Helvetica, Arial, sans-serif',
+        ],
+        'royal_violet' => [
+            'headerBg' => '#3b0764', 'headerText' => '#ffffff', 'headerSub' => '#e9d5ff', 'headerBorder' => '#7c3aed',
+            'accent' => '#7c3aed', 'accentSoft' => '#f5f3ff', 'accentBorder' => '#ddd6fe',
+            'thBg' => '#f5f3ff', 'thText' => '#5b21b6', 'cardBg' => '#faf8ff', 'cardBorder' => '#e9d5ff',
+            'totalBg' => '#3b0764', 'totalText' => '#ffffff', 'font' => 'DejaVu Sans, Helvetica, Arial, sans-serif',
+        ],
+        'ocean_corporate' => [
+            'headerBg' => '#ffffff', 'headerText' => '#0f172a', 'headerSub' => '#475569', 'headerBorder' => '#1d4ed8',
+            'accent' => '#1d4ed8', 'accentSoft' => '#eff6ff', 'accentBorder' => '#bfdbfe',
+            'thBg' => '#0f294a', 'thText' => '#ffffff', 'cardBg' => '#f8fbff', 'cardBorder' => '#dbeafe',
+            'totalBg' => '#0f294a', 'totalText' => '#ffffff', 'font' => 'DejaVu Sans, Helvetica, Arial, sans-serif',
+        ],
+        'nordic_minimal' => [
+            'headerBg' => '#ffffff', 'headerText' => '#0f172a', 'headerSub' => '#64748b', 'headerBorder' => '#0f172a',
+            'accent' => '#0f172a', 'accentSoft' => '#f8fafc', 'accentBorder' => '#cbd5e1',
+            'thBg' => '#f8fafc', 'thText' => '#0f172a', 'cardBg' => '#ffffff', 'cardBorder' => '#e2e8f0',
+            'totalBg' => '#0f172a', 'totalText' => '#ffffff', 'font' => 'DejaVu Sans, Helvetica, Arial, sans-serif',
+        ],
+        'warm_ivory' => [
+            'headerBg' => '#f8f2e6', 'headerText' => '#2a1d11', 'headerSub' => '#6b543c', 'headerBorder' => '#d9b982',
+            'accent' => '#b45309', 'accentSoft' => '#fef9ef', 'accentBorder' => '#ead7b7',
+            'thBg' => '#f6efe2', 'thText' => '#47321d', 'cardBg' => '#fcf9f3', 'cardBorder' => '#e8dac2',
+            'totalBg' => '#3b2614', 'totalText' => '#fef3c7', 'font' => 'DejaVu Sans, Helvetica, Arial, sans-serif',
+        ],
+    ];
+    $p = $palettes[$activeTemplate] ?? $palettes['executive_indigo'];
+@endphp
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>{{ $invoice->status === 'paid' ? 'Kwitansi Pembayaran' : 'Tagihan Invoice' }} #{{ $invoice->invoice_number }}</title>
+    <title>{{ $docTitle }} #{{ $invoice->invoice_number }}</title>
     <style>
         @page {
-            size: A4 portrait;
-            margin: 12mm 14mm;
+            size: {{ $activeTemplate === 'thermal_pro' ? '80mm 240mm' : 'A4 portrait' }};
+            margin: {{ $activeTemplate === 'thermal_pro' ? '4mm 4mm' : '11mm 13mm' }};
         }
-        * {
-            box-sizing: border-box;
-        }
+        * { box-sizing: border-box; }
         body {
-            font-family: Helvetica, Arial, sans-serif;
-            font-size: 10.5px;
+            font-family: {{ $activeTemplate === 'thermal_pro' ? 'DejaVu Sans Mono, Courier, monospace' : $p['font'] }};
+            font-size: {{ $activeTemplate === 'thermal_pro' ? '9px' : '10px' }};
             line-height: 1.45;
             color: #1e293b;
             margin: 0;
             padding: 0;
             background: #ffffff;
         }
-        table {
-            width: 100%;
-            border-collapse: collapse;
+        table { width: 100%; border-collapse: collapse; }
+        .mono { font-family: DejaVu Sans Mono, Courier, monospace; }
+        .text-right { text-align: right; }
+        .text-center { text-align: center; }
+        .fw-bold { font-weight: bold; }
+
+        /* Header */
+        .hero-box {
+            background: {{ $p['headerBg'] }};
+            color: {{ $p['headerText'] }};
+            border-bottom: 3px solid {{ $p['headerBorder'] }};
+            padding: 16px 18px;
+            margin-bottom: 12px;
         }
-        .header-table {
-            border-bottom: 3px solid #1e293b;
-            margin-bottom: 14px;
-            padding-bottom: 10px;
-        }
-        .header-table td {
-            vertical-align: middle;
-            padding-bottom: 10px;
-        }
-        .company-name {
-            font-size: 17px;
+        .company-title {
+            font-size: 16px;
             font-weight: bold;
-            color: #0f172a;
+            color: {{ $p['headerText'] }};
             margin: 0 0 3px 0;
-            text-transform: uppercase;
         }
         .company-sub {
-            font-size: 9.5px;
-            color: #475569;
-            margin: 0;
-            line-height: 1.35;
+            font-size: 8.8px;
+            color: {{ $p['headerSub'] }};
+            line-height: 1.38;
         }
-        .doc-type-badge {
+        .badge {
             display: inline-block;
-            padding: 4px 10px;
-            font-size: 10px;
+            padding: 3px 9px;
+            border-radius: 10px;
+            font-size: 8.5px;
             font-weight: bold;
             text-transform: uppercase;
-            border-radius: 4px;
             letter-spacing: 0.6px;
         }
-        .badge-paid {
-            background: #dcfce7;
-            color: #166534;
-            border: 1px solid #86efac;
+        .badge-paid { background: #10b981; color: #ffffff; }
+        .badge-partial { background: #f59e0b; color: #ffffff; }
+        .badge-unpaid { background: #ef4444; color: #ffffff; }
+
+        /* KPI Row */
+        .kpi-table { margin-bottom: 12px; }
+        .kpi-cell {
+            background: {{ $p['accentSoft'] }};
+            border: 1px solid {{ $p['accentBorder'] }};
+            padding: 8px 10px;
+            vertical-align: top;
         }
-        .badge-partial {
-            background: #fef3c7;
-            color: #92400e;
-            border: 1px solid #fcd34d;
+        .kpi-label {
+            font-size: 8px;
+            font-weight: bold;
+            text-transform: uppercase;
+            color: #64748b;
+            margin-bottom: 2px;
         }
-        .badge-unpaid {
-            background: #fee2e2;
-            color: #991b1b;
-            border: 1px solid #fca5a5;
+        .kpi-val {
+            font-size: 11.5px;
+            font-weight: bold;
+            color: #0f172a;
         }
-        .box-table {
-            margin-bottom: 14px;
-        }
-        .info-card {
-            background: #f8fafc;
-            border: 1px solid #cbd5e1;
+
+        /* Info Cards */
+        .card-cell {
+            background: {{ $p['cardBg'] }};
+            border: 1px solid {{ $p['cardBorder'] }};
             padding: 10px 12px;
             vertical-align: top;
         }
-        .info-card-title {
-            font-size: 9px;
+        .eyebrow {
+            font-size: 8.2px;
             font-weight: bold;
             text-transform: uppercase;
-            color: #475569;
-            letter-spacing: 0.5px;
-            border-bottom: 1px solid #e2e8f0;
+            letter-spacing: 0.6px;
+            color: {{ $p['accent'] }};
+            border-bottom: 1px solid {{ $p['cardBorder'] }};
             padding-bottom: 4px;
             margin-bottom: 6px;
         }
         .meta-inner td {
             padding: 2px 0;
-            font-size: 10px;
+            font-size: 9.2px;
             vertical-align: top;
         }
-        .meta-label {
-            color: #64748b;
-            width: 38%;
-            font-weight: bold;
-        }
-        .meta-val {
-            color: #0f172a;
-        }
-        .items-table {
-            margin-bottom: 14px;
-        }
+        .meta-lbl { color: #64748b; font-weight: bold; width: 39%; }
+        .meta-val { color: #0f172a; }
+
+        /* Items Table */
+        .items-table { margin: 12px 0; }
         .items-table th {
-            background: #1e293b;
-            color: #ffffff;
-            font-size: 9.5px;
+            background: {{ $p['thBg'] }};
+            color: {{ $p['thText'] }};
+            font-size: 8.5px;
             font-weight: bold;
             text-transform: uppercase;
             padding: 8px 10px;
-            border: 1px solid #1e293b;
+            border: 1px solid {{ $p['cardBorder'] }};
             text-align: left;
         }
         .items-table td {
             padding: 10px;
-            border: 1px solid #cbd5e1;
-            font-size: 10.5px;
+            border: 1px solid {{ $p['cardBorder'] }};
+            font-size: 9.8px;
             vertical-align: top;
         }
-        .text-right { text-align: right !important; }
-        .text-center { text-align: center !important; }
-        .font-mono { font-family: Courier, monospace; }
-        .font-bold { font-weight: bold; }
 
-        .summary-table td {
-            vertical-align: top;
+        /* Totals */
+        .totals-box {
+            border: 1px solid {{ $p['cardBorder'] }};
         }
-        .totals-table td {
-            padding: 5px 8px;
-            border-bottom: 1px solid #e2e8f0;
-            font-size: 10.5px;
+        .totals-box td {
+            padding: 5px 10px;
+            border-bottom: 1px solid #eef2f6;
+            font-size: 9.5px;
         }
         .totals-grand td {
-            background: #f1f5f9;
-            border-top: 2px solid #0f172a;
-            border-bottom: 2px solid #0f172a;
-            font-size: 12px;
+            background: {{ $p['totalBg'] }};
+            color: {{ $p['totalText'] }};
+            font-size: 11px;
             font-weight: bold;
-            color: #0f172a;
-            padding: 7px 8px;
+            padding: 8px 10px;
+            border: none;
         }
-        .history-title {
+        .stamp {
+            display: inline-block;
+            margin-top: 8px;
+            padding: 5px 14px;
+            border: 2px solid;
             font-size: 10px;
             font-weight: bold;
+            letter-spacing: 1px;
             text-transform: uppercase;
-            color: #0f172a;
-            margin: 12px 0 6px 0;
-            padding-bottom: 3px;
-            border-bottom: 1.5px solid #cbd5e1;
         }
+        .stamp-paid { border-color: #10b981; color: #047857; background: #ecfdf5; }
+        .stamp-partial { border-color: #f59e0b; color: #b45309; background: #fffbeb; }
+        .stamp-unpaid { border-color: #ef4444; color: #b91c1c; background: #fef2f2; }
+
+        .history-table { margin-top: 6px; }
         .history-table th {
-            background: #f1f5f9;
-            color: #334155;
-            font-size: 9px;
+            background: {{ $p['cardBg'] }};
+            color: #475569;
+            font-size: 8.2px;
             font-weight: bold;
             text-transform: uppercase;
             padding: 5px 8px;
-            border: 1px solid #cbd5e1;
+            border: 1px solid {{ $p['cardBorder'] }};
             text-align: left;
         }
         .history-table td {
             padding: 5px 8px;
-            border: 1px solid #cbd5e1;
-            font-size: 9.5px;
+            border: 1px solid {{ $p['cardBorder'] }};
+            font-size: 8.8px;
         }
-        .bank-box {
-            background: #f8fafc;
-            border: 1px solid #cbd5e1;
-            padding: 8px 10px;
-            font-size: 9.5px;
-        }
-        .bank-box-title {
-            font-size: 9px;
-            font-weight: bold;
-            text-transform: uppercase;
-            color: #1e40af;
-            margin-bottom: 5px;
-        }
-        .stamp-box {
-            display: inline-block;
-            padding: 6px 18px;
-            border: 2px solid;
-            font-size: 13px;
-            font-weight: bold;
-            text-transform: uppercase;
-            letter-spacing: 1.5px;
-            margin-top: 6px;
-        }
-        .stamp-paid {
-            border-color: #16a34a;
-            color: #15803d;
-            background: #f0fdf4;
-        }
-        .stamp-partial {
-            border-color: #d97706;
-            color: #b45309;
-            background: #fffbeb;
-        }
-        .stamp-unpaid {
-            border-color: #dc2626;
-            color: #b91c1c;
-            background: #fef2f2;
-        }
-        .sign-table {
-            margin-top: 20px;
-            page-break-inside: avoid;
-        }
-        .sign-table td {
-            width: 50%;
-            text-align: center;
-            vertical-align: top;
-            font-size: 10px;
-        }
-        .sign-space {
-            height: 52px;
-        }
+
+        .sign-table { margin-top: 18px; page-break-inside: avoid; }
+        .sign-table td { width: 50%; text-align: center; vertical-align: top; font-size: 9.2px; }
+        .sign-space { height: 46px; }
         .sign-line {
             display: inline-block;
-            min-width: 170px;
-            border-top: 1px solid #0f172a;
+            min-width: 155px;
+            border-top: 1px solid #334155;
             padding-top: 3px;
             font-weight: bold;
             color: #0f172a;
         }
-        .footer-note {
-            margin-top: 16px;
-            border-top: 1px dashed #94a3b8;
+        .footer-bar {
+            margin-top: 14px;
+            border-top: 1px dashed #cbd5e1;
             padding-top: 6px;
-            font-size: 8.5px;
+            font-size: 8px;
             color: #64748b;
         }
     </style>
 </head>
 <body>
-    @php
-        $customer = $invoice->customer;
-        $verifiedPaid = (float) ($invoice->payments ? $invoice->payments->where('status', 'verified')->sum('amount') : ($invoice->total_paid ?? 0));
-        $pendingPaid = (float) ($invoice->payments ? $invoice->payments->where('status', 'pending')->sum('amount') : 0);
-        $remaining = max(0, (float) $invoice->amount - $verifiedPaid);
+    @if($activeTemplate === 'thermal_pro')
+        <!-- ══ THERMAL POS PDF (80mm) ══ -->
+        <div class="text-center" style="margin-bottom: 6px;">
+            @if(!empty($logoBase64))
+                <img src="{{ $logoBase64 }}" alt="Logo" style="max-height: 34px; max-width: 120px; margin-bottom: 4px;"><br>
+            @endif
+            <div style="font-size: 11px; font-weight: bold; text-transform: uppercase;">{{ $companyName }}</div>
+            <div style="font-size: 7.8px; color: #334155;">{{ $company['address'] ?? '' }}</div>
+            @if(!empty($company['phone']))
+                <div style="font-size: 7.8px; color: #334155;">WA/Telp: {{ $company['phone'] }}</div>
+            @endif
+            <div style="display: inline-block; margin-top: 4px; padding: 2px 8px; border: 1.5px solid #0f172a; font-weight: bold; font-size: 9px;">{{ $statusLabel }}</div>
+        </div>
 
-        $taxPpn = (float) ($customer->tax_ppn ?? \App\Models\Setting::get('tax_ppn', '0'));
-        $subtotal = (float) $invoice->amount;
-        $taxAmount = 0;
-        if ($taxPpn > 0) {
-            $subtotal = round($invoice->amount / (1 + ($taxPpn / 100)));
-            $taxAmount = $invoice->amount - $subtotal;
-        }
+        <div style="border-top: 1.5px solid #0f172a; margin: 6px 0;"></div>
 
-        $isPaid = ($invoice->status === 'paid' || $remaining <= 0);
-        $isPartial = (!$isPaid && ($invoice->status === 'partial' || $verifiedPaid > 0));
+        <table>
+            <tr><td>No. Inv</td><td class="text-right fw-bold">#{{ $invoice->invoice_number }}</td></tr>
+            <tr><td>Periode</td><td class="text-right">{{ $invoice->period_label ?? '-' }}</td></tr>
+            <tr><td>Terbit</td><td class="text-right">{{ $issuedDateStr }}</td></tr>
+            <tr><td>Tempo</td><td class="text-right fw-bold">{{ $dueDateStr }}</td></tr>
+        </table>
 
-        $lastPayment = $invoice->payments ? $invoice->payments->sortByDesc('payment_date')->first() : null;
-        $collectorName = $lastPayment?->collector?->name ?? (auth()->user()->name ?? 'Admin / Kasir');
-    @endphp
+        <div style="border-top: 1px dashed #475569; margin: 6px 0;"></div>
 
-    <!-- HEADER PERUSAHAAN -->
-    <table class="header-table">
-        <tr>
-            <td style="width: 66%;">
-                <table>
-                    <tr>
-                        @if(!empty($logoBase64))
-                            <td style="padding-right: 14px; vertical-align: middle; border-right: 2px solid #cbd5e1;">
-                                <img src="{{ $logoBase64 }}" alt="Logo" style="max-width: 175px; max-height: 58px; width: auto; height: auto; object-fit: contain; display: block;">
-                            </td>
-                            <td style="width: 12px;"></td>
-                        @elseif(!empty($company['logo']))
-                            <td style="padding-right: 14px; vertical-align: middle; border-right: 2px solid #cbd5e1;">
-                                <img src="{{ asset('storage/' . $company['logo']) }}" alt="Logo" style="max-width: 175px; max-height: 58px; width: auto; height: auto; object-fit: contain; display: block;" onerror="this.style.display='none'">
-                            </td>
-                            <td style="width: 12px;"></td>
-                        @endif
-                        <td style="vertical-align: middle;">
-                            <div class="company-name">{{ $company['name'] ?? 'VIZBILL ISP NETWORK' }}</div>
-                            <div class="company-sub">
-                                {{ $company['address'] ?? 'Layanan Akses Internet Cepat & Stabil' }}<br>
-                                @if(!empty($company['phone'])) Telp/WA: {{ $company['phone'] }} @endif
-                                @if(!empty($company['email'])) | Email: {{ $company['email'] }} @endif
-                            </div>
-                        </td>
-                    </tr>
-                </table>
-            </td>
-            <td style="width: 34%; text-align: right;">
-                <div style="font-size: 10px; font-weight: bold; color: #475569; text-transform: uppercase;">
-                    {{ $isPaid ? 'KWITANSI LUNAS / INVOICE' : 'TAGIHAN INVOICE PELANGGAN' }}
+        <table>
+            <tr><td>Pelanggan</td><td class="text-right fw-bold">{{ $customer?->name ?? 'Pelanggan' }}</td></tr>
+            <tr><td>ID Pel.</td><td class="text-right">{{ $customer?->customer_code ?? '-' }}</td></tr>
+            <tr><td>Wilayah</td><td class="text-right">{{ $areaName }}</td></tr>
+        </table>
+
+        <div style="border-top: 1px dashed #475569; margin: 6px 0;"></div>
+
+        <div class="fw-bold">{{ $packageName }}@if($packageSpeed) ({{ $packageSpeed }} Mbps)@endif</div>
+        <div style="font-size: 7.8px; color: #475569; margin-bottom: 4px;">{{ $billingModeLabel }}</div>
+        <table>
+            <tr><td>Subtotal</td><td class="text-right">Rp {{ number_format($subtotal, 0, ',', '.') }}</td></tr>
+            @if($taxPpn > 0)
+                <tr><td>PPN ({{ $taxPpn }}%)</td><td class="text-right">Rp {{ number_format($taxAmount, 0, ',', '.') }}</td></tr>
+            @endif
+            <tr><td class="fw-bold" style="font-size: 10px; padding-top: 3px;">TOTAL</td><td class="text-right fw-bold" style="font-size: 10px; padding-top: 3px;">Rp {{ number_format($totalAmount, 0, ',', '.') }}</td></tr>
+            <tr><td>Terbayar</td><td class="text-right">Rp {{ number_format($verifiedPaid, 0, ',', '.') }}</td></tr>
+            <tr><td class="fw-bold">SISA</td><td class="text-right fw-bold">Rp {{ number_format($remaining, 0, ',', '.') }}</td></tr>
+        </table>
+
+        @if(!empty($banks) && !$isPaid)
+            <div style="border-top: 1px dashed #475569; margin: 6px 0;"></div>
+            <div class="fw-bold" style="font-size: 8px; margin-bottom: 2px;">TRANSFER RESMI:</div>
+            @foreach(array_slice($banks, 0, 2) as $bank)
+                <div style="font-size: 8px; margin-bottom: 2px;">
+                    <strong>{{ $bank['bank_name'] ?? $bank['name'] ?? 'BANK' }}</strong> {{ $bank['account_number'] ?? $bank['number'] ?? '-' }}<br>
+                    a.n {{ $bank['account_name'] ?? $bank['holder'] ?? '-' }}
                 </div>
-                <div class="font-mono font-bold" style="font-size: 16px; color: #0f172a; margin: 2px 0 5px 0;">
-                    #{{ $invoice->invoice_number }}
-                </div>
-                @if($isPaid)
-                    <span class="doc-type-badge badge-paid">STATUS: LUNAS (PAID)</span>
-                @elseif($isPartial)
-                    <span class="doc-type-badge badge-partial">STATUS: BAYAR SEBAGIAN</span>
-                @else
-                    <span class="doc-type-badge badge-unpaid">STATUS: BELUM LUNAS</span>
-                @endif
-            </td>
-        </tr>
-    </table>
+            @endforeach
+        @endif
 
-    <!-- IDENTITAS PELANGGAN & META INVOICE -->
-    <table class="box-table">
-        <tr>
-            <td class="info-card" style="width: 52%;">
-                <div class="info-card-title">Ditagihkan Kepada (Pelanggan)</div>
-                <table class="meta-inner">
-                    <tr>
-                        <td class="meta-label">Nama Pelanggan</td>
-                        <td class="meta-val"><strong>{{ $customer?->name ?? 'Pelanggan' }}</strong></td>
-                    </tr>
-                    <tr>
-                        <td class="meta-label">ID Pelanggan</td>
-                        <td class="meta-val font-mono font-bold" style="color: #1e40af;">{{ $customer?->customer_code ?? '-' }}</td>
-                    </tr>
-                    <tr>
-                        <td class="meta-label">No. Telepon / WA</td>
-                        <td class="meta-val">{{ $customer?->phone ?? '-' }}</td>
-                    </tr>
-                    <tr>
-                        <td class="meta-label">Wilayah / Area</td>
-                        <td class="meta-val">{{ $customer?->areaModel?->name ?? $customer?->area ?? '-' }}</td>
-                    </tr>
-                    <tr>
-                        <td class="meta-label">Alamat</td>
-                        <td class="meta-val">{{ $customer?->address ?? '-' }}</td>
-                    </tr>
-                </table>
-            </td>
-            <td style="width: 2%;"></td>
-            <td class="info-card" style="width: 46%;">
-                <div class="info-card-title">Rincian Dokumen Tagihan</div>
-                <table class="meta-inner">
-                    <tr>
-                        <td class="meta-label">Nomor Invoice</td>
-                        <td class="meta-val font-mono font-bold">{{ $invoice->invoice_number }}</td>
-                    </tr>
-                    <tr>
-                        <td class="meta-label">Periode Tagihan</td>
-                        <td class="meta-val"><strong>{{ $invoice->period_label ?? '-' }}</strong></td>
-                    </tr>
-                    <tr>
-                        <td class="meta-label">Tanggal Terbit</td>
-                        <td class="meta-val">{{ $invoice->issued_date ? \Carbon\Carbon::parse($invoice->issued_date)->format('d/m/Y') : ($invoice->created_at ? $invoice->created_at->format('d/m/Y') : '-') }}</td>
-                    </tr>
-                    <tr>
-                        <td class="meta-label">Jatuh Tempo</td>
-                        <td class="meta-val"><strong style="color: {{ $isPaid ? '#15803d' : '#b91c1c' }};">{{ $invoice->due_date ? \Carbon\Carbon::parse($invoice->due_date)->format('d/m/Y') : '-' }}</strong></td>
-                    </tr>
-                    @if($invoice->promise_date && !$isPaid)
-                        <tr>
-                            <td class="meta-label">Janji Bayar</td>
-                            <td class="meta-val"><strong style="color: #7e22ce;">{{ \Carbon\Carbon::parse($invoice->promise_date)->format('d/m/Y') }}</strong></td>
-                        </tr>
-                    @endif
-                    @if($lastPayment)
-                        <tr>
-                            <td class="meta-label">Tgl Pembayaran</td>
-                            <td class="meta-val"><strong style="color: #15803d;">{{ \Carbon\Carbon::parse($lastPayment->payment_date)->format('d/m/Y') }} ({{ strtoupper($lastPayment->payment_method) }})</strong></td>
-                        </tr>
-                    @endif
-                </table>
-            </td>
-        </tr>
-    </table>
+        <div style="border-top: 1.5px solid #0f172a; margin: 7px 0;"></div>
+        <div class="text-center" style="font-size: 7.8px; color: #334155;">
+            Kasir: <strong>{{ $collectorName }}</strong><br>
+            Cetak: {{ now()->format('d/m/Y H:i') }} WIB<br>
+            Verifikasi: <strong>{{ $verifyHash }}</strong><br>
+            Terima kasih atas kepercayaan Anda.
+        </div>
+    @else
+        <!-- ══ EXECUTIVE A4 PDF (MATCHES ACTIVE TEMPLATE) ══ -->
+        <div class="hero-box">
+            <table>
+                <tr>
+                    <td style="width: 65%; vertical-align: middle;">
+                        <table>
+                            <tr>
+                                @if(!empty($logoBase64))
+                                    <td style="width: 1%; padding-right: 12px; vertical-align: middle;">
+                                        <div style="background: #ffffff; padding: 5px 8px; border-radius: 6px; display: inline-block;">
+                                            <img src="{{ $logoBase64 }}" alt="Logo" style="max-width: 130px; max-height: 46px; display: block;">
+                                        </div>
+                                    </td>
+                                @endif
+                                <td style="vertical-align: middle;">
+                                    <div class="company-title">{{ $companyName }}</div>
+                                    <div class="company-sub">
+                                        {{ $company['address'] ?? 'Layanan Akses Internet Fiber Optik Cepat & Stabil' }}<br>
+                                        @if(!empty($company['phone'])) Telp/WA: {{ $company['phone'] }} @endif
+                                        @if(!empty($company['email'])) | {{ $company['email'] }} @endif
+                                    </div>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                    <td style="width: 35%; text-align: right; vertical-align: middle;">
+                        <div style="font-size: 8.5px; font-weight: bold; letter-spacing: 1px; color: {{ $p['headerSub'] }}; text-transform: uppercase;">
+                            {{ $docTitle }}
+                        </div>
+                        <div class="mono fw-bold" style="font-size: 15px; color: {{ $p['headerText'] }}; margin: 2px 0 6px 0;">
+                            #{{ $invoice->invoice_number }}
+                        </div>
+                        <span class="badge {{ $isPaid ? 'badge-paid' : ($isPartial ? 'badge-partial' : 'badge-unpaid') }}">
+                            {{ $statusLabel }}
+                        </span>
+                    </td>
+                </tr>
+            </table>
+        </div>
 
-    <!-- TABEL ITEM LAYANAN -->
-    <table class="items-table">
-        <thead>
+        <!-- KPI STRIP -->
+        <table class="kpi-table">
             <tr>
-                <th style="width: 6%;" class="text-center">No</th>
-                <th style="width: 52%;">Deskripsi Layanan Internet</th>
-                <th style="width: 20%;">Periode</th>
-                <th style="width: 22%;" class="text-right">Nominal (Rp)</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <td class="text-center">1</td>
-                <td>
-                    <div class="font-bold" style="color: #0f172a;">
-                        Layanan Internet: {{ $customer?->package?->name ?? 'Paket Reguler' }}
-                        @if($customer?->package?->speed_mbps)
-                            ({{ $customer->package->speed_mbps }} Mbps)
-                        @endif
-                    </div>
-                    <div style="font-size: 9px; color: #64748b; margin-top: 2px;">
-                        Tipe Tagihan: {{ ($invoice->is_prorata || $invoice->billing_type === 'prorata') ? 'Prorata' : 'Reguler Bulanan' }}
-                        @if(!empty($invoice->notes))
-                            <br>Catatan: {{ $invoice->notes }}
-                        @endif
+                <td class="kpi-cell" style="width: 32%;">
+                    <div class="kpi-label">Periode Layanan</div>
+                    <div class="kpi-val" style="color: {{ $p['accent'] }};">{{ $invoice->period_label ?? '-' }}</div>
+                </td>
+                <td style="width: 2%;"></td>
+                <td class="kpi-cell" style="width: 32%;">
+                    <div class="kpi-label">Jatuh Tempo</div>
+                    <div class="kpi-val" style="color: {{ $isPaid ? '#059669' : '#dc2626' }};">{{ $dueDateStr }}</div>
+                </td>
+                <td style="width: 2%;"></td>
+                <td class="kpi-cell" style="width: 32%;">
+                    <div class="kpi-label">{{ $isPaid ? 'Total Terbayar' : 'Sisa Tagihan' }}</div>
+                    <div class="kpi-val mono" style="color: {{ $isPaid ? '#059669' : '#dc2626' }};">
+                        Rp {{ number_format($isPaid ? $totalAmount : $remaining, 0, ',', '.') }}
                     </div>
                 </td>
-                <td>{{ $invoice->period_label ?? '-' }}</td>
-                <td class="text-right font-mono font-bold">Rp {{ number_format($subtotal, 0, ',', '.') }}</td>
             </tr>
-            @if($taxPpn > 0)
-                <tr>
-                    <td class="text-center">2</td>
-                    <td>PPN ({{ $taxPpn }}%)</td>
-                    <td>{{ $invoice->period_label ?? '-' }}</td>
-                    <td class="text-right font-mono">Rp {{ number_format($taxAmount, 0, ',', '.') }}</td>
-                </tr>
-            @endif
-        </tbody>
-    </table>
+        </table>
 
-    <!-- RINGKASAN PEMBAYARAN & REKENING BANK -->
-    <table class="summary-table">
-        <tr>
-            <td style="width: 52%; padding-right: 12px;">
-                @if(!empty($banks) && count($banks) > 0)
-                    <div class="bank-box">
-                        <div class="bank-box-title">Informasi Rekening Pembayaran Resmi</div>
-                        <table>
-                            @foreach($banks as $bank)
-                                <tr>
-                                    <td style="padding: 2px 0; font-weight: bold; width: 32%;">{{ $bank['bank_name'] ?? $bank['name'] ?? 'BANK' }}</td>
-                                    <td style="padding: 2px 0; font-family: Courier, monospace; font-weight: bold; width: 36%;">{{ $bank['account_number'] ?? $bank['number'] ?? '-' }}</td>
-                                    <td style="padding: 2px 0; color: #475569;">a.n {{ $bank['account_name'] ?? $bank['holder'] ?? '-' }}</td>
-                                </tr>
-                            @endforeach
-                        </table>
-                    </div>
-                @endif
+        <!-- CUSTOMER & META -->
+        <table>
+            <tr>
+                <td class="card-cell" style="width: 52%;">
+                    <div class="eyebrow">Ditagihkan Kepada</div>
+                    <table class="meta-inner">
+                        <tr><td class="meta-lbl">Pelanggan</td><td class="meta-val fw-bold">{{ $customer?->name ?? 'Pelanggan' }}</td></tr>
+                        <tr><td class="meta-lbl">ID Pelanggan</td><td class="meta-val mono fw-bold" style="color: {{ $p['accent'] }};">{{ $customer?->customer_code ?? '-' }}</td></tr>
+                        <tr><td class="meta-lbl">Telepon / WA</td><td class="meta-val">{{ $customer?->phone ?? '-' }}</td></tr>
+                        <tr><td class="meta-lbl">Wilayah / Area</td><td class="meta-val">{{ $areaName }}</td></tr>
+                        <tr><td class="meta-lbl">Alamat</td><td class="meta-val">{{ $customer?->address ?? '-' }}</td></tr>
+                    </table>
+                </td>
+                <td style="width: 2%;"></td>
+                <td class="card-cell" style="width: 46%;">
+                    <div class="eyebrow">Informasi Dokumen</div>
+                    <table class="meta-inner">
+                        <tr><td class="meta-lbl">Nomor Invoice</td><td class="meta-val mono fw-bold">{{ $invoice->invoice_number }}</td></tr>
+                        <tr><td class="meta-lbl">Tanggal Terbit</td><td class="meta-val">{{ $issuedDateStr }}</td></tr>
+                        <tr><td class="meta-lbl">Batas Bayar</td><td class="meta-val fw-bold" style="color: {{ $isPaid ? '#059669' : '#dc2626' }};">{{ $dueDateStr }}</td></tr>
+                        @if($promiseDateStr)
+                            <tr><td class="meta-lbl">Janji Bayar</td><td class="meta-val fw-bold" style="color: #7c3aed;">{{ $promiseDateStr }}</td></tr>
+                        @endif
+                        @if($lastPayment)
+                            <tr><td class="meta-lbl">Tgl Pembayaran</td><td class="meta-val fw-bold" style="color: #059669;">{{ \Carbon\Carbon::parse($lastPayment->payment_date)->format('d/m/Y') }} ({{ strtoupper($lastPayment->payment_method ?? 'CASH') }})</td></tr>
+                        @endif
+                        <tr><td class="meta-lbl">Kode Verifikasi</td><td class="meta-val mono fw-bold">{{ $verifyHash }}</td></tr>
+                    </table>
+                </td>
+            </tr>
+        </table>
 
-                <div style="margin-top: 10px;">
-                    @if($isPaid)
-                        <div class="stamp-box stamp-paid">LUNAS / TERBAYAR</div>
-                    @elseif($isPartial)
-                        <div class="stamp-box stamp-partial">BAYAR SEBAGIAN (CICILAN)</div>
-                    @else
-                        <div class="stamp-box stamp-unpaid">BELUM LUNAS</div>
-                    @endif
-                </div>
-            </td>
-            <td style="width: 48%;">
-                <table class="totals-table">
-                    <tr>
-                        <td style="color: #475569;">Subtotal Tagihan</td>
-                        <td class="text-right font-mono">Rp {{ number_format($subtotal, 0, ',', '.') }}</td>
-                    </tr>
-                    @if($taxPpn > 0)
-                        <tr>
-                            <td style="color: #475569;">PPN ({{ $taxPpn }}%)</td>
-                            <td class="text-right font-mono">Rp {{ number_format($taxAmount, 0, ',', '.') }}</td>
-                        </tr>
-                    @endif
-                    <tr class="totals-grand">
-                        <td>Total Tagihan</td>
-                        <td class="text-right font-mono">Rp {{ number_format($invoice->amount, 0, ',', '.') }}</td>
-                    </tr>
-                    <tr>
-                        <td style="color: #15803d; font-weight: bold;">Sudah Dibayar (Tervalidasi)</td>
-                        <td class="text-right font-mono font-bold" style="color: #15803d;">Rp {{ number_format($verifiedPaid, 0, ',', '.') }}</td>
-                    </tr>
-                    @if($pendingPaid > 0)
-                        <tr>
-                            <td style="color: #b45309; font-weight: bold;">Setoran Menunggu Validasi</td>
-                            <td class="text-right font-mono font-bold" style="color: #b45309;">Rp {{ number_format($pendingPaid, 0, ',', '.') }}</td>
-                        </tr>
-                    @endif
-                    <tr style="background: {{ $remaining > 0 ? '#fef2f2' : '#f0fdf4' }};">
-                        <td style="font-weight: bold; color: {{ $remaining > 0 ? '#b91c1c' : '#15803d' }};">Sisa Tagihan Harus Dibayar</td>
-                        <td class="text-right font-mono font-bold" style="font-size: 12px; color: {{ $remaining > 0 ? '#b91c1c' : '#15803d' }};">
-                            Rp {{ number_format($remaining, 0, ',', '.') }}
-                        </td>
-                    </tr>
-                </table>
-            </td>
-        </tr>
-    </table>
-
-    <!-- RIWAYAT PEMBAYARAN / CICILAN JIKA ADA -->
-    @if($invoice->payments && $invoice->payments->count() > 0)
-        <div class="history-title">Riwayat Penerimaan Pembayaran Tagihan Ini</div>
-        <table class="history-table">
+        <!-- ITEMS TABLE -->
+        <table class="items-table">
             <thead>
                 <tr>
-                    <th style="width: 6%;" class="text-center">No</th>
-                    <th style="width: 18%;">Tanggal Bayar</th>
-                    <th style="width: 18%;">Metode</th>
-                    <th style="width: 24%;">Petugas / Kolektor</th>
-                    <th style="width: 14%;" class="text-center">Status</th>
-                    <th style="width: 20%;" class="text-right">Nominal (Rp)</th>
+                    <th style="width: 7%;" class="text-center">No</th>
+                    <th style="width: 51%;">Deskripsi Layanan</th>
+                    <th style="width: 20%;">Periode</th>
+                    <th style="width: 22%;" class="text-right">Jumlah (Rp)</th>
                 </tr>
             </thead>
             <tbody>
-                @foreach($invoice->payments as $idx => $pay)
+                <tr>
+                    <td class="text-center mono fw-bold">01</td>
+                    <td>
+                        <div class="fw-bold" style="color: #0f172a;">
+                            {{ $packageName }}@if($packageSpeed) ({{ $packageSpeed }} Mbps)@endif
+                        </div>
+                        <div style="font-size: 8.5px; color: #64748b; margin-top: 2px;">
+                            {{ $billingModeLabel }}
+                            @if(!empty($invoice->notes)) &middot; {{ $invoice->notes }} @endif
+                        </div>
+                    </td>
+                    <td>{{ $invoice->period_label ?? '-' }}</td>
+                    <td class="text-right mono fw-bold">Rp {{ number_format($subtotal, 0, ',', '.') }}</td>
+                </tr>
+                @if($taxPpn > 0)
                     <tr>
-                        <td class="text-center">{{ $idx + 1 }}</td>
-                        <td>{{ $pay->payment_date ? \Carbon\Carbon::parse($pay->payment_date)->format('d/m/Y') : '-' }}</td>
-                        <td style="text-transform: uppercase; font-weight: bold;">{{ $pay->payment_method ?? 'CASH' }}</td>
-                        <td>{{ $pay->collector?->name ?? 'Sistem / Kasir' }}</td>
-                        <td class="text-center">
-                            @if($pay->status === 'verified')
-                                <span style="color: #15803d; font-weight: bold;">TERVALIDASI</span>
-                            @else
-                                <span style="color: #b45309; font-weight: bold;">PENDING SETOR</span>
-                            @endif
-                        </td>
-                        <td class="text-right font-mono font-bold">Rp {{ number_format($pay->amount, 0, ',', '.') }}</td>
+                        <td class="text-center mono fw-bold">02</td>
+                        <td>Pajak Pertambahan Nilai (PPN {{ $taxPpn }}%)</td>
+                        <td>{{ $invoice->period_label ?? '-' }}</td>
+                        <td class="text-right mono">Rp {{ number_format($taxAmount, 0, ',', '.') }}</td>
                     </tr>
-                @endforeach
+                @endif
             </tbody>
         </table>
+
+        <!-- BANKS & TOTALS -->
+        <table>
+            <tr>
+                <td style="width: 52%; padding-right: 10px; vertical-align: top;">
+                    @if(!empty($banks) && count($banks) > 0)
+                        <div class="card-cell">
+                            <div class="eyebrow">Rekening Transfer Resmi</div>
+                            <table>
+                                @foreach($banks as $bank)
+                                    <tr>
+                                        <td style="padding: 3px 0; font-weight: bold; width: 28%; color: {{ $p['accent'] }}; font-size: 9px;">{{ $bank['bank_name'] ?? $bank['name'] ?? 'BANK' }}</td>
+                                        <td class="mono fw-bold" style="padding: 3px 0; width: 38%; font-size: 9.5px;">{{ $bank['account_number'] ?? $bank['number'] ?? '-' }}</td>
+                                        <td style="padding: 3px 0; color: #475569; font-size: 8.5px;">a.n {{ $bank['account_name'] ?? $bank['holder'] ?? '-' }}</td>
+                                    </tr>
+                                @endforeach
+                            </table>
+                        </div>
+                    @endif
+
+                    <div class="stamp {{ $isPaid ? 'stamp-paid' : ($isPartial ? 'stamp-partial' : 'stamp-unpaid') }}">
+                        {{ $isPaid ? 'LUNAS / TERVERIFIKASI' : ($isPartial ? 'BAYAR SEBAGIAN' : 'MENUNGGU PEMBAYARAN') }}
+                    </div>
+                </td>
+                <td style="width: 48%; vertical-align: top;">
+                    <table class="totals-box">
+                        <tr>
+                            <td style="color: #475569;">Subtotal</td>
+                            <td class="text-right mono fw-bold">Rp {{ number_format($subtotal, 0, ',', '.') }}</td>
+                        </tr>
+                        @if($taxPpn > 0)
+                            <tr>
+                                <td style="color: #475569;">PPN ({{ $taxPpn }}%)</td>
+                                <td class="text-right mono fw-bold">Rp {{ number_format($taxAmount, 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
+                        @if($verifiedPaid > 0)
+                            <tr>
+                                <td style="color: #059669; font-weight: bold;">Sudah Dibayar (Valid)</td>
+                                <td class="text-right mono fw-bold" style="color: #059669;">- Rp {{ number_format($verifiedPaid, 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
+                        @if($pendingPaid > 0)
+                            <tr>
+                                <td style="color: #d97706; font-weight: bold;">Menunggu Validasi</td>
+                                <td class="text-right mono fw-bold" style="color: #d97706;">Rp {{ number_format($pendingPaid, 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
+                        <tr class="totals-grand">
+                            <td>TOTAL TAGIHAN</td>
+                            <td class="text-right mono">Rp {{ number_format($totalAmount, 0, ',', '.') }}</td>
+                        </tr>
+                        <tr style="background: {{ $remaining > 0 ? '#fef2f2' : '#ecfdf5' }};">
+                            <td style="font-weight: bold; color: {{ $remaining > 0 ? '#b91c1c' : '#047857' }};">
+                                {{ $remaining > 0 ? 'Sisa Harus Dibayar' : 'Status Pembayaran' }}
+                            </td>
+                            <td class="text-right mono fw-bold" style="color: {{ $remaining > 0 ? '#b91c1c' : '#047857' }};">
+                                {{ $remaining > 0 ? 'Rp ' . number_format($remaining, 0, ',', '.') : 'LUNAS (Rp 0)' }}
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+        </table>
+
+        <!-- PAYMENT HISTORY -->
+        @if($paymentsCollection->count() > 0)
+            <div style="margin-top: 12px;">
+                <div style="font-size: 9px; font-weight: bold; text-transform: uppercase; color: #475569; margin-bottom: 4px;">
+                    Riwayat Penerimaan Pembayaran Tagihan Ini
+                </div>
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 6%;" class="text-center">No</th>
+                            <th style="width: 18%;">Tanggal</th>
+                            <th style="width: 17%;">Metode</th>
+                            <th style="width: 25%;">Petugas / Kasir</th>
+                            <th style="width: 14%;" class="text-center">Status</th>
+                            <th style="width: 20%;" class="text-right">Nominal</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($paymentsCollection as $idx => $pay)
+                            <tr>
+                                <td class="text-center mono">{{ $idx + 1 }}</td>
+                                <td>{{ !empty($pay->payment_date) ? \Carbon\Carbon::parse($pay->payment_date)->format('d/m/Y') : '-' }}</td>
+                                <td class="fw-bold" style="text-transform: uppercase;">{{ $pay->payment_method ?? 'CASH' }}</td>
+                                <td>{{ $pay->collector?->name ?? 'Sistem / Kasir' }}</td>
+                                <td class="text-center fw-bold" style="color: {{ ($pay->status ?? '') === 'verified' ? '#059669' : '#d97706' }};">
+                                    {{ ($pay->status ?? '') === 'verified' ? 'VALID' : 'PENDING' }}
+                                </td>
+                                <td class="text-right mono fw-bold">Rp {{ number_format((float)$pay->amount, 0, ',', '.') }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+
+        <!-- SIGNATURES -->
+        <table class="sign-table">
+            <tr>
+                <td>
+                    <div>Pelanggan / Penyetor,</div>
+                    <div class="sign-space"></div>
+                    <div class="sign-line">{{ $customer?->name ?? 'Pelanggan' }}</div>
+                    <div style="font-size: 8px; color: #64748b; margin-top: 2px;">Pelanggan Layanan Internet</div>
+                </td>
+                <td>
+                    <div>{{ now()->translatedFormat('d F Y') }} &middot; Petugas / Kasir,</div>
+                    <div class="sign-space"></div>
+                    <div class="sign-line">{{ $collectorName }}</div>
+                    <div style="font-size: 8px; color: #64748b; margin-top: 2px;">{{ $companyName }}</div>
+                </td>
+            </tr>
+        </table>
+
+        <div class="footer-bar">
+            <table>
+                <tr>
+                    <td>Dokumen sah diterbitkan oleh sistem billing <strong>{{ $companyName }}</strong>.</td>
+                    <td class="text-right mono">Dicetak {{ now()->format('d/m/Y H:i') }} WIB &middot; #{{ $verifyHash }}</td>
+                </tr>
+            </table>
+        </div>
     @endif
-
-    <!-- TANDA TANGAN -->
-    <table class="sign-table">
-        <tr>
-            <td>
-                <div>Pelanggan / Penyetor,</div>
-                <div class="sign-space"></div>
-                <div class="sign-line">{{ $customer?->name ?? 'Pelanggan' }}</div>
-                <div style="font-size: 8.5px; color: #64748b; margin-top: 2px;">Pelanggan Layanan Internet</div>
-            </td>
-            <td>
-                <div>{{ now()->translatedFormat('d F Y') }}<br>Petugas Penagihan / Kasir,</div>
-                <div class="sign-space"></div>
-                <div class="sign-line">{{ $collectorName }}</div>
-                <div style="font-size: 8.5px; color: #64748b; margin-top: 2px;">{{ $company['name'] ?? 'ISP Management' }}</div>
-            </td>
-        </tr>
-    </table>
-
-    <div class="footer-note">
-        Dokumen ini dicetak secara sah melalui Sistem Penagihan {{ $company['name'] ?? 'ISP Management' }} pada {{ now()->format('d/m/Y H:i') }} WIB. Simpan dokumen ini sebagai bukti tagihan / pembayaran yang sah.
-    </div>
 </body>
 </html>
-
