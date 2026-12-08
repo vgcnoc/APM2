@@ -9,6 +9,7 @@ use App\Models\Reseller;
 use App\Models\ResellerTransaction;
 use App\Models\ResellerBalanceRequest;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -81,10 +82,163 @@ class PaymentGatewayService
     }
 
     /**
-     * Dapatkan daftar channel pembayaran yang didukung
+     * Dapatkan konfigurasi publik yang aman dikirim ke frontend (tanpa API Key / secret)
      */
-    public function getAvailableChannels(): array
+    public function getPublicConfig(?int $companyId = null): array
     {
+        $config = $this->getConfig($companyId);
+        $provider = $config['provider'] ?? 'none';
+        $environment = $config['environment'] ?? 'sandbox';
+
+        return [
+            'provider' => $provider,
+            'environment' => $environment,
+            'is_production' => $environment === 'production' && !in_array($provider, ['none', 'simulator'], true),
+            'is_configured' => !in_array($provider, ['none', 'simulator'], true) && !empty($config['api_key']),
+        ];
+    }
+
+    /**
+     * Peta metadata seluruh channel Duitku (kode Duitku <-> kode internal aplikasi)
+     */
+    public function getDuitkuChannelCatalog(): array
+    {
+        return [
+            // QRIS & E-Wallet
+            'SP' => ['code' => 'QRIS',        'name' => 'QRIS (Semua E-Wallet & M-Banking)', 'group' => 'E-Wallet & QR',     'icon' => 'qrcode', 'priority' => 1,  'description' => 'Scan via BCA, Mandiri, BRI, BNI, GoPay, OVO, Dana, ShopeePay, LinkAja'],
+            'NQ' => ['code' => 'QRIS',        'name' => 'QRIS (Semua E-Wallet & M-Banking)', 'group' => 'E-Wallet & QR',     'icon' => 'qrcode', 'priority' => 1,  'description' => 'Scan via BCA, Mandiri, BRI, BNI, GoPay, OVO, Dana, ShopeePay, LinkAja'],
+            'LQ' => ['code' => 'QRIS',        'name' => 'QRIS (Semua E-Wallet & M-Banking)', 'group' => 'E-Wallet & QR',     'icon' => 'qrcode', 'priority' => 1,  'description' => 'Scan via BCA, Mandiri, BRI, BNI, GoPay, OVO, Dana, ShopeePay, LinkAja'],
+            'GQ' => ['code' => 'QRIS',        'name' => 'QRIS (Semua E-Wallet & M-Banking)', 'group' => 'E-Wallet & QR',     'icon' => 'qrcode', 'priority' => 1,  'description' => 'Scan via BCA, Mandiri, BRI, BNI, GoPay, OVO, Dana, ShopeePay, LinkAja'],
+            'DA' => ['code' => 'DANA',        'name' => 'DANA',                              'group' => 'E-Wallet & QR',     'icon' => 'qrcode', 'priority' => 5,  'description' => 'Bayar instan langsung lewat aplikasi DANA'],
+            'OV' => ['code' => 'OVO',         'name' => 'OVO',                               'group' => 'E-Wallet & QR',     'icon' => 'qrcode', 'priority' => 6,  'description' => 'Bayar instan langsung lewat aplikasi OVO'],
+            'SA' => ['code' => 'SHOPEEPAY',   'name' => 'ShopeePay',                         'group' => 'E-Wallet & QR',     'icon' => 'qrcode', 'priority' => 7,  'description' => 'Bayar instan langsung lewat aplikasi ShopeePay'],
+            'LA' => ['code' => 'LINKAJA',     'name' => 'LinkAja',                           'group' => 'E-Wallet & QR',     'icon' => 'qrcode', 'priority' => 8,  'description' => 'Bayar instan langsung lewat aplikasi LinkAja'],
+
+            // Virtual Account
+            'BC' => ['code' => 'BCAVA',       'name' => 'BCA Virtual Account',               'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 10, 'description' => 'Transfer via myBCA, BCA Mobile, KlikBCA, ATM BCA'],
+            'BR' => ['code' => 'BRIVA',       'name' => 'BRI Virtual Account (BRIVA)',       'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 11, 'description' => 'Transfer via BRImo, ATM BRI, Agen BRILink'],
+            'I1' => ['code' => 'BNIVA',       'name' => 'BNI Virtual Account',               'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 12, 'description' => 'Transfer via wondr / BNI Mobile Banking, ATM BNI'],
+            'M2' => ['code' => 'MANDIRIVA',   'name' => 'Mandiri Virtual Account',           'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 13, 'description' => 'Transfer via Livin by Mandiri, ATM Mandiri'],
+            'BV' => ['code' => 'BSIVA',       'name' => 'BSI Virtual Account',               'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 14, 'description' => 'Transfer via BYOND / BSI Mobile, ATM BSI'],
+            'BT' => ['code' => 'PERMATAVA',   'name' => 'Permata Virtual Account',           'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 15, 'description' => 'Transfer via PermataMobile X, ATM Permata, Prima/Bersama'],
+            'B1' => ['code' => 'CIMBVA',      'name' => 'CIMB Niaga Virtual Account',        'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 16, 'description' => 'Transfer via OCTO Mobile, OCTO Clicks, ATM CIMB'],
+            'VA' => ['code' => 'MAYBANKVA',   'name' => 'Maybank Virtual Account',           'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 17, 'description' => 'Transfer via M2U ID App, ATM Maybank'],
+            'DM' => ['code' => 'DANAMONVA',   'name' => 'Danamon Virtual Account',           'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 18, 'description' => 'Transfer via D-Bank PRO, ATM Danamon'],
+            'NC' => ['code' => 'BNCVA',       'name' => 'Bank Neo Commerce (BNC) VA',        'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 19, 'description' => 'Transfer via neobank App & jaringan transfer bank'],
+            'A1' => ['code' => 'ATMBERSAMA',  'name' => 'ATM Bersama Virtual Account',       'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 20, 'description' => 'Transfer dari semua bank jaringan ATM Bersama'],
+            'AG' => ['code' => 'ARTHAGRAHA',  'name' => 'Bank Artha Graha VA',               'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 21, 'description' => 'Transfer via agi Mobile & ATM Artha Graha'],
+            'S1' => ['code' => 'SAMPOERNAVA', 'name' => 'Bank Sahabat Sampoerna VA',         'group' => 'Virtual Account',   'icon' => 'bank',   'priority' => 22, 'description' => 'Transfer via Sampoerna Mobile & ATM jaringan'],
+
+            // Retail / Convenience Store
+            'FT' => ['code' => 'ALFAMART',    'name' => 'Gerai Alfamart / Pegadaian / Pos',  'group' => 'Convenience Store', 'icon' => 'store',  'priority' => 30, 'description' => 'Bayar tunai di kasir Alfamart, Alfamidi, Dan+Dan, Pos'],
+            'IR' => ['code' => 'INDOMARET',   'name' => 'Gerai Indomaret / Ceriamart',       'group' => 'Convenience Store', 'icon' => 'store',  'priority' => 31, 'description' => 'Bayar tunai di kasir Indomaret atau Ceriamart terdekat'],
+        ];
+    }
+
+    /**
+     * Ambil daftar channel aktif langsung dari API Duitku (cached 10 menit)
+     */
+    public function getDuitkuActiveChannels(array $config, int $amount = 50000): array
+    {
+        if (empty($config['merchant_id']) || empty($config['api_key'])) {
+            return [];
+        }
+
+        $isProduction = ($config['environment'] ?? 'sandbox') === 'production';
+        $safeAmount = max(10000, $amount);
+        $cacheKey = 'duitku_channels_' . md5($config['merchant_id'] . '|' . ($isProduction ? 'prod' : 'sb'));
+
+        return Cache::remember($cacheKey, 600, function () use ($config, $isProduction, $safeAmount) {
+            $endpoint = $isProduction
+                ? 'https://passport.duitku.com/webapi/api/merchant/paymentmethod/getpaymentmethod'
+                : 'https://sandbox.duitku.com/webapi/api/merchant/paymentmethod/getpaymentmethod';
+
+            $datetime = Carbon::now('Asia/Jakarta')->format('Y-m-d H:i:s');
+            $signature = hash('sha256', $config['merchant_id'] . $safeAmount . $datetime . $config['api_key']);
+
+            try {
+                $response = Http::timeout(12)->post($endpoint, [
+                    'merchantcode' => $config['merchant_id'],
+                    'amount' => $safeAmount,
+                    'datetime' => $datetime,
+                    'signature' => $signature,
+                ]);
+
+                if (!$response->successful()) {
+                    Log::warning('[PaymentGateway] Duitku getpaymentmethod HTTP ' . $response->status() . ': ' . $response->body());
+                    return [];
+                }
+
+                $paymentFees = $response->json('paymentFee');
+                if (!is_array($paymentFees) || empty($paymentFees)) {
+                    return [];
+                }
+
+                $catalog = $this->getDuitkuChannelCatalog();
+                $seenCodes = [];
+                $channels = [];
+
+                foreach ($paymentFees as $item) {
+                    $duitkuCode = strtoupper(trim((string) ($item['paymentMethod'] ?? '')));
+                    if ($duitkuCode === '') {
+                        continue;
+                    }
+
+                    $meta = $catalog[$duitkuCode] ?? [
+                        'code' => $duitkuCode,
+                        'name' => $item['paymentName'] ?? $duitkuCode,
+                        'group' => 'Lainnya',
+                        'icon' => 'bank',
+                        'priority' => 50,
+                        'description' => 'Pembayaran otomatis via ' . ($item['paymentName'] ?? $duitkuCode),
+                    ];
+
+                    // Hindari duplikasi QRIS bila merchant punya lebih dari 1 provider QRIS (SP & NQ)
+                    if (isset($seenCodes[$meta['code']])) {
+                        continue;
+                    }
+                    $seenCodes[$meta['code']] = true;
+
+                    $channels[] = [
+                        'code' => $meta['code'],
+                        'duitku_code' => $duitkuCode,
+                        'name' => $meta['name'],
+                        'group' => $meta['group'],
+                        'icon' => $meta['icon'],
+                        'description' => $meta['description'],
+                        'fee' => (int) ($item['totalFee'] ?? 0),
+                        'image' => $item['paymentImage'] ?? null,
+                        'priority' => $meta['priority'],
+                    ];
+                }
+
+                usort($channels, fn($a, $b) => ($a['priority'] ?? 99) <=> ($b['priority'] ?? 99));
+
+                return array_map(function ($ch) {
+                    unset($ch['priority']);
+                    return $ch;
+                }, $channels);
+            } catch (\Throwable $e) {
+                Log::error('[PaymentGateway] Duitku getpaymentmethod exception: ' . $e->getMessage());
+                return [];
+            }
+        });
+    }
+
+    /**
+     * Dapatkan daftar channel pembayaran yang didukung (otomatis sinkron dengan API Duitku bila Duitku aktif)
+     */
+    public function getAvailableChannels(?int $companyId = null, int $amount = 50000): array
+    {
+        $config = $this->getConfig($companyId);
+
+        if (($config['provider'] ?? 'none') === 'duitku' && !empty($config['merchant_id']) && !empty($config['api_key'])) {
+            $liveChannels = $this->getDuitkuActiveChannels($config, $amount);
+            if (!empty($liveChannels)) {
+                return $liveChannels;
+            }
+        }
+
         return [
             [
                 'code' => 'QRIS',
@@ -412,78 +566,324 @@ class PaymentGatewayService
     }
 
     /**
-     * Buat transaksi via Duitku API
+     * Buat transaksi via Duitku API v2 Inquiry (Production & Sandbox Ready)
      */
     protected function createDuitkuTransaction(Invoice $invoice, string $channel, string $referenceId, array $config): array
     {
-        $isProduction = $config['environment'] === 'production';
-        $endpoint = $isProduction 
+        $isProduction = ($config['environment'] ?? 'sandbox') === 'production';
+        $endpoint = $isProduction
             ? 'https://passport.duitku.com/webapi/api/merchant/v2/inquiry'
             : 'https://sandbox.duitku.com/webapi/api/merchant/v2/inquiry';
 
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
+        if ($amount < 10000) {
+            return [
+                'success' => false,
+                'provider' => 'duitku',
+                'channel_code' => $channel,
+                'error' => 'Minimal pembayaran melalui Duitku adalah Rp 10.000 (nominal tagihan saat ini Rp ' . number_format($amount, 0, ',', '.') . ').',
+            ];
+        }
+
         $customer = $invoice->customer;
-        $merchantOrderId = $invoice->invoice_number . '-' . time();
+        $requestedChannel = strtoupper(trim($channel));
+
+        // Sinkronkan dengan channel aktif merchant Duitku agar selalu akurat
+        $activeChannels = $this->getDuitkuActiveChannels($config, $amount);
+        $duitkuMethod = null;
+        $resolvedChannelCode = $requestedChannel;
+        $resolvedChannelName = $requestedChannel;
+        $resolvedGroup = 'Virtual Account';
+
+        // 1. Cek langsung pada daftar channel aktif dari API Duitku
+        foreach ($activeChannels as $ch) {
+            if (strtoupper($ch['code']) === $requestedChannel || strtoupper($ch['duitku_code'] ?? '') === $requestedChannel) {
+                $duitkuMethod = $ch['duitku_code'];
+                $resolvedChannelCode = $ch['code'];
+                $resolvedChannelName = $ch['name'];
+                $resolvedGroup = $ch['group'];
+                break;
+            }
+        }
+
+        // 2. Fallback pemetaan manual bila getpaymentmethod tidak mengembalikan daftar
+        if (!$duitkuMethod && empty($activeChannels)) {
+            $catalog = $this->getDuitkuChannelCatalog();
+            foreach ($catalog as $dCode => $meta) {
+                if ($meta['code'] === $requestedChannel || $dCode === $requestedChannel) {
+                    $duitkuMethod = $dCode;
+                    $resolvedChannelCode = $meta['code'];
+                    $resolvedChannelName = $meta['name'];
+                    $resolvedGroup = $meta['group'];
+                    break;
+                }
+            }
+        }
+
+        // 3. Jika channel yang diminta tidak aktif di akun merchant Duitku
+        if (!$duitkuMethod) {
+            if (!empty($activeChannels)) {
+                $firstActive = $activeChannels[0];
+                // Jika user minta default 'QRIS' padahal QRIS belum aktif di merchant, fallback otomatis ke channel aktif pertama
+                if ($requestedChannel === 'QRIS') {
+                    $duitkuMethod = $firstActive['duitku_code'];
+                    $resolvedChannelCode = $firstActive['code'];
+                    $resolvedChannelName = $firstActive['name'];
+                    $resolvedGroup = $firstActive['group'];
+                } else {
+                    return [
+                        'success' => false,
+                        'provider' => 'duitku',
+                        'channel_code' => $requestedChannel,
+                        'error' => "Saluran pembayaran {$requestedChannel} belum aktif pada akun Duitku merchant ini. Silakan pilih saluran pembayaran lain yang tersedia.",
+                    ];
+                }
+            } else {
+                $duitkuMethod = 'BR';
+                $resolvedChannelCode = 'BRIVA';
+                $resolvedChannelName = 'BRI Virtual Account (BRIVA)';
+            }
+        }
+
+        $invNumber = $invoice->invoice_number ?: ('INV-' . $invoice->id);
+        $merchantOrderId = $invNumber . '-' . time();
         $signature = md5($config['merchant_id'] . $merchantOrderId . $amount . $config['api_key']);
 
-        $channelMap = [
-            'QRIS' => 'SP',
-            'BCAVA' => 'BC',
-            'BRIVA' => 'BR',
-            'BNIVA' => 'I1',
-            'MANDIRIVA' => 'M2',
-            'PERMATAVA' => 'BT',
-            'CIMBVA' => 'B1',
-            'ALFAMART' => 'FT',
-            'INDOMARET' => 'IR',
-        ];
-        $duitkuMethod = $channelMap[$channel] ?? 'SP';
+        $rawEmail = trim((string) ($customer?->email ?? ''));
+        $customerEmail = filter_var($rawEmail, FILTER_VALIDATE_EMAIL)
+            ? $rawEmail
+            : ('pelanggan' . ($customer?->id ?? $invoice->id) . '@vizbill.viruzs.net');
+
+        $rawPhone = preg_replace('/[^0-9]/', '', (string) ($customer?->phone ?? ''));
+        if (str_starts_with($rawPhone, '62')) {
+            $rawPhone = '0' . substr($rawPhone, 2);
+        }
+        $customerPhone = strlen($rawPhone) >= 9 ? substr($rawPhone, 0, 15) : '081234567890';
+
+        $vaName = preg_replace('/[^A-Za-z0-9 ]/', '', (string) ($customer?->name ?? 'Pelanggan'));
+        $vaName = trim(substr($vaName ?: 'Pelanggan', 0, 20));
+        $productTitle = mb_substr($invoice->notes ?: ('Tagihan Internet ' . $invNumber), 0, 100);
 
         $payload = [
             'merchantCode' => $config['merchant_id'],
             'paymentAmount' => $amount,
             'paymentMethod' => $duitkuMethod,
             'merchantOrderId' => $merchantOrderId,
-            'productDetails' => $invoice->notes ?: ('Pembayaran ' . $invoice->invoice_number),
-            'email' => ($customer && $customer->email) ? $customer->email : 'billing@apm.net',
-            'phoneNumber' => ($customer && $customer->phone) ? $customer->phone : '081234567890',
+            'productDetails' => $productTitle,
+            'customerVaName' => $vaName,
+            'email' => $customerEmail,
+            'phoneNumber' => $customerPhone,
+            'itemDetails' => [
+                [
+                    'name' => $productTitle,
+                    'price' => $amount,
+                    'quantity' => 1,
+                ],
+            ],
             'callbackUrl' => url('/api/payment-gateway/callback'),
             'returnUrl' => url('/payment-gateway/pay/' . $invoice->id),
             'signature' => $signature,
             'expiryPeriod' => 1440,
         ];
 
+        $errorMessage = 'Gagal menghubungi server Duitku. Silakan coba beberapa saat lagi atau pilih metode pembayaran lain.';
+
         try {
             $response = Http::timeout(15)->post($endpoint, $payload);
-            if ($response->successful()) {
-                $data = $response->json();
-                if (($data['statusCode'] ?? '') === '00') {
-                    $invoice->update([
-                        'payment_ref' => $data['reference'] ?? $merchantOrderId,
-                        'payment_url' => $data['paymentUrl'] ?? null,
-                        'payment_channel' => $channel,
-                        'payment_gateway_payload' => json_encode($data)
-                    ]);
+            $data = $response->json();
 
-                    return [
-                        'success' => true,
-                        'provider' => 'duitku',
-                        'reference' => $data['reference'] ?? $merchantOrderId,
-                        'merchant_ref' => $merchantOrderId,
-                        'pay_code' => $data['vaNumber'] ?? null,
-                        'qr_string' => $data['qrString'] ?? null,
-                        'checkout_url' => $data['paymentUrl'] ?? null,
-                        'amount' => $amount,
-                        'instructions' => [],
-                    ];
-                }
+            if ($response->successful() && is_array($data) && (($data['statusCode'] ?? '') === '00')) {
+                $vaOrCode = $data['vaNumber'] ?? null;
+                $qrString = $data['qrString'] ?? null;
+                $paymentUrl = $data['paymentUrl'] ?? null;
+                $reference = $data['reference'] ?? $merchantOrderId;
+                $finalAmount = (int) round((float) ($data['amount'] ?? $amount));
+
+                $instructions = match ($resolvedGroup) {
+                    'E-Wallet & QR' => [
+                        'Buka aplikasi m-Banking atau E-Wallet (BCA, BRImo, Livin, GoPay, OVO, DANA, ShopeePay, LinkAja).',
+                        'Pilih menu Scan QRIS lalu pindai kode QR di atas (atau klik Buka Halaman Pembayaran Duitku).',
+                        'Pastikan nominal pembayaran sesuai (Rp ' . number_format($finalAmount, 0, ',', '.') . ') lalu konfirmasi.',
+                        'Status tagihan akan otomatis berubah LUNAS dalam hitungan detik setelah pembayaran berhasil.',
+                    ],
+                    'Convenience Store' => [
+                        'Kunjungi gerai Alfamart / Alfamidi / Dan+Dan / Pos terdekat.',
+                        'Sampaikan ke kasir ingin membayar tagihan Duitku dengan Kode Pembayaran: ' . ($vaOrCode ?: '-'),
+                        'Bayar sesuai nominal Rp ' . number_format($finalAmount, 0, ',', '.') . ' dan simpan struk sebagai bukti.',
+                        'Tagihan akan otomatis terverifikasi LUNAS setelah kasir memproses pembayaran.',
+                    ],
+                    default => [
+                        'Buka aplikasi Mobile Banking / Internet Banking / ATM untuk ' . $resolvedChannelName . '.',
+                        'Pilih menu Transfer ke Virtual Account lalu masukkan nomor VA: ' . ($vaOrCode ?: '-'),
+                        'Periksa nama tujuan (' . $vaName . ') dan nominal Rp ' . number_format($finalAmount, 0, ',', '.') . '.',
+                        'Selesaikan transaksi. Status tagihan otomatis LUNAS & koneksi langsung aktif kembali.',
+                    ],
+                };
+
+                $normalized = [
+                    'success' => true,
+                    'provider' => 'duitku',
+                    'environment' => $isProduction ? 'production' : 'sandbox',
+                    'reference' => $reference,
+                    'merchant_ref' => $merchantOrderId,
+                    'payment_method' => $resolvedChannelName,
+                    'channel_code' => $resolvedChannelCode,
+                    'duitku_method' => $duitkuMethod,
+                    'group' => $resolvedGroup,
+                    'pay_code' => $vaOrCode,
+                    'qr_string' => $qrString,
+                    'checkout_url' => $paymentUrl,
+                    'amount' => $finalAmount,
+                    'expired_time' => time() + (24 * 3600),
+                    'instructions' => $instructions,
+                    'raw' => $data,
+                ];
+
+                $invoice->update([
+                    'payment_ref' => $reference,
+                    'payment_url' => $paymentUrl,
+                    'payment_channel' => $resolvedChannelCode,
+                    'payment_gateway_payload' => json_encode($normalized),
+                ]);
+
+                return $normalized;
             }
-            Log::warning('[PaymentGateway] Duitku create failed: ' . $response->body());
-        } catch (\Exception $e) {
+
+            $apiMsg = is_array($data)
+                ? ($data['Message'] ?? $data['statusMessage'] ?? $data['message'] ?? $response->body())
+                : $response->body();
+            $errorMessage = 'Duitku menolak permintaan pembayaran (' . $resolvedChannelName . '): ' . mb_substr((string) $apiMsg, 0, 180);
+            Log::warning('[PaymentGateway] Duitku create failed (HTTP ' . $response->status() . '): ' . $response->body());
+        } catch (\Throwable $e) {
+            $errorMessage = 'Koneksi ke server Duitku bermasalah: ' . $e->getMessage();
             Log::error('[PaymentGateway] Duitku Exception: ' . $e->getMessage());
         }
 
-        return $this->createSimulatedTransaction($invoice, $channel, $referenceId);
+        // Di mode production JANGAN pernah fallback ke simulator palsu!
+        if ($isProduction) {
+            return [
+                'success' => false,
+                'provider' => 'duitku',
+                'environment' => 'production',
+                'channel_code' => $resolvedChannelCode,
+                'payment_method' => $resolvedChannelName,
+                'error' => $errorMessage,
+            ];
+        }
+
+        return $this->createSimulatedTransaction($invoice, $resolvedChannelCode, $referenceId);
+    }
+
+    /**
+     * Cek status transaksi Duitku secara aktif via API /transactionStatus
+     * Jika sudah dibayar (statusCode = 00), otomatis lunasi invoice!
+     */
+    public function checkDuitkuTransactionStatus(Invoice $invoice): array
+    {
+        if ($invoice->status === 'paid') {
+            return [
+                'paid' => true,
+                'status' => '00',
+                'message' => 'Tagihan ini sudah lunas.',
+            ];
+        }
+
+        $config = $this->getConfig($invoice->company_id);
+        if (($config['provider'] ?? 'none') !== 'duitku' || empty($config['merchant_id']) || empty($config['api_key'])) {
+            return [
+                'paid' => false,
+                'status' => 'UNCONFIGURED',
+                'message' => 'Gateway Duitku belum dikonfigurasi.',
+            ];
+        }
+
+        $stored = json_decode((string) ($invoice->payment_gateway_payload ?? '{}'), true);
+        $merchantOrderId = $stored['merchant_ref'] ?? $stored['merchantOrderId'] ?? $invoice->payment_ref ?? null;
+
+        if (!$merchantOrderId) {
+            return [
+                'paid' => false,
+                'status' => 'NO_ORDER',
+                'message' => 'Belum ada transaksi pembayaran Duitku yang dibuat untuk tagihan ini.',
+            ];
+        }
+
+        $isProduction = ($config['environment'] ?? 'sandbox') === 'production';
+        $endpoint = $isProduction
+            ? 'https://passport.duitku.com/webapi/api/merchant/transactionStatus'
+            : 'https://sandbox.duitku.com/webapi/api/merchant/transactionStatus';
+
+        $signature = md5($config['merchant_id'] . $merchantOrderId . $config['api_key']);
+
+        try {
+            $response = Http::timeout(12)->post($endpoint, [
+                'merchantCode' => $config['merchant_id'],
+                'merchantOrderId' => $merchantOrderId,
+                'signature' => $signature,
+            ]);
+
+            $data = $response->json();
+            if ($response->successful() && is_array($data)) {
+                $statusCode = (string) ($data['statusCode'] ?? '');
+
+                if ($statusCode === '00') {
+                    $settled = $this->settleInvoice($invoice, [
+                        'channel' => $stored['channel_code'] ?? $invoice->payment_channel ?? 'DUITKU',
+                        'reference' => $data['reference'] ?? $invoice->payment_ref ?? $merchantOrderId,
+                    ]);
+
+                    return [
+                        'paid' => $settled,
+                        'status' => '00',
+                        'message' => $settled
+                            ? 'Pembayaran terverifikasi LUNAS oleh Duitku! Layanan Anda aktif kembali.'
+                            : 'Pembayaran diterima Duitku, tetapi gagal menyimpan pelunasan. Hubungi admin.',
+                    ];
+                }
+
+                if ($statusCode === '01') {
+                    return [
+                        'paid' => false,
+                        'status' => '01',
+                        'message' => 'Pembayaran masih menunggu (belum diterima oleh Duitku). Silakan selesaikan transfer lalu cek kembali.',
+                    ];
+                }
+
+                if ($statusCode === '02') {
+                    // Transaksi kadaluarsa / dibatalkan — bersihkan payload lama agar bisa buat baru
+                    $invoice->update([
+                        'payment_gateway_payload' => null,
+                        'payment_url' => null,
+                    ]);
+                    return [
+                        'paid' => false,
+                        'status' => '02',
+                        'expired' => true,
+                        'message' => 'Kode pembayaran sebelumnya sudah kadaluarsa. Silakan pilih saluran pembayaran untuk membuat kode baru.',
+                    ];
+                }
+
+                return [
+                    'paid' => false,
+                    'status' => $statusCode ?: 'UNKNOWN',
+                    'message' => $data['statusMessage'] ?? 'Status transaksi belum lunas.',
+                ];
+            }
+
+            Log::warning('[PaymentGateway] Duitku transactionStatus failed: ' . $response->body());
+            return [
+                'paid' => false,
+                'status' => 'ERROR',
+                'message' => 'Gagal mengecek status ke Duitku. Silakan coba beberapa saat lagi.',
+            ];
+        } catch (\Throwable $e) {
+            Log::error('[PaymentGateway] Duitku transactionStatus exception: ' . $e->getMessage());
+            return [
+                'paid' => false,
+                'status' => 'EXCEPTION',
+                'message' => 'Koneksi ke Duitku bermasalah saat mengecek status.',
+            ];
+        }
     }
 
     /**
@@ -746,51 +1146,74 @@ class PaymentGatewayService
     }
 
     /**
-     * Selesaikan Invoice secara otomatis (Settlement/Lunas)
+     * Selesaikan Invoice secara otomatis (Settlement/Lunas) — Idempotent & Lock-Safe
      * Dapat dipanggil dari Webhook resmi Tripay/Midtrans/Xendit/Duitku/iPaymu/Paydisini/Mayar atau Simulator
      */
     public function settleInvoice(Invoice $invoice, array $payload = []): bool
     {
-        if ($invoice->status === 'paid') {
-            return true; // Sudah lunas sebelumnya
-        }
-
-        $channel = $payload['channel'] ?? $invoice->payment_channel ?? 'QRIS';
-        $refId = $payload['reference'] ?? $invoice->payment_ref ?? ('PG-' . time());
-        $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
+        $channel = strtoupper((string) ($payload['channel'] ?? $invoice->payment_channel ?? 'PAYMENT_GATEWAY'));
+        $refId = (string) ($payload['reference'] ?? $invoice->payment_ref ?? ('PG-' . time()));
 
         DB::beginTransaction();
         try {
-            // 1. Buat record pembayaran terverifikasi
-            $payment = Payment::create([
-                'invoice_id' => $invoice->id,
-                'customer_id' => $invoice->customer_id,
+            $lockedInvoice = Invoice::withoutGlobalScopes()
+                ->with('customer.reseller')
+                ->where('id', $invoice->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$lockedInvoice) {
+                DB::rollBack();
+                return false;
+            }
+
+            if ($lockedInvoice->status === 'paid') {
+                DB::commit();
+                return true; // Sudah lunas sebelumnya (idempotent)
+            }
+
+            // Cegah duplikasi payment bila webhook terkirim dua kali dengan reference sama
+            if ($refId !== '' && Payment::withoutGlobalScopes()
+                ->where('invoice_id', $lockedInvoice->id)
+                ->where('reference_number', $refId)
+                ->exists()
+            ) {
+                DB::commit();
+                return true;
+            }
+
+            $amount = (int) round($lockedInvoice->remaining > 0 ? $lockedInvoice->remaining : $lockedInvoice->amount);
+
+            // 1. Buat record pembayaran terverifikasi (otomatis memicu Payment::syncInvoiceStatus & lepas isolir)
+            Payment::create([
+                'company_id' => $lockedInvoice->company_id,
+                'invoice_id' => $lockedInvoice->id,
+                'customer_id' => $lockedInvoice->customer_id,
                 'amount' => $amount,
                 'payment_method' => 'payment_gateway',
-                'payment_channel' => strtoupper($channel),
+                'payment_channel' => $channel,
                 'payment_date' => Carbon::now(),
                 'reference_number' => $refId,
                 'status' => 'verified',
-                'notes' => 'Pembayaran Otomatis via Payment Gateway (' . strtoupper($channel) . '). Ref: ' . $refId,
+                'notes' => 'Pembayaran Otomatis via Payment Gateway (' . $channel . '). Ref: ' . $refId,
                 'collected_by' => null, // Diproses oleh sistem otomatis
             ]);
 
             // 2. Update status invoice ke Paid
-            $invoice->update([
+            $lockedInvoice->update([
                 'status' => 'paid',
-                'payment_channel' => strtoupper($channel),
+                'payment_channel' => $channel,
             ]);
 
-            $customer = $invoice->customer;
+            $customer = $lockedInvoice->customer;
 
             // 3. JIKA INVOICE RESELLER SALDO (Top Up Mandiri atau Pelunasan Kasbon)
-            if ($invoice->is_reseller_balance && $customer) {
+            if ($lockedInvoice->is_reseller_balance && $customer) {
                 $reseller = $customer->reseller;
                 if ($reseller) {
-                    $isTopUp = str_contains(strtolower($invoice->notes ?? ''), 'top up') 
-                            || str_contains(strtolower($invoice->notes ?? ''), 'isi saldo');
+                    $isTopUp = str_contains(strtolower($lockedInvoice->notes ?? ''), 'top up')
+                            || str_contains(strtolower($lockedInvoice->notes ?? ''), 'isi saldo');
 
-                    // Jika ini top up mandiri, langsung tambahkan saldo reseller
                     if ($isTopUp) {
                         $reseller->balance += $amount;
                         $reseller->save();
@@ -799,19 +1222,17 @@ class PaymentGatewayService
                             'reseller_id' => $reseller->id,
                             'type' => 'credit',
                             'amount' => $amount,
-                            'description' => 'Top Up Saldo Mandiri Otomatis via Payment Gateway (' . strtoupper($channel) . ')',
+                            'description' => 'Top Up Saldo Mandiri Otomatis via Payment Gateway (' . $channel . ')',
                             'reference_id' => $refId,
                         ]);
                     }
                 }
             }
 
-            // Payment::syncInvoiceStatus handles reopening only after all due balances are cleared.
-
             DB::commit();
-            Log::info("[PaymentGateway] Settle Invoice Success: {$invoice->invoice_number} ({$refId}) Amount: {$amount}");
+            Log::info("[PaymentGateway] Settle Invoice Success: {$lockedInvoice->invoice_number} ({$refId}) Amount: {$amount}");
             return true;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
             Log::error("[PaymentGateway] Settle Invoice Failed: " . $e->getMessage());
             return false;

@@ -1842,7 +1842,7 @@ class VoucherController extends Controller
             $ids = (array) $rawIds;
         }
 
-        $query = Voucher::with('profile');
+        $query = Voucher::with(['profile', 'reseller.customer', 'reseller.user', 'customer']);
         if (!empty($ids)) {
             $query->whereIn('vouchers.id', $ids);
         }
@@ -1850,7 +1850,98 @@ class VoucherController extends Controller
         $this->applyResellerFilter($query);
         $vouchers = $query->latest('vouchers.id')->get();
 
-        return view('vouchers.print', compact('vouchers'));
+        // Format nomor WA agar rapi dibaca (misal: 0812-3456-7890)
+        $formatDisplayWa = function (?string $raw): ?string {
+            if (empty($raw)) {
+                return null;
+            }
+            $digits = preg_replace('/[^0-9]/', '', $raw);
+            if (strlen($digits) < 8) {
+                return trim($raw);
+            }
+            if (str_starts_with($digits, '62')) {
+                $digits = '0' . substr($digits, 2);
+            } elseif (str_starts_with($digits, '8')) {
+                $digits = '0' . $digits;
+            }
+            if (strlen($digits) >= 11) {
+                return substr($digits, 0, 4) . '-' . substr($digits, 4, 4) . '-' . substr($digits, 8);
+            }
+            return substr($digits, 0, 4) . '-' . substr($digits, 4);
+        };
+
+        // Siapkan info Reseller + No. WA & metadata pada setiap voucher
+        $currentUser = auth()->user();
+        $loggedInReseller = null;
+        if ($currentUser && ($currentUser->role === 'reseller' || (method_exists($currentUser, 'hasRole') && $currentUser->hasRole('reseller')))) {
+            $loggedInReseller = Reseller::with(['customer', 'user'])->where('user_id', $currentUser->id)->first();
+        }
+
+        $companyName = \App\Models\Setting::get('company_name') ?: \App\Models\Setting::get('app_name', config('app.name', 'VIZBILL'));
+        $companyPhone = $formatDisplayWa(\App\Models\Setting::get('company_phone', ''));
+        $companyWebsite = \App\Models\Setting::get('company_website', '');
+        $hotspotDns = \App\Models\Setting::get('hotspot_dns_name')
+            ?: \App\Models\Setting::get('hotspot_login_url')
+            ?: ($companyWebsite ?: 'http://hotspot.login');
+
+        $rawLogo = \App\Models\Setting::get('company_logo') ?: \App\Models\Setting::get('app_logo');
+        $logoUrl = null;
+        if (!empty($rawLogo)) {
+            if (str_starts_with($rawLogo, 'http://') || str_starts_with($rawLogo, 'https://') || str_starts_with($rawLogo, 'data:')) {
+                $logoUrl = $rawLogo;
+            } elseif (str_starts_with($rawLogo, 'storage/') || str_starts_with($rawLogo, '/storage/')) {
+                $logoUrl = asset(ltrim($rawLogo, '/'));
+            } else {
+                $logoUrl = asset('storage/' . ltrim($rawLogo, '/'));
+            }
+        }
+
+        $defaultResellerName = $loggedInReseller
+            ? ($loggedInReseller->customer?->name ?: $loggedInReseller->user?->name)
+            : null;
+        $defaultResellerPhone = $loggedInReseller
+            ? $formatDisplayWa($loggedInReseller->customer?->phone ?: $loggedInReseller->user?->phone)
+            : null;
+
+        foreach ($vouchers as $v) {
+            $rName = $v->reseller?->customer?->name
+                ?: $v->reseller?->user?->name
+                ?: $defaultResellerName;
+            $rPhoneRaw = $v->reseller?->customer?->phone
+                ?: $v->reseller?->user?->phone
+                ?: ($loggedInReseller ? ($loggedInReseller->customer?->phone ?: $loggedInReseller->user?->phone) : null);
+
+            $v->display_reseller_name = $rName ?: null;
+            $v->display_reseller_phone = $formatDisplayWa($rPhoneRaw);
+            $v->display_reseller_tier = $v->reseller?->tier === 'master' ? 'Master Reseller' : ($rName ? 'Reseller Resmi' : null);
+        }
+
+        $brand = [
+            'name' => $companyName,
+            'phone' => $companyPhone,
+            'website' => $companyWebsite,
+            'hotspot_dns' => $hotspotDns,
+            'logo_url' => $logoUrl,
+            'default_reseller_name' => $defaultResellerName,
+            'default_reseller_phone' => $defaultResellerPhone,
+        ];
+
+        $validTemplates = [
+            'executive_indigo',
+            'emerald_fintech',
+            'obsidian_gold',
+            'royal_violet',
+            'sunset_coral',
+            'ocean_breeze',
+            'boarding_pass',
+            'nordic_minimal',
+            'mikhmon_pro',
+            'thermal_pos',
+        ];
+        $reqTpl = (string) $request->query('template', '');
+        $initialTemplate = in_array($reqTpl, $validTemplates, true) ? $reqTpl : 'executive_indigo';
+
+        return view('vouchers.print', compact('vouchers', 'brand', 'initialTemplate'));
     }
 
     /**

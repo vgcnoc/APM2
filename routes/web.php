@@ -94,6 +94,7 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('payment-gateway')->name('payment-gateway.')->group(function () {
         Route::post('/checkout', [\App\Http\Controllers\PaymentGatewayController::class, 'checkout'])->name('checkout');
         Route::get('/pay/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'pay'])->name('pay');
+        Route::post('/check-status/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'checkStatus'])->name('check-status');
         Route::post('/simulate/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'simulateSuccess'])->name('simulate');
         Route::get('/status/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'pay'])->name('status');
     });

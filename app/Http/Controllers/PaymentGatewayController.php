@@ -25,20 +25,33 @@ class PaymentGatewayController extends Controller
     {
         $validated = $request->validate([
             'invoice_id' => 'required|exists:invoices,id',
-            'channel' => 'nullable|string|max:20',
+            'channel' => 'nullable|string|max:30',
         ]);
 
         $invoice = Invoice::with('customer.reseller')->findOrFail($validated['invoice_id']);
-        $channel = $validated['channel'] ?? 'QRIS';
 
         if ($invoice->status === 'paid') {
+            if ($request->wantsJson()) {
+                return response()->json(['success' => true, 'paid' => true, 'message' => 'Tagihan ini sudah lunas.']);
+            }
             return back()->with('info', 'Tagihan ini sudah lunas.');
         }
+
+        $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
+        $channels = $this->pgService->getAvailableChannels($invoice->company_id, $amount);
+        $defaultChannel = $channels[0]['code'] ?? 'BRIVA';
+        $channel = $validated['channel'] ?: $defaultChannel;
 
         $result = $this->pgService->createPaymentTransaction($invoice, $channel);
 
         if ($request->wantsJson()) {
-            return response()->json($result);
+            return response()->json($result, ($result['success'] ?? false) ? 200 : 422);
+        }
+
+        if (!($result['success'] ?? false)) {
+            return redirect()
+                ->route('payment-gateway.pay', $invoice->id)
+                ->with('payment_error', $result['error'] ?? 'Gagal membuat transaksi pembayaran. Silakan pilih saluran pembayaran lain.');
         }
 
         return redirect()->route('payment-gateway.pay', $invoice->id);
@@ -70,11 +83,16 @@ class PaymentGatewayController extends Controller
             'amount.max' => 'Maksimal pengisian saldo per transaksi adalah Rp ' . number_format($maxDeposit, 0, ',', '.') . '.',
         ]);
 
-        $channel = $validated['channel'] ?? 'QRIS';
+        $channels = $this->pgService->getAvailableChannels($user->company_id, (int) round((float) $validated['amount']));
+        $channel = $validated['channel'] ?: ($channels[0]['code'] ?? 'BRIVA');
         $result = $this->pgService->createResellerTopUp($reseller, (float) $validated['amount'], $channel);
 
+        if (!($result['success'] ?? false)) {
+            return back()->with('error', $result['error'] ?? 'Gagal membuat transaksi top up. Silakan coba saluran pembayaran lain.');
+        }
+
         // Cari invoice yang baru dibuat untuk diredirect ke halaman pembayaran
-        $invoice = Invoice::where('payment_ref', $result['reference'])->first();
+        $invoice = !empty($result['reference']) ? Invoice::where('payment_ref', $result['reference'])->first() : null;
         if ($invoice) {
             return redirect()->route('payment-gateway.pay', $invoice->id);
         }
@@ -89,20 +107,117 @@ class PaymentGatewayController extends Controller
     {
         $invoice->load(['customer.package', 'customer.reseller']);
 
-        $channels = $this->pgService->getAvailableChannels();
-        $payload = json_decode($invoice->payment_gateway_payload ?? '{}', true);
+        $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
+        $publicConfig = $this->pgService->getPublicConfig($invoice->company_id);
+        $channels = $this->pgService->getAvailableChannels($invoice->company_id, $amount);
+        $defaultChannel = $channels[0]['code'] ?? 'BRIVA';
 
-        // Jika transaksi belum pernah dibuat, buat transaksi default (QRIS)
-        if (empty($payload)) {
-            $payload = $this->pgService->createPaymentTransaction($invoice, 'QRIS');
+        $payload = json_decode((string) ($invoice->payment_gateway_payload ?? '{}'), true);
+        if (!is_array($payload)) {
+            $payload = [];
+        }
+
+        $flashError = session('payment_error');
+
+        if ($invoice->status !== 'paid' && empty($flashError)) {
+            $needsCreate = empty($payload)
+                || empty($payload['provider'])
+                || (($payload['provider'] ?? '') === 'simulator' && $publicConfig['is_production'])
+                || (!empty($payload['expired_time']) && (int) $payload['expired_time'] < time());
+
+            if ($needsCreate) {
+                $payload = $this->pgService->createPaymentTransaction($invoice, $defaultChannel);
+                $invoice->refresh();
+            }
+        }
+
+        if (!empty($flashError)) {
+            $payload['error'] = $flashError;
         }
 
         return Inertia::render('PaymentGateway/Pay', [
             'invoice' => $invoice,
             'channels' => $channels,
             'paymentData' => $payload,
-            'config' => $this->pgService->getConfig($invoice->company_id),
+            'config' => $publicConfig,
         ]);
+    }
+
+    /**
+     * Cek status pembayaran langsung ke API Payment Gateway (Duitku /transactionStatus)
+     */
+    public function checkStatus(Request $request, Invoice $invoice)
+    {
+        if ($invoice->status === 'paid') {
+            if ($request->wantsJson()) {
+                return response()->json(['paid' => true, 'status' => '00', 'message' => 'Tagihan ini sudah lunas.']);
+            }
+            return redirect()->route('payment-gateway.pay', $invoice->id)->with('success', 'Tagihan ini sudah lunas.');
+        }
+
+        $config = $this->pgService->getConfig($invoice->company_id);
+        if (($config['provider'] ?? 'none') === 'duitku') {
+            $result = $this->pgService->checkDuitkuTransactionStatus($invoice);
+        } else {
+            $result = [
+                'paid' => false,
+                'status' => 'PENDING',
+                'message' => 'Status pembayaran masih menunggu konfirmasi otomatis dari gateway.',
+            ];
+        }
+
+        if ($request->wantsJson()) {
+            return response()->json($result);
+        }
+
+        return redirect()
+            ->route('payment-gateway.pay', $invoice->id)
+            ->with(($result['paid'] ?? false) ? 'success' : 'info', $result['message'] ?? 'Status pembayaran diperiksa.');
+    }
+
+    /**
+     * Ekstrak nomor invoice murni dari merchantOrderId seperti "INV-202612-1494-1796738808"
+     */
+    protected function extractInvoiceNumber(?string $orderId): ?string
+    {
+        if (!$orderId) {
+            return null;
+        }
+        $clean = trim($orderId);
+        // Hapus akhiran timestamp unix (-1796738808) tanpa memotong tanda '-' milik nomor invoice
+        $stripped = preg_replace('/-\d{9,12}$/', '', $clean);
+        return $stripped ?: $clean;
+    }
+
+    /**
+     * Cari Invoice secara akurat berdasarkan reference / merchantOrderId / invoice_number
+     */
+    protected function findInvoiceByGatewayRefs(?string $reference, ?string $orderId = null): ?Invoice
+    {
+        $refs = array_values(array_filter(array_unique([
+            $reference ? trim($reference) : null,
+            $orderId ? trim($orderId) : null,
+        ])));
+
+        $invNumber = $this->extractInvoiceNumber($orderId ?: $reference);
+
+        if (empty($refs) && !$invNumber) {
+            return null;
+        }
+
+        return Invoice::withoutGlobalScopes()
+            ->where(function ($q) use ($refs, $invNumber, $orderId) {
+                if (!empty($refs)) {
+                    $q->whereIn('payment_ref', $refs);
+                }
+                if ($invNumber) {
+                    $q->orWhere('invoice_number', $invNumber);
+                }
+                if ($orderId) {
+                    $q->orWhere('payment_gateway_payload', 'like', '%' . $orderId . '%');
+                }
+            })
+            ->first();
     }
 
     /**
@@ -113,18 +228,16 @@ class PaymentGatewayController extends Controller
         Log::info('[PaymentGateway Webhook] Received:', $request->all());
 
         $data = $request->all();
-        $targetRef = $data['merchant_ref'] ?? $request->order_id ?? $request->external_id ?? $request->merchantOrderId ?? $data['reference'] ?? null;
+        $refCandidate = $data['reference'] ?? $request->reference ?? $request->transaction_id ?? $request->pay_id ?? $request->trx_id ?? null;
+        $orderCandidate = $data['merchantOrderId'] ?? $data['merchant_ref'] ?? $request->order_id ?? $request->external_id ?? $request->unique_code ?? null;
         $companyId = null;
 
-        if ($targetRef) {
-            $invNum = explode('-', $targetRef)[0];
-            $matchedInvoice = Invoice::withoutGlobalScopes()
-                ->where('payment_ref', $targetRef)
-                ->orWhere('invoice_number', $invNum)
-                ->first();
-            if ($matchedInvoice) {
-                $companyId = $matchedInvoice->company_id;
-            }
+        $matchedInvoice = $this->findInvoiceByGatewayRefs(
+            is_scalar($refCandidate) ? (string) $refCandidate : null,
+            is_scalar($orderCandidate) ? (string) $orderCandidate : null
+        );
+        if ($matchedInvoice) {
+            $companyId = $matchedInvoice->company_id;
         }
 
         $config = $this->pgService->getConfig($companyId);
@@ -227,31 +340,50 @@ class PaymentGatewayController extends Controller
 
         // 4. Validasi Duitku Callback
         if ($provider === 'duitku') {
-            $merchantOrderId = $request->merchantOrderId;
-            $amount = $request->amount;
-            $resultCode = $request->resultCode;
-            $signature = $request->signature;
+            $merchantOrderId = (string) ($request->input('merchantOrderId') ?? '');
+            $amountRaw = (string) ($request->input('amount') ?? '');
+            $resultCode = (string) ($request->input('resultCode') ?? '');
+            $signature = strtolower((string) ($request->input('signature') ?? ''));
 
-            $expectedSignature = md5($config['merchant_id'] . $amount . $merchantOrderId . $config['api_key']);
-            if ($signature !== $expectedSignature) {
-                Log::warning('[PaymentGateway Webhook] Duitku invalid signature');
+            if ($merchantOrderId === '' || $amountRaw === '' || $signature === '') {
+                Log::warning('[PaymentGateway Webhook] Duitku incomplete payload');
+                return response()->json(['success' => false, 'message' => 'Incomplete payload'], 400);
+            }
+
+            $expectedRaw = md5($config['merchant_id'] . $amountRaw . $merchantOrderId . $config['api_key']);
+            $amountIntStr = (string) (int) round((float) $amountRaw);
+            $expectedInt = md5($config['merchant_id'] . $amountIntStr . $merchantOrderId . $config['api_key']);
+
+            if (!hash_equals($expectedRaw, $signature) && !hash_equals($expectedInt, $signature)) {
+                Log::warning('[PaymentGateway Webhook] Duitku invalid signature', [
+                    'merchantOrderId' => $merchantOrderId,
+                    'amount' => $amountRaw,
+                ]);
                 return response()->json(['success' => false, 'message' => 'Invalid signature'], 403);
             }
 
             if ($resultCode === '00') {
-                $invoice = Invoice::withoutGlobalScopes()
-                    ->where('payment_ref', $request->reference ?? '')
-                    ->orWhere('payment_ref', $merchantOrderId)
-                    ->orWhere('invoice_number', explode('-', $merchantOrderId)[0])
-                    ->first();
+                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs(
+                    (string) ($request->input('reference') ?? ''),
+                    $merchantOrderId
+                );
 
                 if ($invoice) {
+                    $rawCode = strtoupper((string) ($request->input('paymentCode') ?? 'DUITKU'));
+                    $catalog = $this->pgService->getDuitkuChannelCatalog();
+                    $friendlyChannel = $catalog[$rawCode]['code'] ?? $rawCode;
+
                     $this->pgService->settleInvoice($invoice, [
-                        'channel' => $request->paymentCode ?? 'DUITKU',
-                        'reference' => $request->reference ?? $merchantOrderId,
+                        'channel' => $friendlyChannel,
+                        'reference' => (string) ($request->input('reference') ?: $merchantOrderId),
                     ]);
                     return response()->json(['success' => true]);
                 }
+
+                Log::warning('[PaymentGateway Webhook] Duitku paid callback but invoice not found', [
+                    'merchantOrderId' => $merchantOrderId,
+                    'reference' => $request->input('reference'),
+                ]);
             }
 
             return response()->json(['success' => true]);
@@ -349,10 +481,20 @@ class PaymentGatewayController extends Controller
     }
 
     /**
-     * Konfirmasi Pembayaran Instan (Auto Settle untuk simulasi / testing sandbox)
+     * Konfirmasi Pembayaran Instan (HANYA untuk mode Sandbox / Simulator — DIBLOKIR di Production!)
      */
     public function simulateSuccess(Request $request, Invoice $invoice)
     {
+        $publicConfig = $this->pgService->getPublicConfig($invoice->company_id);
+        if ($publicConfig['is_production']) {
+            Log::warning('[PaymentGateway] Blocked simulateSuccess attempt in production', [
+                'invoice_id' => $invoice->id,
+                'user_id' => auth()->id(),
+                'ip' => $request->ip(),
+            ]);
+            abort(403, 'Simulasi pembayaran tidak diizinkan saat Payment Gateway berada pada mode Production.');
+        }
+
         $channel = $request->input('channel', $invoice->payment_channel ?? 'QRIS');
 
         $success = $this->pgService->settleInvoice($invoice, [
