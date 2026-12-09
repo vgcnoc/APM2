@@ -127,11 +127,8 @@ class InvoiceController extends Controller
         $scopedAreaFilter($query);
 
         $tab = $request->query('tab', 'semua');
-        $this->applyTabFilter($query, $tab, $today, $cycleEnd);
         $listingPeriod = \App\Support\InvoiceListingPeriod::resolve($request);
-        if ($tab === 'semua') {
-            \App\Support\InvoiceListingPeriod::apply($query, $listingPeriod);
-        }
+        $this->applyTabFilter($query, $tab, $today, $cycleEnd, $listingPeriod);
 
         if ($request->filled('search')) {
             $search = strtolower($request->search);
@@ -208,6 +205,13 @@ class InvoiceController extends Controller
         // Active base excludes terminated customers for regular operational cards
         $activeBaseQuery = (clone $baseQuery)->whereHas('customer', fn($q) => $q->where('status', '!=', 'terminated'));
 
+        // Scope periode aktif untuk seluruh kartu nominal & tab berbasis periode
+        $currentPeriodStr = now()->setTimezone(config('billing.timezone', 'Asia/Jakarta'))->format('Y-m');
+        $isCurrentPeriod = ($listingPeriod === $currentPeriodStr);
+
+        $periodActiveBaseQuery = clone $activeBaseQuery;
+        \App\Support\InvoiceListingPeriod::apply($periodActiveBaseQuery, $listingPeriod);
+
         // Sertakan prorata yang telah terbit maupun yang belum terbit.
         $prorataBaseQuery = Invoice::where('is_reseller_balance', false)
             ->where('invoice_number', 'not like', 'INV-MIG-%')
@@ -225,12 +229,17 @@ class InvoiceController extends Controller
         $this->applyFlexibleDateFilter($prorataBaseQuery, $request);
         $this->applyBankFilter($prorataBaseQuery, $request);
 
-        // Paid query respects area, package, billing_type, and date filter
+        // Paid query respects area, package, billing_type, and date/period filter
+        $hasExplicitDateRange = $request->filled('start_date') || $request->filled('end_date');
         $paidQuery = \App\Models\Payment::where('status', 'verified')
-            ->whereHas('invoice', function($q) use ($request, $scopedAreaFilter) {
+            ->whereHas('invoice', function($q) use ($request, $scopedAreaFilter, $listingPeriod, $hasExplicitDateRange) {
                 $q->where('is_reseller_balance', false)
                   ->where('invoice_number', 'not like', 'INV-MIG-%')
-                  ->where('status', '!=', 'cancelled');
+                  ->where('status', '!=', 'cancelled')
+                  ->whereDoesntHave('customer', fn($cq) => $cq->whereIn('service_status', ['gratis', 'free_home']));
+                if (!$hasExplicitDateRange) {
+                    \App\Support\InvoiceListingPeriod::apply($q, $listingPeriod);
+                }
                 $scopedAreaFilter($q);
                 if ($request->filled('area_id')) {
                     $q->whereHas('customer', fn($cq) => $cq->where('area_id', $request->area_id));
@@ -247,19 +256,26 @@ class InvoiceController extends Controller
             $paidQuery->where('payment_date', '>=', $request->start_date);
         } elseif ($request->filled('end_date')) {
             $paidQuery->where('payment_date', '<=', $request->end_date);
-        } else {
-            $paidQuery->whereMonth('payment_date', now()->month)->whereYear('payment_date', now()->year);
         }
         $this->applyBankFilterToPaidQuery($paidQuery, $request);
         $totalPaidAmount = (float) $paidQuery->sum('amount');
 
-        $partialIdsSubquery = (clone $activeBaseQuery)->where('status', 'partial')->select('id');
+        // Piutang (bayar sebagian) untuk periode yang dipilih
+        $partialIdsSubquery = (clone $periodActiveBaseQuery)->where('status', 'partial')->select('id');
         $partialPaidSum = (float) \App\Models\Payment::whereIn('invoice_id', $partialIdsSubquery)
             ->where('status', 'verified')
             ->sum('amount');
 
+        // Jatuh tempo untuk periode yang dipilih
         $overdueActiveQuery = clone $activeBaseQuery;
-        \App\Support\UnpaidArrearsFilter::applyCurrentDue($overdueActiveQuery, now());
+        if ($isCurrentPeriod) {
+            \App\Support\UnpaidArrearsFilter::applyCurrentDue($overdueActiveQuery, now());
+        } else {
+            \App\Support\InvoiceListingPeriod::apply($overdueActiveQuery, $listingPeriod);
+            $overdueActiveQuery->whereIn('status', ['unpaid', 'overdue'])
+                ->whereDoesntHave('payments', fn ($p) => $p->where('status', 'verified')->where('amount', '>', 0));
+            $this->applyOverdueCondition($overdueActiveQuery, $today);
+        }
         $overduePartialIdsSubquery = (clone $overdueActiveQuery)->where('status', 'partial')->select('id');
         $overduePartialPaidSum = (float) \App\Models\Payment::whereIn('invoice_id', $overduePartialIdsSubquery)
             ->where('status', 'verified')
@@ -268,18 +284,27 @@ class InvoiceController extends Controller
         $listingCountQuery = clone $baseQuery;
         \App\Support\InvoiceListingPeriod::apply($listingCountQuery, $listingPeriod);
         \App\Support\InvoiceProrataFilter::exclude($listingCountQuery);
+
         $arrearsQuery = clone $activeBaseQuery;
-        \App\Support\UnpaidArrearsFilter::apply($arrearsQuery, now());
+        if ($isCurrentPeriod) {
+            \App\Support\UnpaidArrearsFilter::apply($arrearsQuery, now());
+        } else {
+            \App\Support\InvoiceListingPeriod::apply($arrearsQuery, $listingPeriod);
+            $arrearsQuery->whereIn('status', ['unpaid', 'partial', 'overdue']);
+        }
         \App\Support\InvoiceProrataFilter::exclude($arrearsQuery);
-        $currentPaidQuery = (clone $baseQuery)->where('status', 'paid');
-        \App\Support\InvoiceListingPeriod::applyCurrent($currentPaidQuery);
+
+        $periodPaidQuery = (clone $baseQuery)->where('status', 'paid');
+        \App\Support\InvoiceListingPeriod::apply($periodPaidQuery, $listingPeriod);
+
+        $periodPartialRemaining = max(0, (float) (clone $periodActiveBaseQuery)->where('status', 'partial')->sum('amount') - $partialPaidSum);
 
         $stats = [
             'semua' => $listingCountQuery->count(),
             'belum_lunas' => $arrearsQuery->count(),
             'jatuh_tempo' => (clone $overdueActiveQuery)->whereIn('status', ['unpaid', 'partial', 'overdue'])->count(),
-            'piutang' => (clone $activeBaseQuery)->where('status', 'partial')->count(),
-            'lunas' => $currentPaidQuery->count(),
+            'piutang' => (clone $periodActiveBaseQuery)->where('status', 'partial')->count(),
+            'lunas' => $periodPaidQuery->count(),
             'prorata' => (clone $prorataBaseQuery)->count(),
             'upgrade' => (clone $baseQuery)->where(function($q) {
                 $q->whereIn('billing_type', ['upgrade', 'downgrade'])
@@ -291,11 +316,11 @@ class InvoiceController extends Controller
             'stop_sementara' => (clone $baseQuery)->whereHas('customer', fn($q) => $q->where('status', 'suspended')->whereNotNull('suspend_end'))->count(),
             'stop_permanen' => (clone $baseQuery)->whereHas('customer', fn($q) => $q->where('status', 'terminated'))->count(),
 
-            // Amounts for cards (Konsisten dengan data aktif & filter)
-            'total_unpaid_amount' => (float) (clone $activeBaseQuery)->whereIn('status', ['unpaid', 'overdue'])->sum('amount')
-                + max(0, (float) (clone $activeBaseQuery)->where('status', 'partial')->sum('amount') - $partialPaidSum),
+            // Amounts for cards (100% sinkron dengan Periode Tagihan & filter aktif)
+            'total_unpaid_amount' => (float) (clone $periodActiveBaseQuery)->whereIn('status', ['unpaid', 'overdue'])->sum('amount')
+                + $periodPartialRemaining,
             'total_paid_amount' => $totalPaidAmount,
-            'total_piutang_amount' => max(0, (float) (clone $activeBaseQuery)->where('status', 'partial')->sum('amount') - $partialPaidSum),
+            'total_piutang_amount' => $periodPartialRemaining,
             'total_jatuh_tempo_amount' => (float) (clone $overdueActiveQuery)->whereIn('status', ['unpaid', 'overdue'])->sum('amount')
                 + max(0, (float) (clone $overdueActiveQuery)->where('status', 'partial')->sum('amount') - $overduePartialPaidSum),
             'total_stop_permanen_amount' => (clone $baseQuery)->whereHas('customer', fn($q) => $q->where('status', 'terminated'))->whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('amount'),
@@ -1665,10 +1690,8 @@ class InvoiceController extends Controller
         }
 
         $tab = $request->query('tab', 'semua');
-        $this->applyTabFilter($query, $tab, $today, $cycleEnd);
-        if ($tab === 'semua') {
-            \App\Support\InvoiceListingPeriod::apply($query, \App\Support\InvoiceListingPeriod::resolve($request));
-        }
+        $listingPeriod = \App\Support\InvoiceListingPeriod::resolve($request);
+        $this->applyTabFilter($query, $tab, $today, $cycleEnd, $listingPeriod);
 
         if ($request->filled('search')) {
             $search = strtolower($request->search);
@@ -1813,10 +1836,8 @@ class InvoiceController extends Controller
         }
 
         $tab = $request->query('tab', 'semua');
-        $this->applyTabFilter($query, $tab, $today, $cycleEnd);
-        if ($tab === 'semua') {
-            \App\Support\InvoiceListingPeriod::apply($query, \App\Support\InvoiceListingPeriod::resolve($request));
-        }
+        $listingPeriod = \App\Support\InvoiceListingPeriod::resolve($request);
+        $this->applyTabFilter($query, $tab, $today, $cycleEnd, $listingPeriod);
 
         if ($request->filled('search')) {
             $search = strtolower($request->search);
@@ -1877,9 +1898,12 @@ class InvoiceController extends Controller
     /**
      * Filter tab invoice yang 100% sinkron dengan penghitungan badge $stats.
      */
-    private function applyTabFilter($targetQuery, string $tab, $today, $cycleEnd = null): void
+    private function applyTabFilter($targetQuery, string $tab, $today, $cycleEnd = null, ?string $listingPeriod = null): void
     {
         $cycleEnd = $cycleEnd ?: now()->endOfMonth();
+        $currentPeriodStr = now()->setTimezone(config('billing.timezone', 'Asia/Jakarta'))->format('Y-m');
+        $effectivePeriod = $listingPeriod ?: $currentPeriodStr;
+        $isCurrentPeriod = ($effectivePeriod === $currentPeriodStr);
 
         if ($tab === 'prorata') {
             \App\Support\InvoiceProrataFilter::only($targetQuery);
@@ -1892,20 +1916,34 @@ class InvoiceController extends Controller
             });
 
             if ($tab === 'semua') {
+                \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
                 \App\Support\InvoiceProrataFilter::exclude($targetQuery);
             } elseif ($tab === 'belum_lunas') {
-                \App\Support\UnpaidArrearsFilter::apply($targetQuery, now());
+                if ($isCurrentPeriod) {
+                    \App\Support\UnpaidArrearsFilter::apply($targetQuery, now());
+                } else {
+                    \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
+                    $targetQuery->whereIn('status', ['unpaid', 'partial', 'overdue']);
+                }
                 \App\Support\InvoiceProrataFilter::exclude($targetQuery);
                 $targetQuery->whereHas('customer', fn($q) => $q->where('status', '!=', 'terminated'));
             } elseif ($tab === 'jatuh_tempo') {
-                \App\Support\UnpaidArrearsFilter::applyCurrentDue($targetQuery, now());
+                if ($isCurrentPeriod) {
+                    \App\Support\UnpaidArrearsFilter::applyCurrentDue($targetQuery, now());
+                } else {
+                    \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
+                    $targetQuery->whereIn('status', ['unpaid', 'overdue'])
+                        ->whereDoesntHave('payments', fn ($p) => $p->where('status', 'verified')->where('amount', '>', 0));
+                    $this->applyOverdueCondition($targetQuery, $today);
+                }
                 $targetQuery->whereHas('customer', fn($q) => $q->where('status', '!=', 'terminated'));
             } elseif ($tab === 'piutang') {
+                \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
                 $targetQuery->where('status', 'partial')
                     ->whereHas('customer', fn($q) => $q->where('status', '!=', 'terminated'));
             } elseif ($tab === 'lunas') {
                 $targetQuery->where('status', 'paid');
-                \App\Support\InvoiceListingPeriod::applyCurrent($targetQuery);
+                \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
             } elseif ($tab === 'upgrade') {
                 $targetQuery->where(function($q) {
                     $q->whereIn('billing_type', ['upgrade', 'downgrade'])

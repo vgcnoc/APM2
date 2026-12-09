@@ -4,8 +4,11 @@
         <div v-if="$can('invoices_card_summary')" v-can="'invoices_card_summary'" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
             <!-- Card 1: Total Belum Lunas -->
             <div class="bg-white rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-gray-100 shadow-sm flex items-center justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Total Belum Lunas</p>
+                <div class="min-w-0">
+                    <div class="flex items-center flex-wrap gap-1.5 mb-1">
+                        <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Total Belum Lunas</p>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">{{ activePeriodLabel }}</span>
+                    </div>
                     <h3 class="text-lg sm:text-xl font-black text-gray-900 break-words leading-tight">{{ formatCurrency(stats?.total_unpaid_amount) }}</h3>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-red-500 shrink-0">
@@ -15,8 +18,11 @@
 
             <!-- Card 2: Tagihan Jatuh Tempo -->
             <div class="bg-white rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-gray-100 shadow-sm flex items-center justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Tagihan Jatuh Tempo</p>
+                <div class="min-w-0">
+                    <div class="flex items-center flex-wrap gap-1.5 mb-1">
+                        <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Tagihan Jatuh Tempo</p>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-red-50 text-red-600">{{ activePeriodLabel }}</span>
+                    </div>
                     <h3 class="text-lg sm:text-xl font-black text-red-600 break-words leading-tight">{{ formatCurrency(stats?.total_jatuh_tempo_amount) }}</h3>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center text-red-600 shrink-0">
@@ -26,8 +32,11 @@
 
             <!-- Card 3: Total Piutang -->
             <div class="bg-white rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-gray-100 shadow-sm flex items-center justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Total Piutang</p>
+                <div class="min-w-0">
+                    <div class="flex items-center flex-wrap gap-1.5 mb-1">
+                        <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Total Piutang</p>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700">{{ activePeriodLabel }}</span>
+                    </div>
                     <h3 class="text-lg sm:text-xl font-black text-amber-600 break-words leading-tight">{{ formatCurrency(stats?.total_piutang_amount) }}</h3>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-500 shrink-0">
@@ -35,10 +44,13 @@
                 </div>
             </div>
 
-            <!-- Card 4: Pendapatan Bulan Ini -->
+            <!-- Card 4: Pendapatan Periode -->
             <div class="bg-white rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-gray-100 shadow-sm flex items-center justify-between">
-                <div>
-                    <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Pendapatan Bulan Ini</p>
+                <div class="min-w-0">
+                    <div class="flex items-center flex-wrap gap-1.5 mb-1">
+                        <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Pendapatan</p>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700">{{ hasDateRangeFilter ? 'Filter Tanggal' : activePeriodLabel }}</span>
+                    </div>
                     <h3 class="text-lg sm:text-xl font-black text-emerald-600 break-words leading-tight">{{ formatCurrency(stats?.total_paid_amount) }}</h3>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-500 shrink-0">
@@ -161,7 +173,7 @@
         >
             <template #filters>
                 <div class="flex flex-wrap items-center gap-2.5 w-full">
-                    <label v-if="filterTabVal === 'semua'" v-can="'invoices_filter_period'" class="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-2.5 py-1.5 shadow-2xs text-xs font-semibold text-slate-700">
+                    <label v-if="isPeriodFilterTab" v-can="'invoices_filter_period'" class="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-2.5 py-1.5 shadow-2xs text-xs font-semibold text-slate-700">
                         <span>Periode Tagihan</span>
                         <input type="month" v-model="filterPeriodVal" @change="applyFilters" class="border-0 p-0 text-xs text-gray-700 focus:ring-0 bg-transparent cursor-pointer" aria-label="Periode tagihan" />
                     </label>
@@ -2560,6 +2572,19 @@ const filterPeriodVal = ref(props.filters?.period || '');
 const filterStartDate = ref(props.filters?.start_date || '');
 const filterEndDate = ref(props.filters?.end_date || '');
 
+const PERIOD_FILTER_TABS = ['semua', 'belum_lunas', 'jatuh_tempo', 'piutang', 'lunas'];
+const isPeriodFilterTab = computed(() => PERIOD_FILTER_TABS.includes(filterTabVal.value || 'semua'));
+const hasDateRangeFilter = computed(() => !!(filterStartDate.value || filterEndDate.value));
+const activePeriodLabel = computed(() => {
+    const raw = filterPeriodVal.value || props.filters?.period || '';
+    const match = String(raw).match(/^(\d{4})-(\d{2})$/);
+    if (!match) return 'Bulan Ini';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const mIdx = parseInt(match[2], 10) - 1;
+    if (mIdx < 0 || mIdx > 11) return raw;
+    return `${months[mIdx]} ${match[1]}`;
+});
+
 const availableBanks = computed(() => {
     if (props.available_banks && Array.isArray(props.available_banks) && props.available_banks.length > 0) {
         return props.available_banks;
@@ -2647,7 +2672,7 @@ function applyFilters() {
         package_id: filterPackageVal.value || undefined,
         billing_type: filterBillingTypeVal.value || undefined,
         bank: filterBankVal.value || undefined,
-        period: filterTabVal.value === 'semua' ? (filterPeriodVal.value || undefined) : undefined,
+        period: isPeriodFilterTab.value ? (filterPeriodVal.value || undefined) : undefined,
         start_date: filterStartDate.value || undefined,
         end_date: filterEndDate.value || undefined,
     }, { preserveState: true, preserveScroll: true, replace: true });
@@ -2699,7 +2724,7 @@ function exportExcel() {
     if (filterPackageVal.value) params.set('package_id', filterPackageVal.value);
     if (filterBillingTypeVal.value) params.set('billing_type', filterBillingTypeVal.value);
     if (filterBankVal.value) params.set('bank', filterBankVal.value);
-    if (filterTabVal.value === 'semua' && filterPeriodVal.value) params.set('period', filterPeriodVal.value);
+    if (isPeriodFilterTab.value && filterPeriodVal.value) params.set('period', filterPeriodVal.value);
     if (filterStartDate.value) params.set('start_date', filterStartDate.value);
     if (filterEndDate.value) params.set('end_date', filterEndDate.value);
     
@@ -2716,7 +2741,7 @@ function printList(mode = 'print') {
     if (filterPackageVal.value) params.set('package_id', filterPackageVal.value);
     if (filterBillingTypeVal.value) params.set('billing_type', filterBillingTypeVal.value);
     if (filterBankVal.value) params.set('bank', filterBankVal.value);
-    if (filterTabVal.value === 'semua' && filterPeriodVal.value) params.set('period', filterPeriodVal.value);
+    if (isPeriodFilterTab.value && filterPeriodVal.value) params.set('period', filterPeriodVal.value);
     if (filterStartDate.value) params.set('start_date', filterStartDate.value);
     if (filterEndDate.value) params.set('end_date', filterEndDate.value);
     
