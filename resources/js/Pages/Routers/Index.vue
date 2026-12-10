@@ -718,6 +718,12 @@
                         </div>
                     </div>
 
+                    <div v-if="isForceScript" role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+                        <strong>Mode Force:</strong> hapus dan pasang ulang entri integrasi VIZBILL. VPN/RADIUS dapat terputus sementara.
+                        Simpan backup dan jalankan via Winbox lokal/MAC, bukan melalui VPN yang diganti.
+                        Akun pelanggan tidak dihapus; profil dan pool diperbarui di tempat. Ini bukan reset seluruh router.
+                    </div>
+
                     <!-- Script Textarea -->
                     <div class="relative">
                         <textarea 
@@ -729,7 +735,7 @@
                     </div>
                 </div>
 
-                <div class="bg-slate-50/80 px-6 py-4 border-t border-slate-100 flex items-center justify-between gap-3">
+                <div class="bg-slate-50/80 px-6 py-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                     <Link 
                         :href="`/radius/nas`" 
                         class="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1"
@@ -737,7 +743,11 @@
                         <span>Buka Pengaturan Lengkap FreeRADIUS (NAS) →</span>
                     </Link>
 
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center justify-end gap-2">
+                        <button type="button" @click="toggleForceScript" :aria-pressed="isForceScript"
+                            class="px-4 py-2 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-colors dark:text-rose-200 dark:bg-rose-950/40 dark:border-rose-800">
+                            {{ isForceScript ? 'Kembali ke Script Normal' : 'Force Script' }}
+                        </button>
                         <button 
                             @click="closeScriptModal" 
                             class="px-4 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors shadow-2xs"
@@ -751,7 +761,7 @@
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                             </svg>
-                            <span>{{ isScriptCopied ? 'Tersalin ke Clipboard! ✅' : 'Salin Seluruh Script' }}</span>
+                            <span>{{ isScriptCopied ? 'Tersalin ke Clipboard! ✅' : (isForceScript ? 'Salin Force Script' : 'Salin Seluruh Script') }}</span>
                         </button>
                     </div>
                 </div>
@@ -766,7 +776,7 @@ import { useForm, router, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import { buildOpenVpnClientCommand, buildProxyRedirectCommand, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
+import { buildOpenVpnClientCommand, buildProxyRedirectCommand, buildForceRouterScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
 
 const props = defineProps({
     routers: Object,
@@ -994,6 +1004,7 @@ const activeScriptRouter = ref(null);
 const scriptOsVersion = ref(defaultRouterOsVersion);
 const generatedRouterScript = ref('');
 const isScriptCopied = ref(false);
+const isForceScript = ref(false);
 
 function rosEscape(src) {
     if (!src) return '';
@@ -1161,11 +1172,45 @@ function buildRouterScript() {
     L.push(`#   Password API  : ${apiPass}`);
 
     generatedRouterScript.value = L.join('\n');
+    isScriptCopied.value = false;
+    if (isForceScript.value) {
+        try {
+            generatedRouterScript.value = buildForceRouterScript({
+                script: generatedRouterScript.value, nas: nasItem, osVersion: scriptOsVersion.value,
+            });
+        } catch (error) {
+            isForceScript.value = false;
+            Swal.fire({ icon: 'error', title: 'Force Script tidak dapat dibuat', text: error.message });
+        }
+    }
+}
+
+async function toggleForceScript() {
+    if (isForceScript.value) {
+        isForceScript.value = false;
+        buildRouterScript();
+        return;
+    }
+    const target = activeScriptRouter.value;
+    if (!target) return;
+    const result = await Swal.fire({
+        icon: 'warning',
+        title: 'Buat Force Script?',
+        text: 'Skrip akan menghapus dan memasang ulang entri integrasi VIZBILL saat Anda menjalankannya di MikroTik. VPN/RADIUS dapat terputus sementara. Simpan backup dan gunakan Winbox lokal/MAC. Akun pelanggan tidak dihapus; profil/pool diperbarui di tempat. Tombol ini hanya menyiapkan skrip, tidak menjalankannya.',
+        showCancelButton: true,
+        confirmButtonText: 'Buat Force Script',
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#be123c',
+    });
+    if (!result.isConfirmed || !isScriptModalOpen.value || activeScriptRouter.value !== target) return;
+    isForceScript.value = true;
+    buildRouterScript();
 }
 
 function openScriptModal(routerData) {
     activeScriptRouter.value = routerData;
     isScriptCopied.value = false;
+    isForceScript.value = false;
     scriptOsVersion.value = defaultRouterOsVersion;
     buildRouterScript();
     isScriptModalOpen.value = true;

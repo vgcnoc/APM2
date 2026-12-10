@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc';
-import { buildOpenVpnClientCommand, buildProxyRedirectCommand, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles, routerOsReleaseSnapshot } from '../../resources/js/Utils/routeros-script.mjs';
+import { buildOpenVpnClientCommand, buildProxyRedirectCommand, buildForceRouterScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles, routerOsReleaseSnapshot } from '../../resources/js/Utils/routeros-script.mjs';
 
 const nas = {
     id: 1, shortname: 'TEST-ROUTER', secret: 'test-secret',
@@ -20,7 +20,7 @@ const previousSelections = [
     'v7-26rc2',
 ];
 
-function generate(page, entry, outputName, osVersion, overrides = {}) {
+function generate(page, entry, outputName, osVersion, overrides = {}, force = false) {
     const source = readFileSync(new URL('../../resources/js/Pages/' + page + '/Index.vue', import.meta.url), 'utf8');
     const extract = name => {
         const start = source.indexOf('function ' + name + '(');
@@ -42,8 +42,11 @@ function generate(page, entry, outputName, osVersion, overrides = {}) {
         selectedNasId: { value: nas.id },
         scriptOsVersion: { value: osVersion },
         selectedOs: { value: osVersion },
+        isForceScript: { value: force },
+        isScriptCopied: { value: false },
+        Swal: { fire: options => { throw new Error(options.text || 'Unexpected alert'); } },
         [outputName]: output,
-        buildOpenVpnClientCommand, buildProxyRedirectCommand, getRouterOsProfile,
+        buildOpenVpnClientCommand, buildProxyRedirectCommand, buildForceRouterScript, getRouterOsProfile,
     };
     vm.runInNewContext(extract('rosEscape') + '\n' + extract(entry) + '\n' + entry + '();', context);
     return output.value;
@@ -182,5 +185,121 @@ test('newer profiles do not guess a TLS-crypt or GCM setup absent on the server'
         assert.match(command, /cipher=aes256-cbc auth=sha1/);
         assert.doesNotMatch(command, /cipher=\S*gcm|auth=sha384|tls-crypt=/);
         assert.match(getRouterOsProfile(osVersion).note, /server VPS belum menggunakannya/);
+    }
+});
+for (const profile of routerOsProfiles) {
+    test('force mode safely replaces integration entries for ' + profile.value, () => {
+        const script = generate('Routers', 'buildRouterScript', 'generatedRouterScript', profile.value, {}, true);
+        assert.match(script, /^# FORCE SCRIPT VIZBILL/);
+        assert.ok(script.endsWith('\n}'));
+        const cleanup = script.indexOf('/system scheduler remove');
+        assert.ok(script.indexOf('kelompok RouterOS tidak sesuai') < cleanup);
+        assert.ok(script.indexOf('bukan milik grup VIZBILL-API') < cleanup);
+        assert.match(script, /:local vizbillApiIds \[\/user find name="test-api"\]/);
+        assert.match(script, /:if \(\[:len \$vizbillApiIds\] > 0\) do=\{ \/user remove \$vizbillApiIds \}/);
+        assert.match(script, /\/radius remove \[find comment="VIZBILLRADIUS"\]/);
+        assert.doesNotMatch(script, /find comment~|find name~"APM2|find list=APM2/);
+        assert.doesNotMatch(script, /\/system reset|\/ppp secret remove|\/ip hotspot user remove|\/interface (ethernet|bridge) remove|remove \[find\s*\]/);
+        assert.doesNotMatch(script, /\/ppp profile remove|\/ip hotspot user profile remove|\/ip pool remove/);
+        assert.match(script, /\/ppp profile set \[\/ppp profile find name="VIZBILLRADIUS"\]/);
+        assert.match(script, /\/ip hotspot user profile set \[\/ip hotspot user profile find name="VIZBILLRADIUS"\]/);
+        assert.match(script, /\/ip pool set/);
+        assert.ok(script.indexOf('/interface ovpn-client remove') < script.indexOf('/interface ovpn-client add'));
+        assert.match(script, /\/interface ovpn-client add disabled=no/);
+        const vpn = script.split('\n').find(line => line.startsWith('/interface ovpn-client add'));
+        assert.ok(vpn.includes(profile.major === 6 ? 'cipher=aes256 ' : 'protocol=tcp cipher=aes256-cbc '));
+        const deletes = script.split('\n').filter(line => /^\/.* (remove|rem) /.test(line));
+        assert.equal(deletes.length, 10);
+        for (const line of deletes) assert.match(line, /VIZBILL|vizbillfailovervpn/);
+    });
+
+    test('force preflight validates the selected ROS family for ' + profile.value, () => {
+        const script = generate('Routers', 'buildRouterScript', 'generatedRouterScript', profile.value, {}, true);
+        const pattern = script.match(/vizbillRosVersion ~ "([^"]+)"/)[1].replace(/\\\$/g, '$');
+        const accepts = new RegExp(pattern);
+        for (const [version, group] of [
+            ['6.49.24 (long-term)', 'v6'], ['7.1 (stable)', 'v7-legacy'],
+            ['7.9.2 (stable)', 'v7-legacy'], ['7.14.3 (stable)', 'v7-legacy'],
+            ['7.15.3 (stable)', 'v7-modern'], ['7.20 (stable)', 'v7-modern'],
+            ['7.25.3 (stable)', 'v7-modern'], ['7.26rc2 (testing)', 'v7-modern'],
+            ['8.1 (stable)', 'unsupported'],
+        ]) assert.equal(accepts.test(version), group === profile.value, version);
+    });
+}
+
+test('force generation refuses protected or incomplete API/RADIUS/VPN credentials', () => {
+    const script = generate('Routers', 'buildRouterScript', 'generatedRouterScript', 'v7-modern');
+    for (const changes of [
+        { api_user: 'admin' }, { api_user: ' Admin ' }, { api_user: 'api\ninjected' },
+        { api_password: '' }, { secret: '' }, { vpn_password: '' }, { vpn_user: '' },
+    ]) {
+        assert.throws(() => buildForceRouterScript({ script, nas: { ...nas, ...changes }, osVersion: 'v7-modern' }), /Force Script/);
+    }
+    assert.throws(() => buildForceRouterScript({ script: '', nas, osVersion: 'v7-modern' }), /Force Script/);
+});
+
+test('normal mode remains a normal script and does not gain force preflight/cleanup', () => {
+    const script = generate('Routers', 'buildRouterScript', 'generatedRouterScript', 'v7-modern');
+    assert.doesNotMatch(script, /FORCE SCRIPT VIZBILL|vizbillApiIds|FORCE dibatalkan/);
+});
+
+test('force direct-IP mode rebuilds RADIUS without adding an unwanted VPN client', () => {
+    const script = generate('Routers', 'buildRouterScript', 'generatedRouterScript', 'v7-modern', { vpn: { enabled: false } }, true);
+    assert.match(script, /\/radius add address=139\.190\.109\.74/);
+    assert.doesNotMatch(script, /\/interface ovpn-client add/);
+});
+
+test('Force Script UI is pale red, explicit, and has a visible disruption warning', () => {
+    const source = readFileSync(new URL('../../resources/js/Pages/Routers/Index.vue', import.meta.url), 'utf8');
+    assert.match(source, /@click="toggleForceScript" :aria-pressed="isForceScript"/);
+    assert.match(source, /text-rose-700 bg-rose-50 border border-rose-200/);
+    assert.match(source, /v-if="isForceScript" role="alert"/);
+    assert.match(source, /Simpan backup dan jalankan via Winbox lokal\/MAC/);
+    assert.match(source, /'Salin Force Script'/);
+});
+
+function forceToggleContext(confirmed, overrides = {}) {
+    const source = readFileSync(new URL('../../resources/js/Pages/Routers/Index.vue', import.meta.url), 'utf8');
+    const start = source.indexOf('async function toggleForceScript(');
+    const code = source.slice(start, source.indexOf('\n}', start) + 2);
+    const calls = [];
+    const context = {
+        isForceScript: { value: false }, isScriptModalOpen: { value: true },
+        activeScriptRouter: { value: { id: 1 } },
+        buildRouterScript: () => calls.push('build'),
+        Swal: { fire: async () => { calls.push('confirm'); return { isConfirmed: confirmed }; } },
+        ...overrides,
+    };
+    return { context, calls, invoke: () => vm.runInNewContext(code + '\ntoggleForceScript();', context) };
+}
+
+test('canceling Force Script never switches mode or copies/runs a script', async () => {
+    const { context, calls, invoke } = forceToggleContext(false);
+    await invoke();
+    assert.equal(context.isForceScript.value, false);
+    assert.deepEqual(calls, ['confirm']);
+});
+
+test('confirmed Force Script only generates preview; switching back needs no extra prompt', async () => {
+    const { context, calls, invoke } = forceToggleContext(true);
+    await invoke();
+    assert.equal(context.isForceScript.value, true);
+    assert.deepEqual(calls, ['confirm', 'build']);
+    await invoke();
+    assert.equal(context.isForceScript.value, false);
+    assert.deepEqual(calls, ['confirm', 'build', 'build']);
+});
+
+test('closing or changing router while confirming cannot enable force on a different target', async () => {
+    for (const change of ['close', 'router']) {
+        const result = forceToggleContext(true);
+        result.context.Swal.fire = async () => {
+            if (change === 'close') result.context.isScriptModalOpen.value = false;
+            else result.context.activeScriptRouter.value = { id: 2 };
+            return { isConfirmed: true };
+        };
+        await result.invoke();
+        assert.equal(result.context.isForceScript.value, false);
+        assert.deepEqual(result.calls, []);
     }
 });

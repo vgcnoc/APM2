@@ -81,3 +81,62 @@ export function buildOpenVpnClientCommand({ osVersion, endpoint, index = 0, nas 
 export function buildProxyRedirectCommand({ isolirUrl, publicIp }) {
     return `/ip proxy access add action=deny redirect-to=${quote(isolirUrl)} comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL" dst-address=!${publicIp} local-port=8097;`;
 }
+// Force rebuild reserved integration entries only. Subscriber accounts and
+// profile/pool bindings are preserved; preflight errors stop the outer block.
+export function buildForceRouterScript({ script, nas, osVersion }) {
+    const profile = getRouterOsProfile(osVersion);
+    const apiUser = String(nas.api_user || 'VIZBILLAPI');
+    if (!script?.trim() || !nas.api_password || !nas.secret) {
+        throw new Error('Kredensial API dan secret RADIUS harus lengkap sebelum membuat Force Script.');
+    }
+    if (apiUser.trim().toLowerCase() === 'admin' || /[\x00-\x1f\x7f]/.test(apiUser)) {
+        throw new Error('Force Script memerlukan akun API khusus VIZBILL, bukan akun admin.');
+    }
+    if (script.includes('/interface ovpn-client add ') && (!nas.vpn_user || !nas.vpn_password)) {
+        throw new Error('Username dan password VPN harus lengkap sebelum membuat Force Script.');
+    }
+    const menus = [
+        '/user', '/radius', '/ip hotspot user profile', '/ppp profile',
+        '/ip firewall address-list', '/ip proxy access', '/ip firewall nat',
+        '/ip firewall filter', '/system scheduler', '/interface l2tp-client',
+        '/interface sstp-client', '/interface ovpn-client', '/ip route',
+    ];
+    const body = script.replace(/\r\n/g, '\n').split('\n')
+        .filter(line => !menus.some(menu => line.startsWith(menu + ' remove ') || line.startsWith(menu + ' rem ')))
+        .map(line => {
+            const match = /^(\/ip hotspot user profile|\/ppp profile) add name=(VIZBILLRADIUS(?:-Short|-Long)?|VIZBILLVPN) (.+);$/.exec(line);
+            if (!match) return line;
+            const [, menu, name, settings] = match;
+            const selector = '[' + menu + ' find name=' + quote(name) + ']';
+            return ':if ([:len ' + selector + '] = 0) do={ ' + menu + ' add name=' + quote(name) + ' ' + settings + ' } else={ ' + menu + ' set ' + selector + ' ' + settings + ' };';
+        });
+    const versionPattern = profile.major === 6 ? '^6[.]'
+        : profile.messageAuth
+            ? '^7[.](1[5-9]|[2-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)'
+            : '^7[.]([1-9]|1[0-4])([.]|[a-z]| |$)';
+    const vpnNames = quote('^VIZBILL-VPN-([0-9]+|BACKUP-L2TP)$');
+    return [
+        '# FORCE SCRIPT VIZBILL - HAPUS ENTRI INTEGRASI LAMA DAN PASANG KONFIGURASI BARU',
+        '# Simpan backup dahulu. Jalankan via Winbox lokal/MAC, bukan melalui VPN yang akan diganti.',
+        '# VPN/RADIUS dapat terputus sementara. Akun pelanggan tidak dihapus; profil/pool diperbarui di tempat.',
+        '{',
+        ':local vizbillRosVersion [/system resource get version];',
+        ':if (!($vizbillRosVersion ~ ' + quote(versionPattern) + ')) do={ :error "FORCE dibatalkan: kelompok RouterOS tidak sesuai. Belum ada konfigurasi yang dihapus." };',
+        ':local vizbillApiIds [/user find name=' + quote(apiUser) + '];',
+        ':if ([:len $vizbillApiIds] > 0) do={ :if ([/user get $vizbillApiIds group] != "VIZBILL-API") do={ :error "FORCE dibatalkan: akun API yang sama bukan milik grup VIZBILL-API. Belum ada konfigurasi yang dihapus." } };',
+        '### HAPUS HANYA ENTRI INTEGRASI DENGAN NAMA/KOMENTAR KHUSUS VIZBILL ###',
+        '/system scheduler remove [find name="vizbillfailovervpn"];',
+        '/ip route remove [find comment="STATIC ROUTE BY VIZBILL"];',
+        ...['ovpn-client', 'sstp-client', 'l2tp-client'].map(menu => '/interface ' + menu + ' remove [find name~' + vpnNames + '];'),
+        ':if ([:len $vizbillApiIds] > 0) do={ /user remove $vizbillApiIds };',
+        '/radius remove [find comment="VIZBILLRADIUS"];',
+        '/ip proxy access remove [find comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL"];',
+        '/ip firewall nat remove [find comment="VIZBILLISOLIR"];',
+        '/ip firewall filter remove [find comment="VIZBILLISOLIR"];',
+        '/ip firewall address-list remove [find list="VIZBILLBYPASS"];',
+        '### PASANG KONFIGURASI TERBARU; PERTAHANKAN RELASI PROFIL PELANGGAN ###',
+        ...body,
+        ':put "VIZBILL Force Script selesai. Periksa status VPN dan RADIUS.";',
+        '}',
+    ].join('\n');
+}
