@@ -692,13 +692,13 @@
                                 @change="buildRouterScript" 
                                 class="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500"
                             >
-                                <option value="v7">RouterOS v7 (Rekomendasi)</option>
-                                <option value="v6">RouterOS v6</option>
+                                <option v-for="profile in routerOsProfiles" :key="profile.value" :value="profile.value">{{ profile.label }}</option>
                             </select>
                         </div>
                     </div>
 
                     <!-- Credential Quick View -->
+                    <p class="text-xs" :class="getRouterOsProfile(scriptOsVersion).experimental ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600'">{{ getRouterOsProfile(scriptOsVersion).note }} Pilih sesuai hasil /system resource print; versi patch mengikuti profil yang sama.</p>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/70 font-mono text-xs">
                         <div>
                             <span class="text-[10px] uppercase font-bold text-slate-400 block font-sans">Host / IP API</span>
@@ -766,6 +766,7 @@ import { useForm, router, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { buildOpenVpnClientCommand, buildProxyRedirectCommand, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
 
 const props = defineProps({
     routers: Object,
@@ -990,7 +991,7 @@ function checkConnections(forceRefresh = false) {
 // Script MikroTik Generation
 const isScriptModalOpen = ref(false);
 const activeScriptRouter = ref(null);
-const scriptOsVersion = ref('v7');
+const scriptOsVersion = ref(defaultRouterOsVersion);
 const generatedRouterScript = ref('');
 const isScriptCopied = ref(false);
 
@@ -1011,7 +1012,7 @@ function buildRouterScript() {
 
     const routerItem = activeScriptRouter.value;
     const nasItem = routerItem.nas || {};
-    const v6 = scriptOsVersion.value === 'v6';
+    const osProfile = getRouterOsProfile(scriptOsVersion.value);
     const publicIp = props.serverIp || window.location.hostname || '157.66.140.17';
     const vpnOn = props.vpn?.enabled && nasItem.vpn_user && nasItem.vpn_ip;
     const radiusIp = vpnOn ? (props.vpn?.gateway || '10.254.0.1') : publicIp;
@@ -1036,7 +1037,9 @@ function buildRouterScript() {
 
     const L = [];
     L.push(`# COPY PASTE ALL SCRIPTS TO THE NEW MIKROTIK TERMINAL`);
-    L.push(`# VIZBILL RADIUS - RouterOS ${v6 ? 'v6' : 'v7'} - Router: ${name}`);
+    L.push(`# VIZBILL RADIUS - ${osProfile.label} - Router: ${name}`);
+    L.push(`# ${osProfile.note}`);
+    L.push(`# Periksa versi router dengan /system resource print; pilih profil minor yang sama.`);
     L.push(`#############################################################`);
     L.push(`/system identity set name="${name}";`);
     L.push(`/ip dns set allow-remote-requests=yes;`);
@@ -1055,7 +1058,7 @@ function buildRouterScript() {
     L.push(`/radius incoming set accept=yes port=${coaPort};`);
     L.push(`/radius rem [find comment~"APM2RADIUS"];`);
     L.push(`/radius rem [find comment~"VIZBILLRADIUS"];`);
-    L.push(`/radius add address=${radiusIp}${vpnOn ? ` src-address=${nasItem.vpn_ip}` : ''} comment="VIZBILLRADIUS" authentication-port=1812 accounting-port=1813 secret="${secret}" service=ppp,hotspot timeout=3s;`);
+    L.push(`/radius add address=${radiusIp}${vpnOn ? ` src-address=${nasItem.vpn_ip}` : ''} comment="VIZBILLRADIUS" authentication-port=1812 accounting-port=1813 secret="${secret}" service=ppp,hotspot timeout=3s${osProfile.messageAuth ? ' require-message-auth=yes-for-request-resp' : ''};`);
     L.push(``);
 
     L.push(`### 3. IP POOL PELANGGAN ###`);
@@ -1083,11 +1086,7 @@ function buildRouterScript() {
     L.push(`/ip proxy set enabled=yes port=8097;`);
     L.push(`/ip proxy access rem [find comment~"APM2"];`);
     L.push(`/ip proxy access rem [find comment~"VIZBILL"];`);
-    if (v6) {
-        L.push(`/ip proxy access add action=deny redirect-to="${isolirUrl}" comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL" dst-address=!${publicIp} local-port=8097;`);
-    } else {
-        L.push(`/ip proxy access add action=redirect action-data="${isolirUrl}" comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL" dst-address=!${publicIp} local-port=8097;`);
-    }
+    L.push(buildProxyRedirectCommand({ isolirUrl, publicIp }));
     L.push(`/ip firewall nat remove [find comment="APM2ISOLIR"];`);
     L.push(`/ip firewall nat remove [find comment="VIZBILLISOLIR"];`);
     L.push(`/ip firewall nat add action=redirect chain=dstnat comment=VIZBILLISOLIR dst-address-list=!VIZBILLBYPASS dst-port=80,443 protocol=tcp src-address-list=VIZBILLISOLIR to-ports=8097;`);
@@ -1110,8 +1109,9 @@ function buildRouterScript() {
         L.push(`/ppp profile remove [find name="APM2VPN"];`);
         L.push(`/ppp profile remove [find name="VIZBILLVPN"];`);
         L.push(`/ppp profile add name=VIZBILLVPN change-tcp-mss=yes only-one=default use-encryption=no comment="DEFAULT BY VIZBILL (DON'T CHANGE IT)";`);
+        L.push(`# PERINGATAN: identitas server VPN tidak diverifikasi; gunakan jaringan tepercaya.`);
         endpoints.forEach((ep, i) => {
-            L.push(`/interface ovpn-client add disabled=${i === 0 ? 'no' : 'yes'} connect-to=${ep} port=1195 name="VIZBILL-VPN-${i + 1}" profile=VIZBILLVPN user="${nasItem.vpn_user}" password="${nasItem.vpn_password}" add-default-route=no cipher=aes256 auth=sha1 certificate=none comment="OpenVPN NAS billing; IP tunnel: ${nasItem.vpn_ip}";`);
+            L.push(buildOpenVpnClientCommand({ osVersion: scriptOsVersion.value, endpoint: ep, index: i, nas: nasItem }));
         });
         if (backupOn) {
             L.push(`/interface l2tp-client add disabled=yes connect-to=${backup.endpoint} name="VIZBILL-VPN-BACKUP-L2TP" profile=VIZBILLVPN user="${nasItem.vpn_user}" password="${nasItem.vpn_password}" use-ipsec=yes ipsec-secret="${rosEscape(backup.ipsec_secret)}" add-default-route=no comment="L2TP/IPsec backup NAS billing; IP tunnel: ${nasItem.vpn_ip}";`);
@@ -1135,7 +1135,7 @@ function buildRouterScript() {
             `  :if ([:typeof $vizbillVpnIndex] != "num") do={ :set vizbillVpnIndex 0 }`,
             `  :local pingResult 0`,
             `  :do { :set pingResult [/ping $targetIP count=5 src-address=$srcIP] } on-error={ :set pingResult 0 }`,
-            `  :if ($pingResult = 0) do={`,
+            `  :if (($pingResult = 0) && ($vpnCount > 1)) do={`,
             `    :set vizbillVpnIndex (($vizbillVpnIndex + 1) % $vpnCount)`,
             `    :local selectedIface ($vpnIfaces->$vizbillVpnIndex)`,
             `    :local selectedName [/interface get $selectedIface name]`,
@@ -1148,8 +1148,8 @@ function buildRouterScript() {
             `}`,
         ].join('\n');
 
-        L.push(`### 9. SCHEDULER FAILOVER VPN (CEK TIAP 10 DETIK) ###`);
-        L.push(`/system scheduler add interval=10s name=vizbillfailovervpn start-time=startup policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon on-event="${rosEscape(failover)}";`);
+        L.push(`### 9. SCHEDULER FAILOVER VPN (CEK TIAP 1 MENIT; BERI WAKTU TLS TERSAMBUNG) ###`);
+        L.push(`/system scheduler add interval=1m name=vizbillfailovervpn start-time=startup policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon on-event="${rosEscape(failover)}";`);
         L.push(``);
     }
 
@@ -1166,7 +1166,7 @@ function buildRouterScript() {
 function openScriptModal(routerData) {
     activeScriptRouter.value = routerData;
     isScriptCopied.value = false;
-    scriptOsVersion.value = 'v7';
+    scriptOsVersion.value = defaultRouterOsVersion;
     buildRouterScript();
     isScriptModalOpen.value = true;
 }
