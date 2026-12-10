@@ -114,7 +114,7 @@ const props = defineProps({
     updateLabel: String, error: String, refreshing: Boolean, basemap: String, basemaps: Array, labels: Boolean,
     basemapLoading: Boolean, basemapError: String,
     layers: { type: Object, default: () => ({}) }, activeTool: String, routeAllowed: Boolean, finderAllowed: Boolean, locating: Boolean, fullscreen: Boolean,
-    fiberMode: { type: String, default: 'straight' }, fiberStats: { type: Object, default: () => ({ total: 0, completed: 0, road: 0, fallback: 0, loading: false }) },
+    fiberMode: { type: String, default: 'road' }, fiberStats: { type: Object, default: () => ({ total: 0, completed: 0, road: 0, fallback: 0, loading: false }) },
 });
 defineEmits(['update:query', 'update:searchFocused', 'update:area', 'update:basemap', 'update:labels', 'retry-basemap', 'select', 'layer', 'fiber-mode', 'retry-fiber', 'refresh', 'route', 'finder', 'ruler', 'locate', 'fit', 'fullscreen', 'guide']);
 const overview = ref(true);

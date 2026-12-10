@@ -623,7 +623,7 @@ let expiryTimer = null;
 let connectionRequest = null;
 let disposed = false;
 let fiberRequest = null;
-const fiberMode = ref('straight');
+const fiberMode = ref('road');
 const fiberStats = ref({ total: 0, completed: 0, road: 0, fallback: 0, loading: false });
 const fiberRouteCache = new Map();
 const fiberPreferenceKey = () => `vizbill:gis:fiber-path:${authUser.value.id || 'user'}`;
@@ -888,7 +888,10 @@ const calculateDistanceMeters = (lat1, lon1, lat2, lon2) => {
 
 // ═══ LEAFLET INITIALIZATION ═══
 onMounted(async () => {
-    try { if (localStorage.getItem(fiberPreferenceKey()) === 'road') fiberMode.value = 'road'; } catch {}
+    try {
+        const savedMode = localStorage.getItem(fiberPreferenceKey());
+        if (['straight', 'road'].includes(savedMode)) fiberMode.value = savedMode;
+    } catch {}
     resizeWorkspace();
     window.addEventListener('resize', resizeWorkspace);
     document.addEventListener('fullscreenchange', onFullscreenChange);
