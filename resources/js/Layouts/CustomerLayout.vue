@@ -39,6 +39,7 @@
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                 Tagihan
                             </Link>
+                            <a href="#kontak-support" class="px-3.5 py-2 rounded-xl text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium transition-colors">Kontak Support</a>
                         </div>
                     </div>
 
@@ -108,6 +109,7 @@
             <div v-if="showMobileMenu" class="sm:hidden border-t border-slate-100 bg-white px-4 pt-2 pb-4 space-y-1">
                 <Link href="/my/dashboard" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold" :class="route().current('customer-area.dashboard') ? 'text-indigo-700 bg-indigo-50' : 'text-slate-700 hover:bg-slate-50'">Beranda</Link>
                 <Link href="/my/billing" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold" :class="route().current('customer-area.billing') ? 'text-indigo-700 bg-indigo-50' : 'text-slate-700 hover:bg-slate-50'">Tagihan Saya</Link>
+                <a href="#kontak-support" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50">Kontak Support</a>
                 <Link v-if="isStaff" href="/" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-50">Panel Admin</Link>
             </div>
         </nav>
@@ -133,6 +135,32 @@
         <!-- Main Content Slot -->
         <main class="workspace-content max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 flex-1 w-full">
             <slot />
+            <section id="kontak-support" aria-labelledby="kontak-support-title" class="mt-8 scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-6">
+                <div class="mb-5">
+                    <h2 id="kontak-support-title" class="text-base font-bold text-slate-900 dark:text-slate-100">Kontak Support</h2>
+                    <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">Hubungi kami jika membutuhkan bantuan terkait layanan Anda.</p>
+                </div>
+                <dl class="grid gap-4 sm:grid-cols-3">
+                    <div class="min-w-0 rounded-xl bg-slate-50 p-4 dark:bg-slate-800">
+                        <dt class="text-xs font-semibold text-slate-500 dark:text-slate-400">Email</dt>
+                        <dd class="mt-1.5 break-words text-sm font-medium text-slate-900 dark:text-slate-100">
+                            <a v-if="supportEmail" :href="`mailto:${supportEmail}`" class="text-indigo-700 hover:underline dark:text-indigo-300">{{ supportEmail }}</a>
+                            <span v-else>Belum tersedia</span>
+                        </dd>
+                    </div>
+                    <div class="min-w-0 rounded-xl bg-slate-50 p-4 dark:bg-slate-800">
+                        <dt class="text-xs font-semibold text-slate-500 dark:text-slate-400">Nomor Telepon</dt>
+                        <dd class="mt-1.5 break-words text-sm font-medium text-slate-900 dark:text-slate-100">
+                            <a v-if="supportPhone && supportPhoneHref" :href="supportPhoneHref" class="text-indigo-700 hover:underline dark:text-indigo-300">{{ supportPhone }}</a>
+                            <span v-else>{{ supportPhone || 'Belum tersedia' }}</span>
+                        </dd>
+                    </div>
+                    <div class="min-w-0 rounded-xl bg-slate-50 p-4 dark:bg-slate-800">
+                        <dt class="text-xs font-semibold text-slate-500 dark:text-slate-400">Alamat Usaha</dt>
+                        <dd class="mt-1.5 whitespace-pre-line break-words text-sm font-medium text-slate-900 dark:text-slate-100">{{ supportAddress || 'Belum tersedia' }}</dd>
+                    </div>
+                </dl>
+            </section>
         </main>
 
         <!-- Footer -->
@@ -157,6 +185,13 @@ import AppLogo from '@/Components/AppLogo.vue';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
 
 const page = usePage();
+const supportEmail = 'helpdesk@viruzs.net';
+const supportPhone = '085880419642';
+const supportAddress = 'Pasar, Warungkiara, Kec. Wr. Kiara, Kabupaten Sukabumi, Jawa Barat 43362';
+const supportPhoneHref = computed(() => {
+    const digits = supportPhone.replace(/[^\d+]/g, '');
+    return /^\+?\d+$/.test(digits) ? `tel:${digits}` : '';
+});
 const showUserMenu = ref(false);
 const showMobileMenu = ref(false);
 
