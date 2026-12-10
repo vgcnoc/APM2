@@ -267,7 +267,7 @@
                     </div>
 
                     <!-- Terminal Script Box -->
-                    <p class="text-xs" :class="getRouterOsProfile(selectedOs).experimental ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600'">{{ getRouterOsProfile(selectedOs).note }} Pilih sesuai hasil /system resource print; versi patch mengikuti profil yang sama.</p>
+                    <p class="text-xs" :class="getRouterOsProfile(selectedOs).experimental ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600'">{{ getRouterOsProfile(selectedOs).note }} Pilih kelompok sesuai hasil /system resource print; versi patch mengikuti kelompok yang sama.</p>
                     <div class="space-y-2">
                         <div class="flex items-center justify-between">
                             <span class="text-xs font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
@@ -909,7 +909,7 @@ function generateScript() {
     L.push(`# COPY PASTE ALL SCRIPTS TO THE NEW MIKROTIK TERMINAL`);
     L.push(`# VIZBILL RADIUS - ${osProfile.label} - Router: ${name}`);
     L.push(`# ${osProfile.note}`);
-    L.push(`# Periksa versi router dengan /system resource print; pilih profil minor yang sama.`);
+    L.push(`# Periksa versi router dengan /system resource print; pilih kelompok yang mencakup versi router.`);
     L.push(`#############################################################`);
     L.push(`/system identity set name="${name}";`);
     L.push(`/ip dns set allow-remote-requests=yes;`);

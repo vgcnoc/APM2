@@ -4,7 +4,7 @@
  * Keep these settings aligned with the VIZBILL TCP/1195 server.
  * https://help.mikrotik.com/docs/spaces/ROS/pages/2031655/OpenVPN
  */
-export const defaultRouterOsVersion = 'v7-20';
+export const defaultRouterOsVersion = 'v7-modern';
 
 // Verified against MikroTik's release announcements, not a live update feed.
 // https://mikrotik.com/download/changelogs?channelFilter=&versionFilter=
@@ -16,42 +16,19 @@ export const routerOsReleaseSnapshot = Object.freeze({
     latestTesting: '7.26rc2',
 });
 
-function createRouterOs7Profile(minor, { value, label, experimental = false } = {}) {
-    const messageAuth = minor >= 15;
-    return Object.freeze({
-        value: value ?? `v7-${minor}`,
-        label: label ?? `RouterOS 7.${minor}.x`,
-        major: 7,
-        minor,
-        messageAuth,
-        experimental,
-        note: `${experimental ? 'TESTING: belum stabil; hanya untuk pengujian/lab. ' : ''}OpenVPN TCP/1195, AES-256-CBC. ${messageAuth
-            ? 'Balasan RADIUS wajib menyertakan Message-Authenticator (ROS 7.15+).'
-            : 'Tidak menambahkan parameter RADIUS yang baru tersedia di ROS 7.15.'}${minor >= 17
-            ? ' TLS-crypt/GCM tidak diaktifkan karena server VPS belum menggunakannya.'
-            : ''}`,
-    });
-}
-
-// One entry per stable minor release; patch releases use the same CLI profile.
-// RADIUS Message-Authenticator support was introduced in 7.15.
-// TLS-crypt (7.17) / SHA384 (7.20) are not enabled: the current server uses
-// TCP/1195, AES-256-CBC + SHA1 without TLS-crypt.
+// Group by actual emitted commands, not by every RouterOS release.
+// 7.15 introduced the RADIUS parameter; newer OpenVPN features are not used
+// by this server, so 7.17/7.20/etc. do not require separate script options.
 export const routerOsProfiles = Object.freeze([
-    createRouterOs7Profile(26, {
-        value: 'v7-26rc2',
-        label: `RouterOS ${routerOsReleaseSnapshot.latestTesting} (Testing / Lab)`,
-        experimental: true,
+    Object.freeze({
+        value: 'v7-modern', label: 'RouterOS v7.15 ke atas (termasuk 7.20)',
+        major: 7, messageAuth: true, experimental: false,
+        note: `OpenVPN TCP/1195, AES-256-CBC + SHA1. Balasan RADIUS wajib menyertakan Message-Authenticator (ROS 7.15+). TLS-crypt/GCM tidak diaktifkan karena server VPS belum menggunakannya. Mencakup Stable ${routerOsReleaseSnapshot.latestStable} dan Long-term ${routerOsReleaseSnapshot.latestLongTerm}; Beta/RC hanya untuk pengujian/lab.`,
     }),
-    ...Array.from({ length: routerOsReleaseSnapshot.latestStableMinor }, (_, index) => {
-        const minor = routerOsReleaseSnapshot.latestStableMinor - index;
-        return createRouterOs7Profile(minor, {
-            label: minor === routerOsReleaseSnapshot.latestStableMinor
-                ? `RouterOS 7.${minor}.x (Stable ${routerOsReleaseSnapshot.latestStable})`
-                : minor === Number(routerOsReleaseSnapshot.latestLongTerm.split('.')[1])
-                    ? `RouterOS 7.${minor}.x (Long-term ${routerOsReleaseSnapshot.latestLongTerm})`
-                    : undefined,
-        });
+    Object.freeze({
+        value: 'v7-legacy', label: 'RouterOS v7.1 – v7.14',
+        major: 7, messageAuth: false, experimental: false,
+        note: 'OpenVPN TCP/1195, AES-256-CBC + SHA1. Tanpa parameter require-message-auth yang baru tersedia di ROS 7.15.',
     }),
     Object.freeze({
         value: 'v6', label: 'RouterOS v6 (Legacy)', major: 6, minor: null,
@@ -62,9 +39,26 @@ export const routerOsProfiles = Object.freeze([
 
 export function getRouterOsProfile(osVersion) {
     // Preserve the old generic selection when an existing page retains state.
-    const value = osVersion === 'v7' ? defaultRouterOsVersion : osVersion;
+    let value = osVersion === 'v7' ? defaultRouterOsVersion : osVersion;
+    // Accept prior per-minor IDs without expanding the visible dropdown.
+    const legacyMinor = /^v7-([1-9]\d*)$/.exec(value);
+    if (legacyMinor) {
+        const minor = Number(legacyMinor[1]);
+        if (minor <= routerOsReleaseSnapshot.latestStableMinor) {
+            value = minor >= 15 ? 'v7-modern' : 'v7-legacy';
+        }
+    }
+    if (value === 'v7-26rc2') {
+        const modern = routerOsProfiles.find(item => item.value === 'v7-modern');
+        return Object.freeze({
+            ...modern,
+            label: `RouterOS ${routerOsReleaseSnapshot.latestTesting} (Testing / Lab)`,
+            experimental: true,
+            note: 'TESTING: belum stabil; hanya untuk pengujian/lab. ' + modern.note,
+        });
+    }
     const profile = routerOsProfiles.find(item => item.value === value);
-    if (!profile) throw new Error('Pilih RouterOS v6 atau versi minor v7 yang tersedia sebelum membuat script VPN.');
+    if (!profile) throw new Error('Pilih RouterOS v6 atau kelompok v7 yang tersedia sebelum membuat script VPN.');
     return profile;
 }
 

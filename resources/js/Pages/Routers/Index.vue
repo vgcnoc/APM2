@@ -698,7 +698,7 @@
                     </div>
 
                     <!-- Credential Quick View -->
-                    <p class="text-xs" :class="getRouterOsProfile(scriptOsVersion).experimental ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600'">{{ getRouterOsProfile(scriptOsVersion).note }} Pilih sesuai hasil /system resource print; versi patch mengikuti profil yang sama.</p>
+                    <p class="text-xs" :class="getRouterOsProfile(scriptOsVersion).experimental ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600'">{{ getRouterOsProfile(scriptOsVersion).note }} Pilih kelompok sesuai hasil /system resource print; versi patch mengikuti kelompok yang sama.</p>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/70 font-mono text-xs">
                         <div>
                             <span class="text-[10px] uppercase font-bold text-slate-400 block font-sans">Host / IP API</span>
@@ -1039,7 +1039,7 @@ function buildRouterScript() {
     L.push(`# COPY PASTE ALL SCRIPTS TO THE NEW MIKROTIK TERMINAL`);
     L.push(`# VIZBILL RADIUS - ${osProfile.label} - Router: ${name}`);
     L.push(`# ${osProfile.note}`);
-    L.push(`# Periksa versi router dengan /system resource print; pilih profil minor yang sama.`);
+    L.push(`# Periksa versi router dengan /system resource print; pilih kelompok yang mencakup versi router.`);
     L.push(`#############################################################`);
     L.push(`/system identity set name="${name}";`);
     L.push(`/ip dns set allow-remote-requests=yes;`);

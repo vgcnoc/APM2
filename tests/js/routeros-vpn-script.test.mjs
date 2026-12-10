@@ -14,6 +14,11 @@ const sources = [
     ['Routers', 'buildRouterScript', 'generatedRouterScript'],
     ['Radius/Nas', 'generateScript', 'generatedScript'],
 ];
+const previousSelections = [
+    'v7',
+    ...Array.from({ length: routerOsReleaseSnapshot.latestStableMinor }, (_, index) => 'v7-' + (index + 1)),
+    'v7-26rc2',
+];
 
 function generate(page, entry, outputName, osVersion, overrides = {}) {
     const source = readFileSync(new URL('../../resources/js/Pages/' + page + '/Index.vue', import.meta.url), 'utf8');
@@ -45,7 +50,7 @@ function generate(page, entry, outputName, osVersion, overrides = {}) {
 }
 
 for (const [page, entry, outputName] of sources) {
-    for (const osVersion of routerOsProfiles.map(profile => profile.value)) {
+    for (const osVersion of [...routerOsProfiles.map(profile => profile.value), ...previousSelections]) {
         test(page + ' generates the correct OpenVPN dialect for ' + osVersion, () => {
             const script = generate(page, entry, outputName, osVersion);
             const profile = getRouterOsProfile(osVersion);
@@ -94,7 +99,7 @@ for (const [page, entry, outputName] of sources) {
         assert.match(script, /\/radius add address=139\.190\.109\.74 comment=/);
     });
 
-    test(page + ' minor-version selector and explanatory note compile', () => {
+    test(page + ' grouped selector and explanatory note compile', () => {
         const file = new URL('../../resources/js/Pages/' + page + '/Index.vue', import.meta.url);
         const source = readFileSync(file, 'utf8');
         const { descriptor, errors } = parse(source);
@@ -104,6 +109,17 @@ for (const [page, entry, outputName] of sources) {
         assert.match(source, /v-for="profile in routerOsProfiles"/);
         assert.match(source, /getRouterOsProfile\((scriptOsVersion|selectedOs)\).note/);
         assert.match(source, /const (scriptOsVersion|selectedOs) = ref\(defaultRouterOsVersion\)/);
+    });
+
+    test(page + ' groups differ only by the actual RADIUS command, not VPN settings', () => {
+        const commands = selection => generate(page, entry, outputName, selection)
+            .split('\n').filter(line => line && !line.startsWith('#'));
+        const legacy = commands('v7-legacy');
+        const modern = commands('v7-modern');
+        assert.deepEqual(modern.map(line => line.replace(' require-message-auth=yes-for-request-resp', '')), legacy);
+        for (const selection of previousSelections) {
+            assert.deepEqual(commands(selection), getRouterOsProfile(selection).messageAuth ? modern : legacy);
+        }
     });
 }
 
@@ -125,43 +141,43 @@ test('proxy URL values are quoted safely', () => {
     assert.ok(command.includes('redirect-to="https://vpn.test/isolir?ref=\\$test"'));
 });
 
-test('profiles cover every stable minor up to the verified latest release without changing the 7.20 default', () => {
-    assert.equal(defaultRouterOsVersion, 'v7-20');
+test('selector has only three actual CLI groups and old version IDs keep their behavior', () => {
+    assert.equal(defaultRouterOsVersion, 'v7-modern');
     assert.equal(routerOsReleaseSnapshot.latestStable, '7.25.3');
     assert.equal(routerOsReleaseSnapshot.latestLongTerm, '7.24.8');
     assert.equal(routerOsReleaseSnapshot.latestStableMinor, 25);
-    assert.equal(routerOsProfiles.length, 27);
-    assert.equal(new Set(routerOsProfiles.map(profile => profile.value)).size, 27);
+    assert.deepEqual(routerOsProfiles.map(profile => profile.value), ['v7-modern', 'v7-legacy', 'v6']);
     assert.equal(getRouterOsProfile('v7').value, defaultRouterOsVersion);
     for (let minor = 1; minor <= 25; minor++) {
         const profile = getRouterOsProfile('v7-' + minor);
-        assert.ok(profile.label.startsWith('RouterOS 7.' + minor + '.x'));
+        assert.equal(profile.value, minor >= 15 ? 'v7-modern' : 'v7-legacy');
         assert.equal(profile.messageAuth, minor >= 15);
         assert.equal(profile.experimental, false);
     }
-    assert.match(getRouterOsProfile('v7-25').label, /Stable 7\.25\.3/);
-    assert.match(getRouterOsProfile('v7-24').label, /Long-term 7\.24\.8/);
+    assert.match(getRouterOsProfile('v7-25').note, /Stable 7\.25\.3/);
+    assert.match(getRouterOsProfile('v7-24').note, /Long-term 7\.24\.8/);
     assert.throws(() => getRouterOsProfile('v7-0'), /Pilih RouterOS/);
     assert.throws(() => getRouterOsProfile('v7-26'), /Pilih RouterOS/);
     assert.throws(() => getRouterOsProfile('v7-99'), /Pilih RouterOS/);
 });
 
-test('latest release candidate is explicit testing with a warning, never an implied stable default', () => {
+test('prior release-candidate ID retains its warning without adding another visible script group', () => {
     const profile = getRouterOsProfile('v7-26rc2');
     assert.equal(routerOsReleaseSnapshot.latestTesting, '7.26rc2');
     assert.equal(profile.experimental, true);
     assert.match(profile.label, /7\.26rc2 \(Testing \/ Lab\)/);
     assert.match(profile.note, /TESTING: belum stabil; hanya untuk pengujian\/lab/);
-    assert.notEqual(profile.value, defaultRouterOsVersion);
+    assert.notEqual(profile, getRouterOsProfile(defaultRouterOsVersion));
+    assert.equal(routerOsProfiles.some(profile => profile.experimental), false);
     assert.equal(getRouterOsProfile(defaultRouterOsVersion).experimental, false);
     for (const [page, entry, outputName] of sources) {
-        const script = generate(page, entry, outputName, profile.value);
+        const script = generate(page, entry, outputName, 'v7-26rc2');
         assert.match(script, /# TESTING: belum stabil/);
     }
 });
 
 test('newer profiles do not guess a TLS-crypt or GCM setup absent on the server', () => {
-    for (const osVersion of routerOsProfiles.filter(profile => profile.major === 7 && profile.minor >= 17).map(profile => profile.value)) {
+    for (const osVersion of ['v7-modern', ...Array.from({ length: 9 }, (_, index) => 'v7-' + (17 + index)), 'v7-26rc2']) {
         const command = buildOpenVpnClientCommand({ osVersion, endpoint: 'vpn.test', nas });
         assert.match(command, /cipher=aes256-cbc auth=sha1/);
         assert.doesNotMatch(command, /cipher=\S*gcm|auth=sha384|tls-crypt=/);
