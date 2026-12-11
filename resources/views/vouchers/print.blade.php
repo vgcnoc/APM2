@@ -926,17 +926,19 @@
                     </div>
 
                     <button type="button" class="toggle-chip on" id="btnQr" onclick="toggleFeature('qr')">✓ QR Login</button>
-                    <button type="button" class="toggle-chip on" id="btnReseller" onclick="toggleFeature('reseller')">✓ Reseller &amp; WA</button>
+                    <button type="button" class="toggle-chip on" id="btnReseller" onclick="toggleFeature('reseller')">✓ Konter &amp; WA</button>
                     <button type="button" class="toggle-chip on" id="btnCut" onclick="toggleFeature('cut')">✓ Garis Potong</button>
                     <button type="button" class="toggle-chip" id="btnEco" onclick="toggleFeature('eco')">Hemat Tinta</button>
                 </div>
 
                 <div class="ctrl-group">
-                    <span style="font-size: 10.5px; color: #94a3b8; font-weight: 700;">Link Login:</span>
-                    <input type="text" id="overrideHotspotDns" class="override-input" style="width: 165px;" value="{{ $brand['hotspot_dns'] }}" placeholder="http://hotspot.login" oninput="applyHotspotDnsOverride()">
-                    <span style="font-size: 10.5px; color: #94a3b8; font-weight: 700;">Agen/WA:</span>
-                    <input type="text" id="overrideName" class="override-input" placeholder="Nama Reseller/Outlet" oninput="applyResellerOverride()">
-                    <input type="text" id="overrideWa" class="override-input" placeholder="No. WA (08xx...)" oninput="applyResellerOverride()">
+                    @if(empty($isResellerUser))
+                        <span style="font-size: 10.5px; color: #94a3b8; font-weight: 700;">Link Login:</span>
+                        <input type="text" id="overrideHotspotDns" class="override-input" style="width: 165px;" value="{{ $brand['hotspot_dns'] }}" placeholder="http://hotspot.login" oninput="applyHotspotDnsOverride()">
+                    @endif
+                    <span style="font-size: 10.5px; color: #94a3b8; font-weight: 700;">Konter/WA:</span>
+                    <input type="text" id="overrideName" class="override-input" placeholder="{{ !empty($brand['default_reseller_name']) ? $brand['default_reseller_name'] : 'Nama Konter / Outlet' }}" oninput="applyResellerOverride()">
+                    <input type="text" id="overrideWa" class="override-input" placeholder="{{ !empty($brand['default_reseller_phone']) ? $brand['default_reseller_phone'] : 'No. WA (08xx...)' }}" oninput="applyResellerOverride()">
                 </div>
             </div>
         </div>
@@ -1055,12 +1057,18 @@
                                 </div>
                             </div>
 
-                            <!-- Reseller Name & WhatsApp Footer -->
+                            <!-- Reseller Konter/Outlet Name & WhatsApp Footer -->
                             <div class="v-reseller-foot">
-                                <div class="v-reseller-who" title="{{ $hasExplicitReseller ? 'Reseller: ' . $displayOutletName : $displayOutletName }}">
-                                    <svg style="width:9.5px;height:9.5px;flex-shrink:0;color:var(--accent);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
-                                    </svg>
+                                <div class="v-reseller-who" title="{{ $hasExplicitReseller ? 'Konter/Outlet: ' . $displayOutletName : $displayOutletName }}">
+                                    @if($hasExplicitReseller)
+                                        <svg style="width:9.5px;height:9.5px;flex-shrink:0;color:var(--accent);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" d="M3 9l1.5-5h15L21 9M4 9h16v10a1 1 0 01-1 1H5a1 1 0 01-1-1V9zm5 11v-6h6v6"/>
+                                        </svg>
+                                    @else
+                                        <svg style="width:9.5px;height:9.5px;flex-shrink:0;color:var(--accent);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                                        </svg>
+                                    @endif
                                     <span class="v-reseller-name js-outlet-name">{{ $hasExplicitReseller ? $displayOutletName : ('CS ' . $displayOutletName) }}</span>
                                 </div>
                                 <div class="v-wa-badge js-outlet-wa-wrap" style="{{ empty($displayOutletWa) ? 'display:none;' : '' }}">
@@ -1085,6 +1093,7 @@
         (function () {
             var STORAGE_KEY = 'vizbill_voucher_studio_prefs_v1';
             var TOTAL_VOUCHERS = {{ $voucherCount }};
+            var IS_RESELLER_USER = {{ !empty($isResellerUser) ? 'true' : 'false' }};
             var urlTpl = new URLSearchParams(window.location.search).get('template');
 
             var state = {
@@ -1181,7 +1190,7 @@
                 // Update toggle chips
                 var map = [
                     ['btnQr', state.qr, 'QR Login'],
-                    ['btnReseller', state.reseller, 'Reseller & WA'],
+                    ['btnReseller', state.reseller, 'Konter & WA'],
                     ['btnCut', state.cut, 'Garis Potong'],
                     ['btnEco', state.eco, 'Hemat Tinta']
                 ];
@@ -1246,6 +1255,7 @@
 
             var dnsDebounceTimer = null;
             window.applyHotspotDnsOverride = function () {
+                if (IS_RESELLER_USER) return;
                 clearTimeout(dnsDebounceTimer);
                 dnsDebounceTimer = setTimeout(function () {
                     var raw = (document.getElementById('overrideHotspotDns')?.value || '').trim() || 'http://hotspot.login';

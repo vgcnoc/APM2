@@ -85,6 +85,7 @@ const showModal = ref(false);
 const editingReseller = ref(null);
 
 const form = useForm({
+    outlet_name: '',
     balance: 0,
     is_active: true,
     tier: 'regular',
@@ -97,6 +98,7 @@ const form = useForm({
 
 const openEditModal = (reseller) => {
     editingReseller.value = reseller;
+    form.outlet_name = reseller.outlet_name || '';
     form.balance = Number(reseller.balance || 0);
     form.is_active = Boolean(reseller.is_active);
     form.tier = reseller.tier || 'regular';
@@ -584,7 +586,7 @@ onUnmounted(() => {
                             v-model="search" 
                             type="text" 
                             class="block w-full pl-9 pr-3 py-2 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-xl focus:ring-amber-500 focus:border-amber-500 text-xs text-gray-900 dark:text-white placeholder-gray-400 transition-colors" 
-                            placeholder="Cari nama, nomor WA, kode referral..." 
+                            placeholder="Cari nama, konter/outlet, WA, kode referral..." 
                         />
                     </div>
                 </div>
@@ -683,6 +685,13 @@ onUnmounted(() => {
                                                 </span>
                                                 <span v-else class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600">
                                                     🏪 REGULAR
+                                                </span>
+                                            </div>
+
+                                            <!-- Nama Konter / Outlet (Tampil di Voucher) -->
+                                            <div v-if="reseller.outlet_name" class="mt-1 flex items-center gap-1">
+                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold border border-indigo-200/80 dark:border-indigo-800">
+                                                    🏪 {{ reseller.outlet_name }}
                                                 </span>
                                             </div>
 
@@ -1241,6 +1250,22 @@ onUnmounted(() => {
                         </div>
 
                         <form @submit.prevent="saveReseller" class="space-y-4">
+                            <!-- Nama Konter / Outlet (Tampil di Voucher) -->
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-1">
+                                    Nama Konter / Outlet <span class="text-gray-400 font-normal">(Tampil di Voucher)</span>
+                                </label>
+                                <input 
+                                    v-model="form.outlet_name" 
+                                    type="text" 
+                                    maxlength="120"
+                                    class="w-full rounded-xl border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-white focus:border-amber-500 focus:ring-amber-500 text-sm font-semibold shadow-2xs" 
+                                    placeholder="Contoh: Konter Berkah Cell / Warung Pak Budi" 
+                                />
+                                <div v-if="form.errors.outlet_name" class="text-xs text-red-600 font-semibold mt-1">{{ form.errors.outlet_name }}</div>
+                                <p class="text-[10px] text-gray-500 dark:text-gray-400 mt-1">Tercetak di bagian bawah voucher khusus reseller ini. Logo tetap milik perusahaan &amp; link login tetap terkunci.</p>
+                            </div>
+
                             <!-- Saldo Dompet & Quick Add Buttons -->
                             <div class="space-y-2">
                                 <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300">

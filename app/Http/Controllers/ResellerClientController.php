@@ -857,4 +857,29 @@ class ResellerClientController extends Controller
             return back()->with('error', 'Gagal memproses transfer saldo: ' . $e->getMessage());
         }
     }
+
+    /**
+     * Simpan / perbarui Nama Konter / Outlet milik reseller untuk dicetak pada kartu voucher.
+     */
+    public function updateOutlet(Request $request)
+    {
+        $user = auth()->user();
+        $reseller = $this->getOrCreateReseller($user);
+        if (!$reseller) {
+            return redirect()->back()->with('error', 'Akun reseller tidak ditemukan.');
+        }
+
+        $validated = $request->validate([
+            'outlet_name' => 'nullable|string|max:120',
+        ]);
+
+        $trimmed = trim((string) ($validated['outlet_name'] ?? ''));
+        $reseller->update([
+            'outlet_name' => $trimmed !== '' ? $trimmed : null,
+        ]);
+
+        return redirect()->back()->with('success', $trimmed !== ''
+            ? "Nama Konter / Outlet berhasil disimpan: {$trimmed}"
+            : 'Nama Konter / Outlet dikosongkan (menggunakan nama akun).');
+    }
 }

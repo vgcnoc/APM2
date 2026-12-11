@@ -1870,11 +1870,27 @@ class VoucherController extends Controller
             return substr($digits, 0, 4) . '-' . substr($digits, 4);
         };
 
-        // Siapkan info Reseller + No. WA & metadata pada setiap voucher
+        // Siapkan info Reseller (Konter/Outlet) + No. WA & metadata pada setiap voucher
         $currentUser = auth()->user();
+        $isAdminLike = $currentUser && (
+            $currentUser->isAdmin()
+            || in_array(strtolower($currentUser->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo', 'management', 'keuangan'])
+            || (method_exists($currentUser, 'hasRole') && ($currentUser->hasRole('admin') || $currentUser->hasRole('super admin') || $currentUser->hasRole('superadmin')))
+        );
+        $isResellerUser = $currentUser && (
+            strtolower($currentUser->role ?? '') === 'reseller'
+            || strtolower($currentUser->role ?? '') === 'biller'
+            || session('login_portal') === 'reseller'
+            || (method_exists($currentUser, 'hasRole') && $currentUser->hasRole('reseller') && !$isAdminLike)
+            || ($currentUser->reseller && !$isAdminLike)
+        );
+
         $loggedInReseller = null;
-        if ($currentUser && ($currentUser->role === 'reseller' || (method_exists($currentUser, 'hasRole') && $currentUser->hasRole('reseller')))) {
+        if ($isResellerUser) {
             $loggedInReseller = Reseller::with(['customer', 'user'])->where('user_id', $currentUser->id)->first();
+            if (!$loggedInReseller && $currentUser->customer) {
+                $loggedInReseller = Reseller::with(['customer', 'user'])->where('customer_id', $currentUser->customer->id)->first();
+            }
         }
 
         $companyName = \App\Models\Setting::get('company_name') ?: \App\Models\Setting::get('app_name', config('app.name', 'VIZBILL'));
@@ -1896,15 +1912,18 @@ class VoucherController extends Controller
             }
         }
 
+        $loggedInOutlet = $loggedInReseller ? trim((string) ($loggedInReseller->outlet_name ?? '')) : '';
         $defaultResellerName = $loggedInReseller
-            ? ($loggedInReseller->customer?->name ?: $loggedInReseller->user?->name)
+            ? ($loggedInOutlet !== '' ? $loggedInOutlet : ($loggedInReseller->customer?->name ?: $loggedInReseller->user?->name))
             : null;
         $defaultResellerPhone = $loggedInReseller
             ? $formatDisplayWa($loggedInReseller->customer?->phone ?: $loggedInReseller->user?->phone)
             : null;
 
         foreach ($vouchers as $v) {
-            $rName = $v->reseller?->customer?->name
+            $vOutletName = trim((string) ($v->reseller?->outlet_name ?? ''));
+            $rName = ($vOutletName !== '' ? $vOutletName : null)
+                ?: $v->reseller?->customer?->name
                 ?: $v->reseller?->user?->name
                 ?: $defaultResellerName;
             $rPhoneRaw = $v->reseller?->customer?->phone
@@ -1941,7 +1960,9 @@ class VoucherController extends Controller
         $reqTpl = (string) $request->query('template', '');
         $initialTemplate = in_array($reqTpl, $validTemplates, true) ? $reqTpl : 'executive_indigo';
 
-        return view('vouchers.print', compact('vouchers', 'brand', 'initialTemplate'));
+        $isResellerUser = (bool) $isResellerUser;
+
+        return view('vouchers.print', compact('vouchers', 'brand', 'initialTemplate', 'isResellerUser'));
     }
 
     /**

@@ -61,6 +61,7 @@ class ResellerController extends Controller
             $cleanPhone = preg_replace('/\D/', '', $search);
             $query->where(function($q) use ($search, $cleanPhone) {
                 $q->where('referral_code', 'like', "%{$search}%")
+                  ->orWhere('outlet_name', 'like', "%{$search}%")
                   ->orWhereHas('customer', function($cq) use ($search, $cleanPhone) {
                       $cq->where('name', 'like', "%{$search}%")
                         ->orWhere('phone', 'like', "%{$search}%")
@@ -127,6 +128,7 @@ class ResellerController extends Controller
     public function update(Request $request, Reseller $reseller)
     {
         $validated = $request->validate([
+            'outlet_name' => 'nullable|string|max:120',
             'balance' => 'numeric|min:0',
             'is_active' => 'boolean',
             'tier' => 'nullable|in:regular,master',
@@ -136,6 +138,11 @@ class ResellerController extends Controller
             'can_pay_bills' => 'nullable|boolean',
             'notes' => 'nullable|string|max:255',
         ]);
+
+        if (array_key_exists('outlet_name', $validated)) {
+            $trimmedOutlet = trim((string) $validated['outlet_name']);
+            $validated['outlet_name'] = $trimmedOutlet !== '' ? $trimmedOutlet : null;
+        }
 
         if (isset($validated['parent_id']) && (int)$validated['parent_id'] === (int)$reseller->id) {
             throw \Illuminate\Validation\ValidationException::withMessages([

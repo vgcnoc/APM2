@@ -15,6 +15,7 @@ class Reseller extends Model
         'company_id',
         'customer_id',
         'user_id',
+        'outlet_name',
         'balance',
         'is_active',
         'tier',

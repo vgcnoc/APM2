@@ -18,8 +18,8 @@
                             👑 Binaan: {{ reseller.master.customer?.name || reseller.master.user?.name }}
                         </span>
                         <span class="text-xs text-gray-300">•</span>
-                        <span class="text-xs font-medium text-gray-500">
-                            {{ reseller.name || 'Mitra Reseller' }}
+                        <span class="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200/70">
+                            🏪 {{ reseller.outlet_name || reseller.customer?.name || $page.props.auth.user.name }}
                         </span>
                     </div>
                     <h1 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
@@ -30,7 +30,16 @@
                     </p>
                 </div>
                 
-                <div class="flex items-center gap-3">
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button
+                        type="button"
+                        @click="openOutletModal"
+                        class="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 rounded-xl px-3.5 py-2 text-xs font-bold shadow-2xs flex items-center gap-2 transition-colors cursor-pointer"
+                        title="Atur nama konter/outlet yang tampil pada kartu voucher"
+                    >
+                        <span>🏪</span>
+                        <span>{{ reseller.outlet_name ? 'Ubah Nama Konter' : 'Atur Nama Konter / Outlet' }}</span>
+                    </button>
                     <div class="bg-white border border-gray-200/80 rounded-xl px-3.5 py-2 text-xs font-medium text-gray-600 shadow-sm flex items-center gap-2">
                         <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                         <span>{{ new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }) }}</span>
@@ -793,8 +802,19 @@
                     <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden flex flex-col h-full">
                         <div class="p-5 sm:p-6 border-b border-gray-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white">
                             <div>
-                                <h2 class="text-lg font-bold text-gray-900 tracking-tight">Riwayat Voucher</h2>
-                                <p class="text-xs text-gray-500 font-medium mt-0.5">Daftar voucher yang telah Anda generate.</p>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h2 class="text-lg font-bold text-gray-900 tracking-tight">Riwayat Voucher</h2>
+                                    <button
+                                        type="button"
+                                        @click="openOutletModal"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 transition cursor-pointer"
+                                        title="Klik untuk mengubah nama konter/outlet di kartu voucher"
+                                    >
+                                        <span>🏪</span>
+                                        <span>{{ reseller.outlet_name || 'Set Nama Konter' }}</span>
+                                    </button>
+                                </div>
+                                <p class="text-xs text-gray-500 font-medium mt-0.5">Daftar voucher yang telah Anda generate. Cetak voucher akan menampilkan nama konter/outlet Anda.</p>
                             </div>
                             <div class="flex items-center gap-2 flex-wrap">
                                 <button 
@@ -1929,6 +1949,62 @@
                 </div>
             </div>
         </Teleport>
+        <!-- Modal Atur Nama Konter / Outlet -->
+        <Teleport to="body">
+            <div v-if="showOutletModal" class="fixed inset-0 z-[120] flex items-center justify-center p-4">
+                <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-sm" @click="showOutletModal = false"></div>
+                <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden z-10 animate-fade-in-up">
+                    <div class="p-5 border-b border-gray-100 bg-gradient-to-r from-indigo-50/80 to-white flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-lg shadow-sm">
+                                🏪
+                            </div>
+                            <div>
+                                <h3 class="text-base font-black text-gray-900">Nama Konter / Outlet</h3>
+                                <p class="text-xs text-gray-500">Tampil otomatis di bagian bawah kartu voucher</p>
+                            </div>
+                        </div>
+                        <button type="button" @click="showOutletModal = false" class="text-gray-400 hover:text-gray-600 p-1.5 rounded-xl hover:bg-gray-100 cursor-pointer">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                    <form @submit.prevent="saveOutletName" class="p-5 space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
+                                Nama Konter / Outlet Anda
+                            </label>
+                            <input
+                                v-model="outletForm.outlet_name"
+                                type="text"
+                                maxlength="120"
+                                placeholder="Contoh: Berkah Cell / Warung WiFi Pak Budi"
+                                class="w-full rounded-xl border-gray-300 text-sm font-semibold text-gray-900 focus:border-indigo-500 focus:ring-indigo-500"
+                            />
+                            <p v-if="outletForm.errors.outlet_name" class="text-xs text-rose-600 font-semibold mt-1">{{ outletForm.errors.outlet_name }}</p>
+                            <p class="text-[11px] text-gray-500 mt-1.5 leading-relaxed">
+                                Nama konter ini akan tercetak di semua voucher yang Anda cetak. Logo perusahaan dan link login hotspot tetap mengikuti pengaturan resmi perusahaan.
+                            </p>
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                            <button
+                                type="button"
+                                @click="showOutletModal = false"
+                                class="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold cursor-pointer"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                :disabled="outletForm.processing"
+                                class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm disabled:opacity-50 cursor-pointer"
+                            >
+                                {{ outletForm.processing ? 'Menyimpan...' : 'Simpan Nama Konter' }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </Teleport>
     </ClientAreaLayout>
 </template>
 
@@ -2015,6 +2091,35 @@ const goToBillerWithQuery = () => {
 const showKasbonModal = ref(false);
 const showTopUpModal = ref(false);
 const showGuideAccordion = ref(false);
+const showOutletModal = ref(false);
+
+const outletForm = useForm({
+    outlet_name: props.reseller?.outlet_name || '',
+});
+
+const openOutletModal = () => {
+    outletForm.outlet_name = props.reseller?.outlet_name || '';
+    outletForm.clearErrors();
+    showOutletModal.value = true;
+};
+
+const saveOutletName = () => {
+    outletForm.post(route('client-area.update-outlet'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            showOutletModal.value = false;
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'success',
+                title: 'Nama Konter / Outlet berhasil disimpan!',
+                showConfirmButton: false,
+                timer: 2500,
+                timerProgressBar: true,
+            });
+        },
+    });
+};
 
 const topUpForm = useForm({
     amount: props.is_master ? Math.max(2000000, Number(props.min_deposit || 2000000)) : Math.max(20000, Number(props.min_deposit || 20000)),

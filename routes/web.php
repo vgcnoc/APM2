@@ -78,6 +78,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/biller/search-customer', [\App\Http\Controllers\ResellerClientController::class, 'searchCustomer'])->name('biller.search-customer');
         Route::post('/biller/pay/{invoice}', [\App\Http\Controllers\ResellerClientController::class, 'payCustomerInvoice'])->name('biller.pay');
         Route::post('/generate-vouchers', [\App\Http\Controllers\ResellerClientController::class, 'generateVouchers'])->name('generate-vouchers');
+        Route::post('/update-outlet', [\App\Http\Controllers\ResellerClientController::class, 'updateOutlet'])->name('update-outlet');
         Route::post('/top-up-balance', [\App\Http\Controllers\PaymentGatewayController::class, 'topUpReseller'])->name('top-up-balance');
         Route::post('/transfer-balance', [\App\Http\Controllers\ResellerClientController::class, 'transferBalance'])->name('transfer-balance');
     });
