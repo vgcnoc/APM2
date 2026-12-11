@@ -1573,6 +1573,7 @@ const nasOfflineList = computed(() => stats.value.smart_outage?.nas_offline || [
 const recentSingleDowns = computed(() => stats.value.smart_outage?.recent_single_downs || []);
 let audioCtx = null;
 let alarmIntervalTimer = null;
+let activeSirenStopper = null;
 let unlockAudioGesture = null;
 const expiredSearch = ref('');
 const deletingVoucherId = ref(null);
@@ -1901,39 +1902,97 @@ const playChime = (frequency = 880, duration = 0.15) => {
     }
 };
 
-// Play dual-tone NOC incident warning siren alert
+const stopCurrentAlertSound = () => {
+    if (activeSirenStopper) {
+        try {
+            activeSirenStopper();
+        } catch (e) {}
+        activeSirenStopper = null;
+    }
+};
+
+// Play emergency ambulance-style sweeping siren alert
 const playAlertSound = () => {
     try {
+        stopCurrentAlertSound();
         const ctx = initAudioContext();
         if (!ctx) return;
         const now = ctx.currentTime;
 
-        // Sequence of acoustic alert tones (Hz)
-        // High alert (880Hz) -> Lower alert (698Hz) -> High alert (880Hz) -> Peak warning (1046Hz)
-        const beeps = [
-            { freq: 880, start: 0.00, dur: 0.14 },
-            { freq: 698.46, start: 0.18, dur: 0.14 },
-            { freq: 880, start: 0.36, dur: 0.14 },
-            { freq: 1046.50, start: 0.54, dur: 0.32 },
-        ];
+        const cycles = 3;
+        const halfCycle = 0.45; // 0.45s naik + 0.45s turun = 0.90s per siklus "weee-wooo"
+        const totalDuration = cycles * halfCycle * 2;
+        const lowFreq = 620;
+        const highFreq = 1220;
 
-        beeps.forEach(({ freq, start, dur }) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
+        const primaryOsc = ctx.createOscillator();
+        const harmonicOsc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const masterGain = ctx.createGain();
 
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(freq, now + start);
+        primaryOsc.type = 'sawtooth';
+        harmonicOsc.type = 'triangle';
+        harmonicOsc.detune.setValueAtTime(6, now);
 
-            gain.gain.setValueAtTime(0.0001, now + start);
-            gain.gain.exponentialRampToValueAtTime(0.3, now + start + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+        filter.type = 'lowpass';
+        filter.Q.setValueAtTime(2.2, now);
 
-            osc.connect(gain);
-            gain.connect(ctx.destination);
+        primaryOsc.frequency.setValueAtTime(lowFreq, now);
+        harmonicOsc.frequency.setValueAtTime(lowFreq, now);
+        filter.frequency.setValueAtTime(lowFreq * 2.4, now);
 
-            osc.start(now + start);
-            osc.stop(now + start + dur + 0.05);
-        });
+        for (let i = 0; i < cycles; i++) {
+            const peakTime = now + i * (halfCycle * 2) + halfCycle;
+            const troughTime = now + (i + 1) * (halfCycle * 2);
+
+            primaryOsc.frequency.linearRampToValueAtTime(highFreq, peakTime);
+            primaryOsc.frequency.linearRampToValueAtTime(lowFreq, troughTime);
+
+            harmonicOsc.frequency.linearRampToValueAtTime(highFreq, peakTime);
+            harmonicOsc.frequency.linearRampToValueAtTime(lowFreq, troughTime);
+
+            filter.frequency.linearRampToValueAtTime(highFreq * 2.2, peakTime);
+            filter.frequency.linearRampToValueAtTime(lowFreq * 2.4, troughTime);
+        }
+
+        masterGain.gain.setValueAtTime(0.0001, now);
+        masterGain.gain.exponentialRampToValueAtTime(0.24, now + 0.05);
+        masterGain.gain.setValueAtTime(0.24, Math.max(now + 0.06, now + totalDuration - 0.14));
+        masterGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDuration + 0.04);
+
+        primaryOsc.connect(filter);
+        harmonicOsc.connect(filter);
+        filter.connect(masterGain);
+        masterGain.connect(ctx.destination);
+
+        let stopped = false;
+        const cleanup = () => {
+            if (stopped) return;
+            stopped = true;
+            try {
+                const t = ctx.currentTime;
+                masterGain.gain.cancelScheduledValues(t);
+                masterGain.gain.setValueAtTime(Math.max(masterGain.gain.value, 0.0001), t);
+                masterGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+                primaryOsc.stop(t + 0.05);
+                harmonicOsc.stop(t + 0.05);
+            } catch (e) {}
+            if (activeSirenStopper === cleanup) {
+                activeSirenStopper = null;
+            }
+        };
+
+        activeSirenStopper = cleanup;
+        primaryOsc.onended = () => {
+            if (activeSirenStopper === cleanup) {
+                activeSirenStopper = null;
+            }
+        };
+
+        primaryOsc.start(now);
+        harmonicOsc.start(now);
+        primaryOsc.stop(now + totalDuration + 0.08);
+        harmonicOsc.stop(now + totalDuration + 0.08);
     } catch (e) {
         console.warn('Play alert sound error:', e);
     }
@@ -1943,17 +2002,17 @@ const startAlarmLoop = () => {
     stopAlarmLoop();
     if (!isAlarmSoundEnabled.value) return;
 
-    // Play immediate alert
+    // Play immediate ambulance siren alert
     playAlertSound();
 
-    // Loop every 12 seconds while outage persists & unacknowledged
+    // Loop every 8 seconds while outage persists & unacknowledged
     alarmIntervalTimer = setInterval(() => {
         if (stats.value.smart_outage?.detected && !isOutageDismissed.value && isAlarmSoundEnabled.value) {
             playAlertSound();
         } else {
             stopAlarmLoop();
         }
-    }, 12000);
+    }, 8000);
 };
 
 const stopAlarmLoop = () => {
@@ -1961,6 +2020,7 @@ const stopAlarmLoop = () => {
         clearInterval(alarmIntervalTimer);
         alarmIntervalTimer = null;
     }
+    stopCurrentAlertSound();
 };
 
 const toggleAlarmSound = () => {
@@ -2143,9 +2203,9 @@ const testAlarmSound = () => {
     pushLiveToast({
         key: `test-${Date.now()}`,
         level: 'critical',
-        title: 'Tes Alarm Sirine NOC',
+        title: 'Tes Alarm Sirine Ambulans NOC',
         name: 'Sistem Suara & Notifikasi Berfungsi Normal',
-        detail: 'Sirine 4-nada untuk gangguan massal • Beep 2-nada untuk 1 pelanggan baru putus.',
+        detail: 'Sirine ambulans aktif untuk gangguan massal • Beep 2-nada untuk 1 pelanggan baru putus.',
         whatsapp_url: null,
     });
 };
