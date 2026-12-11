@@ -1956,6 +1956,12 @@ class VoucherController extends Controller
             'nordic_minimal',
             'mikhmon_pro',
             'thermal_pos',
+            'cyber_hud',
+            'smart_card',
+            'vertical_badge',
+            'split_ribbon',
+            'glass_aurora',
+            'coupon_stub',
         ];
         $reqTpl = (string) $request->query('template', '');
         $initialTemplate = in_array($reqTpl, $validTemplates, true) ? $reqTpl : 'executive_indigo';
