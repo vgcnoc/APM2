@@ -243,6 +243,50 @@ class RadiusService
     }
 
     /**
+     * Pastikan grup VizBillRadius untuk profil voucher (vcp_{id}) sudah ada sebelum sinkronisasi voucher.
+     */
+    public function ensureVoucherProfileGroupSynced(VoucherProfile $profile): void
+    {
+        if (!$this->enabled()) {
+            return;
+        }
+        $group = $this->voucherGroup($profile->id);
+        if (RadGroupReply::where('groupname', $group)->doesntExist() || RadGroupCheck::where('groupname', $group)->doesntExist()) {
+            $this->syncVoucherProfile($profile);
+        }
+    }
+
+    /**
+     * Cek apakah username/kode sudah dipakai oleh voucher lain, ONT pelanggan (PPPoE/Hotspot), atau radcheck.
+     */
+    public function isUsernameTakenAcrossSystem(string $username): bool
+    {
+        $username = trim($username);
+        if ($username === '') {
+            return true;
+        }
+        if (Voucher::withoutGlobalScopes()
+            ->where(fn ($q) => $q->where('code', $username)->orWhere('username', $username))
+            ->exists()) {
+            return true;
+        }
+        if (\App\Models\Ont::withoutGlobalScopes()
+            ->where(fn ($q) => $q->where('pppoe_user', $username)->orWhere('hotspot_user', $username))
+            ->exists()) {
+            return true;
+        }
+        try {
+            if ($this->enabled() && RadCheck::where('username', $username)->exists()) {
+                return true;
+            }
+        } catch (\Throwable $e) {
+            // Abaikan jika koneksi RADIUS tidak tersedia saat testing/dev
+        }
+
+        return false;
+    }
+
+    /**
      * Pastikan profil Voucher "Hotspot Gratis Pelanggan" dan grup VizBillRadius-nya selalu ada.
      */
     public function ensureCustomerFreeProfile(): VoucherProfile

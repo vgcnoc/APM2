@@ -314,6 +314,11 @@ class ResellerClientController extends Controller
         ]);
 
         $profile = VoucherProfile::where('is_customer_free', false)->findOrFail($validated['profile_id']);
+        if ((float) $profile->price <= 0) {
+            return redirect()->back()->withErrors([
+                'error' => 'Paket voucher gratis tidak dapat di-generate melalui portal reseller.'
+            ]);
+        }
         
         // Validasi hak akses profil voucher reseller
         if ($user->voucherProfiles()->exists() && !$user->voucherProfiles()->where('voucher_profiles.id', $profile->id)->exists()) {
@@ -396,6 +401,13 @@ class ResellerClientController extends Controller
             }
         };
 
+        $activeCompanyId = $reseller->company_id
+            ?? $profile->company_id
+            ?? $user->company_id
+            ?? app(\App\Services\CompanyContext::class)->id()
+            ?? 1;
+        $radiusService = app(\App\Services\RadiusService::class);
+
         $vouchers = [];
         $batchCodes = [];
         $now = now();
@@ -406,7 +418,7 @@ class ResellerClientController extends Controller
             }
 
             $attempts = 0;
-            while ((isset($batchCodes[$code]) || Voucher::where('code', $code)->exists()) && $attempts < 20) {
+            while ((isset($batchCodes[$code]) || $radiusService->isUsernameTakenAcrossSystem($code)) && $attempts < 30) {
                 $code = $generateString(6, $combination);
                 if (!in_array($combination, ['alphanumeric_lower', 'alpha_lower', 'clean_readable_lower', 'alphanumeric_mixed'])) {
                     $code = strtoupper($code);
@@ -414,8 +426,9 @@ class ResellerClientController extends Controller
                 $attempts++;
             }
             $batchCodes[$code] = true;
-            
+
             $vouchers[] = [
+                'company_id' => $activeCompanyId,
                 'voucher_profile_id' => $profile->id,
                 'reseller_id' => $reseller->id,
                 'code' => $code,
@@ -456,10 +469,14 @@ class ResellerClientController extends Controller
             return redirect()->back()->withErrors(['error' => $e->getMessage()]);
         }
 
-        // Sync ke RADIUS
-        $createdVouchers = Voucher::whereIn('code', array_keys($batchCodes))->get();
+        // Sync ke VizBillRadius (gunakan withoutGlobalScopes agar aman lintas company_id)
+        $createdVouchers = Voucher::withoutGlobalScopes()
+            ->where('company_id', $activeCompanyId)
+            ->whereIn('code', array_keys($batchCodes))
+            ->get();
         try {
-            app(\App\Services\RadiusService::class)->syncVouchers($createdVouchers);
+            $radiusService->ensureVoucherProfileGroupSynced($profile);
+            $radiusService->syncVouchers($createdVouchers);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning("Radius sync error in client generator: " . $e->getMessage());
         }

@@ -1558,7 +1558,9 @@ class VoucherController extends Controller
 
             if ($voucher) {
                 try {
-                    app(RadiusService::class)->syncVouchers(collect([$voucher]));
+                    $radiusSvc = app(RadiusService::class);
+                    $radiusSvc->ensureVoucherProfileGroupSynced($profile);
+                    $radiusSvc->syncVouchers(collect([$voucher]));
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning("Radius sync error: " . $e->getMessage());
                 }
@@ -1693,6 +1695,7 @@ class VoucherController extends Controller
         };
 
         $batchCodes = [];
+        $radiusSvc = app(RadiusService::class);
 
         for ($i = 0; $i < $validated['amount']; $i++) {
             $prefix = !empty($validated['prefix']) ? trim($validated['prefix']) : ($isFree ? 'FREE-' : '');
@@ -1705,9 +1708,7 @@ class VoucherController extends Controller
             }
 
             $attempts = 0;
-            while ((isset($batchCodes[$code]) || Voucher::withoutGlobalScopes()->where(function ($q) use ($code) {
-                $q->where('code', $code)->orWhere('username', $code);
-            })->exists()) && $attempts < 25) {
+            while ((isset($batchCodes[$code]) || $radiusSvc->isUsernameTakenAcrossSystem($code)) && $attempts < 30) {
                 $rawRandom = $generateString($len, $combination);
                 $code = $prefix . $rawRandom;
                 if (!in_array($combination, ['alphanumeric_lower', 'alpha_lower', 'clean_readable_lower', 'alphanumeric_mixed'])) {
@@ -1783,7 +1784,8 @@ class VoucherController extends Controller
                 ->whereIn('code', array_keys($batchCodes))
                 ->get();
             try {
-                app(RadiusService::class)->syncVouchers($createdVouchers);
+                $radiusSvc->ensureVoucherProfileGroupSynced($profile);
+                $radiusSvc->syncVouchers($createdVouchers);
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning("Radius sync error: " . $e->getMessage());
             }
