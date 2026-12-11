@@ -1,5 +1,7 @@
 <script setup>
+import { ref, computed, watch } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
+import axios from 'axios';
 import CustomerLayout from '@/Layouts/CustomerLayout.vue';
 import CustomerIsolatedBanner from '@/Components/CustomerIsolatedBanner.vue';
 
@@ -8,6 +10,7 @@ const props = defineProps({
     latestInvoice: Object,
     isIsolated: Boolean,
     isolationData: Object,
+    hotspotAccount: Object,
 });
 
 const formatRupiah = (amount) => {
@@ -29,6 +32,269 @@ const formatDate = (dateStr) => {
         });
     } catch {
         return dateStr;
+    }
+};
+
+const formatDateTime = (dateStr) => {
+    if (!dateStr) return '-';
+    try {
+        return new Date(dateStr).toLocaleString('id-ID', {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+        });
+    } catch {
+        return dateStr;
+    }
+};
+
+// ── State Akun Hotspot / Member Self-Service ─────────────────────────────
+const hsState = ref({
+    username: props.hotspotAccount?.username || '',
+    password: props.hotspotAccount?.password || '',
+    onlineCount: props.hotspotAccount?.online_count || 0,
+    onlineSessions: props.hotspotAccount?.online_sessions || [],
+});
+
+watch(
+    () => props.hotspotAccount,
+    (val) => {
+        if (!val) return;
+        hsState.value.username = val.username || '';
+        hsState.value.password = val.password || '';
+        hsState.value.onlineCount = val.online_count || 0;
+        hsState.value.onlineSessions = val.online_sessions || [];
+    },
+    { deep: true }
+);
+
+const showCurrentPassword = ref(false);
+const showOnlineDevices = ref(false);
+const copiedField = ref('');
+
+const copyCredential = async (value, key) => {
+    if (!value) return;
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(value);
+        } else {
+            const ta = document.createElement('textarea');
+            ta.value = value;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        }
+        copiedField.value = key;
+        setTimeout(() => {
+            if (copiedField.value === key) copiedField.value = '';
+        }, 1800);
+    } catch {
+        // ignore clipboard failure
+    }
+};
+
+// Form edit kredensial
+const isEditingHotspot = ref(false);
+const formUser = ref('');
+const formPass = ref('');
+const showNewPassword = ref(true);
+const submittingHotspot = ref(false);
+const submitError = ref('');
+const fieldErrors = ref({ hotspot_user: '', hotspot_password: '' });
+const updateSuccess = ref(null);
+
+// Real-time username availability check
+const usernameCheck = ref({
+    checking: false,
+    available: true,
+    isCurrent: true,
+    message: '',
+});
+let checkTimer = null;
+let checkSeq = 0;
+
+const openEditHotspot = () => {
+    formUser.value = hsState.value.username || '';
+    formPass.value = hsState.value.password || '';
+    showNewPassword.value = true;
+    submitError.value = '';
+    fieldErrors.value = { hotspot_user: '', hotspot_password: '' };
+    usernameCheck.value = {
+        checking: false,
+        available: true,
+        isCurrent: true,
+        message: formUser.value ? 'Menggunakan username aktif Anda saat ini.' : '',
+    };
+    isEditingHotspot.value = true;
+};
+
+const closeEditHotspot = () => {
+    if (submittingHotspot.value) return;
+    isEditingHotspot.value = false;
+    submitError.value = '';
+    fieldErrors.value = { hotspot_user: '', hotspot_password: '' };
+    if (checkTimer) {
+        clearTimeout(checkTimer);
+        checkTimer = null;
+    }
+};
+
+const validateUsernameLocal = (val) => {
+    const trimmed = String(val || '').trim();
+    if (!trimmed) return 'Username Hotspot wajib diisi.';
+    if (trimmed.length < 4 || trimmed.length > 64) return 'Username harus 4 hingga 64 karakter.';
+    if (/[\x00-\x1F\x7F"'\\]/.test(trimmed)) return 'Username mengandung karakter yang tidak diizinkan.';
+    if (trimmed !== hsState.value.username && !/^[A-Za-z0-9._@-]+$/.test(trimmed)) {
+        return 'Hanya boleh huruf, angka, titik (.), garis bawah (_), strip (-), atau @ tanpa spasi.';
+    }
+    return '';
+};
+
+const validatePasswordLocal = (val) => {
+    const raw = String(val || '');
+    if (!raw) return 'Password Hotspot wajib diisi.';
+    if (raw.length < 4 || raw.length > 64) return 'Password harus 4 hingga 64 karakter.';
+    if (!/^[\x21-\x7E]+$/.test(raw) || /["'\\]/.test(raw)) {
+        return 'Password hanya boleh huruf, angka, dan simbol standar tanpa spasi atau tanda kutip.';
+    }
+    return '';
+};
+
+const scheduleUsernameCheck = () => {
+    fieldErrors.value.hotspot_user = '';
+    submitError.value = '';
+    if (checkTimer) clearTimeout(checkTimer);
+
+    const trimmed = String(formUser.value || '').trim();
+    const localErr = validateUsernameLocal(trimmed);
+    if (localErr) {
+        usernameCheck.value = { checking: false, available: false, isCurrent: false, message: localErr };
+        return;
+    }
+
+    if (hsState.value.username && trimmed.toLowerCase() === hsState.value.username.toLowerCase()) {
+        usernameCheck.value = {
+            checking: false,
+            available: true,
+            isCurrent: true,
+            message: 'Menggunakan username aktif Anda saat ini.',
+        };
+        return;
+    }
+
+    usernameCheck.value = { checking: true, available: false, isCurrent: false, message: 'Memeriksa ketersediaan username...' };
+    const seq = ++checkSeq;
+
+    checkTimer = setTimeout(async () => {
+        try {
+            const res = await axios.get('/my/hotspot-credentials/check', {
+                params: { username: trimmed },
+                headers: { Accept: 'application/json' },
+            });
+            if (seq !== checkSeq) return;
+            usernameCheck.value = {
+                checking: false,
+                available: Boolean(res.data?.available),
+                isCurrent: Boolean(res.data?.is_current),
+                message: res.data?.message || '',
+            };
+        } catch (err) {
+            if (seq !== checkSeq) return;
+            const msg = err?.response?.data?.message || 'Gagal memeriksa ketersediaan username.';
+            usernameCheck.value = { checking: false, available: false, isCurrent: false, message: msg };
+        }
+    }, 350);
+};
+
+const generateRandomPassword = () => {
+    const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    let pass = '';
+    const avoid = String(formUser.value || '').trim().toLowerCase();
+    for (let attempt = 0; attempt < 5; attempt++) {
+        pass = '';
+        for (let i = 0; i < 8; i++) {
+            pass += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+        }
+        if (pass.toLowerCase() !== avoid) break;
+    }
+    formPass.value = pass;
+    showNewPassword.value = true;
+    fieldErrors.value.hotspot_password = '';
+    submitError.value = '';
+};
+
+const passwordLocalError = computed(() => {
+    if (!isEditingHotspot.value) return '';
+    return validatePasswordLocal(formPass.value);
+});
+
+const isCredentialUnchanged = computed(() => {
+    return String(formUser.value || '').trim() === hsState.value.username
+        && String(formPass.value || '') === hsState.value.password;
+});
+
+const canSubmitHotspot = computed(() => {
+    if (submittingHotspot.value || usernameCheck.value.checking) return false;
+    if (!usernameCheck.value.available) return false;
+    if (validateUsernameLocal(formUser.value)) return false;
+    if (validatePasswordLocal(formPass.value)) return false;
+    if (isCredentialUnchanged.value) return false;
+    return true;
+});
+
+const submitHotspotCredentials = async () => {
+    if (!canSubmitHotspot.value) return;
+
+    submittingHotspot.value = true;
+    submitError.value = '';
+    fieldErrors.value = { hotspot_user: '', hotspot_password: '' };
+
+    try {
+        const res = await axios.post(
+            '/my/hotspot-credentials',
+            {
+                hotspot_user: String(formUser.value || '').trim(),
+                hotspot_password: String(formPass.value || ''),
+            },
+            {
+                headers: { Accept: 'application/json' },
+            }
+        );
+
+        const data = res.data || {};
+        if (data.success) {
+            hsState.value.username = data.username || String(formUser.value || '').trim();
+            hsState.value.password = data.password || String(formPass.value || '');
+            hsState.value.onlineCount = 0;
+            hsState.value.onlineSessions = [];
+            showCurrentPassword.value = true;
+            isEditingHotspot.value = false;
+            updateSuccess.value = {
+                message: data.message || 'Username & password Hotspot berhasil diperbarui! Semua sesi online sebelumnya otomatis diputus.',
+                username: hsState.value.username,
+                password: hsState.value.password,
+            };
+        } else {
+            submitError.value = data.message || 'Gagal memperbarui kredensial Hotspot.';
+        }
+    } catch (err) {
+        const status = err?.response?.status;
+        const data = err?.response?.data || {};
+        if (status === 419) {
+            submitError.value = 'Sesi halaman telah kedaluwarsa. Silakan muat ulang (refresh) halaman lalu coba lagi.';
+        } else if (status === 429) {
+            submitError.value = data.message || 'Terlalu banyak percobaan. Mohon tunggu 1 menit lalu coba kembali.';
+        } else {
+            fieldErrors.value.hotspot_user = data.errors?.hotspot_user?.[0] || '';
+            fieldErrors.value.hotspot_password = data.errors?.hotspot_password?.[0] || '';
+            submitError.value = data.message || 'Gagal memperbarui username & password Hotspot.';
+        }
+    } finally {
+        submittingHotspot.value = false;
     }
 };
 </script>
@@ -202,6 +468,300 @@ const formatDate = (dateStr) => {
                     </Link>
                 </div>
             </div>
+        </div>
+
+        <!-- Khusus Paket Hotspot / Member: Kelola Username & Password Mandiri -->
+        <div
+            v-if="hotspotAccount?.eligible"
+            class="bg-white rounded-3xl shadow-xs border border-indigo-200/80 p-6 sm:p-7 mb-8 relative overflow-hidden"
+        >
+            <div class="absolute -right-12 -top-12 w-44 h-44 bg-indigo-50 rounded-full pointer-events-none"></div>
+
+            <!-- Header -->
+            <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-500 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Akun Login Hotspot / Member</h2>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                Hotspot Member
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Kelola sendiri username & password login WiFi Hotspot Anda. Perubahan otomatis memutus sesi online sebelumnya.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <span
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border"
+                        :class="hsState.onlineCount > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-600 border-slate-200'"
+                    >
+                        <span
+                            class="w-2 h-2 rounded-full"
+                            :class="hsState.onlineCount > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'"
+                        ></span>
+                        {{ hsState.onlineCount }} / {{ hotspotAccount.shared_device || 1 }} Perangkat Online
+                    </span>
+
+                    <button
+                        v-if="hotspotAccount.can_edit && !isEditingHotspot"
+                        type="button"
+                        @click="openEditHotspot"
+                        class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm shadow-indigo-600/20 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                        </svg>
+                        Ubah User & Password
+                    </button>
+                </div>
+            </div>
+
+            <!-- Banner Sukses setelah perubahan -->
+            <div
+                v-if="updateSuccess"
+                class="relative z-10 mt-5 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900"
+            >
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-start gap-2.5">
+                        <div class="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                        </div>
+                        <div class="text-xs leading-relaxed">
+                            <p class="font-bold text-emerald-900">{{ updateSuccess.message }}</p>
+                            <p class="mt-1 text-emerald-800">
+                                Akun baru Anda:
+                                <span class="font-mono font-bold bg-white px-2 py-0.5 rounded border border-emerald-200 mx-1">{{ updateSuccess.username }}</span>
+                                /
+                                <span class="font-mono font-bold bg-white px-2 py-0.5 rounded border border-emerald-200 mx-1">{{ updateSuccess.password }}</span>
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="updateSuccess = null"
+                        class="text-emerald-600 hover:text-emerald-900 text-lg leading-none px-1 cursor-pointer"
+                        aria-label="Tutup pemberitahuan"
+                    >&times;</button>
+                </div>
+            </div>
+
+            <!-- Info jika mode read-only / tidak bisa edit -->
+            <div
+                v-if="!hotspotAccount.can_edit && hotspotAccount.disabled_reason"
+                class="relative z-10 mt-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium flex items-center gap-2"
+            >
+                <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span>{{ hotspotAccount.disabled_reason }}</span>
+            </div>
+
+            <!-- Tampilan Kredensial Saat Ini -->
+            <div v-if="!isEditingHotspot" class="relative z-10 mt-5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Username Box -->
+                    <div class="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Username Hotspot</p>
+                            <p class="text-base font-mono font-extrabold text-slate-900 mt-1 truncate">
+                                {{ hsState.username || '-' }}
+                            </p>
+                        </div>
+                        <button
+                            v-if="hsState.username"
+                            type="button"
+                            @click="copyCredential(hsState.username, 'user')"
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors shrink-0 cursor-pointer"
+                            :class="copiedField === 'user' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-white text-slate-700 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200'"
+                        >
+                            {{ copiedField === 'user' ? 'Tersalin!' : 'Salin' }}
+                        </button>
+                    </div>
+
+                    <!-- Password Box -->
+                    <div class="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Password Hotspot</p>
+                            <p class="text-base font-mono font-extrabold text-slate-900 mt-1 truncate">
+                                {{ hsState.password ? (showCurrentPassword ? hsState.password : '••••••••') : '-' }}
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button
+                                v-if="hsState.password"
+                                type="button"
+                                @click="showCurrentPassword = !showCurrentPassword"
+                                class="p-2 rounded-xl bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors cursor-pointer"
+                                :title="showCurrentPassword ? 'Sembunyikan Password' : 'Lihat Password'"
+                            >
+                                <svg v-if="showCurrentPassword" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+                                <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                            </button>
+                            <button
+                                v-if="hsState.password"
+                                type="button"
+                                @click="copyCredential(hsState.password, 'pass')"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer"
+                                :class="copiedField === 'pass' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-white text-slate-700 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200'"
+                            >
+                                {{ copiedField === 'pass' ? 'Tersalin!' : 'Salin' }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Daftar Perangkat Online (opsional jika ada sesi aktif) -->
+                <div v-if="hsState.onlineSessions.length > 0" class="mt-4">
+                    <button
+                        type="button"
+                        @click="showOnlineDevices = !showOnlineDevices"
+                        class="text-xs font-bold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                        <span>{{ showOnlineDevices ? 'Sembunyikan' : 'Lihat' }} {{ hsState.onlineSessions.length }} perangkat yang sedang terhubung</span>
+                        <svg class="w-3.5 h-3.5 transition-transform" :class="{ 'rotate-180': showOnlineDevices }" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+
+                    <div v-if="showOnlineDevices" class="mt-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        <div
+                            v-for="(sess, idx) in hsState.onlineSessions"
+                            :key="idx"
+                            class="px-3.5 py-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs flex items-center justify-between gap-2"
+                        >
+                            <div>
+                                <p class="font-mono font-bold text-slate-800">{{ sess.ip }}</p>
+                                <p class="text-[11px] font-mono text-slate-500">MAC: {{ sess.mac }}</p>
+                            </div>
+                            <span class="text-[10px] font-semibold text-emerald-700 bg-white px-2 py-0.5 rounded-lg border border-emerald-200">
+                                {{ formatDateTime(sess.started_at) }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Form Ubah Username & Password -->
+            <form v-else @submit.prevent="submitHotspotCredentials" class="relative z-10 mt-5 space-y-4">
+                <!-- Peringatan Auto-Kick -->
+                <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
+                    <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    <p class="leading-relaxed">
+                        <strong>Auto-Kick Sesi Online:</strong> Saat Anda menekan simpan, semua perangkat yang sedang terhubung dengan akun ini akan <strong>otomatis terputus</strong> dan harus login ulang menggunakan username & password baru.
+                    </p>
+                </div>
+
+                <!-- Error Global -->
+                <div
+                    v-if="submitError"
+                    class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2"
+                >
+                    <svg class="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <span>{{ submitError }}</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Input Username Baru -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1.5">Username Hotspot Baru</label>
+                        <input
+                            v-model="formUser"
+                            @input="scheduleUsernameCheck"
+                            type="text"
+                            autocomplete="off"
+                            autocapitalize="off"
+                            spellcheck="false"
+                            maxlength="64"
+                            placeholder="Contoh: budi2026"
+                            class="w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono font-semibold text-slate-900 focus:outline-hidden focus:ring-2 transition-colors"
+                            :class="fieldErrors.hotspot_user || (!usernameCheck.checking && !usernameCheck.available)
+                                ? 'border-rose-300 bg-rose-50/30 focus:ring-rose-500/20 focus:border-rose-500'
+                                : 'border-slate-300 bg-white focus:ring-indigo-500/20 focus:border-indigo-500'"
+                            required
+                        />
+                        <div class="mt-1.5 min-h-[18px] text-[11px] font-semibold">
+                            <span v-if="fieldErrors.hotspot_user" class="text-rose-600">{{ fieldErrors.hotspot_user }}</span>
+                            <span v-else-if="usernameCheck.checking" class="text-slate-500 inline-flex items-center gap-1">
+                                <svg class="animate-spin w-3 h-3" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                                {{ usernameCheck.message }}
+                            </span>
+                            <span v-else-if="usernameCheck.message && usernameCheck.available" class="text-emerald-600">
+                                &#10003; {{ usernameCheck.message }}
+                            </span>
+                            <span v-else-if="usernameCheck.message && !usernameCheck.available" class="text-rose-600">
+                                {{ usernameCheck.message }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Input Password Baru -->
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="block text-xs font-bold text-slate-700">Password Hotspot Baru</label>
+                            <button
+                                type="button"
+                                @click="generateRandomPassword"
+                                class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                            >
+                                Acak Password
+                            </button>
+                        </div>
+                        <div class="relative">
+                            <input
+                                v-model="formPass"
+                                @input="fieldErrors.hotspot_password = ''; submitError = ''"
+                                :type="showNewPassword ? 'text' : 'password'"
+                                autocomplete="new-password"
+                                spellcheck="false"
+                                maxlength="64"
+                                placeholder="Minimal 4 karakter tanpa spasi"
+                                class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border text-sm font-mono font-semibold text-slate-900 focus:outline-hidden focus:ring-2 transition-colors"
+                                :class="fieldErrors.hotspot_password || passwordLocalError
+                                    ? 'border-rose-300 bg-rose-50/30 focus:ring-rose-500/20 focus:border-rose-500'
+                                    : 'border-slate-300 bg-white focus:ring-indigo-500/20 focus:border-indigo-500'"
+                                required
+                            />
+                            <button
+                                type="button"
+                                @click="showNewPassword = !showNewPassword"
+                                class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                :title="showNewPassword ? 'Sembunyikan' : 'Tampilkan'"
+                            >
+                                <svg v-if="showNewPassword" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+                                <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                            </button>
+                        </div>
+                        <div class="mt-1.5 min-h-[18px] text-[11px] font-semibold">
+                            <span v-if="fieldErrors.hotspot_password" class="text-rose-600">{{ fieldErrors.hotspot_password }}</span>
+                            <span v-else-if="passwordLocalError" class="text-rose-600">{{ passwordLocalError }}</span>
+                            <span v-else class="text-slate-400">Minimal 4 karakter (huruf, angka, atau simbol tanpa spasi).</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 flex-wrap">
+                    <button
+                        type="button"
+                        @click="closeEditHotspot"
+                        :disabled="submittingHotspot"
+                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="!canSubmitHotspot"
+                        class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm shadow-indigo-600/20 inline-flex items-center gap-2 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                        <svg v-if="submittingHotspot" class="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                        <span>{{ submittingHotspot ? 'Menyimpan & Memutus Sesi...' : 'Simpan & Putuskan Sesi Online' }}</span>
+                    </button>
+                </div>
+            </form>
         </div>
 
         <!-- Technical & Location Detail Grid -->

@@ -1,0 +1,579 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Customer;
+use App\Models\InternetPackage;
+use App\Models\Ont;
+use App\Models\Radius\Nas;
+use App\Models\Radius\RadAcct;
+use App\Models\Radius\RadCheck;
+use App\Models\Radius\RadGroupCheck;
+use App\Models\Radius\RadGroupReply;
+use App\Models\Radius\RadReply;
+use App\Models\Radius\RadUserGroup;
+use App\Models\Router;
+use App\Models\User;
+use App\Models\Voucher;
+use App\Services\RadiusService;
+use App\Services\RouterOsApiClient;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Mockery;
+use Tests\TestCase;
+
+class CustomerPortalHotspotCredentialsTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+            'radius.connection' => 'sqlite',
+            'radius.enabled' => true,
+            'cache.default' => 'array',
+            'session.driver' => 'array',
+        ]);
+        DB::purge('sqlite');
+
+        Schema::create('users', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->string('email')->unique();
+            $t->string('password')->nullable();
+            $t->string('role')->default('customer');
+            $t->timestamps();
+        });
+
+        Schema::create('roles', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+
+        Schema::create('model_has_roles', function (Blueprint $t) {
+            $t->unsignedBigInteger('role_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+
+        Schema::create('permissions', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+
+        Schema::create('model_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+
+        Schema::create('role_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->unsignedBigInteger('role_id');
+        });
+
+        Schema::create('resellers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('internet_packages', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->string('access_mode')->default('pppoe');
+            $t->integer('speed_mbps')->default(10);
+            $t->string('rate_limit')->nullable();
+            $t->integer('shared_device')->default(2);
+            $t->boolean('is_mikrotik_group_custom')->default(false);
+            $t->string('mikrotik_group')->nullable();
+            $t->boolean('is_mikrotik_address_list_custom')->default(false);
+            $t->string('mikrotik_address_list')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('areas', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->timestamps();
+        });
+
+        DB::table('areas')->insert(['id' => 10, 'company_id' => 1, 'name' => 'Area Test']);
+
+        Schema::create('customers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->string('customer_code')->nullable();
+            $t->string('name');
+            $t->string('email')->nullable();
+            $t->unsignedBigInteger('package_id')->nullable();
+            $t->unsignedBigInteger('ont_id')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->string('area')->nullable();
+            $t->string('status')->default('active');
+            $t->string('service_status')->default('berbayar');
+            $t->boolean('connection_disabled')->default(false);
+            $t->date('registration_date')->nullable();
+            $t->date('activation_date')->nullable();
+            $t->timestamps();
+            $t->softDeletes();
+        });
+
+        Schema::create('onts', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('ont_id')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->unsignedBigInteger('odp_id')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->integer('port_number')->nullable();
+            $t->string('serial_number')->nullable();
+            $t->string('status')->default('active');
+            $t->string('access_mode')->default('PPPOE');
+            $t->string('pppoe_user')->nullable();
+            $t->string('pppoe_password')->nullable();
+            $t->boolean('free_hotspot')->default(false);
+            $t->string('hotspot_user')->nullable();
+            $t->string('hotspot_password')->nullable();
+            $t->string('hotspot_vlan_id')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('vouchers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('voucher_profile_id')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->string('code')->nullable();
+            $t->string('username')->nullable();
+            $t->string('password')->nullable();
+            $t->string('status')->default('available');
+            $t->boolean('is_active')->default(true);
+            $t->boolean('is_free')->default(false);
+            $t->timestamps();
+        });
+
+        Schema::create('audit_logs', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->string('action')->nullable();
+            $t->string('model')->nullable();
+            $t->unsignedBigInteger('model_id')->nullable();
+            $t->json('old_values')->nullable();
+            $t->json('new_values')->nullable();
+            $t->text('description')->nullable();
+            $t->string('ip_address')->nullable();
+            $t->string('user_agent')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('routers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->unsignedBigInteger('nas_id')->nullable();
+            $t->string('name')->nullable();
+            $t->integer('api_port')->default(8728);
+            $t->timestamps();
+        });
+
+        Schema::create('nas', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('nasname');
+            $t->string('shortname')->nullable();
+            $t->string('secret')->default('testing123');
+            $t->integer('coa_port')->default(3799);
+            $t->string('vpn_ip')->nullable();
+            $t->string('api_user')->nullable();
+            $t->string('api_password')->nullable();
+        });
+
+        Schema::create('radcheck', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('username');
+            $t->string('attribute');
+            $t->string('op', 2)->default(':=');
+            $t->string('value');
+        });
+
+        Schema::create('radreply', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('username');
+            $t->string('attribute');
+            $t->string('op', 2)->default(':=');
+            $t->string('value');
+        });
+
+        Schema::create('radusergroup', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('username');
+            $t->string('groupname');
+            $t->integer('priority')->default(1);
+        });
+
+        Schema::create('radgroupcheck', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('groupname');
+            $t->string('attribute');
+            $t->string('op', 2)->default(':=');
+            $t->string('value');
+        });
+
+        Schema::create('radgroupreply', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('groupname');
+            $t->string('attribute');
+            $t->string('op', 2)->default(':=');
+            $t->string('value');
+        });
+
+        Schema::create('radacct', function (Blueprint $t) {
+            $t->increments('radacctid');
+            $t->string('acctsessionid')->nullable();
+            $t->string('acctuniqueid')->nullable();
+            $t->string('username');
+            $t->string('nasipaddress')->nullable();
+            $t->string('framedipaddress')->nullable();
+            $t->string('callingstationid')->nullable();
+            $t->timestamp('acctstarttime')->nullable();
+            $t->timestamp('acctupdatetime')->nullable();
+            $t->timestamp('acctstoptime')->nullable();
+            $t->string('acctterminatecause')->nullable();
+        });
+    }
+
+    private function makeCustomer(string $pkgMode, string $ontMode, string $userVal, string $passVal, array $custOverrides = [], array $ontOverrides = []): array
+    {
+        $user = User::forceCreate([
+            'company_id' => 1,
+            'name' => $custOverrides['name'] ?? 'Budi Member',
+            'email' => $custOverrides['email'] ?? ('u' . uniqid() . '@test.local'),
+            'password' => bcrypt('secret123'),
+            'role' => 'customer',
+        ]);
+
+        $pkg = InternetPackage::forceCreate([
+            'company_id' => 1,
+            'name' => $pkgMode === 'hotspot' ? 'Paket Member 10M' : 'Paket PPPoE 20M',
+            'access_mode' => $pkgMode,
+            'speed_mbps' => 10,
+            'shared_device' => 2,
+        ]);
+
+        $customer = Customer::forceCreate(array_merge([
+            'company_id' => 1,
+            'user_id' => $user->id,
+            'customer_code' => 'CUS-' . random_int(10000, 99999),
+            'name' => $user->name,
+            'email' => $user->email,
+            'package_id' => $pkg->id,
+            'area_id' => 10,
+            'status' => 'active',
+            'service_status' => 'berbayar',
+            'connection_disabled' => false,
+        ], $custOverrides));
+
+        $ont = Ont::withoutEvents(function () use ($customer, $ontMode, $userVal, $passVal, $ontOverrides) {
+            return Ont::forceCreate(array_merge([
+                'company_id' => 1,
+                'customer_id' => $customer->id,
+                'area_id' => 10,
+                'serial_number' => 'SN-' . uniqid(),
+                'status' => 'active',
+                'access_mode' => $ontMode,
+                'pppoe_user' => $userVal,
+                'pppoe_password' => $passVal,
+                'hotspot_user' => $userVal,
+                'hotspot_password' => $passVal,
+            ], $ontOverrides));
+        });
+
+        return [$user, $pkg, $customer, $ont];
+    }
+
+    public function test_hotspot_member_can_update_username_and_password_with_radius_sync_and_auto_kick(): void
+    {
+        [$user, $pkg, $customer, $ont] = $this->makeCustomer('hotspot', 'HOTSPOT/MEMBER', 'member_lama', 'passlama1');
+
+        RadCheck::create(['username' => 'member_lama', 'attribute' => 'Cleartext-Password', 'op' => ':=', 'value' => 'passlama1']);
+        RadUserGroup::create(['username' => 'member_lama', 'groupname' => 'pkg_' . $pkg->id, 'priority' => 1]);
+
+        $kickedArgs = null;
+        $radiusMock = Mockery::mock(RadiusService::class)->makePartial();
+        $radiusMock->shouldReceive('forceDisconnectUsernames')
+            ->once()
+            ->andReturnUsing(function ($cust, $usernames, $removeCookies) use (&$kickedArgs) {
+                $kickedArgs = [$cust->id, $usernames, $removeCookies];
+                return ['kicked' => 1, 'coa_kicked' => 1, 'api_kicked' => 0, 'cookies_removed' => 1, 'radacct_closed' => 1];
+            });
+        $this->app->instance(RadiusService::class, $radiusMock);
+
+        $response = $this->actingAs($user)->postJson('/my/hotspot-credentials', [
+            'hotspot_user' => 'member_baru',
+            'hotspot_password' => 'PassBaru#2026',
+        ]);
+
+        $response->assertOk()
+            ->assertJson([
+                'success' => true,
+                'username' => 'member_baru',
+                'password' => 'PassBaru#2026',
+            ]);
+
+        $ont->refresh();
+        $this->assertSame('member_baru', $ont->hotspot_user);
+        $this->assertSame('member_baru', $ont->pppoe_user);
+        $this->assertSame('PassBaru#2026', $ont->hotspot_password);
+        $this->assertSame('PassBaru#2026', $ont->pppoe_password);
+
+        // Old username removed, new username & password synced to package group
+        $this->assertDatabaseMissing('radcheck', ['username' => 'member_lama']);
+        $this->assertDatabaseHas('radcheck', [
+            'username' => 'member_baru',
+            'attribute' => 'Cleartext-Password',
+            'value' => 'PassBaru#2026',
+        ]);
+        $this->assertDatabaseHas('radusergroup', [
+            'username' => 'member_baru',
+            'groupname' => 'pkg_' . $pkg->id,
+        ]);
+
+        // Auto-kick fired during request termination with both old and new usernames + cookie removal
+        $this->assertNotNull($kickedArgs);
+        $this->assertSame($customer->id, $kickedArgs[0]);
+        $this->assertContains('member_lama', $kickedArgs[1]);
+        $this->assertContains('member_baru', $kickedArgs[1]);
+        $this->assertTrue($kickedArgs[2]);
+    }
+
+    public function test_changing_password_only_still_auto_kicks_active_session(): void
+    {
+        [$user, $pkg, $customer, $ont] = $this->makeCustomer('hotspot', 'HOTSPOT/MEMBER', 'member_tetap', 'oldpass99');
+
+        $kickedUsernames = [];
+        $radiusMock = Mockery::mock(RadiusService::class)->makePartial();
+        $radiusMock->shouldReceive('forceDisconnectUsernames')
+            ->once()
+            ->andReturnUsing(function ($cust, $usernames) use (&$kickedUsernames) {
+                $kickedUsernames = $usernames;
+                return ['kicked' => 1, 'coa_kicked' => 0, 'api_kicked' => 1, 'cookies_removed' => 1, 'radacct_closed' => 1];
+            });
+        $this->app->instance(RadiusService::class, $radiusMock);
+
+        $response = $this->actingAs($user)->postJson('/my/hotspot-credentials', [
+            'hotspot_user' => 'member_tetap',
+            'hotspot_password' => 'newpass88',
+        ]);
+
+        $response->assertOk()->assertJson(['success' => true, 'password' => 'newpass88']);
+        $this->assertDatabaseHas('radcheck', [
+            'username' => 'member_tetap',
+            'value' => 'newpass88',
+        ]);
+        $this->assertSame(['member_tetap'], $kickedUsernames);
+    }
+
+    public function test_pppoe_customer_even_with_free_hotspot_cannot_use_self_service_endpoints(): void
+    {
+        [$user, $pkg, $customer, $ont] = $this->makeCustomer(
+            'pppoe',
+            'PPPOE',
+            'pppoe_user1',
+            'pppoe_pass1',
+            [],
+            ['free_hotspot' => true, 'hotspot_user' => 'HS-FREE01', 'hotspot_password' => 'AB12CD']
+        );
+
+        $this->actingAs($user)
+            ->getJson('/my/hotspot-credentials/check?username=baru1234')
+            ->assertStatus(403);
+
+        $this->actingAs($user)
+            ->postJson('/my/hotspot-credentials', [
+                'hotspot_user' => 'baru1234',
+                'hotspot_password' => 'pass1234',
+            ])
+            ->assertStatus(403);
+
+        $ont->refresh();
+        $this->assertSame('pppoe_user1', $ont->pppoe_user);
+        $this->assertSame('HS-FREE01', $ont->hotspot_user);
+    }
+
+    public function test_duplicate_username_rejected_without_leaking_other_customer_identity(): void
+    {
+        [$user, , , ] = $this->makeCustomer('hotspot', 'HOTSPOT/MEMBER', 'member_satu', 'pass1111');
+        $this->makeCustomer('hotspot', 'HOTSPOT/MEMBER', 'taken_user', 'pass2222', [
+            'name' => 'Rahasia Pelanggan Lain',
+            'customer_code' => 'CUS-SECRET99',
+        ]);
+
+        Voucher::forceCreate([
+            'company_id' => 1,
+            'code' => 'VOUCHER999',
+            'username' => 'VOUCHER999',
+            'password' => 'VOUCHER999',
+            'status' => 'available',
+            'is_active' => true,
+        ]);
+
+        // Check endpoint rejects duplicate ONT user without leaking name/code
+        $checkRes = $this->actingAs($user)->getJson('/my/hotspot-credentials/check?username=TAKEN_USER');
+        $checkRes->assertOk()->assertJson(['available' => false]);
+        $this->assertStringNotContainsString('Rahasia Pelanggan Lain', $checkRes->json('message'));
+        $this->assertStringNotContainsString('CUS-SECRET99', $checkRes->json('message'));
+
+        // Update endpoint rejects duplicate ONT user
+        $updateRes = $this->actingAs($user)->postJson('/my/hotspot-credentials', [
+            'hotspot_user' => 'TAKEN_USER',
+            'hotspot_password' => 'passbaru1',
+        ]);
+        $updateRes->assertStatus(422);
+        $this->assertStringNotContainsString('Rahasia Pelanggan Lain', $updateRes->json('message'));
+
+        // Rejects collision with voucher
+        $this->actingAs($user)->postJson('/my/hotspot-credentials', [
+            'hotspot_user' => 'voucher999',
+            'hotspot_password' => 'passbaru1',
+        ])->assertStatus(422);
+    }
+
+    public function test_suspended_customer_stays_in_isolir_group_after_changing_credentials(): void
+    {
+        [$user, $pkg, $customer, ] = $this->makeCustomer(
+            'hotspot',
+            'HOTSPOT/MEMBER',
+            'isolir_old',
+            'pass1111',
+            ['status' => 'suspended', 'service_status' => 'isolir']
+        );
+
+        $radiusMock = Mockery::mock(RadiusService::class)->makePartial();
+        $radiusMock->shouldReceive('forceDisconnectUsernames')->once()->andReturn(['kicked' => 0, 'coa_kicked' => 0, 'api_kicked' => 0, 'cookies_removed' => 0, 'radacct_closed' => 0]);
+        $this->app->instance(RadiusService::class, $radiusMock);
+
+        $this->actingAs($user)->postJson('/my/hotspot-credentials', [
+            'hotspot_user' => 'isolir_new',
+            'hotspot_password' => 'pass2222',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('radusergroup', [
+            'username' => 'isolir_new',
+            'groupname' => config('radius.isolir.group', 'isolir'),
+        ]);
+    }
+
+    public function test_connection_disabled_customer_cannot_update_credentials(): void
+    {
+        [$user, , , ] = $this->makeCustomer(
+            'hotspot',
+            'HOTSPOT/MEMBER',
+            'disabled_user',
+            'pass1111',
+            ['connection_disabled' => true]
+        );
+
+        $this->actingAs($user)->postJson('/my/hotspot-credentials', [
+            'hotspot_user' => 'disabled_new',
+            'hotspot_password' => 'pass2222',
+        ])->assertStatus(403);
+    }
+
+    public function test_force_disconnect_usernames_removes_hotspot_cookies_active_sessions_and_closes_radacct(): void
+    {
+        [, , $customer, ] = $this->makeCustomer('hotspot', 'HOTSPOT/MEMBER', 'kick_me', 'pass1111');
+
+        $nas = Nas::forceCreate([
+            'company_id' => 1,
+            'nasname' => '10.10.10.1',
+            'shortname' => 'MikroTik-Test',
+            'secret' => 'sec123',
+            'coa_port' => 3799,
+            'vpn_ip' => '10.10.10.1',
+            'api_user' => 'admin',
+            'api_password' => 'apipass',
+        ]);
+
+        Router::forceCreate([
+            'company_id' => 1,
+            'area_id' => 10,
+            'nas_id' => $nas->id,
+            'name' => 'Router Area 10',
+            'api_port' => 8728,
+        ]);
+
+        RadAcct::forceCreate([
+            'acctsessionid' => 'sess-1',
+            'acctuniqueid' => 'uniq-1',
+            'username' => 'kick_me',
+            'nasipaddress' => '10.10.10.1',
+            'framedipaddress' => '172.16.0.10',
+            'callingstationid' => 'AA:BB:CC:DD:EE:FF',
+            'acctstarttime' => now()->subMinutes(10),
+            'acctupdatetime' => now(),
+            'acctstoptime' => null,
+        ]);
+
+        $commandsRun = [];
+        $fakeApi = Mockery::mock(RouterOsApiClient::class);
+        $fakeApi->shouldReceive('connect')->once()->with('10.10.10.1', 8728, 'admin', 'apipass', Mockery::any());
+        $fakeApi->shouldReceive('command')->andReturnUsing(function (string $cmd, array $params = []) use (&$commandsRun) {
+            $commandsRun[] = [$cmd, $params];
+            if ($cmd === '/ip/hotspot/cookie/print') {
+                return ['rows' => [
+                    ['.id' => '*C1', 'user' => 'kick_me'],
+                    ['.id' => '*C2', 'user' => 'other_user'],
+                ]];
+            }
+            if ($cmd === '/ip/hotspot/active/print') {
+                return ['rows' => [
+                    ['.id' => '*H1', 'user' => 'KICK_ME'],
+                    ['.id' => '*H2', 'user' => 'kick_me'],
+                    ['.id' => '*H3', 'user' => 'other_user'],
+                ]];
+            }
+            if ($cmd === '/ppp/active/print') {
+                return ['rows' => []];
+            }
+            return ['rows' => []];
+        });
+        $fakeApi->shouldReceive('close')->once();
+        $this->app->instance(RouterOsApiClient::class, $fakeApi);
+
+        $radius = Mockery::mock(RadiusService::class)->makePartial();
+        $radius->shouldReceive('disconnectSession')->andReturn(false);
+        $radius->shouldReceive('sendDisconnectToNas')->andReturn(false);
+
+        $summary = $radius->forceDisconnectUsernames($customer, ['kick_me'], true);
+
+        $this->assertSame(1, $summary['cookies_removed']);
+        $this->assertSame(2, $summary['api_kicked']);
+        $this->assertSame(1, $summary['radacct_closed']);
+        $this->assertSame(2, $summary['kicked']);
+
+        // Ensure cookie was removed BEFORE active sessions
+        $cookieIdx = array_search(['/ip/hotspot/cookie/remove', ['.id' => '*C1']], $commandsRun, true);
+        $activeIdx1 = array_search(['/ip/hotspot/active/remove', ['.id' => '*H1']], $commandsRun, true);
+        $activeIdx2 = array_search(['/ip/hotspot/active/remove', ['.id' => '*H2']], $commandsRun, true);
+        $this->assertNotFalse($cookieIdx);
+        $this->assertNotFalse($activeIdx1);
+        $this->assertNotFalse($activeIdx2);
+        $this->assertLessThan($activeIdx1, $cookieIdx);
+
+        // RadAcct online session is now closed
+        $this->assertSame(0, RadAcct::online()->where('username', 'kick_me')->count());
+    }
+}

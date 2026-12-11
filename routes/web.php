@@ -89,6 +89,12 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/billing', [\App\Http\Controllers\CustomerAreaController::class, 'billing'])->name('billing');
         Route::get('/tickets', [\App\Http\Controllers\CustomerAreaController::class, 'tickets'])->name('tickets');
         Route::post('/tickets', [\App\Http\Controllers\CustomerAreaController::class, 'storeTicket'])->name('tickets.store');
+        Route::get('/hotspot-credentials/check', [\App\Http\Controllers\CustomerAreaController::class, 'checkHotspotUsername'])
+            ->middleware('throttle:30,1')
+            ->name('hotspot-credentials.check');
+        Route::post('/hotspot-credentials', [\App\Http\Controllers\CustomerAreaController::class, 'updateHotspotCredentials'])
+            ->middleware('throttle:10,1')
+            ->name('hotspot-credentials.update');
     });
 
     // Payment Gateway (Pelanggan & Reseller)

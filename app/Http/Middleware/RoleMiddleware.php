@@ -27,8 +27,18 @@ class RoleMiddleware
             return $next($request);
         }
 
-        // Cek custom role (string) ATAU Spatie roles
-        if (in_array($user->role, $roles) || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole($roles))) {
+        // Cek custom role (string) ATAU Spatie roles (dukung delimiter koma maupun pipa '|')
+        $allowedRoles = [];
+        foreach ($roles as $roleItem) {
+            foreach (explode('|', $roleItem) as $part) {
+                $part = trim($part);
+                if ($part !== '') {
+                    $allowedRoles[] = $part;
+                }
+            }
+        }
+
+        if (in_array($user->role, $allowedRoles, true) || in_array($userRole, array_map('strtolower', $allowedRoles), true) || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole($allowedRoles))) {
             return $next($request);
         }
 
