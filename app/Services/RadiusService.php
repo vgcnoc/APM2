@@ -456,7 +456,19 @@ class RadiusService
                     $this->upsertUser($ont->hotspot_user, $ont->hotspot_password, $this->voucherGroup($freeProfile->id));
 
                     // Pastikan voucher record tersimpan di tabel vouchers tanpa memicu observer ganda
-                    Voucher::withoutEvents(function () use ($customer, $ont, $freeProfile) {
+                    $safeUsedAt = now();
+                    if ($customer->activation_date) {
+                        try {
+                            $parsedDate = \Illuminate\Support\Carbon::parse($customer->activation_date);
+                            if ($parsedDate->year >= 1971 && $parsedDate->year <= 2037) {
+                                $safeUsedAt = $parsedDate;
+                            }
+                        } catch (\Throwable $e) {
+                            $safeUsedAt = now();
+                        }
+                    }
+
+                    Voucher::withoutEvents(function () use ($customer, $ont, $freeProfile, $safeUsedAt) {
                         Voucher::updateOrCreate(
                             [
                                 'customer_id' => $customer->id,
@@ -470,7 +482,7 @@ class RadiusService
                                 'status' => 'used',
                                 'is_active' => true,
                                 'payment_method' => 'free',
-                                'used_at' => $customer->activation_date ?: now(),
+                                'used_at' => $safeUsedAt,
                             ]
                         );
                     });

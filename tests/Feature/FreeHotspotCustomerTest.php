@@ -317,4 +317,18 @@ class FreeHotspotCustomerTest extends TestCase
         $this->assertTrue(RadCheck::where('username', 'V2039@vnet.id')->exists());
         $this->assertSame('pkg_' . $customer->package_id, RadUserGroup::where('username', 'V2039@vnet.id')->value('groupname'));
     }
+
+    public function test_invalid_activation_date_year_falls_back_safely_for_voucher_used_at(): void
+    {
+        $customer = $this->makePppoeCustomer(
+            ['pppoe_user' => 'cust839@vnet.id', 'hotspot_user' => 'HS1796', 'hotspot_password' => 'HS1796'],
+            ['customer_code' => 'CUS-001796', 'activation_date' => '0025-12-07']
+        );
+        $radius = app(RadiusService::class);
+        $radius->syncCustomer($customer);
+
+        $voucher = Voucher::where('customer_id', $customer->id)->where('is_free', true)->first();
+        $this->assertNotNull($voucher);
+        $this->assertGreaterThanOrEqual(2020, $voucher->used_at->year);
+    }
 }
