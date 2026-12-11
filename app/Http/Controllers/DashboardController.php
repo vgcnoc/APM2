@@ -1213,7 +1213,7 @@ class DashboardController extends Controller
     public static function realtimeWidgetSummary(array $stats): array
     {
         return array_intersect_key($stats, array_flip([
-            'real_online', 'max_capacity', 'capacity_source', 'capacity_cpu_load', 'capacity_devices',
+            'real_online', 'total_active_customers', 'max_capacity', 'capacity_source', 'capacity_cpu_load', 'capacity_devices',
             'online_voucher', 'online_billing', 'pending_count', 'expired_voucher_count',
             'expired_vouchers', 'unpaid_count', 'isolir_count', 'unpaid_customers', 'isolir_customers',
         ]));
@@ -2366,17 +2366,24 @@ class DashboardController extends Controller
         $pppoeMeta = $base['pppoe_meta'];
         $hotspotMeta = $base['hotspot_meta'];
 
+        $pppoeActiveTarget = max(0, (int) ($pppoeMeta['online'] ?? 0) + (int) ($pppoeMeta['down'] ?? 0));
+        $hotspotActiveTarget = max(0, (int) ($hotspotMeta['total'] ?? 0));
+
         if ($service === 'pppoe') {
             $effectiveOnline = $pppoeMeta['online'];
+            $effectiveTotalActive = $pppoeActiveTarget;
         } elseif ($service === 'hotspot') {
             $effectiveOnline = $hotspotMeta['online'];
+            $effectiveTotalActive = $hotspotActiveTarget;
         } else {
             $effectiveOnline = $pppoeMeta['online'] + $hotspotMeta['online'];
+            $effectiveTotalActive = $pppoeActiveTarget + $hotspotActiveTarget;
         }
 
         return [
-            'real_online'           => $effectiveOnline,
-            'max_capacity'          => $maxCapacity,
+            'real_online'            => $effectiveOnline,
+            'total_active_customers' => $effectiveTotalActive,
+            'max_capacity'           => $maxCapacity,
             'capacity_source'       => $capacity['source'] ?? 'unknown',
             'capacity_cpu_load'     => $capacity['cpu_load'] ?? null,
             'capacity_devices'      => $capacity['devices'] ?? [],

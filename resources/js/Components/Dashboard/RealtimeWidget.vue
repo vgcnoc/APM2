@@ -37,14 +37,14 @@
                     <div>
                         <p class="text-xs font-bold text-slate-500 dark:text-slate-400 tracking-wide uppercase">Real Online</p>
                         <p class="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5">
-                            {{ formatNumber(currentStats.real_online) }}<span class="text-slate-400 font-semibold text-lg">/{{ formatNumber(currentStats.max_capacity) }}</span>
+                            {{ formatNumber(currentStats.real_online) }}<span class="text-slate-400 font-semibold text-lg" title="Total pelanggan aktif (tidak termasuk isolir)">/{{ formatNumber(onlineTargetTotal) }}</span>
                         </p>
                     </div>
                     <span
                         class="px-3 py-1 rounded-full text-xs font-black bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200/60 dark:border-blue-800/50 shadow-2xs cursor-help"
                         :title="capacityTooltip"
                     >
-                        Max {{ formatNumber(currentStats.max_capacity) }}
+                        Kap. {{ formatNumber(currentStats.max_capacity) }}
                     </span>
                 </div>
 
@@ -415,6 +415,7 @@ const props = defineProps({
         type: Object,
         default: () => ({
             real_online: 0,
+            total_active_customers: 0,
             max_capacity: 0,
             capacity_source: null,
             capacity_cpu_load: null,
@@ -477,9 +478,18 @@ const formatCurrency = (amount) => {
 };
 
 
+// Pembagi target online: gunakan total pelanggan aktif (bukan kapasitas CPU router)
+const onlineTargetTotal = computed(() => {
+    const active = Number(currentStats.value.total_active_customers);
+    if (Number.isFinite(active) && active > 0) return active;
+    const online = Number(currentStats.value.real_online) || 0;
+    if (online > 0) return online;
+    return Number(currentStats.value.max_capacity) || 0;
+});
+
 // Row 1: Real Online %
 const realOnlinePercent = computed(() => {
-    const max = currentStats.value.max_capacity || 1;
+    const max = onlineTargetTotal.value || 1;
     const current = currentStats.value.real_online || 0;
     return Math.min(100, Math.max(0, (current / max) * 100));
 });
@@ -527,13 +537,13 @@ const cpuLoadClass = computed(() => {
 
 // Row 2: Voucher % vs Billing %
 const voucherPercent = computed(() => {
-    const max = currentStats.value.max_capacity || 1;
+    const max = Math.max(onlineTargetTotal.value, (currentStats.value.online_voucher || 0) + (currentStats.value.online_billing || 0), 1);
     const voucher = currentStats.value.online_voucher || 0;
     return Math.min(100, Math.max(0, (voucher / max) * 100));
 });
 
 const billingPercent = computed(() => {
-    const max = currentStats.value.max_capacity || 1;
+    const max = Math.max(onlineTargetTotal.value, (currentStats.value.online_voucher || 0) + (currentStats.value.online_billing || 0), 1);
     const billing = currentStats.value.online_billing || 0;
     return Math.min(100, Math.max(0, (billing / max) * 100));
 });
