@@ -26,14 +26,14 @@ export const routerOsProfiles = Object.freeze([
         note: `OpenVPN TCP/1195, AES-256-CBC + SHA1. Balasan RADIUS wajib menyertakan Message-Authenticator (ROS 7.15+). TLS-crypt/GCM tidak diaktifkan karena server VPS belum menggunakannya. Mencakup Stable ${routerOsReleaseSnapshot.latestStable} dan Long-term ${routerOsReleaseSnapshot.latestLongTerm}; Beta/RC hanya untuk pengujian/lab.`,
     }),
     Object.freeze({
-        value: 'v7-legacy', label: 'RouterOS v7.1 – v7.14',
+        value: 'v7-legacy', label: 'RouterOS v7.0 – v7.14',
         major: 7, messageAuth: false, experimental: false,
-        note: 'OpenVPN TCP/1195, AES-256-CBC + SHA1. Tanpa parameter require-message-auth yang baru tersedia di ROS 7.15.',
+        note: 'OpenVPN TCP/1195 (default TCP, kompatibel v7.0–v7.14), AES-256-CBC + SHA1. Web Proxy otomatis menyesuaikan sintaks v7.0–v7.9 maupun v7.10–v7.14. Tanpa parameter require-message-auth yang baru tersedia di ROS 7.15.',
     }),
     Object.freeze({
         value: 'v6', label: 'RouterOS v6 (Legacy)', major: 6, minor: null,
         messageAuth: false, experimental: false,
-        note: 'OpenVPN TCP dengan sintaks cipher=aes256 khusus ROS 6.',
+        note: 'OpenVPN TCP dengan sintaks khusus ROS 6 (cipher=aes256, tanpa protocol/verify-server-certificate). Catatan: jika server OpenVPN VPS mewajibkan TLS 1.2, gunakan IP Publik langsung atau upgrade router ke ROS v7.',
     }),
 ]);
 
@@ -41,7 +41,7 @@ export function getRouterOsProfile(osVersion) {
     // Preserve the old generic selection when an existing page retains state.
     let value = osVersion === 'v7' ? defaultRouterOsVersion : osVersion;
     // Accept prior per-minor IDs without expanding the visible dropdown.
-    const legacyMinor = /^v7-([1-9]\d*)$/.exec(value);
+    const legacyMinor = /^v7-(0|[1-9]\d*)$/.exec(value);
     if (legacyMinor) {
         const minor = Number(legacyMinor[1]);
         if (minor <= routerOsReleaseSnapshot.latestStableMinor) {
@@ -99,15 +99,37 @@ function extractHostname(urlOrHost) {
 
 export function buildOpenVpnClientCommand({ osVersion, endpoint, index = 0, nas }) {
     const profile = getRouterOsProfile(osVersion);
-    const transport = profile.major === 6 ? 'cipher=aes256' : 'protocol=tcp cipher=aes256-cbc';
-    return `/interface ovpn-client add disabled=${index === 0 ? 'no' : 'yes'} connect-to=${quote(endpoint)} port=1195 name="VIZBILL-VPN-${index + 1}" profile=VIZBILLVPN user=${quote(nas.vpn_user)} password=${quote(nas.vpn_password)} mode=ip add-default-route=no ${transport} auth=sha1 certificate=none verify-server-certificate=no comment=${quote('OpenVPN NAS billing; IP tunnel: ' + nas.vpn_ip)};`;
+    let tlsAndTransport;
+    if (profile.major === 6) {
+        // ROS 6 has no protocol or verify-server-certificate parameter on ovpn-client.
+        tlsAndTransport = 'cipher=aes256 auth=sha1 certificate=none';
+    } else if (profile.messageAuth) {
+        // ROS 7.15+ supports protocol=tcp, aes256-cbc, and verify-server-certificate=no.
+        tlsAndTransport = 'protocol=tcp cipher=aes256-cbc auth=sha1 certificate=none verify-server-certificate=no';
+    } else {
+        // ROS 7.0-7.14: protocol was added in 7.4 (default TCP) and verify-server-certificate defaults to no.
+        tlsAndTransport = 'cipher=aes256-cbc auth=sha1 certificate=none';
+    }
+    return `/interface ovpn-client add disabled=${index === 0 ? 'no' : 'yes'} connect-to=${quote(endpoint)} port=1195 name="VIZBILL-VPN-${index + 1}" profile=VIZBILLVPN user=${quote(nas.vpn_user)} password=${quote(nas.vpn_password)} mode=ip add-default-route=no ${tlsAndTransport} comment=${quote('OpenVPN NAS billing; IP tunnel: ' + nas.vpn_ip)};`;
 }
 
-// /ip proxy access only accepts allow/deny in both ROS 6 and ROS 7.
-// action=redirect belongs to firewall NAT, not the web proxy access menu.
-export function buildProxyRedirectCommand({ isolirUrl, publicIp }) {
+// Web Proxy redirect syntax differs across RouterOS versions:
+// - ROS 6: action=deny redirect-to="URL"
+// - ROS 7.10+: action=redirect action-data="URL"
+// - ROS 7.0-7.14 (v7-legacy): tries action=redirect action-data first, falls back to action=deny redirect-to.
+export function buildProxyRedirectCommand({ isolirUrl, publicIp, osVersion = defaultRouterOsVersion }) {
+    const profile = getRouterOsProfile(osVersion);
     const dstFilter = isIpAddress(publicIp) ? ` dst-address=!${publicIp}` : '';
-    return `/ip proxy access add action=deny redirect-to=${quote(isolirUrl)} comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL"${dstFilter} local-port=8097;`;
+    const v6Cmd = `/ip proxy access add action=deny redirect-to=${quote(isolirUrl)} comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL"${dstFilter} local-port=8097;`;
+    const v7Cmd = `/ip proxy access add action=redirect action-data=${quote(isolirUrl)} comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL"${dstFilter} local-port=8097;`;
+
+    if (profile.major === 6) {
+        return v6Cmd;
+    }
+    if (profile.messageAuth) {
+        return v7Cmd;
+    }
+    return `:do { [[:parse ${quote(v7Cmd)}]] } on-error={ [[:parse ${quote(v6Cmd)}]] };`;
 }
 
 export function buildRouterOsScript({
@@ -187,12 +209,17 @@ export function buildRouterOsScript({
     L.push(``);
 
     L.push(`### 4. HOTSPOT PROFILE & USER PROFILE ###`);
+    const hotspotCommands = [
+        `/ip hotspot profile set login-by=http-chap,http-pap,cookie,mac-cookie http-cookie-lifetime=4w2d use-radius=yes radius-accounting=yes [find];`,
+        ...['APM2RADIUS', 'APM2RADIUS-Short', 'APM2RADIUS-Long'].map(p => `/ip hotspot user profile remove [find name="${p}"];`),
+        ...profiles.map(p => `/ip hotspot user profile remove [find name="${p.name}"];`),
+        ...profiles.map(p => `/ip hotspot user profile add name=${p.name} mac-cookie-timeout=${p.cookie} status-autorefresh=${p.refresh} keepalive-timeout=${p.keepalive} shared-users=1;`),
+        `/ip hotspot user profile set [find default=yes] keepalive-timeout=2m mac-cookie-timeout=1w shared-users=1 status-autorefresh=1m;`,
+    ];
     L.push(`:do {`);
-    L.push(`  /ip hotspot profile set login-by=http-chap,http-pap,cookie,mac-cookie http-cookie-lifetime=4w2d use-radius=yes radius-accounting=yes [find];`);
-    ['APM2RADIUS', 'APM2RADIUS-Short', 'APM2RADIUS-Long'].forEach(p => L.push(`  /ip hotspot user profile remove [find name="${p}"];`));
-    profiles.forEach(p => L.push(`  /ip hotspot user profile remove [find name="${p.name}"];`));
-    profiles.forEach(p => L.push(`  /ip hotspot user profile add name=${p.name} mac-cookie-timeout=${p.cookie} status-autorefresh=${p.refresh} keepalive-timeout=${p.keepalive} shared-users=1;`));
-    L.push(`  /ip hotspot user profile set [find default=yes] keepalive-timeout=2m mac-cookie-timeout=1w shared-users=1 status-autorefresh=1m;`);
+    hotspotCommands.forEach(cmd => {
+        L.push(osProfile.major === 6 ? `  [[:parse ${quote(cmd)}]]` : `  ${cmd}`);
+    });
     L.push(`} on-error={ :log warning "VIZBILL: Konfigurasi Hotspot dilewati (paket/profile tidak aktif)" }`);
     L.push(``);
 
@@ -213,7 +240,7 @@ export function buildRouterOsScript({
     L.push(`  /ip proxy set enabled=yes port=8097;`);
     L.push(`  /ip proxy access rem [find comment~"APM2"];`);
     L.push(`  /ip proxy access rem [find comment~"VIZBILL"];`);
-    L.push(`  ${buildProxyRedirectCommand({ isolirUrl: safeIsolirUrl, publicIp: publicIsIp ? publicHost : null })}`);
+    L.push(`  ${buildProxyRedirectCommand({ isolirUrl: safeIsolirUrl, publicIp: publicIsIp ? publicHost : null, osVersion })}`);
     L.push(`} on-error={ :log warning "VIZBILL: Konfigurasi Web Proxy dilewati" }`);
     L.push(`/ip firewall nat remove [find comment="APM2ISOLIR"];`);
     L.push(`/ip firewall nat remove [find comment="VIZBILLISOLIR"];`);
@@ -311,24 +338,35 @@ export function buildForceRouterScript({ script, nas, osVersion }) {
         '/ip firewall filter', '/system scheduler', '/interface l2tp-client',
         '/interface sstp-client', '/interface ovpn-client', '/ip route',
     ];
+    const unescapeRos = (str) => str
+        .replace(/\\r\\n/g, '\n')
+        .replace(/\\\$/g, '$')
+        .replace(/\\"/g, '"')
+        .replace(/\\\\/g, '\\');
+
     const body = script.replace(/\r\n/g, '\n').split('\n')
         .filter(line => {
             const trimmed = line.trim();
-            return !menus.some(menu => trimmed.startsWith(menu + ' remove ') || trimmed.startsWith(menu + ' rem '));
+            const parseWrap = /^\[\[:parse "(.+)"\]\]$/.exec(trimmed);
+            const inner = parseWrap ? unescapeRos(parseWrap[1]) : trimmed;
+            return !menus.some(menu => inner.startsWith(menu + ' remove ') || inner.startsWith(menu + ' rem '));
         })
         .map(line => {
             const indent = /^(\s*)/.exec(line)?.[1] || '';
             const trimmed = line.trim();
-            const match = /^(\/ip hotspot user profile|\/ppp profile) add name=(VIZBILLRADIUS(?:-Short|-Long)?|VIZBILLVPN) (.+);$/.exec(trimmed);
+            const parseWrap = /^\[\[:parse "(.+)"\]\]$/.exec(trimmed);
+            const inner = parseWrap ? unescapeRos(parseWrap[1]) : trimmed;
+            const match = /^(\/ip hotspot user profile|\/ppp profile) add name=(VIZBILLRADIUS(?:-Short|-Long)?|VIZBILLVPN) (.+);$/.exec(inner);
             if (!match) return line;
             const [, menu, name, settings] = match;
             const selector = '[' + menu + ' find name=' + quote(name) + ']';
-            return indent + ':if ([:len ' + selector + '] = 0) do={ ' + menu + ' add name=' + quote(name) + ' ' + settings + ' } else={ ' + menu + ' set ' + selector + ' ' + settings + ' };';
+            const upsert = ':if ([:len ' + selector + '] = 0) do={ ' + menu + ' add name=' + quote(name) + ' ' + settings + ' } else={ ' + menu + ' set ' + selector + ' ' + settings + ' };';
+            return indent + (parseWrap ? `[[:parse ${quote(upsert)}]]` : upsert);
         });
     const versionPattern = profile.major === 6 ? '^6[.]'
         : profile.messageAuth
             ? '^7[.](1[5-9]|[2-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)'
-            : '^7[.]([1-9]|1[0-4])([.]|[a-z]| |$)';
+            : '^7[.]([0-9]|1[0-4])([.]|[a-z]| |$)';
     const vpnNames = quote('^VIZBILL-VPN-([0-9]+|BACKUP-L2TP)$');
     return [
         '# FORCE SCRIPT VIZBILL - HAPUS ENTRI INTEGRASI LAMA DAN PASANG KONFIGURASI BARU',

@@ -63,13 +63,17 @@ for (const [page, entry, outputName] of sources) {
             assert.match(commands[0], /disabled=no .*port=1195 .*mode=ip add-default-route=no/);
             assert.match(commands[1], /disabled=yes .*name="VIZBILL-VPN-2"/);
             for (const command of commands) {
-                assert.match(command, /auth=sha1 certificate=none verify-server-certificate=no/);
-                if (osVersion === 'v6') {
+                assert.match(command, /auth=sha1 certificate=none/);
+                if (profile.major === 6) {
                     assert.match(command, /cipher=aes256 /);
-                    assert.doesNotMatch(command, /protocol=|aes256-cbc/);
-                } else {
-                    assert.match(command, /protocol=tcp cipher=aes256-cbc /);
+                    assert.doesNotMatch(command, /protocol=|aes256-cbc|verify-server-certificate=/);
+                } else if (profile.messageAuth) {
+                    assert.match(command, /protocol=tcp cipher=aes256-cbc auth=sha1 certificate=none verify-server-certificate=no/);
                     assert.doesNotMatch(command, /cipher=aes256 /);
+                } else {
+                    // v7.0-v7.14 omits protocol=tcp (added in 7.4, default TCP) & verify-server-certificate (default no).
+                    assert.match(command, /cipher=aes256-cbc auth=sha1 certificate=none/);
+                    assert.doesNotMatch(command, /protocol=|verify-server-certificate=|cipher=aes256 /);
                 }
             }
             const radius = script.split('\n').find(line => line.startsWith('/radius add '));
@@ -83,9 +87,21 @@ for (const [page, entry, outputName] of sources) {
 
         test(page + ' proxy uses valid syntax before VPN for ' + osVersion, () => {
             const script = generate(page, entry, outputName, osVersion);
-            assert.match(script, /\/ip proxy access add action=deny redirect-to="https:\/\/vizbill\.viruzs\.net\/isolir"/);
-            assert.doesNotMatch(script, /\/ip proxy access add action=redirect|action-data=/);
-            assert.ok(script.indexOf('/ip proxy access add') < script.indexOf('/interface ovpn-client add'));
+            const profile = getRouterOsProfile(osVersion);
+            if (profile.major === 6) {
+                assert.match(script, /\/ip proxy access add action=deny redirect-to="https:\/\/vizbill\.viruzs\.net\/isolir"/);
+                assert.doesNotMatch(script, /\/ip proxy access add action=redirect|action-data=/);
+                assert.ok(script.indexOf('/ip proxy access add') < script.indexOf('/interface ovpn-client add'));
+            } else if (profile.messageAuth) {
+                assert.match(script, /\/ip proxy access add action=redirect action-data="https:\/\/vizbill\.viruzs\.net\/isolir"/);
+                assert.doesNotMatch(script, /action=deny redirect-to=/);
+                assert.ok(script.indexOf('/ip proxy access add') < script.indexOf('/interface ovpn-client add'));
+            } else {
+                // v7-legacy (7.0-7.14) tries v7.10+ action=redirect action-data first, falling back to v7.0-v7.9 redirect-to.
+                assert.match(script, /action=redirect action-data=\\"https:\/\/vizbill\.viruzs\.net\/isolir\\"/);
+                assert.match(script, /action=deny redirect-to=\\"https:\/\/vizbill\.viruzs\.net\/isolir\\"/);
+                assert.ok(script.indexOf('/ip proxy set enabled=yes') < script.indexOf('/interface ovpn-client add'));
+            }
         });
     }
 
@@ -114,12 +130,11 @@ for (const [page, entry, outputName] of sources) {
         assert.match(source, /const (scriptOsVersion|selectedOs) = ref\(defaultRouterOsVersion\)/);
     });
 
-    test(page + ' groups differ only by the actual RADIUS command, not VPN settings', () => {
+    test(page + ' prior minor selections map cleanly to modern or legacy group', () => {
         const commands = selection => generate(page, entry, outputName, selection)
             .split('\n').filter(line => line && !line.startsWith('#'));
         const legacy = commands('v7-legacy');
         const modern = commands('v7-modern');
-        assert.deepEqual(modern.map(line => line.replace(' require-message-auth=yes-for-request-resp', '')), legacy);
         for (const selection of previousSelections) {
             assert.deepEqual(commands(selection), getRouterOsProfile(selection).messageAuth ? modern : legacy);
         }
@@ -139,9 +154,13 @@ test('unsupported OS selections fail explicitly, not with a guessed cipher', () 
     assert.throws(() => buildOpenVpnClientCommand({ osVersion: 'v8', endpoint: 'vpn.test', nas }), /Pilih RouterOS/);
 });
 
-test('proxy URL values are quoted safely', () => {
-    const command = buildProxyRedirectCommand({ publicIp: '139.190.109.74', isolirUrl: 'https://vpn.test/isolir?ref=$test' });
-    assert.ok(command.includes('redirect-to="https://vpn.test/isolir?ref=\\$test"'));
+test('proxy URL values are quoted safely for v6, v7-legacy, and v7-modern', () => {
+    const v6Cmd = buildProxyRedirectCommand({ osVersion: 'v6', publicIp: '139.190.109.74', isolirUrl: 'https://vpn.test/isolir?ref=$test' });
+    assert.ok(v6Cmd.includes('action=deny redirect-to="https://vpn.test/isolir?ref=\\$test"'));
+    const v7ModernCmd = buildProxyRedirectCommand({ osVersion: 'v7-modern', publicIp: '139.190.109.74', isolirUrl: 'https://vpn.test/isolir?ref=$test' });
+    assert.ok(v7ModernCmd.includes('action=redirect action-data="https://vpn.test/isolir?ref=\\$test"'));
+    const v7LegacyCmd = buildProxyRedirectCommand({ osVersion: 'v7-legacy', publicIp: '139.190.109.74', isolirUrl: 'https://vpn.test/isolir?ref=$test' });
+    assert.ok(v7LegacyCmd.includes(':do { [[:parse ') && v7LegacyCmd.includes('action=redirect action-data=\\"') && v7LegacyCmd.includes('action=deny redirect-to=\\"'));
 });
 
 test('selector has only three actual CLI groups and old version IDs keep their behavior', () => {
@@ -151,7 +170,7 @@ test('selector has only three actual CLI groups and old version IDs keep their b
     assert.equal(routerOsReleaseSnapshot.latestStableMinor, 25);
     assert.deepEqual(routerOsProfiles.map(profile => profile.value), ['v7-modern', 'v7-legacy', 'v6']);
     assert.equal(getRouterOsProfile('v7').value, defaultRouterOsVersion);
-    for (let minor = 1; minor <= 25; minor++) {
+    for (let minor = 0; minor <= 25; minor++) {
         const profile = getRouterOsProfile('v7-' + minor);
         assert.equal(profile.value, minor >= 15 ? 'v7-modern' : 'v7-legacy');
         assert.equal(profile.messageAuth, minor >= 15);
@@ -159,7 +178,6 @@ test('selector has only three actual CLI groups and old version IDs keep their b
     }
     assert.match(getRouterOsProfile('v7-25').note, /Stable 7\.25\.3/);
     assert.match(getRouterOsProfile('v7-24').note, /Long-term 7\.24\.8/);
-    assert.throws(() => getRouterOsProfile('v7-0'), /Pilih RouterOS/);
     assert.throws(() => getRouterOsProfile('v7-26'), /Pilih RouterOS/);
     assert.throws(() => getRouterOsProfile('v7-99'), /Pilih RouterOS/);
 });
@@ -203,12 +221,24 @@ for (const profile of routerOsProfiles) {
             assert.doesNotMatch(script, /\/system reset|\/ppp secret remove|\/ip hotspot user remove|\/interface (ethernet|bridge) remove|remove \[find\s*\]/);
             assert.doesNotMatch(script, /\/ppp profile remove|\/ip hotspot user profile remove|\/ip pool remove/);
             assert.match(script, /\/ppp profile set \[\/ppp profile find name="VIZBILLRADIUS"\]/);
-            assert.match(script, /\/ip hotspot user profile set \[\/ip hotspot user profile find name="VIZBILLRADIUS"\]/);
+            if (profile.major === 6) {
+                assert.match(script, /\[\[:parse ".*\/ip hotspot user profile set \[\/ip hotspot user profile find name=\\"VIZBILLRADIUS\\"\]/);
+            } else {
+                assert.match(script, /\/ip hotspot user profile set \[\/ip hotspot user profile find name="VIZBILLRADIUS"\]/);
+            }
             assert.match(script, /\/ip pool set/);
             assert.ok(script.indexOf('/interface ovpn-client remove') < script.indexOf('/interface ovpn-client add'));
             assert.match(script, /\/interface ovpn-client add disabled=no/);
             const vpn = script.split('\n').find(line => line.startsWith('/interface ovpn-client add'));
-            assert.ok(vpn.includes(profile.major === 6 ? 'cipher=aes256 ' : 'protocol=tcp cipher=aes256-cbc '));
+            if (profile.major === 6) {
+                assert.ok(vpn.includes('cipher=aes256 auth=sha1 certificate=none'));
+                assert.doesNotMatch(vpn, /verify-server-certificate=|protocol=/);
+            } else if (profile.messageAuth) {
+                assert.ok(vpn.includes('protocol=tcp cipher=aes256-cbc auth=sha1 certificate=none verify-server-certificate=no'));
+            } else {
+                assert.ok(vpn.includes('cipher=aes256-cbc auth=sha1 certificate=none'));
+                assert.doesNotMatch(vpn, /verify-server-certificate=|protocol=/);
+            }
             const deletes = script.split('\n').filter(line => /^\/.* (remove|rem) /.test(line));
             assert.equal(deletes.length, 10);
             for (const line of deletes) assert.match(line, /VIZBILL|vizbillfailovervpn/);
@@ -220,11 +250,11 @@ for (const profile of routerOsProfiles) {
         const pattern = script.match(/vizbillRosVersion ~ "([^"]+)"/)[1].replace(/\\\$/g, '$');
         const accepts = new RegExp(pattern);
         for (const [version, group] of [
-            ['6.49.24 (long-term)', 'v6'], ['7.1 (stable)', 'v7-legacy'],
-            ['7.9.2 (stable)', 'v7-legacy'], ['7.14.3 (stable)', 'v7-legacy'],
-            ['7.15.3 (stable)', 'v7-modern'], ['7.20 (stable)', 'v7-modern'],
-            ['7.25.3 (stable)', 'v7-modern'], ['7.26rc2 (testing)', 'v7-modern'],
-            ['8.1 (stable)', 'unsupported'],
+            ['6.49.24 (long-term)', 'v6'], ['7.0.8 (stable)', 'v7-legacy'],
+            ['7.1 (stable)', 'v7-legacy'], ['7.9.2 (stable)', 'v7-legacy'],
+            ['7.14.3 (stable)', 'v7-legacy'], ['7.15.3 (stable)', 'v7-modern'],
+            ['7.20 (stable)', 'v7-modern'], ['7.25.3 (stable)', 'v7-modern'],
+            ['7.26rc2 (testing)', 'v7-modern'], ['8.1 (stable)', 'unsupported'],
         ]) assert.equal(accepts.test(version), group === profile.value, version);
     });
 }
