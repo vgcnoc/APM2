@@ -209,15 +209,21 @@ class OntController extends Controller
             $validated['hotspot_user'] = $memberUser;
             $validated['pppoe_password'] = $memberPass;
             $validated['hotspot_password'] = $memberPass;
-        } elseif (!empty($validated['free_hotspot'])) {
+        } else {
             $hsTrim = trim((string) ($validated['hotspot_user'] ?? ''));
             $ppTrim = trim((string) ($validated['pppoe_user'] ?? ''));
-            if ($hsTrim === '' || ($ppTrim !== '' && strcasecmp($hsTrim, $ppTrim) === 0)) {
+            if ($hsTrim !== '') {
+                $hsConflict = self::findHotspotUserConflict($hsTrim, null, $validated['customer_id'] ?? null, $ppTrim);
+                if ($hsConflict) {
+                    return back()->withErrors(['hotspot_user' => $hsConflict])->withInput();
+                }
+                $validated['hotspot_user'] = $hsTrim;
+            } elseif (!empty($validated['free_hotspot'])) {
                 $targetCust = !empty($validated['customer_id']) ? Customer::find($validated['customer_id']) : null;
                 $validated['hotspot_user'] = app(\App\Services\RadiusService::class)->generateUniqueFreeHotspotUsername($targetCust, $ppTrim);
             }
-            if (trim((string) ($validated['hotspot_password'] ?? '')) === '') {
-                $validated['hotspot_password'] = $validated['hotspot_user'];
+            if (!empty($validated['free_hotspot']) && trim((string) ($validated['hotspot_password'] ?? '')) === '') {
+                $validated['hotspot_password'] = app(\App\Services\RadiusService::class)->generateRandomHotspotPassword($validated['hotspot_user'] ?? null);
             }
         }
 
@@ -327,15 +333,21 @@ class OntController extends Controller
             $validated['hotspot_user'] = $memberUser;
             $validated['pppoe_password'] = $memberPass;
             $validated['hotspot_password'] = $memberPass;
-        } elseif (!empty($validated['free_hotspot'])) {
+        } else {
             $hsTrim = trim((string) ($validated['hotspot_user'] ?? ''));
             $ppTrim = trim((string) ($validated['pppoe_user'] ?? ''));
-            if ($hsTrim === '' || ($ppTrim !== '' && strcasecmp($hsTrim, $ppTrim) === 0)) {
-                $targetCust = !empty($validated['customer_id']) ? Customer::find($validated['customer_id']) : null;
+            if ($hsTrim !== '') {
+                $hsConflict = self::findHotspotUserConflict($hsTrim, $ont->id, $validated['customer_id'] ?? $ont->customer_id, $ppTrim);
+                if ($hsConflict) {
+                    return back()->withErrors(['hotspot_user' => $hsConflict])->withInput();
+                }
+                $validated['hotspot_user'] = $hsTrim;
+            } elseif (!empty($validated['free_hotspot'])) {
+                $targetCust = !empty($validated['customer_id']) ? Customer::find($validated['customer_id']) : $ont->customer;
                 $validated['hotspot_user'] = app(\App\Services\RadiusService::class)->generateUniqueFreeHotspotUsername($targetCust, $ppTrim);
             }
-            if (trim((string) ($validated['hotspot_password'] ?? '')) === '') {
-                $validated['hotspot_password'] = $validated['hotspot_user'];
+            if (!empty($validated['free_hotspot']) && trim((string) ($validated['hotspot_password'] ?? '')) === '') {
+                $validated['hotspot_password'] = app(\App\Services\RadiusService::class)->generateRandomHotspotPassword($validated['hotspot_user'] ?? null);
             }
         }
 
@@ -818,14 +830,126 @@ class OntController extends Controller
             return null;
         }
 
-        return Ont::query()
-            ->where(function ($q) use ($username) {
-                $q->where('pppoe_user', $username)
-                  ->orWhere('hotspot_user', $username);
+        $lower = strtolower($username);
+
+        return Ont::withoutGlobalScopes()
+            ->where(function ($q) use ($lower) {
+                $q->whereRaw('LOWER(TRIM(pppoe_user)) = ?', [$lower])
+                  ->orWhereRaw('LOWER(TRIM(hotspot_user)) = ?', [$lower]);
             })
             ->when($ignoreOntId, fn($q) => $q->where('id', '!=', $ignoreOntId))
             ->with(['customer:id,customer_code,name,phone,address', 'odp:id,name'])
             ->first();
+    }
+
+    /**
+     * Validasi ketat username Hotspot Gratis agar tidak sama dengan PPPoE sendiri,
+     * pelanggan/ONT lain, voucher lain, maupun akun aktif lain di VizBillRadius.
+     * Mengembalikan pesan error string jika bentrok, atau null jika aman/tersedia.
+     */
+    public static function findHotspotUserConflict(
+        string $username,
+        ?int $ignoreOntId = null,
+        ?int $ignoreCustomerId = null,
+        ?string $sameOntPppoeUser = null
+    ): ?string {
+        $username = trim($username);
+        if ($username === '') {
+            return null;
+        }
+
+        $lower = strtolower($username);
+
+        // 1. Tolak jika sama dengan PPPoE pelanggan ini sendiri
+        if ($sameOntPppoeUser !== null && trim($sameOntPppoeUser) !== '' && strcasecmp($username, trim($sameOntPppoeUser)) === 0) {
+            return "Username Hotspot Gratis '{$username}' tidak boleh sama dengan Username PPPoE pelanggan ini. Silakan ketik username hotspot yang berbeda.";
+        }
+
+        // 2. Tolak jika sudah dipakai oleh ONT / pelanggan lain (baik sebagai PPPoE maupun Hotspot)
+        $dupOnt = Ont::withoutGlobalScopes()
+            ->where(function ($q) use ($lower) {
+                $q->whereRaw('LOWER(TRIM(pppoe_user)) = ?', [$lower])
+                  ->orWhereRaw('LOWER(TRIM(hotspot_user)) = ?', [$lower]);
+            })
+            ->when($ignoreOntId, fn ($q) => $q->where('id', '!=', $ignoreOntId))
+            ->with(['customer:id,customer_code,name'])
+            ->first();
+
+        if ($dupOnt) {
+            $detail = $dupOnt->customer
+                ? "Pelanggan {$dupOnt->customer->name} ({$dupOnt->customer->customer_code})"
+                : "ONT SN: {$dupOnt->serial_number}";
+            return "Username Hotspot '{$username}' sudah digunakan oleh {$detail}. Sistem otomatis menolak duplikasi akun!";
+        }
+
+        // 3. Tolak jika sudah dipakai oleh voucher milik orang lain / voucher standalone
+        $dupVoucher = \App\Models\Voucher::withoutGlobalScopes()
+            ->where(function ($q) use ($lower) {
+                $q->whereRaw('LOWER(TRIM(username)) = ?', [$lower])
+                  ->orWhereRaw('LOWER(TRIM(code)) = ?', [$lower]);
+            })
+            ->when($ignoreCustomerId, function ($q) use ($ignoreCustomerId) {
+                $q->where(function ($sub) use ($ignoreCustomerId) {
+                    $sub->whereNull('customer_id')->orWhere('customer_id', '!=', $ignoreCustomerId);
+                });
+            })
+            ->first();
+
+        if ($dupVoucher) {
+            return "Username Hotspot '{$username}' sudah digunakan oleh kode Voucher lain. Silakan ketik username yang berbeda.";
+        }
+
+        // 4. Tolak jika sudah aktif di VizBillRadius radcheck oleh akun lain (bukan hotspot lama milik ONT ini)
+        try {
+            $radius = app(\App\Services\RadiusService::class);
+            if ($radius->enabled()) {
+                $currentOntHotspot = $ignoreOntId
+                    ? trim((string) Ont::withoutGlobalScopes()->where('id', $ignoreOntId)->value('hotspot_user'))
+                    : '';
+                if ($currentOntHotspot === '' || strcasecmp($currentOntHotspot, $username) !== 0) {
+                    $existsInRad = \App\Models\Radius\RadCheck::whereRaw('LOWER(TRIM(username)) = ?', [$lower])->exists();
+                    if ($existsInRad) {
+                        return "Username Hotspot '{$username}' sudah terdaftar di VizBillRadius oleh akun lain. Silakan ketik username lain.";
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // Abaikan bila koneksi RADIUS tidak tersedia saat testing/dev
+        }
+
+        return null;
+    }
+
+    /**
+     * Endpoint real-time untuk mengecek ketersediaan Username Hotspot Gratis.
+     */
+    public function checkHotspotUser(Request $request): JsonResponse
+    {
+        $username = trim((string) $request->input('user', ''));
+        $ignoreOntId = $request->filled('ignore_ont_id') ? (int) $request->input('ignore_ont_id') : null;
+        $ignoreCustomerId = $request->filled('ignore_customer_id') ? (int) $request->input('ignore_customer_id') : null;
+        $pppoeUser = $request->filled('pppoe_user') ? (string) $request->input('pppoe_user') : null;
+
+        if ($username === '') {
+            return response()->json([
+                'available' => true,
+                'message' => '',
+            ]);
+        }
+
+        $conflict = self::findHotspotUserConflict($username, $ignoreOntId, $ignoreCustomerId, $pppoeUser);
+
+        if ($conflict) {
+            return response()->json([
+                'available' => false,
+                'message' => $conflict,
+            ]);
+        }
+
+        return response()->json([
+            'available' => true,
+            'message' => 'Username hotspot tersedia dan unik.',
+        ]);
     }
 
     /**

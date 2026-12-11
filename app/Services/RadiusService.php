@@ -318,23 +318,32 @@ class RadiusService
     }
 
     /**
-     * Generate username Hotspot Gratis yang unik, ringkas, mudah diketik di HP,
+     * Generate password acak aman untuk Hotspot Gratis (dijamin berbeda dari username).
+     */
+    public function generateRandomHotspotPassword(?string $avoidUsername = null, int $length = 6): string
+    {
+        $alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+        $max = strlen($alphabet) - 1;
+        $avoid = trim((string) $avoidUsername);
+
+        do {
+            $pass = '';
+            for ($i = 0; $i < $length; $i++) {
+                $pass .= $alphabet[random_int(0, $max)];
+            }
+        } while ($avoid !== '' && strcasecmp($pass, $avoid) === 0);
+
+        return $pass;
+    }
+
+    /**
+     * Generate username Hotspot Gratis acak yang unik, tidak berurutan, mudah diketik di HP,
      * dan dijamin tidak bentrok dengan PPPoE, ONT lain, tabel vouchers, maupun radcheck.
      */
     public function generateUniqueFreeHotspotUsername(?Customer $customer = null, ?string $avoidUsername = null): string
     {
         $avoid = trim((string) ($avoidUsername ?? $customer?->ont?->pppoe_user ?? ''));
-        $candidates = [];
-
-        if ($customer) {
-            $codeDigits = ltrim((string) preg_replace('/[^0-9]/', '', (string) ($customer->customer_code ?? '')), '0');
-            if ($codeDigits !== '') {
-                $candidates[] = 'HS' . $codeDigits;
-            }
-            $candidates[] = 'HS' . $customer->id;
-        }
-
-        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        $alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
         $randomSuffix = static function (int $len) use ($alphabet): string {
             $out = '';
             $max = strlen($alphabet) - 1;
@@ -348,44 +357,11 @@ class RadiusService
             if ($avoid !== '' && strcasecmp($cand, $avoid) === 0) {
                 return true;
             }
-            if (\App\Models\Ont::withoutGlobalScopes()
-                ->where('pppoe_user', $cand)
-                ->orWhere('hotspot_user', $cand)
-                ->exists()) {
-                return true;
-            }
-            if (Voucher::withoutGlobalScopes()
-                ->where('username', $cand)
-                ->orWhere('code', $cand)
-                ->exists()) {
-                return true;
-            }
-            try {
-                if ($this->enabled() && RadCheck::where('username', $cand)->exists()) {
-                    return true;
-                }
-            } catch (\Throwable $e) {
-                // Abaikan jika koneksi RADIUS tidak aktif saat testing/dev
-            }
-            return false;
+            return $this->isUsernameTakenAcrossSystem($cand);
         };
 
-        foreach ($candidates as $cand) {
-            if (!$isTaken($cand)) {
-                return $cand;
-            }
-        }
-
-        $base = $candidates[0] ?? 'HS';
-        for ($i = 0; $i < 30; $i++) {
-            $cand = $base . $randomSuffix(2);
-            if (!$isTaken($cand)) {
-                return $cand;
-            }
-        }
-
         do {
-            $cand = 'HS' . $randomSuffix(6);
+            $cand = 'HS-' . $randomSuffix(6);
         } while ($isTaken($cand));
 
         return $cand;
@@ -567,12 +543,13 @@ class RadiusService
      * - Membuatkan username & password hotspot gratis unik bagi ONT yang masih kosong.
      * - Menyinkronkan status aktif / isolir / nonaktif ke VizBillRadius & tabel vouchers.
      */
-    public function repairAndSyncFreeHotspots(bool $generateMissing = true, bool $dryRun = false, ?Customer $onlyCustomer = null): array
+    public function repairAndSyncFreeHotspots(bool $generateMissing = true, bool $dryRun = false, ?Customer $onlyCustomer = null, bool $randomizeSequential = false): array
     {
         $summary = [
             'checked' => 0,
             'repaired_conflicts' => 0,
             'generated_missing' => 0,
+            'randomized_sequential' => 0,
             'synced_active' => 0,
             'deactivated_inactive' => 0,
             'skipped_hotspot_package' => 0,
@@ -607,17 +584,18 @@ class RadiusService
                 $dirtyOnt = false;
                 $action = null;
                 $oldHotspot = trim((string) ($ont->hotspot_user ?? ''));
+                $staleOldHotspot = null;
 
                 if (!$ont->free_hotspot && $onlyCustomer) {
                     $ont->free_hotspot = true;
                     $dirtyOnt = true;
                 }
 
+                $isSequentialAuto = $randomizeSequential && (bool) preg_match('/^HS\d+$/i', $oldHotspot);
+
                 if ($this->isFreeHotspotConflictingWithPppoe($ont, false)) {
                     $newUsername = $this->generateUniqueFreeHotspotUsername($customer, $ont->pppoe_user);
-                    $newPassword = trim((string) ($ont->hotspot_password ?? '')) !== ''
-                        ? (string) $ont->hotspot_password
-                        : $newUsername;
+                    $newPassword = $this->generateRandomHotspotPassword($newUsername);
 
                     $ont->hotspot_user = $newUsername;
                     $ont->hotspot_password = $newPassword;
@@ -629,9 +607,7 @@ class RadiusService
                     $summary['repaired_conflicts']++;
                 } elseif ($oldHotspot === '' && $generateMissing) {
                     $newUsername = $this->generateUniqueFreeHotspotUsername($customer, $ont->pppoe_user);
-                    $newPassword = trim((string) ($ont->hotspot_password ?? '')) !== ''
-                        ? (string) $ont->hotspot_password
-                        : $newUsername;
+                    $newPassword = $this->generateRandomHotspotPassword($newUsername);
 
                     $ont->hotspot_user = $newUsername;
                     $ont->hotspot_password = $newPassword;
@@ -641,8 +617,18 @@ class RadiusService
                     $dirtyOnt = true;
                     $action = 'generated_missing';
                     $summary['generated_missing']++;
+                } elseif ($isSequentialAuto) {
+                    $staleOldHotspot = $oldHotspot;
+                    $newUsername = $this->generateUniqueFreeHotspotUsername($customer, $ont->pppoe_user);
+                    $newPassword = $this->generateRandomHotspotPassword($newUsername);
+
+                    $ont->hotspot_user = $newUsername;
+                    $ont->hotspot_password = $newPassword;
+                    $dirtyOnt = true;
+                    $action = 'randomized_sequential';
+                    $summary['randomized_sequential']++;
                 } elseif ($oldHotspot !== '' && trim((string) ($ont->hotspot_password ?? '')) === '') {
-                    $ont->hotspot_password = $oldHotspot;
+                    $ont->hotspot_password = $this->generateRandomHotspotPassword($oldHotspot);
                     $dirtyOnt = true;
                 }
 
@@ -653,7 +639,7 @@ class RadiusService
                         'action' => $action,
                         'pppoe_user' => $ont->pppoe_user,
                         'old_hotspot' => $oldHotspot ?: '(kosong)',
-                        'new_hotspot' => $ont->hotspot_user,
+                        'new_hotspot' => $ont->hotspot_user . ' / ' . $ont->hotspot_password,
                     ];
                 }
 
@@ -675,7 +661,7 @@ class RadiusService
 
                 if ($ont->hotspot_user) {
                     if ($this->enabled()) {
-                        $this->syncCustomer($customer);
+                        $this->syncCustomer($customer, $staleOldHotspot ? [$staleOldHotspot] : []);
                     }
                     $isEligible ? $summary['synced_active']++ : $summary['deactivated_inactive']++;
                 }

@@ -227,15 +227,16 @@ class FreeHotspotCustomerTest extends TestCase
         $this->assertSame(0, $summary['errors']);
 
         $ont = $customer->ont->fresh();
-        $this->assertSame('HS2537', $ont->hotspot_user);
-        $this->assertSame('12345678', $ont->hotspot_password);
+        $this->assertMatchesRegularExpression('/^HS-[A-Z0-9]{6}$/', $ont->hotspot_user);
+        $this->assertNotSame($ont->hotspot_user, $ont->hotspot_password);
+        $this->assertNotSame('V2039@vnet.id', $ont->hotspot_user);
 
         // PPPoE dikembalikan ke paket aslinya (20 Mbps), bukan vcp_!
         $this->assertSame('pkg_' . $customer->package_id, RadUserGroup::where('username', 'V2039@vnet.id')->value('groupname'));
 
         // Hotspot gratis aktif di VizBillRadius pada grup vcp_{freeProfile->id} (5M/5M, 1 device)
-        $this->assertSame('12345678', RadCheck::where('username', 'HS2537')->where('attribute', 'Cleartext-Password')->value('value'));
-        $this->assertSame('vcp_' . $freeProfile->id, RadUserGroup::where('username', 'HS2537')->value('groupname'));
+        $this->assertSame($ont->hotspot_password, RadCheck::where('username', $ont->hotspot_user)->where('attribute', 'Cleartext-Password')->value('value'));
+        $this->assertSame('vcp_' . $freeProfile->id, RadUserGroup::where('username', $ont->hotspot_user)->value('groupname'));
         $this->assertSame('1', RadGroupCheck::where('groupname', 'vcp_' . $freeProfile->id)->where('attribute', 'Simultaneous-Use')->value('value'));
         $this->assertSame('1', RadGroupReply::where('groupname', 'vcp_' . $freeProfile->id)->where('attribute', 'Port-Limit')->value('value'));
         $this->assertSame('5M/5M', RadGroupReply::where('groupname', 'vcp_' . $freeProfile->id)->where('attribute', 'Mikrotik-Rate-Limit')->value('value'));
@@ -253,9 +254,9 @@ class FreeHotspotCustomerTest extends TestCase
 
         $this->assertSame(1, $summary['generated_missing']);
         $ont = $customer->ont->fresh();
-        $this->assertSame('HS1055', $ont->hotspot_user);
-        $this->assertSame('HS1055', $ont->hotspot_password);
-        $this->assertTrue(RadCheck::where('username', 'HS1055')->exists());
+        $this->assertMatchesRegularExpression('/^HS-[A-Z0-9]{6}$/', $ont->hotspot_user);
+        $this->assertNotSame($ont->hotspot_user, $ont->hotspot_password);
+        $this->assertTrue(RadCheck::where('username', $ont->hotspot_user)->exists());
     }
 
     public function test_isolated_customer_has_free_hotspot_disabled_and_restored_when_paid(): void
@@ -330,5 +331,61 @@ class FreeHotspotCustomerTest extends TestCase
         $voucher = Voucher::where('customer_id', $customer->id)->where('is_free', true)->first();
         $this->assertNotNull($voucher);
         $this->assertGreaterThanOrEqual(2020, $voucher->used_at->year);
+    }
+
+    public function test_manual_hotspot_user_rejects_duplicate_from_other_customer_and_own_pppoe(): void
+    {
+        $custA = $this->makePppoeCustomer(
+            ['pppoe_user' => 'alice@vnet.id', 'hotspot_user' => 'ALICEWIFI', 'hotspot_password' => 'PASS123'],
+            ['customer_code' => 'CUS-000101', 'name' => 'Alice']
+        );
+        $custB = $this->makePppoeCustomer(
+            ['pppoe_user' => 'bob@vnet.id', 'hotspot_user' => 'BOBWIFI', 'hotspot_password' => 'PASS456'],
+            ['customer_code' => 'CUS-000102', 'name' => 'Bob']
+        );
+
+        // 1. Tolak jika sama dengan PPPoE sendiri (case-insensitive)
+        $this->assertNotNull(\App\Http\Controllers\OntController::findHotspotUserConflict('BOB@vnet.id', $custB->ont->id, $custB->id, 'bob@vnet.id'));
+
+        // 2. Tolak jika sama dengan hotspot_user pelanggan lain (case-insensitive)
+        $this->assertNotNull(\App\Http\Controllers\OntController::findHotspotUserConflict('alicewifi', $custB->ont->id, $custB->id, 'bob@vnet.id'));
+
+        // 3. Tolak jika sama dengan pppoe_user pelanggan lain
+        $this->assertNotNull(\App\Http\Controllers\OntController::findHotspotUserConflict('alice@vnet.id', $custB->ont->id, $custB->id, 'bob@vnet.id'));
+
+        // 4. Lolos jika ketik manual nama baru yang unik atau tetap milik sendiri
+        $this->assertNull(\App\Http\Controllers\OntController::findHotspotUserConflict('BOBWIFI', $custB->ont->id, $custB->id, 'bob@vnet.id'));
+        $this->assertNull(\App\Http\Controllers\OntController::findHotspotUserConflict('BOB_RUMAH_99', $custB->ont->id, $custB->id, 'bob@vnet.id'));
+    }
+
+    public function test_randomize_sequential_upgrades_hs_numbers_and_preserves_manual_accounts(): void
+    {
+        $seqCust = $this->makePppoeCustomer(
+            ['pppoe_user' => 'sandi@vnet.id', 'hotspot_user' => 'HS1844', 'hotspot_password' => 'HS1844'],
+            ['customer_code' => 'CUS-001844', 'name' => 'Sandi']
+        );
+        $manualCust = $this->makePppoeCustomer(
+            ['pppoe_user' => 'silva@vnet.id', 'hotspot_user' => 'SILVA02', 'hotspot_password' => 'RAHASIA99'],
+            ['customer_code' => 'CUS-001594', 'name' => 'Silva']
+        );
+
+        $radius = app(RadiusService::class);
+        $radius->syncCustomer($seqCust);
+        $radius->syncCustomer($manualCust);
+
+        $res = $radius->repairAndSyncFreeHotspots(true, false, null, true);
+
+        $this->assertSame(1, $res['randomized_sequential']);
+        $freshSeq = $seqCust->ont->fresh();
+        $freshManual = $manualCust->ont->fresh();
+
+        $this->assertMatchesRegularExpression('/^HS-[A-Z0-9]{6}$/', $freshSeq->hotspot_user);
+        $this->assertNotSame($freshSeq->hotspot_user, $freshSeq->hotspot_password);
+        $this->assertFalse(RadCheck::where('username', 'HS1844')->exists());
+        $this->assertTrue(RadCheck::where('username', $freshSeq->hotspot_user)->exists());
+
+        // Akun manual lama TIDAK disentuh!
+        $this->assertSame('SILVA02', $freshManual->hotspot_user);
+        $this->assertSame('RAHASIA99', $freshManual->hotspot_password);
     }
 }

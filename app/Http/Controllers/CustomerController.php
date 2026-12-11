@@ -4945,14 +4945,22 @@ class CustomerController extends Controller
                 }
 
                 $isFreeHotspot = !empty($validated['free_hotspot']);
-                if ($isFreeHotspot && !$isHotspot) {
+                if (!$isHotspot) {
                     $hsTrim = trim((string) ($hotspotUser ?? ''));
                     $ppTrim = trim((string) ($pppoeUser ?? ''));
-                    if ($hsTrim === '' || ($ppTrim !== '' && strcasecmp($hsTrim, $ppTrim) === 0)) {
+                    if ($hsTrim !== '') {
+                        $hsConflict = \App\Http\Controllers\OntController::findHotspotUserConflict($hsTrim, $customer->ont->id, $customer->id, $ppTrim);
+                        if ($hsConflict) {
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                'hotspot_user' => $hsConflict,
+                            ]);
+                        }
+                        $hotspotUser = $hsTrim;
+                    } elseif ($isFreeHotspot) {
                         $hotspotUser = app(\App\Services\RadiusService::class)->generateUniqueFreeHotspotUsername($customer, $pppoeUser);
                     }
-                    if (trim((string) ($hotspotPassword ?? '')) === '') {
-                        $hotspotPassword = $hotspotUser;
+                    if ($isFreeHotspot && trim((string) ($hotspotPassword ?? '')) === '') {
+                        $hotspotPassword = app(\App\Services\RadiusService::class)->generateRandomHotspotPassword($hotspotUser);
                     }
                 }
                 $hotspotVlan = $validated['hotspot_vlan_id'] ?? null;
@@ -5400,6 +5408,35 @@ class CustomerController extends Controller
                     $validated['hotspot_password'] = $memberPass;
                 }
             }
+
+            $pppoeUserCheck = trim((string) ($validated['pppoe_user'] ?? $customer->ont->pppoe_user ?? ''));
+            if (!empty($validated['pppoe_user'])) {
+                $dup = \App\Http\Controllers\OntController::findPppoeDuplicate($validated['pppoe_user'], $customer->ont->id);
+                if ($dup) {
+                    $detail = $dup->customer ? " (digunakan pelanggan {$dup->customer->name} / {$dup->customer->customer_code})" : " (digunakan ONT SN: {$dup->serial_number})";
+                    return back()->withErrors([
+                        'pppoe_user' => "Akun Member / PPPoE '{$validated['pppoe_user']}' sudah digunakan{$detail}. Sistem otomatis menolak duplikasi akun!"
+                    ])->withInput();
+                }
+            }
+
+            if (!$isHotspot) {
+                $isFreeHotspot = array_key_exists('free_hotspot', $validated) ? (bool) $validated['free_hotspot'] : (bool) $customer->ont->free_hotspot;
+                $hsTrim = trim((string) ($validated['hotspot_user'] ?? ''));
+                if ($hsTrim !== '') {
+                    $hsConflict = \App\Http\Controllers\OntController::findHotspotUserConflict($hsTrim, $customer->ont->id, $customer->id, $pppoeUserCheck);
+                    if ($hsConflict) {
+                        return back()->withErrors(['hotspot_user' => $hsConflict])->withInput();
+                    }
+                    $validated['hotspot_user'] = $hsTrim;
+                } elseif ($isFreeHotspot && array_key_exists('hotspot_user', $validated)) {
+                    $validated['hotspot_user'] = app(\App\Services\RadiusService::class)->generateUniqueFreeHotspotUsername($customer, $pppoeUserCheck);
+                }
+                if ($isFreeHotspot && array_key_exists('hotspot_password', $validated) && trim((string) ($validated['hotspot_password'] ?? '')) === '') {
+                    $validated['hotspot_password'] = app(\App\Services\RadiusService::class)->generateRandomHotspotPassword($validated['hotspot_user'] ?? $customer->ont->hotspot_user);
+                }
+            }
+
             $customer->ont->update($validated);
             if (isset($validated['wifi_ssid']) || isset($validated['wifi_password'])) {
                 $customer->update(array_filter([
@@ -6626,14 +6663,20 @@ class CustomerController extends Controller
                     $hotspotUser = null;
                     $hotspotPassword = null;
                 }
-                if ($isFreeHotspot) {
+                if ($isFreeHotspot || trim((string) ($hotspotUser ?? '')) !== '') {
                     $hsTrim = trim((string) ($hotspotUser ?? ''));
                     $ppTrim = trim((string) ($pppoeUser ?? ''));
-                    if ($hsTrim === '' || ($ppTrim !== '' && strcasecmp($hsTrim, $ppTrim) === 0)) {
+                    if ($hsTrim !== '') {
+                        $hsConflict = \App\Http\Controllers\OntController::findHotspotUserConflict($hsTrim, $ont->id, $customer->id, $ppTrim);
+                        if ($hsConflict) {
+                            return back()->withErrors(['hotspot_user' => $hsConflict])->withInput();
+                        }
+                        $hotspotUser = $hsTrim;
+                    } elseif ($isFreeHotspot) {
                         $hotspotUser = app(\App\Services\RadiusService::class)->generateUniqueFreeHotspotUsername($customer, $pppoeUser);
                     }
-                    if (trim((string) ($hotspotPassword ?? '')) === '') {
-                        $hotspotPassword = $hotspotUser;
+                    if ($isFreeHotspot && trim((string) ($hotspotPassword ?? '')) === '') {
+                        $hotspotPassword = app(\App\Services\RadiusService::class)->generateRandomHotspotPassword($hotspotUser);
                     }
                 }
             }
