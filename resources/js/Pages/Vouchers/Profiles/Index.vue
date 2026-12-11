@@ -280,7 +280,7 @@
                                         <button 
                                             @click="syncSingleProfile(profile)" 
                                             class="p-2 bg-slate-100 hover:bg-indigo-50 dark:bg-slate-700/60 dark:hover:bg-indigo-900/40 text-slate-700 hover:text-indigo-600 dark:text-slate-200 dark:hover:text-indigo-400 rounded-lg text-xs font-bold transition-colors"
-                                            title="Sinkronkan profil ini ke FreeRADIUS"
+                                            title="Sinkronkan profil ini ke VizBillRadius"
                                         >
                                             <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                                         </button>
@@ -584,12 +584,12 @@
                         </div>
                     </div>
 
-                    <!-- FreeRADIUS Attributes Inspection -->
+                    <!-- VizBillRadius Attributes Inspection -->
                     <div class="border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-sm">
                         <div class="bg-slate-100 dark:bg-slate-900/70 px-4 py-2.5 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
                             <span class="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                                 <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"/></svg>
-                                Atribut FreeRADIUS & MikroTik (Group: vcp_{{ selectedProfile.id }})
+                                Atribut VizBillRadius & MikroTik (Group: vcp_{{ selectedProfile.id }})
                             </span>
                             <span class="text-[10px] text-slate-500 font-mono">RFC 2865 & Mikrotik VSA</span>
                         </div>
@@ -1091,7 +1091,7 @@ const submitForm = () => {
 const syncSingleProfile = (profile) => {
     Swal.fire({
         title: 'Sinkronkan Profil ke RADIUS?',
-        text: `Atribut grup FreeRADIUS (vcp_${profile.id}) untuk profil "${profile.name}" akan diperbarui di database FreeRADIUS.`,
+        text: `Atribut grup VizBillRadius (vcp_${profile.id}) untuk profil "${profile.name}" akan diperbarui di database VizBillRadius.`,
         icon: 'question',
         showCancelButton: true,
         confirmButtonColor: '#4f46e5',
@@ -1104,7 +1104,7 @@ const syncSingleProfile = (profile) => {
                     if (page.props.flash?.error) {
                         Swal.fire('Gagal', page.props.flash.error, 'error');
                     } else {
-                        Swal.fire('Tersinkronkan!', page.props.flash?.success || 'Profil berhasil disinkronkan ke FreeRADIUS.', 'success');
+                        Swal.fire('Tersinkronkan!', page.props.flash?.success || 'Profil berhasil disinkronkan ke VizBillRadius.', 'success');
                     }
                 }
             });
@@ -1116,7 +1116,7 @@ const syncSingleProfile = (profile) => {
 const syncAllProfiles = () => {
     Swal.fire({
         title: 'Sinkronkan Semua Profil ke RADIUS?',
-        text: 'Seluruh konfigurasi grup profil voucher akan ditulis ulang ke FreeRADIUS (radgroupreply & radgroupcheck).',
+        text: 'Seluruh konfigurasi grup profil voucher akan ditulis ulang ke VizBillRadius (radgroupreply & radgroupcheck).',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#4f46e5',

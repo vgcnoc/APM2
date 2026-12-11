@@ -518,7 +518,7 @@
                                 <span class="font-mono font-bold text-slate-800">{{ selectedDetailLog.pass || '-' }}</span>
                             </div>
                             <div>
-                                <span class="text-slate-400 block text-[10px] uppercase font-semibold">Ada di FreeRADIUS</span>
+                                <span class="text-slate-400 block text-[10px] uppercase font-semibold">Ada di VizBillRadius</span>
                                 <span :class="selectedDetailLog.has_radcheck ? 'text-emerald-700 font-bold' : 'text-slate-500'">
                                     {{ selectedDetailLog.has_radcheck ? 'Ya (Terdaftar)' : 'Tidak Ada di radcheck' }}
                                 </span>

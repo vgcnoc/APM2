@@ -1,5 +1,5 @@
 <template>
-    <AppLayout title="Pengguna Online (FreeRADIUS)">
+    <AppLayout title="Pengguna Online (VizBillRadius)">
         <div class="max-w-[1600px] w-full mx-auto space-y-6 font-sans px-4 sm:px-6 lg:px-8 py-6">
             <!-- Flash message banner -->
             <div v-if="$page.props.flash?.success" class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between shadow-xs">
@@ -26,7 +26,7 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.636 18.364a9 9 0 010-12.728m12.728 0a9 9 0 010 12.728m-9.9-2.829a5 5 0 010-7.07m7.072 0a5 5 0 010 7.07M13 12a1 1 0 11-2 0 1 1 0 012 0z" />
                             </svg>
                         </span>
-                        <span>Pengguna Online (FreeRADIUS)</span>
+                        <span>Pengguna Online (VizBillRadius)</span>
                     </h1>
                     <p class="text-xs sm:text-sm text-slate-500 mt-1">
                         Monitoring sesi aktif pelanggan PPPoE dan voucher Hotspot, alokasi IP, MAC address, durasi uptime, serta kontrol pemutusan sesi (CoA / Disconnect).
@@ -180,7 +180,7 @@
 
                 <div class="text-xs text-slate-500 font-medium flex items-center gap-2">
                     <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-                    <span>Monitoring Real-time via FreeRADIUS RadAcct</span>
+                    <span>Monitoring Real-time via VizBillRadius RadAcct</span>
                 </div>
             </div>
 

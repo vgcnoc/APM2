@@ -185,7 +185,7 @@ class VoucherProfileController extends Controller
     {
         try {
             app(RadiusService::class)->syncVoucherProfile($voucherProfile);
-            return redirect()->back()->with('success', "Profil \"{$voucherProfile->name}\" berhasil disinkronkan ke FreeRADIUS & MikroTik.");
+            return redirect()->back()->with('success', "Profil \"{$voucherProfile->name}\" berhasil disinkronkan ke VizBillRadius & MikroTik.");
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error("[RADIUS] Sync Voucher Profile {$voucherProfile->id} error: " . $e->getMessage());
             return redirect()->back()->with('error', "Gagal sinkron RADIUS: " . $e->getMessage());
@@ -202,7 +202,7 @@ class VoucherProfileController extends Controller
                 $radius->syncVoucherProfile($profile);
                 $count++;
             }
-            return redirect()->back()->with('success', "{$count} Profil Voucher berhasil disinkronkan ke FreeRADIUS & MikroTik.");
+            return redirect()->back()->with('success', "{$count} Profil Voucher berhasil disinkronkan ke VizBillRadius & MikroTik.");
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error("[RADIUS] Sync All Voucher Profiles error: " . $e->getMessage());
             return redirect()->back()->with('error', "Gagal sinkron RADIUS: " . $e->getMessage());

@@ -332,7 +332,7 @@
                                 :disabled="isBulkDeleting"
                                 type="button"
                                 class="px-3 py-2 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-sm shadow-rose-500/20 active:scale-95 disabled:opacity-50 shrink-0"
-                                title="Hapus semua voucher expired dari database & FreeRADIUS"
+                                title="Hapus semua voucher expired dari database & VizBillRadius"
                             >
                                 <svg v-if="isBulkDeleting" class="w-3.5 h-3.5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                                 <span v-else>🗑️</span>
@@ -610,7 +610,7 @@ const openModal = (type) => {
 const deleteSingleExpiredVoucher = async (item) => {
     const result = await Swal.fire({
         title: `Hapus Voucher ${item.code}?`,
-        text: 'Voucher akan dihapus permanen dari sistem & FreeRADIUS.',
+        text: 'Voucher akan dihapus permanen dari sistem & VizBillRadius.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',
@@ -656,7 +656,7 @@ const deleteAllExpiredVouchers = async () => {
     const count = currentStats.value.expired_voucher_count || currentStats.value.expired_vouchers?.length || 0;
     const result = await Swal.fire({
         title: `Hapus SEMUA (${count}) Voucher Expired?`,
-        text: 'Seluruh voucher yang telah habis masa aktifnya akan dibersihkan permanen dari database & FreeRADIUS.',
+        text: 'Seluruh voucher yang telah habis masa aktifnya akan dibersihkan permanen dari database & VizBillRadius.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',

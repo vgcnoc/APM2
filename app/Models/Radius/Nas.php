@@ -3,7 +3,7 @@
 namespace App\Models\Radius;
 
 /**
- * NAS / Router yang diizinkan melakukan autentikasi ke FreeRADIUS.
+ * NAS / Router yang diizinkan melakukan autentikasi ke VizBillRadius.
  */
 class Nas extends RadiusModel
 {

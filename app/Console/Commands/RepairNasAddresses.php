@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Storage;
 
 class RepairNasAddresses extends Command
 {
-    protected $signature = 'radius:repair-nas {--apply : Simpan koreksi setelah membuat backup alamat} {--reload : Validasi dan terapkan FreeRADIUS setelah koreksi}';
+    protected $signature = 'radius:repair-nas {--apply : Simpan koreksi setelah membuat backup alamat} {--reload : Validasi dan terapkan VizBillRadius setelah koreksi}';
     protected $description = 'Periksa/koreksi NAS wildcard ke IP VPN tetap tanpa mengganti kredensial atau menghapus router';
 
     public function handle(NasConfigurationService $configuration): int

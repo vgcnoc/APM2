@@ -179,7 +179,7 @@ class Ont extends Model
                 }
             }
 
-            // Sinkronisasi data edit: Jika kredensial PPPoE/Hotspot diedit di ONT, sinkronkan ke FreeRADIUS & Customer (Requirement 4)
+            // Sinkronisasi data edit: Jika kredensial PPPoE/Hotspot diedit di ONT, sinkronkan ke VizBillRadius & Customer (Requirement 4)
             if ($ont->customer_id) {
                 $customerId = $ont->customer_id;
                 $oldPppoe = $ont->getOriginal('pppoe_user');
@@ -254,7 +254,7 @@ class Ont extends Model
                 }
             }
 
-            // 2. Hapus akun FreeRADIUS PPPoE dan Hotspot setelah commit transaksi
+            // 2. Hapus akun VizBillRadius PPPoE dan Hotspot setelah commit transaksi
             $pppoeUser = $ont->pppoe_user;
             $hotspotUser = $ont->hotspot_user;
             if ($pppoeUser || $hotspotUser) {

@@ -27,7 +27,7 @@
                         </span>
                     </h2>
                     <p class="text-xs sm:text-sm text-blue-100 max-w-2xl leading-relaxed">
-                        Pusat kendali pelanggan internet reguler berbayar dengan integrasi status penagihan invoice, audit tunggakan, dan pemantauan sesi FreeRADIUS.
+                        Pusat kendali pelanggan internet reguler berbayar dengan integrasi status penagihan invoice, audit tunggakan, dan pemantauan sesi VizBillRadius.
                     </p>
                 </div>
                 <div class="relative z-10 flex flex-wrap items-center gap-2.5 shrink-0">

@@ -43,16 +43,16 @@ class NasConfigurationService
                 }
                 if (!$this->status()['pending']) return ['success' => true, 'message' => 'Akun VPN tersinkron; konfigurasi NAS RADIUS sudah diterapkan.'];
                 $check = Process::timeout(20)->run(config('radius.check_command'));
-                // FreeRADIUS may exit 0 even when a duplicate SQL client was ignored.
+                // VizBillRadius may exit 0 even when a duplicate SQL client was ignored.
                 if (!$check->successful() || preg_match('/duplicate client|failed to add client|failed to add duplicate/i', $check->output().' '.$check->errorOutput())) {
-                    return ['success' => false, 'message' => 'Data tersimpan, tetapi validasi FreeRADIUS gagal. Layanan tidak direstart; periksa log server dan pemetaan NAS.'];
+                    return ['success' => false, 'message' => 'Data tersimpan, tetapi validasi VizBillRadius gagal. Layanan tidak direstart; periksa log server dan pemetaan NAS.'];
                 }
                 $restart = Process::timeout(20)->run(config('radius.restart_command'));
-                if (!$restart->successful()) return ['success' => false, 'message' => 'Data tersimpan dan valid, tetapi penerapan FreeRADIUS gagal. Periksa izin layanan di VPS.'];
+                if (!$restart->successful()) return ['success' => false, 'message' => 'Data tersimpan dan valid, tetapi penerapan VizBillRadius gagal. Periksa izin layanan di VPS.'];
                 $health = Process::timeout(5)->run(config('radius.status_command'));
-                if (!$health->successful() || trim($health->output()) !== 'active') return ['success' => false, 'message' => 'FreeRADIUS belum aktif setelah penerapan. Segera periksa layanan di VPS.'];
+                if (!$health->successful() || trim($health->output()) !== 'active') return ['success' => false, 'message' => 'VizBillRadius belum aktif setelah penerapan. Segera periksa layanan di VPS.'];
                 Cache::forever('radius:nas-applied', ['signature' => $this->signature(), 'applied_at' => now()->toIso8601String()]);
-                return ['success' => true, 'message' => 'Konfigurasi NAS tervalidasi dan berhasil diterapkan ke FreeRADIUS.'];
+                return ['success' => true, 'message' => 'Konfigurasi NAS tervalidasi dan berhasil diterapkan ke VizBillRadius.'];
             });
         } catch (Throwable $e) {
             report($e);

@@ -326,7 +326,7 @@ const guides = {
             },
             {
                 highlight: 'Larangan Keras Hapus Pelanggan Aktif / Aktivasi:',
-                text: 'DILARANG menghapus pelanggan aktif! Hapus data aktivasi seketika menghapus akun PPPoE/Hotspot di FreeRADIUS (internet mati), membebaskan port ODP, serta menghapus seluruh invoice, riwayat pembayaran kasir, dan tiket. Jika berhenti berlangganan, gunakan alur resmi "Isolir" atau "Berhenti (Terminated)" & terbitkan tiket Cabut Perangkat (CBP).',
+                text: 'DILARANG menghapus pelanggan aktif! Hapus data aktivasi seketika menghapus akun PPPoE/Hotspot di VizBillRadius (internet mati), membebaskan port ODP, serta menghapus seluruh invoice, riwayat pembayaran kasir, dan tiket. Jika berhenti berlangganan, gunakan alur resmi "Isolir" atau "Berhenti (Terminated)" & terbitkan tiket Cabut Perangkat (CBP).',
             },
         ],
         qcList: [

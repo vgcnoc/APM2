@@ -237,7 +237,7 @@
                 </span>
             </div>
             <div class="text-[11px] text-gray-500">
-                Status sesi voucher real-time FreeRADIUS
+                Status sesi voucher real-time VizBillRadius
             </div>
         </div>
 

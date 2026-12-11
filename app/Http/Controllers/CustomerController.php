@@ -312,7 +312,7 @@ class CustomerController extends Controller
 
     /**
      * Monitoring Status Koneksi Pelanggan (Online & Offline Terpadu)
-     * Dual-Source: FreeRADIUS RadAcct + MikroTik RouterOS API Live Sessions
+     * Dual-Source: VizBillRadius RadAcct + MikroTik RouterOS API Live Sessions
      */
     public function connections(Request $request): Response
     {
@@ -926,7 +926,7 @@ class CustomerController extends Controller
             $lookup = [];
             $usernames = [];
 
-            // 1. Baca sesi dari FreeRADIUS RadAcct
+            // 1. Baca sesi dari VizBillRadius RadAcct
             try {
                 if (class_exists(\App\Models\Radius\RadAcct::class)) {
                     $radSessions = \App\Models\Radius\RadAcct::online()
@@ -1198,7 +1198,7 @@ class CustomerController extends Controller
             })
             ->when($request->filled('package_id'), fn ($q) => $q->where('package_id', $request->package_id));
 
-        // 1. Online Usernames & Sessions dari FreeRADIUS
+        // 1. Online Usernames & Sessions dari VizBillRadius
         $onlineSessions = collect();
         $onlineUsernames = [];
         try {
@@ -1441,7 +1441,7 @@ class CustomerController extends Controller
             $inv = $periodInvoices->get($c->id)?->first();
             $pastInvs = $pastUnpaidInvoices->get($c->id) ?: collect();
 
-            // Sesi online FreeRADIUS
+            // Sesi online VizBillRadius
             $pppoeUser = $c->ont?->pppoe_user;
             $hotspotUser = $c->ont?->hotspot_user;
             $session = ($pppoeUser ? $onlineSessions->get($pppoeUser) : null) ?: ($hotspotUser ? $onlineSessions->get($hotspotUser) : null);

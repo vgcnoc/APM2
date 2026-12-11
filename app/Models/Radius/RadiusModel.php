@@ -5,7 +5,7 @@ namespace App\Models\Radius;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Base model untuk tabel-tabel FreeRADIUS (tanpa timestamps Laravel).
+ * Base model untuk tabel-tabel VizBillRadius (tanpa timestamps Laravel).
  */
 abstract class RadiusModel extends Model
 {

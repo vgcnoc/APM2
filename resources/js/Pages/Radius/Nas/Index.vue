@@ -1,5 +1,5 @@
 <template>
-    <AppLayout title="Mikrotik (NAS FreeRADIUS)">
+    <AppLayout title="Mikrotik (NAS VizBillRadius)">
         <div class="max-w-[1600px] w-full mx-auto space-y-6 font-sans px-4 sm:px-6 lg:px-8 py-6">
             <!-- Flash message banner -->
             <div v-if="$page.props.flash?.success" class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between shadow-xs">
@@ -32,7 +32,7 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <h2 class="text-sm font-extrabold tracking-tight">
-                                {{ configuration?.pending ? 'Konfigurasi NAS Belum Diterapkan ke FreeRADIUS' : 'Konfigurasi NAS Sudah Diterapkan & Aktif' }}
+                                {{ configuration?.pending ? 'Konfigurasi NAS Belum Diterapkan ke VizBillRadius' : 'Konfigurasi NAS Sudah Diterapkan & Aktif' }}
                             </h2>
                             <span 
                                 class="px-2 py-0.5 rounded-full text-[10px] font-bold"
@@ -76,7 +76,7 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
                             </svg>
                         </span>
-                        <span>Mikrotik (NAS FreeRADIUS)</span>
+                        <span>Mikrotik (NAS VizBillRadius)</span>
                     </h1>
                     <p class="text-xs sm:text-sm text-slate-500 mt-1">
                         Generator script konfigurasi RouterOS Mikrotik, manajemen klien RADIUS, OpenVPN tunnel, dan sinkronisasi live.
@@ -112,7 +112,7 @@
                     <div>
                         <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Total NAS Klien</span>
                         <div class="text-2xl font-black text-slate-900 mt-1 font-mono">{{ stats?.total_nas || nas.total || 0 }}</div>
-                        <div class="text-[11px] text-slate-400 mt-0.5">Router terdaftar di FreeRADIUS</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">Router terdaftar di VizBillRadius</div>
                     </div>
                     <div class="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center shadow-2xs">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -154,7 +154,7 @@
 
                 <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
                     <div>
-                        <span class="text-xs font-bold uppercase tracking-wider text-sky-600">Status FreeRADIUS</span>
+                        <span class="text-xs font-bold uppercase tracking-wider text-sky-600">Status VizBillRadius</span>
                         <div class="text-base font-extrabold text-slate-900 mt-1 flex items-center gap-1.5">
                             <span 
                                 class="w-2.5 h-2.5 rounded-full"
@@ -162,7 +162,7 @@
                             ></span>
                             <span>{{ configuration?.enabled ? (configuration.pending ? 'Perlu Diterapkan' : 'Aktif & Mutakhir') : 'Nonaktif' }}</span>
                         </div>
-                        <div class="text-[11px] text-slate-400 mt-0.5">Daemon FreeRADIUS VPS</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">Daemon VizBillRadius VPS</div>
                     </div>
                     <div class="w-12 h-12 bg-sky-50 text-sky-600 rounded-2xl flex items-center justify-center shadow-2xs">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -607,7 +607,7 @@
                         </div>
                         <div>
                             <h3 class="text-base font-extrabold text-slate-900">{{ isEditing ? 'Edit Klien NAS' : 'Tambah Klien NAS Baru' }}</h3>
-                            <p class="text-xs text-slate-500">Konfigurasi alamat FreeRADIUS, secret, dan port CoA.</p>
+                            <p class="text-xs text-slate-500">Konfigurasi alamat VizBillRadius, secret, dan port CoA.</p>
                         </div>
                     </div>
                     <button @click="closeModal" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-400 hover:text-slate-600 flex items-center justify-center text-xs font-bold transition-colors">
@@ -706,7 +706,7 @@
                                 required 
                                 class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900" 
                             />
-                            <p class="text-[11px] text-slate-400 mt-1">Default FreeRADIUS Change of Authorization: 3799.</p>
+                            <p class="text-[11px] text-slate-400 mt-1">Default VizBillRadius Change of Authorization: 3799.</p>
                             <p v-if="form.errors.coa_port" class="text-rose-600 text-xs mt-1 font-medium">{{ form.errors.coa_port }}</p>
                         </div>
                     </div>
@@ -1005,7 +1005,7 @@ function confirmDeleteNas(nasItem) {
         title: `Hapus Klien NAS ${nasItem.shortname || nasItem.nasname}?`,
         html: `
             <div class="text-xs text-slate-600">
-                <p>Data NAS FreeRADIUS ini akan dihapus permanen.</p>
+                <p>Data NAS VizBillRadius ini akan dihapus permanen.</p>
                 <p class="mt-2 text-rose-700 bg-rose-50 p-2.5 rounded-xl font-medium border border-rose-200">
                     Perhatian: Pelanggan yang terhubung melalui router ini tidak akan bisa melakukan autentikasi RADIUS sampai router dihubungkan kembali.
                 </p>
@@ -1069,7 +1069,7 @@ const isApplying = ref(false);
 function applyConfiguration() {
     Swal.fire({
         title: 'Terapkan Konfigurasi NAS?',
-        text: 'Sistem akan memvalidasi skema NAS dan memuat ulang daemon FreeRADIUS di VPS secara aman.',
+        text: 'Sistem akan memvalidasi skema NAS dan memuat ulang daemon VizBillRadius di VPS secara aman.',
         icon: 'question',
         showCancelButton: true,
         confirmButtonColor: '#4f46e5',

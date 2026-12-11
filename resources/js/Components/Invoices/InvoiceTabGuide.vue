@@ -311,7 +311,7 @@
                 <div class="px-6 py-3.5 bg-gray-50 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between text-xs text-gray-500 gap-2">
                     <div class="flex items-center gap-2">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span>Panduan terhubung otomatis ke pengaturan siklus tagihan & modul FreeRADIUS / MikroTik.</span>
+                        <span>Panduan terhubung otomatis ke pengaturan siklus tagihan & modul VizBillRadius / MikroTik.</span>
                     </div>
                     <button 
                         @click="closeModal" 
@@ -615,7 +615,7 @@ const tabDefinitions = computed(() => [
         systemCriteria: 'customer.status = "suspended" AND customer.suspend_end IS NULL AND status IN ("unpaid", "overdue", "partial").',
         networkStatus: 'TERISOLIR (IP Pool Isolir / Speed Dialihkan)',
         networkDotClass: 'bg-rose-600',
-        networkDescription: 'Akun pelanggan berada di group isolir FreeRADIUS atau dinonaktifkan di PPPoE secret MikroTik. Begitu dibayar lunas, sistem otomatis meng-un-isolate dalam hitungan detik.',
+        networkDescription: 'Akun pelanggan berada di group isolir VizBillRadius atau dinonaktifkan di PPPoE secret MikroTik. Begitu dibayar lunas, sistem otomatis meng-un-isolate dalam hitungan detik.',
         actions: [
             'Konfirmasi pelunasan tagihan pelanggan.',
             'Sistem otomatis Buka Isolir (Auto CoA RADIUS) saat invoice berstatus Lunas.',
@@ -665,7 +665,7 @@ const tabDefinitions = computed(() => [
         systemCriteria: 'customer.status = "terminated" AND issued_date BETWEEN cycleStart AND cycleEnd.',
         networkStatus: 'Putus Permanen / Akun Dihapus',
         networkDotClass: 'bg-stone-700',
-        networkDescription: 'Akun pelanggan dihapus permanen dari server FreeRADIUS/Mikrotik. Port ODP otomatis dibebaskan kembali.',
+        networkDescription: 'Akun pelanggan dihapus permanen dari server VizBillRadius/Mikrotik. Port ODP otomatis dibebaskan kembali.',
         actions: [
             'Pemeriksaan pelunasan tagihan terakhir / denda terminasi.',
             'Sinkronisasi surat tugas pencabutan perangkat (modem ONT/Dropcore).',

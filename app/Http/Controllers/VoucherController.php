@@ -24,7 +24,7 @@ class VoucherController extends Controller
         // Jalankan pengecekan voucher expired terlebih dahulu
         self::checkAndExpireVouchers();
 
-        // Online Usernames & Sessions dari FreeRADIUS
+        // Online Usernames & Sessions dari VizBillRadius
         $onlineSessions = collect();
         $onlineUsernames = [];
         try {
@@ -97,7 +97,7 @@ class VoucherController extends Controller
 
         $vouchers = $voucherQuery->latest('id')->paginate(20, ['*'], 'vouchers_page')->withQueryString();
 
-        // Lampirkan data sesi aktif mandiri FreeRADIUS ke setiap voucher gratis
+        // Lampirkan data sesi aktif mandiri VizBillRadius ke setiap voucher gratis
         $vouchers->getCollection()->transform(function ($v) use ($onlineSessions) {
             $s = $onlineSessions->get($v->username) ?? $onlineSessions->get($v->code);
             if ($s) {
@@ -1375,7 +1375,7 @@ class VoucherController extends Controller
                         'username' => "Username/Kode '{$username}' sudah digunakan oleh voucher lain. Silakan gunakan username lain."
                     ])->withInput();
                 }
-                // Validasi agar tidak bertabrakan dengan akun di FreeRADIUS radcheck
+                // Validasi agar tidak bertabrakan dengan akun di VizBillRadius radcheck
                 try {
                     if (\DB::connection('radius')->table('radcheck')->where('username', $username)->exists()) {
                         return redirect()->back()->withErrors([
@@ -2060,7 +2060,7 @@ class VoucherController extends Controller
     }
 
     /**
-     * Putuskan koneksi sesi online voucher gratis aktif dari FreeRADIUS (Kick CoA).
+     * Putuskan koneksi sesi online voucher gratis aktif dari VizBillRadius (Kick CoA).
      */
     public function disconnectFreeSession(Voucher $voucher)
     {
@@ -2090,7 +2090,7 @@ class VoucherController extends Controller
     }
 
     /**
-     * Reset binding MAC address pengguna voucher gratis di FreeRADIUS.
+     * Reset binding MAC address pengguna voucher gratis di VizBillRadius.
      */
     public function resetFreeMac(Voucher $voucher)
     {
@@ -2140,7 +2140,7 @@ class VoucherController extends Controller
             'voucher_profile_id' => $validated['voucher_profile_id'],
         ]);
 
-        // Sinkronkan ke FreeRADIUS
+        // Sinkronkan ke VizBillRadius
         try {
             app(RadiusService::class)->syncVouchers(collect([$voucher]));
         } catch (\Throwable $e) {

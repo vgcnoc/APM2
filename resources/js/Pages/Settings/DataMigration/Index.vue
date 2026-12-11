@@ -381,7 +381,7 @@
                                             />
                                         </label>
                                         <label class="flex items-center justify-between text-slate-700 cursor-pointer">
-                                            <span>📡 Bypass Mikrotik / FreeRADIUS Disconnect</span>
+                                            <span>📡 Bypass Mikrotik / VizBillRadius Disconnect</span>
                                             <input
                                                 type="checkbox"
                                                 v-model="migrationOptions.bypass_radius"

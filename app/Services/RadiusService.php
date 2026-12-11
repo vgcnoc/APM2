@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 
 /**
- * Jembatan antara data aplikasi (paket, pelanggan, voucher) dan tabel FreeRADIUS.
+ * Jembatan antara data aplikasi (paket, pelanggan, voucher) dan tabel VizBillRadius.
  *
  * Pemetaan:
  *  - InternetPackage  -> group "pkg_{id}"  (radgroupreply / radgroupcheck)
@@ -131,7 +131,7 @@ class RadiusService
         $sharedUsers = $profile->sessionLimit();
         $durationSeconds = self::parseDuration($profile->duration);
 
-        // 1. Check Items (FreeRADIUS Layer)
+        // 1. Check Items (VizBillRadius Layer)
         $checks = [
             'Simultaneous-Use' => $sharedUsers,
         ];
@@ -572,7 +572,7 @@ class RadiusService
     }
 
     /**
-     * Restart FreeRADIUS (diperlukan agar perubahan tabel "nas" terbaca).
+     * Restart VizBillRadius (diperlukan agar perubahan tabel "nas" terbaca).
      *
      * @return array{0: bool, 1: string}
      */

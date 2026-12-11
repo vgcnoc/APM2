@@ -539,7 +539,7 @@
                                         </div>
                                         <p class="text-[11px] text-gray-500 mt-1">
                                             <span v-if="form.rate_limit">Format aktif: <code class="bg-gray-100 px-1 py-0.5 rounded text-indigo-700 font-bold">{{ form.rate_limit }}</code></span>
-                                            <span v-else>💡 Jika dikosongkan, FreeRADIUS otomatis menerapkan <strong>{{ form.speed_mbps ? form.speed_mbps + 'M/' + form.speed_mbps + 'M' : 'Default Profil' }}</strong>.</span>
+                                            <span v-else>💡 Jika dikosongkan, VizBillRadius otomatis menerapkan <strong>{{ form.speed_mbps ? form.speed_mbps + 'M/' + form.speed_mbps + 'M' : 'Default Profil' }}</strong>.</span>
                                         </p>
                                     </div>
 
@@ -606,7 +606,7 @@
                                                 <span v-else>Batas Simultan {{ form.shared_device }} Perangkat (Port-Limit & Simultaneous-Use)</span>
                                             </div>
                                             <p class="text-[11px] mt-1" :class="form.access_mode === 'hotspot' ? 'text-amber-700' : 'text-slate-500'">
-                                                <span v-if="form.shared_device == 1">Hanya <strong>1 HP/Laptop</strong> yang dapat login hotspot bersamaan. Perangkat kedua akan ditolak seketika oleh router MikroTik dan FreeRADIUS.</span>
+                                                <span v-if="form.shared_device == 1">Hanya <strong>1 HP/Laptop</strong> yang dapat login hotspot bersamaan. Perangkat kedua akan ditolak seketika oleh router MikroTik dan VizBillRadius.</span>
                                                 <span v-else>Akun pelanggan hanya dapat login bersamaan maksimal <strong>{{ form.shared_device }} HP/Laptop</strong>. Login dari perangkat ke-{{ Number(form.shared_device) + 1 }} dan seterusnya otomatis ditolak oleh router MikroTik dan RADIUS.</span>
                                             </p>
                                         </div>

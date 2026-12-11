@@ -189,7 +189,7 @@ class InternetPackageController extends Controller
         try {
             app(\App\Services\RadiusService::class)->syncPackage($package);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error("Failed to sync package {$package->id} to FreeRADIUS: " . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error("Failed to sync package {$package->id} to VizBillRadius: " . $e->getMessage());
         }
 
         return redirect()->back()->with('success', 'Paket internet berhasil ditambahkan.');
@@ -220,7 +220,7 @@ class InternetPackageController extends Controller
         try {
             app(\App\Services\RadiusService::class)->syncPackage($internetPackage);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error("Failed to update package {$internetPackage->id} in FreeRADIUS: " . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error("Failed to update package {$internetPackage->id} in VizBillRadius: " . $e->getMessage());
         }
 
         return redirect()->back()->with('success', 'Paket internet berhasil diperbarui.');
@@ -244,7 +244,7 @@ class InternetPackageController extends Controller
         try {
             app(\App\Services\RadiusService::class)->removePackageGroup($packageId);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error("Failed to remove package {$packageId} from FreeRADIUS: " . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error("Failed to remove package {$packageId} from VizBillRadius: " . $e->getMessage());
         }
 
         return redirect()->back()->with('success', 'Paket internet berhasil dihapus.');

@@ -326,7 +326,7 @@
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">Sesi Terputus</span>
                         </div>
                         <p class="text-xs text-gray-600 mt-1">
-                            Daftar voucher gratis yang durasi masa aktifnya telah habis berdasarkan profil hotspot atau pemakaian sesi FreeRADIUS.
+                            Daftar voucher gratis yang durasi masa aktifnya telah habis berdasarkan profil hotspot atau pemakaian sesi VizBillRadius.
                         </p>
                     </div>
                 </div>
@@ -500,7 +500,7 @@
                     </span>
                 </div>
                 <div class="text-[11px] text-gray-500 dark:text-gray-400">
-                    Status sesi voucher real-time FreeRADIUS
+                    Status sesi voucher real-time VizBillRadius
                 </div>
             </div>
 
@@ -897,7 +897,7 @@
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">Rp 0 / Bebas Biaya</span>
                         </div>
                         <p class="text-xs text-gray-600 mt-1">
-                            Akun hotspot ini dibuat otomatis saat aktivasi modem ONT pelanggan dan tersambung ke FreeRADIUS. Klik <b>"Sinkron / Buat Voucher"</b> untuk mencatatnya ke daftar voucher gratis resmi.
+                            Akun hotspot ini dibuat otomatis saat aktivasi modem ONT pelanggan dan tersambung ke VizBillRadius. Klik <b>"Sinkron / Buat Voucher"</b> untuk mencatatnya ke daftar voucher gratis resmi.
                         </p>
                     </div>
                 </div>
@@ -1011,7 +1011,7 @@
                     </span>
                 </div>
                 <div class="text-[11px] text-gray-500">
-                    Status sesi modem ONT real-time FreeRADIUS
+                    Status sesi modem ONT real-time VizBillRadius
                 </div>
             </div>
 
@@ -1493,7 +1493,7 @@
                                 class="w-full border-gray-300 rounded-xl text-sm font-mono focus:ring-teal-500 focus:border-teal-500 shadow-2xs" 
                                 required
                             >
-                            <p class="text-[11px] text-gray-500 mt-1">Perubahan sandi akan otomatis disinkronkan ke FreeRADIUS radcheck.</p>
+                            <p class="text-[11px] text-gray-500 mt-1">Perubahan sandi akan otomatis disinkronkan ke VizBillRadius radcheck.</p>
                         </div>
 
                         <!-- 3. Profil Voucher Gratis -->
@@ -1686,7 +1686,7 @@
                             <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
                                 <span class="flex items-center gap-1.5">
                                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                    Data Sesi Live FreeRADIUS
+                                    Data Sesi Live VizBillRadius
                                 </span>
                                 <span class="font-mono text-[10px] text-emerald-700 dark:text-emerald-400">Acct ID: #{{ detailVoucher.online_session.radacctid }}</span>
                             </div>
@@ -1792,7 +1792,7 @@ const props = defineProps({
 // Tab state
 const currentTab = ref(props.filters?.tab || 'vouchers');
 
-// Helper to check if customer or voucher is currently online in FreeRADIUS
+// Helper to check if customer or voucher is currently online in VizBillRadius
 const isCustomerOnline = (customer) => {
     const user = customer?.ont?.hotspot_user;
     return !!(user && props.onlineUsernames?.includes(user));
@@ -1902,7 +1902,7 @@ const triggerCheckExpired = () => {
             Swal.fire({
                 icon: 'success',
                 title: 'Audit Selesai',
-                text: 'Status masa aktif voucher gratis telah disinkronkan dengan FreeRADIUS.',
+                text: 'Status masa aktif voucher gratis telah disinkronkan dengan VizBillRadius.',
             });
         },
         onError: () => {
@@ -2105,7 +2105,7 @@ const bulkDelete = () => {
 const deleteVoucher = (id) => {
     Swal.fire({
         title: 'Hapus Voucher Gratis?',
-        text: 'Voucher ini akan dihapus dari sistem dan FreeRADIUS.',
+        text: 'Voucher ini akan dihapus dari sistem dan VizBillRadius.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',
@@ -2139,7 +2139,7 @@ const kickingVoucher = ref(null);
 const kickVoucherSession = (voucher) => {
     Swal.fire({
         title: `Putuskan Sesi ${voucher.code}?`,
-        text: 'Perangkat pengguna akan diputus seketika dari jaringan hotspot FreeRADIUS.',
+        text: 'Perangkat pengguna akan diputus seketika dari jaringan hotspot VizBillRadius.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',
@@ -2178,7 +2178,7 @@ const resettingMac = ref(null);
 const resetVoucherMac = (voucher) => {
     Swal.fire({
         title: `Reset MAC ${voucher.code}?`,
-        text: 'Kunci MAC address perangkat akan dihapus dari FreeRADIUS sehingga voucher dapat dipakai di perangkat/HP lain.',
+        text: 'Kunci MAC address perangkat akan dihapus dari VizBillRadius sehingga voucher dapat dipakai di perangkat/HP lain.',
         icon: 'question',
         showCancelButton: true,
         confirmButtonColor: '#6366f1',
@@ -2247,7 +2247,7 @@ const submitEditForm = () => {
             Swal.fire({
                 icon: 'success',
                 title: 'Berhasil Diperbarui',
-                text: 'Data voucher gratis berhasil disimpan dan disinkronkan ke FreeRADIUS.',
+                text: 'Data voucher gratis berhasil disimpan dan disinkronkan ke VizBillRadius.',
                 timer: 2000,
                 showConfirmButton: false
             });

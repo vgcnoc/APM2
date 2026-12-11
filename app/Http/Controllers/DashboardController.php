@@ -2544,7 +2544,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * Hapus satu atau banyak/semua voucher expired sekaligus dan bersihkan dari FreeRADIUS
+     * Hapus satu atau banyak/semua voucher expired sekaligus dan bersihkan dari VizBillRadius
      */
     public function deleteExpiredVouchers(Request $request)
     {
@@ -2574,7 +2574,7 @@ class DashboardController extends Controller
         // Hapus dari database
         Voucher::whereIn('id', $vouchersToDelete->pluck('id'))->delete();
 
-        // Bersihkan dari FreeRADIUS
+        // Bersihkan dari VizBillRadius
         try {
             $radius = app(\App\Services\RadiusService::class);
             if ($radius && $radius->enabled()) {
@@ -2584,7 +2584,7 @@ class DashboardController extends Controller
                 }
             }
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('[DashboardController] Error membersihkan FreeRADIUS: ' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::warning('[DashboardController] Error membersihkan VizBillRadius: ' . $e->getMessage());
         }
 
         // Invalidate realtime cache agar counter segera terupdate

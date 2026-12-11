@@ -3,7 +3,7 @@
 namespace App\Models\Radius;
 
 /**
- * Data accounting sesi (ditulis oleh FreeRADIUS).
+ * Data accounting sesi (ditulis oleh VizBillRadius).
  */
 class RadAcct extends RadiusModel
 {

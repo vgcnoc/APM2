@@ -888,7 +888,7 @@ class Customer extends Model
      * 1. Kembalikan semua perangkat ONT ke stok gudang (status: 'Belum Set/Baru Input'), bersihkan kredensial & foto instalasi
      * 2. Bebaskan port ODP yang sedang digunakan oleh ONT & perbarui status ODP
      * 3. Bebaskan port ODP yang sempat di-reservasi oleh riwayat survey & hapus foto survey dari storage
-     * 4. Hapus user & putuskan koneksi aktif di FreeRADIUS (PPPoE, Hotspot Gratis, Voucher)
+     * 4. Hapus user & putuskan koneksi aktif di VizBillRadius (PPPoE, Hotspot Gratis, Voucher)
      * 5. Hapus voucher hotspot gratis milik pelanggan
      * 6. Hapus riwayat pembayaran beserta foto bukti transfer dari storage
      * 7. Hapus seluruh invoice pelanggan
@@ -940,7 +940,7 @@ class Customer extends Model
                     Log::warning('[Customer::purgeConnectedData] Error releasing ODP port: ' . $e->getMessage());
                 }
 
-                // Hapus akun RADIUS PPPoE dan Hotspot dari FreeRADIUS
+                // Hapus akun RADIUS PPPoE dan Hotspot dari VizBillRadius
                 if ($radius && $radius->enabled()) {
                     $radius->guard(function ($rad) use ($ont) {
                         if ($ont->pppoe_user) {

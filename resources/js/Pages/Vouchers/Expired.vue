@@ -951,7 +951,7 @@ function bulkDelete() {
 function purgeAllExpired() {
     Swal.fire({
         title: 'Bersihkan Semua Voucher Expired?',
-        text: `Semua ${props.expiredUsers.length} voucher expired akan dihapus permanen sekaligus dari database dan FreeRADIUS. Tindakan ini tidak dapat dibatalkan.`,
+        text: `Semua ${props.expiredUsers.length} voucher expired akan dihapus permanen sekaligus dari database dan VizBillRadius. Tindakan ini tidak dapat dibatalkan.`,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',

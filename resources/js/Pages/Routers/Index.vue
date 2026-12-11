@@ -29,7 +29,7 @@
                         <span>Data Router Mikrotik</span>
                     </h1>
                     <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                        Kelola data router Mikrotik, coverage area, port akses API/Winbox, dan integrasi FreeRADIUS NAS.
+                        Kelola data router Mikrotik, coverage area, port akses API/Winbox, dan integrasi VizBillRadius NAS.
                     </p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -41,7 +41,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                         </svg>
-                        <span>Kelola FreeRADIUS (NAS)</span>
+                        <span>Kelola VizBillRadius (NAS)</span>
                     </Link>
                 </div>
             </div>
@@ -512,7 +512,7 @@
                                         </select>
                                     </div>
                                     <p v-if="form.use_vpn && !isEditing" class="text-[11px] text-indigo-600 font-medium mt-1.5">
-                                        ✨ FreeRADIUS NAS akan otomatis dialokasikan IP VPN unik tunnel oleh server.
+                                        ✨ VizBillRadius NAS akan otomatis dialokasikan IP VPN unik tunnel oleh server.
                                     </p>
                                     <div v-if="!form.use_vpn && !isEditing" class="mt-3">
                                         <label class="block text-xs font-bold text-slate-700 mb-1">IP Sumber NAS (Mikrotik)</label>
@@ -747,7 +747,7 @@
                         :href="`/radius/nas`" 
                         class="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1"
                     >
-                        <span>Buka Pengaturan Lengkap FreeRADIUS (NAS) →</span>
+                        <span>Buka Pengaturan Lengkap VizBillRadius (NAS) →</span>
                     </Link>
 
                     <div class="flex flex-wrap items-center justify-end gap-2">
@@ -915,7 +915,7 @@ function confirmDeleteRouter(routerData) {
     const areaInfo = routerData.area 
         ? `<div class="mt-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs text-left">
             <span class="font-extrabold block mb-0.5">⚠️ Terkait Area: ${routerData.area.name}</span>
-            Area ini memiliki <strong>${routerData.area.customers_count || 0} pelanggan</strong> dan <strong>${routerData.area.odps_count || 0} ODP</strong>. Menghapus router ini akan menghapus akun FreeRADIUS NAS dan memutuskan komunikasi API untuk isolir pelanggan.
+            Area ini memiliki <strong>${routerData.area.customers_count || 0} pelanggan</strong> dan <strong>${routerData.area.odps_count || 0} ODP</strong>. Menghapus router ini akan menghapus akun VizBillRadius NAS dan memutuskan komunikasi API untuk isolir pelanggan.
            </div>` 
         : '';
 
@@ -923,7 +923,7 @@ function confirmDeleteRouter(routerData) {
         title: `Hapus Router ${routerData.name}?`,
         html: `
             <div class="text-xs text-slate-600">
-                <p>Data Router dan akun FreeRADIUS NAS terkait akan dihapus secara permanen dari sistem.</p>
+                <p>Data Router dan akun VizBillRadius NAS terkait akan dihapus secara permanen dari sistem.</p>
                 ${areaInfo}
             </div>
         `,
