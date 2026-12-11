@@ -392,6 +392,12 @@
                             </div>
 
                             <div>
+                                <label class="block text-xs font-bold text-gray-700 mb-1.5">Link / DNS Login Hotspot (QR Voucher)</label>
+                                <input type="text" v-model="form.hotspotDnsName" class="block w-full rounded-xl border-gray-200 bg-gray-50/50 focus:bg-white shadow-xs focus:border-indigo-500 focus:ring-indigo-500 text-xs font-mono font-semibold py-2.5 px-3 transition-all" placeholder="http://hotspot.viruzs.net atau http://login.wifi.id" />
+                                <p class="text-[11px] text-gray-400 mt-1">Sesuaikan dengan DNS Name pada MikroTik Hotspot Server Profile. Dipakai untuk QR Login otomatis di cetak voucher.</p>
+                            </div>
+
+                            <div>
                                 <label class="block text-xs font-bold text-gray-700 mb-1.5">Alamat Lengkap</label>
                                 <textarea v-model="form.companyAddress" rows="3" class="block w-full rounded-xl border-gray-200 bg-gray-50/50 focus:bg-white shadow-xs focus:border-indigo-500 focus:ring-indigo-500 text-xs font-medium py-2.5 px-3 transition-all resize-none" placeholder="Alamat lengkap perusahaan..."></textarea>
                             </div>
@@ -428,6 +434,7 @@ const props = defineProps({
     company_phone: String,
     company_email: String,
     company_website: String,
+    hotspot_dns_name: String,
     default_theme: {
         type: String,
         default: 'arctic-clean',
@@ -527,6 +534,7 @@ const form = reactive({
     companyPhone: props.company_phone || '',
     companyEmail: props.company_email || '',
     companyWebsite: props.company_website || '',
+    hotspotDnsName: props.hotspot_dns_name || '',
 });
 
 const appLogoPreview = ref(props.current_app_logo || null);
@@ -542,6 +550,7 @@ watch(() => props.company_address, (val) => { form.companyAddress = val || ''; }
 watch(() => props.company_phone, (val) => { form.companyPhone = val || ''; });
 watch(() => props.company_email, (val) => { form.companyEmail = val || ''; });
 watch(() => props.company_website, (val) => { form.companyWebsite = val || ''; });
+watch(() => props.hotspot_dns_name, (val) => { form.hotspotDnsName = val || ''; });
 
 const onAppImgError = () => { appLogoPreview.value = null; };
 const onFaviconError = () => { appFaviconPreview.value = null; };
@@ -581,6 +590,7 @@ const submitForm = () => {
     formData.append('company_phone', form.companyPhone);
     formData.append('company_email', form.companyEmail);
     formData.append('company_website', form.companyWebsite);
+    formData.append('hotspot_dns_name', form.hotspotDnsName);
     
     if (selectedAppFile.value) formData.append('app_logo', selectedAppFile.value);
     if (selectedFaviconFile.value) formData.append('app_favicon', selectedFaviconFile.value);

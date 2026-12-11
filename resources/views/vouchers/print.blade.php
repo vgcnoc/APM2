@@ -932,7 +932,9 @@
                 </div>
 
                 <div class="ctrl-group">
-                    <span style="font-size: 10.5px; color: #94a3b8; font-weight: 700;">Override Agen/WA:</span>
+                    <span style="font-size: 10.5px; color: #94a3b8; font-weight: 700;">Link Login:</span>
+                    <input type="text" id="overrideHotspotDns" class="override-input" style="width: 165px;" value="{{ $brand['hotspot_dns'] }}" placeholder="http://hotspot.login" oninput="applyHotspotDnsOverride()">
+                    <span style="font-size: 10.5px; color: #94a3b8; font-weight: 700;">Agen/WA:</span>
                     <input type="text" id="overrideName" class="override-input" placeholder="Nama Reseller/Outlet" oninput="applyResellerOverride()">
                     <input type="text" id="overrideWa" class="override-input" placeholder="No. WA (08xx...)" oninput="applyResellerOverride()">
                 </div>
@@ -957,7 +959,6 @@
                             $price = (float) ($profile->price ?? 0);
                             $priceLabel = $price > 0 ? ('Rp ' . number_format($price, 0, ',', '.')) : 'GRATIS';
                             $duration = $profile->duration ?? '-';
-                            $speed = $profile->limit_rate ?? null;
                             $profileName = $profile->name ?? 'Paket Hotspot';
 
                             $uName = (string) ($voucher->username ?? $voucher->code ?? '');
@@ -1010,9 +1011,6 @@
                                             @if($duration && $duration !== '-')
                                                 <span class="v-chip">{{ $duration }}</span>
                                             @endif
-                                            @if(!empty($speed))
-                                                <span class="v-chip mono">{{ $speed }}</span>
-                                            @endif
                                         </div>
                                     </div>
 
@@ -1035,7 +1033,7 @@
                                             @endif
                                         </div>
 
-                                        <div class="v-qr-box" data-qr="{{ $qrPayload }}" title="Scan untuk login Hotspot"></div>
+                                        <div class="v-qr-box" data-qr="{{ $qrPayload }}" data-u="{{ $uName }}" data-p="{{ $uPass !== '' ? $uPass : $uName }}" title="Scan untuk login Hotspot"></div>
                                     </div>
 
                                     <div class="v-login-hint">
@@ -1244,6 +1242,26 @@
                         waWrap.style.display = finalWa ? 'inline-flex' : 'none';
                     }
                 });
+            };
+
+            var dnsDebounceTimer = null;
+            window.applyHotspotDnsOverride = function () {
+                clearTimeout(dnsDebounceTimer);
+                dnsDebounceTimer = setTimeout(function () {
+                    var raw = (document.getElementById('overrideHotspotDns')?.value || '').trim() || 'http://hotspot.login';
+                    var base = raw.replace(/\/+$/, '');
+                    if (!/^https?:\/\//i.test(base)) {
+                        base = 'http://' + base;
+                    }
+                    document.querySelectorAll('.v-qr-box').forEach(function (box) {
+                        var u = box.getAttribute('data-u') || '';
+                        var p = box.getAttribute('data-p') || u;
+                        box.setAttribute('data-qr', base + '/login?username=' + encodeURIComponent(u) + '&password=' + encodeURIComponent(p));
+                        box.innerHTML = '';
+                    });
+                    qrRendered = false;
+                    renderAllQrCodes();
+                }, 250);
             };
 
             var qrRendered = false;

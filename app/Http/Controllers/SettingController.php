@@ -109,6 +109,7 @@ class SettingController extends Controller
             'company_phone' => Setting::get('company_phone', ''),
             'company_email' => Setting::get('company_email', ''),
             'company_website' => Setting::get('company_website', ''),
+            'hotspot_dns_name' => Setting::get('hotspot_dns_name', ''),
             'default_theme' => self::resolveAppTheme(),
         ]);
     }
@@ -879,6 +880,7 @@ class SettingController extends Controller
             'company_phone' => 'nullable|string|max:50',
             'company_email' => 'nullable|email|max:255',
             'company_website' => 'nullable|string|max:255',
+            'hotspot_dns_name' => 'nullable|string|max:255',
             'app_theme' => ['nullable', 'string', 'in:' . implode(',', self::VALID_THEMES)],
         ]);
 
@@ -891,6 +893,7 @@ class SettingController extends Controller
         if ($request->has('company_phone')) Setting::set('company_phone', $request->company_phone ?? '');
         if ($request->has('company_email')) Setting::set('company_email', $request->company_email ?? '');
         if ($request->has('company_website')) Setting::set('company_website', $request->company_website ?? '');
+        if ($request->has('hotspot_dns_name')) Setting::set('hotspot_dns_name', trim((string) ($request->hotspot_dns_name ?? '')));
 
         // Handle App Logo
         if ($request->boolean('remove_app_logo')) {
