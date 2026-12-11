@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc';
-import { buildOpenVpnClientCommand, buildProxyRedirectCommand, buildForceRouterScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles, routerOsReleaseSnapshot } from '../../resources/js/Utils/routeros-script.mjs';
+import { buildOpenVpnClientCommand, buildProxyRedirectCommand, buildForceRouterScript, buildRouterOsScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles, routerOsReleaseSnapshot } from '../../resources/js/Utils/routeros-script.mjs';
 
 const nas = {
     id: 1, shortname: 'TEST-ROUTER', secret: 'test-secret',
@@ -46,9 +46,9 @@ function generate(page, entry, outputName, osVersion, overrides = {}, force = fa
         isScriptCopied: { value: false },
         Swal: { fire: options => { throw new Error(options.text || 'Unexpected alert'); } },
         [outputName]: output,
-        buildOpenVpnClientCommand, buildProxyRedirectCommand, buildForceRouterScript, getRouterOsProfile,
+        buildOpenVpnClientCommand, buildProxyRedirectCommand, buildForceRouterScript, buildRouterOsScript, getRouterOsProfile,
     };
-    vm.runInNewContext(extract('rosEscape') + '\n' + extract(entry) + '\n' + entry + '();', context);
+    vm.runInNewContext(extract(entry) + '\n' + entry + '();', context);
     return output.value;
 }
 
@@ -188,30 +188,32 @@ test('newer profiles do not guess a TLS-crypt or GCM setup absent on the server'
     }
 });
 for (const profile of routerOsProfiles) {
-    test('force mode safely replaces integration entries for ' + profile.value, () => {
-        const script = generate('Routers', 'buildRouterScript', 'generatedRouterScript', profile.value, {}, true);
-        assert.match(script, /^# FORCE SCRIPT VIZBILL/);
-        assert.ok(script.endsWith('\n}'));
-        const cleanup = script.indexOf('/system scheduler remove');
-        assert.ok(script.indexOf('kelompok RouterOS tidak sesuai') < cleanup);
-        assert.ok(script.indexOf('bukan milik grup VIZBILL-API') < cleanup);
-        assert.match(script, /:local vizbillApiIds \[\/user find name="test-api"\]/);
-        assert.match(script, /:if \(\[:len \$vizbillApiIds\] > 0\) do=\{ \/user remove \$vizbillApiIds \}/);
-        assert.match(script, /\/radius remove \[find comment="VIZBILLRADIUS"\]/);
-        assert.doesNotMatch(script, /find comment~|find name~"APM2|find list=APM2/);
-        assert.doesNotMatch(script, /\/system reset|\/ppp secret remove|\/ip hotspot user remove|\/interface (ethernet|bridge) remove|remove \[find\s*\]/);
-        assert.doesNotMatch(script, /\/ppp profile remove|\/ip hotspot user profile remove|\/ip pool remove/);
-        assert.match(script, /\/ppp profile set \[\/ppp profile find name="VIZBILLRADIUS"\]/);
-        assert.match(script, /\/ip hotspot user profile set \[\/ip hotspot user profile find name="VIZBILLRADIUS"\]/);
-        assert.match(script, /\/ip pool set/);
-        assert.ok(script.indexOf('/interface ovpn-client remove') < script.indexOf('/interface ovpn-client add'));
-        assert.match(script, /\/interface ovpn-client add disabled=no/);
-        const vpn = script.split('\n').find(line => line.startsWith('/interface ovpn-client add'));
-        assert.ok(vpn.includes(profile.major === 6 ? 'cipher=aes256 ' : 'protocol=tcp cipher=aes256-cbc '));
-        const deletes = script.split('\n').filter(line => /^\/.* (remove|rem) /.test(line));
-        assert.equal(deletes.length, 10);
-        for (const line of deletes) assert.match(line, /VIZBILL|vizbillfailovervpn/);
-    });
+    for (const [page, entry, outputName] of sources) {
+        test(page + ' force mode safely replaces integration entries for ' + profile.value, () => {
+            const script = generate(page, entry, outputName, profile.value, {}, true);
+            assert.match(script, /^# FORCE SCRIPT VIZBILL/);
+            assert.ok(script.endsWith('\n}'));
+            const cleanup = script.indexOf('/system scheduler remove');
+            assert.ok(script.indexOf('kelompok RouterOS tidak sesuai') < cleanup);
+            assert.ok(script.indexOf('bukan milik grup VIZBILL-API') < cleanup);
+            assert.match(script, /:local vizbillApiIds \[\/user find name="test-api"\]/);
+            assert.match(script, /:if \(\[:len \$vizbillApiIds\] > 0\) do=\{ \/user remove \$vizbillApiIds \}/);
+            assert.match(script, /\/radius remove \[find comment="VIZBILLRADIUS"\]/);
+            assert.doesNotMatch(script, /find comment~|find name~"APM2|find list=APM2/);
+            assert.doesNotMatch(script, /\/system reset|\/ppp secret remove|\/ip hotspot user remove|\/interface (ethernet|bridge) remove|remove \[find\s*\]/);
+            assert.doesNotMatch(script, /\/ppp profile remove|\/ip hotspot user profile remove|\/ip pool remove/);
+            assert.match(script, /\/ppp profile set \[\/ppp profile find name="VIZBILLRADIUS"\]/);
+            assert.match(script, /\/ip hotspot user profile set \[\/ip hotspot user profile find name="VIZBILLRADIUS"\]/);
+            assert.match(script, /\/ip pool set/);
+            assert.ok(script.indexOf('/interface ovpn-client remove') < script.indexOf('/interface ovpn-client add'));
+            assert.match(script, /\/interface ovpn-client add disabled=no/);
+            const vpn = script.split('\n').find(line => line.startsWith('/interface ovpn-client add'));
+            assert.ok(vpn.includes(profile.major === 6 ? 'cipher=aes256 ' : 'protocol=tcp cipher=aes256-cbc '));
+            const deletes = script.split('\n').filter(line => /^\/.* (remove|rem) /.test(line));
+            assert.equal(deletes.length, 10);
+            for (const line of deletes) assert.match(line, /VIZBILL|vizbillfailovervpn/);
+        });
+    }
 
     test('force preflight validates the selected ROS family for ' + profile.value, () => {
         const script = generate('Routers', 'buildRouterScript', 'generatedRouterScript', profile.value, {}, true);
@@ -249,13 +251,54 @@ test('force direct-IP mode rebuilds RADIUS without adding an unwanted VPN client
     assert.doesNotMatch(script, /\/interface ovpn-client add/);
 });
 
-test('Force Script UI is pale red, explicit, and has a visible disruption warning', () => {
-    const source = readFileSync(new URL('../../resources/js/Pages/Routers/Index.vue', import.meta.url), 'utf8');
-    assert.match(source, /@click="toggleForceScript" :aria-pressed="isForceScript"/);
-    assert.match(source, /text-rose-700 bg-rose-50 border border-rose-200/);
-    assert.match(source, /v-if="isForceScript" role="alert"/);
-    assert.match(source, /Simpan backup dan jalankan via Winbox lokal\/MAC/);
-    assert.match(source, /'Salin Force Script'/);
+test('Force Script UI is pale red, explicit, and has a visible disruption warning on both pages', () => {
+    for (const page of ['Routers', 'Radius/Nas']) {
+        const source = readFileSync(new URL('../../resources/js/Pages/' + page + '/Index.vue', import.meta.url), 'utf8');
+        assert.match(source, /@click="toggleForceScript"/);
+        assert.match(source, /:aria-pressed="isForceScript"/);
+        assert.match(source, /text-rose-700 bg-rose-50 border border-rose-200/);
+        assert.match(source, /v-if="isForceScript" role="alert"/);
+        assert.match(source, /Simpan backup dan jalankan via Winbox lokal\/MAC/);
+        assert.match(source, /'Salin Force Script'/);
+    }
+});
+
+test('isolir NAT redirects HTTP port 80 only, guards hotspot/proxy blocks, escapes L2TP backup, and handles hostname serverIp', () => {
+    const script = buildRouterOsScript({
+        routerName: 'RTR"$1',
+        nasItem: { ...nas, vpn_user: 'u"$1', vpn_password: 'p"$1\\x' },
+        osVersion: 'v7-modern',
+        serverIp: 'billing.example.com',
+        vpn: {
+            enabled: true,
+            gateway: '',
+            endpoints: ['139.190.109.74'],
+            backup: { enabled: true, l2tp_enabled: true, endpoint: 'backup.example.com', ipsec_secret: 'sec"$1' },
+        },
+        isolirUrl: 'https://isolir.example.com/blocked',
+    });
+    assert.match(script, /\/system identity set name="RTR\\"\\\$1"/);
+    assert.match(script, /dst-address=10\.9\.0\.1\/32/);
+    assert.match(script, /\/ip firewall nat add action=redirect chain=dstnat comment=VIZBILLISOLIR dst-address-list=!VIZBILLBYPASS dst-port=80 protocol=tcp/);
+    assert.doesNotMatch(script, /dst-port=80,443/);
+    assert.match(script, /dst-address-list=!VIZBILLBYPASS dst-port=!53,5353 protocol=udp/);
+    assert.match(script, /list=VIZBILLBYPASS/g);
+    assert.ok(script.includes('address="isolir.example.com"'));
+    assert.doesNotMatch(script, /dst-address=!billing\.example\.com/);
+    assert.match(script, /:do \{\n  \/ip hotspot profile set/);
+    assert.match(script, /:do \{\n  \/ip proxy set enabled=yes port=8097;/);
+    assert.match(script, /\/interface l2tp-client add .*user="u\\"\\\$1" password="p\\"\\\$1\\\\x" use-ipsec=yes ipsec-secret="sec\\"\\\$1"/);
+
+    const directHostScript = buildRouterOsScript({
+        routerName: 'DIRECT',
+        nasItem: nas,
+        osVersion: 'v7-modern',
+        serverIp: 'billing.example.com',
+        vpn: { enabled: false },
+        isolirUrl: 'https://isolir.example.com/blocked',
+    });
+    const apiUserLine = directHostScript.split('\n').find(l => l.startsWith('/user add '));
+    assert.doesNotMatch(apiUserLine, /address=billing\.example\.com/);
 });
 
 function forceToggleContext(confirmed, overrides = {}) {

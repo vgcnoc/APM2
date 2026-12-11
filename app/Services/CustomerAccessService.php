@@ -56,7 +56,7 @@ class CustomerAccessService
                     if (!$nas->apiHost() || !$nas->api_user || !$nas->api_password) {
                         throw new RuntimeException('API credentials unavailable');
                     }
-                    $client->connect($nas->apiHost(), $port, $nas->api_user, (string) $nas->api_password, 1.5);
+                    $client->connect($nas->apiHost(), $port, $nas->api_user, (string) $nas->api_password, (float) config('radius.api_timeout', 3.0));
                     $nasLocalAccounts = $this->applyLocalAccounts($client, $customer, $nas, $port, $accounts, $disabled, $state);
                     $localAccounts += $nasLocalAccounts;
                     $localChecked = true;

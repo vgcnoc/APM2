@@ -62,12 +62,39 @@ export function getRouterOsProfile(osVersion) {
     return profile;
 }
 
-function quote(value) {
-    return '"' + String(value ?? '')
+export function rosEscape(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
         .replace(/\\/g, '\\\\')
         .replace(/"/g, '\\"')
         .replace(/\$/g, '\\$')
-        .replace(/\r?\n/g, '\\r\\n') + '"';
+        .replace(/\r?\n/g, '\\r\\n');
+}
+
+function quote(value) {
+    return '"' + rosEscape(value) + '"';
+}
+
+export function isIpAddress(value) {
+    const str = String(value ?? '').trim();
+    if (!str || /[\s/]/.test(str)) return false;
+    if (/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(str)) {
+        return true;
+    }
+    return str.includes(':') && /^[0-9a-fA-F:]+$/.test(str);
+}
+
+function extractHostname(urlOrHost) {
+    const raw = String(urlOrHost ?? '').trim();
+    if (!raw) return '';
+    try {
+        if (/^https?:\/\//i.test(raw)) {
+            return new URL(raw).hostname;
+        }
+        return raw.split('/')[0].split(':')[0].trim();
+    } catch {
+        return '';
+    }
 }
 
 export function buildOpenVpnClientCommand({ osVersion, endpoint, index = 0, nas }) {
@@ -79,7 +106,190 @@ export function buildOpenVpnClientCommand({ osVersion, endpoint, index = 0, nas 
 // /ip proxy access only accepts allow/deny in both ROS 6 and ROS 7.
 // action=redirect belongs to firewall NAT, not the web proxy access menu.
 export function buildProxyRedirectCommand({ isolirUrl, publicIp }) {
-    return `/ip proxy access add action=deny redirect-to=${quote(isolirUrl)} comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL" dst-address=!${publicIp} local-port=8097;`;
+    const dstFilter = isIpAddress(publicIp) ? ` dst-address=!${publicIp}` : '';
+    return `/ip proxy access add action=deny redirect-to=${quote(isolirUrl)} comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL"${dstFilter} local-port=8097;`;
+}
+
+export function buildRouterOsScript({
+    routerName,
+    nasItem,
+    osVersion = defaultRouterOsVersion,
+    serverIp,
+    hostname,
+    vpn,
+    clientPool,
+    isolirUrl,
+    apiPort,
+    footerTitle = 'KREDENSI AKSES API VIZBILL:',
+    force = false,
+}) {
+    if (!nasItem) return '';
+
+    const osProfile = getRouterOsProfile(osVersion);
+    const publicHost = String(serverIp || hostname || '').trim() || '157.66.140.17';
+    const publicIsIp = isIpAddress(publicHost);
+    const vpnOn = Boolean(vpn?.enabled && nasItem.vpn_user && nasItem.vpn_ip);
+    const radiusIp = vpnOn ? (vpn?.gateway || '10.9.0.1') : publicHost;
+    const radiusIsIp = isIpAddress(radiusIp);
+    const radiusHostMask = radiusIp.includes(':') ? 128 : 32;
+    const endpoints = vpn?.endpoints?.length ? vpn.endpoints : [publicHost];
+    const backup = vpn?.backup || null;
+    const backupOn = Boolean(vpnOn && backup?.enabled && backup?.l2tp_enabled && backup?.endpoint && backup?.ipsec_secret);
+    const pool = clientPool || {
+        name: 'VIZBILLPOOL',
+        network: '10.200.192.0/20',
+        local_address: '10.200.192.1',
+        ranges: '10.200.192.2-10.200.207.254',
+    };
+    const safeIsolirUrl = isolirUrl || 'isolir.apm2.com';
+    const isolirHost = extractHostname(safeIsolirUrl);
+    const secret = rosEscape(nasItem.secret || '');
+    const name = String(routerName || nasItem.shortname || 'VIZBILL-ROUTER').replace(/[\r\n]+/g, ' ');
+    const apiUser = nasItem.api_user || 'VIZBILLAPI';
+    const apiPass = nasItem.api_password || '';
+    const resolvedApiPort = apiPort || nasItem.api_port || 8728;
+    const coaPort = nasItem.coa_port || 3799;
+
+    const profiles = [
+        { name: 'VIZBILLRADIUS', cookie: '1w', refresh: '1m', keepalive: '2m' },
+        { name: 'VIZBILLRADIUS-Short', cookie: '1w', refresh: '1m', keepalive: '2m' },
+        { name: 'VIZBILLRADIUS-Long', cookie: '4w2d', refresh: '6d10m', keepalive: '6d' },
+    ];
+
+    const L = [];
+    L.push(`# COPY PASTE ALL SCRIPTS TO THE NEW MIKROTIK TERMINAL`);
+    L.push(`# VIZBILL RADIUS - ${osProfile.label} - Router: ${name}`);
+    L.push(`# ${osProfile.note}`);
+    L.push(`# Periksa versi router dengan /system resource print; pilih kelompok yang mencakup versi router.`);
+    L.push(`#############################################################`);
+    L.push(`/system identity set name=${quote(name)};`);
+    L.push(`/ip dns set allow-remote-requests=yes;`);
+    L.push(``);
+
+    L.push(`### 1. USER API (MONITORING & DISABLE/ENABLE KONEKSI PELANGGAN) ###`);
+    L.push(`:if ([:len [/user group find name="VIZBILL-API"]] = 0) do={ /user group add name="VIZBILL-API" policy=read,write,api,test } else={ /user group set [find name="VIZBILL-API"] policy=read,write,api,test };`);
+    L.push(`/user rem [find comment~"APM2"];`);
+    L.push(`/user rem [find comment~"VIZBILL"];`);
+    L.push(`/user add name=${quote(apiUser)} password=${quote(apiPass)} group="VIZBILL-API"${radiusIsIp ? ` address=${radiusIp}/${radiusHostMask}` : ''} comment="USER FOR VIZBILL BILLING API (DON'T CHANGE IT)";`);
+    L.push(`/ip service set api disabled=no port=${resolvedApiPort};`);
+    L.push(``);
+
+    L.push(`### 2. RADIUS ###`);
+    L.push(`/ppp aaa set use-radius=yes accounting=yes interim-update=1m;`);
+    L.push(`/radius incoming set accept=yes port=${coaPort};`);
+    L.push(`/radius rem [find comment~"APM2RADIUS"];`);
+    L.push(`/radius rem [find comment~"VIZBILLRADIUS"];`);
+    L.push(`/radius add address=${radiusIsIp ? radiusIp : quote(radiusIp)}${vpnOn ? ` src-address=${nasItem.vpn_ip}` : ''} comment="VIZBILLRADIUS" authentication-port=1812 accounting-port=1813 secret="${secret}" service=ppp,hotspot timeout=3s${osProfile.messageAuth ? ' require-message-auth=yes-for-request-resp' : ''};`);
+    L.push(``);
+
+    L.push(`### 3. IP POOL PELANGGAN ###`);
+    L.push(`:if ([:len [/ip pool find name=${quote(pool.name)}]] = 0) do={ /ip pool add name=${quote(pool.name)} ranges=${pool.ranges} comment=${quote('Network : ' + pool.network)} } else={ /ip pool set [find name=${quote(pool.name)}] ranges=${pool.ranges} comment=${quote('Network : ' + pool.network)} };`);
+    L.push(``);
+
+    L.push(`### 4. HOTSPOT PROFILE & USER PROFILE ###`);
+    L.push(`:do {`);
+    L.push(`  /ip hotspot profile set login-by=http-chap,http-pap,cookie,mac-cookie http-cookie-lifetime=4w2d use-radius=yes radius-accounting=yes [find];`);
+    ['APM2RADIUS', 'APM2RADIUS-Short', 'APM2RADIUS-Long'].forEach(p => L.push(`  /ip hotspot user profile remove [find name="${p}"];`));
+    profiles.forEach(p => L.push(`  /ip hotspot user profile remove [find name="${p.name}"];`));
+    profiles.forEach(p => L.push(`  /ip hotspot user profile add name=${p.name} mac-cookie-timeout=${p.cookie} status-autorefresh=${p.refresh} keepalive-timeout=${p.keepalive} shared-users=1;`));
+    L.push(`  /ip hotspot user profile set [find default=yes] keepalive-timeout=2m mac-cookie-timeout=1w shared-users=1 status-autorefresh=1m;`);
+    L.push(`} on-error={ :log warning "VIZBILL: Konfigurasi Hotspot dilewati (paket/profile tidak aktif)" }`);
+    L.push(``);
+
+    L.push(`### 5. PPP PROFILE ###`);
+    ['APM2RADIUS', 'APM2RADIUS-Short', 'APM2RADIUS-Long'].forEach(p => L.push(`/ppp profile remove [find name="${p}"];`));
+    profiles.forEach(p => L.push(`/ppp profile remove [find name="${p.name}"];`));
+    profiles.forEach(p => L.push(`/ppp profile add name=${p.name} insert-queue-before=first local-address=${pool.local_address} remote-address=${quote(pool.name)} only-one=default;`));
+    L.push(``);
+
+    L.push(`### 6. SISTEM ISOLIR (WEB PROXY REDIRECT) ###`);
+    L.push(`/ip firewall address-list rem [find list=APM2BYPASS];`);
+    L.push(`/ip firewall address-list rem [find list=VIZBILLBYPASS];`);
+    L.push(`/ip firewall address-list add address=${quote(publicHost)} comment="DEFAULT BY VIZBILL (DONT CHANGE IT)" list=VIZBILLBYPASS;`);
+    if (isolirHost && isolirHost !== publicHost) {
+        L.push(`/ip firewall address-list add address=${quote(isolirHost)} comment="DEFAULT BY VIZBILL (DONT CHANGE IT)" list=VIZBILLBYPASS;`);
+    }
+    L.push(`:do {`);
+    L.push(`  /ip proxy set enabled=yes port=8097;`);
+    L.push(`  /ip proxy access rem [find comment~"APM2"];`);
+    L.push(`  /ip proxy access rem [find comment~"VIZBILL"];`);
+    L.push(`  ${buildProxyRedirectCommand({ isolirUrl: safeIsolirUrl, publicIp: publicIsIp ? publicHost : null })}`);
+    L.push(`} on-error={ :log warning "VIZBILL: Konfigurasi Web Proxy dilewati" }`);
+    L.push(`/ip firewall nat remove [find comment="APM2ISOLIR"];`);
+    L.push(`/ip firewall nat remove [find comment="VIZBILLISOLIR"];`);
+    L.push(`/ip firewall nat add action=redirect chain=dstnat comment=VIZBILLISOLIR dst-address-list=!VIZBILLBYPASS dst-port=80 protocol=tcp src-address-list=VIZBILLISOLIR to-ports=8097;`);
+    L.push(`/ip firewall filter remove [find comment="APM2ISOLIR"];`);
+    L.push(`/ip firewall filter remove [find comment="VIZBILLISOLIR"];`);
+    L.push(`/ip firewall filter add action=drop chain=forward comment=VIZBILLISOLIR dst-address-list=!VIZBILLBYPASS dst-port=!53,5353 protocol=udp src-address-list=VIZBILLISOLIR;`);
+    L.push(`/ip firewall filter add action=drop chain=forward comment=VIZBILLISOLIR dst-address-list=!VIZBILLBYPASS protocol=tcp src-address-list=VIZBILLISOLIR;`);
+    L.push(``);
+
+    if (vpnOn) {
+        L.push(`### 7. VPN OPENVPN UTAMA${backupOn ? ' + L2TP/IPSEC CADANGAN' : ''} KE SERVER VIZBILL ###`);
+        L.push(`/system scheduler rem [find name~"apm2failovervpn"];`);
+        L.push(`/system scheduler rem [find name~"vizbillfailovervpn"];`);
+        L.push(`/interface l2tp-client remove [find name~"APM2-VPN"];`);
+        L.push(`/interface sstp-client remove [find name~"APM2-VPN"];`);
+        L.push(`/interface ovpn-client remove [find name~"APM2-VPN"];`);
+        L.push(`/interface l2tp-client remove [find name~"VIZBILL-VPN"];`);
+        L.push(`/interface sstp-client remove [find name~"VIZBILL-VPN"];`);
+        L.push(`/interface ovpn-client remove [find name~"VIZBILL-VPN"];`);
+        L.push(`/ppp profile remove [find name="APM2VPN"];`);
+        L.push(`/ppp profile remove [find name="VIZBILLVPN"];`);
+        L.push(`/ppp profile add name=VIZBILLVPN change-tcp-mss=yes only-one=default use-encryption=no comment="DEFAULT BY VIZBILL (DON'T CHANGE IT)";`);
+        L.push(`# PERINGATAN: identitas server VPN tidak diverifikasi; gunakan jaringan tepercaya.`);
+        endpoints.forEach((ep, i) => {
+            L.push(buildOpenVpnClientCommand({ osVersion, endpoint: ep, index: i, nas: nasItem }));
+        });
+        if (backupOn) {
+            L.push(`/interface l2tp-client add disabled=yes connect-to=${quote(backup.endpoint)} name="VIZBILL-VPN-BACKUP-L2TP" profile=VIZBILLVPN user=${quote(nasItem.vpn_user)} password=${quote(nasItem.vpn_password)} use-ipsec=yes ipsec-secret=${quote(backup.ipsec_secret)} add-default-route=no comment=${quote('L2TP/IPsec backup NAS billing; IP tunnel: ' + nasItem.vpn_ip)};`);
+        }
+        L.push(``);
+
+        L.push(`### 8. STATIC ROUTE RADIUS LEWAT VPN ###`);
+        L.push(`/ip route remove [find comment="STATIC ROUTE BY APM2"];`);
+        L.push(`/ip route remove [find comment="STATIC ROUTE BY VIZBILL"];`);
+        L.push(`/ip route add dst-address=${radiusIp}/${radiusHostMask} gateway=VIZBILL-VPN-1 comment="STATIC ROUTE BY VIZBILL";`);
+        L.push(``);
+
+        const failover = [
+            `{`,
+            `:global vizbillVpnIndex`,
+            `:local targetIP "${radiusIp}"`,
+            `:local srcIP "${nasItem.vpn_ip}"`,
+            `:local vpnIfaces [/interface find name~"^VIZBILL-VPN-"]`,
+            `:local vpnCount [:len $vpnIfaces]`,
+            `:if ($vpnCount > 0) do={`,
+            `  :if ([:typeof $vizbillVpnIndex] != "num") do={ :set vizbillVpnIndex 0 }`,
+            `  :local pingResult 0`,
+            `  :do { :set pingResult [/ping $targetIP count=5 src-address=$srcIP] } on-error={ :set pingResult 0 }`,
+            `  :if (($pingResult = 0) && ($vpnCount > 1)) do={`,
+            `    :set vizbillVpnIndex (($vizbillVpnIndex + 1) % $vpnCount)`,
+            `    :local selectedIface ($vpnIfaces->$vizbillVpnIndex)`,
+            `    :local selectedName [/interface get $selectedIface name]`,
+            `    :foreach i in=$vpnIfaces do={ /interface set $i disabled=yes }`,
+            `    /interface set $selectedIface disabled=no`,
+            `    /ip route set [find comment="STATIC ROUTE BY VIZBILL"] gateway=$selectedName`,
+            `    :log warning ("VIZBILL VPN FAILOVER -> " . $selectedName)`,
+            `  }`,
+            `} else={ :log error "NO VIZBILL-VPN INTERFACE FOUND" }`,
+            `}`,
+        ].join('\n');
+
+        L.push(`### 9. SCHEDULER FAILOVER VPN (CEK TIAP 1 MENIT; BERI WAKTU TLS TERSAMBUNG) ###`);
+        L.push(`/system scheduler add interval=1m name=vizbillfailovervpn start-time=startup policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon on-event=${quote(failover)};`);
+        L.push(``);
+    }
+
+    L.push(`#############################################################`);
+    L.push(`# ${footerTitle}`);
+    L.push(`#   Host API      : ${vpnOn ? nasItem.vpn_ip + ' (IP OpenVPN)' : (nasItem.nasname || '(IP router)')}`);
+    L.push(`#   Port API      : ${resolvedApiPort}`);
+    L.push(`#   Username API  : ${rosEscape(apiUser)}`);
+    L.push(`#   Password API  : ${rosEscape(apiPass)}`);
+
+    const script = L.join('\n');
+    return force ? buildForceRouterScript({ script, nas: nasItem, osVersion }) : script;
 }
 // Force rebuild reserved integration entries only. Subscriber accounts and
 // profile/pool bindings are preserved; preflight errors stop the outer block.
@@ -102,13 +312,18 @@ export function buildForceRouterScript({ script, nas, osVersion }) {
         '/interface sstp-client', '/interface ovpn-client', '/ip route',
     ];
     const body = script.replace(/\r\n/g, '\n').split('\n')
-        .filter(line => !menus.some(menu => line.startsWith(menu + ' remove ') || line.startsWith(menu + ' rem ')))
+        .filter(line => {
+            const trimmed = line.trim();
+            return !menus.some(menu => trimmed.startsWith(menu + ' remove ') || trimmed.startsWith(menu + ' rem '));
+        })
         .map(line => {
-            const match = /^(\/ip hotspot user profile|\/ppp profile) add name=(VIZBILLRADIUS(?:-Short|-Long)?|VIZBILLVPN) (.+);$/.exec(line);
+            const indent = /^(\s*)/.exec(line)?.[1] || '';
+            const trimmed = line.trim();
+            const match = /^(\/ip hotspot user profile|\/ppp profile) add name=(VIZBILLRADIUS(?:-Short|-Long)?|VIZBILLVPN) (.+);$/.exec(trimmed);
             if (!match) return line;
             const [, menu, name, settings] = match;
             const selector = '[' + menu + ' find name=' + quote(name) + ']';
-            return ':if ([:len ' + selector + '] = 0) do={ ' + menu + ' add name=' + quote(name) + ' ' + settings + ' } else={ ' + menu + ' set ' + selector + ' ' + settings + ' };';
+            return indent + ':if ([:len ' + selector + '] = 0) do={ ' + menu + ' add name=' + quote(name) + ' ' + settings + ' } else={ ' + menu + ' set ' + selector + ' ' + settings + ' };';
         });
     const versionPattern = profile.major === 6 ? '^6[.]'
         : profile.messageAuth

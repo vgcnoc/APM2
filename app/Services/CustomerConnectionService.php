@@ -116,7 +116,7 @@ class CustomerConnectionService
             if (!$nas->apiHost() || !$nas->api_user || !$nas->api_password) return $sample;
             $client = app(RouterOsApiClient::class);
             try {
-                $client->connect($nas->apiHost(), $port, $nas->api_user, (string) $nas->api_password, 1.0);
+                $client->connect($nas->apiHost(), $port, $nas->api_user, (string) $nas->api_password, (float) config('radius.api_timeout', 3.0));
                 foreach (['ppp' => ['/ppp/active/print', 'name'], 'hotspot' => ['/ip/hotspot/active/print', 'user']] as $type => [$command, $field]) {
                     try {
                         $rows = $client->command($command, ['.proplist' => $field])['rows'];

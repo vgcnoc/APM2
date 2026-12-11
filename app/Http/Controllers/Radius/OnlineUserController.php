@@ -133,7 +133,7 @@ class OnlineUserController extends Controller
         if ($count === 0) {
             try {
                 $client = app(RouterOsApiClient::class);
-                $nases = Nas::all();
+                $nases = Nas::forCurrentCompany()->get();
 
                 if (!empty($validated['nasipaddress'])) {
                     $targetIp = \App\Support\NasAddress::ip($validated['nasipaddress']);
@@ -151,7 +151,7 @@ class OnlineUserController extends Controller
                     if (!$host || !$user || !$pass) continue;
 
                     try {
-                        $client->connect($host, $port, $user, $pass, 1.5);
+                        $client->connect($host, $port, $user, $pass, (float) config('radius.api_timeout', 3.0));
                         foreach ($targets as $target) {
                             $pppRows = $client->command('/ppp/active/print', ['?name' => $target, '.proplist' => '.id'])['rows'] ?? [];
                             foreach ($pppRows as $pr) {
@@ -288,7 +288,7 @@ class OnlineUserController extends Controller
             ->groupBy(fn ($s) => mb_strtolower(trim((string) $s->username)));
 
         // Pre-load NAS terdaftar
-        $allNases = Nas::all();
+        $allNases = Nas::forCurrentCompany()->get();
         $nasByIp = [];
         foreach ($allNases as $nas) {
             foreach (array_filter([$nas->nasname, $nas->vpn_ip]) as $addr) {
@@ -406,7 +406,7 @@ class OnlineUserController extends Controller
                 if (!$host || !$apiUser || !$apiPass) continue;
 
                 try {
-                    $client->connect($host, $port, $apiUser, $apiPass, 1.5);
+                    $client->connect($host, $port, $apiUser, $apiPass, (float) config('radius.api_timeout', 3.0));
                     $queriedNases++;
 
                     // Ambil daftar active PPP & Hotspot sekaligus per NAS (jauh lebih cepat dari query 1 per 1)

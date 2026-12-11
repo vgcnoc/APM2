@@ -38,7 +38,6 @@ class RouterCapacityService
     private const DEFAULT_SESSIONS_PER_CORE_GHZ = 200;
     private const LIVE_CACHE_SECONDS = 60;
     private const OFFLINE_CACHE_SECONDS = 180;
-    private const CONNECT_TIMEOUT_SECONDS = 1.0;
 
     /**
      * Hitung kapasitas total untuk daftar NAS (null = semua NAS).
@@ -218,7 +217,7 @@ class RouterCapacityService
 
         $client = new RouterOsApiClient();
         try {
-            $client->connect($host, $port, $nas->api_user, (string) $nas->api_password, self::CONNECT_TIMEOUT_SECONDS);
+            $client->connect($host, $port, $nas->api_user, (string) $nas->api_password, (float) config('radius.api_timeout', 3.0));
             $res = $client->command('/system/resource/print')['rows'][0] ?? [];
         } catch (Throwable $e) {
             return $base + ['error' => $e->getMessage()];

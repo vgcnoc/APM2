@@ -64,7 +64,7 @@ class RouterController extends Controller
             'stats' => $stats,
             'filters' => $request->only(['search', 'area_id']),
             'vpnEnabled' => (bool) config('radius.vpn.enabled'),
-            'serverIp' => config('radius.server_ip') !== '127.0.0.1' ? config('radius.server_ip') : $request->getHost(),
+            'serverIp' => \App\Support\NasAddress::resolveServerIp((string) config('radius.server_ip'), $request->getHost()),
             'vpn' => [
                 'enabled' => (bool) config('radius.vpn.enabled'),
                 'gateway' => config('radius.vpn.gateway'),

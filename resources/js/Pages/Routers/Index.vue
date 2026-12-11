@@ -776,7 +776,7 @@ import { useForm, router, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import { buildOpenVpnClientCommand, buildProxyRedirectCommand, buildForceRouterScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
+import { buildRouterOsScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
 
 const props = defineProps({
     routers: Object,
@@ -1023,165 +1023,25 @@ function buildRouterScript() {
 
     const routerItem = activeScriptRouter.value;
     const nasItem = routerItem.nas || {};
-    const osProfile = getRouterOsProfile(scriptOsVersion.value);
-    const publicIp = props.serverIp || window.location.hostname || '157.66.140.17';
-    const vpnOn = props.vpn?.enabled && nasItem.vpn_user && nasItem.vpn_ip;
-    const radiusIp = vpnOn ? (props.vpn?.gateway || '10.254.0.1') : publicIp;
-    const radiusHostMask = radiusIp.includes(':') ? 128 : 32;
-    const endpoints = (props.vpn?.endpoints?.length ? props.vpn.endpoints : [publicIp]);
-    const backup = props.vpn?.backup || null;
-    const backupOn = Boolean(vpnOn && backup?.enabled && backup?.l2tp_enabled && backup?.endpoint && backup?.ipsec_secret);
-    const pool = props.clientPool || { name: 'VIZBILLPOOL', network: '10.200.192.0/20', local_address: '10.200.192.1', ranges: '10.200.192.2-10.200.207.254' };
-    const isolirUrl = props.isolirUrl || 'isolir.apm2.com';
-    const secret = rosEscape(nasItem.secret || '');
-    const name = (routerItem.name || nasItem.shortname || 'VIZBILL-ROUTER').replace(/"/g, '');
-    const apiUser = rosEscape(nasItem.api_user || 'VIZBILLAPI');
-    const apiPass = rosEscape(nasItem.api_password || '');
-    const apiPort = routerItem.api_port || 8728;
-    const coaPort = nasItem.coa_port || 3799;
 
-    const profiles = [
-        { name: 'VIZBILLRADIUS', cookie: '1w', refresh: '1m', keepalive: '2m' },
-        { name: 'VIZBILLRADIUS-Short', cookie: '1w', refresh: '1m', keepalive: '2m' },
-        { name: 'VIZBILLRADIUS-Long', cookie: '4w2d', refresh: '6d10m', keepalive: '6d' },
-    ];
-
-    const L = [];
-    L.push(`# COPY PASTE ALL SCRIPTS TO THE NEW MIKROTIK TERMINAL`);
-    L.push(`# VIZBILL RADIUS - ${osProfile.label} - Router: ${name}`);
-    L.push(`# ${osProfile.note}`);
-    L.push(`# Periksa versi router dengan /system resource print; pilih kelompok yang mencakup versi router.`);
-    L.push(`#############################################################`);
-    L.push(`/system identity set name="${name}";`);
-    L.push(`/ip dns set allow-remote-requests=yes;`);
-    L.push(``);
-
-    L.push(`### 1. USER API (MONITORING & DISABLE/ENABLE KONEKSI PELANGGAN) ###`);
-    L.push(`:if ([:len [/user group find name="VIZBILL-API"]] = 0) do={ /user group add name="VIZBILL-API" policy=read,write,api,test } else={ /user group set [find name="VIZBILL-API"] policy=read,write,api,test };`);
-    L.push(`/user rem [find comment~"APM2"];`);
-    L.push(`/user rem [find comment~"VIZBILL"];`);
-    L.push(`/user add name="${apiUser}" password="${apiPass}" group="VIZBILL-API" address=${radiusIp}/${radiusHostMask} comment="USER FOR VIZBILL BILLING API (DON'T CHANGE IT)";`);
-    L.push(`/ip service set api disabled=no port=${apiPort};`);
-    L.push(``);
-
-    L.push(`### 2. RADIUS ###`);
-    L.push(`/ppp aaa set use-radius=yes accounting=yes interim-update=1m;`);
-    L.push(`/radius incoming set accept=yes port=${coaPort};`);
-    L.push(`/radius rem [find comment~"APM2RADIUS"];`);
-    L.push(`/radius rem [find comment~"VIZBILLRADIUS"];`);
-    L.push(`/radius add address=${radiusIp}${vpnOn ? ` src-address=${nasItem.vpn_ip}` : ''} comment="VIZBILLRADIUS" authentication-port=1812 accounting-port=1813 secret="${secret}" service=ppp,hotspot timeout=3s${osProfile.messageAuth ? ' require-message-auth=yes-for-request-resp' : ''};`);
-    L.push(``);
-
-    L.push(`### 3. IP POOL PELANGGAN ###`);
-    L.push(`:if ([:len [/ip pool find name="${pool.name}"]] = 0) do={ /ip pool add name=${pool.name} ranges=${pool.ranges} comment="Network : ${pool.network}" } else={ /ip pool set [find name="${pool.name}"] ranges=${pool.ranges} comment="Network : ${pool.network}" };`);
-    L.push(``);
-
-    L.push(`### 4. HOTSPOT PROFILE & USER PROFILE ###`);
-    L.push(`/ip hotspot profile set login-by=http-chap,http-pap,cookie,mac-cookie http-cookie-lifetime=4w2d use-radius=yes radius-accounting=yes [find];`);
-    ['APM2RADIUS', 'APM2RADIUS-Short', 'APM2RADIUS-Long'].forEach(p => L.push(`/ip hotspot user profile remove [find name="${p}"];`));
-    profiles.forEach(p => L.push(`/ip hotspot user profile remove [find name="${p.name}"];`));
-    profiles.forEach(p => L.push(`/ip hotspot user profile add name=${p.name} mac-cookie-timeout=${p.cookie} status-autorefresh=${p.refresh} keepalive-timeout=${p.keepalive} shared-users=1;`));
-    L.push(`/ip hotspot user profile set [find default=yes] keepalive-timeout=2m mac-cookie-timeout=1w shared-users=1 status-autorefresh=1m;`);
-    L.push(``);
-
-    L.push(`### 5. PPP PROFILE ###`);
-    ['APM2RADIUS', 'APM2RADIUS-Short', 'APM2RADIUS-Long'].forEach(p => L.push(`/ppp profile remove [find name="${p}"];`));
-    profiles.forEach(p => L.push(`/ppp profile remove [find name="${p.name}"];`));
-    profiles.forEach(p => L.push(`/ppp profile add name=${p.name} insert-queue-before=first local-address=${pool.local_address} remote-address=${pool.name} only-one=default;`));
-    L.push(``);
-
-    L.push(`### 6. SISTEM ISOLIR (WEB PROXY REDIRECT) ###`);
-    L.push(`/ip firewall address-list rem [find list=APM2BYPASS];`);
-    L.push(`/ip firewall address-list rem [find list=VIZBILLBYPASS];`);
-    L.push(`/ip firewall address-list add address=${publicIp} comment="DEFAULT BY VIZBILL (DONT CHANGE IT)" list=VIZBILLBYPASS;`);
-    L.push(`/ip proxy set enabled=yes port=8097;`);
-    L.push(`/ip proxy access rem [find comment~"APM2"];`);
-    L.push(`/ip proxy access rem [find comment~"VIZBILL"];`);
-    L.push(buildProxyRedirectCommand({ isolirUrl, publicIp }));
-    L.push(`/ip firewall nat remove [find comment="APM2ISOLIR"];`);
-    L.push(`/ip firewall nat remove [find comment="VIZBILLISOLIR"];`);
-    L.push(`/ip firewall nat add action=redirect chain=dstnat comment=VIZBILLISOLIR dst-address-list=!VIZBILLBYPASS dst-port=80,443 protocol=tcp src-address-list=VIZBILLISOLIR to-ports=8097;`);
-    L.push(`/ip firewall filter remove [find comment="APM2ISOLIR"];`);
-    L.push(`/ip firewall filter remove [find comment="VIZBILLISOLIR"];`);
-    L.push(`/ip firewall filter add action=drop chain=forward comment=VIZBILLISOLIR dst-address=!${publicIp} dst-port=!53,5353 protocol=udp src-address-list=VIZBILLISOLIR;`);
-    L.push(`/ip firewall filter add action=drop chain=forward comment=VIZBILLISOLIR dst-address=!${publicIp} protocol=tcp src-address-list=VIZBILLISOLIR;`);
-    L.push(``);
-
-    if (vpnOn) {
-        L.push(`### 7. VPN OPENVPN UTAMA${backupOn ? ' + L2TP/IPSEC CADANGAN' : ''} KE SERVER VIZBILL ###`);
-        L.push(`/system scheduler rem [find name~"apm2failovervpn"];`);
-        L.push(`/system scheduler rem [find name~"vizbillfailovervpn"];`);
-        L.push(`/interface l2tp-client remove [find name~"APM2-VPN"];`);
-        L.push(`/interface sstp-client remove [find name~"APM2-VPN"];`);
-        L.push(`/interface ovpn-client remove [find name~"APM2-VPN"];`);
-        L.push(`/interface l2tp-client remove [find name~"VIZBILL-VPN"];`);
-        L.push(`/interface sstp-client remove [find name~"VIZBILL-VPN"];`);
-        L.push(`/interface ovpn-client remove [find name~"VIZBILL-VPN"];`);
-        L.push(`/ppp profile remove [find name="APM2VPN"];`);
-        L.push(`/ppp profile remove [find name="VIZBILLVPN"];`);
-        L.push(`/ppp profile add name=VIZBILLVPN change-tcp-mss=yes only-one=default use-encryption=no comment="DEFAULT BY VIZBILL (DON'T CHANGE IT)";`);
-        L.push(`# PERINGATAN: identitas server VPN tidak diverifikasi; gunakan jaringan tepercaya.`);
-        endpoints.forEach((ep, i) => {
-            L.push(buildOpenVpnClientCommand({ osVersion: scriptOsVersion.value, endpoint: ep, index: i, nas: nasItem }));
-        });
-        if (backupOn) {
-            L.push(`/interface l2tp-client add disabled=yes connect-to=${backup.endpoint} name="VIZBILL-VPN-BACKUP-L2TP" profile=VIZBILLVPN user="${nasItem.vpn_user}" password="${nasItem.vpn_password}" use-ipsec=yes ipsec-secret="${rosEscape(backup.ipsec_secret)}" add-default-route=no comment="L2TP/IPsec backup NAS billing; IP tunnel: ${nasItem.vpn_ip}";`);
-        }
-        L.push(``);
-
-        L.push(`### 8. STATIC ROUTE RADIUS LEWAT VPN ###`);
-        L.push(`/ip route remove [find comment="STATIC ROUTE BY APM2"];`);
-        L.push(`/ip route remove [find comment="STATIC ROUTE BY VIZBILL"];`);
-        L.push(`/ip route add dst-address=${radiusIp}/32 gateway=VIZBILL-VPN-1 comment="STATIC ROUTE BY VIZBILL";`);
-        L.push(``);
-
-        const failover = [
-            `{`,
-            `:global vizbillVpnIndex`,
-            `:local targetIP "${radiusIp}"`,
-            `:local srcIP "${nasItem.vpn_ip}"`,
-            `:local vpnIfaces [/interface find name~"^VIZBILL-VPN-"]`,
-            `:local vpnCount [:len $vpnIfaces]`,
-            `:if ($vpnCount > 0) do={`,
-            `  :if ([:typeof $vizbillVpnIndex] != "num") do={ :set vizbillVpnIndex 0 }`,
-            `  :local pingResult 0`,
-            `  :do { :set pingResult [/ping $targetIP count=5 src-address=$srcIP] } on-error={ :set pingResult 0 }`,
-            `  :if (($pingResult = 0) && ($vpnCount > 1)) do={`,
-            `    :set vizbillVpnIndex (($vizbillVpnIndex + 1) % $vpnCount)`,
-            `    :local selectedIface ($vpnIfaces->$vizbillVpnIndex)`,
-            `    :local selectedName [/interface get $selectedIface name]`,
-            `    :foreach i in=$vpnIfaces do={ /interface set $i disabled=yes }`,
-            `    /interface set $selectedIface disabled=no`,
-            `    /ip route set [find comment="STATIC ROUTE BY VIZBILL"] gateway=$selectedName`,
-            `    :log warning ("VIZBILL VPN FAILOVER -> " . $selectedName)`,
-            `  }`,
-            `} else={ :log error "NO VIZBILL-VPN INTERFACE FOUND" }`,
-            `}`,
-        ].join('\n');
-
-        L.push(`### 9. SCHEDULER FAILOVER VPN (CEK TIAP 1 MENIT; BERI WAKTU TLS TERSAMBUNG) ###`);
-        L.push(`/system scheduler add interval=1m name=vizbillfailovervpn start-time=startup policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon on-event="${rosEscape(failover)}";`);
-        L.push(``);
-    }
-
-    L.push(`#############################################################`);
-    L.push(`# KREDENSI AKSES API VIZBILL:`);
-    L.push(`#   Host API      : ${vpnOn ? nasItem.vpn_ip + ' (IP OpenVPN)' : (nasItem.nasname || '(IP router)')}`);
-    L.push(`#   Port API      : ${apiPort}`);
-    L.push(`#   Username API  : ${apiUser}`);
-    L.push(`#   Password API  : ${apiPass}`);
-
-    generatedRouterScript.value = L.join('\n');
     isScriptCopied.value = false;
-    if (isForceScript.value) {
-        try {
-            generatedRouterScript.value = buildForceRouterScript({
-                script: generatedRouterScript.value, nas: nasItem, osVersion: scriptOsVersion.value,
-            });
-        } catch (error) {
-            isForceScript.value = false;
-            Swal.fire({ icon: 'error', title: 'Force Script tidak dapat dibuat', text: error.message });
-        }
+    try {
+        generatedRouterScript.value = buildRouterOsScript({
+            routerName: routerItem.name || nasItem.shortname || 'VIZBILL-ROUTER',
+            nasItem,
+            osVersion: scriptOsVersion.value,
+            serverIp: props.serverIp,
+            hostname: window.location.hostname,
+            vpn: props.vpn,
+            clientPool: props.clientPool,
+            isolirUrl: props.isolirUrl,
+            apiPort: routerItem.api_port || 8728,
+            footerTitle: 'KREDENSI AKSES API VIZBILL:',
+            force: isForceScript.value,
+        });
+    } catch (error) {
+        isForceScript.value = false;
+        Swal.fire({ icon: 'error', title: 'Force Script tidak dapat dibuat', text: error.message });
     }
 }
 

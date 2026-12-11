@@ -960,7 +960,7 @@ class CustomerController extends Controller
 
             // 2. Baca sesi aktif dari router MikroTik langsung (PPP & Hotspot)
             try {
-                $nases = \App\Models\Radius\Nas::all();
+                $nases = \App\Models\Radius\Nas::forCurrentCompany()->get();
                 $ports = \App\Models\Router::whereNotNull('nas_id')->pluck('api_port', 'nas_id');
                 $client = app(\App\Services\RouterOsApiClient::class);
 
@@ -978,7 +978,7 @@ class CustomerController extends Controller
                     }
 
                     try {
-                        $client->connect($host, $port, $user, $pass, 0.8);
+                        $client->connect($host, $port, $user, $pass, min(2.0, (float) config('radius.api_timeout', 3.0)));
 
                         // /ppp/active/print
                         try {

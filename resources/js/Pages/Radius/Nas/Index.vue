@@ -255,7 +255,7 @@
                             <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-1.5">Nama Router / NAS Tujuan</label>
                             <select 
                                 v-model="selectedNasId" 
-                                @change="generateScript" 
+                                @change="onNasSelectChange" 
                                 class="w-full bg-slate-50 border border-slate-200 text-slate-900 font-bold rounded-xl focus:ring-2 focus:ring-indigo-500 focus:bg-white px-4 py-2.5 text-xs transition-all"
                             >
                                 <option value="">-- Pilih Router (Atau Buat Baru) --</option>
@@ -268,8 +268,13 @@
 
                     <!-- Terminal Script Box -->
                     <p class="text-xs" :class="getRouterOsProfile(selectedOs).experimental ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600'">{{ getRouterOsProfile(selectedOs).note }} Pilih kelompok sesuai hasil /system resource print; versi patch mengikuti kelompok yang sama.</p>
+                    <div v-if="isForceScript" role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+                        <strong>Mode Force:</strong> hapus dan pasang ulang entri integrasi VIZBILL. VPN/RADIUS dapat terputus sementara.
+                        Simpan backup dan jalankan via Winbox lokal/MAC, bukan melalui VPN yang diganti.
+                        Akun pelanggan tidak dihapus; profil dan pool diperbarui di tempat. Ini bukan reset seluruh router.
+                    </div>
                     <div class="space-y-2">
-                        <div class="flex items-center justify-between">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-xs font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
                                 <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
@@ -277,17 +282,28 @@
                                 <span>Output Script RouterOS</span>
                             </span>
 
-                            <button 
-                                v-if="generatedScript" 
-                                @click="copyScript" 
-                                class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                                :class="isScriptCopied ? 'bg-emerald-600 text-white' : 'bg-indigo-600 hover:bg-indigo-700 text-white'"
-                            >
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                                </svg>
-                                <span>{{ isScriptCopied ? 'Tersalin ke Clipboard! ✅' : 'Salin Script Terminal' }}</span>
-                            </button>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button
+                                    v-if="generatedScript"
+                                    type="button"
+                                    @click="toggleForceScript"
+                                    :aria-pressed="isForceScript"
+                                    class="px-3.5 py-1.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 transition-colors dark:text-rose-200 dark:bg-rose-950/40 dark:border-rose-800"
+                                >
+                                    {{ isForceScript ? 'Kembali ke Script Normal' : 'Force Script' }}
+                                </button>
+                                <button 
+                                    v-if="generatedScript" 
+                                    @click="copyScript" 
+                                    class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                                    :class="isScriptCopied ? 'bg-emerald-600 text-white' : 'bg-indigo-600 hover:bg-indigo-700 text-white'"
+                                >
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                    </svg>
+                                    <span>{{ isScriptCopied ? 'Tersalin ke Clipboard! ✅' : (isForceScript ? 'Salin Force Script' : 'Salin Script Terminal') }}</span>
+                                </button>
+                            </div>
                         </div>
 
                         <div class="relative">
@@ -727,7 +743,7 @@ import { useForm, router, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import { buildOpenVpnClientCommand, buildProxyRedirectCommand, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
+import { buildRouterOsScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
 
 const props = defineProps({
     nas: Object,
@@ -861,6 +877,7 @@ const selectedOs = ref(defaultRouterOsVersion);
 const selectedNasId = ref('');
 const generatedScript = ref('');
 const isScriptCopied = ref(false);
+const isForceScript = ref(false);
 
 function rosEscape(src) {
     if (!src) return '';
@@ -874,167 +891,68 @@ function rosEscape(src) {
 function generateScript() {
     if (!selectedNasId.value) {
         generatedScript.value = '';
+        isForceScript.value = false;
         return;
     }
 
     const nasItem = props.nas?.data?.find(n => n.id === selectedNasId.value);
     if (!nasItem) {
         generatedScript.value = '';
+        isForceScript.value = false;
         return;
     }
 
-    const osProfile = getRouterOsProfile(selectedOs.value);
-    const publicIp = props.serverIp || window.location.hostname || '157.66.140.17';
-    const vpnOn = props.vpn?.enabled && nasItem.vpn_user && nasItem.vpn_ip;
-    const radiusIp = vpnOn ? (props.vpn?.gateway || '10.254.0.1') : publicIp;
-    const radiusHostMask = radiusIp.includes(':') ? 128 : 32;
-    const endpoints = (props.vpn?.endpoints?.length ? props.vpn.endpoints : [publicIp]);
-    const backup = props.vpn?.backup || null;
-    const backupOn = Boolean(vpnOn && backup?.enabled && backup?.l2tp_enabled && backup?.endpoint && backup?.ipsec_secret);
-    const pool = props.clientPool || { name: 'VIZBILLPOOL', network: '10.200.192.0/20', local_address: '10.200.192.1', ranges: '10.200.192.2-10.200.207.254' };
-    const isolirUrl = props.isolirUrl || 'isolir.apm2.com';
-    const secret = rosEscape(nasItem.secret || '');
-    const name = (nasItem.shortname || 'VIZBILL-ROUTER').replace(/"/g, '');
-    const apiUser = rosEscape(nasItem.api_user || 'VIZBILLAPI');
-    const apiPass = rosEscape(nasItem.api_password || '');
-    const apiPort = nasItem.api_port || 8728;
-    const coaPort = nasItem.coa_port || 3799;
-    const profiles = [
-        { name: 'VIZBILLRADIUS', cookie: '1w', refresh: '1m', keepalive: '2m' },
-        { name: 'VIZBILLRADIUS-Short', cookie: '1w', refresh: '1m', keepalive: '2m' },
-        { name: 'VIZBILLRADIUS-Long', cookie: '4w2d', refresh: '6d10m', keepalive: '6d' },
-    ];
-
-    const L = [];
-    L.push(`# COPY PASTE ALL SCRIPTS TO THE NEW MIKROTIK TERMINAL`);
-    L.push(`# VIZBILL RADIUS - ${osProfile.label} - Router: ${name}`);
-    L.push(`# ${osProfile.note}`);
-    L.push(`# Periksa versi router dengan /system resource print; pilih kelompok yang mencakup versi router.`);
-    L.push(`#############################################################`);
-    L.push(`/system identity set name="${name}";`);
-    L.push(`/ip dns set allow-remote-requests=yes;`);
-    L.push(``);
-
-    L.push(`### 1. USER API (MONITORING DAN DISABLE/ENABLE KONEKSI PELANGGAN) ###`);
-    L.push(`:if ([:len [/user group find name="VIZBILL-API"]] = 0) do={ /user group add name="VIZBILL-API" policy=read,write,api,test } else={ /user group set [find name="VIZBILL-API"] policy=read,write,api,test };`);
-    L.push(`/user rem [find comment~"APM2"];`);
-    L.push(`/user rem [find comment~"VIZBILL"];`);
-    L.push(`/user add name="${apiUser}" password="${apiPass}" group="VIZBILL-API" address=${radiusIp}/${radiusHostMask} comment="USER FOR VIZBILL BILLING API (DON'T CHANGE IT)";`);
-    L.push(`/ip service set api disabled=no port=${apiPort};`);
-    L.push(``);
-
-    L.push(`### 2. RADIUS ###`);
-    L.push(`/ppp aaa set use-radius=yes accounting=yes interim-update=1m;`);
-    L.push(`/radius incoming set accept=yes port=${coaPort};`);
-    L.push(`/radius rem [find comment~"APM2RADIUS"];`);
-    L.push(`/radius rem [find comment~"VIZBILLRADIUS"];`);
-    L.push(`/radius add address=${radiusIp}${vpnOn ? ` src-address=${nasItem.vpn_ip}` : ''} comment="VIZBILLRADIUS" authentication-port=1812 accounting-port=1813 secret="${secret}" service=ppp,hotspot timeout=3s${osProfile.messageAuth ? ' require-message-auth=yes-for-request-resp' : ''};`);
-    L.push(``);
-
-    L.push(`### 3. IP POOL PELANGGAN ###`);
-    L.push(`:if ([:len [/ip pool find name="${pool.name}"]] = 0) do={ /ip pool add name=${pool.name} ranges=${pool.ranges} comment="Network : ${pool.network}" } else={ /ip pool set [find name="${pool.name}"] ranges=${pool.ranges} comment="Network : ${pool.network}" };`);
-    L.push(``);
-
-    L.push(`### 4. HOTSPOT PROFILE & USER PROFILE ###`);
-    L.push(`/ip hotspot profile set login-by=http-chap,http-pap,cookie,mac-cookie http-cookie-lifetime=4w2d use-radius=yes radius-accounting=yes [find];`);
-    ['APM2RADIUS', 'APM2RADIUS-Short', 'APM2RADIUS-Long'].forEach(p => L.push(`/ip hotspot user profile remove [find name="${p}"];`));
-    profiles.forEach(p => L.push(`/ip hotspot user profile remove [find name="${p.name}"];`));
-    profiles.forEach(p => L.push(`/ip hotspot user profile add name=${p.name} mac-cookie-timeout=${p.cookie} status-autorefresh=${p.refresh} keepalive-timeout=${p.keepalive} shared-users=1;`));
-    L.push(`/ip hotspot user profile set [find default=yes] keepalive-timeout=2m mac-cookie-timeout=1w shared-users=1 status-autorefresh=1m;`);
-    L.push(``);
-
-    L.push(`### 5. PPP PROFILE ###`);
-    ['APM2RADIUS', 'APM2RADIUS-Short', 'APM2RADIUS-Long'].forEach(p => L.push(`/ppp profile remove [find name="${p}"];`));
-    profiles.forEach(p => L.push(`/ppp profile remove [find name="${p.name}"];`));
-    profiles.forEach(p => L.push(`/ppp profile add name=${p.name} insert-queue-before=first local-address=${pool.local_address} remote-address=${pool.name} only-one=default;`));
-    L.push(``);
-
-    L.push(`### 6. SISTEM ISOLIR (WEB PROXY REDIRECT) ###`);
-    L.push(`/ip firewall address-list rem [find list=APM2BYPASS];`);
-    L.push(`/ip firewall address-list rem [find list=VIZBILLBYPASS];`);
-    L.push(`/ip firewall address-list add address=${publicIp} comment="DEFAULT BY VIZBILL (DONT CHANGE IT)" list=VIZBILLBYPASS;`);
-    L.push(`/ip proxy set enabled=yes port=8097;`);
-    L.push(`/ip proxy access rem [find comment~"APM2"];`);
-    L.push(`/ip proxy access rem [find comment~"VIZBILL"];`);
-    L.push(buildProxyRedirectCommand({ isolirUrl, publicIp }));
-    L.push(`/ip firewall nat remove [find comment="APM2ISOLIR"];`);
-    L.push(`/ip firewall nat remove [find comment="VIZBILLISOLIR"];`);
-    L.push(`/ip firewall nat add action=redirect chain=dstnat comment=VIZBILLISOLIR dst-address-list=!VIZBILLBYPASS dst-port=80,443 protocol=tcp src-address-list=VIZBILLISOLIR to-ports=8097;`);
-    L.push(`/ip firewall filter remove [find comment="APM2ISOLIR"];`);
-    L.push(`/ip firewall filter remove [find comment="VIZBILLISOLIR"];`);
-    L.push(`/ip firewall filter add action=drop chain=forward comment=VIZBILLISOLIR dst-address=!${publicIp} dst-port=!53,5353 protocol=udp src-address-list=VIZBILLISOLIR;`);
-    L.push(`/ip firewall filter add action=drop chain=forward comment=VIZBILLISOLIR dst-address=!${publicIp} protocol=tcp src-address-list=VIZBILLISOLIR;`);
-    L.push(``);
-
-    if (vpnOn) {
-        L.push(`### 7. VPN OPENVPN UTAMA${backupOn ? ' + L2TP/IPSEC CADANGAN' : ''} KE SERVER VIZBILL ###`);
-        L.push(`/system scheduler rem [find name~"apm2failovervpn"];`);
-        L.push(`/system scheduler rem [find name~"vizbillfailovervpn"];`);
-        L.push(`/interface l2tp-client remove [find name~"APM2-VPN"];`);
-        L.push(`/interface sstp-client remove [find name~"APM2-VPN"];`);
-        L.push(`/interface ovpn-client remove [find name~"APM2-VPN"];`);
-        L.push(`/interface l2tp-client remove [find name~"VIZBILL-VPN"];`);
-        L.push(`/interface sstp-client remove [find name~"VIZBILL-VPN"];`);
-        L.push(`/interface ovpn-client remove [find name~"VIZBILL-VPN"];`);
-        L.push(`/ppp profile remove [find name="APM2VPN"];`);
-        L.push(`/ppp profile remove [find name="VIZBILLVPN"];`);
-        L.push(`/ppp profile add name=VIZBILLVPN change-tcp-mss=yes only-one=default use-encryption=no comment="DEFAULT BY VIZBILL (DON'T CHANGE IT)";`);
-        L.push(`# PERINGATAN: identitas server VPN tidak diverifikasi; gunakan jaringan tepercaya.`);
-        endpoints.forEach((ep, i) => {
-            L.push(buildOpenVpnClientCommand({ osVersion: selectedOs.value, endpoint: ep, index: i, nas: nasItem }));
+    isScriptCopied.value = false;
+    try {
+        generatedScript.value = buildRouterOsScript({
+            routerName: nasItem.shortname || 'VIZBILL-ROUTER',
+            nasItem,
+            osVersion: selectedOs.value,
+            serverIp: props.serverIp,
+            hostname: window.location.hostname,
+            vpn: props.vpn,
+            clientPool: props.clientPool,
+            isolirUrl: props.isolirUrl,
+            apiPort: nasItem.api_port || 8728,
+            footerTitle: 'DATA UNTUK MENU "DATA ROUTER" VIZBILL:',
+            force: isForceScript.value,
         });
-        if (backupOn) {
-            L.push(`/interface l2tp-client add disabled=yes connect-to=${backup.endpoint} name="VIZBILL-VPN-BACKUP-L2TP" profile=VIZBILLVPN user="${nasItem.vpn_user}" password="${nasItem.vpn_password}" use-ipsec=yes ipsec-secret="${rosEscape(backup.ipsec_secret)}" add-default-route=no comment="L2TP/IPsec backup NAS billing; IP tunnel: ${nasItem.vpn_ip}";`);
-        }
-        L.push(``);
-
-        L.push(`### 8. STATIC ROUTE RADIUS LEWAT VPN ###`);
-        L.push(`/ip route remove [find comment="STATIC ROUTE BY APM2"];`);
-        L.push(`/ip route remove [find comment="STATIC ROUTE BY VIZBILL"];`);
-        L.push(`/ip route add dst-address=${radiusIp}/32 gateway=VIZBILL-VPN-1 comment="STATIC ROUTE BY VIZBILL";`);
-        L.push(``);
-
-        const failover = [
-            `{`,
-            `:global vizbillVpnIndex`,
-            `:local targetIP "${radiusIp}"`,
-            `:local srcIP "${nasItem.vpn_ip}"`,
-            `:local vpnIfaces [/interface find name~"^VIZBILL-VPN-"]`,
-            `:local vpnCount [:len $vpnIfaces]`,
-            `:if ($vpnCount > 0) do={`,
-            `  :if ([:typeof $vizbillVpnIndex] != "num") do={ :set vizbillVpnIndex 0 }`,
-            `  :local pingResult 0`,
-            `  :do { :set pingResult [/ping $targetIP count=5 src-address=$srcIP] } on-error={ :set pingResult 0 }`,
-            `  :if (($pingResult = 0) && ($vpnCount > 1)) do={`,
-            `    :set vizbillVpnIndex (($vizbillVpnIndex + 1) % $vpnCount)`,
-            `    :local selectedIface ($vpnIfaces->$vizbillVpnIndex)`,
-            `    :local selectedName [/interface get $selectedIface name]`,
-            `    :foreach i in=$vpnIfaces do={ /interface set $i disabled=yes }`,
-            `    /interface set $selectedIface disabled=no`,
-            `    /ip route set [find comment="STATIC ROUTE BY VIZBILL"] gateway=$selectedName`,
-            `    :log warning ("VIZBILL VPN FAILOVER -> " . $selectedName)`,
-            `  }`,
-            `} else={ :log error "NO VIZBILL-VPN INTERFACE FOUND" }`,
-            `}`,
-        ].join('\n');
-
-        L.push(`### 9. SCHEDULER FAILOVER VPN (CEK TIAP 1 MENIT; BERI WAKTU TLS TERSAMBUNG) ###`);
-        L.push(`/system scheduler add interval=1m name=vizbillfailovervpn start-time=startup policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon on-event="${rosEscape(failover)}";`);
-        L.push(``);
+    } catch (error) {
+        isForceScript.value = false;
+        Swal.fire({ icon: 'error', title: 'Force Script tidak dapat dibuat', text: error.message });
     }
+}
 
-    L.push(`#############################################################`);
-    L.push(`# DATA UNTUK MENU "DATA ROUTER" VIZBILL:`);
-    L.push(`#   Host API      : ${vpnOn ? nasItem.vpn_ip + ' (IP OpenVPN)' : (nasItem.nasname || '(IP router)')}`);
-    L.push(`#   Port API      : ${apiPort}`);
-    L.push(`#   Username API  : ${apiUser}`);
-    L.push(`#   Password API  : ${apiPass}`);
+function onNasSelectChange() {
+    isForceScript.value = false;
+    generateScript();
+}
 
-    generatedScript.value = L.join('\n');
+async function toggleForceScript() {
+    if (isForceScript.value) {
+        isForceScript.value = false;
+        generateScript();
+        return;
+    }
+    const targetId = selectedNasId.value;
+    if (!targetId) return;
+    const result = await Swal.fire({
+        icon: 'warning',
+        title: 'Buat Force Script?',
+        text: 'Skrip akan menghapus dan memasang ulang entri integrasi VIZBILL saat Anda menjalankannya di MikroTik. VPN/RADIUS dapat terputus sementara. Simpan backup dan gunakan Winbox lokal/MAC. Akun pelanggan tidak dihapus; profil/pool diperbarui di tempat. Tombol ini hanya menyiapkan skrip, tidak menjalankannya.',
+        showCancelButton: true,
+        confirmButtonText: 'Buat Force Script',
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#be123c',
+    });
+    if (!result.isConfirmed || selectedNasId.value !== targetId) return;
+    isForceScript.value = true;
+    generateScript();
 }
 
 function viewNasScript(nasId) {
     selectedNasId.value = nasId;
+    isForceScript.value = false;
     generateScript();
     const el = document.getElementById('script-generator-section');
     if (el) {

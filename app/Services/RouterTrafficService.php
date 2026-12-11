@@ -89,7 +89,7 @@ class RouterTrafficService
             if (!$nas->apiHost() || !$nas->api_user || !$nas->api_password) return $result;
             $client = app(RouterOsApiClient::class);
             try {
-                $client->connect($nas->apiHost(), $port, $nas->api_user, (string) $nas->api_password, 1.0);
+                $client->connect($nas->apiHost(), $port, $nas->api_user, (string) $nas->api_password, (float) config('radius.api_timeout', 3.0));
                 $interfaces = $client->command('/interface/print', ['.proplist' => 'name,running,type'])['rows'];
                 $result['status'] = 'online';
                 // Sekalian baca /system/resource pada koneksi TCP yang sama agar RouterCapacityService tidak login 2x

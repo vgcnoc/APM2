@@ -13,14 +13,20 @@ class RouterOsApiClient
     /** @var resource|null */
     private $socket = null;
 
-    public function connect(string $host, int $port, string $user, string $password, float $timeout = 1.5): void
+    public function connect(string $host, int $port, string $user, string $password, ?float $timeout = null): void
     {
+        $this->close();
+        $resolvedTimeout = $timeout ?? (float) config('radius.api_timeout', 3.0);
         $address = str_contains($host, ':') ? '['.$host.']' : $host;
-        $socket = @stream_socket_client("tcp://{$address}:{$port}", $errno, $errstr, $timeout);
+        $scheme = $port === 8729 ? 'tls' : 'tcp';
+        $context = $port === 8729
+            ? stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]])
+            : stream_context_create();
+        $socket = @stream_socket_client("{$scheme}://{$address}:{$port}", $errno, $errstr, $resolvedTimeout, STREAM_CLIENT_CONNECT, $context);
         if (!$socket) {
             throw new RuntimeException("Router tidak dapat dihubungi ({$errstr})");
         }
-        stream_set_timeout($socket, (int) ceil($timeout) + 1);
+        stream_set_timeout($socket, (int) ceil($resolvedTimeout) + 1);
         $this->socket = $socket;
 
         $reply = $this->command('/login', ['name' => $user, 'password' => $password]);
@@ -97,8 +103,14 @@ class RouterOsApiClient
         }
         $payload .= chr(0);
 
-        if (@fwrite($this->socket, $payload) === false) {
-            throw new RuntimeException('Gagal mengirim data ke RouterOS.');
+        $writtenTotal = 0;
+        $payloadLen = strlen($payload);
+        while ($writtenTotal < $payloadLen) {
+            $written = @fwrite($this->socket, substr($payload, $writtenTotal));
+            if ($written === false || $written === 0) {
+                throw new RuntimeException('Gagal mengirim data ke RouterOS.');
+            }
+            $writtenTotal += $written;
         }
     }
 

@@ -22,6 +22,9 @@ return [
     // Binary radclient (paket freeradius-utils) untuk kirim Disconnect/CoA
     'radclient' => env('RADIUS_RADCLIENT_BIN', '/usr/bin/radclient'),
 
+    // Timeout koneksi & baca socket RouterOS API (detik)
+    'api_timeout' => (float) env('RADIUS_API_TIMEOUT', 3.0),
+
     // Perintah untuk restart FreeRADIUS setelah NAS berubah (butuh sudoers untuk www-data)
     'restart_command' => env('RADIUS_RESTART_COMMAND', 'sudo -n /usr/bin/systemctl restart freeradius'),
     'check_command' => env('RADIUS_CHECK_COMMAND', 'sudo -n /usr/sbin/freeradius -C -l stdout'),
@@ -48,8 +51,9 @@ return [
     |--------------------------------------------------------------------------
     | VPN Tunnel Router -> Server
     |--------------------------------------------------------------------------
-    | Router client terhubung ke VPS via L2TP. RADIUS & API diakses lewat IP
-    | tunnel, sehingga router tanpa IP publik tetap bisa dikelola (CoA/API).
+    | Router client terhubung ke VPS via OpenVPN (utama) atau L2TP/IPsec
+    | (cadangan). RADIUS & API diakses lewat IP tunnel, sehingga router tanpa
+    | IP publik tetap bisa dikelola (CoA/API).
     */
     'vpn' => [
         'enabled' => env('RADIUS_VPN_ENABLED', env('RADIUS_ENABLED', false)),
