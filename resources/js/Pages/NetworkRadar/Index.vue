@@ -288,6 +288,16 @@ const escapeHtmlAttr = (str) => {
     return String(str).replace(/'/g, "\\'").replace(/"/g, '&quot;');
 };
 
+const escapeHtmlText = (str) => {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+};
+
 // State for Nearby API & Results Display
 const isSearchingNearby = ref(false);
 const nearbyResults = ref(null);
@@ -300,6 +310,8 @@ const closestLineLayer = ref(null);
 const resultActiveTab = ref('odp');
 const resultsSearchQuery = ref('');
 const displayLimit = ref(12);
+const unpaidViewMode = ref('simple'); // 'simple' | 'card'
+const copiedUnpaidList = ref(false);
 
 // Map of markers for instant popup opening on click
 const markersMap = new Map();
@@ -549,10 +561,44 @@ const nearbyCustomersList = computed(() => {
     .sort((a, b) => (a.distance_meters ?? 0) - (b.distance_meters ?? 0));
 });
 
-// Unpaid count among nearby customers
+// Unpaid summary among nearby customers
 const nearbyCustomersUnpaidCount = computed(() => {
     return nearbyCustomersList.value.filter(c => c.is_unpaid).length;
 });
+
+const nearbyCustomersUnpaidNominal = computed(() => {
+    return nearbyCustomersList.value
+        .filter(c => c.is_unpaid)
+        .reduce((sum, c) => sum + (Number(c.total_unpaid) || 0), 0);
+});
+
+const nearbyCustomersOverdueCount = computed(() => {
+    return nearbyCustomersList.value.filter(c => c.is_unpaid && c.is_overdue).length;
+});
+
+const copyUnpaidCustomersList = async () => {
+    const items = filteredActiveTabItems.value.filter(i => i.is_unpaid);
+    if (!items.length) return;
+    const areaLabel = selectedAreaInfo.value ? ` (${selectedAreaInfo.value.name})` : '';
+    const header = `Daftar Pelanggan Belum Lunas${areaLabel} - Radius ${formatDistance(searchRadiusMeters.value)} (${items.length} pelanggan, Total Rp ${formatRupiah(nearbyCustomersUnpaidNominal.value)}):\n`;
+    const lines = items.map((c, idx) => {
+        const tag = c.is_overdue ? ' [OVERDUE]' : (c.promise_date ? ' [JANJI BAYAR]' : '');
+        return `${idx + 1}. ${c.name}${tag} - Rp ${formatRupiah(c.total_unpaid)} (${formatDistance(c.distance_meters)}) - ${c.area_name || '-'}`;
+    });
+    const text = header + lines.join('\n');
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+    }
+    copiedUnpaidList.value = true;
+    setTimeout(() => { copiedUnpaidList.value = false; }, 2200);
+};
 
 // Total count across all active checked categories
 const totalNearbyCount = computed(() => {
@@ -799,6 +845,62 @@ const createDotIcon = (color, size = 14, strokeColor = '#ffffff') => {
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
         popupAnchor: [0, -size / 2 - 2],
+    });
+};
+
+const createUnpaidLabelIcon = (color, name, totalUnpaid) => {
+    const rawName = String(name || 'Pelanggan').trim();
+    const shortName = rawName.length > 20 ? rawName.slice(0, 19) + '…' : rawName;
+    const safeName = escapeHtmlText(shortName);
+    const amountText = totalUnpaid ? `Rp ${formatRupiah(totalUnpaid)}` : '';
+    return L.divIcon({
+        className: 'custom-unpaid-name-marker',
+        html: `
+            <div style="
+                position: relative;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                transform: translate(-10px, -50%);
+                background: rgba(255, 255, 255, 0.96);
+                border: 1.5px solid ${color};
+                border-radius: 999px;
+                padding: 2px 8px 2px 4px;
+                box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);
+                white-space: nowrap;
+                pointer-events: auto;
+            ">
+                <span style="
+                    width: 10px;
+                    height: 10px;
+                    border-radius: 50%;
+                    background: ${color};
+                    border: 1.5px solid #ffffff;
+                    box-shadow: 0 0 0 1px ${color};
+                    flex-shrink: 0;
+                    display: inline-block;
+                "></span>
+                <span style="
+                    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+                    font-size: 10.5px;
+                    font-weight: 800;
+                    color: #0f172a;
+                    line-height: 1.15;
+                ">${safeName}</span>
+                ${amountText ? `<span style="
+                    font-family: ui-monospace, monospace;
+                    font-size: 9.5px;
+                    font-weight: 800;
+                    color: ${color};
+                    background: ${color}18;
+                    padding: 0.5px 4px;
+                    border-radius: 999px;
+                ">${amountText}</span>` : ''}
+            </div>
+        `,
+        iconSize: [20, 20],
+        iconAnchor: [10, 10],
+        popupAnchor: [0, -14],
     });
 };
 
@@ -1200,7 +1302,10 @@ const refreshMapMarkers = () => {
         }
 
         const marker = L.marker([lat, lng], {
-            icon: createDotIcon(dotColor, c.is_unpaid ? 12 : 11),
+            icon: (onlyUnpaidCustomers.value && c.is_unpaid)
+                ? createUnpaidLabelIcon(dotColor, c.name, c.total_unpaid)
+                : createDotIcon(dotColor, c.is_unpaid ? 12 : 11),
+            zIndexOffset: (onlyUnpaidCustomers.value && c.is_unpaid) ? 500 : 0,
         });
 
         // WhatsApp direct link
@@ -1296,8 +1401,13 @@ watch([checkOdc, checkOdp, checkPelanggan, onlyUnpaidCustomers, filterOdp, filte
 });
 
 watch(onlyUnpaidCustomers, (val) => {
-    if (val && !checkPelanggan.value) {
+    if (val) {
         checkPelanggan.value = true;
+        resultActiveTab.value = 'customer';
+        unpaidViewMode.value = 'simple';
+        displayLimit.value = Math.max(displayLimit.value, 30);
+    } else {
+        displayLimit.value = 12;
     }
 });
 
@@ -2110,8 +2220,70 @@ onUnmounted(() => {
                     </div>
                 </div>
 
+                <!-- ═══ RINGKASAN & DAFTAR SIMPLE PELANGGAN BELUM LUNAS (SAAT FILTER 'HANYA BELUM LUNAS' AKTIF) ═══ -->
+                <div v-if="onlyUnpaidCustomers && resultActiveTab === 'customer'" class="rounded-2xl border border-rose-200 dark:border-rose-900/70 bg-gradient-to-r from-rose-50 via-white to-amber-50/40 dark:from-rose-950/40 dark:via-slate-900 dark:to-slate-900 p-4 space-y-3">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <div class="flex items-center gap-2">
+                                <span class="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center text-sm font-black shadow-xs shrink-0">
+                                    !
+                                </span>
+                                <div>
+                                    <p class="text-xs font-extrabold text-rose-900 dark:text-rose-200">
+                                        Daftar Pelanggan Belum Lunas ({{ filteredActiveTabItems.length }})
+                                    </p>
+                                    <p class="text-[11px] text-rose-700/80 dark:text-rose-300/80">
+                                        Diurutkan dari lokasi terdekat · Nama juga otomatis tampil di pin peta
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-800/70 text-[11px] font-extrabold text-rose-700 dark:text-rose-300 shadow-2xs">
+                                    Total Tagihan: Rp {{ formatRupiah(nearbyCustomersUnpaidNominal) }}
+                                </span>
+                                <span v-if="nearbyCustomersOverdueCount > 0" class="px-2.5 py-1 rounded-xl bg-red-600 text-white text-[11px] font-extrabold shadow-2xs">
+                                    {{ nearbyCustomersOverdueCount }} Lewat Jatuh Tempo
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <!-- Switch Simple vs Detail -->
+                            <div class="inline-flex p-0.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-[11px] font-bold">
+                                <button
+                                    type="button"
+                                    @click="unpaidViewMode = 'simple'"
+                                    :class="unpaidViewMode === 'simple' ? 'bg-rose-600 text-white shadow-2xs' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900'"
+                                    class="px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                                >
+                                    Daftar Ringkas
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="unpaidViewMode = 'card'"
+                                    :class="unpaidViewMode === 'card' ? 'bg-rose-600 text-white shadow-2xs' : 'text-gray-600 dark:text-slate-300 hover:text-gray-900'"
+                                    class="px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                                >
+                                    Kartu Detail
+                                </button>
+                            </div>
+
+                            <button
+                                v-if="filteredActiveTabItems.length > 0"
+                                type="button"
+                                @click="copyUnpaidCustomersList"
+                                class="px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5"
+                                :class="copiedUnpaidList ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 border-gray-200 dark:border-slate-700'"
+                            >
+                                <span>{{ copiedUnpaidList ? '✓ Tersalin!' : '📋 Salin Daftar' }}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- SPOTLIGHT BANNER: TERDEKAT #1 UNTUK KATEGORI AKTIF -->
-                <div v-if="filteredActiveTabItems.length > 0" class="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-2xl p-5 text-white shadow-lg border border-blue-700/60 transition-all">
+                <div v-if="filteredActiveTabItems.length > 0 && !(onlyUnpaidCustomers && resultActiveTab === 'customer' && unpaidViewMode === 'simple')" class="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-2xl p-5 text-white shadow-lg border border-blue-700/60 transition-all">
                     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div class="space-y-1.5">
                             <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/25 text-blue-200 border border-blue-400/30">
@@ -2236,8 +2408,87 @@ onUnmounted(() => {
                         </div>
                     </div>
 
+                    <!-- TAMPILAN SIMPLE: DAFTAR NAMA PELANGGAN BELUM LUNAS (BERSIH, CEPAT DIBACA, 1-KLIK AKSI) -->
+                    <div v-if="onlyUnpaidCustomers && resultActiveTab === 'customer' && unpaidViewMode === 'simple'" class="overflow-hidden rounded-2xl border border-gray-200/90 dark:border-slate-800 bg-white dark:bg-slate-900">
+                        <div class="divide-y divide-gray-100 dark:divide-slate-800">
+                            <div
+                                v-for="(item, idx) in displayedNearbyItems"
+                                :key="`simple-${item._type}-${item.id}`"
+                                @click="focusToItem(item)"
+                                class="px-3.5 py-2.5 hover:bg-rose-50/50 dark:hover:bg-rose-950/20 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer"
+                            >
+                                <div class="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+                                    <span class="w-7 h-6 rounded-lg bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 text-[11px] font-black flex items-center justify-center shrink-0 font-mono">
+                                        {{ idx + 1 }}
+                                    </span>
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="font-extrabold text-sm text-gray-900 dark:text-white truncate">
+                                                {{ item.name }}
+                                            </span>
+                                            <span v-if="item.is_overdue" class="px-1.5 py-0.2 rounded bg-red-600 text-white text-[9px] font-black uppercase tracking-wide shrink-0">
+                                                Lewat JT
+                                            </span>
+                                            <span v-else-if="item.promise_date" class="px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[9px] font-extrabold shrink-0">
+                                                Janji Bayar {{ formatDateIndo(item.promise_date) }}
+                                            </span>
+                                            <span class="text-[10px] font-mono text-gray-400 dark:text-slate-500 shrink-0">
+                                                {{ item.customer_code }}
+                                            </span>
+                                        </div>
+                                        <div class="text-[11px] text-gray-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5">
+                                            <span class="font-semibold text-blue-600 dark:text-blue-400">📍 {{ formatDistance(item.distance_meters) }}</span>
+                                            <span v-if="item.area_name && item.area_name !== '-'">🌐 {{ item.area_name }}</span>
+                                            <span v-if="item.odp_name && item.odp_name !== '-'">🔌 {{ item.odp_name }}</span>
+                                            <span class="truncate max-w-[260px] sm:max-w-[360px]" :title="item.address">{{ item.address }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 pl-9 sm:pl-0" @click.stop>
+                                    <div class="text-left sm:text-right">
+                                        <p class="text-xs sm:text-sm font-black font-mono text-rose-600 dark:text-rose-400 leading-tight">
+                                            Rp {{ formatRupiah(item.total_unpaid) }}
+                                        </p>
+                                        <p class="text-[10px] text-gray-400 dark:text-slate-500">
+                                            {{ item.unpaid_invoices_count || 1 }} Inv<span v-if="item.due_date"> · JT {{ formatDateIndo(item.due_date) }}</span>
+                                        </p>
+                                    </div>
+
+                                    <div class="flex items-center gap-1">
+                                        <button
+                                            type="button"
+                                            @click="focusToItem(item)"
+                                            class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 text-slate-700 dark:text-slate-200 hover:text-blue-600 text-[11px] font-bold transition-colors cursor-pointer"
+                                            title="Lihat lokasi pelanggan di peta"
+                                        >
+                                            📍 Peta
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="drawRoadRoute(item.latitude, item.longitude, item.name)"
+                                            class="px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 text-blue-700 dark:text-blue-300 text-[11px] font-bold transition-colors cursor-pointer"
+                                            title="Tampilkan rute jalan"
+                                        >
+                                            🚗 Rute
+                                        </button>
+                                        <a
+                                            v-if="item.phone"
+                                            :href="getWhatsAppUrl(item.phone, item.name, item.total_unpaid, item.due_date)"
+                                            target="_blank"
+                                            class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition-colors shadow-2xs"
+                                            title="Kirim pengingat tagihan via WhatsApp"
+                                        >
+                                            💬 WA
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Items Grid -->
-                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                    <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                         <div
                             v-for="(item, idx) in displayedNearbyItems"
                             :key="`${item._type}-${item.id}`"
@@ -2408,14 +2659,22 @@ onUnmounted(() => {
                         </div>
                     </div>
 
-                    <!-- Tampilkan Lebih Banyak Pagination Button -->
-                    <div v-if="filteredActiveTabItems.length > displayLimit" class="text-center pt-3">
+                    <!-- Tampilkan Lebih Banyak / Semua Pagination Buttons -->
+                    <div v-if="filteredActiveTabItems.length > displayLimit" class="flex items-center justify-center gap-2 flex-wrap pt-3">
                         <button
                             type="button"
-                            @click="displayLimit += 12"
+                            @click="displayLimit += (onlyUnpaidCustomers && unpaidViewMode === 'simple' ? 30 : 12)"
                             class="px-4 py-2 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-800 dark:text-slate-200 rounded-xl text-xs font-bold transition-colors cursor-pointer"
                         >
                             Tampilkan Lebih Banyak (Sisa {{ filteredActiveTabItems.length - displayLimit }} titik)
+                        </button>
+                        <button
+                            v-if="onlyUnpaidCustomers && resultActiveTab === 'customer'"
+                            type="button"
+                            @click="displayLimit = filteredActiveTabItems.length"
+                            class="px-4 py-2 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                        >
+                            Tampilkan Semua ({{ filteredActiveTabItems.length }})
                         </button>
                     </div>
                 </div>
