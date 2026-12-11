@@ -895,15 +895,29 @@
                             <span class="text-sm font-bold text-gray-900">Fasilitas Hotspot Gratis Pelanggan ONT</span>
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-800 border border-indigo-200">Aktivasi ONT</span>
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">Rp 0 / Bebas Biaya</span>
+                            <span v-if="(stats?.ont_conflict || 0) > 0" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200">⚠️ {{ stats.ont_conflict }} Bentrok PPPoE</span>
+                            <span v-if="(stats?.ont_empty || 0) > 0" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">{{ stats.ont_empty }} Belum Dibuat</span>
                         </div>
                         <p class="text-xs text-gray-600 mt-1">
-                            Akun hotspot ini dibuat otomatis saat aktivasi modem ONT pelanggan dan tersambung ke VizBillRadius. Klik <b>"Sinkron / Buat Voucher"</b> untuk mencatatnya ke daftar voucher gratis resmi.
+                            Akun hotspot gratis (1 perangkat) aktif di VizBillRadius selama pelanggan aktif & tidak isolir, dengan username unik terpisah dari PPPoE. Klik <b>"Perbaiki & Sinkron Semua"</b> untuk merapikan bentrok/kosong sekaligus.
                         </p>
                     </div>
                 </div>
-                <Link href="/vouchers/profiles" class="text-xs font-bold text-indigo-700 hover:text-indigo-900 bg-white px-3.5 py-2 rounded-xl border border-indigo-200 shadow-2xs hover:bg-indigo-50 transition-colors whitespace-nowrap">
-                    Kelola Profil Voucher &rarr;
-                </Link>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button
+                        v-if="can('vouchers_free_sync_customer')"
+                        type="button"
+                        @click="syncAllFreeCustomers"
+                        :disabled="syncingAllCustomers"
+                        class="text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 px-3.5 py-2 rounded-xl border border-indigo-700 shadow-2xs transition-colors whitespace-nowrap disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                    >
+                        <svg v-if="syncingAllCustomers" class="animate-spin w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                        <span>{{ syncingAllCustomers ? 'Menyinkronkan...' : 'Perbaiki & Sinkron Semua' }}</span>
+                    </button>
+                    <Link href="/vouchers/profiles" class="text-xs font-bold text-indigo-700 hover:text-indigo-900 bg-white px-3.5 py-2 rounded-xl border border-indigo-200 shadow-2xs hover:bg-indigo-50 transition-colors whitespace-nowrap">
+                        Kelola Profil Voucher &rarr;
+                    </Link>
+                </div>
             </div>
 
             <!-- SEGMENTED TABS (SEMUA / ONLINE / OFFLINE) & SEARCH FOR CUSTOMERS -->
@@ -1063,13 +1077,13 @@
                                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                                         </button>
                                     </div>
-                                    <div class="mt-1">
+                                    <div class="mt-1 flex items-center gap-1.5 flex-wrap">
                                         <span 
                                             v-if="isCustomerOnline(customer)" 
                                             class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full border border-emerald-300 shadow-2xs"
                                         >
                                             <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                            Online
+                                            Online Hotspot
                                         </span>
                                         <span 
                                             v-else 
@@ -1078,6 +1092,11 @@
                                             <span class="w-2 h-2 rounded-full bg-rose-500"></span>
                                             Offline
                                         </span>
+                                        <span v-if="customer.hotspot_status === 'ready'" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">✓ Siap Dipakai</span>
+                                        <span v-else-if="customer.hotspot_status === 'conflict'" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300">⚠️ Bentrok PPPoE</span>
+                                        <span v-else-if="customer.hotspot_status === 'empty'" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300">Belum Dibuat</span>
+                                        <span v-else-if="customer.hotspot_status === 'isolated'" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">Nonaktif (Isolir)</span>
+                                        <span v-else-if="customer.hotspot_status === 'unsynced'" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-300">Belum Sinkron</span>
                                     </div>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
@@ -1792,8 +1811,9 @@ const props = defineProps({
 // Tab state
 const currentTab = ref(props.filters?.tab || 'vouchers');
 
-// Helper to check if customer or voucher is currently online in VizBillRadius
+// Helper to check if customer or voucher is currently online in VizBillRadius (Hotspot session only)
 const isCustomerOnline = (customer) => {
+    if (customer?.is_hotspot_online !== undefined) return !!customer.is_hotspot_online;
     const user = customer?.ont?.hotspot_user;
     return !!(user && props.onlineUsernames?.includes(user));
 };
@@ -2257,16 +2277,51 @@ const submitEditForm = () => {
 
 // 1-Click Sync/Generate for Customer ONT
 const syncingCustomer = ref(null);
+const syncingAllCustomers = ref(false);
+const syncAllFreeCustomers = () => {
+    Swal.fire({
+        title: 'Perbaiki & Sinkron Semua Hotspot Gratis?',
+        text: 'Sistem akan memisahkan username yang bentrok dengan PPPoE (mengembalikan PPPoE ke paket asli), membuatkan akun unik bagi yang kosong, dan menyinkronkan semuanya ke VizBillRadius.',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#4f46e5',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Ya, Jalankan Sekarang',
+        cancelButtonText: 'Batal'
+    }).then((res) => {
+        if (!res.isConfirmed) return;
+        syncingAllCustomers.value = true;
+        router.post('/vouchers/free/customers/sync-all', {}, {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                syncingAllCustomers.value = false;
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Selesai!',
+                    text: page?.props?.flash?.success || 'Seluruh akun hotspot gratis pelanggan berhasil diperbaiki dan disinkronkan ke VizBillRadius.',
+                });
+            },
+            onError: () => {
+                syncingAllCustomers.value = false;
+                Swal.fire('Gagal', 'Terjadi kesalahan saat menyinkronkan massal hotspot gratis.', 'error');
+            },
+            onFinish: () => {
+                syncingAllCustomers.value = false;
+            }
+        });
+    });
+};
+
 const syncVoucherForCustomer = (customer) => {
     syncingCustomer.value = customer.id;
     router.post(`/vouchers/free/customer/${customer.id}`, {}, {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (page) => {
             syncingCustomer.value = null;
             Swal.fire({
                 icon: 'success',
                 title: 'Tersinkronisasi!',
-                text: `Voucher gratis untuk ${customer.name} berhasil dibuat / disinkronkan ke RADIUS.`,
+                text: page?.props?.flash?.success || `Voucher gratis untuk ${customer.name} berhasil dibuat / disinkronkan ke VizBillRadius.`,
             });
         },
         onError: () => {

@@ -4945,6 +4945,16 @@ class CustomerController extends Controller
                 }
 
                 $isFreeHotspot = !empty($validated['free_hotspot']);
+                if ($isFreeHotspot && !$isHotspot) {
+                    $hsTrim = trim((string) ($hotspotUser ?? ''));
+                    $ppTrim = trim((string) ($pppoeUser ?? ''));
+                    if ($hsTrim === '' || ($ppTrim !== '' && strcasecmp($hsTrim, $ppTrim) === 0)) {
+                        $hotspotUser = app(\App\Services\RadiusService::class)->generateUniqueFreeHotspotUsername($customer, $pppoeUser);
+                    }
+                    if (trim((string) ($hotspotPassword ?? '')) === '') {
+                        $hotspotPassword = $hotspotUser;
+                    }
+                }
                 $hotspotVlan = $validated['hotspot_vlan_id'] ?? null;
                 if (empty($hotspotVlan) && ($isFreeHotspot || $isHotspot)) {
                     $hotspotVlan = $customer->ont->resolveHotspotVlanId();
@@ -6601,6 +6611,7 @@ class CustomerController extends Controller
             $hotspotUser = $validated['hotspot_user'] ?? null;
             $hotspotPassword = $validated['hotspot_password'] ?? null;
 
+            $isFreeHotspot = $request->boolean('free_hotspot', false);
             if ($isHotspot) {
                 $memberUser = $pppoeUser ?: $hotspotUser;
                 $memberPassword = $pppoePassword ?: $hotspotPassword;
@@ -6608,10 +6619,22 @@ class CustomerController extends Controller
                 $hotspotPassword = $memberPassword;
                 $pppoeUser = $memberUser;
                 $pppoePassword = $memberPassword;
-            } else if (strtoupper($accessMode) === 'PPPOE') {
+            } elseif (strtoupper($accessMode) === 'PPPOE') {
                 if (empty($pppoeUser) && !empty($hotspotUser)) {
                     $pppoeUser = $hotspotUser;
                     $pppoePassword = $hotspotPassword;
+                    $hotspotUser = null;
+                    $hotspotPassword = null;
+                }
+                if ($isFreeHotspot) {
+                    $hsTrim = trim((string) ($hotspotUser ?? ''));
+                    $ppTrim = trim((string) ($pppoeUser ?? ''));
+                    if ($hsTrim === '' || ($ppTrim !== '' && strcasecmp($hsTrim, $ppTrim) === 0)) {
+                        $hotspotUser = app(\App\Services\RadiusService::class)->generateUniqueFreeHotspotUsername($customer, $pppoeUser);
+                    }
+                    if (trim((string) ($hotspotPassword ?? '')) === '') {
+                        $hotspotPassword = $hotspotUser;
+                    }
                 }
             }
 
@@ -6625,7 +6648,6 @@ class CustomerController extends Controller
                 }
             }
 
-            $isFreeHotspot = $request->boolean('free_hotspot', false);
             $hotspotVlan = $validated['hotspot_vlan_id'] ?? null;
             if (empty($hotspotVlan) && ($isFreeHotspot || $isHotspot)) {
                 $hotspotVlan = $ont->resolveHotspotVlanId();

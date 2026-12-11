@@ -201,13 +201,24 @@ class OntController extends Controller
         }
 
         // Mode Hotspot / Member: selaraskan pppoe_user dan hotspot_user agar kredensial selalu sinkron
-        if (in_array(strtoupper($validated['access_mode'] ?? ''), ['HOTSPOT', 'HOTSPOT/MEMBER', 'MEMBER'])) {
+        $isHotspotAccess = in_array(strtoupper($validated['access_mode'] ?? ''), ['HOTSPOT', 'HOTSPOT/MEMBER', 'MEMBER']);
+        if ($isHotspotAccess) {
             $memberUser = ($validated['pppoe_user'] ?? null) ?: ($validated['hotspot_user'] ?? null);
             $memberPass = ($validated['pppoe_password'] ?? null) ?: ($validated['hotspot_password'] ?? null);
             $validated['pppoe_user'] = $memberUser;
             $validated['hotspot_user'] = $memberUser;
             $validated['pppoe_password'] = $memberPass;
             $validated['hotspot_password'] = $memberPass;
+        } elseif (!empty($validated['free_hotspot'])) {
+            $hsTrim = trim((string) ($validated['hotspot_user'] ?? ''));
+            $ppTrim = trim((string) ($validated['pppoe_user'] ?? ''));
+            if ($hsTrim === '' || ($ppTrim !== '' && strcasecmp($hsTrim, $ppTrim) === 0)) {
+                $targetCust = !empty($validated['customer_id']) ? Customer::find($validated['customer_id']) : null;
+                $validated['hotspot_user'] = app(\App\Services\RadiusService::class)->generateUniqueFreeHotspotUsername($targetCust, $ppTrim);
+            }
+            if (trim((string) ($validated['hotspot_password'] ?? '')) === '') {
+                $validated['hotspot_password'] = $validated['hotspot_user'];
+            }
         }
 
         // Auto-reject duplikasi Akun Member / PPPoE
@@ -308,13 +319,24 @@ class OntController extends Controller
         }
 
         // Mode Hotspot / Member: selaraskan pppoe_user dan hotspot_user agar kredensial selalu sinkron
-        if (in_array(strtoupper($validated['access_mode'] ?? ''), ['HOTSPOT', 'HOTSPOT/MEMBER', 'MEMBER'])) {
+        $isHotspotAccess = in_array(strtoupper($validated['access_mode'] ?? ''), ['HOTSPOT', 'HOTSPOT/MEMBER', 'MEMBER']);
+        if ($isHotspotAccess) {
             $memberUser = ($validated['pppoe_user'] ?? null) ?: ($validated['hotspot_user'] ?? null);
             $memberPass = ($validated['pppoe_password'] ?? null) ?: ($validated['hotspot_password'] ?? null);
             $validated['pppoe_user'] = $memberUser;
             $validated['hotspot_user'] = $memberUser;
             $validated['pppoe_password'] = $memberPass;
             $validated['hotspot_password'] = $memberPass;
+        } elseif (!empty($validated['free_hotspot'])) {
+            $hsTrim = trim((string) ($validated['hotspot_user'] ?? ''));
+            $ppTrim = trim((string) ($validated['pppoe_user'] ?? ''));
+            if ($hsTrim === '' || ($ppTrim !== '' && strcasecmp($hsTrim, $ppTrim) === 0)) {
+                $targetCust = !empty($validated['customer_id']) ? Customer::find($validated['customer_id']) : null;
+                $validated['hotspot_user'] = app(\App\Services\RadiusService::class)->generateUniqueFreeHotspotUsername($targetCust, $ppTrim);
+            }
+            if (trim((string) ($validated['hotspot_password'] ?? '')) === '') {
+                $validated['hotspot_password'] = $validated['hotspot_user'];
+            }
         }
 
         // Auto-reject duplikasi Akun Member / PPPoE

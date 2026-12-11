@@ -24,19 +24,26 @@ class VoucherController extends Controller
         // Jalankan pengecekan voucher expired terlebih dahulu
         self::checkAndExpireVouchers();
 
-        // Online Usernames & Sessions dari VizBillRadius
+        // Online Usernames & Sessions dari VizBillRadius (pisahkan sesi Hotspot dari PPPoE)
         $onlineSessions = collect();
         $onlineUsernames = [];
+        $hotspotOnlineUsernames = [];
         try {
             $onlineSessions = RadAcct::online()
                 ->orderByDesc('acctstarttime')
                 ->get()
+                ->filter(function ($s) {
+                    $proto = strtoupper(trim((string) ($s->framedprotocol ?? '')));
+                    return $proto !== 'PPP';
+                })
                 ->unique('username')
                 ->keyBy('username');
             $onlineUsernames = $onlineSessions->keys()->all();
+            $hotspotOnlineUsernames = $onlineUsernames;
         } catch (\Exception $e) {
             $onlineSessions = collect();
             $onlineUsernames = [];
+            $hotspotOnlineUsernames = [];
         }
 
         // 1. Query Data Voucher Gratis (Hasil Generate & Khusus, Murni Non-Pelanggan ONT)
@@ -138,13 +145,23 @@ class VoucherController extends Controller
 
         if ($request->filled('connection_status')) {
             if ($request->connection_status === 'online') {
-                $customerQuery->whereHas('ont', function($q) use ($onlineUsernames) {
-                    $q->where('free_hotspot', true)->whereIn('hotspot_user', $onlineUsernames);
+                $customerQuery->whereHas('ont', function($q) use ($hotspotOnlineUsernames) {
+                    $q->where('free_hotspot', true)
+                      ->whereNotNull('hotspot_user')
+                      ->where('hotspot_user', '!=', '')
+                      ->whereIn('hotspot_user', $hotspotOnlineUsernames)
+                      ->where(function ($sub) {
+                          $sub->whereNull('pppoe_user')
+                              ->orWhereRaw('LOWER(TRIM(hotspot_user)) != LOWER(TRIM(pppoe_user))');
+                      });
                 });
             } elseif ($request->connection_status === 'offline') {
-                $customerQuery->whereHas('ont', function($q) use ($onlineUsernames) {
-                    $q->where('free_hotspot', true)->where(function($sq) use ($onlineUsernames) {
-                        $sq->whereNotIn('hotspot_user', $onlineUsernames)->orWhereNull('hotspot_user');
+                $customerQuery->whereHas('ont', function($q) use ($hotspotOnlineUsernames) {
+                    $q->where('free_hotspot', true)->where(function($sq) use ($hotspotOnlineUsernames) {
+                        $sq->whereNotIn('hotspot_user', $hotspotOnlineUsernames)
+                           ->orWhereNull('hotspot_user')
+                           ->orWhere('hotspot_user', '')
+                           ->orWhereRaw('(pppoe_user IS NOT NULL AND LOWER(TRIM(hotspot_user)) = LOWER(TRIM(pppoe_user)))');
                     });
                 });
             }
@@ -165,6 +182,52 @@ class VoucherController extends Controller
             ->orderByDesc('customers.id')
             ->paginate(15, ['*'], 'customers_page')
             ->withQueryString();
+
+        // Lampirkan status kesiapan & sesi Hotspot murni untuk setiap pelanggan ONT di halaman ini
+        $radiusService = app(RadiusService::class);
+        $pageHotspotUsers = $customers->getCollection()
+            ->map(fn ($c) => trim((string) ($c->ont?->hotspot_user ?? '')))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+        $syncedRadUsers = [];
+        if (!empty($pageHotspotUsers)) {
+            try {
+                if ($radiusService->enabled()) {
+                    $syncedRadUsers = \App\Models\Radius\RadCheck::whereIn('username', $pageHotspotUsers)
+                        ->pluck('username')
+                        ->flip()
+                        ->all();
+                }
+            } catch (\Throwable $e) {
+                $syncedRadUsers = [];
+            }
+        }
+        $hotspotOnlineLookup = array_flip($hotspotOnlineUsernames);
+        $customers->getCollection()->transform(function ($c) use ($radiusService, $syncedRadUsers, $hotspotOnlineLookup) {
+            $ont = $c->ont;
+            $hsUser = trim((string) ($ont?->hotspot_user ?? ''));
+            $isHsPkg = $radiusService->isHotspotPackageCustomer($c, $ont);
+            $isConflict = $radiusService->isFreeHotspotConflictingWithPppoe($ont, $isHsPkg);
+
+            if ($isConflict) {
+                $c->hotspot_status = 'conflict';
+            } elseif ($hsUser === '') {
+                $c->hotspot_status = 'empty';
+            } elseif ($c->connection_disabled || $c->status === 'suspended' || $c->service_status === 'isolir') {
+                $c->hotspot_status = 'isolated';
+            } elseif ($c->status !== 'active') {
+                $c->hotspot_status = 'inactive';
+            } elseif ($radiusService->enabled() && !isset($syncedRadUsers[$hsUser])) {
+                $c->hotspot_status = 'unsynced';
+            } else {
+                $c->hotspot_status = 'ready';
+            }
+
+            $c->is_hotspot_online = (!$isConflict && $hsUser !== '' && isset($hotspotOnlineLookup[$hsUser]));
+            return $c;
+        });
 
         // 3. Statistik Voucher Gratis (Hasil Generate)
         $statsBase = Voucher::query()
@@ -188,14 +251,41 @@ class VoucherController extends Controller
         
         // HANYA hitung sesi online & offline untuk voucher yang berstatus 'used' (pernah/sedang login)
         $usedUsernames = (clone $statsBase)->where('status', 'used')->pluck('username')->filter()->toArray();
-        $onlineFree = count(array_intersect($onlineUsernames, $usedUsernames));
+        $onlineFree = count(array_intersect($hotspotOnlineUsernames, $usedUsernames));
         $offlineFree = max(0, $usedFree - $onlineFree);
 
-        // Statistik Pelanggan ONT
+        // Statistik Pelanggan ONT (hanya sesi Hotspot murni, tanpa false-positive PPPoE)
         $baseCustQuery = Customer::whereHas('ont', fn($q) => $q->where('free_hotspot', true));
         $ontTotal = (clone $baseCustQuery)->count();
-        $ontOnline = (clone $baseCustQuery)->whereHas('ont', fn($q) => $q->whereIn('hotspot_user', $onlineUsernames))->count();
+        $ontOnline = !empty($hotspotOnlineUsernames)
+            ? (clone $baseCustQuery)->whereHas('ont', function ($q) use ($hotspotOnlineUsernames) {
+                $q->where('free_hotspot', true)
+                  ->whereNotNull('hotspot_user')
+                  ->where('hotspot_user', '!=', '')
+                  ->whereIn('hotspot_user', $hotspotOnlineUsernames)
+                  ->where(function ($sub) {
+                      $sub->whereNull('pppoe_user')
+                          ->orWhereRaw('LOWER(TRIM(hotspot_user)) != LOWER(TRIM(pppoe_user))');
+                  });
+            })->count()
+            : 0;
         $ontOffline = max(0, $ontTotal - $ontOnline);
+        $ontConflict = (clone $baseCustQuery)->whereHas('ont', function ($q) {
+            $q->where('free_hotspot', true)
+              ->whereNotNull('pppoe_user')->where('pppoe_user', '!=', '')
+              ->whereNotNull('hotspot_user')->where('hotspot_user', '!=', '')
+              ->whereRaw('LOWER(TRIM(hotspot_user)) = LOWER(TRIM(pppoe_user))')
+              ->where(function ($m) {
+                  $m->whereNull('access_mode')
+                    ->orWhereRaw("UPPER(access_mode) NOT LIKE '%HOTSPOT%' AND UPPER(access_mode) != 'MEMBER'");
+              });
+        })->count();
+        $ontEmpty = (clone $baseCustQuery)->whereHas('ont', function ($q) {
+            $q->where('free_hotspot', true)
+              ->where(function ($sub) {
+                  $sub->whereNull('hotspot_user')->orWhere('hotspot_user', '');
+              });
+        })->count();
 
         // 4. Profil Voucher yang tersedia (Hanya profil non-pelanggan ONT)
         $freeProfiles = VoucherProfile::where('is_customer_free', false)
@@ -233,6 +323,8 @@ class VoucherController extends Controller
                 'customer_count' => $ontTotal,
                 'ont_online' => $ontOnline,
                 'ont_offline' => $ontOffline,
+                'ont_conflict' => $ontConflict,
+                'ont_empty' => $ontEmpty,
             ],
             'filters' => $request->only(['search', 'status', 'profile_id', 'tab', 'search_customer', 'connection_status'])
         ]);
@@ -1711,39 +1803,42 @@ class VoucherController extends Controller
             return redirect()->back()->withErrors(['message' => 'Anda tidak memiliki izin untuk menyinkronkan voucher gratis pelanggan.']);
         }
 
-        $profileId = $request->voucher_profile_id;
-        $profile = $profileId ? VoucherProfile::find($profileId) : VoucherProfile::where('is_customer_free', true)->first();
-        if (!$profile) {
-            $profile = VoucherProfile::where('price', 0)->first() ?? VoucherProfile::first();
+        $customer->loadMissing(['ont', 'package']);
+        if (!$customer->ont) {
+            return redirect()->back()->withErrors(['message' => "Pelanggan {$customer->name} belum memiliki data ONT."]);
         }
 
-        $username = $customer->ont?->hotspot_user ?: 'HOTSPOT-' . strtoupper(Str::random(6));
-        $password = $customer->ont?->hotspot_password ?: $username;
+        $radius = app(RadiusService::class);
+        $summary = $radius->repairAndSyncFreeHotspots(true, false, $customer);
+        $freshOnt = $customer->ont->fresh();
+        $username = $freshOnt?->hotspot_user ?: '-';
+        $password = $freshOnt?->hotspot_password ?: '-';
 
-        $voucher = Voucher::updateOrCreate(
-            [
-                'customer_id' => $customer->id,
-                'is_free' => true,
-            ],
-            [
-                'voucher_profile_id' => $profile->id,
-                'code' => $username,
-                'username' => $username,
-                'password' => $password,
-                'status' => $customer->status === 'active' ? 'used' : 'available',
-                'is_active' => true,
-                'payment_method' => 'free',
-                'used_at' => $customer->status === 'active' ? now() : null,
-            ]
+        if ($summary['errors'] > 0) {
+            return redirect()->back()->withErrors(['message' => "Gagal menyinkronkan voucher gratis untuk {$customer->name}."]);
+        }
+
+        $note = $summary['repaired_conflicts'] > 0
+            ? ' (Bentrok PPPoE diperbaiki & paket PPPoE dipulihkan)'
+            : ($summary['generated_missing'] > 0 ? ' (Akun baru dibuat & disimpan ke ONT)' : '');
+
+        return redirect()->back()->with('success', "Voucher Gratis {$customer->name} ({$username} / {$password}) berhasil disinkronkan ke VizBillRadius{$note}.");
+    }
+
+    public function syncAllFreeCustomers(Request $request)
+    {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin() && !$user->can('vouchers_free_sync_customer') && !$user->can('vouchers_free_create')) {
+            return redirect()->back()->withErrors(['message' => 'Anda tidak memiliki izin untuk menyinkronkan massal voucher gratis pelanggan.']);
+        }
+
+        $radius = app(RadiusService::class);
+        $res = $radius->repairAndSyncFreeHotspots(true, false);
+
+        return redirect()->back()->with(
+            'success',
+            "Sinkronisasi massal selesai: {$res['repaired_conflicts']} bentrok PPPoE diperbaiki, {$res['generated_missing']} akun kosong dibuat, {$res['synced_active']} akun aktif siap dipakai di VizBillRadius, {$res['deactivated_inactive']} nonaktif/isolir dibersihkan."
         );
-
-        try {
-            app(RadiusService::class)->syncVouchers(collect([$voucher]));
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning("Radius sync error: " . $e->getMessage());
-        }
-
-        return redirect()->back()->with('success', "Voucher Gratis untuk pelanggan {$customer->name} ({$username}) berhasil disinkronkan.");
     }
 
     public function destroy(Voucher $voucher)

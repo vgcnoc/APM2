@@ -213,13 +213,13 @@ class Ont extends Model
                                 return;
                             }
 
-                            if ($oldPppoe && $oldPppoe !== $newPppoe) {
+                            if ($oldPppoe && $oldPppoe !== $newPppoe && (!$newHotspot || strcasecmp(trim($oldPppoe), trim($newHotspot)) !== 0)) {
                                 $radius->guard(function ($rad) use ($oldPppoe) {
                                     $rad->removeUser($oldPppoe);
                                     $rad->disconnect($oldPppoe);
                                 });
                             }
-                            if ($oldHotspot && $oldHotspot !== $newHotspot) {
+                            if ($oldHotspot && $oldHotspot !== $newHotspot && (!$newPppoe || strcasecmp(trim($oldHotspot), trim($newPppoe)) !== 0)) {
                                 $radius->guard(function ($rad) use ($oldHotspot) {
                                     $rad->removeUser($oldHotspot);
                                     $rad->disconnect($oldHotspot);

@@ -490,6 +490,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/vouchers/profiles/{voucherProfile}/delete', [\App\Http\Controllers\VoucherProfileController::class, 'destroy'])->name('vouchers.profiles.destroy.post');
 
     Route::get('/vouchers/free', [\App\Http\Controllers\VoucherController::class, 'free'])->name('vouchers.free');
+    Route::post('/vouchers/free/customers/sync-all', [\App\Http\Controllers\VoucherController::class, 'syncAllFreeCustomers'])->name('vouchers.free.customers.sync-all');
     Route::post('/vouchers/free/customer/{customer}', [\App\Http\Controllers\VoucherController::class, 'generateForCustomer'])->name('vouchers.free.customer');
     Route::post('/vouchers/free/clean-expired', [\App\Http\Controllers\VoucherController::class, 'cleanExpiredFree'])->name('vouchers.free.clean-expired');
     Route::post('/vouchers/free/check-expired', [\App\Http\Controllers\VoucherController::class, 'checkExpiredNow'])->name('vouchers.free.check-expired');

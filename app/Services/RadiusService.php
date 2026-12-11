@@ -201,6 +201,153 @@ class RadiusService
     }
 
     /**
+     * Cek apakah pelanggan/ONT adalah paket Hotspot Berlangganan (Hotspot/Member), bukan PPPoE.
+     */
+    public function isHotspotPackageCustomer(Customer $customer, ?\App\Models\Ont $ont = null): bool
+    {
+        $ont = $ont ?? $customer->ont;
+        return strtolower($customer->package?->access_mode ?? '') === 'hotspot'
+            || str_contains(strtoupper($ont?->access_mode ?? ''), 'HOTSPOT')
+            || strtoupper($ont?->access_mode ?? '') === 'MEMBER';
+    }
+
+    /**
+     * Cek apakah hotspot_user bentrok (sama persis) dengan pppoe_user pada pelanggan PPPoE.
+     */
+    public function isFreeHotspotConflictingWithPppoe(?\App\Models\Ont $ont, bool $isHotspotPackage = false): bool
+    {
+        if ($isHotspotPackage || !$ont) {
+            return false;
+        }
+        $pppoe = trim((string) ($ont->pppoe_user ?? ''));
+        $hotspot = trim((string) ($ont->hotspot_user ?? ''));
+
+        return $pppoe !== '' && $hotspot !== '' && strcasecmp($pppoe, $hotspot) === 0;
+    }
+
+    /**
+     * Cek apakah username sedang digunakan sebagai akun PPPoE pelanggan pada tabel ONT.
+     * Dipakai agar operasi hapus/rename voucher tidak pernah menghapus akun PPPoE pelanggan.
+     */
+    public function isActiveCustomerPppoeUsername(?string $username, ?int $ignoreOntId = null): bool
+    {
+        $username = trim((string) $username);
+        if ($username === '') {
+            return false;
+        }
+
+        return \App\Models\Ont::withoutGlobalScopes()
+            ->where('pppoe_user', $username)
+            ->when($ignoreOntId, fn ($q) => $q->where('id', '!=', $ignoreOntId))
+            ->exists();
+    }
+
+    /**
+     * Pastikan profil Voucher "Hotspot Gratis Pelanggan" dan grup VizBillRadius-nya selalu ada.
+     */
+    public function ensureCustomerFreeProfile(): VoucherProfile
+    {
+        $freeProfile = VoucherProfile::where('is_customer_free', true)->first();
+        if (!$freeProfile) {
+            $freeProfile = VoucherProfile::firstOrCreate(
+                ['name' => 'Hotspot Gratis Pelanggan'],
+                [
+                    'price' => 0,
+                    'fee_admin' => 0,
+                    'fee_reseller' => 0,
+                    'fee_partner' => 0,
+                    'duration' => 'Mengikuti Pelanggan',
+                    'limit_rate' => '5M/5M',
+                    'shared_users' => 1,
+                    'description' => 'Voucher khusus gratis 1 user hotspot saat aktivasi pelanggan (masa aktif mengikuti data pelanggan)',
+                    'is_customer_free' => true,
+                ]
+            );
+        }
+
+        $group = $this->voucherGroup($freeProfile->id);
+        if (RadGroupReply::where('groupname', $group)->doesntExist() || RadGroupCheck::where('groupname', $group)->doesntExist()) {
+            $this->syncVoucherProfile($freeProfile);
+        }
+
+        return $freeProfile;
+    }
+
+    /**
+     * Generate username Hotspot Gratis yang unik, ringkas, mudah diketik di HP,
+     * dan dijamin tidak bentrok dengan PPPoE, ONT lain, tabel vouchers, maupun radcheck.
+     */
+    public function generateUniqueFreeHotspotUsername(?Customer $customer = null, ?string $avoidUsername = null): string
+    {
+        $avoid = trim((string) ($avoidUsername ?? $customer?->ont?->pppoe_user ?? ''));
+        $candidates = [];
+
+        if ($customer) {
+            $codeDigits = ltrim((string) preg_replace('/[^0-9]/', '', (string) ($customer->customer_code ?? '')), '0');
+            if ($codeDigits !== '') {
+                $candidates[] = 'HS' . $codeDigits;
+            }
+            $candidates[] = 'HS' . $customer->id;
+        }
+
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        $randomSuffix = static function (int $len) use ($alphabet): string {
+            $out = '';
+            $max = strlen($alphabet) - 1;
+            for ($i = 0; $i < $len; $i++) {
+                $out .= $alphabet[random_int(0, $max)];
+            }
+            return $out;
+        };
+
+        $isTaken = function (string $cand) use ($avoid): bool {
+            if ($avoid !== '' && strcasecmp($cand, $avoid) === 0) {
+                return true;
+            }
+            if (\App\Models\Ont::withoutGlobalScopes()
+                ->where('pppoe_user', $cand)
+                ->orWhere('hotspot_user', $cand)
+                ->exists()) {
+                return true;
+            }
+            if (Voucher::withoutGlobalScopes()
+                ->where('username', $cand)
+                ->orWhere('code', $cand)
+                ->exists()) {
+                return true;
+            }
+            try {
+                if ($this->enabled() && RadCheck::where('username', $cand)->exists()) {
+                    return true;
+                }
+            } catch (\Throwable $e) {
+                // Abaikan jika koneksi RADIUS tidak aktif saat testing/dev
+            }
+            return false;
+        };
+
+        foreach ($candidates as $cand) {
+            if (!$isTaken($cand)) {
+                return $cand;
+            }
+        }
+
+        $base = $candidates[0] ?? 'HS';
+        for ($i = 0; $i < 30; $i++) {
+            $cand = $base . $randomSuffix(2);
+            if (!$isTaken($cand)) {
+                return $cand;
+            }
+        }
+
+        do {
+            $cand = 'HS' . $randomSuffix(6);
+        } while ($isTaken($cand));
+
+        return $cand;
+    }
+
+    /**
      * Akun RADIUS milik pelanggan (diambil dari data ONT).
      *
      * @return array<string,string> username => password
@@ -218,12 +365,13 @@ class RadiusService
         }
 
         // Akun hotspot aktif jika paket bertipe hotspot atau fitur free_hotspot aktif atau access_mode HOTSPOT/MEMBER
-        $isHotspotPackage = strtolower($customer->package?->access_mode ?? '') === 'hotspot'
-            || str_contains(strtoupper($ont?->access_mode ?? ''), 'HOTSPOT')
-            || strtoupper($ont?->access_mode ?? '') === 'MEMBER';
-        $isHotspotMode = str_contains(strtoupper($ont?->access_mode ?? ''), 'HOTSPOT')
-            || strtoupper($ont?->access_mode ?? '') === 'MEMBER';
-        if (($ont->free_hotspot || $isHotspotPackage || $isHotspotMode) && $ont->hotspot_user && $ont->hotspot_password) {
+        $isHotspotPackage = $this->isHotspotPackageCustomer($customer, $ont);
+        if (
+            ($ont->free_hotspot || $isHotspotPackage)
+            && $ont->hotspot_user
+            && $ont->hotspot_password
+            && !$this->isFreeHotspotConflictingWithPppoe($ont, $isHotspotPackage)
+        ) {
             $accounts[$ont->hotspot_user] = $ont->hotspot_password;
         }
 
@@ -233,7 +381,7 @@ class RadiusService
     /**
      * Sinkronkan akun pelanggan berdasarkan status & paketnya.
      * PPPoE / Hotspot mengikuti paket langganan / isolir.
-     * Hotspot gratis mengikuti VoucherProfile khusus (is_customer_free) dan aktif selama status pelanggan active.
+     * Hotspot gratis mengikuti VoucherProfile khusus (is_customer_free) dan aktif selama pelanggan aktif & tidak isolir.
      *
      * @param string[] $staleUsernames username lama yang harus dihapus (mis. setelah rename)
      */
@@ -243,7 +391,7 @@ class RadiusService
         $accounts = $this->customerAccounts($customer);
 
         foreach ($staleUsernames as $old) {
-            if ($old && !array_key_exists($old, $accounts)) {
+            if ($old && !array_key_exists($old, $accounts) && !$this->isActiveCustomerPppoeUsername($old)) {
                 $this->removeUser($old);
                 $this->disconnect($old);
             }
@@ -270,9 +418,7 @@ class RadiusService
             default => null,
         };
 
-        $isHotspotPackage = strtolower($customer->package?->access_mode ?? '') === 'hotspot'
-            || str_contains(strtoupper($ont?->access_mode ?? ''), 'HOTSPOT')
-            || strtoupper($ont?->access_mode ?? '') === 'MEMBER';
+        $isHotspotPackage = $this->isHotspotPackageCustomer($customer, $ont);
 
         // 1. Sinkronkan akun PPPoE / Primary Connection
         if ($ont && $ont->pppoe_user && $ont->pppoe_password) {
@@ -296,64 +442,194 @@ class RadiusService
                     $this->disconnect($ont->hotspot_user);
                 }
             } elseif ($ont->free_hotspot) {
-                // Pelanggan dengan add-on Hotspot Gratis (1 user, profile gratis)
-                $freeProfile = \App\Models\VoucherProfile::where('is_customer_free', true)->first();
-                if (!$freeProfile) {
-                    $freeProfile = \App\Models\VoucherProfile::firstOrCreate(
-                        ['name' => 'Hotspot Gratis Pelanggan'],
-                        [
-                            'price' => 0,
-                            'fee_admin' => 0,
-                            'fee_reseller' => 0,
-                            'fee_partner' => 0,
-                            'duration' => 'Mengikuti Pelanggan',
-                            'limit_rate' => '5M/5M',
-                            'shared_users' => 1,
-                            'description' => 'Voucher khusus gratis 1 user hotspot saat aktivasi pelanggan (masa aktif mengikuti data pelanggan)',
-                            'is_customer_free' => true,
-                        ]
-                    );
+                // PROTEKSI BENTROK: Jangan pernah menimpa atau menghapus grup paket PPPoE jika hotspot_user == pppoe_user!
+                if ($this->isFreeHotspotConflictingWithPppoe($ont, false)) {
+                    Log::warning("[VizBillRadius] Lewati sinkron hotspot gratis pelanggan #{$customer->id} ({$customer->customer_code}) karena hotspot_user '{$ont->hotspot_user}' bentrok dengan pppoe_user.");
+                    return;
                 }
 
-                if ($customer->status === 'active') {
+                // Pelanggan dengan add-on Hotspot Gratis (1 user, profile gratis)
+                $freeProfile = $this->ensureCustomerFreeProfile();
+                $isEligible = ($customer->status === 'active' && $customer->service_status !== 'isolir');
+
+                if ($isEligible) {
                     $this->upsertUser($ont->hotspot_user, $ont->hotspot_password, $this->voucherGroup($freeProfile->id));
 
-                    // Pastikan voucher record tersimpan di tabel vouchers
-                    \App\Models\Voucher::updateOrCreate(
-                        [
-                            'customer_id' => $customer->id,
-                            'is_free' => true,
-                        ],
-                        [
-                            'voucher_profile_id' => $freeProfile->id,
-                            'code' => $ont->hotspot_user,
-                            'username' => $ont->hotspot_user,
-                            'password' => $ont->hotspot_password,
-                            'status' => 'used',
-                            'is_active' => true,
-                            'payment_method' => 'free',
-                            'used_at' => $customer->activation_date ?: now(),
-                        ]
-                    );
+                    // Pastikan voucher record tersimpan di tabel vouchers tanpa memicu observer ganda
+                    Voucher::withoutEvents(function () use ($customer, $ont, $freeProfile) {
+                        Voucher::updateOrCreate(
+                            [
+                                'customer_id' => $customer->id,
+                                'is_free' => true,
+                            ],
+                            [
+                                'voucher_profile_id' => $freeProfile->id,
+                                'code' => $ont->hotspot_user,
+                                'username' => $ont->hotspot_user,
+                                'password' => $ont->hotspot_password,
+                                'status' => 'used',
+                                'is_active' => true,
+                                'payment_method' => 'free',
+                                'used_at' => $customer->activation_date ?: now(),
+                            ]
+                        );
+                    });
                 } else {
                     // Pelanggan suspend/isolir atau tidak aktif -> nonaktifkan hotspot gratis
                     $this->removeUser($ont->hotspot_user);
                     $this->disconnect($ont->hotspot_user);
 
-                    \App\Models\Voucher::where('customer_id', $customer->id)
-                        ->where('is_free', true)
-                        ->update([
-                            'is_active' => false,
-                            'status' => $customer->status === 'suspended' ? 'used' : 'expired',
-                        ]);
+                    Voucher::withoutEvents(function () use ($customer, $ont) {
+                        Voucher::where('customer_id', $customer->id)
+                            ->where('is_free', true)
+                            ->update([
+                                'code' => $ont->hotspot_user,
+                                'username' => $ont->hotspot_user,
+                                'password' => $ont->hotspot_password,
+                                'is_active' => false,
+                                'status' => ($customer->status === 'suspended' || $customer->service_status === 'isolir') ? 'used' : 'expired',
+                            ]);
+                    });
                 }
             } else {
-                // Free hotspot tidak aktif & bukan paket hotspot -> bersihkan
-                $this->removeUser($ont->hotspot_user);
-                $this->disconnect($ont->hotspot_user);
-                \App\Models\Voucher::where('customer_id', $customer->id)->where('is_free', true)->delete();
+                // Free hotspot tidak aktif & bukan paket hotspot -> bersihkan (JANGAN sentuh jika sama dengan pppoe_user!)
+                if (!$this->isFreeHotspotConflictingWithPppoe($ont, false)) {
+                    $this->removeUser($ont->hotspot_user);
+                    $this->disconnect($ont->hotspot_user);
+                }
+                Voucher::withoutEvents(function () use ($customer) {
+                    Voucher::where('customer_id', $customer->id)->where('is_free', true)->delete();
+                });
             }
         }
+    }
+
+    /**
+     * Perbaiki & sinkronkan fasilitas Hotspot Gratis pelanggan PPPoE ONT secara menyeluruh:
+     * - Memastikan profil grup VizBillRadius (vcp_{id}) valid.
+     * - Memisahkan hotspot_user yang bentrok dengan pppoe_user (mengembalikan PPPoE ke paket aslinya).
+     * - Membuatkan username & password hotspot gratis unik bagi ONT yang masih kosong.
+     * - Menyinkronkan status aktif / isolir / nonaktif ke VizBillRadius & tabel vouchers.
+     */
+    public function repairAndSyncFreeHotspots(bool $generateMissing = true, bool $dryRun = false, ?Customer $onlyCustomer = null): array
+    {
+        $summary = [
+            'checked' => 0,
+            'repaired_conflicts' => 0,
+            'generated_missing' => 0,
+            'synced_active' => 0,
+            'deactivated_inactive' => 0,
+            'skipped_hotspot_package' => 0,
+            'errors' => 0,
+            'samples' => [],
+        ];
+
+        if (!$dryRun && $this->enabled()) {
+            $this->ensureCustomerFreeProfile();
+        }
+
+        $query = \App\Models\Ont::with(['customer.package'])
+            ->whereNotNull('customer_id')
+            ->when($onlyCustomer, fn ($q) => $q->where('customer_id', $onlyCustomer->id))
+            ->when(!$onlyCustomer, fn ($q) => $q->where('free_hotspot', true))
+            ->orderBy('id');
+
+        foreach ($query->cursor() as $ont) {
+            $customer = $ont->customer;
+            if (!$customer) {
+                continue;
+            }
+            $summary['checked']++;
+
+            $isHotspotPackage = $this->isHotspotPackageCustomer($customer, $ont);
+            if ($isHotspotPackage) {
+                $summary['skipped_hotspot_package']++;
+                continue;
+            }
+
+            try {
+                $dirtyOnt = false;
+                $action = null;
+                $oldHotspot = trim((string) ($ont->hotspot_user ?? ''));
+
+                if (!$ont->free_hotspot && $onlyCustomer) {
+                    $ont->free_hotspot = true;
+                    $dirtyOnt = true;
+                }
+
+                if ($this->isFreeHotspotConflictingWithPppoe($ont, false)) {
+                    $newUsername = $this->generateUniqueFreeHotspotUsername($customer, $ont->pppoe_user);
+                    $newPassword = trim((string) ($ont->hotspot_password ?? '')) !== ''
+                        ? (string) $ont->hotspot_password
+                        : $newUsername;
+
+                    $ont->hotspot_user = $newUsername;
+                    $ont->hotspot_password = $newPassword;
+                    if (empty($ont->hotspot_vlan_id)) {
+                        $ont->hotspot_vlan_id = $ont->resolveHotspotVlanId();
+                    }
+                    $dirtyOnt = true;
+                    $action = 'repaired_conflict';
+                    $summary['repaired_conflicts']++;
+                } elseif ($oldHotspot === '' && $generateMissing) {
+                    $newUsername = $this->generateUniqueFreeHotspotUsername($customer, $ont->pppoe_user);
+                    $newPassword = trim((string) ($ont->hotspot_password ?? '')) !== ''
+                        ? (string) $ont->hotspot_password
+                        : $newUsername;
+
+                    $ont->hotspot_user = $newUsername;
+                    $ont->hotspot_password = $newPassword;
+                    if (empty($ont->hotspot_vlan_id)) {
+                        $ont->hotspot_vlan_id = $ont->resolveHotspotVlanId();
+                    }
+                    $dirtyOnt = true;
+                    $action = 'generated_missing';
+                    $summary['generated_missing']++;
+                } elseif ($oldHotspot !== '' && trim((string) ($ont->hotspot_password ?? '')) === '') {
+                    $ont->hotspot_password = $oldHotspot;
+                    $dirtyOnt = true;
+                }
+
+                if (count($summary['samples']) < 15 && $action !== null) {
+                    $summary['samples'][] = [
+                        'customer_code' => $customer->customer_code,
+                        'name' => $customer->name,
+                        'action' => $action,
+                        'pppoe_user' => $ont->pppoe_user,
+                        'old_hotspot' => $oldHotspot ?: '(kosong)',
+                        'new_hotspot' => $ont->hotspot_user,
+                    ];
+                }
+
+                $isEligible = !$customer->connection_disabled
+                    && $customer->status === 'active'
+                    && $customer->service_status !== 'isolir';
+
+                if ($dryRun) {
+                    if ($ont->hotspot_user) {
+                        $isEligible ? $summary['synced_active']++ : $summary['deactivated_inactive']++;
+                    }
+                    continue;
+                }
+
+                if ($dirtyOnt) {
+                    $ont->saveQuietly();
+                    $customer->setRelation('ont', $ont);
+                }
+
+                if ($ont->hotspot_user) {
+                    if ($this->enabled()) {
+                        $this->syncCustomer($customer);
+                    }
+                    $isEligible ? $summary['synced_active']++ : $summary['deactivated_inactive']++;
+                }
+            } catch (\Throwable $e) {
+                $summary['errors']++;
+                Log::warning("[VizBillRadius] repairAndSyncFreeHotspots error customer #{$customer->id}: " . $e->getMessage());
+            }
+        }
+
+        return $summary;
     }
 
     public function removeCustomer(Customer $customer): void
@@ -362,7 +638,9 @@ class RadiusService
             $this->removeUser($username);
             $this->disconnect($username);
         }
-        \App\Models\Voucher::where('customer_id', $customer->id)->delete();
+        Voucher::withoutEvents(function () use ($customer) {
+            Voucher::where('customer_id', $customer->id)->delete();
+        });
     }
 
     /**
@@ -378,8 +656,22 @@ class RadiusService
             if (!$voucher->username) {
                 continue;
             }
+            // Jangan pernah menimpa/menghapus/memblokir akun PPPoE aktif milik pelanggan
+            if ($voucher->is_free && $this->isActiveCustomerPppoeUsername($voucher->username)) {
+                Log::warning("[VizBillRadius] syncVouchers melewati '{$voucher->username}' karena sama dengan akun PPPoE pelanggan.");
+                continue;
+            }
             if ($voucher->customer_id && $voucher->customer?->connection_disabled) {
                 $toBlock[] = $voucher->username;
+                continue;
+            }
+            if (
+                $voucher->is_free
+                && $voucher->customer_id
+                && $voucher->profile?->is_customer_free
+                && ($voucher->customer?->status !== 'active' || $voucher->customer?->service_status === 'isolir')
+            ) {
+                $toRemove[] = $voucher->username;
                 continue;
             }
             if ($voucher->status === 'expired' || !$voucher->is_active) {
