@@ -110,8 +110,12 @@ class CustomerAreaController extends Controller
             ->latest('due_date')
             ->first();
 
-        // Load relasi paket, ONT, dan area pelanggan
-        $customer->load(['package', 'ont', 'areaModel']);
+        // Load relasi paket, ONT, dan area pelanggan tanpa terhalang global scope company
+        $customer->load([
+            'package' => fn ($q) => $q->withoutGlobalScopes(),
+            'ont' => fn ($q) => $q->withoutGlobalScopes(),
+            'areaModel' => fn ($q) => $q->withoutGlobalScopes(),
+        ]);
 
         $isReseller = ($user->role === 'reseller')
             || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
@@ -321,7 +325,10 @@ class CustomerAreaController extends Controller
             return response()->json(['available' => false, 'message' => 'Profil pelanggan tidak ditemukan.'], 403);
         }
 
-        $customer->load(['package', 'ont']);
+        $customer->load([
+            'package' => fn ($q) => $q->withoutGlobalScopes(),
+            'ont' => fn ($q) => $q->withoutGlobalScopes(),
+        ]);
         $accountType = $this->resolvePortalHotspotType($customer, $customer->ont, $radius);
         if (!$customer->ont || $accountType === null) {
             return response()->json(['available' => false, 'message' => 'Fitur ini khusus untuk akun Hotspot / Member atau Gratis 1 User Hotspot.'], 403);
@@ -395,7 +402,10 @@ class CustomerAreaController extends Controller
             ], 403);
         }
 
-        $customer->load(['package', 'ont']);
+        $customer->load([
+            'package' => fn ($q) => $q->withoutGlobalScopes(),
+            'ont' => fn ($q) => $q->withoutGlobalScopes(),
+        ]);
         $ont = $customer->ont;
         $accountType = $this->resolvePortalHotspotType($customer, $ont, $radius);
 
@@ -662,7 +672,7 @@ class CustomerAreaController extends Controller
 
         if (!$customer) {
             if ($this->isStaffUser($user)) {
-                $customer = Customer::with('package')->first();
+                $customer = Customer::with(['package' => fn ($q) => $q->withoutGlobalScopes()])->first();
             }
             if (!$customer) {
                 return Inertia::render('CustomerArea/NoCustomer', [
@@ -670,6 +680,11 @@ class CustomerAreaController extends Controller
                 ]);
             }
         }
+
+        // Pastikan relasi paket selalu dimuat untuk pelanggan yang login
+        $customer->load([
+            'package' => fn ($q) => $q->withoutGlobalScopes(),
+        ]);
 
         $invoices = Invoice::where('customer_id', $customer->id)
             ->where('is_reseller_balance', false)

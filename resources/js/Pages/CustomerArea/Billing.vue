@@ -69,10 +69,10 @@ const totalUnpaidAmount = computed(() => {
             </div>
 
             <!-- 2. Paket Aktif -->
-            <div class="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs flex items-center justify-between">
-                <div>
+            <div class="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs flex items-center justify-between gap-3">
+                <div class="min-w-0">
                     <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Paket Langganan</p>
-                    <p class="text-xl font-black text-slate-900 mt-1 truncate max-w-[180px]">
+                    <p class="text-lg sm:text-xl font-black text-slate-900 mt-1 leading-snug break-words" :title="customer?.package?.name || 'Paket Standar'">
                         {{ customer?.package?.name || 'Paket Standar' }}
                     </p>
                     <p class="text-[11px] text-indigo-600 font-semibold mt-1">
