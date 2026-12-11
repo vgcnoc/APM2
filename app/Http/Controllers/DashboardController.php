@@ -1214,7 +1214,10 @@ class DashboardController extends Controller
     {
         return array_intersect_key($stats, array_flip([
             'real_online', 'total_active_customers', 'max_capacity', 'capacity_source', 'capacity_cpu_load', 'capacity_devices',
-            'online_voucher', 'online_billing', 'pending_count', 'expired_voucher_count',
+            'online_voucher', 'online_billing', 'online_pppoe', 'offline_pppoe', 'isolir_pppoe',
+            'online_hotspot_member', 'offline_hotspot_member', 'isolir_hotspot_member',
+            'offline_voucher', 'available_voucher',
+            'pending_count', 'expired_voucher_count',
             'expired_vouchers', 'unpaid_count', 'isolir_count', 'unpaid_customers', 'isolir_customers',
         ]));
     }
@@ -1456,7 +1459,7 @@ class DashboardController extends Controller
         }
 
         $waUrl = null;
-        if (($item['service_type'] ?? 'pppoe') === 'pppoe' && !empty($item['phone']) && $item['phone'] !== '-') {
+        if (in_array(($item['service_type'] ?? 'pppoe'), ['pppoe', 'hotspot_member'], true) && !empty($item['phone']) && $item['phone'] !== '-') {
             $phoneClean = preg_replace('/[^0-9]/', '', (string) $item['phone']);
             if (str_starts_with($phoneClean, '0')) {
                 $phoneClean = '62' . substr($phoneClean, 1);
@@ -1529,7 +1532,7 @@ class DashboardController extends Controller
         $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
 
         // Cache dataset dasar per-scope (berbagi antar admin/NOC pada scope yang sama, bukan per user_id)
-        $baseCacheKey = 'realtime_dash_v2_' . md5(json_encode([
+        $baseCacheKey = 'realtime_dash_v3_' . md5(json_encode([
             $companyKey,
             $canViewAllAreas ? 'all' : $userAccessibleAreaIds,
             $areaId,
@@ -1702,10 +1705,14 @@ class DashboardController extends Controller
                 ]);
 
             $pppoeRaw = [];
+            $hotspotMemberRaw = [];
             $seenCust = [];
             $pppoeOnlineCount = 0;
             $pppoeDownCount = 0;
             $pppoeIsolirCount = 0;
+            $memberHotspotOnlineCount = 0;
+            $memberHotspotDownCount = 0;
+            $memberHotspotIsolirCount = 0;
 
             $causeLabels = [
                 'User-Request'    => 'Klien Memutuskan Koneksi (User-Request)',
@@ -1769,13 +1776,25 @@ class DashboardController extends Controller
 
                 if ($isIsolir) {
                     $statusKey = 'isolir';
-                    $pppoeIsolirCount++;
+                    if ($isMemberHotspot) {
+                        $memberHotspotIsolirCount++;
+                    } else {
+                        $pppoeIsolirCount++;
+                    }
                 } elseif ($isOnline) {
                     $statusKey = 'up';
-                    $pppoeOnlineCount++;
+                    if ($isMemberHotspot) {
+                        $memberHotspotOnlineCount++;
+                    } else {
+                        $pppoeOnlineCount++;
+                    }
                 } else {
                     $statusKey = 'down';
-                    $pppoeDownCount++;
+                    if ($isMemberHotspot) {
+                        $memberHotspotDownCount++;
+                    } else {
+                        $pppoeDownCount++;
+                    }
                 }
 
                 $hasRealSessionTime = $isOnline ? !empty($s?->acctstarttime) : !empty($last?->acctstoptime);
@@ -1808,10 +1827,10 @@ class DashboardController extends Controller
                     $causeDesc = 'Belum Terhubung / Offline';
                 }
 
-                $pppoeRaw[] = [
+                $rowItem = [
                     'id'               => $c->id,
-                    'service_type'     => 'pppoe',
-                    'access_label'     => $isMemberHotspot ? 'HOTSPOT' : 'PPPOE',
+                    'service_type'     => $isMemberHotspot ? 'hotspot_member' : 'pppoe',
+                    'access_label'     => $isMemberHotspot ? 'MEMBER HOTSPOT' : 'PPPOE',
                     'customer_code'    => (string) ($c->customer_code ?? '-'),
                     'name'             => (string) ($c->name ?? 'Pelanggan'),
                     'phone'            => (string) ($c->phone ?? '-'),
@@ -1828,15 +1847,26 @@ class DashboardController extends Controller
                     'disconnect_cause' => $causeDesc,
                     'package_name'     => (string) ($c->package_name ?? 'Paket Reguler'),
                 ];
+
+                if ($isMemberHotspot) {
+                    $hotspotMemberRaw[] = $rowItem;
+                } else {
+                    $pppoeRaw[] = $rowItem;
+                }
             }
 
-            usort($pppoeRaw, static function ($a, $b) {
+            $sortByEvent = static function ($a, $b) {
                 $realCmp = ((int) $b['has_real_event']) <=> ((int) $a['has_real_event']);
                 return $realCmp !== 0 ? $realCmp : ($b['event_ts'] <=> $a['event_ts']);
-            });
+            };
+            usort($pppoeRaw, $sortByEvent);
+            usort($hotspotMemberRaw, $sortByEvent);
 
             $pppoeTotal = count($pppoeRaw);
             $pppoeUptimeRate = $pppoeTotal > 0 ? round(($pppoeOnlineCount / $pppoeTotal) * 100, 1) : 100;
+
+            $memberHotspotTotal = count($hotspotMemberRaw);
+            $memberHotspotUptimeRate = $memberHotspotTotal > 0 ? round(($memberHotspotOnlineCount / $memberHotspotTotal) * 100, 1) : 100;
 
             // ── 3. Data Hotspot & Voucher Terjual Hari Ini ──────────────────────────────
             $hotspotRaw = [];
@@ -1914,12 +1944,63 @@ class DashboardController extends Controller
                         ];
                     }
 
-                    // Daftar sesi Hotspot terbaru (50 item)
-                    $sampleVouchers = Voucher::with(['profile:id,name,price', 'reseller.user:id,name'])
-                        ->whereIn('status', ['used', 'expired'])
-                        ->orderByDesc('used_at')
-                        ->take(50)
-                        ->get(['id', 'code', 'username', 'status', 'profile_id', 'reseller_id', 'used_at', 'updated_at']);
+                    // Hitung akurat SELURUH voucher aktif/terpakai (Online vs Offline) tanpa batas 50 sampel
+                    $usedVouchersAll = Voucher::query()
+                        ->where('status', 'used')
+                        ->applyScopes()
+                        ->toBase()
+                        ->get(['id', 'code', 'username']);
+
+                    $onlineVoucherIds = [];
+                    foreach ($usedVouchersAll as $uv) {
+                        $vUser = $uv->username ?: $uv->code;
+                        $vKey = strtolower(trim((string) $vUser));
+                        $isVOnline = ($vKey !== '') && (isset($onlineLookup[$vKey]) || isset($activeHotspotMap[$vKey]));
+                        if ($isVOnline) {
+                            $hotspotOnlineCount++;
+                            $onlineVoucherIds[] = (int) $uv->id;
+                        } else {
+                            $hotspotDownCount++;
+                        }
+                    }
+
+                    // Cek juga voucher berstatus available yang baru saja login di Hotspot aktif sebelum cron sync
+                    if (!empty($activeHotspotMap)) {
+                        $activeHotspotKeys = array_keys($activeHotspotMap);
+                        $newlyOnlineAvail = Voucher::query()
+                            ->where('status', 'available')
+                            ->where(function ($q) use ($activeHotspotKeys) {
+                                $q->whereIn('username', $activeHotspotKeys)
+                                  ->orWhereIn('code', $activeHotspotKeys);
+                            })
+                            ->applyScopes()
+                            ->toBase()
+                            ->get(['id']);
+                        foreach ($newlyOnlineAvail as $nav) {
+                            $hotspotOnlineCount++;
+                            $onlineVoucherIds[] = (int) $nav->id;
+                        }
+                    }
+
+                    // Daftar sesi Voucher Hotspot terbaru (prioritaskan yang sedang online, lalu terbaru used/expired, max 50)
+                    $previewIds = array_slice($onlineVoucherIds, 0, 30);
+                    $onlinePreviewVouchers = !empty($previewIds)
+                        ? Voucher::with(['profile:id,name,price', 'reseller.user:id,name'])
+                            ->whereIn('id', $previewIds)
+                            ->get(['id', 'code', 'username', 'status', 'profile_id', 'reseller_id', 'used_at', 'updated_at'])
+                        : collect();
+
+                    $remainingLimit = max(0, 50 - $onlinePreviewVouchers->count());
+                    $recentSampleVouchers = $remainingLimit > 0
+                        ? Voucher::with(['profile:id,name,price', 'reseller.user:id,name'])
+                            ->whereIn('status', ['used', 'expired'])
+                            ->when(!empty($previewIds), fn($q) => $q->whereNotIn('id', $previewIds))
+                            ->orderByDesc('used_at')
+                            ->take($remainingLimit)
+                            ->get(['id', 'code', 'username', 'status', 'profile_id', 'reseller_id', 'used_at', 'updated_at'])
+                        : collect();
+
+                    $sampleVouchers = $onlinePreviewVouchers->concat($recentSampleVouchers);
 
                     foreach ($sampleVouchers as $v) {
                         $vUser = $v->username ?: $v->code;
@@ -1929,24 +2010,21 @@ class DashboardController extends Controller
                         $isVOnline = !is_null($vSession) || isset($activeHotspotMap[$vUserKey]);
                         if ($isVOnline) {
                             $vStatus = 'up';
-                            $hotspotOnlineCount++;
                         } elseif ($v->status === 'expired') {
                             $vStatus = 'expired';
-                            $hotspotDownCount++;
                         } else {
                             $vStatus = 'down';
-                            $hotspotDownCount++;
                         }
 
                         $usedRaw = $vSession?->acctstarttime ?: ($vLast?->acctstoptime ?: ($v->used_at ?: $v->updated_at));
                         $usedTs = (int) strtotime((string) $usedRaw);
-                        $disconnectCause = $vStatus === 'up' ? 'Sesi Aktif' : ($vStatus === 'expired' ? 'Masa Aktif Habis (Expired)' : 'Masa Aktif Selesai / Offline');
+                        $disconnectCause = $vStatus === 'up' ? 'Sesi Aktif' : ($vStatus === 'expired' ? 'Masa Aktif Habis (Expired)' : 'Sesi Offline / Terputus');
                         $hotspotRaw[] = [
                             'id'               => $v->id,
                             'service_type'     => 'hotspot',
-                            'access_label'     => 'HOTSPOT',
+                            'access_label'     => 'VOUCHER',
                             'customer_code'    => (string) $v->code,
-                            'name'             => 'Hotspot: ' . $v->code,
+                            'name'             => 'Voucher: ' . $v->code,
                             'phone'            => '-',
                             'username'         => (string) $vUser,
                             'area_name'        => 'Hotspot Area',
@@ -2025,11 +2103,15 @@ class DashboardController extends Controller
             $recentSingleDownsRaw = [];
             $nowTs = time();
 
-            $isGlobalOutageOrNoRadius = ($pppoeTotal > 20 && $pppoeOnlineCount === 0);
+            $allCustomerRaw = array_merge($pppoeRaw, $hotspotMemberRaw);
+            $totalCustomerCount = $pppoeTotal + $memberHotspotTotal;
+            $totalCustomerOnline = $pppoeOnlineCount + $memberHotspotOnlineCount;
+
+            $isGlobalOutageOrNoRadius = ($totalCustomerCount > 20 && $totalCustomerOnline === 0);
             if (!$isGlobalOutageOrNoRadius) {
                 $odpGroups = [];
                 $areaGroups = [];
-                foreach ($pppoeRaw as $item) {
+                foreach ($allCustomerRaw as $item) {
                     if ($item['status'] !== 'down' || empty($item['has_real_event'])) continue;
                     $ageSec = $item['event_ts'] > 0 ? ($nowTs - $item['event_ts']) : 999999;
                     if ($ageSec < 0) $ageSec = 0;
@@ -2110,7 +2192,7 @@ class DashboardController extends Controller
             }
 
             // ── 6. Gabung & Urutkan Feed Mentah ────────────────────────────────────────
-            $allEventsRaw = array_merge($pppoeRaw, $hotspotRaw);
+            $allEventsRaw = array_merge($pppoeRaw, $hotspotMemberRaw, $hotspotRaw);
             usort($allEventsRaw, static function ($a, $b) {
                 $realCmp = ((int) $b['has_real_event']) <=> ((int) $a['has_real_event']);
                 return $realCmp !== 0 ? $realCmp : ($b['event_ts'] <=> $a['event_ts']);
@@ -2241,31 +2323,44 @@ class DashboardController extends Controller
             );
             $alertFingerprint = !empty($fingerprintParts) ? md5(implode('|', $fingerprintParts)) : '';
 
-            // Siapkan preview modal PPPoE (50 teratas: prioritaskan yang down terbaru agar sample kartu selalu terisi)
-            $pppoePreviewRaw = array_slice($pppoeRaw, 0, 50);
-            $hasDownInPreview = false;
-            foreach ($pppoePreviewRaw as $pItem) {
-                if ($pItem['status'] === 'down') { $hasDownInPreview = true; break; }
-            }
-            if (!$hasDownInPreview && $pppoeDownCount > 0) {
-                $downSamples = array_slice(array_values(array_filter($pppoeRaw, fn($i) => $i['status'] === 'down')), 0, 5);
-                $pppoePreviewRaw = array_slice(array_merge($downSamples, $pppoePreviewRaw), 0, 50);
-            }
+            // Siapkan preview modal PPPoE & Hotspot Member (50 teratas: prioritaskan yang down terbaru agar sample kartu selalu terisi)
+            $buildCustomerPreview = static function (array $rows, int $downCount): array {
+                $preview = array_slice($rows, 0, 50);
+                $hasDown = false;
+                foreach ($preview as $pItem) {
+                    if ($pItem['status'] === 'down') { $hasDown = true; break; }
+                }
+                if (!$hasDown && $downCount > 0) {
+                    $downSamples = array_slice(array_values(array_filter($rows, fn($i) => $i['status'] === 'down')), 0, 5);
+                    $preview = array_slice(array_merge($downSamples, $preview), 0, 50);
+                }
+                return $preview;
+            };
+            $pppoePreviewRaw = $buildCustomerPreview($pppoeRaw, $pppoeDownCount);
+            $hotspotMemberPreviewRaw = $buildCustomerPreview($hotspotMemberRaw, $memberHotspotDownCount);
 
             return [
-                'all_events_raw'        => $allEventsRaw,
-                'pppoe_preview_raw'     => $pppoePreviewRaw,
-                'hotspot_preview_raw'   => array_slice($hotspotRaw, 0, 50),
-                'capacity'              => $capacity,
-                'traffic'               => $realTraffic,
-                'pppoe_meta'            => [
+                'all_events_raw'             => $allEventsRaw,
+                'pppoe_preview_raw'          => $pppoePreviewRaw,
+                'hotspot_member_preview_raw' => $hotspotMemberPreviewRaw,
+                'hotspot_preview_raw'        => array_slice($hotspotRaw, 0, 50),
+                'capacity'                   => $capacity,
+                'traffic'                    => $realTraffic,
+                'pppoe_meta'                 => [
                     'online'      => $pppoeOnlineCount,
                     'down'        => $pppoeDownCount,
                     'isolir'      => $pppoeIsolirCount,
                     'total'       => $pppoeTotal,
                     'uptime_rate' => $pppoeUptimeRate,
                 ],
-                'hotspot_meta'          => [
+                'hotspot_member_meta'        => [
+                    'online'      => $memberHotspotOnlineCount,
+                    'down'        => $memberHotspotDownCount,
+                    'isolir'      => $memberHotspotIsolirCount,
+                    'total'       => $memberHotspotTotal,
+                    'uptime_rate' => $memberHotspotUptimeRate,
+                ],
+                'hotspot_meta'               => [
                     'online'      => $hotspotOnlineCount,
                     'down'        => $hotspotDownCount,
                     'expired'     => $expiredVoucherCount,
@@ -2332,7 +2427,10 @@ class DashboardController extends Controller
 
         if ($service !== 'all') {
             $serviceLower = strtolower((string) $service);
-            $events = array_values(array_filter($events, static fn($ev) => $ev['service_type'] === $serviceLower || strtolower((string) ($ev['access_label'] ?? '')) === $serviceLower));
+            if ($serviceLower === 'voucher') {
+                $serviceLower = 'hotspot';
+            }
+            $events = array_values(array_filter($events, static fn($ev) => $ev['service_type'] === $serviceLower));
         }
 
         if ($statusFilter !== 'all') {
@@ -2359,25 +2457,31 @@ class DashboardController extends Controller
 
         $connectionFeed = array_map(fn($it) => $this->formatRealtimeFeedItem($it), $pageSlice);
         $pppoePreview = array_map(fn($it) => $this->formatRealtimeFeedItem($it), $base['pppoe_preview_raw']);
+        $hotspotMemberPreview = array_map(fn($it) => $this->formatRealtimeFeedItem($it), $base['hotspot_member_preview_raw'] ?? []);
         $hotspotPreview = array_map(fn($it) => $this->formatRealtimeFeedItem($it), $base['hotspot_preview_raw']);
 
         $capacity = $base['capacity'];
         $maxCapacity = max(1, (int) ($capacity['max_capacity'] ?? 0));
         $pppoeMeta = $base['pppoe_meta'];
+        $hotspotMemberMeta = $base['hotspot_member_meta'] ?? ['online' => 0, 'down' => 0, 'isolir' => 0, 'total' => 0, 'uptime_rate' => 100];
         $hotspotMeta = $base['hotspot_meta'];
 
         $pppoeActiveTarget = max(0, (int) ($pppoeMeta['online'] ?? 0) + (int) ($pppoeMeta['down'] ?? 0));
+        $hotspotMemberActiveTarget = max(0, (int) ($hotspotMemberMeta['online'] ?? 0) + (int) ($hotspotMemberMeta['down'] ?? 0));
         $hotspotActiveTarget = max(0, (int) ($hotspotMeta['total'] ?? 0));
 
         if ($service === 'pppoe') {
             $effectiveOnline = $pppoeMeta['online'];
             $effectiveTotalActive = $pppoeActiveTarget;
-        } elseif ($service === 'hotspot') {
+        } elseif ($service === 'hotspot_member') {
+            $effectiveOnline = $hotspotMemberMeta['online'];
+            $effectiveTotalActive = $hotspotMemberActiveTarget;
+        } elseif ($service === 'hotspot' || $service === 'voucher') {
             $effectiveOnline = $hotspotMeta['online'];
             $effectiveTotalActive = $hotspotActiveTarget;
         } else {
-            $effectiveOnline = $pppoeMeta['online'] + $hotspotMeta['online'];
-            $effectiveTotalActive = $pppoeActiveTarget + $hotspotActiveTarget;
+            $effectiveOnline = $pppoeMeta['online'] + $hotspotMemberMeta['online'] + $hotspotMeta['online'];
+            $effectiveTotalActive = $pppoeActiveTarget + $hotspotMemberActiveTarget + $hotspotActiveTarget;
         }
 
         return [
@@ -2388,7 +2492,15 @@ class DashboardController extends Controller
             'capacity_cpu_load'     => $capacity['cpu_load'] ?? null,
             'capacity_devices'      => $capacity['devices'] ?? [],
             'online_voucher'        => $hotspotMeta['online'],
-            'online_billing'        => $pppoeMeta['online'],
+            'offline_voucher'       => $hotspotMeta['down'],
+            'available_voucher'     => $hotspotMeta['available'],
+            'online_billing'        => $pppoeMeta['online'] + $hotspotMemberMeta['online'],
+            'online_pppoe'          => $pppoeMeta['online'],
+            'offline_pppoe'         => $pppoeMeta['down'],
+            'isolir_pppoe'          => $pppoeMeta['isolir'],
+            'online_hotspot_member' => $hotspotMemberMeta['online'],
+            'offline_hotspot_member'=> $hotspotMemberMeta['down'],
+            'isolir_hotspot_member' => $hotspotMemberMeta['isolir'],
             'pending_count'         => $base['pending_count'],
             'expired_voucher_count' => $base['expired_voucher_count'],
             'expired_vouchers'      => $base['expired_vouchers'],
@@ -2399,6 +2511,7 @@ class DashboardController extends Controller
             'period_label'          => $base['period_label'],
             'traffic'               => $base['traffic'],
             'pppoe'                 => array_merge($pppoeMeta, ['items' => $pppoePreview]),
+            'hotspot_member'        => array_merge($hotspotMemberMeta, ['items' => $hotspotMemberPreview]),
             'hotspot'               => array_merge($hotspotMeta, ['items' => $hotspotPreview]),
             'topup'                 => $base['topup'],
             'voucher_sales'         => $base['voucher_sales'],

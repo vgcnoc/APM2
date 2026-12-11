@@ -313,7 +313,8 @@
                     >
                         <option value="all">Semua Layanan</option>
                         <option value="pppoe">Hanya PPPoE</option>
-                        <option value="hotspot">Hanya Hotspot</option>
+                        <option value="hotspot_member">Hanya Hotspot / Member</option>
+                        <option value="hotspot">Hanya Voucher Hotspot</option>
                     </select>
                 </div>
 
@@ -550,8 +551,8 @@
             </div>
         </div>
 
-        <!-- ═══ 4. MIDDLE SECTION: PPPoE, HOTSPOT, ISI SALDO, VOUCHER TERJUAL ═══ -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
+        <!-- ═══ 4A. SERVICE STATUS ROW: PPPoE, HOTSPOT / MEMBER, & VOUCHER HOTSPOT ═══ -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-5">
             <!-- 1. PPPoE Online & Down Card -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
                 <div>
@@ -562,7 +563,7 @@
                             </div>
                             <div>
                                 <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Layanan PPPoE</h4>
-                                <h3 class="text-sm font-black text-slate-900 dark:text-white">Pelanggan Rumah</h3>
+                                <h3 class="text-sm font-black text-slate-900 dark:text-white">Pelanggan PPPoE</h3>
                             </div>
                         </div>
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-50 dark:bg-sky-950 text-sky-600 border border-sky-200/60">
@@ -570,14 +571,14 @@
                         </span>
                     </div>
 
-                    <!-- 3 Stat Blocks (UP, DOWN, ISOLIR) -->
+                    <!-- 3 Stat Blocks (ONLINE, OFFLINE, ISOLIR) -->
                     <div class="grid grid-cols-3 gap-2 mb-3">
                         <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40 text-center">
-                            <p class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">UP</p>
+                            <p class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">ONLINE</p>
                             <p class="text-base font-black text-emerald-700 dark:text-emerald-300 font-mono">{{ pppoeStats.online }}</p>
                         </div>
                         <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/40 text-center">
-                            <p class="text-[10px] font-bold text-rose-600 dark:text-rose-400">DOWN</p>
+                            <p class="text-[10px] font-bold text-rose-600 dark:text-rose-400">OFFLINE</p>
                             <p class="text-base font-black text-rose-700 dark:text-rose-300 font-mono">{{ pppoeStats.down }}</p>
                         </div>
                         <div class="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-900/40 text-center">
@@ -608,14 +609,77 @@
                 <button
                     @click="activeModal = 'pppoe_all'"
                     type="button"
-                    class="w-full py-2 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1"
+                    class="w-full py-2 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer"
                 >
                     <span>Rincian PPPoE ({{ pppoeStats.total }})</span>
                     <span>→</span>
                 </button>
             </div>
 
-            <!-- 2. Hotspot Voucher Online & Down Card -->
+            <!-- 2. Hotspot Member (Pelanggan Non-Voucher) Card -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <div class="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 flex items-center justify-center text-lg">
+                                📶
+                            </div>
+                            <div>
+                                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Hotspot / Member</h4>
+                                <h3 class="text-sm font-black text-slate-900 dark:text-white">Pelanggan Hotspot</h3>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-950 text-indigo-600 border border-indigo-200/60">
+                            {{ hotspotMemberStats.uptime_rate }}% UP
+                        </span>
+                    </div>
+
+                    <!-- 3 Stat Blocks (ONLINE, OFFLINE, ISOLIR) -->
+                    <div class="grid grid-cols-3 gap-2 mb-3">
+                        <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40 text-center">
+                            <p class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">ONLINE</p>
+                            <p class="text-base font-black text-emerald-700 dark:text-emerald-300 font-mono">{{ hotspotMemberStats.online }}</p>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/40 text-center">
+                            <p class="text-[10px] font-bold text-rose-600 dark:text-rose-400">OFFLINE</p>
+                            <p class="text-base font-black text-rose-700 dark:text-rose-300 font-mono">{{ hotspotMemberStats.down }}</p>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-900/40 text-center">
+                            <p class="text-[10px] font-bold text-amber-600 dark:text-amber-400">ISOLIR</p>
+                            <p class="text-base font-black text-amber-700 dark:text-amber-300 font-mono">{{ hotspotMemberStats.isolir }}</p>
+                        </div>
+                    </div>
+
+                    <!-- Mini sample list of down Hotspot Member -->
+                    <div class="space-y-1.5 mb-3">
+                        <div
+                            v-for="item in hotspotMemberDownSample"
+                            :key="item.id"
+                            class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-[11px]"
+                        >
+                            <div class="min-w-0 pr-2">
+                                <p class="font-bold text-slate-800 dark:text-slate-200 truncate">{{ item.name }}</p>
+                                <p class="text-[10px] text-rose-500 font-medium truncate">{{ item.disconnect_cause }}</p>
+                            </div>
+                            <span class="text-[10px] font-mono text-slate-400 shrink-0">{{ item.time_ago }}</span>
+                        </div>
+                        <p v-if="!hotspotMemberDownSample.length" class="text-[11px] text-center py-1 font-medium" :class="hotspotMemberStats.total > 0 ? 'text-emerald-600' : 'text-slate-400'">
+                            {{ hotspotMemberStats.total > 0 ? '✓ Seluruh member hotspot saat ini online' : 'Belum ada pelanggan paket Hotspot Member' }}
+                        </p>
+                    </div>
+                </div>
+
+                <button
+                    @click="activeModal = 'hotspot_member_all'"
+                    type="button"
+                    class="w-full py-2 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer"
+                >
+                    <span>Rincian Hotspot Member ({{ hotspotMemberStats.total }})</span>
+                    <span>→</span>
+                </button>
+            </div>
+
+            <!-- 3. Voucher Hotspot Online, Offline, Expired & Stok Card -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
                 <div>
                     <div class="flex items-center justify-between mb-3">
@@ -624,8 +688,8 @@
                                 🎟️
                             </div>
                             <div>
-                                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Layanan Hotspot</h4>
-                                <h3 class="text-sm font-black text-slate-900 dark:text-white">Voucher Aktif</h3>
+                                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Voucher Hotspot</h4>
+                                <h3 class="text-sm font-black text-slate-900 dark:text-white">Sesi &amp; Stok Voucher</h3>
                             </div>
                         </div>
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-50 dark:bg-purple-950 text-purple-600 border border-purple-200/60">
@@ -633,26 +697,30 @@
                         </span>
                     </div>
 
-                    <!-- 3 Stat Blocks (UP, DOWN, STOK) -->
-                    <div class="grid grid-cols-3 gap-2 mb-3">
-                        <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40 text-center">
-                            <p class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">UP</p>
-                            <p class="text-base font-black text-emerald-700 dark:text-emerald-300 font-mono">{{ hotspotStats.online }}</p>
+                    <!-- 4 Stat Blocks (ONLINE, OFFLINE, EXPIRED, STOK) -->
+                    <div class="grid grid-cols-4 gap-1.5 mb-3">
+                        <div class="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40 text-center">
+                            <p class="text-[9px] font-bold text-emerald-600 dark:text-emerald-400">ONLINE</p>
+                            <p class="text-sm font-black text-emerald-700 dark:text-emerald-300 font-mono">{{ hotspotStats.online }}</p>
+                        </div>
+                        <div class="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 text-center">
+                            <p class="text-[9px] font-bold text-slate-500 dark:text-slate-400">OFFLINE</p>
+                            <p class="text-sm font-black text-slate-700 dark:text-slate-200 font-mono">{{ hotspotStats.down }}</p>
                         </div>
                         <div
                             @click="activeModal = 'expired_vouchers'"
-                            class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/40 text-center cursor-pointer hover:bg-rose-100 dark:hover:bg-rose-900/60 transition group"
+                            class="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/40 text-center cursor-pointer hover:bg-rose-100 dark:hover:bg-rose-900/60 transition group"
                             title="Klik untuk kelola & hapus voucher expired"
                         >
-                            <p class="text-[10px] font-bold text-rose-600 dark:text-rose-400 flex items-center justify-center gap-1">
-                                <span>EXPIRED</span>
-                                <span class="text-[9px] opacity-75 group-hover:scale-110">🗑️</span>
+                            <p class="text-[9px] font-bold text-rose-600 dark:text-rose-400 flex items-center justify-center gap-0.5">
+                                <span>EXP</span>
+                                <span class="text-[8px] opacity-75 group-hover:scale-110">🗑️</span>
                             </p>
-                            <p class="text-base font-black text-rose-700 dark:text-rose-300 font-mono">{{ stats.expired_voucher_count ?? hotspotStats.expired ?? hotspotStats.down }}</p>
+                            <p class="text-sm font-black text-rose-700 dark:text-rose-300 font-mono">{{ stats.expired_voucher_count ?? hotspotStats.expired ?? 0 }}</p>
                         </div>
-                        <div class="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/40 text-center">
-                            <p class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">STOK</p>
-                            <p class="text-base font-black text-indigo-700 dark:text-indigo-300 font-mono">{{ hotspotStats.available }}</p>
+                        <div class="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/40 text-center">
+                            <p class="text-[9px] font-bold text-indigo-600 dark:text-indigo-400">STOK</p>
+                            <p class="text-sm font-black text-indigo-700 dark:text-indigo-300 font-mono">{{ hotspotStats.available }}</p>
                         </div>
                     </div>
 
@@ -678,14 +746,17 @@
                 <button
                     @click="activeModal = 'hotspot_all'"
                     type="button"
-                    class="w-full py-2 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1"
+                    class="w-full py-2 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer"
                 >
-                    <span>Rincian Sesi Hotspot</span>
+                    <span>Rincian Voucher ({{ hotspotStats.total }})</span>
                     <span>→</span>
                 </button>
             </div>
+        </div>
 
-            <!-- 3. Isi Saldo Reseller Hari Ini Card -->
+        <!-- ═══ 4B. FINANCIAL ROW: ISI SALDO AGEN & PENJUALAN VOUCHER ═══ -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+            <!-- 1. Isi Saldo Reseller Hari Ini Card -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
                 <div>
                     <div class="flex items-center justify-between mb-3">
@@ -909,8 +980,8 @@
                             <td class="py-3 px-4">
                                 <div class="flex items-center gap-2">
                                     <span
-                                        class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wide"
-                                        :class="(item.access_label || item.service_type || 'pppoe').toLowerCase() === 'pppoe' ? 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300' : 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'"
+                                        class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wide shrink-0"
+                                        :class="item.service_type === 'pppoe' ? 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300' : (item.service_type === 'hotspot_member' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300' : 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300')"
                                     >
                                         {{ item.access_label || item.service_type }}
                                     </span>
@@ -1265,24 +1336,24 @@
             </div>
         </div>
 
-        <!-- ═══ 8. MODAL DETAIL PPPOE & HOTSPOT KONEKSI ═══ -->
-        <div v-if="activeModal === 'pppoe_all' || activeModal === 'hotspot_all'" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+        <!-- ═══ 8. MODAL DETAIL PPPOE, HOTSPOT MEMBER & VOUCHER KONEKSI ═══ -->
+        <div v-if="activeModal === 'pppoe_all' || activeModal === 'hotspot_member_all' || activeModal === 'hotspot_all'" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
             <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-3xl w-full shadow-2xl border border-slate-100 dark:border-slate-800 overflow-hidden">
                 <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                     <div class="flex items-center gap-2.5">
-                        <span class="text-xl">{{ activeModal === 'pppoe_all' ? '🏠' : '🎟️' }}</span>
+                        <span class="text-xl">{{ activeModal === 'pppoe_all' ? '🏠' : (activeModal === 'hotspot_member_all' ? '📶' : '🎟️') }}</span>
                         <h3 class="text-base font-black text-slate-900 dark:text-white">
-                            {{ activeModal === 'pppoe_all' ? 'Daftar Sesi Pelanggan PPPoE (UP & DOWN)' : 'Daftar Sesi Voucher Hotspot (UP & DOWN)' }}
+                            {{ activeModal === 'pppoe_all' ? 'Daftar Sesi Pelanggan PPPoE (ONLINE & OFFLINE)' : (activeModal === 'hotspot_member_all' ? 'Daftar Sesi Hotspot / Member (ONLINE & OFFLINE)' : 'Daftar Sesi Voucher Hotspot (ONLINE & OFFLINE)') }}
                         </h3>
                     </div>
-                    <button @click="activeModal = null" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-600 flex items-center justify-center">
+                    <button @click="activeModal = null" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer">
                         ✕
                     </button>
                 </div>
 
                 <div class="p-6 max-h-[440px] overflow-y-auto space-y-2">
                     <div
-                        v-for="item in (activeModal === 'pppoe_all' ? pppoeStats.items : hotspotStats.items)"
+                        v-for="item in (activeModal === 'pppoe_all' ? pppoeStats.items : (activeModal === 'hotspot_member_all' ? hotspotMemberStats.items : hotspotStats.items))"
                         :key="item.id"
                         class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center justify-between gap-3"
                     >
@@ -1314,6 +1385,12 @@
                             </a>
                         </div>
                     </div>
+                    <p
+                        v-if="!(activeModal === 'pppoe_all' ? pppoeStats.items : (activeModal === 'hotspot_member_all' ? hotspotMemberStats.items : hotspotStats.items))?.length"
+                        class="text-xs text-center text-slate-400 py-8"
+                    >
+                        Belum ada data sesi pada layanan ini.
+                    </p>
                 </div>
 
                 <div class="p-4 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-100 dark:border-slate-800 flex justify-end">
@@ -1647,6 +1724,19 @@ const pppoeStats = computed(() => stats.value.pppoe || {
 
 const pppoeDownSample = computed(() => {
     return (pppoeStats.value.items || []).filter((i) => i.status === 'down').slice(0, 3);
+});
+
+const hotspotMemberStats = computed(() => stats.value.hotspot_member || {
+    online: 0,
+    down: 0,
+    isolir: 0,
+    total: 0,
+    uptime_rate: 100,
+    items: [],
+});
+
+const hotspotMemberDownSample = computed(() => {
+    return (hotspotMemberStats.value.items || []).filter((i) => i.status === 'down').slice(0, 3);
 });
 
 const hotspotStats = computed(() => stats.value.hotspot || {

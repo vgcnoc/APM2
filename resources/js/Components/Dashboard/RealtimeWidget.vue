@@ -77,15 +77,15 @@
                 </div>
             </div>
 
-            <!-- ═══ ROW 2: Online: Voucher / Billing ═══ -->
-            <div class="space-y-2">
-                <div class="flex items-center justify-between">
+            <!-- ═══ ROW 2: Rincian Online & Offline (PPPoE / Hotspot Member / Voucher) ═══ -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
                     <div>
                         <p class="text-xs font-bold text-slate-500 dark:text-slate-400 tracking-wide">
-                            Online: <span class="text-emerald-500 font-extrabold">Voucher</span>/<span class="text-sky-500 font-extrabold">Billing</span>
+                            Online: <span class="text-sky-500 font-extrabold">PPPoE</span> · <span class="text-indigo-500 font-extrabold">Member</span> · <span class="text-emerald-500 font-extrabold">Voucher</span>
                         </p>
                         <p class="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5">
-                            {{ formatNumber(currentStats.online_voucher) }}<span class="text-slate-400 font-semibold text-lg">/{{ formatNumber(currentStats.online_billing) }}</span>
+                            {{ formatNumber(onlinePppoeCount) }}<span class="text-slate-400 font-semibold text-lg">/{{ formatNumber(onlineMemberCount) }}/{{ formatNumber(onlineVoucherCount) }}</span>
                         </p>
                     </div>
                     <div class="flex items-center gap-2">
@@ -106,39 +106,76 @@
                     </div>
                 </div>
 
-                <!-- Dual Striped Bar: Green (Voucher) + Cyan (Billing) -->
+                <!-- Triple Striped Bar: Sky (PPPoE) + Indigo (Hotspot Member) + Emerald (Voucher) -->
                 <div class="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-5 overflow-hidden shadow-inner flex relative items-center">
-                    <!-- Voucher Segment -->
+                    <!-- PPPoE Segment -->
                     <div
-                        v-if="currentStats.online_voucher > 0"
-                        class="h-full bg-emerald-500 transition-all duration-700 ease-out flex items-center justify-center relative striped-bar"
-                        :style="{ width: `${voucherPercent}%` }"
-                        :title="`Voucher Online: ${formatNumber(currentStats.online_voucher)}`"
+                        v-if="onlinePppoeCount > 0"
+                        class="h-full bg-sky-500 transition-all duration-700 ease-out flex items-center justify-center relative striped-bar"
+                        :style="{ width: `${pppoePercent}%` }"
+                        :title="`PPPoE Online: ${formatNumber(onlinePppoeCount)} | Offline: ${formatNumber(offlinePppoeCount)}`"
                     >
-                        <span v-if="voucherPercent > 6" class="text-[10px] font-black text-white px-1 truncate select-none drop-shadow-sm">
-                            {{ formatNumber(currentStats.online_voucher) }}
+                        <span v-if="pppoePercent > 8" class="text-[10px] font-black text-white px-1 truncate select-none drop-shadow-sm">
+                            {{ formatNumber(onlinePppoeCount) }}
                         </span>
                     </div>
 
-                    <!-- Billing Segment -->
+                    <!-- Hotspot Member Segment -->
                     <div
-                        v-if="currentStats.online_billing > 0"
-                        class="h-full bg-sky-400 transition-all duration-700 ease-out flex items-center justify-center relative striped-bar"
-                        :style="{ width: `${billingPercent}%` }"
-                        :title="`Billing (PPPoE) Online: ${formatNumber(currentStats.online_billing)}`"
+                        v-if="onlineMemberCount > 0"
+                        class="h-full bg-indigo-500 transition-all duration-700 ease-out flex items-center justify-center relative striped-bar"
+                        :style="{ width: `${memberPercent}%` }"
+                        :title="`Hotspot Member Online: ${formatNumber(onlineMemberCount)} | Offline: ${formatNumber(offlineMemberCount)}`"
                     >
-                        <span v-if="billingPercent > 8" class="text-[10px] font-black text-white px-1 truncate select-none drop-shadow-sm">
-                            {{ formatNumber(currentStats.online_billing) }}
+                        <span v-if="memberPercent > 6" class="text-[10px] font-black text-white px-1 truncate select-none drop-shadow-sm">
+                            {{ formatNumber(onlineMemberCount) }}
+                        </span>
+                    </div>
+
+                    <!-- Voucher Segment -->
+                    <div
+                        v-if="onlineVoucherCount > 0"
+                        class="h-full bg-emerald-500 transition-all duration-700 ease-out flex items-center justify-center relative striped-bar"
+                        :style="{ width: `${voucherPercent}%` }"
+                        :title="`Voucher Online: ${formatNumber(onlineVoucherCount)} | Offline: ${formatNumber(offlineVoucherCount)}`"
+                    >
+                        <span v-if="voucherPercent > 6" class="text-[10px] font-black text-white px-1 truncate select-none drop-shadow-sm">
+                            {{ formatNumber(onlineVoucherCount) }}
                         </span>
                     </div>
 
                     <!-- Zero Online State -->
                     <span
-                        v-if="!currentStats.online_voucher && !currentStats.online_billing"
+                        v-if="!onlinePppoeCount && !onlineMemberCount && !onlineVoucherCount"
                         class="text-[10px] font-bold text-slate-400 dark:text-slate-500 px-2.5 flex items-center h-full select-none"
                     >
                         0 Sesi Online
                     </span>
+                </div>
+
+                <!-- 3-Service Compact Online / Offline Breakdown -->
+                <div class="grid grid-cols-3 gap-2 pt-0.5">
+                    <div class="rounded-xl px-2.5 py-1.5 bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/60 dark:border-sky-900/50">
+                        <p class="text-[10px] font-extrabold text-sky-700 dark:text-sky-300 uppercase tracking-wide truncate">PPPoE</p>
+                        <div class="flex items-center justify-between gap-1 mt-0.5 font-mono text-[11px]">
+                            <span class="font-black text-emerald-600 dark:text-emerald-400" title="PPPoE Online">{{ formatNumber(onlinePppoeCount) }} <span class="text-[9px] font-sans font-bold">ON</span></span>
+                            <span class="font-bold text-rose-500 dark:text-rose-400" title="PPPoE Offline">{{ formatNumber(offlinePppoeCount) }} <span class="text-[9px] font-sans">OFF</span></span>
+                        </div>
+                    </div>
+                    <div class="rounded-xl px-2.5 py-1.5 bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-900/50">
+                        <p class="text-[10px] font-extrabold text-indigo-700 dark:text-indigo-300 uppercase tracking-wide truncate">Hotspot / Member</p>
+                        <div class="flex items-center justify-between gap-1 mt-0.5 font-mono text-[11px]">
+                            <span class="font-black text-emerald-600 dark:text-emerald-400" title="Hotspot Member Online">{{ formatNumber(onlineMemberCount) }} <span class="text-[9px] font-sans font-bold">ON</span></span>
+                            <span class="font-bold text-rose-500 dark:text-rose-400" title="Hotspot Member Offline">{{ formatNumber(offlineMemberCount) }} <span class="text-[9px] font-sans">OFF</span></span>
+                        </div>
+                    </div>
+                    <div class="rounded-xl px-2.5 py-1.5 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-900/50" :title="`Stok voucher tersedia: ${formatNumber(availableVoucherCount)}`">
+                        <p class="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 uppercase tracking-wide truncate">Voucher</p>
+                        <div class="flex items-center justify-between gap-1 mt-0.5 font-mono text-[11px]">
+                            <span class="font-black text-emerald-600 dark:text-emerald-400" title="Voucher Online">{{ formatNumber(onlineVoucherCount) }} <span class="text-[9px] font-sans font-bold">ON</span></span>
+                            <span class="font-bold text-rose-500 dark:text-rose-400" title="Voucher Offline (terpakai tapi tidak aktif)">{{ formatNumber(offlineVoucherCount) }} <span class="text-[9px] font-sans">OFF</span></span>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -535,18 +572,23 @@ const cpuLoadClass = computed(() => {
     return 'text-emerald-500';
 });
 
-// Row 2: Voucher % vs Billing %
-const voucherPercent = computed(() => {
-    const max = Math.max(onlineTargetTotal.value, (currentStats.value.online_voucher || 0) + (currentStats.value.online_billing || 0), 1);
-    const voucher = currentStats.value.online_voucher || 0;
-    return Math.min(100, Math.max(0, (voucher / max) * 100));
+// Row 2: Rincian 3 Layanan (PPPoE, Hotspot Member, Voucher)
+const onlinePppoeCount = computed(() => {
+    const val = currentStats.value.online_pppoe;
+    if (val !== undefined && val !== null) return Number(val) || 0;
+    return Number(currentStats.value.online_billing) || 0;
 });
+const offlinePppoeCount = computed(() => Number(currentStats.value.offline_pppoe ?? currentStats.value.pppoe?.down ?? 0) || 0);
+const onlineMemberCount = computed(() => Number(currentStats.value.online_hotspot_member ?? currentStats.value.hotspot_member?.online ?? 0) || 0);
+const offlineMemberCount = computed(() => Number(currentStats.value.offline_hotspot_member ?? currentStats.value.hotspot_member?.down ?? 0) || 0);
+const onlineVoucherCount = computed(() => Number(currentStats.value.online_voucher ?? currentStats.value.hotspot?.online ?? 0) || 0);
+const offlineVoucherCount = computed(() => Number(currentStats.value.offline_voucher ?? currentStats.value.hotspot?.down ?? 0) || 0);
+const availableVoucherCount = computed(() => Number(currentStats.value.available_voucher ?? currentStats.value.hotspot?.available ?? 0) || 0);
 
-const billingPercent = computed(() => {
-    const max = Math.max(onlineTargetTotal.value, (currentStats.value.online_voucher || 0) + (currentStats.value.online_billing || 0), 1);
-    const billing = currentStats.value.online_billing || 0;
-    return Math.min(100, Math.max(0, (billing / max) * 100));
-});
+const onlineBarMax = computed(() => Math.max(onlineTargetTotal.value, onlinePppoeCount.value + onlineMemberCount.value + onlineVoucherCount.value, 1));
+const pppoePercent = computed(() => Math.min(100, Math.max(0, (onlinePppoeCount.value / onlineBarMax.value) * 100)));
+const memberPercent = computed(() => Math.min(100, Math.max(0, (onlineMemberCount.value / onlineBarMax.value) * 100)));
+const voucherPercent = computed(() => Math.min(100, Math.max(0, (onlineVoucherCount.value / onlineBarMax.value) * 100)));
 
 // Row 3: Unpaid % vs Isolir %
 const unpaidPercent = computed(() => {
