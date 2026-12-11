@@ -44,6 +44,7 @@ class CustomerPortalHotspotCredentialsTest extends TestCase
             $t->string('name');
             $t->string('email')->unique();
             $t->string('password')->nullable();
+            $t->string('remember_token', 100)->nullable();
             $t->string('role')->default('customer');
             $t->timestamps();
         });
@@ -709,5 +710,49 @@ class CustomerPortalHotspotCredentialsTest extends TestCase
 
         // RadAcct online session is now closed
         $this->assertSame(0, RadAcct::online()->where('username', 'kick_me')->count());
+    }
+
+    public function test_portal_user_can_change_own_login_password_safely(): void
+    {
+        [$user] = $this->makeCustomer('hotspot', 'HOTSPOT/MEMBER', 'u_pass_test', 'hs1234');
+
+        // Guest ditolak
+        $this->postJson('/profile/password', [
+            'current_password' => 'secret123',
+            'password' => 'BaruAman2026!',
+            'password_confirmation' => 'BaruAman2026!',
+        ])->assertStatus(401);
+
+        // Password lama salah ditolak
+        $this->actingAs($user)->postJson('/profile/password', [
+            'current_password' => 'salah999',
+            'password' => 'BaruAman2026!',
+            'password_confirmation' => 'BaruAman2026!',
+        ])->assertStatus(422)->assertJsonValidationErrors(['current_password']);
+
+        // Password baru sama dengan lama ditolak
+        $this->actingAs($user)->postJson('/profile/password', [
+            'current_password' => 'secret123',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+        ])->assertStatus(422)->assertJsonValidationErrors(['password']);
+
+        // Konfirmasi tidak cocok ditolak
+        $this->actingAs($user)->postJson('/profile/password', [
+            'current_password' => 'secret123',
+            'password' => 'BaruAman2026!',
+            'password_confirmation' => 'Beda123456',
+        ])->assertStatus(422)->assertJsonValidationErrors(['password']);
+
+        // Sukses ganti password & verifikasi tidak double-hash
+        $this->actingAs($user)->postJson('/profile/password', [
+            'current_password' => 'secret123',
+            'password' => 'BaruAman2026!',
+            'password_confirmation' => 'BaruAman2026!',
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $user->refresh();
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('BaruAman2026!', $user->password));
+        $this->assertFalse(\Illuminate\Support\Facades\Hash::check('secret123', $user->password));
     }
 }

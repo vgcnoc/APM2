@@ -231,6 +231,16 @@
                                         Mitra Reseller
                                     </div>
                                 </div>
+                                <button
+                                    type="button"
+                                    @click="openChangePassword"
+                                    class="w-full text-left flex items-center gap-2 px-4 py-2 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+                                >
+                                    <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                                    </svg>
+                                    <span>Ganti Password</span>
+                                </button>
                                 <Link 
                                     v-if="isAdmin"
                                     href="/" 
@@ -353,6 +363,18 @@
                         <span>Tagihan & Kasbon</span>
                     </Link>
 
+                    <!-- Ganti Password -->
+                    <button
+                        type="button"
+                        @click="openChangePassword"
+                        class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors cursor-pointer"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                        </svg>
+                        <span>Ganti Password</span>
+                    </button>
+
                     <!-- Link to Admin Panel for Admin / Superadmin -->
                     <Link 
                         v-if="isAdmin"
@@ -383,6 +405,8 @@
                 <p class="text-[11px] text-slate-400 dark:text-slate-500">Portal Mitra &amp; Reseller</p>
             </div>
         </footer>
+
+        <ChangePasswordModal :show="showChangePassword" @close="showChangePassword = false" />
     </div>
 </template>
 
@@ -391,6 +415,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import AppLogo from '@/Components/AppLogo.vue';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
+import ChangePasswordModal from '@/Components/ChangePasswordModal.vue';
 import { initTheme } from '@/Composables/useTheme';
 
 const page = usePage();
@@ -415,6 +440,14 @@ const showUserMenu = ref(false);
 const showMobileMenu = ref(false);
 const showVoucherDropdown = ref(false);
 const mobileVoucherOpen = ref(true);
+const showChangePassword = ref(false);
+
+const openChangePassword = () => {
+    showUserMenu.value = false;
+    showMobileMenu.value = false;
+    showVoucherDropdown.value = false;
+    showChangePassword.value = true;
+};
 
 const voucherDropdownRef = ref(null);
 const userDropdownRef = ref(null);

@@ -427,4 +427,76 @@ class UserController extends Controller
         
         return back();
     }
+
+    /**
+     * Ubah password login milik pengguna yang sedang login (Area Pelanggan & Client Area Reseller).
+     */
+    public function updateOwnPassword(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Sesi login tidak ditemukan. Silakan login kembali.',
+            ], 401);
+        }
+
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:6', 'max:128', 'confirmed'],
+        ], [
+            'current_password.required' => 'Password saat ini wajib diisi.',
+            'password.required' => 'Password baru wajib diisi.',
+            'password.min' => 'Password baru minimal 6 karakter.',
+            'password.max' => 'Password baru maksimal 128 karakter.',
+            'password.confirmed' => 'Konfirmasi password baru tidak cocok.',
+        ]);
+
+        if (!Hash::check($validated['current_password'], (string) $user->password)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Password saat ini tidak sesuai.',
+                'errors' => [
+                    'current_password' => ['Password saat ini tidak sesuai.'],
+                ],
+            ], 422);
+        }
+
+        if (Hash::check($validated['password'], (string) $user->password)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Password baru tidak boleh sama dengan password saat ini.',
+                'errors' => [
+                    'password' => ['Password baru tidak boleh sama dengan password saat ini.'],
+                ],
+            ], 422);
+        }
+
+        $user->forceFill([
+            'password' => Hash::make($validated['password']),
+            'remember_token' => \Illuminate\Support\Str::random(60),
+        ])->save();
+
+        if ($request->hasSession()) {
+            $request->session()->put('password_hash_web', $user->getAuthPassword());
+            $request->session()->regenerate();
+        }
+
+        try {
+            \App\Models\AuditLog::createLog(
+                'Ubah Password Login Mandiri',
+                'User',
+                ['user_id' => $user->id, 'email' => $user->email],
+                ['password_updated' => true],
+                "Pengguna {$user->name} ({$user->email}) mengubah password login akun secara mandiri."
+            );
+        } catch (\Throwable $e) {
+            Log::warning('[UserController::updateOwnPassword] AuditLog error: ' . $e->getMessage());
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password login akun Anda berhasil diperbarui. Gunakan password baru untuk login berikutnya.',
+        ]);
+    }
 }
