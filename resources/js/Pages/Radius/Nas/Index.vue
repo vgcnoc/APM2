@@ -1026,12 +1026,40 @@ function confirmDeleteNas(nasItem) {
         if (result.isConfirmed) {
             router.post(`/radius/nas/${nasItem.id}/delete`, {}, {
                 preserveScroll: true,
-                onSuccess: () => {
+                onSuccess: (page) => {
+                    const errMsg = page?.props?.flash?.error;
+                    const okMsg = page?.props?.flash?.success;
+                    if (errMsg) {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Gagal Menghapus NAS',
+                            text: errMsg,
+                            confirmButtonColor: '#e11d48',
+                        });
+                        return;
+                    }
                     if (selectedNasId.value === nasItem.id) {
                         selectedNasId.value = '';
                         generatedScript.value = '';
                     }
-                }
+                    Swal.fire({
+                        toast: true,
+                        position: 'top-end',
+                        icon: 'success',
+                        title: okMsg || 'NAS berhasil dihapus.',
+                        showConfirmButton: false,
+                        timer: 3000,
+                        timerProgressBar: true,
+                    });
+                },
+                onError: () => {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Gagal Menghapus NAS',
+                        text: 'Terjadi kesalahan saat menghapus data NAS. Silakan coba lagi.',
+                        confirmButtonColor: '#e11d48',
+                    });
+                },
             });
         }
     });

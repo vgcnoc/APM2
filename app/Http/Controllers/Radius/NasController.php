@@ -104,12 +104,17 @@ class NasController extends Controller
     public function destroy(Nas $nas, NasManagementService $manager)
     {
         $this->authorizeNas($nas);
-        if (Router::withoutGlobalScopes()->where('nas_id', $nas->id)->exists()) {
-            return back()->with('error', 'NAS masih terhubung ke Data Router. Hapus melalui menu Data Router agar relasi jaringan tidak rusak.');
-        }
+
+        // Hapus otomatis rekaman Router yang terhubung dengan NAS ini agar sinkron dengan menu Data Router
+        Router::withoutGlobalScopes()
+            ->where('nas_id', $nas->id)
+            ->get()
+            ->each
+            ->delete();
+
         $manager->delete($nas);
         $state = app(NasConfigurationService::class)->afterMutation();
-        return redirect()->route('radius.nas.index')->with($state['success'] ? 'success' : 'error', 'NAS dihapus. '.$state['message']);
+        return redirect()->route('radius.nas.index')->with($state['success'] ? 'success' : 'error', 'NAS & Data Router terhubung berhasil dihapus. '.$state['message']);
     }
 
     public function regenerate(Nas $nas, NasManagementService $manager)
