@@ -27,7 +27,7 @@ class RouterConnectionService
             }
             $client = app(RouterOsApiClient::class);
             try {
-                $client->connect($nas->apiHost(), $port, $nas->api_user, (string) $nas->api_password, 1.5);
+                $client->connect($nas->apiHost(), $port, $nas->api_user, (string) $nas->api_password, 3.0);
                 $client->command('/system/resource/print', ['.proplist' => 'uptime']);
                 return array_replace($result, ['status' => 'online', 'state' => 'api_ready', 'api_authenticated' => true, 'message' => 'API terautentikasi'.($result['accounting_fresh'] ? '; accounting mutakhir.' : '; accounting belum mutakhir.')]);
             } catch (Throwable $e) {
