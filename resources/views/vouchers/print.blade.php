@@ -1585,8 +1585,10 @@
                             $profile = $voucher->profile;
                             $price = (float) ($profile->price ?? 0);
                             $priceLabel = $price > 0 ? ('Rp ' . number_format($price, 0, ',', '.')) : 'GRATIS';
-                            $duration = $profile->duration ?? '-';
+                            $rawDuration = $profile->duration ?? '-';
+                            $duration = ($rawDuration === 'Mengikuti Pelanggan') ? 'Aktif Langganan' : $rawDuration;
                             $profileName = $profile->name ?? 'Paket Hotspot';
+                            $customerOwnerLabel = trim((string) ($voucher->display_customer_label ?? ''));
 
                             $uName = (string) ($voucher->username ?? $voucher->code ?? '');
                             $uPass = (string) ($voucher->password ?? '');
@@ -1678,6 +1680,12 @@
                                                 @endif
                                             </div>
                                         </div>
+
+                                        @if($customerOwnerLabel !== '')
+                                            <div style="font-size: 9px; font-weight: 800; color: #334155; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 6px; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ $customerOwnerLabel }}">
+                                                👤 {{ $customerOwnerLabel }}
+                                            </div>
+                                        @endif
 
                                         <div class="v-cred-wrap">
                                             <div class="v-cred-box">

@@ -418,11 +418,22 @@
                         </div>
 
                         <div v-if="customer.ont?.free_hotspot" class="mt-5 p-4 bg-amber-50 rounded-xl border border-amber-200">
-                            <div class="flex items-center gap-2 mb-4">
+                            <div class="flex items-center justify-between gap-2 flex-wrap mb-4">
                                 <span class="text-sm font-bold text-amber-900 uppercase tracking-wider flex items-center gap-2">
                                     <span class="bg-amber-200 p-1 rounded-md text-amber-700">🎁</span>
                                     Gratis 1 User Hotspot Aktif
                                 </span>
+                                <a
+                                    v-if="customer.ont?.hotspot_user"
+                                    :href="`/vouchers/print?customer_ids=${customer.id}`"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors"
+                                    title="Cetak kartu Username & Password Hotspot agar pelanggan tidak lupa"
+                                >
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                                    <span>Print Kartu Hotspot</span>
+                                </a>
                             </div>
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
                                 <div>

@@ -996,6 +996,16 @@
                         </svg>
                     </div>
 
+                    <button
+                        v-if="selectedCustomers.length > 0"
+                        type="button"
+                        @click="printSelectedCustomers"
+                        class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                        <span>Print Terpilih ({{ selectedCustomers.length }})</span>
+                    </button>
+
                     <button 
                         v-if="searchCustomer || connectionStatusFilter" 
                         @click="resetCustomerFilter" 
@@ -1035,6 +1045,15 @@
                     <table class="min-w-full divide-y divide-gray-200">
                         <thead class="bg-gray-50/80">
                             <tr>
+                                <th class="px-4 py-4 text-left w-10">
+                                    <input
+                                        type="checkbox"
+                                        :checked="isAllCustomersSelected"
+                                        @change="toggleSelectAllCustomers"
+                                        class="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                        title="Pilih semua pelanggan yang siap cetak di halaman ini"
+                                    />
+                                </th>
                                 <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Nama Pelanggan</th>
                                 <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">ID & Paket</th>
                                 <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Hotspot User</th>
@@ -1057,6 +1076,16 @@
                                 ]"
                                 class="transition-colors"
                             >
+                                <td class="px-4 py-4 whitespace-nowrap">
+                                    <input
+                                        type="checkbox"
+                                        :value="customer.id"
+                                        v-model="selectedCustomers"
+                                        :disabled="!customer.ont?.hotspot_user"
+                                        class="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                                        title="Pilih untuk cetak kartu Hotspot"
+                                    />
+                                </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     <div class="text-sm font-bold text-gray-900">{{ customer.name }}</div>
                                     <div class="text-xs text-gray-500">{{ customer.area_model?.name || customer.area || 'Area -' }}</div>
@@ -1140,21 +1169,33 @@
                                     </div>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-right text-xs font-semibold">
-                                    <button 
-                                        v-if="can('vouchers_free_sync_customer')"
-                                        @click="syncVoucherForCustomer(customer)" 
-                                        :disabled="syncingCustomer === customer.id"
-                                        class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-bold border border-indigo-200 transition-all flex items-center gap-1.5 ml-auto disabled:opacity-50"
-                                    >
-                                        <svg v-if="syncingCustomer === customer.id" class="animate-spin w-3.5 h-3.5 text-indigo-700" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                                        <svg v-else class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                                        <span>{{ syncingCustomer === customer.id ? 'Menyinkronkan...' : 'Sinkron / Buat Voucher' }}</span>
-                                    </button>
+                                    <div class="inline-flex items-center justify-end gap-2">
+                                        <button
+                                            v-if="customer.ont?.hotspot_user"
+                                            type="button"
+                                            @click="printCustomerHotspot(customer)"
+                                            class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl font-bold border border-emerald-200 transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                                            title="Cetak kartu Username & Password Hotspot agar pelanggan tidak lupa"
+                                        >
+                                            <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                                            <span>Print</span>
+                                        </button>
+                                        <button 
+                                            v-if="can('vouchers_free_sync_customer')"
+                                            @click="syncVoucherForCustomer(customer)" 
+                                            :disabled="syncingCustomer === customer.id"
+                                            class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-bold border border-indigo-200 transition-all inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                                        >
+                                            <svg v-if="syncingCustomer === customer.id" class="animate-spin w-3.5 h-3.5 text-indigo-700" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                                            <svg v-else class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                            <span>{{ syncingCustomer === customer.id ? 'Menyinkronkan...' : 'Sinkron / Buat Voucher' }}</span>
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
 
                             <tr v-if="!customers.data || customers.data.length === 0">
-                                <td colspan="7" class="px-6 py-8 text-center text-gray-500">
+                                <td colspan="8" class="px-6 py-8 text-center text-gray-500">
                                     <div class="flex flex-col items-center justify-center">
                                         <svg class="w-10 h-10 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
                                         <p class="text-sm font-medium">Tidak ada data pelanggan dengan fasilitas Free Hotspot ONT.</p>
@@ -2095,6 +2136,31 @@ const printSelected = () => {
 
 const printSingle = (id) => {
     window.open(`/vouchers/print?ids=${id}`, '_blank');
+};
+
+// Print & Selection for Pelanggan ONT Hotspot Gratis
+const selectedCustomers = ref([]);
+const printablePageCustomers = computed(() => {
+    return (props.customers?.data || []).filter((c) => Boolean(c?.ont?.hotspot_user));
+});
+const isAllCustomersSelected = computed(() => {
+    const list = printablePageCustomers.value;
+    return list.length > 0 && list.every((c) => selectedCustomers.value.includes(c.id));
+});
+const toggleSelectAllCustomers = (e) => {
+    if (e.target.checked) {
+        selectedCustomers.value = printablePageCustomers.value.map((c) => c.id);
+    } else {
+        selectedCustomers.value = [];
+    }
+};
+const printCustomerHotspot = (customer) => {
+    if (!customer?.ont?.hotspot_user) return;
+    window.open(`/vouchers/print?customer_ids=${customer.id}`, '_blank');
+};
+const printSelectedCustomers = () => {
+    if (selectedCustomers.value.length === 0) return;
+    window.open(`/vouchers/print?customer_ids=${selectedCustomers.value.join(',')}`, '_blank');
 };
 
 const bulkDelete = () => {

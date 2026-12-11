@@ -279,13 +279,17 @@ class VoucherController extends Controller
                   $m->whereNull('access_mode')
                     ->orWhereRaw("UPPER(access_mode) NOT LIKE '%HOTSPOT%' AND UPPER(access_mode) != 'MEMBER'");
               });
-        })->count();
+        })->whereDoesntHave('package', fn ($pq) => $pq->whereRaw("LOWER(COALESCE(access_mode, '')) = 'hotspot'"))->count();
         $ontEmpty = (clone $baseCustQuery)->whereHas('ont', function ($q) {
             $q->where('free_hotspot', true)
               ->where(function ($sub) {
                   $sub->whereNull('hotspot_user')->orWhere('hotspot_user', '');
+              })
+              ->where(function ($m) {
+                  $m->whereNull('access_mode')
+                    ->orWhereRaw("UPPER(access_mode) NOT LIKE '%HOTSPOT%' AND UPPER(access_mode) != 'MEMBER'");
               });
-        })->count();
+        })->whereDoesntHave('package', fn ($pq) => $pq->whereRaw("LOWER(COALESCE(access_mode, '')) = 'hotspot'"))->count();
 
         // 4. Profil Voucher yang tersedia (Hanya profil non-pelanggan ONT)
         $freeProfiles = VoucherProfile::where('is_customer_free', false)
@@ -1934,20 +1938,75 @@ class VoucherController extends Controller
 
     public function print(Request $request)
     {
-        $rawIds = $request->input('ids');
-        if (is_string($rawIds)) {
-            $ids = array_filter(explode(',', $rawIds));
+        $rawCustomerIds = $request->input('customer_ids');
+        if (is_string($rawCustomerIds)) {
+            $customerIds = array_values(array_filter(array_map('intval', explode(',', $rawCustomerIds))));
         } else {
-            $ids = (array) $rawIds;
+            $customerIds = array_values(array_filter(array_map('intval', (array) $rawCustomerIds)));
         }
 
-        $query = Voucher::with(['profile', 'reseller.customer', 'reseller.user', 'customer']);
-        if (!empty($ids)) {
-            $query->whereIn('vouchers.id', $ids);
-        }
+        if (!empty($customerIds)) {
+            $freeProfile = VoucherProfile::where('is_customer_free', true)->first()
+                ?? new VoucherProfile([
+                    'name' => 'Hotspot Gratis Pelanggan',
+                    'price' => 0,
+                    'duration' => 'Aktif Langganan',
+                    'limit_rate' => '5M/5M',
+                    'shared_users' => 1,
+                    'is_customer_free' => true,
+                ]);
 
-        $this->applyResellerFilter($query);
-        $vouchers = $query->latest('vouchers.id')->get();
+            $customersForPrint = Customer::with(['ont', 'package', 'areaModel'])
+                ->whereIn('id', $customerIds)
+                ->get()
+                ->sortBy(fn ($c) => array_search($c->id, $customerIds, true))
+                ->values();
+
+            $vouchers = collect();
+            foreach ($customersForPrint as $cust) {
+                $ont = $cust->ont;
+                $hsUser = trim((string) ($ont?->hotspot_user ?? ''));
+                if ($hsUser === '') {
+                    continue;
+                }
+                $hsPass = trim((string) ($ont?->hotspot_password ?? ''));
+                $v = new Voucher([
+                    'voucher_profile_id' => $freeProfile->id,
+                    'customer_id' => $cust->id,
+                    'code' => $hsUser,
+                    'username' => $hsUser,
+                    'password' => $hsPass !== '' ? $hsPass : $hsUser,
+                    'status' => 'used',
+                    'is_active' => true,
+                    'is_free' => true,
+                    'payment_method' => 'free',
+                ]);
+                $v->setRelation('profile', $freeProfile);
+                $v->setRelation('customer', $cust);
+                $v->display_customer_label = trim($cust->name . ($cust->customer_code ? " ({$cust->customer_code})" : ''));
+                $vouchers->push($v);
+            }
+        } else {
+            $rawIds = $request->input('ids');
+            if (is_string($rawIds)) {
+                $ids = array_filter(explode(',', $rawIds));
+            } else {
+                $ids = (array) $rawIds;
+            }
+
+            $query = Voucher::with(['profile', 'reseller.customer', 'reseller.user', 'customer']);
+            if (!empty($ids)) {
+                $query->whereIn('vouchers.id', $ids);
+            }
+
+            $this->applyResellerFilter($query);
+            $vouchers = $query->latest('vouchers.id')->get();
+            foreach ($vouchers as $v) {
+                if ($v->customer) {
+                    $v->display_customer_label = trim($v->customer->name . ($v->customer->customer_code ? " ({$v->customer->customer_code})" : ''));
+                }
+            }
+        }
 
         // Format nomor WA agar rapi dibaca (misal: 0812-3456-7890)
         $formatDisplayWa = function (?string $raw): ?string {
