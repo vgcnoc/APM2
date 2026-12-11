@@ -24,6 +24,7 @@ use App\Models\MaterialTransaction;
 use App\Models\MaterialTransactionItem;
 use App\Models\CustomerInstalledMaterial;
 use App\Models\Setting;
+use App\Support\NetworkCredentials;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -1554,10 +1555,10 @@ class DataMigrationService
             }
 
             if (count($row) === count($headers)) {
-                $data[] = array_combine($headers, array_map('trim', $row));
+                $data[] = NetworkCredentials::importRow($headers, $row);
             } elseif (count($row) > 1) {
                 $padded = array_pad($row, count($headers), '');
-                $data[] = array_combine($headers, array_slice($padded, 0, count($headers)));
+                $data[] = NetworkCredentials::importRow($headers, array_slice($padded, 0, count($headers)));
             }
         }
 
@@ -2225,10 +2226,10 @@ class DataMigrationService
         $userLogin = trim((string)($row['user_login_ont'] ?? $row['user_ont'] ?? $row['login_user'] ?? $row['username_ont'] ?? $row['user_login'] ?? 'admin'));
         $passLogin = trim((string)($row['pass_login_ont'] ?? $row['pass_ont'] ?? $row['login_password'] ?? $row['password_ont'] ?? $row['pass_login'] ?? 'admin'));
         $pppoeUser = trim((string)($row['username_pppoe'] ?? $row['pppoe_user'] ?? $row['user_pppoe'] ?? $row['akun_pppoe'] ?? ''));
-        $pppoePass = trim((string)($row['password_pppoe'] ?? $row['pppoe_password'] ?? $row['pass_pppoe'] ?? ''));
+        $pppoePass = (string)($row['password_pppoe'] ?? $row['pppoe_password'] ?? $row['pass_pppoe'] ?? '');
         $freeHotspot = in_array(strtolower(trim((string)($row['free_hotspot'] ?? $row['hotspot_gratis'] ?? ''))), ['1', 'true', 'ya', 'yes']);
         $userHotspot = trim((string)($row['user_hotspot'] ?? $row['hotspot_user'] ?? ''));
-        $passHotspot = trim((string)($row['pass_hotspot'] ?? $row['hotspot_password'] ?? ''));
+        $passHotspot = (string)($row['pass_hotspot'] ?? $row['hotspot_password'] ?? '');
 
         $mapped = [
             'customer_code' => $customerCode ?: null,
@@ -2263,7 +2264,7 @@ class DataMigrationService
             'tipe_model' => $row['tipe_model'] ?? $row['model'] ?? 'F609',
             'redaman_rx' => self::parseRxPower($row['redaman_rx'] ?? null, -20.0),
             'username_pppoe' => $pppoeUser ?: null,
-            'password_pppoe' => $pppoePass ?: null,
+            'password_pppoe' => $pppoePass !== '' ? $pppoePass : null,
             'vlan_id' => $row['vlan_id'] ?? null,
             'mode_akses' => $row['mode_akses'] ?? ($serviceStatus === 'free_home' ? 'VOUCHER' : 'PPPOE'),
             'tgl_jadwal_survey' => $surveyScheduleDate,
@@ -2914,7 +2915,7 @@ class DataMigrationService
                 'rx_power' => $ontRx,
                 'initial_rx_power' => $ontRx,
                 'pppoe_user' => !empty($data['username_pppoe']) ? substr(trim((string)$data['username_pppoe']), 0, 100) : ($ont?->pppoe_user),
-                'pppoe_password' => !empty($data['password_pppoe']) ? substr(trim((string)$data['password_pppoe']), 0, 100) : ($ont?->pppoe_password),
+                'pppoe_password' => isset($data['password_pppoe']) && (string)$data['password_pppoe'] !== '' ? (string)$data['password_pppoe'] : ($ont?->pppoe_password),
                 'vlan_id' => !empty($data['vlan_id']) ? substr(trim((string)$data['vlan_id']), 0, 50) : ($ont?->vlan_id),
                 'access_mode' => $data['mode_akses'] ?? ($data['service_status'] === 'free_home' ? 'VOUCHER' : ($ont?->access_mode ?: 'PPPOE')),
                 'ip_login' => !empty($data['ip_login_ont']) ? $data['ip_login_ont'] : ($ont?->ip_login ?: '192.168.1.1'),
@@ -2924,7 +2925,7 @@ class DataMigrationService
                 'end_time' => !empty($data['jam_selesai_pasang']) ? $data['jam_selesai_pasang'] : ($ont?->end_time ?: '11:00'),
                 'free_hotspot' => (bool)($data['free_hotspot'] ?? ($ont?->free_hotspot ?? false)),
                 'hotspot_user' => !empty($data['user_hotspot']) ? substr(trim((string)$data['user_hotspot']), 0, 100) : ($ont?->hotspot_user),
-                'hotspot_password' => !empty($data['pass_hotspot']) ? substr(trim((string)$data['pass_hotspot']), 0, 100) : ($ont?->hotspot_password),
+                'hotspot_password' => isset($data['pass_hotspot']) && (string)$data['pass_hotspot'] !== '' ? (string)$data['pass_hotspot'] : ($ont?->hotspot_password),
                 'status' => in_array($targetCust->status, ['terminated', 'canceled']) ? 'inactive' : 'active',
             ];
 
