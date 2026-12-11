@@ -915,7 +915,7 @@ class RadiusService
      * @param  string[]  $usernames
      * @return array{kicked: int, coa_kicked: int, api_kicked: int, cookies_removed: int, radacct_closed: int}
      */
-    public function forceDisconnectUsernames(Customer $customer, array $usernames, bool $removeHotspotCookies = true): array
+    public function forceDisconnectUsernames(Customer $customer, array $usernames, bool $removeHotspotCookies = true, bool $includePpp = true): array
     {
         $targets = array_values(array_unique(array_filter(
             array_map(static fn ($u) => trim((string) $u), $usernames),
@@ -1097,17 +1097,19 @@ class RadiusService
                     Log::debug("[RADIUS] Hotspot active kick error on {$host}: " . $e->getMessage());
                 }
 
-                try {
-                    $pppRows = $client->command('/ppp/active/print', ['.proplist' => '.id,name'])['rows'] ?? [];
-                    foreach ($pppRows as $pr) {
-                        $u = mb_strtolower(trim((string) ($pr['name'] ?? '')));
-                        if (!empty($pr['.id']) && $u !== '' && in_array($u, $targetLowers, true)) {
-                            $client->command('/ppp/active/remove', ['.id' => $pr['.id']]);
-                            $summary['api_kicked']++;
+                if ($includePpp) {
+                    try {
+                        $pppRows = $client->command('/ppp/active/print', ['.proplist' => '.id,name'])['rows'] ?? [];
+                        foreach ($pppRows as $pr) {
+                            $u = mb_strtolower(trim((string) ($pr['name'] ?? '')));
+                            if (!empty($pr['.id']) && $u !== '' && in_array($u, $targetLowers, true)) {
+                                $client->command('/ppp/active/remove', ['.id' => $pr['.id']]);
+                                $summary['api_kicked']++;
+                            }
                         }
+                    } catch (\Throwable $e) {
+                        Log::debug("[RADIUS] PPP active kick error on {$host}: " . $e->getMessage());
                     }
-                } catch (\Throwable $e) {
-                    Log::debug("[RADIUS] PPP active kick error on {$host}: " . $e->getMessage());
                 }
             } catch (\Throwable $e) {
                 Log::warning("[RADIUS] RouterOS API auto-kick {$host}:{$port} customer #{$customer->id} gagal: " . $e->getMessage());

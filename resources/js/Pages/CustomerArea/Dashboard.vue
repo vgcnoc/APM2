@@ -50,6 +50,8 @@ const formatDateTime = (dateStr) => {
 };
 
 // ── State Akun Hotspot / Member Self-Service ─────────────────────────────
+const isFreeHotspotAccount = computed(() => props.hotspotAccount?.account_type === 'free_hotspot');
+
 const hsState = ref({
     username: props.hotspotAccount?.username || '',
     password: props.hotspotAccount?.password || '',
@@ -487,13 +489,22 @@ const submitHotspotCredentials = async () => {
                     </div>
                     <div>
                         <div class="flex items-center gap-2 flex-wrap">
-                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Akun Login Hotspot / Member</h2>
-                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                Hotspot Member
+                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">
+                                {{ isFreeHotspotAccount ? 'Gratis 1 User Hotspot' : 'Akun Login Hotspot / Member' }}
+                            </h2>
+                            <span
+                                class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border"
+                                :class="isFreeHotspotAccount
+                                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'"
+                            >
+                                {{ isFreeHotspotAccount ? 'Gratis 1 User Hotspot' : 'Hotspot Member' }}
                             </span>
                         </div>
                         <p class="text-xs text-slate-500 mt-0.5">
-                            Kelola sendiri username & password login WiFi Hotspot Anda. Perubahan otomatis memutus sesi online sebelumnya.
+                            {{ isFreeHotspotAccount
+                                ? 'Kelola sendiri username & password Hotspot Gratis Anda. Hanya mengubah akun Hotspot — koneksi internet utama (PPPoE) Anda tidak tersentuh.'
+                                : 'Kelola sendiri username & password login WiFi Hotspot Anda. Perubahan otomatis memutus sesi online sebelumnya.' }}
                         </p>
                     </div>
                 </div>
@@ -651,7 +662,10 @@ const submitHotspotCredentials = async () => {
                 <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
                     <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                     <p class="leading-relaxed">
-                        <strong>Auto-Kick Sesi Online:</strong> Saat Anda menekan simpan, semua perangkat yang sedang terhubung dengan akun ini akan <strong>otomatis terputus</strong> dan harus login ulang menggunakan username & password baru.
+                        <strong>Auto-Kick Sesi Online:</strong>
+                        {{ isFreeHotspotAccount
+                            ? 'Saat disimpan, sesi Hotspot Gratis yang sedang online akan otomatis terputus dan harus login ulang dengan akun baru. Koneksi PPPoE utama rumah Anda tetap aman dan tidak terputus.'
+                            : 'Saat Anda menekan simpan, semua perangkat yang sedang terhubung dengan akun ini akan otomatis terputus dan harus login ulang menggunakan username & password baru.' }}
                     </p>
                 </div>
 

@@ -122,6 +122,11 @@ class CustomerAreaController extends Controller
 
         $hotspotAccount = $this->buildHotspotAccountProp($customer, $ownCustomer !== null, $isIsolated, $radius);
 
+        // Jangan pernah mengekspos kredensial PPPoE atau login perangkat ONT ke payload Portal Pelanggan
+        if ($customer->ont) {
+            $customer->ont->makeHidden(['pppoe_user', 'pppoe_password', 'login_user', 'login_password']);
+        }
+
         return Inertia::render('CustomerArea/Dashboard', [
             'customer' => $customer,
             'latestInvoice' => $latestInvoice,
@@ -133,27 +138,60 @@ class CustomerAreaController extends Controller
     }
 
     /**
-     * Siapkan data akun Hotspot/Member untuk ditampilkan di Portal Pelanggan.
-     * Mengembalikan null jika pelanggan bukan paket Hotspot/Member (mis. PPPoE).
+     * Tentukan tipe akun Hotspot yang boleh dikelola pelanggan di Portal:
+     * - 'hotspot_package' : Paket Hotspot / Member berlangganan
+     * - 'free_hotspot'    : Add-on Gratis 1 User Hotspot pada pelanggan PPPoE (HANYA ubah hotspot_user & hotspot_password)
+     * - null              : Tidak berhak (PPPoE murni tanpa free_hotspot)
+     */
+    private function resolvePortalHotspotType(Customer $customer, ?Ont $ont, RadiusService $radius): ?string
+    {
+        if ($radius->isHotspotPackageCustomer($customer, $ont)) {
+            return 'hotspot_package';
+        }
+
+        if ($ont && (bool) $ont->free_hotspot) {
+            return 'free_hotspot';
+        }
+
+        return null;
+    }
+
+    /**
+     * Siapkan data akun Hotspot untuk ditampilkan di Portal Pelanggan
+     * (mendukung paket Hotspot/Member maupun Gratis 1 User Hotspot; PPPoE user/pass tidak pernah diekspos/diubah).
      */
     private function buildHotspotAccountProp(Customer $customer, bool $isOwnCustomer, bool $isIsolated, RadiusService $radius): ?array
     {
         $ont = $customer->ont;
-        if (!$radius->isHotspotPackageCustomer($customer, $ont)) {
+        $accountType = $this->resolvePortalHotspotType($customer, $ont, $radius);
+        if ($accountType === null) {
             return null;
         }
 
-        $currentUser = trim((string) ($ont?->hotspot_user ?: $ont?->pppoe_user ?: ''));
-        $currentPass = (string) ($ont?->hotspot_password ?: $ont?->pppoe_password ?: '');
+        $isHotspotPackage = $accountType === 'hotspot_package';
+
+        // Untuk free_hotspot: HANYA baca hotspot_user & hotspot_password (JANGAN pernah fallback ke pppoe_user/pppoe_password!)
+        if ($isHotspotPackage) {
+            $currentUser = trim((string) ($ont?->hotspot_user ?: $ont?->pppoe_user ?: ''));
+            $currentPass = (string) ($ont?->hotspot_password ?: $ont?->pppoe_password ?: '');
+        } else {
+            $rawHsUser = trim((string) ($ont?->hotspot_user ?? ''));
+            $rawPppoeUser = trim((string) ($ont?->pppoe_user ?? ''));
+            $isConflicting = $rawHsUser !== '' && $rawPppoeUser !== '' && strcasecmp($rawHsUser, $rawPppoeUser) === 0;
+            $currentUser = $isConflicting ? '' : $rawHsUser;
+            $currentPass = $isConflicting ? '' : (string) ($ont?->hotspot_password ?? '');
+        }
 
         $onlineSessions = [];
         if ($currentUser !== '' && $radius->enabled()) {
             try {
-                $lookup = array_values(array_unique(array_filter([
-                    $currentUser,
-                    trim((string) ($ont?->pppoe_user ?? '')),
-                    trim((string) ($ont?->hotspot_user ?? '')),
-                ])));
+                $lookup = $isHotspotPackage
+                    ? array_values(array_unique(array_filter([
+                        $currentUser,
+                        trim((string) ($ont?->pppoe_user ?? '')),
+                        trim((string) ($ont?->hotspot_user ?? '')),
+                    ])))
+                    : [$currentUser];
 
                 $onlineSessions = RadAcct::online()
                     ->fresh()
@@ -174,22 +212,27 @@ class CustomerAreaController extends Controller
 
         $disabledReason = null;
         if (!$isOwnCustomer) {
-            $disabledReason = 'Mode pratinjau staf: hanya pemilik akun pelanggan yang dapat mengubah username & password.';
+            $disabledReason = 'Mode pratinjau staf: hanya pemilik akun pelanggan yang dapat mengubah username & password hotspot.';
         } elseif (!$ont) {
-            $disabledReason = 'Akun Hotspot/Member Anda belum teraktivasi oleh admin.';
+            $disabledReason = 'Akun Hotspot Anda belum teraktivasi oleh admin.';
         } elseif ($customer->connection_disabled) {
             $disabledReason = 'Koneksi Anda sedang dinonaktifkan sementara oleh admin. Hubungi support untuk bantuan.';
         } elseif (!in_array($customer->status, ['active', 'suspended'], true)) {
-            $disabledReason = 'Perubahan akun hanya tersedia saat status langganan Anda sudah aktif.';
+            $disabledReason = 'Perubahan akun hotspot hanya tersedia saat status langganan Anda sudah aktif.';
         }
+
+        $sharedDevice = $isHotspotPackage
+            ? max(1, (int) ($customer->package?->shared_device ?? 1))
+            : 1;
 
         return [
             'eligible' => true,
+            'account_type' => $accountType,
             'can_edit' => $disabledReason === null,
             'disabled_reason' => $disabledReason,
             'username' => $currentUser,
             'password' => $currentPass,
-            'shared_device' => max(1, (int) ($customer->package?->shared_device ?? 1)),
+            'shared_device' => $sharedDevice,
             'online_count' => count($onlineSessions),
             'online_sessions' => $onlineSessions,
             'is_isolated' => $isIsolated,
@@ -198,12 +241,20 @@ class CustomerAreaController extends Controller
 
     /**
      * Validasi anti-duplikasi yang aman privasi untuk portal pelanggan
-     * (tidak membocorkan nama/kode pelanggan lain).
+     * (tidak membocorkan nama/kode pelanggan lain, dan untuk free_hotspot melarang sama dengan pppoe_user sendiri).
      */
-    private function findSelfServiceUsernameConflict(string $username, Ont $ont, Customer $customer, RadiusService $radius): ?string
+    private function findSelfServiceUsernameConflict(string $username, Ont $ont, Customer $customer, RadiusService $radius, bool $isHotspotPackage): ?string
     {
         $trimmed = trim($username);
         $lower = mb_strtolower($trimmed);
+
+        // 0. Khusus PPPoE + Gratis 1 User Hotspot: DILARANG sama dengan pppoe_user milik sendiri!
+        if (!$isHotspotPackage) {
+            $ownPppoe = trim((string) ($ont->pppoe_user ?? ''));
+            if ($ownPppoe !== '' && strcasecmp($trimmed, $ownPppoe) === 0) {
+                return "Username Hotspot '{$trimmed}' tidak boleh sama dengan akun koneksi utama Anda. Silakan pilih username yang berbeda.";
+            }
+        }
 
         // 1. Cek bentrok dengan ONT / pelanggan lain (baik PPPoE maupun Hotspot)
         $dupOnt = Ont::withoutGlobalScopes()
@@ -234,13 +285,17 @@ class CustomerAreaController extends Controller
             return "Username '{$trimmed}' sudah digunakan oleh akun/voucher lain. Silakan pilih username yang berbeda.";
         }
 
-        // 3. Cek bentrok langsung di VizBillRadius radcheck (kecuali username lama milik ONT ini sendiri)
+        // 3. Cek bentrok langsung di VizBillRadius radcheck (kecuali username hotspot lama milik ONT ini sendiri)
         if ($radius->enabled()) {
             try {
-                $ownUsers = array_values(array_unique(array_map('mb_strtolower', array_filter([
-                    trim((string) ($ont->pppoe_user ?? '')),
-                    trim((string) ($ont->hotspot_user ?? '')),
-                ]))));
+                $ownUsers = $isHotspotPackage
+                    ? array_values(array_unique(array_map('mb_strtolower', array_filter([
+                        trim((string) ($ont->pppoe_user ?? '')),
+                        trim((string) ($ont->hotspot_user ?? '')),
+                    ]))))
+                    : array_values(array_unique(array_map('mb_strtolower', array_filter([
+                        trim((string) ($ont->hotspot_user ?? '')),
+                    ]))));
 
                 if (!in_array($lower, $ownUsers, true)) {
                     $existsInRad = RadCheck::whereRaw('LOWER(TRIM(username)) = ?', [$lower])->exists();
@@ -257,7 +312,7 @@ class CustomerAreaController extends Controller
     }
 
     /**
-     * Endpoint real-time cek ketersediaan username Hotspot/Member di Portal Pelanggan.
+     * Endpoint real-time cek ketersediaan username Hotspot di Portal Pelanggan.
      */
     public function checkHotspotUsername(Request $request, RadiusService $radius): JsonResponse
     {
@@ -267,12 +322,16 @@ class CustomerAreaController extends Controller
         }
 
         $customer->load(['package', 'ont']);
-        if (!$customer->ont || !$radius->isHotspotPackageCustomer($customer, $customer->ont)) {
-            return response()->json(['available' => false, 'message' => 'Fitur ini khusus untuk paket Hotspot / Member.'], 403);
+        $accountType = $this->resolvePortalHotspotType($customer, $customer->ont, $radius);
+        if (!$customer->ont || $accountType === null) {
+            return response()->json(['available' => false, 'message' => 'Fitur ini khusus untuk akun Hotspot / Member atau Gratis 1 User Hotspot.'], 403);
         }
 
+        $isHotspotPackage = $accountType === 'hotspot_package';
         $username = trim((string) $request->query('username', $request->input('username', '')));
-        $currentUser = trim((string) ($customer->ont->hotspot_user ?: $customer->ont->pppoe_user ?: ''));
+        $currentUser = $isHotspotPackage
+            ? trim((string) ($customer->ont->hotspot_user ?: $customer->ont->pppoe_user ?: ''))
+            : trim((string) ($customer->ont->hotspot_user ?? ''));
 
         if ($username === '') {
             return response()->json(['available' => false, 'message' => 'Username tidak boleh kosong.']);
@@ -294,6 +353,14 @@ class CustomerAreaController extends Controller
         }
 
         if ($currentUser !== '' && strcasecmp($username, $currentUser) === 0) {
+            // Untuk free_hotspot, pastikan currentUser tidak sedang bentrok dengan pppoe_user
+            if (!$isHotspotPackage && $customer->ont->pppoe_user && strcasecmp($username, trim((string) $customer->ont->pppoe_user)) === 0) {
+                return response()->json([
+                    'available' => false,
+                    'message' => "Username Hotspot '{$username}' tidak boleh sama dengan akun koneksi utama Anda. Silakan pilih username yang berbeda.",
+                ]);
+            }
+
             return response()->json([
                 'available' => true,
                 'is_current' => true,
@@ -301,7 +368,7 @@ class CustomerAreaController extends Controller
             ]);
         }
 
-        $conflict = $this->findSelfServiceUsernameConflict($username, $customer->ont, $customer, $radius);
+        $conflict = $this->findSelfServiceUsernameConflict($username, $customer->ont, $customer, $radius, $isHotspotPackage);
         if ($conflict) {
             return response()->json(['available' => false, 'message' => $conflict]);
         }
@@ -314,8 +381,9 @@ class CustomerAreaController extends Controller
     }
 
     /**
-     * Ubah Username & Password Hotspot/Member secara mandiri dari Portal Pelanggan,
-     * sinkronkan ke VizBillRadius, dan auto-kick semua sesi online (CoA + RouterOS API + hapus cookie).
+     * Ubah Username & Password Hotspot secara mandiri dari Portal Pelanggan
+     * (HANYA mengubah hotspot_user & hotspot_password — tidak pernah mengubah pppoe_user / pppoe_password pelanggan PPPoE),
+     * sinkronkan ke VizBillRadius, dan auto-kick semua sesi Hotspot online (CoA + RouterOS API + hapus cookie).
      */
     public function updateHotspotCredentials(Request $request, RadiusService $radius): JsonResponse
     {
@@ -329,11 +397,12 @@ class CustomerAreaController extends Controller
 
         $customer->load(['package', 'ont']);
         $ont = $customer->ont;
+        $accountType = $this->resolvePortalHotspotType($customer, $ont, $radius);
 
-        if (!$radius->isHotspotPackageCustomer($customer, $ont)) {
+        if ($accountType === null) {
             return response()->json([
                 'success' => false,
-                'message' => 'Fitur ubah username & password mandiri hanya tersedia khusus untuk paket Hotspot / Member.',
+                'message' => 'Fitur ubah username & password mandiri hanya tersedia untuk akun Hotspot / Member atau Gratis 1 User Hotspot (bukan PPPoE).',
             ], 403);
         }
 
@@ -358,9 +427,12 @@ class CustomerAreaController extends Controller
             ], 403);
         }
 
+        $isHotspotPackage = $accountType === 'hotspot_package';
         $rawUser = trim((string) $request->input('hotspot_user', ''));
         $rawPass = (string) $request->input('hotspot_password', '');
-        $currentUserPre = trim((string) ($ont->hotspot_user ?: $ont->pppoe_user ?: ''));
+        $currentUserPre = $isHotspotPackage
+            ? trim((string) ($ont->hotspot_user ?: $ont->pppoe_user ?: ''))
+            : trim((string) ($ont->hotspot_user ?? ''));
 
         $errors = [];
         if ($rawUser === '') {
@@ -398,18 +470,22 @@ class CustomerAreaController extends Controller
         }
 
         $oldSnapshot = null;
-        $oldUsernames = [];
+        $oldHotspotUsernames = [];
         $lockedOntId = $ont->id;
 
         try {
-            $txResult = DB::transaction(function () use ($lockedOntId, $customer, $rawUser, $rawPass, $radius) {
+            $txResult = DB::transaction(function () use ($lockedOntId, $customer, $rawUser, $rawPass, $radius, $isHotspotPackage, $accountType) {
                 $lockedOnt = Ont::withoutGlobalScopes()->where('id', $lockedOntId)->lockForUpdate()->first();
                 if (!$lockedOnt) {
                     return ['error' => 'Data akun Hotspot tidak ditemukan.', 'status' => 422];
                 }
 
-                $curUser = trim((string) ($lockedOnt->hotspot_user ?: $lockedOnt->pppoe_user ?: ''));
-                $curPass = (string) ($lockedOnt->hotspot_password ?: $lockedOnt->pppoe_password ?: '');
+                $curUser = $isHotspotPackage
+                    ? trim((string) ($lockedOnt->hotspot_user ?: $lockedOnt->pppoe_user ?: ''))
+                    : trim((string) ($lockedOnt->hotspot_user ?? ''));
+                $curPass = $isHotspotPackage
+                    ? (string) ($lockedOnt->hotspot_password ?: $lockedOnt->pppoe_password ?: '')
+                    : (string) ($lockedOnt->hotspot_password ?? '');
 
                 if ($rawUser === $curUser && $rawPass === $curPass) {
                     return [
@@ -418,7 +494,7 @@ class CustomerAreaController extends Controller
                     ];
                 }
 
-                $conflict = $this->findSelfServiceUsernameConflict($rawUser, $lockedOnt, $customer, $radius);
+                $conflict = $this->findSelfServiceUsernameConflict($rawUser, $lockedOnt, $customer, $radius, $isHotspotPackage);
                 if ($conflict) {
                     return [
                         'error' => $conflict,
@@ -427,32 +503,54 @@ class CustomerAreaController extends Controller
                     ];
                 }
 
-                $oldSnapshot = [
-                    'pppoe_user' => $lockedOnt->pppoe_user,
-                    'pppoe_password' => $lockedOnt->pppoe_password,
-                    'hotspot_user' => $lockedOnt->hotspot_user,
-                    'hotspot_password' => $lockedOnt->hotspot_password,
-                ];
+                if ($isHotspotPackage) {
+                    $oldSnapshot = [
+                        'pppoe_user' => $lockedOnt->pppoe_user,
+                        'pppoe_password' => $lockedOnt->pppoe_password,
+                        'hotspot_user' => $lockedOnt->hotspot_user,
+                        'hotspot_password' => $lockedOnt->hotspot_password,
+                    ];
 
-                $oldUsers = array_values(array_unique(array_filter([
-                    trim((string) ($lockedOnt->pppoe_user ?? '')),
-                    trim((string) ($lockedOnt->hotspot_user ?? '')),
-                ])));
+                    $oldUsers = array_values(array_unique(array_filter([
+                        trim((string) ($lockedOnt->pppoe_user ?? '')),
+                        trim((string) ($lockedOnt->hotspot_user ?? '')),
+                    ])));
 
-                // Selaraskan pppoe_user/hotspot_user & password sesuai standar paket Hotspot/Member
-                $lockedOnt->pppoe_user = $rawUser;
-                $lockedOnt->hotspot_user = $rawUser;
-                $lockedOnt->pppoe_password = $rawPass;
-                $lockedOnt->hotspot_password = $rawPass;
+                    // Paket Hotspot/Member: simpan ke hotspot_user & hotspot_password (dan selaraskan kolom legacy)
+                    $lockedOnt->hotspot_user = $rawUser;
+                    $lockedOnt->hotspot_password = $rawPass;
+                    $lockedOnt->pppoe_user = $rawUser;
+                    $lockedOnt->pppoe_password = $rawPass;
+                } else {
+                    // PPPoE + Gratis 1 User Hotspot: DILARANG menyentuh pppoe_user & pppoe_password!
+                    $oldSnapshot = [
+                        'hotspot_user' => $lockedOnt->hotspot_user,
+                        'hotspot_password' => $lockedOnt->hotspot_password,
+                    ];
+
+                    $ownPppoe = trim((string) ($lockedOnt->pppoe_user ?? ''));
+                    $oldHs = trim((string) ($lockedOnt->hotspot_user ?? ''));
+                    $oldUsers = ($oldHs !== '' && ($ownPppoe === '' || strcasecmp($oldHs, $ownPppoe) !== 0))
+                        ? [$oldHs]
+                        : [];
+
+                    $lockedOnt->hotspot_user = $rawUser;
+                    $lockedOnt->hotspot_password = $rawPass;
+                    if (empty($lockedOnt->hotspot_vlan_id)) {
+                        $lockedOnt->hotspot_vlan_id = $lockedOnt->resolveHotspotVlanId();
+                    }
+                }
+
                 $lockedOnt->saveQuietly();
 
                 try {
+                    $label = $isHotspotPackage ? 'Hotspot/Member' : 'Gratis 1 User Hotspot';
                     AuditLog::createLog(
-                        'Pelanggan Ubah Kredensial Hotspot/Member',
+                        "Pelanggan Ubah Kredensial {$label}",
                         'CustomerHotspotCredential',
-                        ['username' => $curUser],
-                        ['username' => $rawUser, 'password_changed' => $rawPass !== $curPass],
-                        "Pelanggan {$customer->name} ({$customer->customer_code}) mengubah kredensial Hotspot/Member secara mandiri di portal pelanggan."
+                        ['account_type' => $accountType, 'username' => $curUser],
+                        ['account_type' => $accountType, 'username' => $rawUser, 'password_changed' => $rawPass !== $curPass],
+                        "Pelanggan {$customer->name} ({$customer->customer_code}) mengubah kredensial {$label} secara mandiri di portal pelanggan."
                     );
                 } catch (\Throwable $e) {
                     Log::warning('[CustomerArea] AuditLog error: ' . $e->getMessage());
@@ -462,6 +560,7 @@ class CustomerAreaController extends Controller
                     'ok' => true,
                     'old_snapshot' => $oldSnapshot,
                     'old_usernames' => $oldUsers,
+                    'own_pppoe_user' => $isHotspotPackage ? '' : trim((string) ($lockedOnt->pppoe_user ?? '')),
                 ];
             });
 
@@ -477,7 +576,8 @@ class CustomerAreaController extends Controller
             }
 
             $oldSnapshot = $txResult['old_snapshot'];
-            $oldUsernames = $txResult['old_usernames'];
+            $oldHotspotUsernames = $txResult['old_usernames'];
+            $ownPppoeUser = (string) ($txResult['own_pppoe_user'] ?? '');
 
             $freshCustomer = Customer::withoutGlobalScopes()
                 ->with(['package'])
@@ -490,8 +590,10 @@ class CustomerAreaController extends Controller
             // Sinkronkan ke VizBillRadius terlebih dahulu SEBELUM kick agar perangkat tidak bisa reconnect pakai akun lama
             if ($radius->enabled() && $freshCustomer) {
                 try {
-                    foreach ($oldUsernames as $oldUser) {
-                        if (!$radius->isActiveCustomerPppoeUsername($oldUser, $lockedOntId)) {
+                    // Untuk free_hotspot: ignoreOntId = null agar pppoe_user milik sendiri maupun ONT lain tidak pernah dihapus!
+                    $ignoreOntForPppoeCheck = $isHotspotPackage ? $lockedOntId : null;
+                    foreach ($oldHotspotUsernames as $oldUser) {
+                        if (!$radius->isActiveCustomerPppoeUsername($oldUser, $ignoreOntForPppoeCheck)) {
                             $radius->removeUser($oldUser);
                         }
                     }
@@ -509,25 +611,34 @@ class CustomerAreaController extends Controller
                 }
             }
 
-            // Jadwalkan auto-kick seluruh sesi online setelah response HTTP terkirim ke browser
-            // (sehingga pelanggan yang mengakses portal lewat WiFi Hotspot tetap menerima konfirmasi sukses sebelum koneksinya terputus!)
-            $kickUsernames = array_values(array_unique(array_filter(array_merge($oldUsernames, [$rawUser]))));
+            // Jadwalkan auto-kick seluruh sesi Hotspot online setelah response HTTP terkirim ke browser
+            // Khusus free_hotspot: JANGAN kick sesi PPPoE dan pastikan ownPppoeUser tidak pernah masuk daftar kick!
+            $kickUsernames = array_values(array_unique(array_filter(
+                array_merge($oldHotspotUsernames, [$rawUser]),
+                static fn ($u) => $u !== '' && ($ownPppoeUser === '' || strcasecmp($u, $ownPppoeUser) !== 0)
+            )));
+
             if ($freshCustomer && !empty($kickUsernames)) {
-                app()->terminating(function () use ($freshCustomer, $kickUsernames) {
+                $includePpp = $isHotspotPackage;
+                app()->terminating(function () use ($freshCustomer, $kickUsernames, $includePpp) {
                     try {
                         if (function_exists('fastcgi_finish_request')) {
                             usleep(250000);
                         }
-                        app(RadiusService::class)->forceDisconnectUsernames($freshCustomer, $kickUsernames, true);
+                        app(RadiusService::class)->forceDisconnectUsernames($freshCustomer, $kickUsernames, true, $includePpp);
                     } catch (\Throwable $e) {
                         Log::warning("[CustomerArea] Auto-kick terminating error customer #{$freshCustomer->id}: " . $e->getMessage());
                     }
                 });
             }
 
+            $successMessage = $isHotspotPackage
+                ? 'Username & password Hotspot berhasil diperbarui! Semua sesi online sebelumnya otomatis diputus — silakan login ulang menggunakan akun baru Anda.'
+                : 'Username & password Gratis 1 User Hotspot berhasil diperbarui! Sesi Hotspot sebelumnya otomatis diputus (koneksi PPPoE rumah Anda tetap aman tidak terganggu).';
+
             return response()->json([
                 'success' => true,
-                'message' => 'Username & password Hotspot berhasil diperbarui! Semua sesi online sebelumnya otomatis diputus — silakan login ulang menggunakan akun baru Anda.',
+                'message' => $successMessage,
                 'username' => $rawUser,
                 'password' => $rawPass,
                 'online_count' => 0,

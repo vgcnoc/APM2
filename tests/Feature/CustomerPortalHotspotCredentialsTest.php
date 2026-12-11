@@ -150,6 +150,22 @@ class CustomerPortalHotspotCredentialsTest extends TestCase
             $t->timestamps();
         });
 
+        Schema::create('voucher_profiles', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->decimal('price', 12, 2)->default(0);
+            $t->decimal('fee_admin', 12, 2)->default(0);
+            $t->decimal('fee_reseller', 12, 2)->default(0);
+            $t->decimal('fee_partner', 12, 2)->default(0);
+            $t->string('duration')->default('Mengikuti Pelanggan');
+            $t->string('limit_rate')->default('5M/5M');
+            $t->integer('shared_users')->default(1);
+            $t->text('description')->nullable();
+            $t->boolean('is_customer_free')->default(false);
+            $t->timestamps();
+        });
+
         Schema::create('vouchers', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('company_id')->nullable();
@@ -161,6 +177,8 @@ class CustomerPortalHotspotCredentialsTest extends TestCase
             $t->string('status')->default('available');
             $t->boolean('is_active')->default(true);
             $t->boolean('is_free')->default(false);
+            $t->string('payment_method')->nullable();
+            $t->timestamp('used_at')->nullable();
             $t->timestamps();
         });
 
@@ -386,15 +404,15 @@ class CustomerPortalHotspotCredentialsTest extends TestCase
         $this->assertSame(['member_tetap'], $kickedUsernames);
     }
 
-    public function test_pppoe_customer_even_with_free_hotspot_cannot_use_self_service_endpoints(): void
+    public function test_pppoe_only_customer_without_free_hotspot_is_blocked(): void
     {
-        [$user, $pkg, $customer, $ont] = $this->makeCustomer(
+        [$user, , , $ont] = $this->makeCustomer(
             'pppoe',
             'PPPOE',
             'pppoe_user1',
             'pppoe_pass1',
             [],
-            ['free_hotspot' => true, 'hotspot_user' => 'HS-FREE01', 'hotspot_password' => 'AB12CD']
+            ['free_hotspot' => false, 'hotspot_user' => null, 'hotspot_password' => null]
         );
 
         $this->actingAs($user)
@@ -410,7 +428,119 @@ class CustomerPortalHotspotCredentialsTest extends TestCase
 
         $ont->refresh();
         $this->assertSame('pppoe_user1', $ont->pppoe_user);
-        $this->assertSame('HS-FREE01', $ont->hotspot_user);
+        $this->assertSame('pppoe_pass1', $ont->pppoe_password);
+    }
+
+    public function test_pppoe_customer_with_free_hotspot_updates_only_hotspot_credentials_and_never_touches_or_kicks_pppoe(): void
+    {
+        [$user, $pkg, $customer, $ont] = $this->makeCustomer(
+            'pppoe',
+            'PPPOE',
+            'pppoe_rumah01',
+            'rahasia_pppoe',
+            [],
+            ['free_hotspot' => true, 'hotspot_user' => 'HS-LAMA01', 'hotspot_password' => 'OLDHS1']
+        );
+
+        RadCheck::create(['username' => 'pppoe_rumah01', 'attribute' => 'Cleartext-Password', 'op' => ':=', 'value' => 'rahasia_pppoe']);
+        RadUserGroup::create(['username' => 'pppoe_rumah01', 'groupname' => 'pkg_' . $pkg->id, 'priority' => 1]);
+        RadCheck::create(['username' => 'HS-LAMA01', 'attribute' => 'Cleartext-Password', 'op' => ':=', 'value' => 'OLDHS1']);
+
+        $kickCapture = null;
+        $radiusMock = Mockery::mock(RadiusService::class)->makePartial();
+        $radiusMock->shouldReceive('forceDisconnectUsernames')
+            ->once()
+            ->andReturnUsing(function ($cust, $usernames, $removeCookies, $includePpp) use (&$kickCapture) {
+                $kickCapture = [$usernames, $removeCookies, $includePpp];
+                return ['kicked' => 1, 'coa_kicked' => 1, 'api_kicked' => 0, 'cookies_removed' => 1, 'radacct_closed' => 1];
+            });
+        $this->app->instance(RadiusService::class, $radiusMock);
+
+        // Tidak boleh memakai username yang sama dengan pppoe_user sendiri
+        $this->actingAs($user)
+            ->postJson('/my/hotspot-credentials', [
+                'hotspot_user' => 'pppoe_rumah01',
+                'hotspot_password' => 'NEWPASS99',
+            ])
+            ->assertStatus(422);
+
+        // Ganti hotspot_user & hotspot_password -> sukses tanpa menyentuh PPPoE
+        $this->actingAs($user)
+            ->postJson('/my/hotspot-credentials', [
+                'hotspot_user' => 'hs_budi_baru',
+                'hotspot_password' => 'NewHs#2026',
+            ])
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'username' => 'hs_budi_baru',
+                'password' => 'NewHs#2026',
+            ]);
+
+        $ont->refresh();
+        // PPPoE user & password 100% TIDAK tersentuh!
+        $this->assertSame('pppoe_rumah01', $ont->pppoe_user);
+        $this->assertSame('rahasia_pppoe', $ont->pppoe_password);
+        // Hotspot user & password terupdate!
+        $this->assertSame('hs_budi_baru', $ont->hotspot_user);
+        $this->assertSame('NewHs#2026', $ont->hotspot_password);
+
+        // RADIUS PPPoE tetap utuh di grup paket, RADIUS hotspot lama dihapus & hotspot baru masuk grup vcp_
+        $this->assertDatabaseHas('radcheck', ['username' => 'pppoe_rumah01', 'value' => 'rahasia_pppoe']);
+        $this->assertDatabaseHas('radusergroup', ['username' => 'pppoe_rumah01', 'groupname' => 'pkg_' . $pkg->id]);
+        $this->assertDatabaseMissing('radcheck', ['username' => 'HS-LAMA01']);
+        $this->assertDatabaseHas('radcheck', ['username' => 'hs_budi_baru', 'value' => 'NewHs#2026']);
+        $this->assertDatabaseHas('vouchers', [
+            'customer_id' => $customer->id,
+            'is_free' => true,
+            'username' => 'hs_budi_baru',
+            'password' => 'NewHs#2026',
+            'is_active' => true,
+        ]);
+
+        // Auto-kick HANYA menargetkan username hotspot dan includePpp = false!
+        $this->assertNotNull($kickCapture);
+        $this->assertContains('HS-LAMA01', $kickCapture[0]);
+        $this->assertContains('hs_budi_baru', $kickCapture[0]);
+        $this->assertNotContains('pppoe_rumah01', $kickCapture[0]);
+        $this->assertTrue($kickCapture[1]);
+        $this->assertFalse($kickCapture[2]);
+    }
+
+    public function test_suspended_free_hotspot_customer_cannot_bypass_isolir_when_changing_hotspot_credentials(): void
+    {
+        [$user, , $customer, $ont] = $this->makeCustomer(
+            'pppoe',
+            'PPPOE',
+            'pppoe_isolir01',
+            'pass_pppoe',
+            ['status' => 'suspended', 'service_status' => 'isolir'],
+            ['free_hotspot' => true, 'hotspot_user' => 'HS-ISO01', 'hotspot_password' => 'OLD123']
+        );
+
+        $radiusMock = Mockery::mock(RadiusService::class)->makePartial();
+        $radiusMock->shouldReceive('forceDisconnectUsernames')->once()->andReturn(['kicked' => 0, 'coa_kicked' => 0, 'api_kicked' => 0, 'cookies_removed' => 0, 'radacct_closed' => 0]);
+        $this->app->instance(RadiusService::class, $radiusMock);
+
+        $this->actingAs($user)
+            ->postJson('/my/hotspot-credentials', [
+                'hotspot_user' => 'HS-ISO02',
+                'hotspot_password' => 'NEW456',
+            ])
+            ->assertOk();
+
+        $ont->refresh();
+        $this->assertSame('pppoe_isolir01', $ont->pppoe_user);
+        $this->assertSame('pass_pppoe', $ont->pppoe_password);
+        $this->assertSame('HS-ISO02', $ont->hotspot_user);
+        $this->assertSame('NEW456', $ont->hotspot_password);
+
+        // Hotspot gratis tetap tidak aktif di radcheck saat isolir!
+        $this->assertDatabaseMissing('radcheck', ['username' => 'HS-ISO02']);
+        $this->assertDatabaseHas('radusergroup', [
+            'username' => 'pppoe_isolir01',
+            'groupname' => config('radius.isolir.group', 'isolir'),
+        ]);
     }
 
     public function test_duplicate_username_rejected_without_leaking_other_customer_identity(): void
@@ -557,12 +687,16 @@ class CustomerPortalHotspotCredentialsTest extends TestCase
         $radius->shouldReceive('disconnectSession')->andReturn(false);
         $radius->shouldReceive('sendDisconnectToNas')->andReturn(false);
 
-        $summary = $radius->forceDisconnectUsernames($customer, ['kick_me'], true);
+        $summary = $radius->forceDisconnectUsernames($customer, ['kick_me'], true, false);
 
         $this->assertSame(1, $summary['cookies_removed']);
         $this->assertSame(2, $summary['api_kicked']);
         $this->assertSame(1, $summary['radacct_closed']);
         $this->assertSame(2, $summary['kicked']);
+
+        // Ensure /ppp/active/print was NEVER called when includePpp = false
+        $pppCalled = array_filter($commandsRun, fn ($c) => str_starts_with($c[0], '/ppp/'));
+        $this->assertEmpty($pppCalled);
 
         // Ensure cookie was removed BEFORE active sessions
         $cookieIdx = array_search(['/ip/hotspot/cookie/remove', ['.id' => '*C1']], $commandsRun, true);
