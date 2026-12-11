@@ -82,8 +82,53 @@ class CustomerPortalHotspotCredentialsTest extends TestCase
 
         Schema::create('resellers', function (Blueprint $t) {
             $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
             $t->unsignedBigInteger('user_id')->nullable();
             $t->unsignedBigInteger('customer_id')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('companies', function (Blueprint $t) {
+            $t->id();
+            $t->string('name')->default('Test Company');
+            $t->json('settings')->nullable();
+            $t->timestamps();
+            $t->softDeletes();
+        });
+
+        Schema::create('settings', function (Blueprint $t) {
+            $t->id();
+            $t->string('key')->unique();
+            $t->text('value')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('invoices', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->string('invoice_number')->nullable();
+            $t->integer('period_month')->default(12);
+            $t->integer('period_year')->default(2026);
+            $t->integer('amount')->default(100000);
+            $t->date('issued_date')->nullable();
+            $t->date('due_date')->nullable();
+            $t->timestamp('isolation_at')->nullable();
+            $t->string('status')->default('unpaid');
+            $t->boolean('is_reseller_balance')->default(false);
+            $t->text('notes')->nullable();
+            $t->string('payment_ref')->nullable();
+            $t->text('payment_url')->nullable();
+            $t->string('payment_channel')->nullable();
+            $t->text('payment_gateway_payload')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('payments', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('invoice_id')->nullable();
+            $t->decimal('amount', 12, 2)->default(0);
+            $t->string('status')->default('verified');
             $t->timestamps();
         });
 
@@ -754,5 +799,42 @@ class CustomerPortalHotspotCredentialsTest extends TestCase
         $user->refresh();
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check('BaruAman2026!', $user->password));
         $this->assertFalse(\Illuminate\Support\Facades\Hash::check('secret123', $user->password));
+    }
+
+    public function test_payment_gateway_blocks_other_customer_invoice_idor_and_allows_own_invoice(): void
+    {
+        [$userA, , $custA] = $this->makeCustomer('pppoe', 'PPPOE', 'pp_a', 'pass_a');
+        [, , $custB] = $this->makeCustomer('pppoe', 'PPPOE', 'pp_b', 'pass_b');
+
+        $invA = \App\Models\Invoice::forceCreate([
+            'company_id' => 1,
+            'customer_id' => $custA->id,
+            'invoice_number' => 'INV-202612-0001',
+            'amount' => 99900,
+            'issued_date' => '2026-12-01',
+            'due_date' => '2026-12-12',
+            'status' => 'unpaid',
+        ]);
+
+        $invB = \App\Models\Invoice::forceCreate([
+            'company_id' => 1,
+            'customer_id' => $custB->id,
+            'invoice_number' => 'INV-202612-0002',
+            'amount' => 150000,
+            'issued_date' => '2026-12-01',
+            'due_date' => '2026-12-12',
+            'status' => 'unpaid',
+        ]);
+
+        // Customer A tidak boleh mengakses invoice Customer B (IDOR blocked 403)
+        $this->actingAs($userA)->get('/payment-gateway/pay/' . $invB->id)->assertStatus(403);
+        $this->actingAs($userA)->postJson('/payment-gateway/checkout', [
+            'invoice_id' => $invB->id,
+            'channel' => 'BNIVA',
+        ])->assertStatus(403);
+        $this->actingAs($userA)->postJson('/payment-gateway/check-status/' . $invB->id)->assertStatus(403);
+
+        // Customer A boleh mengakses invoice miliknya sendiri
+        $this->actingAs($userA)->postJson('/payment-gateway/check-status/' . $invA->id)->assertOk();
     }
 }

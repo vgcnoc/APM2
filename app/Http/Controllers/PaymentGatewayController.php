@@ -19,6 +19,52 @@ class PaymentGatewayController extends Controller
     }
 
     /**
+     * Pastikan pengguna portal (pelanggan / reseller) hanya dapat mengakses tagihan miliknya sendiri.
+     */
+    protected function authorizeInvoiceAccess(Request $request, Invoice $invoice): void
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(401, 'Silakan login terlebih dahulu.');
+        }
+
+        $role = strtolower(trim((string) ($user->role ?? '')));
+        $isPortalOnlyRole = in_array($role, ['customer', 'reseller', 'biller', 'affiliate', 'pelanggan'], true);
+        $isAdmin = (method_exists($user, 'isAdmin') && $user->isAdmin())
+            || in_array($role, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin']));
+
+        if ($isAdmin || !$isPortalOnlyRole) {
+            return;
+        }
+
+        $allowedCustomerIds = [];
+        if ($user->customer) {
+            $allowedCustomerIds[] = (int) $user->customer->id;
+        }
+
+        foreach (\App\Models\Customer::withoutGlobalScopes()->where('user_id', $user->id)->pluck('id') as $cid) {
+            $allowedCustomerIds[] = (int) $cid;
+        }
+
+        if (!empty($user->email)) {
+            foreach (\App\Models\Customer::withoutGlobalScopes()->where('email', $user->email)->pluck('id') as $cid) {
+                $allowedCustomerIds[] = (int) $cid;
+            }
+        }
+
+        foreach (Reseller::withoutGlobalScopes()->where('user_id', $user->id)->whereNotNull('customer_id')->pluck('customer_id') as $cid) {
+            $allowedCustomerIds[] = (int) $cid;
+        }
+
+        $allowedCustomerIds = array_values(array_unique(array_filter($allowedCustomerIds)));
+
+        if (!in_array((int) $invoice->customer_id, $allowedCustomerIds, true)) {
+            abort(403, 'Anda tidak memiliki akses ke tagihan ini.');
+        }
+    }
+
+    /**
      * Memulai transaksi pembayaran untuk invoice
      */
     public function checkout(Request $request)
@@ -29,6 +75,7 @@ class PaymentGatewayController extends Controller
         ]);
 
         $invoice = Invoice::with('customer.reseller')->findOrFail($validated['invoice_id']);
+        $this->authorizeInvoiceAccess($request, $invoice);
 
         if ($invoice->status === 'paid') {
             if ($request->wantsJson()) {
@@ -51,7 +98,8 @@ class PaymentGatewayController extends Controller
         if (!($result['success'] ?? false)) {
             return redirect()
                 ->route('payment-gateway.pay', $invoice->id)
-                ->with('payment_error', $result['error'] ?? 'Gagal membuat transaksi pembayaran. Silakan pilih saluran pembayaran lain.');
+                ->with('payment_error', $result['error'] ?? 'Gagal membuat transaksi pembayaran. Silakan pilih saluran pembayaran lain.')
+                ->with('payment_error_channel', $result['channel_code'] ?? $channel);
         }
 
         return redirect()->route('payment-gateway.pay', $invoice->id);
@@ -103,8 +151,9 @@ class PaymentGatewayController extends Controller
     /**
      * Halaman Pembayaran / Checkout
      */
-    public function pay(Invoice $invoice)
+    public function pay(Request $request, Invoice $invoice)
     {
+        $this->authorizeInvoiceAccess($request, $invoice);
         $invoice->load(['customer.package', 'customer.reseller']);
 
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
@@ -118,6 +167,7 @@ class PaymentGatewayController extends Controller
         }
 
         $flashError = session('payment_error');
+        $flashErrorChannel = session('payment_error_channel');
 
         if ($invoice->status !== 'paid' && empty($flashError)) {
             $needsCreate = empty($payload)
@@ -133,6 +183,9 @@ class PaymentGatewayController extends Controller
 
         if (!empty($flashError)) {
             $payload['error'] = $flashError;
+            if (!empty($flashErrorChannel)) {
+                $payload['channel_code'] = $flashErrorChannel;
+            }
         }
 
         return Inertia::render('PaymentGateway/Pay', [
@@ -148,6 +201,7 @@ class PaymentGatewayController extends Controller
      */
     public function checkStatus(Request $request, Invoice $invoice)
     {
+        $this->authorizeInvoiceAccess($request, $invoice);
         if ($invoice->status === 'paid') {
             if ($request->wantsJson()) {
                 return response()->json(['paid' => true, 'status' => '00', 'message' => 'Tagihan ini sudah lunas.']);
@@ -485,6 +539,7 @@ class PaymentGatewayController extends Controller
      */
     public function simulateSuccess(Request $request, Invoice $invoice)
     {
+        $this->authorizeInvoiceAccess($request, $invoice);
         $publicConfig = $this->pgService->getPublicConfig($invoice->company_id);
         if ($publicConfig['is_production']) {
             Log::warning('[PaymentGateway] Blocked simulateSuccess attempt in production', [

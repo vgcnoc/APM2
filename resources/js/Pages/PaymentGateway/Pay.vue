@@ -80,7 +80,7 @@
                             </div>
                             <div class="text-right">
                                 <span class="text-xs font-bold text-gray-800 block font-mono">{{ invoice.invoice_number }}</span>
-                                <span class="text-[11px] text-gray-400 block">{{ invoice.issued_date }}</span>
+                                <span class="text-[11px] text-gray-400 block">{{ formatDate(invoice.issued_date) }}</span>
                             </div>
                         </div>
 
@@ -96,7 +96,7 @@
                             </div>
                             <div class="flex justify-between gap-4 text-gray-600">
                                 <span class="shrink-0">No. WhatsApp:</span>
-                                <span class="font-medium text-gray-700">{{ invoice.customer?.phone || '-' }}</span>
+                                <span class="font-medium text-gray-700 font-mono">{{ formatPhone(invoice.customer?.phone) }}</span>
                             </div>
                         </div>
                     </div>
@@ -282,7 +282,7 @@
                         </div>
 
                         <!-- Aksi Verifikasi Status (Production) vs Simulasi (Sandbox Only) -->
-                        <div class="pt-3 border-t border-gray-100 space-y-2">
+                        <div v-if="!paymentError && (hasValidPaymentData || !isProduction)" class="pt-3 border-t border-gray-100 space-y-2">
                             <!-- Mode Production: Tombol Cek Status Real-Time ke API Duitku -->
                             <button
                                 v-if="isProduction"
@@ -407,6 +407,28 @@ const formatRupiah = (val) => {
         minimumFractionDigits: 0,
         maximumFractionDigits: 0,
     });
+};
+
+const formatDate = (dateStr) => {
+    if (!dateStr) return '-';
+    try {
+        return new Date(dateStr).toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+        });
+    } catch {
+        return dateStr;
+    }
+};
+
+const formatPhone = (raw) => {
+    if (!raw) return '-';
+    const digits = String(raw).replace(/[^0-9]/g, '');
+    if (!digits) return String(raw);
+    if (digits.startsWith('62')) return '0' + digits.slice(2);
+    if (digits.startsWith('8')) return '0' + digits;
+    return digits;
 };
 
 const activeProviderName = computed(() => {

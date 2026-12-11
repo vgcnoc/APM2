@@ -657,11 +657,13 @@ class PaymentGatewayService
         $rawPhone = preg_replace('/[^0-9]/', '', (string) ($customer?->phone ?? ''));
         if (str_starts_with($rawPhone, '62')) {
             $rawPhone = '0' . substr($rawPhone, 2);
+        } elseif (str_starts_with($rawPhone, '8')) {
+            $rawPhone = '0' . $rawPhone;
         }
         $customerPhone = strlen($rawPhone) >= 9 ? substr($rawPhone, 0, 15) : '081234567890';
 
         $vaName = preg_replace('/[^A-Za-z0-9 ]/', '', (string) ($customer?->name ?? 'Pelanggan'));
-        $vaName = trim(substr($vaName ?: 'Pelanggan', 0, 20));
+        $vaName = trim(substr($vaName ?: 'Pelanggan', 0, 20)) ?: 'Pelanggan';
         $productTitle = mb_substr($invoice->notes ?: ('Tagihan Internet ' . $invNumber), 0, 100);
 
         $payload = [
