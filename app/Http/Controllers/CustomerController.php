@@ -389,20 +389,24 @@ class CustomerController extends Controller
                 $cIsOnline = false;
                 foreach (array_filter([$u1, $u2, $c->customer_code]) as $un) {
                     $k = mb_strtolower(trim((string) $un));
-                    $kNoRealm = explode('@', $k)[0];
-                    if (isset($onlineLookup[$k]) || isset($onlineLookup[$kNoRealm])) {
+                    $kNoRealm = $this->stripRadiusRealm($k);
+                    if (isset($onlineLookup[$k]) || ($kNoRealm !== '' && $kNoRealm !== $k && isset($onlineLookup[$kNoRealm]))) {
                         $cIsOnline = true;
                         break;
                     }
                 }
                 if (!$cIsOnline) {
                     if ($u1) {
-                        $offlineUsernames[] = trim((string) $u1);
-                        $offlineUsernames[] = explode('@', trim((string) $u1))[0];
+                        $t1 = trim((string) $u1);
+                        $offlineUsernames[] = $t1;
+                        $r1 = $this->stripRadiusRealm($t1);
+                        if ($r1 !== '' && $r1 !== $t1) $offlineUsernames[] = $r1;
                     }
                     if ($u2) {
-                        $offlineUsernames[] = trim((string) $u2);
-                        $offlineUsernames[] = explode('@', trim((string) $u2))[0];
+                        $t2 = trim((string) $u2);
+                        $offlineUsernames[] = $t2;
+                        $r2 = $this->stripRadiusRealm($t2);
+                        if ($r2 !== '' && $r2 !== $t2) $offlineUsernames[] = $r2;
                     }
                     if ($c->customer_code) {
                         $offlineUsernames[] = trim((string) $c->customer_code);
@@ -423,11 +427,11 @@ class CustomerController extends Controller
 
                 foreach ($offlineSessions as $item) {
                     $u = mb_strtolower(trim((string) $item->username));
-                    $uNoRealm = explode('@', $u)[0];
+                    $uNoRealm = $this->stripRadiusRealm($u);
                     if (!isset($lastOfflineLookup[$u])) {
                         $lastOfflineLookup[$u] = $item;
                     }
-                    if (!isset($lastOfflineLookup[$uNoRealm])) {
+                    if ($uNoRealm !== '' && $uNoRealm !== $u && !isset($lastOfflineLookup[$uNoRealm])) {
                         $lastOfflineLookup[$uNoRealm] = $item;
                     }
                 }
@@ -456,19 +460,18 @@ class CustomerController extends Controller
 
             foreach ($candidates as $cand) {
                 $candKey = mb_strtolower(trim((string) $cand));
-                $candNoRealm = explode('@', $candKey)[0];
+                $candNoRealm = $this->stripRadiusRealm($candKey);
                 if (isset($onlineLookup[$candKey])) {
                     $s = $onlineLookup[$candKey];
                     break;
                 }
-                if (isset($onlineLookup[$candNoRealm])) {
+                if ($candNoRealm !== '' && $candNoRealm !== $candKey && isset($onlineLookup[$candNoRealm])) {
                     $s = $onlineLookup[$candNoRealm];
                     break;
                 }
             }
 
-            if (!$s && !empty($ont->mac_address)) {
-                $cleanMac = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $ont->mac_address));
+            if (!$s && ($cleanMac = $this->normalizeValidMac($ont->mac_address ?? null))) {
                 if (isset($onlineLookup['mac_' . $cleanMac])) {
                     $s = $onlineLookup['mac_' . $cleanMac];
                 }
@@ -488,12 +491,12 @@ class CustomerController extends Controller
             if (!$isOnline && !empty($lastOfflineLookup)) {
                 foreach ($candidates as $cand) {
                     $candKey = mb_strtolower(trim((string) $cand));
-                    $candNoRealm = explode('@', $candKey)[0];
+                    $candNoRealm = $this->stripRadiusRealm($candKey);
                     if (isset($lastOfflineLookup[$candKey])) {
                         $lastSession = $lastOfflineLookup[$candKey];
                         break;
                     }
-                    if (isset($lastOfflineLookup[$candNoRealm])) {
+                    if ($candNoRealm !== '' && $candNoRealm !== $candKey && isset($lastOfflineLookup[$candNoRealm])) {
                         $lastSession = $lastOfflineLookup[$candNoRealm];
                         break;
                     }
@@ -656,7 +659,10 @@ class CustomerController extends Controller
                     $name = trim((string) $name);
                     if ($name === '') continue;
                     $pageUsernames[] = $name;
-                    $pageUsernames[] = explode('@', $name)[0];
+                    $noRealm = $this->stripRadiusRealm($name);
+                    if ($noRealm !== '' && $noRealm !== $name) {
+                        $pageUsernames[] = $noRealm;
+                    }
                 }
             }
             $pageUsernames = array_values(array_unique(array_filter($pageUsernames)));
@@ -671,7 +677,10 @@ class CustomerController extends Controller
                     foreach ($history as $item) {
                         $key = mb_strtolower(trim((string) $item->username));
                         $pageHistory[$key] ??= $item;
-                        $pageHistory[explode('@', $key)[0]] ??= $item;
+                        $keyNoRealm = $this->stripRadiusRealm($key);
+                        if ($keyNoRealm !== '' && $keyNoRealm !== $key) {
+                            $pageHistory[$keyNoRealm] ??= $item;
+                        }
                     }
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning('[CustomerController::connections] Offline radacct query error: ' . $e->getMessage());
@@ -683,7 +692,8 @@ class CustomerController extends Controller
                     $ont = $ontMap->get($row['id']);
                     foreach (array_filter([$row['username'] !== '-' ? $row['username'] : null, $ont->pppoe_user ?? null, $ont->hotspot_user ?? null, $row['customer_code'] ?? null]) as $name) {
                         $key = mb_strtolower(trim((string) $name));
-                        $last = $pageHistory[$key] ?? $pageHistory[explode('@', $key)[0]] ?? null;
+                        $keyNoRealm = $this->stripRadiusRealm($key);
+                        $last = $pageHistory[$key] ?? (($keyNoRealm !== '' && $keyNoRealm !== $key) ? ($pageHistory[$keyNoRealm] ?? null) : null);
                         if ($last) {
                             $row['mac_address'] = $last->callingstationid ?: $row['mac_address'];
                             $row['last_logout'] = $last->acctstoptime ? (string) $last->acctstoptime : null;
@@ -789,18 +799,17 @@ class CustomerController extends Controller
             $candidates = array_filter([$primaryUsername, $c->ont?->pppoe_user, $c->ont?->hotspot_user, $c->customer_code]);
             foreach ($candidates as $cand) {
                 $candKey = mb_strtolower(trim((string) $cand));
-                $candNoRealm = explode('@', $candKey)[0];
+                $candNoRealm = $this->stripRadiusRealm($candKey);
                 if (isset($onlineLookup[$candKey])) {
                     $s = $onlineLookup[$candKey];
                     break;
                 }
-                if (isset($onlineLookup[$candNoRealm])) {
+                if ($candNoRealm !== '' && $candNoRealm !== $candKey && isset($onlineLookup[$candNoRealm])) {
                     $s = $onlineLookup[$candNoRealm];
                     break;
                 }
             }
-            if (!$s && !empty($c->ont?->mac_address)) {
-                $cleanMac = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $c->ont->mac_address));
+            if (!$s && ($cleanMac = $this->normalizeValidMac($c->ont?->mac_address ?? null))) {
                 if (isset($onlineLookup['mac_' . $cleanMac])) {
                     $s = $onlineLookup['mac_' . $cleanMac];
                 }
@@ -913,7 +922,7 @@ class CustomerController extends Controller
      */
     private function getLiveConnectionSessions(): array
     {
-        return \Illuminate\Support\Facades\Cache::remember('live_connection_sessions_v1', 30, function () {
+        return \Illuminate\Support\Facades\Cache::remember('live_connection_sessions_v2', 30, function () {
             $lookup = [];
             $usernames = [];
 
@@ -929,7 +938,7 @@ class CustomerController extends Controller
                         if ($rawUser === '') continue;
 
                         $k = mb_strtolower($rawUser);
-                        $kNoRealm = explode('@', $k)[0];
+                        $kNoRealm = $this->stripRadiusRealm($k);
                         $usernames[] = $rawUser;
 
                         $data = [
@@ -945,12 +954,11 @@ class CustomerController extends Controller
                         ];
 
                         $lookup[$k] = $data;
-                        if (!isset($lookup[$kNoRealm])) {
+                        if ($kNoRealm !== '' && $kNoRealm !== $k && !isset($lookup[$kNoRealm])) {
                             $lookup[$kNoRealm] = $data;
                         }
-                        if (!empty($rs->callingstationid)) {
-                            $cleanMac = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', $rs->callingstationid));
-                            if ($cleanMac) $lookup['mac_' . $cleanMac] = $data;
+                        if ($cleanMac = $this->normalizeValidMac($rs->callingstationid ?? null)) {
+                            $lookup['mac_' . $cleanMac] = $data;
                         }
                     }
                 }
@@ -988,10 +996,10 @@ class CustomerController extends Controller
                                 if ($uName === '') continue;
 
                                 $k = mb_strtolower($uName);
-                                $kNoRealm = explode('@', $k)[0];
+                                $kNoRealm = $this->stripRadiusRealm($k);
                                 $usernames[] = $uName;
 
-                                if (!isset($lookup[$k]) && !isset($lookup[$kNoRealm])) {
+                                if (!isset($lookup[$k]) && ($kNoRealm === $k || !isset($lookup[$kNoRealm]))) {
                                     $data = [
                                         'username' => $uName,
                                         'framedipaddress' => $row['address'] ?? null,
@@ -1004,10 +1012,11 @@ class CustomerController extends Controller
                                         'source' => 'mikrotik_ppp',
                                     ];
                                     $lookup[$k] = $data;
-                                    $lookup[$kNoRealm] = $data;
-                                    if (!empty($row['caller-id'])) {
-                                        $cleanMac = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', $row['caller-id']));
-                                        if ($cleanMac) $lookup['mac_' . $cleanMac] = $data;
+                                    if ($kNoRealm !== '' && $kNoRealm !== $k) {
+                                        $lookup[$kNoRealm] = $data;
+                                    }
+                                    if ($cleanMac = $this->normalizeValidMac($row['caller-id'] ?? null)) {
+                                        $lookup['mac_' . $cleanMac] = $data;
                                     }
                                 }
                             }
@@ -1021,10 +1030,10 @@ class CustomerController extends Controller
                                 if ($uName === '') continue;
 
                                 $k = mb_strtolower($uName);
-                                $kNoRealm = explode('@', $k)[0];
+                                $kNoRealm = $this->stripRadiusRealm($k);
                                 $usernames[] = $uName;
 
-                                if (!isset($lookup[$k]) && !isset($lookup[$kNoRealm])) {
+                                if (!isset($lookup[$k]) && ($kNoRealm === $k || !isset($lookup[$kNoRealm]))) {
                                     $data = [
                                         'username' => $uName,
                                         'framedipaddress' => $row['address'] ?? null,
@@ -1037,10 +1046,11 @@ class CustomerController extends Controller
                                         'source' => 'mikrotik_hotspot',
                                     ];
                                     $lookup[$k] = $data;
-                                    $lookup[$kNoRealm] = $data;
-                                    if (!empty($row['mac-address'])) {
-                                        $cleanMac = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', $row['mac-address']));
-                                        if ($cleanMac) $lookup['mac_' . $cleanMac] = $data;
+                                    if ($kNoRealm !== '' && $kNoRealm !== $k) {
+                                        $lookup[$kNoRealm] = $data;
+                                    }
+                                    if ($cleanMac = $this->normalizeValidMac($row['mac-address'] ?? null)) {
+                                        $lookup['mac_' . $cleanMac] = $data;
                                     }
                                 }
                             }
@@ -1059,6 +1069,30 @@ class CustomerController extends Controller
                 'usernames' => array_values(array_unique($usernames)),
             ];
         });
+    }
+
+    /**
+     * Hapus @realm hanya jika '@' ada di tengah username (posisi > 0), bukan prefix seperti '@VIR576'.
+     */
+    private function stripRadiusRealm(string $username): string
+    {
+        $atPos = strpos($username, '@');
+        return ($atPos !== false && $atPos > 0) ? substr($username, 0, $atPos) : $username;
+    }
+
+    /**
+     * Validasi dan normalisasi alamat MAC 12-hex agar nilai placeholder (seperti '----' atau '00:00:...') tidak ikut dicocokkan.
+     */
+    private function normalizeValidMac(?string $raw): ?string
+    {
+        if (empty($raw)) {
+            return null;
+        }
+        $clean = mb_strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $raw));
+        if (strlen($clean) !== 12 || $clean === '000000000000' || $clean === 'ffffffffffff') {
+            return null;
+        }
+        return $clean;
     }
 
     /**

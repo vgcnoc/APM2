@@ -713,8 +713,9 @@ class VoucherController extends Controller
                 $onlineSessions->put(strtolower($u), $s);
                 $onlineUsernames[] = $u;
                 $onlineUsernames[] = strtolower($u);
-                if (str_contains($u, '@')) {
-                    $clean = explode('@', $u)[0];
+                $atPos = strpos($u, '@');
+                if ($atPos !== false && $atPos > 0) {
+                    $clean = substr($u, 0, $atPos);
                     $onlineUsernames[] = $clean;
                     $onlineUsernames[] = strtolower($clean);
                 }
@@ -855,7 +856,8 @@ class VoucherController extends Controller
         $processedOnlineVoucherIds = [];
         foreach ($onlineSessionsRaw as $s) {
             $rawU = trim((string)$s->username);
-            $uClean = str_contains($rawU, '@') ? explode('@', $rawU)[0] : $rawU;
+            $atPos = strpos($rawU, '@');
+            $uClean = ($atPos !== false && $atPos > 0) ? substr($rawU, 0, $atPos) : $rawU;
 
             $v = $vouchersByUsername->get($rawU)
                 ?? $vouchersByUsername->get(strtolower($rawU))

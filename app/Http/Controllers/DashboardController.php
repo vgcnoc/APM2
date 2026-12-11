@@ -1532,7 +1532,7 @@ class DashboardController extends Controller
         $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
 
         // Cache dataset dasar per-scope (berbagi antar admin/NOC pada scope yang sama, bukan per user_id)
-        $baseCacheKey = 'realtime_dash_v3_' . md5(json_encode([
+        $baseCacheKey = 'realtime_dash_v4_' . md5(json_encode([
             $companyKey,
             $canViewAllAreas ? 'all' : $userAccessibleAreaIds,
             $areaId,
@@ -1591,10 +1591,26 @@ class DashboardController extends Controller
                 ->when(!is_numeric($nasId) && !in_array($nasId, [null, '', 'all'], true), fn ($q) => $q->whereRaw('1 = 0'))
                 ->get();
             $nasAddresses = $scopedNas->flatMap(fn ($nas) => $nas->accountingAddresses())->unique()->values()->all();
-            $shouldFilterByNasIp = ($allowedNasIds !== null || is_numeric($nasId)) && !empty($nasAddresses);
+            $hasNasScopeFilter = ($allowedNasIds !== null || is_numeric($nasId));
+            $shouldFilterByNasIp = $hasNasScopeFilter && !empty($nasAddresses);
+            $hasEmptyNasScope = $hasNasScopeFilter && empty($nasAddresses);
+
+            // Hanya strip @realm jika '@' berada di tengah username (posisi > 0), bukan prefix seperti '@VIR576'
+            $stripRealm = static function (string $u): string {
+                $atPos = strpos($u, '@');
+                return ($atPos !== false && $atPos > 0) ? substr($u, 0, $atPos) : $u;
+            };
+            $normalizeValidMac = static function (?string $raw): ?string {
+                if (empty($raw)) return null;
+                $clean = strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $raw));
+                if (strlen($clean) !== 12 || $clean === '000000000000' || $clean === 'ffffffffffff') {
+                    return null;
+                }
+                return $clean;
+            };
 
             try {
-                if (class_exists(RadAcct::class)) {
+                if (class_exists(RadAcct::class) && !$hasEmptyNasScope) {
                     $radQuery = RadAcct::online()->orderByDesc('acctstarttime');
                     if ($shouldFilterByNasIp) {
                         $radQuery->whereIn('nasipaddress', $nasAddresses);
@@ -1607,13 +1623,13 @@ class DashboardController extends Controller
                         $rawUser = trim((string) $rs->username);
                         if ($rawUser === '') continue;
                         $k = strtolower($rawUser);
-                        $atPos = strpos($k, '@');
-                        $kNoRealm = $atPos !== false ? substr($k, 0, $atPos) : $k;
+                        $kNoRealm = $stripRealm($k);
                         if (!isset($onlineLookup[$k])) $onlineLookup[$k] = $rs;
-                        if (!isset($onlineLookup[$kNoRealm])) $onlineLookup[$kNoRealm] = $rs;
-                        if (!empty($rs->callingstationid)) {
-                            $cleanMac = strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $rs->callingstationid));
-                            if ($cleanMac && !isset($onlineLookup['mac_' . $cleanMac])) {
+                        if ($kNoRealm !== '' && $kNoRealm !== $k && !isset($onlineLookup[$kNoRealm])) {
+                            $onlineLookup[$kNoRealm] = $rs;
+                        }
+                        if ($cleanMac = $normalizeValidMac($rs->callingstationid ?? null)) {
+                            if (!isset($onlineLookup['mac_' . $cleanMac])) {
                                 $onlineLookup['mac_' . $cleanMac] = $rs;
                             }
                         }
@@ -1634,13 +1650,13 @@ class DashboardController extends Controller
                         $rawUser = trim((string) $ld->username);
                         if ($rawUser === '') continue;
                         $k = strtolower($rawUser);
-                        $atPos = strpos($k, '@');
-                        $kNoRealm = $atPos !== false ? substr($k, 0, $atPos) : $k;
+                        $kNoRealm = $stripRealm($k);
                         if (!isset($lastDisconnectLookup[$k])) $lastDisconnectLookup[$k] = $ld;
-                        if (!isset($lastDisconnectLookup[$kNoRealm])) $lastDisconnectLookup[$kNoRealm] = $ld;
-                        if (!empty($ld->callingstationid)) {
-                            $cleanMac = strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $ld->callingstationid));
-                            if ($cleanMac && !isset($lastDisconnectLookup['mac_' . $cleanMac])) {
+                        if ($kNoRealm !== '' && $kNoRealm !== $k && !isset($lastDisconnectLookup[$kNoRealm])) {
+                            $lastDisconnectLookup[$kNoRealm] = $ld;
+                        }
+                        if ($cleanMac = $normalizeValidMac($ld->callingstationid ?? null)) {
+                            if (!isset($lastDisconnectLookup['mac_' . $cleanMac])) {
                                 $lastDisconnectLookup['mac_' . $cleanMac] = $ld;
                             }
                         }
@@ -1741,34 +1757,30 @@ class DashboardController extends Controller
                     if ($cand === null || $cand === '') continue;
                     $candKey = strtolower(trim((string) $cand));
                     if ($candKey === '') continue;
-                    $atPos = strpos($candKey, '@');
-                    $candNoRealm = $atPos !== false ? substr($candKey, 0, $atPos) : $candKey;
+                    $candNoRealm = $stripRealm($candKey);
 
                     if (!$s) {
                         if (isset($onlineLookup[$candKey])) {
                             $s = $onlineLookup[$candKey];
-                        } elseif (isset($onlineLookup[$candNoRealm])) {
+                        } elseif ($candNoRealm !== '' && $candNoRealm !== $candKey && isset($onlineLookup[$candNoRealm])) {
                             $s = $onlineLookup[$candNoRealm];
-                        } elseif (isset($activeRouterMap[$candKey]) || isset($activeRouterMap[$candNoRealm])) {
+                        } elseif (isset($activeRouterMap[$candKey]) || ($candNoRealm !== '' && $candNoRealm !== $candKey && isset($activeRouterMap[$candNoRealm]))) {
                             $matchedRouterOnline = true;
                         }
                     }
                     if (!$last) {
                         if (isset($lastDisconnectLookup[$candKey])) {
                             $last = $lastDisconnectLookup[$candKey];
-                        } elseif (isset($lastDisconnectLookup[$candNoRealm])) {
+                        } elseif ($candNoRealm !== '' && $candNoRealm !== $candKey && isset($lastDisconnectLookup[$candNoRealm])) {
                             $last = $lastDisconnectLookup[$candNoRealm];
                         }
                     }
                     if ($s && $last) break;
                 }
 
-                if ((!$s || !$last) && !empty($c->mac_address)) {
-                    $cleanMac = strtolower(preg_replace('/[^a-f0-9]/i', '', (string) $c->mac_address));
-                    if ($cleanMac) {
-                        if (!$s && isset($onlineLookup['mac_' . $cleanMac])) $s = $onlineLookup['mac_' . $cleanMac];
-                        if (!$last && isset($lastDisconnectLookup['mac_' . $cleanMac])) $last = $lastDisconnectLookup['mac_' . $cleanMac];
-                    }
+                if ((!$s || !$last) && ($cleanMac = $normalizeValidMac($c->mac_address ?? null))) {
+                    if (!$s && isset($onlineLookup['mac_' . $cleanMac])) $s = $onlineLookup['mac_' . $cleanMac];
+                    if (!$last && isset($lastDisconnectLookup['mac_' . $cleanMac])) $last = $lastDisconnectLookup['mac_' . $cleanMac];
                 }
 
                 $isOnline = !is_null($s) || $matchedRouterOnline;

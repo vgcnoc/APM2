@@ -1260,15 +1260,22 @@ function getAvatarColor(name) {
     return colors[Math.abs(hash) % colors.length];
 }
 
-// ── Smart Online Status Tracking (Case-Insensitive & Realm-Aware) ──
+// ── Smart Online Status Tracking (Case-Insensitive & Realm-Aware, preserves @-prefixed usernames like @VIR576) ──
+function stripRadiusRealm(s) {
+    const idx = s.indexOf('@');
+    return idx > 0 ? s.slice(0, idx) : s;
+}
+
 const onlineSet = computed(() => {
     const set = new Set();
     (props.onlineUsernames || []).forEach(u => {
         if (!u) return;
         const s = String(u).toLowerCase().trim();
+        if (!s) return;
         set.add(s);
-        if (s.includes('@')) {
-            set.add(s.split('@')[0]);
+        const noRealm = stripRadiusRealm(s);
+        if (noRealm && noRealm !== s) {
+            set.add(noRealm);
         }
     });
     return set;
@@ -1280,8 +1287,10 @@ function isCustomerOnline(row) {
     for (const c of candidates) {
         if (!c) continue;
         const s = String(c).toLowerCase().trim();
+        if (!s) continue;
         if (onlineSet.value.has(s)) return true;
-        if (s.includes('@') && onlineSet.value.has(s.split('@')[0])) return true;
+        const noRealm = stripRadiusRealm(s);
+        if (noRealm && noRealm !== s && onlineSet.value.has(noRealm)) return true;
     }
     return false;
 }
@@ -1292,7 +1301,9 @@ function getActiveSessionUsername(row) {
     for (const c of candidates) {
         if (!c) continue;
         const s = String(c).toLowerCase().trim();
-        if (onlineSet.value.has(s) || (s.includes('@') && onlineSet.value.has(s.split('@')[0]))) {
+        if (!s) continue;
+        const noRealm = stripRadiusRealm(s);
+        if (onlineSet.value.has(s) || (noRealm && noRealm !== s && onlineSet.value.has(noRealm))) {
             return c;
         }
     }
