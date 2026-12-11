@@ -100,6 +100,13 @@ class VpnAccountService
             return false;
         }
 
+        if (config('radius.vpn.auth_backend', 'chap') === 'openvpn_sql') {
+            // OpenVPN validates NAS credentials directly from the database.
+            // Do not write a PPP secrets file when L2TP is not configured.
+            $accounts = Nas::whereNotNull('vpn_user')->whereNotNull('vpn_password')->whereNotNull('vpn_ip')->orderBy('id')->get();
+            return $this->syncBackup($accounts);
+        }
+
         $path = config('radius.vpn.chap_secrets');
 
         if (!is_file($path) || !is_writable($path)) {

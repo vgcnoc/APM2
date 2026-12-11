@@ -504,10 +504,17 @@
                                         placeholder="Contoh: MIKROTIK-PUSAT, CCR1009, RB750GR3..." 
                                         required 
                                     />
-                                    <p v-if="vpnEnabled && !isEditing" class="text-[11px] text-indigo-600 font-medium mt-1.5">
+                                    <div v-if="!isEditing" class="mt-3">
+                                        <label class="block text-xs font-bold text-slate-700 mb-1">Metode Koneksi Router</label>
+                                        <select v-model="form.use_vpn" class="w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900">
+                                            <option :value="false">IP Publik ISP (langsung)</option>
+                                            <option :value="true" :disabled="!vpnEnabled">VPN{{ vpnEnabled ? '' : ' — belum siap' }}</option>
+                                        </select>
+                                    </div>
+                                    <p v-if="form.use_vpn && !isEditing" class="text-[11px] text-indigo-600 font-medium mt-1.5">
                                         ✨ FreeRADIUS NAS akan otomatis dialokasikan IP VPN unik tunnel oleh server.
                                     </p>
-                                    <div v-if="!vpnEnabled && !isEditing" class="mt-3">
+                                    <div v-if="!form.use_vpn && !isEditing" class="mt-3">
                                         <label class="block text-xs font-bold text-slate-700 mb-1">IP Sumber NAS (Mikrotik)</label>
                                         <input 
                                             v-model="form.nasname" 
@@ -840,6 +847,7 @@ const form = useForm({
     winbox_port: '',
     pic_id: null,
     nasname: '',
+    use_vpn: false,
 });
 
 function toggleCustomArea() {
@@ -857,6 +865,7 @@ function openCreateModal() {
     editingRouter.value = null;
     isCustomArea.value = false;
     form.reset();
+    form.use_vpn = false;
     form.api_port = 8728;
     form.winbox_port = 8291;
     form.clearErrors();

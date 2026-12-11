@@ -57,6 +57,8 @@ return [
     */
     'vpn' => [
         'enabled' => env('RADIUS_VPN_ENABLED', env('RADIUS_ENABLED', false)),
+        // Keep existing deployments on PPP chap-secrets until OpenVPN SQL auth is configured.
+        'auth_backend' => env('RADIUS_VPN_AUTH_BACKEND', 'chap'),
         'gateway' => env('RADIUS_VPN_GATEWAY', '10.9.0.1'),      // local ip xl2tpd
         'pool_start' => env('RADIUS_VPN_POOL_START', '10.9.0.10'),
         'pool_end' => env('RADIUS_VPN_POOL_END', '10.9.0.250'),

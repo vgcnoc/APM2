@@ -78,13 +78,15 @@ class RouterController extends Controller
 
     public function store(Request $request)
     {
+        $useVpn = $request->boolean('use_vpn', (bool) config('radius.vpn.enabled'));
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'area_id' => 'nullable',
             'new_area_name' => 'nullable|string|max:255',
             'api_port' => 'nullable|integer|between:1,65535',
             'winbox_port' => 'nullable|integer|between:1,65535',
-            'nasname' => config('radius.vpn.enabled') ? 'nullable' : 'required|ip',
+            'use_vpn' => 'sometimes|boolean',
+            'nasname' => $useVpn ? 'nullable|ip' : 'required|ip',
             'pic_id' => 'nullable|exists:users,id',
         ]);
 
@@ -113,8 +115,8 @@ class RouterController extends Controller
             'shortname' => Str::substr($validated['name'], 0, 32),
             'type' => 'mikrotik',
             'secret' => Str::random(32),
-        ], (bool) config('radius.vpn.enabled'));
-        unset($validated['nasname']);
+        ], $useVpn);
+        unset($validated['nasname'], $validated['use_vpn']);
         try {
             Router::create([...$validated, 'company_id' => (int) $activeCompanyId, 'nas_id' => $nas->id]);
         } catch (\Throwable $e) {
