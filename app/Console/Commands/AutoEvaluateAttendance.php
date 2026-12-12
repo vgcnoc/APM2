@@ -37,14 +37,14 @@ class AutoEvaluateAttendance extends Command
 
         $this->info("Menjalankan Evaluasi Presensi Cerdas Periode: {$periodDetails['period_label']} ({$month})...");
 
-        // 1. Auto-evaluate absensi yang belum clock-out setelah batas waktu masing-masing shift (kemarin & hari ini)
+        // 1. Auto-evaluate absensi yang belum clock-out setelah batas waktu masing-masing shift (7 hari terakhir agar cron tertunda tetap tertangani)
         $now = Carbon::now('Asia/Jakarta');
-        $yesterday = $today->copy()->subDay();
+        $lookbackStart = $today->copy()->subDays(7);
         $attSettings = AttendanceCalculatorService::getAttendanceSettings();
 
         $missingOutCount = 0;
         $unclosedAttendances = Attendance::with('shift')
-            ->whereBetween('date', [$yesterday->format('Y-m-d'), $today->format('Y-m-d')])
+            ->whereBetween('date', [$lookbackStart->format('Y-m-d'), $today->format('Y-m-d')])
             ->whereNotNull('clock_in')
             ->whereNull('clock_out')
             ->get();
@@ -52,9 +52,11 @@ class AutoEvaluateAttendance extends Command
         foreach ($unclosedAttendances as $att) {
             $deadlineCarbon = AttendanceCalculatorService::resolveCheckoutDeadline($att, $attSettings, null, 'Asia/Jakarta');
             if ($now->greaterThan($deadlineCarbon)) {
-                if (empty($att->notes)) {
+                $existingNotes = (string) ($att->notes ?? '');
+                if (!str_contains(strtolower($existingNotes), 'auto-closed')) {
                     $deadlineLabel = $deadlineCarbon->format('H:i');
-                    $att->notes = "Auto-Closed oleh Sistem (Melewati batas checkout {$deadlineLabel} WIB)";
+                    $autoNote = "Auto-Closed oleh Sistem (Melewati batas checkout {$deadlineLabel} WIB)";
+                    $att->notes = trim($existingNotes) !== '' ? "{$existingNotes} | {$autoNote}" : $autoNote;
                     $att->save();
                 }
                 $missingOutCount++;

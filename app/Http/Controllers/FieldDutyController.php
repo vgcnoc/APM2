@@ -6,10 +6,12 @@ use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\FieldDuty;
 use App\Models\Incentive;
+use App\Models\Payroll;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\User;
 use App\Models\WorkSchedule;
+use App\Services\AttendanceCalculatorService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -23,29 +25,23 @@ class FieldDutyController extends Controller
     public function index(Request $request)
     {
         $user = auth()->user();
-        if ($user && !$user->hasRole('admin') && $user->role !== 'admin' && !$user->can('attendance_tab_field')) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendance_tab_field'))) {
             abort(403, 'Anda tidak memiliki hak akses ke halaman Absen Tugas Luar.');
         }
         $query = FieldDuty::with('employee');
 
         // Scope perizinan: Lihat Semua vs Area vs Diri Sendiri
-        $canViewAll = $user && ($user->hasRole('admin') || $user->can('attendances_view_all'));
-        $canViewArea = $user && $user->can('attendances_view_area');
+        $canViewAll = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendances_view_all'));
+        $canViewArea = $user && !$canViewAll && $user->can('attendances_view_area');
 
         if (!$canViewAll && !$canViewArea) {
-            $currentEmp = $user ? Employee::where('email', $user->email)->first() : null;
+            $currentEmp = AttendanceCalculatorService::resolveEmployeeForUser($user);
             $query->where('employee_id', $currentEmp?->id ?? 0);
         } elseif ($canViewArea) {
             $accessibleAreaIds = $user->getAccessibleAreaIds();
             $query->whereHas('employee', function ($q) use ($accessibleAreaIds) {
-                $q->whereIn('area_id', $accessibleAreaIds);
+                $q->whereIn('area_id', !empty($accessibleAreaIds) ? $accessibleAreaIds : [0]);
             });
-        }
-
-        // Filter Tab: 'active' (Tugas Aktif) vs 'history' (Semua Riwayat)
-        $tab = $request->input('tab', 'active');
-        if ($tab === 'active') {
-            $query->where('status', 'active');
         }
 
         // Filter Tipe: 'all', 'reguler', 'non_reguler'
@@ -78,14 +74,21 @@ class FieldDutyController extends Controller
             $query->where('date', '<=', $request->end_date);
         }
 
+        // Hitung statistik badge SEBELUM filter tab diterapkan agar historyCount akurat
+        $activeCount = (clone $query)->where('status', 'active')->count();
+        $historyCount = (clone $query)->count();
+
+        // Filter Tab: 'active' (Tugas Aktif) vs 'history' (Semua Riwayat)
+        $tab = $request->input('tab', 'active');
+        if ($tab === 'active') {
+            $query->where('status', 'active');
+        }
+
         // Data Tugas & Statistik
         $duties = $query->orderBy('date', 'desc')
             ->orderBy('scheduled_start_time', 'desc')
             ->paginate(20)
             ->withQueryString();
-
-        $activeCount = (clone $query)->where('status', 'active')->count();
-        $historyCount = $query->count();
 
         // Konfigurasi Pengaturan Sistem
         $settings = [
@@ -123,7 +126,7 @@ class FieldDutyController extends Controller
     public function store(Request $request)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('attendances_field_create'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendances_field_create'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk membuat penugasan luar.');
         }
         $request->validate([
@@ -176,6 +179,15 @@ class FieldDutyController extends Controller
      */
     public function checkIn(Request $request, FieldDuty $fieldDuty)
     {
+        $fieldDuty->loadMissing('employee');
+        if (!$fieldDuty->employee || !AttendanceCalculatorService::canActForEmployee($request->user(), $fieldDuty->employee, ['attendances_field_create', 'attendances_manage', 'attendances_view_all'])) {
+            abort(403, 'Anda tidak memiliki hak akses untuk absen masuk penugasan luar milik karyawan lain.');
+        }
+
+        if ($fieldDuty->status === 'completed' || !empty($fieldDuty->check_in_time)) {
+            return back()->with('error', 'Penugasan luar ini sudah dicatat absen masuk sebelumnya.');
+        }
+
         $request->validate([
             'photo' => 'required|string', // base64
             'latitude' => 'nullable|numeric',
@@ -184,9 +196,9 @@ class FieldDutyController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $now = Carbon::now();
+        $now = Carbon::now('Asia/Jakarta');
         $currentTime = $now->format('H:i:s');
-        $dateStr = Carbon::parse($fieldDuty->date)->format('Y-m-d');
+        $dateStr = Carbon::parse($fieldDuty->date, 'Asia/Jakarta')->format('Y-m-d');
 
         // Simpan Foto Selfie
         try {
@@ -254,6 +266,19 @@ class FieldDutyController extends Controller
      */
     public function checkOut(Request $request, FieldDuty $fieldDuty)
     {
+        $fieldDuty->loadMissing('employee');
+        if (!$fieldDuty->employee || !AttendanceCalculatorService::canActForEmployee($request->user(), $fieldDuty->employee, ['attendances_field_create', 'attendances_manage', 'attendances_view_all'])) {
+            abort(403, 'Anda tidak memiliki hak akses untuk absen pulang penugasan luar milik karyawan lain.');
+        }
+
+        if ($fieldDuty->status === 'completed' || !empty($fieldDuty->check_out_time)) {
+            return back()->with('error', 'Penugasan luar ini sudah diselesaikan sebelumnya.');
+        }
+
+        if (empty($fieldDuty->check_in_time)) {
+            return back()->with('error', 'Anda belum melakukan absen berangkat (check-in) untuk penugasan luar ini.');
+        }
+
         $request->validate([
             'photo' => 'required|string', // base64
             'latitude' => 'nullable|numeric',
@@ -262,9 +287,9 @@ class FieldDutyController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $now = Carbon::now();
+        $now = Carbon::now('Asia/Jakarta');
         $currentTime = $now->format('H:i:s');
-        $dateStr = Carbon::parse($fieldDuty->date)->format('Y-m-d');
+        $dateStr = Carbon::parse($fieldDuty->date, 'Asia/Jakarta')->format('Y-m-d');
 
         // Simpan Foto Selfie Selesai Tugas
         try {
@@ -327,21 +352,45 @@ class FieldDutyController extends Controller
             $fieldDuty->update(['is_regular_attendance_synced' => true]);
         }
 
-        // SINKRONISASI UANG TUGAS KE PAYROLL JIKA AKTIF
+        // SINKRONISASI UANG TUGAS KE PAYROLL JIKA AKTIF (Anti-dobel & lindungi payroll yang sudah paid)
         if (Setting::get('duty_allowance_enabled', '0') === '1' && $fieldDuty->duty_allowance_amount > 0 && !$fieldDuty->is_allowance_synced) {
             $emp = $fieldDuty->employee;
-            if ($emp && $emp->email) {
-                $user = User::where('email', $emp->email)->first();
-                if ($user) {
-                    Incentive::create([
-                        'user_id' => $user->id,
-                        'type' => 'auto',
-                        'amount' => $fieldDuty->duty_allowance_amount,
-                        'description' => "Uang Tugas Luar ({$fieldDuty->destination_location} - {$fieldDuty->purpose})",
-                        'incentive_date' => $dateStr,
-                        'status' => 'pending',
-                    ]);
-                    $fieldDuty->update(['is_allowance_synced' => true]);
+            if ($emp && !$emp->isExemptFromAttendanceAndPayroll()) {
+                $user = null;
+                if (!empty($emp->email)) {
+                    $user = User::where('email', $emp->email)->first();
+                }
+                if (!$user && !empty($emp->phone)) {
+                    $user = User::where('phone', $emp->phone)->first();
+                }
+                if (!$user && !empty($emp->name)) {
+                    $user = User::where('name', $emp->name)->first();
+                }
+
+                if ($user && !$user->isExemptFromAttendanceAndPayroll()) {
+                    $dutyCarbon = Carbon::parse($dateStr, 'Asia/Jakarta');
+                    $isPaidPayroll = Payroll::where('user_id', $user->id)
+                        ->where('month', (int) $dutyCarbon->month)
+                        ->where('year', (int) $dutyCarbon->year)
+                        ->where('status', 'paid')
+                        ->exists();
+
+                    if (!$isPaidPayroll) {
+                        Incentive::firstOrCreate(
+                            [
+                                'user_id' => $user->id,
+                                'reference_id' => "FIELD_DUTY_{$fieldDuty->id}",
+                            ],
+                            [
+                                'type' => 'auto',
+                                'amount' => $fieldDuty->duty_allowance_amount,
+                                'description' => "Uang Tugas Luar ({$fieldDuty->destination_location} - {$fieldDuty->purpose})",
+                                'incentive_date' => $dateStr,
+                                'status' => 'pending',
+                            ]
+                        );
+                        $fieldDuty->update(['is_allowance_synced' => true]);
+                    }
                 }
             }
         }
@@ -355,7 +404,7 @@ class FieldDutyController extends Controller
     public function updateSettings(Request $request)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('attendances_field_settings'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendances_field_settings'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengubah pengaturan absen tugas luar.');
         }
 
@@ -382,7 +431,7 @@ class FieldDutyController extends Controller
     public function destroy(FieldDuty $fieldDuty)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('attendances_field_delete'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendances_field_delete'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk menghapus data tugas luar.');
         }
 
@@ -396,7 +445,7 @@ class FieldDutyController extends Controller
     public function bulkDestroy(Request $request)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('attendances_field_delete'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendances_field_delete'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk menghapus data tugas luar.');
         }
 
@@ -415,7 +464,7 @@ class FieldDutyController extends Controller
     public function import(Request $request)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('attendances_field_import'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendances_field_import'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengimpor data tugas luar.');
         }
 

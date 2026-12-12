@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Shift;
 use App\Models\Employee;
+use App\Services\AttendanceCalculatorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -12,12 +13,23 @@ use Inertia\Response;
 class ShiftController extends Controller
 {
     /**
+     * Pastikan hanya Admin / Super Admin / pemegang izin pengelolaan shift yang dapat memodifikasi Master Shift.
+     */
+    protected function authorizeManageShift(): void
+    {
+        $user = auth()->user();
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('shifts_manage') && !$user->can('menu_shifts'))) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengelola Master Shift Kerja.');
+        }
+    }
+
+    /**
      * Tampilkan daftar master shift kerja
      */
     public function index(Request $request): Response
     {
         $user = auth()->user();
-        if ($user && !$user->hasRole('admin') && !$user->can('menu_shifts')) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('menu_shifts') && !$user->can('shifts_manage'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk membuka Master Shift Kerja.');
         }
 
@@ -78,6 +90,8 @@ class ShiftController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $this->authorizeManageShift();
+
         $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
 
         $validated = $request->validate([
@@ -116,6 +130,8 @@ class ShiftController extends Controller
      */
     public function update(Request $request, Shift $shift): RedirectResponse
     {
+        $this->authorizeManageShift();
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'start_time' => 'required|string|max:10',
@@ -149,6 +165,8 @@ class ShiftController extends Controller
      */
     public function destroy(Shift $shift): RedirectResponse
     {
+        $this->authorizeManageShift();
+
         // Lepas shift dari karyawan terkait
         Employee::where('shift_id', $shift->id)->update(['shift_id' => null]);
 
@@ -163,6 +181,8 @@ class ShiftController extends Controller
      */
     public function assignEmployees(Request $request, Shift $shift): RedirectResponse
     {
+        $this->authorizeManageShift();
+
         $validated = $request->validate([
             'employee_ids' => 'nullable|array',
             'employee_ids.*' => 'exists:employees,id',

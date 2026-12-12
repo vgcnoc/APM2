@@ -457,8 +457,8 @@
                                     </div>
                                 </div>
 
-                                <!-- Opsi Toleransi Desktop / Bypass GPS jika Akurasi Kasar di PC -->
-                                <div v-if="gpsAccuracy > 1000 || !isWithinRadius" class="pt-2 border-t border-slate-200">
+                                <!-- Opsi Toleransi Desktop / Bypass GPS (hanya tampil jika strict_radius nonaktif atau user berhak bypass) -->
+                                <div v-if="(!(settings?.strict_radius ?? true) || canBypassAreaLock) && (gpsAccuracy > 1000 || !isWithinRadius)" class="pt-2 border-t border-slate-200">
                                     <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                                         <input
                                             type="checkbox"
@@ -534,7 +534,7 @@
                                             </div>
                                             <p class="text-[11px] text-amber-800 mt-1">
                                                 Kamera menolak absensi sebelum jam yang ditentukan. Shift kerja Anda (<strong>{{ clockInWindowInfo?.shift_name || shiftToday?.name }}</strong>: {{ clockInWindowInfo?.shift_start || shiftToday?.start_time?.slice(0, 5) }} WIB) baru dapat diabsen mulai pukul <strong>{{ clockInWindowInfo?.earliest_full_label }}</strong>.
-                                                Tersisa <strong>{{ formatEarlyLimitCountdown(clockInWindowInfo?.minutes_until_open) }}</strong>.
+                                                Tersisa <strong>{{ formatEarlyLimitCountdown(liveClockInMinutesUntilOpen) }}</strong>.
                                             </p>
                                         </div>
                                     </div>
@@ -581,7 +581,7 @@
                                             </div>
                                             <p class="text-[11px] text-amber-800 mt-1">
                                                 Kamera menolak absensi pulang sebelum jam selesai shift. Shift kerja Anda (<strong>{{ clockOutWindowInfo?.shift_name || shiftToday?.name }}</strong>: selesai pukul {{ clockOutWindowInfo?.shift_end || shiftToday?.end_time?.slice(0, 5) }} WIB) baru dapat diabsen mulai pukul <strong>{{ clockOutWindowInfo?.earliest_full_label }}</strong>.
-                                                Tersisa <strong>{{ formatEarlyLimitCountdown(clockOutWindowInfo?.minutes_until_open) }}</strong>.
+                                                Tersisa <strong>{{ formatEarlyLimitCountdown(liveClockOutMinutesUntilOpen) }}</strong>.
                                             </p>
                                         </div>
                                     </div>
@@ -1056,7 +1056,7 @@
                                     </td>
                                     <td class="px-4 py-3 text-center">
                                         <button
-                                            v-if="['admin', 'hrd', 'finance'].includes(($page.props.auth?.user?.role || '').toLowerCase()) || can('attendance_report_btn_delete')"
+                                            v-if="['admin', 'super admin', 'superadmin', 'hrd', 'finance'].includes(($page.props.auth?.user?.role || '').toLowerCase()) || can('attendance_report_btn_delete') || can('attendances_manage')"
                                             type="button"
                                             @click="deleteTodayAttendance(att)"
                                             class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition cursor-pointer"
@@ -1402,6 +1402,7 @@ const { can, hasRole } = usePermission();
 const props = defineProps({
     todayDateStr: String,
     todayIso: String,
+    serverNowMs: Number,
     currentEmployee: Object,
     isCurrentEmployeeSpecialTeam: Boolean,
     currentEmployeeSpecialTeam: Object,
@@ -1517,13 +1518,33 @@ const dutyLocation = ref('');
 const attendanceNotes = ref('');
 const bypassRadiusMode = ref(false);
 
-// Realtime Clock HUD
+// Realtime Server WIB Clock HUD (sinkronisasi offset waktu server, tidak bergantung jam perangkat)
+const serverOffsetMs = ref(props.serverNowMs ? (props.serverNowMs - Date.now()) : 0);
+const nowMs = ref(Date.now() + serverOffsetMs.value);
 const currentTimeStr = ref('');
 let timerInterval = null;
 
+watch(() => props.serverNowMs, (val) => {
+    if (val) {
+        serverOffsetMs.value = val - Date.now();
+        nowMs.value = Date.now() + serverOffsetMs.value;
+    }
+});
+
 const updateClock = () => {
-    const d = new Date();
-    currentTimeStr.value = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    nowMs.value = Date.now() + serverOffsetMs.value;
+    const d = new Date(nowMs.value);
+    try {
+        currentTimeStr.value = d.toLocaleTimeString('id-ID', {
+            timeZone: 'Asia/Jakarta',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+        });
+    } catch {
+        currentTimeStr.value = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
 };
 
 // Geolocation GPS State
@@ -1764,7 +1785,7 @@ const startCamera = async () => {
                         </div>
                     </div>
                     <p class="text-[11px] text-amber-800 text-center pt-1 font-semibold">
-                        ⏳ Kamera ditolak. Silakan kembali dalam <strong>${formatEarlyLimitCountdown(props.clockInWindowInfo?.minutes_until_open)}</strong>.
+                        ⏳ Kamera ditolak. Silakan kembali dalam <strong>${formatEarlyLimitCountdown(liveClockInMinutesUntilOpen.value)}</strong>.
                     </p>
                 </div>
             `,
@@ -1791,7 +1812,7 @@ const startCamera = async () => {
                         </div>
                     </div>
                     <p class="text-[11px] text-rose-800 text-center pt-1 font-semibold">
-                        ⏳ Kamera ditolak. Silakan kembali dalam <strong>${formatEarlyLimitCountdown(props.clockOutWindowInfo?.minutes_until_open)}</strong>.
+                        ⏳ Kamera ditolak. Silakan kembali dalam <strong>${formatEarlyLimitCountdown(liveClockOutMinutesUntilOpen.value)}</strong>.
                     </p>
                 </div>
             `,
@@ -1939,7 +1960,8 @@ const drawWatermark = (ctx, w, h) => {
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 12px sans-serif';
     const empName = props.currentEmployee?.name || 'Karyawan';
-    const timeStr = `${new Date().toLocaleDateString('id-ID')} ${new Date().toLocaleTimeString('id-ID')} WIB`;
+    const serverDate = new Date(nowMs.value);
+    const timeStr = `${serverDate.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta' })} ${serverDate.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false })} WIB`;
     ctx.fillText(`${empName} • ${timeStr}`, 12, h - 24);
 
     ctx.font = '10px sans-serif';
@@ -2063,11 +2085,30 @@ const formatEarlyLimitCountdown = (mins) => {
     return `${m} menit`;
 };
 
+const liveClockInMinutesUntilOpen = computed(() => {
+    const earliest = props.clockInWindowInfo?.earliest_ts_ms;
+    if (earliest) {
+        return Math.max(0, Math.ceil((earliest - nowMs.value) / 60000));
+    }
+    return Math.max(0, Number(props.clockInWindowInfo?.minutes_until_open || 0));
+});
+
+const liveClockOutMinutesUntilOpen = computed(() => {
+    const earliest = props.clockOutWindowInfo?.earliest_ts_ms;
+    if (earliest) {
+        return Math.max(0, Math.ceil((earliest - nowMs.value) / 60000));
+    }
+    return Math.max(0, Number(props.clockOutWindowInfo?.minutes_until_open || 0));
+});
+
 const isEarlyClockInRestricted = computed(() => {
     if (props.todayAttendance?.clock_in) return false;
     if (props.todaySchedule?.status === 'off' || attendanceType.value === 'lembur') return false;
-    if (can('attendance_bypass_early_restriction') || hasRole('admin') || hasRole('super admin') || can('attendances_manage')) return false;
+    if (can('attendance_bypass_early_restriction') || hasRole('admin') || hasRole('super admin') || hasRole('superadmin') || can('attendances_manage')) return false;
     if (props.clockInWindowInfo && props.clockInWindowInfo.enabled && !props.clockInWindowInfo.is_open) {
+        if (props.clockInWindowInfo.earliest_ts_ms && nowMs.value >= props.clockInWindowInfo.earliest_ts_ms) {
+            return false;
+        }
         return true;
     }
     return false;
@@ -2076,8 +2117,11 @@ const isEarlyClockInRestricted = computed(() => {
 const isEarlyClockOutRestricted = computed(() => {
     if (!props.todayAttendance?.clock_in || props.todayAttendance?.clock_out) return false;
     if (attendanceType.value === 'lembur' || attendanceType.value === 'dinas_luar') return false;
-    if (can('attendance_bypass_early_restriction') || hasRole('admin') || hasRole('super admin') || can('attendances_manage')) return false;
+    if (can('attendance_bypass_early_restriction') || hasRole('admin') || hasRole('super admin') || hasRole('superadmin') || can('attendances_manage')) return false;
     if (props.clockOutWindowInfo && props.clockOutWindowInfo.enabled && !props.clockOutWindowInfo.is_open) {
+        if (props.clockOutWindowInfo.earliest_ts_ms && nowMs.value >= props.clockOutWindowInfo.earliest_ts_ms) {
+            return false;
+        }
         return true;
     }
     return false;
@@ -2249,6 +2293,11 @@ const saveAreaLocation = () => {
 };
 
 const deleteTodayAttendance = (att) => {
+    const isSpecial = att.attendance_type === 'special_team' || String(att.id || '').startsWith('special_');
+    const deleteUrl = isSpecial
+        ? `/absen-khusus/attendances/${att.special_attendance_id || String(att.id).replace('special_', '')}`
+        : `/attendances/${att.id}`;
+
     Swal.fire({
         title: 'Hapus Absen Hari Ini?',
         html: `Apakah Anda yakin ingin menghapus data presensi <b>${att.employee?.name}</b> hari ini?<br><br><span class="text-xs text-rose-600 font-semibold">Karyawan akan kembali ke status belum absen hari ini.</span>`,
@@ -2260,7 +2309,7 @@ const deleteTodayAttendance = (att) => {
         cancelButtonText: 'Batal',
     }).then((res) => {
         if (res.isConfirmed) {
-            router.delete(`/attendances/${att.id}`, {
+            router.delete(deleteUrl, {
                 preserveScroll: true,
                 onSuccess: () => {
                     Swal.fire({

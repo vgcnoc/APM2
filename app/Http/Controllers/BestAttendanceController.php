@@ -18,7 +18,7 @@ class BestAttendanceController extends Controller
     public function index(Request $request)
     {
         $user = auth()->user();
-        if ($user && !$user->hasRole('admin') && $user->role !== 'admin' && !$user->can('attendance_tab_best')) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendance_tab_best'))) {
             abort(403, 'Anda tidak memiliki hak akses ke halaman Papan Peringkat Absensi Terbaik.');
         }
 
@@ -80,7 +80,7 @@ class BestAttendanceController extends Controller
     public function employeeDetail(Request $request, $employeeId)
     {
         $user = auth()->user();
-        if ($user && !$user->hasRole('admin') && $user->role !== 'admin' && !$user->can('attendance_tab_best')) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendance_tab_best'))) {
             abort(403, 'Anda tidak memiliki hak akses ke detail presensi karyawan.');
         }
 
@@ -347,7 +347,7 @@ class BestAttendanceController extends Controller
     public function syncPayroll(Request $request)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('attendance_best_btn_sync'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendance_best_btn_sync'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk menyinkronkan reward juara ke payroll.');
         }
 

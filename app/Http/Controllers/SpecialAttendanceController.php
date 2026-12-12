@@ -24,11 +24,11 @@ class SpecialAttendanceController extends Controller
      */
     public function index(Request $request)
     {
-        $today = Carbon::today()->format('Y-m-d');
+        $today = Carbon::today('Asia/Jakarta')->format('Y-m-d');
         $user = auth()->user();
         $isSpecialMember = false;
         if ($user) {
-            $userEmp = Employee::where('email', $user->email)->first();
+            $userEmp = AttendanceCalculatorService::resolveEmployeeForUser($user);
             if ($userEmp) {
                 $isSpecialMember = SpecialTeamMember::where('employee_id', $userEmp->id)
                     ->whereHas('team', fn($q) => $q->where('is_active', true))
@@ -36,7 +36,7 @@ class SpecialAttendanceController extends Controller
             }
         }
 
-        if ($user && !$user->hasRole('admin') && $user->role !== 'admin' && !$user->can('attendance_tab_special') && !$isSpecialMember) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendance_tab_special') && !$isSpecialMember)) {
             abort(403, 'Anda tidak memiliki hak akses ke halaman Absen Tim Khusus.');
         }
 
@@ -99,9 +99,9 @@ class SpecialAttendanceController extends Controller
         $teams = SpecialTeam::withCount('members')->where('is_active', true)->get();
 
         // Scope Perizinan
-        $canViewAll = $user && ($user->hasRole('admin') || $user->role === 'admin' || $user->can('attendances_view_all'));
+        $canViewAll = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendances_view_all'));
         $canViewArea = $user && !$canViewAll && $user->can('attendances_view_area');
-        $canManageSpecial = $user && ($user->hasRole('admin') || $user->role === 'admin' || $user->can('attendances_special_manage'));
+        $canManageSpecial = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendances_special_manage'));
 
         // 2. Karyawan Aktif (Login User / Switcher)
         $currentEmployee = null;
@@ -162,7 +162,7 @@ class SpecialAttendanceController extends Controller
         }
 
         // 3. Absensi Hari Ini untuk Karyawan Aktif (mendukung sesi lintas hari jika grup khusus berakhir lewat 00:00)
-        $now = Carbon::now();
+        $now = Carbon::now('Asia/Jakarta');
         $yesterday = $now->copy()->subDay()->format('Y-m-d');
         $todayAttendance = null;
         $activeSpecialDate = $today;
@@ -193,8 +193,8 @@ class SpecialAttendanceController extends Controller
                         ->where('date', $yesterday)
                         ->first();
                     if (!$yesterdayAnySpecial) {
-                        $yStart = Carbon::parse($yesterday . ' ' . $currentTeam->start_time);
-                        $yEnd = Carbon::parse($yesterday . ' ' . $currentTeam->end_time)->addDay();
+                        $yStart = Carbon::parse($yesterday . ' ' . $currentTeam->start_time, 'Asia/Jakarta');
+                        $yEnd = Carbon::parse($yesterday . ' ' . $currentTeam->end_time, 'Asia/Jakarta')->addDay();
                         if ($now->greaterThanOrEqualTo($yStart) && $now->lessThanOrEqualTo($yEnd)) {
                             $activeSpecialDate = $yesterday;
                         }
@@ -211,11 +211,11 @@ class SpecialAttendanceController extends Controller
         // Jendela Waktu Buka Absen Masuk (Batas Jam Masuk Lebih Awal / Early Clock-in Limit)
         $clockInEarlyLimitEnabled = Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1';
         $clockInEarlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
-        $canBypassEarlyLimit = $user && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
+        $canBypassEarlyLimit = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
 
         $clockInWindowInfo = null;
         if ($currentTeam && !empty($currentTeam->start_time)) {
-            $scheduledStart = Carbon::parse($activeSpecialDate . ' ' . $currentTeam->start_time);
+            $scheduledStart = Carbon::parse($activeSpecialDate . ' ' . $currentTeam->start_time, 'Asia/Jakarta');
             $earliestAllowed = $scheduledStart->copy()->subMinutes($clockInEarlyLimitMinutes);
             $isOpen = !$clockInEarlyLimitEnabled || $canBypassEarlyLimit || $now->greaterThanOrEqualTo($earliestAllowed);
             $minutesUntilOpen = $now->lessThan($earliestAllowed) ? (int) ceil($now->diffInRealMinutes($earliestAllowed, false)) : 0;
@@ -238,7 +238,7 @@ class SpecialAttendanceController extends Controller
         $clockOutEarlyToleranceMinutes = (int) Setting::get('attendance_clock_out_early_tolerance_minutes', 0);
         $clockOutWindowInfo = null;
         if ($currentTeam && !empty($currentTeam->end_time)) {
-            $scheduledEnd = Carbon::parse($activeSpecialDate . ' ' . $currentTeam->end_time);
+            $scheduledEnd = Carbon::parse($activeSpecialDate . ' ' . $currentTeam->end_time, 'Asia/Jakarta');
             if ($currentTeam->start_time && $currentTeam->end_time && substr($currentTeam->end_time, 0, 5) < substr($currentTeam->start_time, 0, 5)) {
                 $scheduledEnd->addDay();
             }
@@ -305,7 +305,7 @@ class SpecialAttendanceController extends Controller
             $historyQuery->whereBetween('date', [$request->start_date, $request->end_date]);
         } else {
             // Default 30 hari terakhir
-            $historyQuery->where('date', '>=', Carbon::today()->subDays(30)->format('Y-m-d'));
+            $historyQuery->where('date', '>=', Carbon::today('Asia/Jakarta')->subDays(30)->format('Y-m-d'));
         }
 
         if ($request->filled('filter_employee_id') && $request->filter_employee_id !== 'all') {
@@ -395,16 +395,16 @@ class SpecialAttendanceController extends Controller
                 ->whereBetween('date', [$monthStart, $monthEnd])
                 ->get();
 
-            $tLateCount = $tAtts->where('status', 'late')->count();
+            $tLateCount = $tAtts->filter(fn($att) => $att->status === 'late' || (int) ($att->late_minutes ?? 0) > 0)->count();
             $tLateMins = (int) $tAtts->sum('late_minutes');
             $tNoOutCount = $tAtts->filter(fn($att) => AttendanceCalculatorService::isSpecialMissingClockOut($att, $t, $now))->count();
 
             $estDeductions = ($tLateCount * (float) $t->late_deduction_amount) + ($tNoOutCount * (float) $t->no_out_deduction_amount);
 
             $violationRecords = $tAtts->filter(function ($att) use ($t, $now) {
-                return $att->status === 'late' || AttendanceCalculatorService::isSpecialMissingClockOut($att, $t, $now);
+                return $att->status === 'late' || (int) ($att->late_minutes ?? 0) > 0 || AttendanceCalculatorService::isSpecialMissingClockOut($att, $t, $now);
             })->map(function ($att) use ($t, $now) {
-                $isLate = ($att->status === 'late');
+                $isLate = ($att->status === 'late' || (int) ($att->late_minutes ?? 0) > 0);
                 $isNoOut = AttendanceCalculatorService::isSpecialMissingClockOut($att, $t, $now);
                 $lateFine = $isLate ? (float) $t->late_deduction_amount : 0;
                 $noOutFine = $isNoOut ? (float) $t->no_out_deduction_amount : 0;
@@ -501,8 +501,36 @@ class SpecialAttendanceController extends Controller
 
         $team = SpecialTeam::findOrFail($request->special_team_id);
         $employee = Employee::findOrFail($request->employee_id);
+        $user = $request->user();
+
+        // Anti-IDOR: hanya pemilik akun atau admin/pengelola tim khusus yang boleh absen masuk
+        if (!AttendanceCalculatorService::canActForEmployee($user, $employee, ['attendances_special_manage', 'attendances_manage', 'attendances_view_all'])) {
+            abort(403, 'Anda tidak memiliki hak akses untuk melakukan absensi Tim Khusus atas nama karyawan lain.');
+        }
+
         if ($employee->status === 'resigned' || $employee->is_resigned) {
             $msg = "Karyawan {$employee->name} telah non-aktif/resigned, tidak dapat melakukan absensi.";
+            if ($request->wantsJson()) {
+                return response()->json(['message' => $msg, 'error' => $msg], 422);
+            }
+            return back()->with('error', $msg);
+        }
+
+        if ($employee->isExemptFromAttendanceAndPayroll() || ($user && $user->isExemptFromAttendanceAndPayroll())) {
+            $msg = 'Akun Toko dan Demo tidak diberlakukan absensi.';
+            if ($request->wantsJson()) {
+                return response()->json(['message' => $msg, 'error' => $msg], 422);
+            }
+            return back()->with('error', $msg);
+        }
+
+        // Pastikan karyawan terdaftar pada grup tim khusus ini (kecuali admin/pengelola tim khusus)
+        $isSpecialManager = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendances_special_manage') || $user->can('attendances_manage'));
+        $isMemberOfTeam = SpecialTeamMember::where('special_team_id', $team->id)
+            ->where('employee_id', $employee->id)
+            ->exists();
+        if (!$isMemberOfTeam && !$isSpecialManager) {
+            $msg = "Karyawan {$employee->name} tidak terdaftar sebagai anggota grup {$team->name}.";
             if ($request->wantsJson()) {
                 return response()->json(['message' => $msg, 'error' => $msg], 422);
             }
@@ -535,22 +563,34 @@ class SpecialAttendanceController extends Controller
                 ->where('date', $yesterday)
                 ->first();
             if (!$yesterdayAny) {
-                $yStart = Carbon::parse($yesterday . ' ' . $team->start_time);
-                $yEnd = Carbon::parse($yesterday . ' ' . $team->end_time)->addDay();
+                $yStart = Carbon::parse($yesterday . ' ' . $team->start_time, 'Asia/Jakarta');
+                $yEnd = Carbon::parse($yesterday . ' ' . $team->end_time, 'Asia/Jakarta')->addDay();
                 if ($now->greaterThanOrEqualTo($yStart) && $now->lessThanOrEqualTo($yEnd)) {
                     $targetDate = $yesterday;
                 }
             }
         }
 
+        // Tolak absen masuk ganda agar catatan masuk yang sudah sah tidak tertimpa
+        $existing = SpecialAttendance::where('special_team_id', $team->id)
+            ->where('employee_id', $request->employee_id)
+            ->where('date', $targetDate)
+            ->first();
+        if ($existing && !empty($existing->clock_in)) {
+            $msg = "Anda sudah melakukan absensi masuk {$team->name} pada sesi ini (pukul {$existing->clock_in}).";
+            if ($request->wantsJson()) {
+                return response()->json(['message' => $msg, 'error' => $msg], 422);
+            }
+            return back()->with('error', $msg);
+        }
+
         // Validasi Pembatasan Jam Masuk Lebih Awal (Kamera Menolak Jika Belum Jam Yang Ditentukan)
         $earlyLimitEnabled = Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1';
         $earlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
-        $user = $request->user();
-        $canBypassEarlyLimit = $user && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
+        $canBypassEarlyLimit = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
 
         if ($earlyLimitEnabled && !$canBypassEarlyLimit && !empty($team->start_time)) {
-            $scheduledStartTime = Carbon::parse($targetDate . ' ' . $team->start_time);
+            $scheduledStartTime = Carbon::parse($targetDate . ' ' . $team->start_time, 'Asia/Jakarta');
             $earliestAllowed = $scheduledStartTime->copy()->subMinutes($earlyLimitMinutes);
 
             if ($now->lessThan($earliestAllowed)) {
@@ -576,7 +616,7 @@ class SpecialAttendanceController extends Controller
         }
 
         // Evaluasi Keterlambatan
-        $scheduledStartTime = Carbon::parse($targetDate . ' ' . $team->start_time);
+        $scheduledStartTime = Carbon::parse($targetDate . ' ' . $team->start_time, 'Asia/Jakarta');
         $toleranceMinutes = (int) $team->tolerance_minutes;
         $lateThreshold = $scheduledStartTime->copy()->addMinutes($toleranceMinutes);
 
@@ -588,11 +628,7 @@ class SpecialAttendanceController extends Controller
             $lateMinutes = (int) round($scheduledStartTime->diffInMinutes($now));
         }
 
-        // Bersihkan foto lama jika ada perbaruan
-        $existing = SpecialAttendance::where('special_team_id', $team->id)
-            ->where('employee_id', $request->employee_id)
-            ->where('date', $targetDate)
-            ->first();
+        // Bersihkan foto lama jika record kosong tanpa clock_in sebelumnya memiliki foto
         if ($existing && $existing->photo_in && Storage::disk('public')->exists($existing->photo_in)) {
             Storage::disk('public')->delete($existing->photo_in);
         }
@@ -646,8 +682,23 @@ class SpecialAttendanceController extends Controller
 
         $team = SpecialTeam::findOrFail($request->special_team_id);
         $employee = Employee::findOrFail($request->employee_id);
+        $user = $request->user();
+
+        // Anti-IDOR: hanya pemilik akun atau admin/pengelola tim khusus yang boleh absen pulang
+        if (!AttendanceCalculatorService::canActForEmployee($user, $employee, ['attendances_special_manage', 'attendances_manage', 'attendances_view_all'])) {
+            abort(403, 'Anda tidak memiliki hak akses untuk melakukan absensi pulang Tim Khusus atas nama karyawan lain.');
+        }
+
         if ($employee->status === 'resigned' || $employee->is_resigned) {
             $msg = "Karyawan {$employee->name} telah non-aktif/resigned, tidak dapat melakukan absensi.";
+            if ($request->wantsJson()) {
+                return response()->json(['message' => $msg, 'error' => $msg], 422);
+            }
+            return back()->with('error', $msg);
+        }
+
+        if ($employee->isExemptFromAttendanceAndPayroll() || ($user && $user->isExemptFromAttendanceAndPayroll())) {
+            $msg = 'Akun Toko dan Demo tidak diberlakukan absensi.';
             if ($request->wantsJson()) {
                 return response()->json(['message' => $msg, 'error' => $msg], 422);
             }
@@ -673,7 +724,8 @@ class SpecialAttendanceController extends Controller
 
             if ($yesterdayOpen) {
                 $yDeadline = AttendanceCalculatorService::resolveSpecialCheckoutDeadline($yesterday, $team);
-                if ($now->lessThanOrEqualTo($yDeadline) || $yDeadline->format('Y-m-d') === $today) {
+                $autoLockCheckout = Setting::get('attendance_checkout_auto_lock', '1') === '1';
+                if ($now->lessThanOrEqualTo($yDeadline) || (!$autoLockCheckout && $yDeadline->format('Y-m-d') === $today)) {
                     $attendance = $yesterdayOpen;
                 }
             }
@@ -714,7 +766,7 @@ class SpecialAttendanceController extends Controller
         }
 
         // Evaluasi Pulang Awal (hanya dicatat jika mendahului batas toleransi pulang awal)
-        $scheduledEndTime = Carbon::parse($attDateStr . ' ' . $team->end_time);
+        $scheduledEndTime = Carbon::parse($attDateStr . ' ' . $team->end_time, 'Asia/Jakarta');
         if ($team->start_time && $team->end_time && substr($team->end_time, 0, 5) < substr($team->start_time, 0, 5)) {
             $scheduledEndTime->addDay();
         }
@@ -728,8 +780,7 @@ class SpecialAttendanceController extends Controller
         // Validasi Pembatasan Jam Absen Pulang Lebih Awal (Kamera & Server Menolak Jika Jam Belum Selesai)
         $clockOutEarlyRestrictionEnabled = Setting::get('attendance_clock_out_early_restriction_enabled', '1') === '1';
         $clockOutEarlyToleranceMinutes = (int) Setting::get('attendance_clock_out_early_tolerance_minutes', 0);
-        $user = $request->user();
-        $canBypassEarlyLimit = $user && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
+        $canBypassEarlyLimit = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
 
         if ($clockOutEarlyRestrictionEnabled && !$canBypassEarlyLimit && !empty($team->end_time)) {
             $earliestAllowedOut = $scheduledEndTime->copy()->subMinutes(max(0, $clockOutEarlyToleranceMinutes));
@@ -795,7 +846,7 @@ class SpecialAttendanceController extends Controller
     public function storeTeam(Request $request)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && $user->role !== 'admin' && !$user->can('attendances_special_create_group') && !$user->can('attendances_special_manage'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendances_special_create_group') && !$user->can('attendances_special_manage'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk membuat grup tim khusus baru.');
         }
 
@@ -853,7 +904,7 @@ class SpecialAttendanceController extends Controller
     public function updateTeam(Request $request, SpecialTeam $team)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && $user->role !== 'admin' && !$user->can('attendances_special_manage'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendances_special_manage'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengelola konfigurasi dan anggota tim khusus.');
         }
 
@@ -889,14 +940,26 @@ class SpecialAttendanceController extends Controller
         ]);
 
         if ($request->has('member_ids')) {
-            SpecialTeamMember::where('special_team_id', $team->id)->delete();
-            foreach ($request->member_ids as $empId) {
-                SpecialTeamMember::create([
-                    'special_team_id' => $team->id,
-                    'employee_id' => $empId,
-                    'role' => 'Anggota',
-                    'is_leader' => false,
-                ]);
+            $newMemberIds = array_values(array_unique(array_map('intval', (array) $request->member_ids)));
+            // Hapus hanya anggota yang tidak lagi ada di daftar baru (pertahankan role & is_leader anggota lama)
+            if (empty($newMemberIds)) {
+                SpecialTeamMember::where('special_team_id', $team->id)->delete();
+            } else {
+                SpecialTeamMember::where('special_team_id', $team->id)
+                    ->whereNotIn('employee_id', $newMemberIds)
+                    ->delete();
+                foreach ($newMemberIds as $empId) {
+                    SpecialTeamMember::firstOrCreate(
+                        [
+                            'special_team_id' => $team->id,
+                            'employee_id' => $empId,
+                        ],
+                        [
+                            'role' => 'Anggota',
+                            'is_leader' => false,
+                        ]
+                    );
+                }
             }
         }
 
@@ -909,7 +972,7 @@ class SpecialAttendanceController extends Controller
     public function destroyTeam(SpecialTeam $team)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && $user->role !== 'admin' && !$user->can('attendances_special_manage'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendances_special_manage'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk menghapus grup tim khusus.');
         }
 
@@ -937,7 +1000,7 @@ class SpecialAttendanceController extends Controller
     public function adminStoreAttendance(Request $request)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && $user->role !== 'admin' && !$user->can('attendances_special_tab_admin') && !$user->can('attendances_special_manage'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendances_special_tab_admin') && !$user->can('attendances_special_manage'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengubah data absensi admin tim khusus.');
         }
 
@@ -952,14 +1015,14 @@ class SpecialAttendanceController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $cleanDate = Carbon::parse($request->date)->format('Y-m-d');
+        $cleanDate = Carbon::parse($request->date, 'Asia/Jakarta')->format('Y-m-d');
         $lateMinutes = (int) ($request->late_minutes ?? 0);
 
         if ($request->status === 'late' && $lateMinutes === 0 && !empty($request->clock_in)) {
             $team = SpecialTeam::find($request->special_team_id);
             if ($team && !empty($team->start_time)) {
-                $scheduledStart = Carbon::parse($cleanDate . ' ' . $team->start_time);
-                $clockInCarbon = Carbon::parse($cleanDate . ' ' . $request->clock_in);
+                $scheduledStart = Carbon::parse($cleanDate . ' ' . $team->start_time, 'Asia/Jakarta');
+                $clockInCarbon = Carbon::parse($cleanDate . ' ' . $request->clock_in, 'Asia/Jakarta');
                 if ($clockInCarbon->greaterThan($scheduledStart)) {
                     $lateMinutes = (int) round($scheduledStart->diffInMinutes($clockInCarbon));
                 }
@@ -992,7 +1055,7 @@ class SpecialAttendanceController extends Controller
     public function adminDeleteAttendance(SpecialAttendance $attendance)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && $user->role !== 'admin' && !$user->can('attendances_special_tab_admin') && !$user->can('attendances_special_manage'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceHrdOrFinance($user) && !$user->can('attendances_special_tab_admin') && !$user->can('attendances_special_manage') && !$user->can('attendance_report_btn_delete'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk menghapus data absensi admin tim khusus.');
         }
 
@@ -1003,17 +1066,18 @@ class SpecialAttendanceController extends Controller
             Storage::disk('public')->delete($attendance->photo_out);
         }
 
+        AttendanceCalculatorService::cleanupPendingDeductionsForSpecialAttendance($attendance);
         $attendance->delete();
         return back()->with('success', 'Catatan absensi berhasil dihapus.');
     }
 
     /**
-     * Sinkronkan Potongan & Reward Tim Khusus ke Payroll
+     * Sinkronkan Potongan & Reward Tim Khusus ke Payroll (secara kanonik via AttendanceCalculatorService)
      */
     public function syncToPayroll(Request $request)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && $user->role !== 'admin' && !$user->can('attendances_sync_payroll'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceHrdOrFinance($user) && !$user->can('attendances_sync_payroll'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk menyinkronkan data tim khusus ke modul Payroll.');
         }
 
@@ -1023,168 +1087,24 @@ class SpecialAttendanceController extends Controller
         ]);
 
         $month = $request->month;
-        $monthStart = Carbon::parse($month . '-01')->startOfMonth()->format('Y-m-d');
-        $monthEnd = Carbon::parse($month . '-01')->endOfMonth()->format('Y-m-d');
         $isSyncAll = empty($request->special_team_id) || $request->special_team_id === 'all';
+        $targetTeams = $isSyncAll
+            ? SpecialTeam::where('is_active', true)->get()
+            : SpecialTeam::where('id', $request->special_team_id)->get();
 
-        $clockInEarlyLimitEnabled = Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1';
-        $clockInEarlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
-
-        if ($isSyncAll) {
-            $targetTeams = SpecialTeam::where('is_active', true)->get();
-        } else {
-            $targetTeams = SpecialTeam::where('id', $request->special_team_id)->get();
-        }
-
+        // 1. Sinkronkan seluruh potongan absensi secara terpadu
         $deductionSyncRes = AttendanceCalculatorService::syncMonthlyToPayroll($month);
         $totalSyncedDeductions = (int) ($deductionSyncRes['synced_deductions_count'] ?? 0);
+
+        // 2. Sinkronkan Reward Absen Terbaik Tim Khusus secara kanonik (anti-dobel & lindungi payroll paid)
+        $isMonthCompleted = Carbon::parse($month . '-01', 'Asia/Jakarta')->endOfMonth()->endOfDay()->isPast();
         $totalSyncedRewards = 0;
-
-        DB::transaction(function () use (
-            $targetTeams,
-            $isSyncAll,
-            $month,
-            $monthStart,
-            $monthEnd,
-            $clockInEarlyLimitEnabled,
-            $clockInEarlyLimitMinutes,
-            &$totalSyncedRewards
-        ) {
-            $nowSync = Carbon::now();
-
-            // 1. Potongan Keterlambatan & Tanpa Pulang per Tanggal sudah disinkronkan secara terpadu oleh AttendanceCalculatorService::syncMonthlyToPayroll($month)
-
-            // 2. Reward Absen Terbaik Tim Khusus (Top 3 Global Seluruh Tim Khusus)
-            // Selalu dievaluasi secara GLOBAL (Top 3 se-tim khusus), BUKAN per tim / grup!
-            $isMonthCompleted = Carbon::parse($month . '-01')->endOfMonth()->endOfDay()->isPast();
-            if ($isSyncAll && $isMonthCompleted && Setting::get('attendance_reward_special_team_enabled', '1') === '1') {
-                $nominals = [
-                    1 => (float) Setting::get('attendance_reward_special_1', 200000),
-                    2 => (float) Setting::get('attendance_reward_special_2', 150000),
-                    3 => (float) Setting::get('attendance_reward_special_3', 100000),
-                ];
-
-                $allMembers = SpecialTeamMember::with(['employee', 'team'])
-                    ->whereHas('team', fn($q) => $q->where('is_active', true))
-                    ->get();
-
-                $allMonthAtts = SpecialAttendance::with(['employee', 'team'])
-                    ->whereBetween('date', [$monthStart, $monthEnd])
-                    ->get()
-                    ->groupBy('employee_id');
-
-                $memberEmails = $allMembers->pluck('employee.email')->filter()->unique()->values()->all();
-                $usersByEmail = !empty($memberEmails)
-                    ? User::whereIn('email', $memberEmails)->get()->keyBy(fn($u) => strtolower(trim((string) $u->email)))
-                    : collect();
-
-                $performance = [];
-                $processedEmpIds = [];
-
-                foreach ($allMembers as $member) {
-                    $emp = $member->employee;
-                    if (!$emp || in_array($emp->id, $processedEmpIds) || !$emp->email || $emp->isExemptFromAttendanceAndPayroll()) continue;
-                    $processedEmpIds[] = $emp->id;
-
-                    $u = $usersByEmail->get(strtolower(trim((string) $emp->email)));
-                    if (!$u || $u->isExemptFromAttendanceAndPayroll()) continue;
-
-                    $mTeam = $member->team;
-                    $mAtts = $allMonthAtts->get($emp->id, collect());
-                    $presents = $mAtts->whereNotNull('clock_in')->count();
-                    $lateMinutes = (int) $mAtts->sum('late_minutes');
-                    $lates = $mAtts->where('status', 'late')->count();
-                    $noOut = $mAtts->filter(fn($att) => AttendanceCalculatorService::isSpecialMissingClockOut($att, $mTeam, $nowSync))->count();
-
-                    $latePenalty = (int) $mAtts->sum(fn($rec) => min(100, (int) ($rec->late_minutes ?? 0) * 2));
-                    $score = ($presents > 0) ? max(0, ($presents * 100) - $latePenalty - ($noOut * 50)) : 0;
-
-                    $clockInSecs = [];
-                    foreach ($mAtts as $a) {
-                        if ($a->clock_in) {
-                            $t = Carbon::parse($a->clock_in);
-                            $actualSec = ($t->hour * 3600) + ($t->minute * 60) + $t->second;
-
-                            $officialOpenSec = 0;
-                            if ($clockInEarlyLimitEnabled && !empty($mTeam?->start_time)) {
-                                $teamStart = Carbon::parse($mTeam->start_time);
-                                $teamEarliest = $teamStart->copy()->subMinutes($clockInEarlyLimitMinutes);
-                                $officialOpenSec = ($teamEarliest->hour * 3600) + ($teamEarliest->minute * 60) + $teamEarliest->second;
-                            }
-
-                            if ($officialOpenSec > 0 && $actualSec < $officialOpenSec) {
-                                $clockInSecs[] = 8 * 3600; // 08:00:00 WIB
-                            } else {
-                                $clockInSecs[] = $actualSec;
-                            }
-                        }
-                    }
-                    $avgClockIn = !empty($clockInSecs) ? (array_sum($clockInSecs) / count($clockInSecs)) : 86400;
-
-                    if ($presents > 0 && $score > 0) {
-                        $performance[] = [
-                            'user' => $u,
-                            'employee' => $emp,
-                            'team_name' => $mTeam?->name ?? 'Tim Khusus',
-                            'score' => $score,
-                            'presents' => $presents,
-                            'lates' => $lates,
-                            'late_minutes' => $lateMinutes,
-                            'no_clock_out' => $noOut,
-                            'avg_clock_in' => $avgClockIn,
-                        ];
-                    }
-                }
-
-                $sorted = collect($performance)->sort(function ($a, $b) {
-                    if ($b['score'] !== $a['score']) {
-                        return $b['score'] <=> $a['score'];
-                    }
-                    if ($b['presents'] !== $a['presents']) {
-                        return $b['presents'] <=> $a['presents'];
-                    }
-                    if ($a['lates'] !== $b['lates']) {
-                        return $a['lates'] <=> $b['lates'];
-                    }
-                    if ($a['late_minutes'] !== $b['late_minutes']) {
-                        return $a['late_minutes'] <=> $b['late_minutes'];
-                    }
-                    if ($a['no_clock_out'] !== $b['no_clock_out']) {
-                        return $a['no_clock_out'] <=> $b['no_clock_out'];
-                    }
-                    return ($a['avg_clock_in'] ?? 86400) <=> ($b['avg_clock_in'] ?? 86400);
-                })->values();
-
-                // Bersihkan reward format per tim lama agar tidak dobel
-                Incentive::where('reference_id', 'like', "REWARD_SPECIAL_%_{$month}")
-                    ->where('reference_id', 'not like', "REWARD_SPECIAL_GLOBAL_%")
-                    ->delete();
-
-                for ($rank = 1; $rank <= min(3, $sorted->count()); $rank++) {
-                    $winner = $sorted[$rank - 1];
-                    $amt = $nominals[$rank] ?? 0;
-                    if ($amt > 0) {
-                        Incentive::updateOrCreate(
-                            [
-                                'user_id' => $winner['user']->id,
-                                'reference_id' => "REWARD_SPECIAL_GLOBAL_{$rank}_{$month}",
-                            ],
-                            [
-                                'type' => 'auto',
-                                'description' => "Reward Absen Terbaik Tim Khusus (Juara {$rank} Global - {$winner['employee']->name}) Periode {$month}",
-                                'amount' => $amt,
-                                'incentive_date' => $monthEnd,
-                                'status' => 'pending',
-                            ]
-                        );
-                        $totalSyncedRewards++;
-                    }
-                }
-            }
-        });
+        if ($isSyncAll && $isMonthCompleted && Setting::get('attendance_reward_special_team_enabled', '1') === '1') {
+            $rewardRes = AttendanceCalculatorService::syncBestAttendanceRewardsToPayroll($month, 'special', null);
+            $totalSyncedRewards = (int) ($rewardRes['synced_count'] ?? 0);
+        }
 
         $label = $isSyncAll ? 'Seluruh Tim Khusus (3 Tim)' : ($targetTeams->first()?->name ?? 'Tim Khusus');
-        $isMonthCompleted = Carbon::parse($month . '-01')->endOfMonth()->endOfDay()->isPast();
         $rewardNote = $totalSyncedRewards > 0 ? " & {$totalSyncedRewards} reward absen terbaik." : ($isMonthCompleted ? "." : " (Reward tim khusus dievaluasi setelah 1 bulan selesai).");
         return back()->with('success', "Berhasil menyinkronkan data {$label} ke Penggajian: {$totalSyncedDeductions} potongan{$rewardNote}");
     }

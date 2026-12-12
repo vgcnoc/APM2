@@ -30,7 +30,7 @@ class AttendanceController extends Controller
     public function index(Request $request)
     {
         $user = auth()->user();
-        if ($user && !$user->hasRole('admin') && $user->role !== 'admin') {
+        if ($user && !AttendanceCalculatorService::isAttendanceAdmin($user)) {
             // Karyawan yang terdaftar dalam Tim Khusus dialihkan langsung ke Absen Tim Khusus
             $userEmployee = Employee::where('email', $user->email)->first();
             if ($userEmployee) {
@@ -69,8 +69,8 @@ class AttendanceController extends Controller
                 ->first();
         }
 
-        $canViewAll = $user && ($user->hasRole('admin') || $user->can('attendances_view_all'));
-        $canViewArea = $user && $user->can('attendances_view_area');
+        $canViewAll = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendances_view_all'));
+        $canViewArea = $user && !$canViewAll && $user->can('attendances_view_area');
 
         // Jika ada filter / switcher employee_id (hanya jika memiliki hak akses melihat karyawan lain)
         if (($canViewAll || $canViewArea) && $request->filled('employee_id')) {
@@ -225,7 +225,7 @@ class AttendanceController extends Controller
         // 4.1 Jendela Waktu Buka Absen Masuk (Early Clock-in Limit)
         $clockInEarlyLimitEnabled = Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1';
         $clockInEarlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
-        $canBypassEarlyLimit = (bool) ($user && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage')));
+        $canBypassEarlyLimit = (bool) ($user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage')));
 
         $clockInWindow = AttendanceCalculatorService::isClockInWindowOpen(
             $activeBaseDate,
@@ -242,6 +242,7 @@ class AttendanceController extends Controller
             'is_open' => $clockInWindow['is_open'] || $canBypassEarlyLimit,
             'earliest_time' => $clockInWindow['earliest_time'] ? $clockInWindow['earliest_time']->format('H:i') : null,
             'earliest_full_label' => $clockInWindow['earliest_time'] ? $clockInWindow['earliest_time']->format('H:i') . ' WIB' : null,
+            'earliest_ts_ms' => $clockInWindow['earliest_time'] ? $clockInWindow['earliest_time']->getTimestampMs() : null,
             'minutes_until_open' => $clockInWindow['minutes_until_open'],
             'shift_start' => $clockInWindow['shift_start'] ? $clockInWindow['shift_start']->format('H:i') : null,
             'shift_end' => $clockInWindow['shift_end'] ? $clockInWindow['shift_end']->format('H:i') : null,
@@ -269,6 +270,7 @@ class AttendanceController extends Controller
             'is_open' => $clockOutWindow['is_open'] || $canBypassEarlyLimit,
             'earliest_time' => $clockOutWindow['earliest_time'] ? $clockOutWindow['earliest_time']->format('H:i') : null,
             'earliest_full_label' => $clockOutWindow['earliest_time'] ? $clockOutWindow['earliest_time']->format('H:i') . ' WIB' : null,
+            'earliest_ts_ms' => $clockOutWindow['earliest_time'] ? $clockOutWindow['earliest_time']->getTimestampMs() : null,
             'minutes_until_open' => $clockOutWindow['minutes_until_open'],
             'shift_start' => $clockOutWindow['shift_start'] ? $clockOutWindow['shift_start']->format('H:i') : null,
             'shift_end' => $clockOutWindow['shift_end'] ? $clockOutWindow['shift_end']->format('H:i') : null,
@@ -343,7 +345,7 @@ class AttendanceController extends Controller
                     'date' => $dateStr,
                     'day_name' => $dayNamesIndo[$dayObj->dayOfWeek],
                     'day_number' => (int) $dayObj->format('d'),
-                    'is_today' => $dayObj->isToday(),
+                    'is_today' => $dateStr === $today,
                     'is_sunday' => $dayObj->dayOfWeek === 0,
                     'shift_label' => $shiftLabel,
                     'shift_color' => $shiftColor,
@@ -367,29 +369,49 @@ class AttendanceController extends Controller
             ];
         }
 
-        // 7. Data Monitoring Kehadiran Seluruh Karyawan Hari Ini (Admin Tab)
+        // 7. Data Monitoring Kehadiran Hari Ini (disesuaikan dengan scope hak akses)
         $monitoringQuery = Attendance::with(['employee.area', 'area', 'shift'])
             ->where('date', $today)
             ->whereHas('employee', fn($q) => $q->activeOnly());
-        if ($request->filled('area_id')) {
+        $todaySpecialQuery = SpecialAttendance::with(['employee.area', 'team'])
+            ->where('date', $today);
+        $monitoringEmployeesCountQuery = Employee::activeOnly();
+
+        if (!$canViewAll) {
+            if ($canViewArea) {
+                $accessibleAreaIds = $user->getAccessibleAreaIds();
+                $scopedAreas = !empty($accessibleAreaIds) ? $accessibleAreaIds : [0];
+                $monitoringQuery->where(function ($q) use ($scopedAreas) {
+                    $q->whereIn('area_id', $scopedAreas)
+                      ->orWhereHas('employee', fn($eq) => $eq->whereIn('area_id', $scopedAreas));
+                });
+                $todaySpecialQuery->whereHas('employee', fn($eq) => $eq->whereIn('area_id', $scopedAreas));
+                $monitoringEmployeesCountQuery->whereIn('area_id', $scopedAreas);
+            } else {
+                $ownEmpId = $currentEmployee?->id ?? 0;
+                $monitoringQuery->where('employee_id', $ownEmpId);
+                $todaySpecialQuery->where('employee_id', $ownEmpId);
+                $monitoringEmployeesCountQuery->where('id', $ownEmpId);
+            }
+        }
+
+        if ($request->filled('area_id') && ($canViewAll || $canViewArea)) {
             $monitoringQuery->where(function ($q) use ($request) {
                 $q->where('area_id', $request->area_id)
                   ->orWhereHas('employee', function ($eq) use ($request) {
                       $eq->where('area_id', $request->area_id);
                   });
             });
+            $todaySpecialQuery->whereHas('employee', fn($eq) => $eq->where('area_id', $request->area_id));
+            $monitoringEmployeesCountQuery->where('area_id', $request->area_id);
         }
         $todayAllAttendances = $monitoringQuery->latest()->get();
 
         // Gabungkan absensi tim khusus hari ini ke monitoring live
-        $todaySpecialQuery = SpecialAttendance::with(['employee.area', 'team'])
-            ->where('date', $today);
-        if ($request->filled('area_id')) {
-            $todaySpecialQuery->whereHas('employee', fn($eq) => $eq->where('area_id', $request->area_id));
-        }
         $todaySpecialAttendances = $todaySpecialQuery->latest('clock_in')->get()->map(function ($sa) {
             return (object) [
                 'id' => 'special_' . $sa->id,
+                'special_attendance_id' => $sa->id,
                 'employee_id' => $sa->employee_id,
                 'employee' => $sa->employee,
                 'shift' => (object) [
@@ -414,16 +436,16 @@ class AttendanceController extends Controller
 
         $allMonitoringAttendances = $todayAllAttendances->concat($todaySpecialAttendances);
 
-        $totalEmployeesCount = Employee::activeOnly()->count();
-        $presentCount = $allMonitoringAttendances->whereNotNull('clock_in')->count();
-        $lateCount = $allMonitoringAttendances->where('status', 'late')->count();
-        $onTimeCount = $allMonitoringAttendances->where('status', 'present')->where('late_minutes', '<=', 5)->count();
+        $totalEmployeesCount = $monitoringEmployeesCountQuery->count();
+        $presentCount = $allMonitoringAttendances->whereNotNull('clock_in')->pluck('employee_id')->unique()->count();
+        $lateCount = $allMonitoringAttendances->filter(fn($a) => $a->status === 'late' || (int) ($a->late_minutes ?? 0) > 0)->count();
+        $onTimeCount = $allMonitoringAttendances->where('status', 'present')->filter(fn($a) => (int) ($a->late_minutes ?? 0) <= 0)->count();
         $fieldDutyCount = $allMonitoringAttendances->where('attendance_type', 'dinas_luar')->count();
 
         // 8. Rekapitulasi Kehadiran Bulanan (Tab Rekap & Sinkronisasi Gaji)
         $selectedMonth = $request->get('month', $now->format('Y-m'));
-        $monthStart = Carbon::parse($selectedMonth . '-01')->startOfMonth();
-        $monthEnd = Carbon::parse($selectedMonth . '-01')->endOfMonth();
+        $monthStart = Carbon::parse($selectedMonth . '-01', 'Asia/Jakarta')->startOfMonth();
+        $monthEnd = Carbon::parse($selectedMonth . '-01', 'Asia/Jakarta')->endOfMonth();
 
         $monthAttendances = Attendance::with(['employee.area', 'shift'])
             ->whereBetween('date', [$monthStart->format('Y-m-d'), $monthEnd->format('Y-m-d')])
@@ -439,21 +461,33 @@ class AttendanceController extends Controller
             ? User::whereIn('email', $empEmails)->get(['id', 'email'])->keyBy(fn($u) => strtolower(trim((string) $u->email)))
             : collect();
 
-        // Rekap per Karyawan (Konsolidasi Absensi Reguler & Tim Khusus)
+        // Rekap per Karyawan (Konsolidasi Absensi Reguler & Tim Khusus, unik per tanggal)
         $monthlyRecap = $allEmployees->map(function ($emp) use ($monthAttendances, $monthSpecialAttendances, $usersByEmail) {
             $empAtts = $monthAttendances->where('employee_id', $emp->id);
             $empSpecAtts = $monthSpecialAttendances->where('employee_id', $emp->id);
 
-            $regularPresent = $empAtts->whereNotNull('clock_in')->count();
-            $specialPresent = $empSpecAtts->whereNotNull('clock_in')->count();
-            $totalPresent = $regularPresent + $specialPresent;
+            $presentDates = [];
+            foreach ($empAtts as $a) {
+                if (!empty($a->clock_in)) {
+                    $d = is_string($a->date) ? substr($a->date, 0, 10) : $a->date->format('Y-m-d');
+                    $presentDates[$d] = true;
+                }
+            }
+            foreach ($empSpecAtts as $sa) {
+                if (!empty($sa->clock_in)) {
+                    $d = is_string($sa->date) ? substr($sa->date, 0, 10) : $sa->date->format('Y-m-d');
+                    $presentDates[$d] = true;
+                }
+            }
+            $totalPresent = count($presentDates);
 
-            $regularLate = $empAtts->where('status', 'late')->count();
-            $specialLate = $empSpecAtts->where('status', 'late')->count();
+            $regularLate = $empAtts->filter(fn($a) => $a->status === 'late' || (int) ($a->late_minutes ?? 0) > 0)->count();
+            $specialLate = $empSpecAtts->filter(fn($sa) => $sa->status === 'late' || (int) ($sa->late_minutes ?? 0) > 0)->count();
             $totalLate = $regularLate + $specialLate;
 
             $totalLateMinutes = (int) $empAtts->sum('late_minutes') + (int) $empSpecAtts->sum('late_minutes');
             $totalFieldDuty = $empAtts->where('attendance_type', 'dinas_luar')->count();
+            $totalAttRecords = $empAtts->count() + $empSpecAtts->count();
             $totalSynced = $empAtts->where('is_synced_to_payroll', true)->count() + $empSpecAtts->where('is_synced_to_payroll', true)->count();
 
             // Cek apakah karyawan terhubung ke user di sistem payroll (O(1) dari map)
@@ -471,7 +505,7 @@ class AttendanceController extends Controller
                 'total_late' => $totalLate,
                 'total_late_minutes' => $totalLateMinutes,
                 'total_field_duty' => $totalFieldDuty,
-                'is_all_synced' => $totalLate > 0 ? ($totalSynced >= $totalLate) : true,
+                'is_all_synced' => $totalAttRecords > 0 ? ($totalSynced >= $totalAttRecords) : true,
             ];
         });
 
@@ -491,6 +525,7 @@ class AttendanceController extends Controller
         return Inertia::render('Attendances/Index', [
             'todayDateStr' => $now->translatedFormat('l, d F Y'),
             'todayIso' => $today,
+            'serverNowMs' => $now->getTimestampMs(),
             'currentEmployee' => $currentEmployee,
             'isCurrentEmployeeSpecialTeam' => $isCurrentEmployeeSpecialTeam,
             'currentEmployeeSpecialTeam' => $currentEmployeeSpecialTeam ? [
@@ -524,7 +559,7 @@ class AttendanceController extends Controller
             ],
             'areas' => $areas,
             'positions' => $positions,
-            'canBypassAreaLock' => $user && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->can('attendance_bypass_area_restriction')),
+            'canBypassAreaLock' => $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_area_restriction')),
             'checkoutDeadlineInfo' => $checkoutDeadlineInfo,
             'clockInWindowInfo' => $clockInWindowInfo,
             'clockOutWindowInfo' => $clockOutWindowInfo,
@@ -574,6 +609,11 @@ class AttendanceController extends Controller
 
         $employee = Employee::with(['area', 'shift'])->findOrFail($request->employee_id);
 
+        // Anti-IDOR: pastikan user hanya dapat melakukan absen untuk dirinya sendiri kecuali admin/pengelola
+        if (!AttendanceCalculatorService::canActForEmployee($request->user(), $employee)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk melakukan absensi atas nama karyawan lain.');
+        }
+
         if ($employee->is_resigned || $employee->status === 'resigned') {
             return back()->with('error', "Karyawan {$employee->name} telah berstatus non-aktif/resigned, tidak dapat melakukan presensi.");
         }
@@ -622,7 +662,7 @@ class AttendanceController extends Controller
             ->first();
 
         $user = auth()->user();
-        $canSelectShift = $user && ($user->hasRole('admin') || $user->can('attendance_select_shift') || $user->can('attendance_btn_set_shift_holiday') || $user->can('work_schedules_manage'));
+        $canSelectShift = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_select_shift') || $user->can('attendance_btn_set_shift_holiday') || $user->can('work_schedules_manage'));
         $requestedShiftId = $canSelectShift ? $request->shift_id : null;
         $shiftId = $requestedShiftId ?: ($schedule?->shift_id ?: ($employee->shift_id ?: $this->resolveDefaultShiftForEmployee($employee)?->id));
         $shift = $shiftId ? Shift::find($shiftId) : null;
@@ -707,7 +747,7 @@ class AttendanceController extends Controller
         // ==============================================================
         $earlyLimitEnabled = Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1';
         $earlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
-        $canBypassEarlyLimit = $user && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
+        $canBypassEarlyLimit = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
 
         if ($earlyLimitEnabled && $shift && !empty($shift->start_time) && !$isHolidayOff && $attendanceType !== 'lembur' && !$canBypassEarlyLimit) {
             $clockInWindow = AttendanceCalculatorService::isClockInWindowOpen(
@@ -748,7 +788,7 @@ class AttendanceController extends Controller
         // ==============================================================
         $restrictEmployeeArea = Setting::get('attendance_regular_restrict_employee_area', '1') === '1';
         $user = auth()->user();
-        $canBypassAreaLock = $user && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->can('attendance_bypass_area_restriction'));
+        $canBypassAreaLock = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_area_restriction'));
 
         // Ambil daftar area yang diizinkan untuk karyawan ini
         $allowedAreaIds = $employee->getAllowedAttendanceAreaIds();
@@ -849,7 +889,7 @@ class AttendanceController extends Controller
         $lateMinutes = 0;
         if ($shift && $shift->start_time && $attendanceType !== 'dinas_luar' && !$isHolidayOff) {
             $shiftWindow = AttendanceCalculatorService::resolveShiftWindow($targetDate, $shift);
-            $shiftStartTime = $shiftWindow ? $shiftWindow['start'] : Carbon::createFromFormat('Y-m-d H:i', $targetDate . ' ' . substr($shift->start_time, 0, 5));
+            $shiftStartTime = $shiftWindow ? $shiftWindow['start'] : Carbon::createFromFormat('Y-m-d H:i', $targetDate . ' ' . substr($shift->start_time, 0, 5), 'Asia/Jakarta');
             $toleranceMinutes = (int) ($shift->tolerance_minutes ?? Setting::get('attendance_late_tolerance', 10));
             $lateThreshold = $shiftStartTime->copy()->addMinutes($toleranceMinutes);
 
@@ -935,8 +975,17 @@ class AttendanceController extends Controller
 
         $employee = Employee::with('area')->findOrFail($request->employee_id);
 
+        // Anti-IDOR: pastikan user hanya dapat absen pulang untuk dirinya sendiri kecuali admin/pengelola
+        if (!AttendanceCalculatorService::canActForEmployee($request->user(), $employee)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk melakukan absensi pulang atas nama karyawan lain.');
+        }
+
         if ($employee->is_resigned || $employee->status === 'resigned') {
             return back()->with('error', "Karyawan {$employee->name} telah berstatus non-aktif/resigned, tidak dapat melakukan presensi.");
+        }
+
+        if ($employee->isExemptFromAttendanceAndPayroll() || ($request->user() && $request->user()->isExemptFromAttendanceAndPayroll())) {
+            return back()->with('error', 'Akun Toko dan Demo tidak diberlakukan absensi.');
         }
 
         // Karyawan Tim Khusus harus absen lewat menu Absen Tim Khusus
@@ -978,7 +1027,8 @@ class AttendanceController extends Controller
 
             if ($yesterdayOpen) {
                 $yesterdayDeadline = AttendanceCalculatorService::resolveCheckoutDeadline($yesterdayOpen);
-                if ($now->lessThanOrEqualTo($yesterdayDeadline) || $yesterdayDeadline->format('Y-m-d') === $today) {
+                $autoLockCheckout = Setting::get('attendance_checkout_auto_lock', '1') === '1';
+                if ($now->lessThanOrEqualTo($yesterdayDeadline) || (!$autoLockCheckout && $yesterdayDeadline->format('Y-m-d') === $today)) {
                     $attendance = $yesterdayOpen;
                 }
             }
@@ -1041,7 +1091,7 @@ class AttendanceController extends Controller
         $clockOutEarlyRestrictionEnabled = Setting::get('attendance_clock_out_early_restriction_enabled', '1') === '1';
         $clockOutEarlyToleranceMinutes = (int) Setting::get('attendance_clock_out_early_tolerance_minutes', 0);
         $user = auth()->user();
-        $canBypassEarlyLimit = $user && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
+        $canBypassEarlyLimit = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
 
         if ($clockOutEarlyRestrictionEnabled && $shift && !empty($shift->end_time) && $attendance->attendance_type !== 'dinas_luar' && !$canBypassEarlyLimit) {
             $clockOutWindow = AttendanceCalculatorService::isClockOutWindowOpen(
@@ -1111,14 +1161,21 @@ class AttendanceController extends Controller
                     $allowedRadius = (int) ($targetArea->radius_meters ?: Setting::get('attendance_regular_default_radius', 200));
 
                     if ($strictRadius && $distanceOutCalculated > $allowedRadius) {
-                        // Cek apakah user berada di dalam radius kantor cabang lain yang diizinkan
+                        // Cek apakah user berada di dalam radius kantor cabang lain yang diizinkan (menghormati kunci area karyawan)
                         $foundAnother = false;
+                        $restrictEmployeeArea = Setting::get('attendance_regular_restrict_employee_area', '1') === '1';
+                        $canBypassAreaLock = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_area_restriction'));
                         $userAllowedAreaIds = $employee->getAllowedAttendanceAreaIds();
+                        $isAreaRestricted = $restrictEmployeeArea && !$canBypassAreaLock && !empty($userAllowedAreaIds);
+
                         $otherAreasQuery = Area::whereNotNull('latitude')->whereNotNull('longitude');
-                        if (!$allowAnyArea && !empty($userAllowedAreaIds)) {
+                        if ($isAreaRestricted) {
+                            $otherAreasQuery->whereIn('id', $userAllowedAreaIds);
+                        } elseif (!$allowAnyArea && !empty($userAllowedAreaIds)) {
                             $otherAreasQuery->whereIn('id', $userAllowedAreaIds);
                         }
-                        if ($allowAnyArea || !empty($userAllowedAreaIds)) {
+
+                        if ($isAreaRestricted || $allowAnyArea || !empty($userAllowedAreaIds)) {
                             $otherAreas = $otherAreasQuery->get();
                             foreach ($otherAreas as $oArea) {
                                 $dOther = $this->calculateDistanceMeters(
@@ -1195,7 +1252,7 @@ class AttendanceController extends Controller
     public function quickAssignShift(Request $request)
     {
         $user = auth()->user();
-        if ($user && !$user->hasRole('admin') && !$user->can('attendance_select_shift') && !$user->can('attendance_btn_set_shift_holiday') && !$user->can('work_schedules_manage')) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendance_select_shift') && !$user->can('attendance_btn_set_shift_holiday') && !$user->can('work_schedules_manage'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengubah shift atau menetapkan hari libur.');
         }
 
@@ -1207,7 +1264,19 @@ class AttendanceController extends Controller
             'date'        => 'nullable|date_format:Y-m-d',
         ]);
 
-        $date = $request->date ?: Carbon::today()->format('Y-m-d');
+        // Anti-IDOR: karyawan biasa yang hanya memiliki izin attendance_select_shift hanya boleh mengubah shift dirinya sendiri
+        $targetEmployee = Employee::findOrFail($request->employee_id);
+        $canManageOthersShift = AttendanceCalculatorService::canActForEmployee(
+            $user,
+            $targetEmployee,
+            ['work_schedules_manage', 'attendances_manage', 'attendance_btn_set_shift_holiday'],
+            true
+        );
+        if (!$canManageOthersShift) {
+            abort(403, 'Anda hanya dapat mengubah shift kerja untuk diri Anda sendiri.');
+        }
+
+        $date = $request->date ?: Carbon::today('Asia/Jakarta')->format('Y-m-d');
         $shiftId = $request->shift_id;
         $isOff = $request->status === 'off' || $shiftId === 'OFF' || empty($shiftId);
 
@@ -1260,7 +1329,7 @@ class AttendanceController extends Controller
     public function syncToPayroll(Request $request)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('attendances_sync_payroll'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceHrdOrFinance($user) && !$user->can('attendances_sync_payroll'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk menyinkronkan data absensi ke payroll.');
         }
 
@@ -1271,24 +1340,19 @@ class AttendanceController extends Controller
         ]);
 
         $month = $request->month;
-        $latePenaltyMode = Setting::get('attendance_late_mode', Setting::get('attendance_late_penalty_mode', 'Per Kejadian'));
-        $latePenaltyModeSlug = str_contains(strtolower($latePenaltyMode), 'menit') ? 'per_menit' : 'per_kejadian';
-        $penaltyPerMinute = (float) ($request->penalty_per_minute ?? Setting::get('attendance_late_per_minute_amount', 1000));
-        $fixedPenalty = (float) ($request->fixed_penalty_per_late ?? Setting::get('attendance_late_amount', 10000));
-        $missingOutAmount = (float) Setting::get('attendance_missing_out_amount', 10000);
-        $earlyLeaveAmount = (float) Setting::get('attendance_early_leave_amount', 10000);
-        $alphaAmount = (float) Setting::get('attendance_alpha_amount', 35000);
-
-        $latePenaltyEnabled = Setting::get('attendance_late_enabled', Setting::get('attendance_late_penalty_enabled', '1')) === '1';
-        $missingOutPenaltyEnabled = Setting::get('attendance_missing_out_enabled', Setting::get('attendance_missing_out_penalty_enabled', '1')) === '1';
-        $earlyLeavePenaltyEnabled = Setting::get('attendance_early_leave_enabled', Setting::get('attendance_early_leave_penalty_enabled', '1')) === '1';
-        $alphaPenaltyEnabled = Setting::get('attendance_alpha_enabled', Setting::get('attendance_alpha_penalty_enabled', '1')) === '1';
+        $overrideSettings = [];
+        if ($request->filled('penalty_per_minute')) {
+            $overrideSettings['late_per_minute_amount'] = (float) $request->penalty_per_minute;
+        }
+        if ($request->filled('fixed_penalty_per_late') && (float) $request->fixed_penalty_per_late > 0) {
+            $overrideSettings['late_fixed_amount'] = (float) $request->fixed_penalty_per_late;
+        }
 
         $monthStart = Carbon::parse($month . '-01', 'Asia/Jakarta')->startOfMonth();
         $monthEnd = Carbon::parse($month . '-01', 'Asia/Jakarta')->endOfMonth();
 
         // 1. Eksekusi Sinkronisasi Seluruh Potongan Presensi secara Cerdas via AttendanceCalculatorService
-        $deductionSync = AttendanceCalculatorService::syncMonthlyToPayroll($month);
+        $deductionSync = AttendanceCalculatorService::syncMonthlyToPayroll($month, !empty($overrideSettings) ? $overrideSettings : null);
         $syncedDeductionsCount = $deductionSync['synced_deductions_count'] ?? 0;
 
         // 2. Eksekusi Sinkronisasi Seluruh Reward Absen Terbaik secara Kanonik (Global, Per Cabang, Maintenance, Tim Khusus)
@@ -1309,7 +1373,7 @@ class AttendanceController extends Controller
     public function updateAreaLocation(Request $request)
     {
         $user = auth()->user();
-        if (!$user || (!$user->hasRole('admin') && !$user->can('attendances_geofence_edit'))) {
+        if (!$user || (!AttendanceCalculatorService::isAttendanceAdmin($user) && !$user->can('attendances_geofence_edit'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengubah titik koordinat & radius geofence.');
         }
 
@@ -1426,8 +1490,7 @@ class AttendanceController extends Controller
             abort(401);
         }
 
-        $userRole = strtolower($user->role ?? '');
-        $isAllowed = in_array($userRole, ['admin', 'hrd', 'finance']) || $user->can('attendance_report_btn_delete') || $user->can('attendances_manage');
+        $isAllowed = AttendanceCalculatorService::isAttendanceHrdOrFinance($user) || $user->can('attendance_report_btn_delete') || $user->can('attendances_manage');
 
         if (!$isAllowed) {
             abort(403, 'Akses ditolak. Tindakan hapus absensi hanya dapat dilakukan oleh akun HRD atau Finance.');
@@ -1435,6 +1498,15 @@ class AttendanceController extends Controller
 
         $empName = $attendance->employee?->name ?? 'Karyawan';
         $date = $attendance->date;
+
+        if ($attendance->photo_in && Storage::disk('public')->exists($attendance->photo_in)) {
+            Storage::disk('public')->delete($attendance->photo_in);
+        }
+        if ($attendance->photo_out && Storage::disk('public')->exists($attendance->photo_out)) {
+            Storage::disk('public')->delete($attendance->photo_out);
+        }
+
+        AttendanceCalculatorService::cleanupPendingDeductionsForAttendance($attendance);
         $attendance->delete();
 
         return redirect()->back()->with('success', "Data absensi {$empName} tanggal {$date} berhasil dihapus.");

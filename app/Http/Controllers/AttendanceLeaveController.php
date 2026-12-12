@@ -23,8 +23,9 @@ class AttendanceLeaveController extends Controller
      */
     public function index(Request $request)
     {
-        $month = (int) $request->input('month', now()->month);
-        $year = (int) $request->input('year', now()->year);
+        $nowJakarta = Carbon::now('Asia/Jakarta');
+        $month = (int) $request->input('month', $nowJakarta->month);
+        $year = (int) $request->input('year', $nowJakarta->year);
         $type = $request->input('type', 'all');
         $search = trim($request->input('search', ''));
 
@@ -113,8 +114,8 @@ class AttendanceLeaveController extends Controller
         if ($employee->status === 'resigned' || $employee->is_resigned) {
             return back()->with('error', "Karyawan {$employee->name} telah non-aktif/resigned.");
         }
-        $startDate = Carbon::parse($validated['start_date']);
-        $endDate = !empty($validated['end_date']) ? Carbon::parse($validated['end_date']) : $startDate->copy();
+        $startDate = Carbon::parse($validated['start_date'], 'Asia/Jakarta');
+        $endDate = !empty($validated['end_date']) ? Carbon::parse($validated['end_date'], 'Asia/Jakarta') : $startDate->copy();
 
         // Hitung nominal penalti harian
         $dailyPenalty = match ($validated['type']) {
@@ -222,10 +223,15 @@ class AttendanceLeaveController extends Controller
             return back()->with('error', 'Gagal menyimpan data ketidakhadiran: ' . $e->getMessage());
         }
 
-        // Sinkronisasi otomatis ke Payroll untuk bulan terkait
+        // Sinkronisasi otomatis ke Payroll untuk seluruh bulan yang tercakup (mendukung izin/cuti lintas bulan)
         try {
-            $monthStr = $startDate->format('Y-m');
-            AttendanceCalculatorService::syncMonthlyToPayroll($monthStr);
+            $monthsToSync = [];
+            foreach ($period as $d) {
+                $monthsToSync[$d->format('Y-m')] = true;
+            }
+            foreach (array_keys($monthsToSync) as $monthStr) {
+                AttendanceCalculatorService::syncMonthlyToPayroll($monthStr);
+            }
         } catch (\Throwable $ignored) {}
 
         $typeName = AttendanceLeave::getTypeName($validated['type']);
@@ -243,29 +249,32 @@ class AttendanceLeaveController extends Controller
 
         DB::beginTransaction();
         try {
-            // Hapus file attachment jika ada
+            // Hapus file attachment hanya jika tidak digunakan oleh baris AttendanceLeave lain (multi-hari berbagi file)
             if ($attendanceLeave->attachment) {
-                Storage::disk('public')->delete($attendanceLeave->attachment);
+                $stillUsedElsewhere = AttendanceLeave::where('attachment', $attendanceLeave->attachment)
+                    ->where('id', '!=', $attendanceLeave->id)
+                    ->exists();
+                if (!$stillUsedElsewhere) {
+                    Storage::disk('public')->delete($attendanceLeave->attachment);
+                }
             }
 
-            // Pulihkan WorkSchedule menjadi work jika sebelumnya terikat
-            if ($attendanceLeave->work_schedule_id) {
-                $sched = WorkSchedule::find($attendanceLeave->work_schedule_id);
-                if ($sched) {
-                    $sched->update([
-                        'status' => 'work',
-                        'notes' => null,
-                    ]);
-                }
-            } else {
-                $sched = WorkSchedule::where('employee_id', $attendanceLeave->employee_id)
+            // Pulihkan WorkSchedule secara aman tanpa merusak jadwal libur/tanpa shift
+            $sched = $attendanceLeave->work_schedule_id
+                ? WorkSchedule::find($attendanceLeave->work_schedule_id)
+                : WorkSchedule::where('employee_id', $attendanceLeave->employee_id)
                     ->where('date', $dateStr)
                     ->first();
-                if ($sched) {
+
+            if ($sched) {
+                if (!empty($sched->shift_id)) {
                     $sched->update([
                         'status' => 'work',
                         'notes' => null,
                     ]);
+                } else {
+                    // Jadwal ini dibuat otomatis oleh input izin/sakit tanpa shift_id: hapus agar kembali ke default karyawan
+                    $sched->delete();
                 }
             }
 
@@ -298,8 +307,9 @@ class AttendanceLeaveController extends Controller
      */
     public function syncPayroll(Request $request)
     {
-        $month = (int) $request->input('month', now()->month);
-        $year = (int) $request->input('year', now()->year);
+        $nowJakarta = Carbon::now('Asia/Jakarta');
+        $month = (int) $request->input('month', $nowJakarta->month);
+        $year = (int) $request->input('year', $nowJakarta->year);
         $monthStr = sprintf('%04d-%02d', $year, $month);
 
         try {

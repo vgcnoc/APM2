@@ -25,6 +25,231 @@ use Illuminate\Support\Facades\Log;
 class AttendanceCalculatorService
 {
     /**
+     * Cek apakah user memiliki hak akses Admin / Super Admin untuk modul absensi.
+     */
+    public static function isAttendanceAdmin(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        $role = strtolower(trim((string) ($user->role ?? '')));
+        if (in_array($role, ['admin', 'super admin', 'superadmin'], true)) {
+            return true;
+        }
+
+        try {
+            if (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin'])) {
+                return true;
+            }
+        } catch (\Throwable $e) {
+            // Abaikan bila tabel role Spatie belum di-seed pada environment test ringan
+        }
+
+        return false;
+    }
+
+    /**
+     * Cek apakah user adalah Admin, Super Admin, HRD, atau Finance.
+     */
+    public static function isAttendanceHrdOrFinance(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        if (self::isAttendanceAdmin($user)) {
+            return true;
+        }
+
+        $role = strtolower(trim((string) ($user->role ?? '')));
+        if (in_array($role, ['hrd', 'finance', 'hrd & finance'], true)) {
+            return true;
+        }
+
+        try {
+            if (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['hrd', 'finance', 'hrd & finance'])) {
+                return true;
+            }
+        } catch (\Throwable $e) {
+        }
+
+        return false;
+    }
+
+    /**
+     * Temukan data Employee yang terhubung dengan akun User login.
+     */
+    public static function resolveEmployeeForUser(?User $user): ?Employee
+    {
+        if (!$user) {
+            return null;
+        }
+
+        if (!empty($user->email)) {
+            $emp = Employee::whereRaw('LOWER(TRIM(email)) = ?', [strtolower(trim((string) $user->email))])->first();
+            if ($emp) {
+                return $emp;
+            }
+        }
+
+        if (!empty($user->phone)) {
+            $emp = Employee::where('phone', $user->phone)->first();
+            if ($emp) {
+                return $emp;
+            }
+        }
+
+        if (!empty($user->name)) {
+            $emp = Employee::where('name', $user->name)->first();
+            if ($emp) {
+                return $emp;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Cek apakah User yang login berhak melakukan aksi absensi atas nama Employee target (anti-IDOR).
+     */
+    public static function canActForEmployee(
+        ?User $user,
+        Employee $employee,
+        array $elevatedPermissions = ['attendances_manage', 'attendances_view_all'],
+        bool $allowAreaScope = true
+    ): bool {
+        if (!$user) {
+            return false;
+        }
+
+        if (self::isAttendanceAdmin($user)) {
+            return true;
+        }
+
+        foreach ($elevatedPermissions as $perm) {
+            if ($user->can($perm)) {
+                return true;
+            }
+        }
+
+        if ($allowAreaScope && $user->can('attendances_view_area')) {
+            $accessibleAreaIds = $user->getAccessibleAreaIds();
+            if (!empty($employee->area_id) && in_array((int) $employee->area_id, array_map('intval', $accessibleAreaIds), true)) {
+                return true;
+            }
+        }
+
+        $ownEmployee = self::resolveEmployeeForUser($user);
+        return $ownEmployee !== null && (int) $ownEmployee->id === (int) $employee->id;
+    }
+
+    /**
+     * Bersihkan potongan payroll pending yang terkait satu catatan Attendance yang dihapus.
+     */
+    public static function cleanupPendingDeductionsForAttendance(Attendance $attendance): void
+    {
+        $dateStr = is_string($attendance->date) ? substr($attendance->date, 0, 10) : $attendance->date?->format('Y-m-d');
+        if (!$dateStr || !$attendance->employee_id) {
+            return;
+        }
+
+        $empId = (int) $attendance->employee_id;
+        Deduction::where('status', 'pending')
+            ->whereIn('reference_id', [
+                "ATT_LATE_{$empId}_{$dateStr}",
+                "ATT_NO_OUT_{$empId}_{$dateStr}",
+                "ATT_EARLY_{$empId}_{$dateStr}",
+            ])
+            ->delete();
+    }
+
+    /**
+     * Bersihkan potongan payroll pending yang terkait satu catatan SpecialAttendance yang dihapus.
+     */
+    public static function cleanupPendingDeductionsForSpecialAttendance(SpecialAttendance $attendance): void
+    {
+        $dateStr = is_string($attendance->date) ? substr($attendance->date, 0, 10) : $attendance->date?->format('Y-m-d');
+        if (!$dateStr || !$attendance->employee_id) {
+            return;
+        }
+
+        $empId = (int) $attendance->employee_id;
+        $teamId = (int) $attendance->special_team_id;
+        Deduction::where('status', 'pending')
+            ->whereIn('reference_id', [
+                "SPECIAL_DED_LATE_{$teamId}_{$empId}_{$dateStr}",
+                "SPECIAL_DED_NO_OUT_{$teamId}_{$empId}_{$dateStr}",
+            ])
+            ->delete();
+    }
+
+    /**
+     * Dapatkan detail periode rentang tanggal kustom (start_date s/d end_date) untuk laporan absensi.
+     */
+    public static function getCustomPeriodDetails(Carbon $startDate, Carbon $endDate): array
+    {
+        $tz = 'Asia/Jakarta';
+        $today = Carbon::today($tz);
+        $nowCalc = Carbon::now($tz);
+
+        $start = $startDate->copy()->setTimezone($tz)->startOfDay();
+        $end = $endDate->copy()->setTimezone($tz)->endOfDay();
+        if ($end->lessThan($start)) {
+            [$start, $end] = [$end->copy()->startOfDay(), $start->copy()->endOfDay()];
+        }
+
+        $deadlineMode = Setting::get('attendance_checkout_deadline_mode', 'shift_relative');
+        $cutoffTimeCalc = $deadlineMode === 'shift_relative'
+            ? '23:30'
+            : self::normalizeTimeStr(Setting::get('attendance_checkout_deadline_time', '23:30'), '23:30');
+        $isTodayClosedCalc = $nowCalc->format('H:i') >= $cutoffTimeCalc;
+
+        $containsToday = $today->between($start->copy()->startOfDay(), $end->copy()->endOfDay());
+        $isPastRange = $end->copy()->endOfDay()->isBefore($today->copy()->startOfDay());
+        $isFutureRange = $start->copy()->startOfDay()->isAfter($today->copy()->endOfDay());
+
+        $effectiveCutoffDate = $containsToday
+            ? ($isTodayClosedCalc ? $today->copy() : $today->copy()->subDay())
+            : ($isPastRange ? $end->copy()->startOfDay() : $start->copy()->subDay());
+
+        $totalCalendarDays = (int) $start->diffInDays($end) + 1;
+        $totalWorkDays = 0;
+        $elapsedWorkDays = 0;
+
+        $cursor = $start->copy();
+        while ($cursor->lte($end)) {
+            if (!$cursor->isSunday()) {
+                $totalWorkDays++;
+                if ($cursor->lte($effectiveCutoffDate)) {
+                    $elapsedWorkDays++;
+                }
+            }
+            $cursor->addDay();
+        }
+
+        return [
+            'month' => $start->format('Y-m'),
+            'year' => (int) $start->format('Y'),
+            'month_number' => (int) $start->format('m'),
+            'month_label' => $start->translatedFormat('d M Y') . ' - ' . $end->translatedFormat('d M Y'),
+            'start_date' => $start->format('Y-m-d'),
+            'end_date' => $end->format('Y-m-d'),
+            'start_datetime' => $start,
+            'end_datetime' => $end,
+            'effective_cutoff_date' => $effectiveCutoffDate->format('Y-m-d'),
+            'total_calendar_days' => $totalCalendarDays,
+            'total_work_days' => $totalWorkDays,
+            'elapsed_work_days' => $elapsedWorkDays,
+            'is_current_month' => $containsToday,
+            'is_past_month' => $isPastRange,
+            'is_future_month' => $isFutureRange,
+            'period_label' => $start->translatedFormat('d M Y') . ' s/d ' . $end->translatedFormat('d M Y'),
+            'is_today_closed' => $isTodayClosedCalc,
+        ];
+    }
+
+    /**
      * Dapatkan detail periode bulan cerdas: dari tanggal 01 awal bulan s/d akhir bulan (28/29/30/31).
      * Menghitung total hari kalender, total hari kerja, dan hari kerja yang telah berjalan.
      */
@@ -44,7 +269,12 @@ class AttendanceCalculatorService
         $isFutureMonth = $startOfMonth->isAfter($today->copy()->endOfMonth());
 
         $nowCalc = Carbon::now('Asia/Jakarta');
-        $cutoffTimeCalc = Setting::get('attendance_checkout_deadline_time', '23:30');
+        $deadlineMode = Setting::get('attendance_checkout_deadline_mode', 'shift_relative');
+        // Pada mode shift_relative, jangan menutup hari kerja lebih awal di jam fixed (mis. 19:30)
+        // karena shift sore/malam (15:00-23:00 / lintas hari) masih berlangsung.
+        $cutoffTimeCalc = $deadlineMode === 'shift_relative'
+            ? '23:30'
+            : self::normalizeTimeStr(Setting::get('attendance_checkout_deadline_time', '23:30'), '23:30');
         $isTodayClosedCalc = $nowCalc->format('H:i') >= $cutoffTimeCalc;
 
         // Batas hari kerja yang telah selesai dievaluasi:
@@ -79,6 +309,7 @@ class AttendanceCalculatorService
             'end_date' => $endOfMonth->format('Y-m-d'),
             'start_datetime' => $startOfMonth,
             'end_datetime' => $endOfMonth,
+            'effective_cutoff_date' => $effectiveCutoffDate->format('Y-m-d'),
             'total_calendar_days' => $totalCalendarDays,
             'total_work_days' => $totalWorkDays,
             'elapsed_work_days' => $elapsedWorkDays,
@@ -564,8 +795,10 @@ class AttendanceCalculatorService
         string $tz = 'Asia/Jakarta'
     ): Carbon {
         $cleanDate = substr($dateStr, 0, 10);
+        $configuredSpecialTime = $specialDeadlineTime ?? Setting::get('attendance_special_deadline_time', null);
+        $hasExplicitSpecialDeadline = !empty($configuredSpecialTime);
         $deadlineTime = self::normalizeTimeStr(
-            $specialDeadlineTime ?? Setting::get('attendance_special_deadline_time', Setting::get('attendance_checkout_deadline_time', '23:30')),
+            $configuredSpecialTime ?: Setting::get('attendance_checkout_deadline_time', '23:30'),
             '23:30'
         );
 
@@ -583,10 +816,12 @@ class AttendanceCalculatorService
             $graceHours = max(1, (int) Setting::get('attendance_checkout_deadline_hours', 4));
             $shiftRelative = $teamEnd->copy()->addHours($graceHours)->endOfMinute();
 
-            if ($mode === 'shift_relative') {
+            // Jika batas khusus Tim Khusus belum diatur secara eksplisit, ikuti mode shift_relative
+            if (!$hasExplicitSpecialDeadline && $mode === 'shift_relative') {
                 return $shiftRelative->greaterThan($baseDeadline) ? $shiftRelative : $baseDeadline;
             }
 
+            // Proteksi untuk tim khusus lintas hari / selesai mendekati batas khusus
             if ($teamEnd->copy()->addMinutes(30)->greaterThan($baseDeadline)) {
                 return $shiftRelative;
             }
@@ -2109,6 +2344,19 @@ class AttendanceCalculatorService
                 ->get();
         }
 
+        // Preload catatan izin/sakit/alpha manual agar nominal denda custom per tanggal dihormati
+        $leavesMap = collect();
+        try {
+            $leavesMap = AttendanceLeave::whereBetween('date', [$periodDetails['start_date'], $periodDetails['end_date']])
+                ->get()
+                ->keyBy(function ($l) {
+                    $d = is_string($l->date) ? substr($l->date, 0, 10) : $l->date->format('Y-m-d');
+                    return $l->employee_id . '_' . $d;
+                });
+        } catch (\Throwable $e) {
+            $leavesMap = collect();
+        }
+
         $employees = $employees->reject(function ($emp) {
             return method_exists($emp, 'isExemptFromAttendanceAndPayroll') && $emp->isExemptFromAttendanceAndPayroll();
         })->values();
@@ -2117,6 +2365,7 @@ class AttendanceCalculatorService
             $attendances,
             $workSchedules,
             $specialAttendances,
+            $leavesMap,
             $settings,
             $now,
             $today,
@@ -2192,6 +2441,9 @@ class AttendanceCalculatorService
             $totalSickNoCert = 0;
             $totalPermit = 0;
             $totalManualAlpha = 0;
+            $sickNoCertDates = [];
+            $permitDates = [];
+            $manualAlphaDates = [];
             $hasCustomWorkSchedule = false;
 
             // Cek apakah karyawan sudah hadir/clock-in hari ini (reguler atau tim khusus)
@@ -2261,15 +2513,18 @@ class AttendanceCalculatorService
                             // Cek apakah tanpa surat dokter
                             if (str_contains($nt, 'tanpa surat') || str_contains($nt, 'tanpa dokter') || $st === 'sick_no_cert') {
                                 $totalSickNoCert++;
+                                $sickNoCertDates[] = $sDate;
                             } else {
                                 $totalSickWithCert++;
                             }
                         } elseif ($st === 'permit' || $st === 'leave' || str_starts_with($nt, '[izin') || str_starts_with($nt, '[cuti') || str_contains($nt, 'izin tidak masuk')) {
-                            if ($st === 'permit' || str_contains($nt, 'izin') || str_starts_with($nt, '[izin')) {
+                            if ($st === 'permit' || ($st !== 'leave' && (str_contains($nt, 'izin') || str_starts_with($nt, '[izin')))) {
                                 $totalPermit++;
+                                $permitDates[] = $sDate;
                             }
                         } elseif ($st === 'alpha' || str_starts_with($nt, '[alpha') || str_contains($nt, 'mangkir')) {
                             $totalManualAlpha++;
+                            $manualAlphaDates[] = $sDate;
                         }
                     }
                 }
@@ -2284,19 +2539,21 @@ class AttendanceCalculatorService
                 }
             }
 
-            // Jika total kehadiran aktif (kehadiran + dinas luar) melebihi hari kerja terjadwal yang berjalan:
+            // Jika total kehadiran aktif melebihi hari kerja terjadwal yang berjalan:
             // (misal hadir lembur/piket ekstra di hari OFF/libur):
             // selaraskan hari kerja berjalan dan total hari kerja agar rasio seimbang & logis (Hadir tidak melebihi Hari Kerja)
-            $totalActiveAttendance = $totalPresent + $totalFieldDuty;
+            // Catatan: $totalPresent SUDAH mencakup presensi reguler, dinas_luar, dan tim khusus (tanpa double counting).
+            $totalActiveAttendance = $totalPresent;
             if ($totalActiveAttendance > $empElapsedWorkDays) {
                 $extraOffDaysWorked = $totalActiveAttendance - $empElapsedWorkDays;
                 $empElapsedWorkDays = $totalActiveAttendance;
                 $empWorkDays += $extraOffDaysWorked;
             }
 
-            // Alpha = hari kerja yang telah berjalan dikurangi kehadiran & dinas luar (ditambah alpha manual)
+            // Alpha = hari kerja yang telah berjalan dikurangi kehadiran unik (ditambah alpha manual)
             $effectiveAttendedDays = min($empElapsedWorkDays, $totalActiveAttendance);
-            $totalAlpha = max(0, $empElapsedWorkDays - $effectiveAttendedDays) + $totalManualAlpha;
+            $autoMissedAlpha = max(0, $empElapsedWorkDays - $effectiveAttendedDays);
+            $totalAlpha = $autoMissedAlpha + $totalManualAlpha;
 
             // 8. Rasio Kehadiran & Skor Kedisiplinan
             $attendanceRate = $empElapsedWorkDays > 0 
@@ -2328,19 +2585,39 @@ class AttendanceCalculatorService
 
             $alphaPenalty = 0;
             if ($settings['alpha_enabled'] && $totalAlpha > 0) {
-                $alphaPenalty = $totalAlpha * $settings['alpha_amount'];
+                $defaultAlphaRate = (float) ($settings['alpha_amount'] ?? 35000);
+                $manualAlphaPenaltySum = 0;
+                foreach ($manualAlphaDates as $maDate) {
+                    $leaveRec = $leavesMap->get($emp->id . '_' . $maDate);
+                    $manualAlphaPenaltySum += ($leaveRec && $leaveRec->penalty_amount !== null)
+                        ? (float) $leaveRec->penalty_amount
+                        : $defaultAlphaRate;
+                }
+                $alphaPenalty = ($autoMissedAlpha * $defaultAlphaRate) + $manualAlphaPenaltySum;
             }
 
             // Potongan Sakit Tanpa Surat Dokter (Sakit dengan Surat Dokter = Rp 0 Bebas Denda)
             $sickNoCertPenalty = 0;
             if (!empty($settings['sick_no_cert_enabled']) && $totalSickNoCert > 0) {
-                $sickNoCertPenalty = $totalSickNoCert * ($settings['sick_no_cert_amount'] ?? 20000);
+                $defaultSickRate = (float) ($settings['sick_no_cert_amount'] ?? 20000);
+                foreach ($sickNoCertDates as $snDate) {
+                    $leaveRec = $leavesMap->get($emp->id . '_' . $snDate);
+                    $sickNoCertPenalty += ($leaveRec && $leaveRec->penalty_amount !== null)
+                        ? (float) $leaveRec->penalty_amount
+                        : $defaultSickRate;
+                }
             }
 
             // Potongan Izin Tidak Masuk
             $permitPenalty = 0;
             if (!empty($settings['permit_enabled']) && $totalPermit > 0) {
-                $permitPenalty = $totalPermit * ($settings['permit_amount'] ?? 25000);
+                $defaultPermitRate = (float) ($settings['permit_amount'] ?? 25000);
+                foreach ($permitDates as $pDate) {
+                    $leaveRec = $leavesMap->get($emp->id . '_' . $pDate);
+                    $permitPenalty += ($leaveRec && $leaveRec->penalty_amount !== null)
+                        ? (float) $leaveRec->penalty_amount
+                        : $defaultPermitRate;
+                }
             }
 
             // Potongan Khusus Tim (Denda keterlambatan / tanpa clock-out Tim Khusus)
@@ -2479,6 +2756,18 @@ class AttendanceCalculatorService
 
         $recap = self::calculateMonthlyRecap($employees, $attendances, $periodDetails, $settings, $workSchedules, $specialAtts);
 
+        $leavesByKey = collect();
+        try {
+            $leavesByKey = AttendanceLeave::whereBetween('date', [$periodDetails['start_date'], $periodDetails['end_date']])
+                ->get()
+                ->keyBy(function ($l) {
+                    $d = is_string($l->date) ? substr($l->date, 0, 10) : $l->date->format('Y-m-d');
+                    return $l->employee_id . '_' . $d;
+                });
+        } catch (\Throwable $e) {
+            $leavesByKey = collect();
+        }
+
         $syncedDeductionsCount = 0;
         $affectedEmployeesCount = 0;
 
@@ -2487,6 +2776,7 @@ class AttendanceCalculatorService
             $attendances,
             $specialAtts,
             $workSchedules,
+            $leavesByKey,
             $settings,
             $periodDetails,
             $month,
@@ -2660,36 +2950,85 @@ class AttendanceCalculatorService
                 }
                 $nowYmd = Carbon::today('Asia/Jakarta')->format('Y-m-d');
 
-                // 4. Potongan Alpha / Mangkir (Per Tanggal & Per Kejadian)
+                // 4. Potongan Alpha / Mangkir (Per Tanggal & Per Kejadian — Mendukung Roster Maupun Jadwal Standar Senin-Sabtu)
                 if ($row['penalties']['alpha'] > 0) {
-                    $alphaSchedules = $empSchedules->filter(function ($s) use ($presentDatesMapSync, $nowYmd, $nowEvalSpecial, $shiftsById, $settings) {
-                        $st = strtolower($s->status ?? '');
-                        $nt = strtolower($s->notes ?? '');
-                        $sDate = is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
-                        if ($sDate > $nowYmd) return false;
-                        if (!empty($presentDatesMapSync[$sDate])) return false;
+                    $defaultAlphaRate = (float) ($settings['alpha_amount'] ?? 35000);
+                    $hasCustomRoster = $empSchedules->where('status', 'work')->whereNotNull('shift_id')->isNotEmpty();
+                    $alphaDatesToCharge = [];
 
-                        $isAlphaStatus = $st === 'alpha' || str_contains($nt, 'alpha') || str_contains($nt, 'mangkir');
-                        if ($isAlphaStatus) return true;
+                    if ($hasCustomRoster) {
+                        $alphaSchedules = $empSchedules->filter(function ($s) use ($presentDatesMapSync, $nowYmd, $nowEvalSpecial, $shiftsById, $settings) {
+                            $st = strtolower($s->status ?? '');
+                            $nt = strtolower($s->notes ?? '');
+                            $sDate = is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
+                            if ($sDate > $nowYmd) return false;
+                            if (!empty($presentDatesMapSync[$sDate])) return false;
 
-                        if ($s->status === 'work' && !empty($s->shift_id)) {
-                            if ($sDate < $nowYmd) return true;
-                            if ($sDate === $nowYmd) {
-                                $schedShift = $s->shift_id ? $shiftsById->get($s->shift_id) : null;
-                                $deadline = self::resolveCheckoutDeadlineForShift($sDate, $schedShift, $settings, 'Asia/Jakarta');
-                                return $nowEvalSpecial->greaterThan($deadline);
+                            $isAlphaStatus = $st === 'alpha' || str_contains($nt, '[alpha') || str_contains($nt, 'mangkir');
+                            if ($isAlphaStatus) return true;
+
+                            if ($s->status === 'work' && !empty($s->shift_id)) {
+                                if ($sDate < $nowYmd) return true;
+                                if ($sDate === $nowYmd) {
+                                    $schedShift = $s->shift_id ? $shiftsById->get($s->shift_id) : null;
+                                    $deadline = self::resolveCheckoutDeadlineForShift($sDate, $schedShift, $settings, 'Asia/Jakarta');
+                                    return $nowEvalSpecial->greaterThan($deadline);
+                                }
+                            }
+                            return false;
+                        })->sortBy('date');
+
+                        foreach ($alphaSchedules as $aSched) {
+                            $aDateStr = is_string($aSched->date) ? substr($aSched->date, 0, 10) : $aSched->date->format('Y-m-d');
+                            $alphaDatesToCharge[$aDateStr] = true;
+                        }
+                    } else {
+                        // Jadwal standar Senin-Sabtu (tanpa roster work): cari hari kerja berjalan yang tidak dihadiri & bukan off/izin/sakit/cuti
+                        $empSchedByDate = $empSchedules->keyBy(fn($s) => is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d'));
+                        $cutoffYmd = $periodDetails['effective_cutoff_date'] ?? $nowYmd;
+                        $cursor = Carbon::parse($periodDetails['start_date'], 'Asia/Jakarta')->startOfDay();
+                        $cutoffCarbon = Carbon::parse($cutoffYmd, 'Asia/Jakarta')->startOfDay();
+
+                        while ($cursor->lte($cutoffCarbon)) {
+                            $cDateStr = $cursor->format('Y-m-d');
+                            if (empty($presentDatesMapSync[$cDateStr])) {
+                                $schedForDay = $empSchedByDate->get($cDateStr);
+                                if ($schedForDay) {
+                                    $st = strtolower($schedForDay->status ?? '');
+                                    $nt = strtolower($schedForDay->notes ?? '');
+                                    if ($st === 'alpha' || str_contains($nt, '[alpha') || str_contains($nt, 'mangkir')) {
+                                        $alphaDatesToCharge[$cDateStr] = true;
+                                    }
+                                    // Jika status off/sick/sick_no_cert/permit/leave -> bukan alpha otomatis
+                                } elseif (!$cursor->isSunday()) {
+                                    $alphaDatesToCharge[$cDateStr] = true;
+                                }
+                            }
+                            $cursor->addDay();
+                        }
+
+                        // Pastikan alpha manual pada hari ini juga tercakup
+                        foreach ($empSchedules as $aSched) {
+                            $sDate = is_string($aSched->date) ? substr($aSched->date, 0, 10) : $aSched->date->format('Y-m-d');
+                            if ($sDate > $nowYmd || !empty($presentDatesMapSync[$sDate])) continue;
+                            $st = strtolower($aSched->status ?? '');
+                            $nt = strtolower($aSched->notes ?? '');
+                            if ($st === 'alpha' || str_contains($nt, '[alpha') || str_contains($nt, 'mangkir')) {
+                                $alphaDatesToCharge[$sDate] = true;
                             }
                         }
-                        return false;
-                    })->sortBy('date');
+                    }
 
-                    $dailyRate = $row['total_alpha'] > 0 ? (int) round($row['penalties']['alpha'] / $row['total_alpha']) : (float) ($settings['alpha_amount'] ?? 35000);
+                    ksort($alphaDatesToCharge);
 
-                    foreach ($alphaSchedules as $aSched) {
-                        $aDateStr = is_string($aSched->date) ? substr($aSched->date, 0, 10) : $aSched->date->format('Y-m-d');
-                        $dmy = Carbon::parse($aDateStr)->format('d/m/Y');
+                    foreach (array_keys($alphaDatesToCharge) as $aDateStr) {
+                        $dmy = Carbon::parse($aDateStr, 'Asia/Jakarta')->format('d/m/Y');
+                        $leaveRec = $leavesByKey->get($emp->id . '_' . $aDateStr);
+                        $itemAlphaRate = ($leaveRec && $leaveRec->penalty_amount !== null)
+                            ? (float) $leaveRec->penalty_amount
+                            : $defaultAlphaRate;
 
-                        if ($dailyRate > 0) {
+                        if ($itemAlphaRate > 0) {
                             $refId = "ATT_ALPHA_{$emp->id}_{$aDateStr}";
                             $activeRefIds[] = $refId;
                             $alphaDesc = "Potongan Alpha / Mangkir Kerja (Tgl {$dmy})";
@@ -2702,7 +3041,7 @@ class AttendanceCalculatorService
                                 [
                                     'type' => 'auto',
                                     'description' => $alphaDesc,
-                                    'amount' => $dailyRate,
+                                    'amount' => $itemAlphaRate,
                                     'deduction_date' => $aDateStr,
                                     'status' => 'pending',
                                 ]
@@ -2725,21 +3064,23 @@ class AttendanceCalculatorService
                         return $isSick && (str_contains($nt, 'tanpa surat') || str_contains($nt, 'tanpa dokter') || $st === 'sick_no_cert');
                     })->sortBy('date');
 
-                    $dailyRate = $row['total_sick_no_cert'] > 0 ? (int) round($row['penalties']['sick_no_cert'] / $row['total_sick_no_cert']) : (float) ($settings['sick_no_cert_amount'] ?? 20000);
+                    $defaultSickRate = (float) ($settings['sick_no_cert_amount'] ?? 20000);
 
                     foreach ($sickSchedules as $sSched) {
                         $sDateStr = is_string($sSched->date) ? substr($sSched->date, 0, 10) : $sSched->date->format('Y-m-d');
-                        $dmy = Carbon::parse($sDateStr)->format('d/m/Y');
+                        $dmy = Carbon::parse($sDateStr, 'Asia/Jakarta')->format('d/m/Y');
+                        $leaveRec = $leavesByKey->get($emp->id . '_' . $sDateStr);
+                        $itemSickRate = ($leaveRec && $leaveRec->penalty_amount !== null)
+                            ? (float) $leaveRec->penalty_amount
+                            : $defaultSickRate;
                         
                         $note = trim($sSched->notes ?? '');
                         $cleanReason = trim(preg_replace('/^\[.*?\]\s*/', '', $note));
-                        if ($cleanReason === '') {
-                            $cleanReason = AttendanceLeave::where('employee_id', $emp->id)
-                                ->whereDate('date', $sDateStr)
-                                ->value('reason') ?? '';
+                        if ($cleanReason === '' && $leaveRec) {
+                            $cleanReason = (string) ($leaveRec->reason ?? '');
                         }
 
-                        if ($dailyRate > 0) {
+                        if ($itemSickRate > 0) {
                             $refId = "ATT_SICK_NO_CERT_{$emp->id}_{$sDateStr}";
                             $activeRefIds[] = $refId;
                             $sickDesc = "Potongan Sakit Tanpa Surat Dokter (Tgl {$dmy}" . ($cleanReason !== '' ? " - Catatan: {$cleanReason}" : "") . ")";
@@ -2752,7 +3093,7 @@ class AttendanceCalculatorService
                                 [
                                     'type' => 'auto',
                                     'description' => $sickDesc,
-                                    'amount' => $dailyRate,
+                                    'amount' => $itemSickRate,
                                     'deduction_date' => $sDateStr,
                                     'status' => 'pending',
                                 ]
@@ -2763,7 +3104,7 @@ class AttendanceCalculatorService
                     }
                 }
 
-                // 6. Potongan Izin Tidak Masuk (Per Tanggal & Per Kejadian)
+                // 6. Potongan Izin Tidak Masuk (Per Tanggal & Per Kejadian — Cuti Resmi 'leave' TIDAK dikenai denda)
                 if (($row['penalties']['permit'] ?? 0) > 0) {
                     $permitSchedules = $empSchedules->filter(function ($s) use ($presentDatesMapSync, $nowYmd) {
                         $sDate = is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
@@ -2771,24 +3112,29 @@ class AttendanceCalculatorService
 
                         $st = strtolower($s->status ?? '');
                         $nt = strtolower($s->notes ?? '');
-                        return ($st === 'leave') || ($st === 'permit') || str_starts_with($nt, '[izin') || str_contains($nt, 'izin');
+                        if ($st === 'leave') {
+                            return false;
+                        }
+                        return ($st === 'permit') || str_starts_with($nt, '[izin') || str_contains($nt, 'izin tidak masuk');
                     })->sortBy('date');
 
-                    $dailyRate = $row['total_permit'] > 0 ? (int) round($row['penalties']['permit'] / $row['total_permit']) : (float) ($settings['permit_amount'] ?? 25000);
+                    $defaultPermitRate = (float) ($settings['permit_amount'] ?? 25000);
 
                     foreach ($permitSchedules as $pSched) {
                         $pDateStr = is_string($pSched->date) ? substr($pSched->date, 0, 10) : $pSched->date->format('Y-m-d');
-                        $dmy = Carbon::parse($pDateStr)->format('d/m/Y');
+                        $dmy = Carbon::parse($pDateStr, 'Asia/Jakarta')->format('d/m/Y');
+                        $leaveRec = $leavesByKey->get($emp->id . '_' . $pDateStr);
+                        $itemPermitRate = ($leaveRec && $leaveRec->penalty_amount !== null)
+                            ? (float) $leaveRec->penalty_amount
+                            : $defaultPermitRate;
 
                         $note = trim($pSched->notes ?? '');
                         $cleanReason = trim(preg_replace('/^\[.*?\]\s*/', '', $note));
-                        if ($cleanReason === '') {
-                            $cleanReason = AttendanceLeave::where('employee_id', $emp->id)
-                                ->whereDate('date', $pDateStr)
-                                ->value('reason') ?? '';
+                        if ($cleanReason === '' && $leaveRec) {
+                            $cleanReason = (string) ($leaveRec->reason ?? '');
                         }
 
-                        if ($dailyRate > 0) {
+                        if ($itemPermitRate > 0) {
                             $refId = "ATT_PERMIT_{$emp->id}_{$pDateStr}";
                             $activeRefIds[] = $refId;
                             $permitDesc = "Potongan Izin Tidak Masuk (Tgl {$dmy}" . ($cleanReason !== '' ? " - Alasan: {$cleanReason}" : "") . ")";
@@ -2801,7 +3147,7 @@ class AttendanceCalculatorService
                                 [
                                     'type' => 'auto',
                                     'description' => $permitDesc,
-                                    'amount' => $dailyRate,
+                                    'amount' => $itemPermitRate,
                                     'deduction_date' => $pDateStr,
                                     'status' => 'pending',
                                 ]
@@ -2817,10 +3163,10 @@ class AttendanceCalculatorService
                     foreach ($empSpecialAtts as $sAtt) {
                         $team = $sAtt->team;
                         $sDateStr = is_string($sAtt->date) ? substr($sAtt->date, 0, 10) : $sAtt->date->format('Y-m-d');
-                        $dmy = Carbon::parse($sDateStr)->format('d/m/Y');
+                        $dmy = Carbon::parse($sDateStr, 'Asia/Jakarta')->format('d/m/Y');
                         $teamName = $team?->name ?? 'Tim Khusus';
 
-                        if ($sAtt->status === 'late') {
+                        if ($sAtt->status === 'late' || (int) ($sAtt->late_minutes ?? 0) > 0) {
                             $lateFine = (float) ($team?->late_deduction_amount ?? 10000);
                             if ($lateFine > 0) {
                                 $refId = "SPECIAL_DED_LATE_{$sAtt->special_team_id}_{$emp->id}_{$sDateStr}";

@@ -13,6 +13,7 @@ use App\Services\AttendanceCalculatorService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -20,14 +21,40 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class AttendanceReportController extends Controller
 {
     /**
+     * Cek hak akses umum membuka Laporan Absensi
+     */
+    protected function authorizeViewReport(?string $extraPermission = null): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(401);
+        }
+
+        $hasBaseAccess = AttendanceCalculatorService::isAttendanceHrdOrFinance($user)
+            || $user->can('menu_attendance_reports')
+            || $user->can('attendances_view_all')
+            || $user->can('attendances_view_area');
+
+        if (!$hasBaseAccess) {
+            abort(403, 'Anda tidak memiliki hak akses ke halaman Laporan Absensi.');
+        }
+
+        if ($extraPermission && !AttendanceCalculatorService::isAttendanceHrdOrFinance($user) && !$user->can($extraPermission)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk tindakan laporan absensi ini.');
+        }
+    }
+
+    /**
      * Tampilkan halaman utama Laporan Absensi & Kedisiplinan Karyawan
      */
     public function index(Request $request): Response
     {
+        $this->authorizeViewReport();
+
         $data = $this->buildReportData($request);
-        $userRole = strtolower(auth()->user()?->role ?? '');
-        $data['canDelete'] = in_array($userRole, ['admin', 'hrd', 'finance']) || (bool) auth()->user()?->can('attendance_report_btn_delete');
-        $data['canSyncPayroll'] = in_array($userRole, ['admin', 'hrd', 'finance']) || (bool) auth()->user()?->can('attendances_sync_payroll');
+        $user = auth()->user();
+        $data['canDelete'] = AttendanceCalculatorService::isAttendanceHrdOrFinance($user) || (bool) $user?->can('attendance_report_btn_delete');
+        $data['canSyncPayroll'] = AttendanceCalculatorService::isAttendanceHrdOrFinance($user) || (bool) $user?->can('attendances_sync_payroll');
         return Inertia::render('Attendances/Report', $data);
     }
 
@@ -36,6 +63,8 @@ class AttendanceReportController extends Controller
      */
     public function export(Request $request): StreamedResponse
     {
+        $this->authorizeViewReport('attendance_report_btn_export');
+
         $data = $this->buildReportData($request, false);
         $tab = $request->get('tab', 'recap');
         $periodLabel = $data['filterPeriodLabel'];
@@ -155,6 +184,8 @@ class AttendanceReportController extends Controller
      */
     public function print(Request $request)
     {
+        $this->authorizeViewReport('attendance_report_btn_print');
+
         $data = $this->buildReportData($request, false);
         return view('print.attendance-report', $data);
     }
@@ -165,9 +196,8 @@ class AttendanceReportController extends Controller
     public function syncToPayroll(Request $request)
     {
         $user = auth()->user();
-        $userRole = strtolower($user?->role ?? '');
-        $isAllowed = in_array($userRole, ['admin', 'hrd', 'finance']) 
-            || (bool) $user?->can('attendances_sync_payroll') 
+        $isAllowed = AttendanceCalculatorService::isAttendanceHrdOrFinance($user)
+            || (bool) $user?->can('attendances_sync_payroll')
             || (bool) $user?->can('attendance_report_btn_delete');
 
         if (!$isAllowed) {
@@ -189,27 +219,35 @@ class AttendanceReportController extends Controller
         $periodMode = $request->get('period_mode', 'month'); // 'month' atau 'custom'
         $selectedMonth = $request->get('month', $today->format('Y-m'));
 
-        // Dapatkan detail cerdas awal s/d akhir bulan
-        $periodDetails = AttendanceCalculatorService::getMonthPeriodDetails($selectedMonth);
-
+        // Dapatkan detail cerdas awal s/d akhir bulan atau rentang tanggal custom
         if ($periodMode === 'custom' && $request->filled('start_date') && $request->filled('end_date')) {
             $startDate = Carbon::parse($request->start_date, 'Asia/Jakarta')->startOfDay();
             $endDate = Carbon::parse($request->end_date, 'Asia/Jakarta')->endOfDay();
-            $filterPeriodLabel = $startDate->translatedFormat('d M Y') . ' s/d ' . $endDate->translatedFormat('d M Y');
+            $periodDetails = AttendanceCalculatorService::getCustomPeriodDetails($startDate, $endDate);
+            $startDate = $periodDetails['start_datetime'];
+            $endDate = $periodDetails['end_datetime'];
+            $filterPeriodLabel = $periodDetails['period_label'];
         } else {
+            $periodDetails = AttendanceCalculatorService::getMonthPeriodDetails($selectedMonth);
             $startDate = $periodDetails['start_datetime'];
             $endDate = $periodDetails['end_datetime'];
             $filterPeriodLabel = $periodDetails['period_label'];
         }
 
-        // Scope Area User jika ada restriksi
-        $isAreaRestricted = auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('attendances_view_all');
-        $userAreaIds = auth()->check() ? auth()->user()->getAccessibleAreaIds() : [];
+        // Scope Data User: all (Admin/HRD/Finance/attendances_view_all), area (attendances_view_area), atau own (diri sendiri saja)
+        $user = auth()->user();
+        $canViewAll = $user && (AttendanceCalculatorService::isAttendanceHrdOrFinance($user) || $user->can('attendances_view_all'));
+        $canViewArea = $user && !$canViewAll && $user->can('attendances_view_area');
+        $isOwnScopeOnly = !$canViewAll && !$canViewArea;
+        $userAreaIds = $user ? $user->getAccessibleAreaIds() : [];
+        $ownEmployeeId = $isOwnScopeOnly ? (AttendanceCalculatorService::resolveEmployeeForUser($user)?->id ?? 0) : null;
 
         // 1. Data Area & Karyawan untuk Filter Dropdown
         $areasQuery = Area::select('id', 'name')->orderBy('name');
-        if ($isAreaRestricted && !empty($userAreaIds)) {
-            $areasQuery->whereIn('id', $userAreaIds);
+        if ($canViewArea) {
+            $areasQuery->whereIn('id', !empty($userAreaIds) ? $userAreaIds : [0]);
+        } elseif ($isOwnScopeOnly) {
+            $areasQuery->whereIn('id', !empty($userAreaIds) ? $userAreaIds : [0]);
         }
         $areas = $areasQuery->get();
 
@@ -220,11 +258,13 @@ class AttendanceReportController extends Controller
             })
             ->orderBy('name');
 
-        if ($isAreaRestricted && !empty($userAreaIds)) {
-            $employeesQuery->whereIn('area_id', $userAreaIds);
+        if ($isOwnScopeOnly) {
+            $employeesQuery->where('id', $ownEmployeeId);
+        } elseif ($canViewArea) {
+            $employeesQuery->whereIn('area_id', !empty($userAreaIds) ? $userAreaIds : [0]);
         }
 
-        if ($request->filled('area_id')) {
+        if ($request->filled('area_id') && !$isOwnScopeOnly) {
             $employeesQuery->where('area_id', $request->area_id);
         }
 
@@ -242,14 +282,17 @@ class AttendanceReportController extends Controller
         ->whereHas('employee', fn($q) => $q->excludeTokoAndDemo())
         ->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')]);
 
-        if ($isAreaRestricted && !empty($userAreaIds)) {
-            $attQuery->where(function ($q) use ($userAreaIds) {
-                $q->whereIn('area_id', $userAreaIds)
-                  ->orWhereHas('employee', fn($eq) => $eq->whereIn('area_id', $userAreaIds));
+        if ($isOwnScopeOnly) {
+            $attQuery->where('employee_id', $ownEmployeeId);
+        } elseif ($canViewArea) {
+            $scopedAreas = !empty($userAreaIds) ? $userAreaIds : [0];
+            $attQuery->where(function ($q) use ($scopedAreas) {
+                $q->whereIn('area_id', $scopedAreas)
+                  ->orWhereHas('employee', fn($eq) => $eq->whereIn('area_id', $scopedAreas));
             });
         }
 
-        if ($request->filled('area_id')) {
+        if ($request->filled('area_id') && !$isOwnScopeOnly) {
             $areaId = $request->area_id;
             $attQuery->where(function ($q) use ($areaId) {
                 $q->where('area_id', $areaId)
@@ -257,7 +300,7 @@ class AttendanceReportController extends Controller
             });
         }
 
-        if ($request->filled('employee_id')) {
+        if ($request->filled('employee_id') && !$isOwnScopeOnly) {
             $attQuery->where('employee_id', $request->employee_id);
         }
 
@@ -277,16 +320,19 @@ class AttendanceReportController extends Controller
             ->whereHas('employee', fn($q) => $q->activeOnly())
             ->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')]);
 
-        if ($isAreaRestricted && !empty($userAreaIds)) {
-            $specialAttQuery->whereHas('employee', fn($eq) => $eq->whereIn('area_id', $userAreaIds));
+        if ($isOwnScopeOnly) {
+            $specialAttQuery->where('employee_id', $ownEmployeeId);
+        } elseif ($canViewArea) {
+            $scopedAreas = !empty($userAreaIds) ? $userAreaIds : [0];
+            $specialAttQuery->whereHas('employee', fn($eq) => $eq->whereIn('area_id', $scopedAreas));
         }
 
-        if ($request->filled('area_id')) {
+        if ($request->filled('area_id') && !$isOwnScopeOnly) {
             $filterAreaId = $request->area_id;
             $specialAttQuery->whereHas('employee', fn($eq) => $eq->where('area_id', $filterAreaId));
         }
 
-        if ($request->filled('employee_id')) {
+        if ($request->filled('employee_id') && !$isOwnScopeOnly) {
             $specialAttQuery->where('employee_id', $request->employee_id);
         }
 
@@ -624,8 +670,7 @@ class AttendanceReportController extends Controller
             abort(401);
         }
 
-        $userRole = strtolower($user->role ?? '');
-        $isAllowedRole = in_array($userRole, ['admin', 'hrd', 'finance']);
+        $isAllowedRole = AttendanceCalculatorService::isAttendanceHrdOrFinance($user);
         $hasPermission = (bool) $user->can('attendance_report_btn_delete');
 
         if (!$isAllowedRole && !$hasPermission) {
@@ -634,15 +679,23 @@ class AttendanceReportController extends Controller
     }
 
     /**
-     * Hapus satu log rinci presensi
+     * Hapus satu log rinci presensi (beserta foto storage & potongan pending terkait)
      */
     public function destroyLog(Request $request, Attendance $attendance)
     {
         $this->authorizeDelete();
 
         $employeeName = $attendance->employee?->name ?? 'Karyawan';
-        $date = $attendance->date ? Carbon::parse($attendance->date)->translatedFormat('d M Y') : 'terpilih';
+        $date = $attendance->date ? Carbon::parse($attendance->date, 'Asia/Jakarta')->translatedFormat('d M Y') : 'terpilih';
 
+        if ($attendance->photo_in && Storage::disk('public')->exists($attendance->photo_in)) {
+            Storage::disk('public')->delete($attendance->photo_in);
+        }
+        if ($attendance->photo_out && Storage::disk('public')->exists($attendance->photo_out)) {
+            Storage::disk('public')->delete($attendance->photo_out);
+        }
+
+        AttendanceCalculatorService::cleanupPendingDeductionsForAttendance($attendance);
         $attendance->delete();
 
         return redirect()->back()->with('success', "Log presensi {$employeeName} pada tanggal {$date} berhasil dihapus.");
@@ -670,15 +723,23 @@ class AttendanceReportController extends Controller
             }
         }
 
-        $count = Attendance::where('employee_id', $employee->id)
+        $records = Attendance::where('employee_id', $employee->id)
             ->whereBetween('date', [$startDate, $endDate])
-            ->count();
+            ->get();
+        $count = $records->count();
 
-        Attendance::where('employee_id', $employee->id)
-            ->whereBetween('date', [$startDate, $endDate])
-            ->delete();
+        foreach ($records as $att) {
+            if ($att->photo_in && Storage::disk('public')->exists($att->photo_in)) {
+                Storage::disk('public')->delete($att->photo_in);
+            }
+            if ($att->photo_out && Storage::disk('public')->exists($att->photo_out)) {
+                Storage::disk('public')->delete($att->photo_out);
+            }
+            AttendanceCalculatorService::cleanupPendingDeductionsForAttendance($att);
+            $att->delete();
+        }
 
-        $periodFormatted = Carbon::parse($startDate)->format('d/m/Y') . ' s/d ' . Carbon::parse($endDate)->format('d/m/Y');
+        $periodFormatted = Carbon::parse($startDate, 'Asia/Jakarta')->format('d/m/Y') . ' s/d ' . Carbon::parse($endDate, 'Asia/Jakarta')->format('d/m/Y');
 
         return redirect()->back()->with('success', "Sebanyak {$count} data presensi {$employee->name} periode {$periodFormatted} berhasil dihapus.");
     }
