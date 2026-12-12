@@ -546,6 +546,8 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(['permission:menu_reseller_billing|resellers_billing_collect'])->group(function () {
         Route::get('/reseller-billing', [\App\Http\Controllers\ResellerBillingController::class, 'index'])->name('reseller-billing.index');
         Route::post('/reseller-billing/{invoice}/collect', [\App\Http\Controllers\ResellerBillingController::class, 'collect'])->name('reseller-billing.collect');
+        Route::post('/reseller-billing/{invoice}/promise', [\App\Http\Controllers\ResellerBillingController::class, 'promise'])->name('reseller-billing.promise');
+        Route::post('/reseller-billing/{invoice}/rollback', [\App\Http\Controllers\ResellerBillingController::class, 'rollback'])->name('reseller-billing.rollback');
         Route::delete('/reseller-billing/{invoice}', [\App\Http\Controllers\ResellerBillingController::class, 'destroy'])->name('reseller-billing.destroy');
     });
     

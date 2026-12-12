@@ -13,6 +13,20 @@ use Carbon\Carbon;
 
 class ResellerBalanceRequestController extends Controller
 {
+    /**
+     * Ambil invoice kasbon/saldo reseller yang benar-benar cocok dengan ID request tertentu
+     * (menghindari false-match substring seperti REQ-1 mengenai REQ-10/REQ-11).
+     */
+    private function findLinkedInvoices(int|string $requestId): \Illuminate\Support\Collection
+    {
+        $idStr = (string) (int) $requestId;
+        return Invoice::where('is_reseller_balance', true)
+            ->where('notes', 'like', "%REQ-{$idStr}%")
+            ->get()
+            ->filter(fn (Invoice $inv) => (bool) preg_match('/\bREQ-' . preg_quote($idStr, '/') . '\b/', (string) ($inv->notes ?? '')))
+            ->values();
+    }
+
     public function index(Request $request)
     {
         $tab = $request->input('tab', 'transactions');
@@ -150,6 +164,7 @@ class ResellerBalanceRequestController extends Controller
             $customer = $reseller->customer;
 
             if ($validated['payment_method'] === 'kasbon' && !$customer) {
+                DB::rollBack();
                 return back()->with('error', 'Metode Kasbon hanya bisa digunakan untuk reseller yang terhubung dengan data Pelanggan (agar invoice kasbon dapat diterbitkan dan ditagih).');
             }
 
@@ -219,46 +234,58 @@ class ResellerBalanceRequestController extends Controller
 
         DB::beginTransaction();
         try {
-            $balanceRequest->update([
+            $lockedRequest = ResellerBalanceRequest::with(['reseller.customer'])->whereKey($balanceRequest->id)->lockForUpdate()->firstOrFail();
+            if ($lockedRequest->status !== 'pending') {
+                DB::rollBack();
+                return back()->with('error', 'Hanya permintaan berstatus pending yang bisa disetujui.');
+            }
+
+            $reseller = Reseller::with('customer')->whereKey($lockedRequest->reseller_id)->lockForUpdate()->firstOrFail();
+            $customer = $reseller->customer;
+
+            if ($lockedRequest->payment_method === 'kasbon' && !$customer) {
+                DB::rollBack();
+                return back()->with('error', 'Permintaan Kasbon tidak dapat disetujui karena reseller belum terhubung ke data Pelanggan (invoice kasbon tidak dapat diterbitkan).');
+            }
+
+            $lockedRequest->update([
                 'status' => 'approved',
                 'approved_by' => auth()->id(),
             ]);
 
-            $reseller = $balanceRequest->reseller;
-            $reseller->balance += $balanceRequest->amount;
+            $reseller->balance += $lockedRequest->amount;
             $reseller->save();
 
             ResellerTransaction::create([
                 'reseller_id' => $reseller->id,
                 'type' => 'credit',
-                'amount' => $balanceRequest->amount,
-                'description' => 'Persetujuan Permintaan Saldo (' . ucfirst($balanceRequest->payment_method) . ')' . ($balanceRequest->notes ? ' - ' . $balanceRequest->notes : ''),
-                'reference_id' => 'REQ-' . $balanceRequest->id,
+                'amount' => $lockedRequest->amount,
+                'description' => 'Persetujuan Permintaan Saldo (' . ucfirst($lockedRequest->payment_method) . ')' . ($lockedRequest->notes ? ' - ' . $lockedRequest->notes : ''),
+                'reference_id' => 'REQ-' . $lockedRequest->id,
             ]);
 
-            $customer = $reseller->customer;
             if ($customer) {
-                $isKasbon = $balanceRequest->payment_method === 'kasbon';
+                $isKasbon = $lockedRequest->payment_method === 'kasbon';
                 
                 $invoice = Invoice::create([
                     'customer_id' => $customer->id,
-                    'amount' => $balanceRequest->amount,
+                    'amount' => $lockedRequest->amount,
                     'status' => $isKasbon ? 'unpaid' : 'paid',
                     'issued_date' => Carbon::now(),
                     'due_date' => $isKasbon ? Carbon::tomorrow() : Carbon::now(),
                     'period_month' => (int)date('n'),
                     'period_year' => (int)date('Y'),
                     'is_reseller_balance' => true,
-                    'notes' => ($isKasbon ? 'Kasbon' : 'Pembelian') . ' Saldo Reseller (Approval). Ref: REQ-' . $balanceRequest->id,
+                    'notes' => ($isKasbon ? 'Kasbon' : 'Pembelian') . ' Saldo Reseller (Approval). Ref: REQ-' . $lockedRequest->id,
                 ]);
 
                 if (!$isKasbon) {
                     $invoice->payments()->create([
                         'customer_id' => $customer->id,
                         'payment_date' => Carbon::now(),
-                        'amount' => $balanceRequest->amount,
-                        'payment_method' => $balanceRequest->payment_method === 'transfer' ? 'transfer' : 'cash',
-                        'notes' => 'Disetujui Admin (' . $balanceRequest->payment_method . ')',
+                        'amount' => $lockedRequest->amount,
+                        'payment_method' => $lockedRequest->payment_method === 'transfer' ? 'transfer' : 'cash',
+                        'notes' => 'Disetujui Admin (' . $lockedRequest->payment_method . ')',
                         'status' => 'verified',
                         'collected_by' => auth()->id(),
                     ]);
@@ -266,7 +293,7 @@ class ResellerBalanceRequestController extends Controller
             }
 
             DB::commit();
-            return back()->with('success', 'Permintaan saldo disetujui. Saldo reseller bertambah Rp ' . number_format($balanceRequest->amount, 0, ',', '.') . '.');
+            return back()->with('success', 'Permintaan saldo disetujui. Saldo reseller bertambah Rp ' . number_format($lockedRequest->amount, 0, ',', '.') . '.');
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->with('error', 'Gagal menyetujui: ' . $e->getMessage());
@@ -292,6 +319,7 @@ class ResellerBalanceRequestController extends Controller
             if ($balanceRequest->status === 'approved') {
                 if ($diff < 0 && ($reseller->balance + $diff) < 0) {
                     $kurang = abs($reseller->balance + $diff);
+                    DB::rollBack();
                     return back()->with('error', 'Tidak dapat mengurangi nominal: Saldo reseller saat ini (Rp ' . number_format($reseller->balance, 0, ',', '.') . ') tidak mencukupi untuk pengurangan (Rp ' . number_format(abs($diff), 0, ',', '.') . '). Kurang Rp ' . number_format($kurang, 0, ',', '.') . '.');
                 }
 
@@ -322,11 +350,8 @@ class ResellerBalanceRequestController extends Controller
                     ]);
                 }
 
-                // Update invoice terkait (jika ada)
-                Invoice::where('is_reseller_balance', true)
-                    ->where(function($q) use ($balanceRequest) {
-                        $q->where('notes', 'like', "%REQ-{$balanceRequest->id}%");
-                    })
+                // Update invoice terkait secara exact (tanpa salah cocok REQ-1 vs REQ-10)
+                $this->findLinkedInvoices($balanceRequest->id)
                     ->each(function($inv) use ($newAmount, $validated, $balanceRequest) {
                         $inv->amount = $newAmount;
                         if (!empty($validated['payment_method'])) {
@@ -376,6 +401,7 @@ class ResellerBalanceRequestController extends Controller
 
             if ($balanceRequest->status === 'approved') {
                 if ($reseller && $reseller->balance < $balanceRequest->amount) {
+                    DB::rollBack();
                     return back()->with('error', 'Tidak dapat membatalkan: Saldo reseller saat ini (Rp ' . number_format($reseller->balance, 0, ',', '.') . ') lebih kecil dari nominal yang ingin dibatalkan (Rp ' . number_format($balanceRequest->amount, 0, ',', '.') . ').');
                 }
                 if ($reseller) {
@@ -393,11 +419,8 @@ class ResellerBalanceRequestController extends Controller
                     })->delete();
             }
 
-            // Batalkan atau hapus invoice kasbon terkait
-            Invoice::where('is_reseller_balance', true)
-                ->where(function($q) use ($balanceRequest) {
-                    $q->where('notes', 'like', "%REQ-{$balanceRequest->id}%");
-                })
+            // Batalkan atau hapus invoice kasbon terkait secara exact
+            $this->findLinkedInvoices($balanceRequest->id)
                 ->each(function($inv) {
                     if ($inv->status === 'unpaid') {
                         $inv->delete();
@@ -450,12 +473,14 @@ class ResellerBalanceRequestController extends Controller
             if ($transaction->type === 'credit') {
                 if ($diff < 0 && ($reseller->balance + $diff) < 0) {
                     $kurang = abs($reseller->balance + $diff);
+                    DB::rollBack();
                     return back()->with('error', 'Tidak dapat mengurangi nominal: Saldo reseller saat ini (Rp ' . number_format($reseller->balance, 0, ',', '.') . ') tidak mencukupi untuk pengurangan (Rp ' . number_format(abs($diff), 0, ',', '.') . '). Kurang Rp ' . number_format($kurang, 0, ',', '.') . '.');
                 }
                 $reseller->balance += $diff;
             } else {
                 if ($diff > 0 && ($reseller->balance - $diff) < 0) {
                     $kurang = abs($reseller->balance - $diff);
+                    DB::rollBack();
                     return back()->with('error', 'Tidak dapat menambah debit: Saldo reseller saat ini (Rp ' . number_format($reseller->balance, 0, ',', '.') . ') tidak mencukupi. Kurang Rp ' . number_format($kurang, 0, ',', '.') . '.');
                 }
                 $reseller->balance -= $diff;
@@ -480,11 +505,8 @@ class ResellerBalanceRequestController extends Controller
                     ]);
                 }
 
-                // Sinkronkan invoice terkait
-                Invoice::where('is_reseller_balance', true)
-                    ->where(function($q) use ($reqId) {
-                        $q->where('notes', 'like', "%REQ-{$reqId}%");
-                    })
+                // Sinkronkan invoice terkait secara exact
+                $this->findLinkedInvoices($reqId)
                     ->each(function($inv) use ($newAmount, $balReq) {
                         $inv->update(['amount' => $newAmount]);
                         if ($balReq && $balReq->payment_method !== 'kasbon') {
@@ -511,6 +533,7 @@ class ResellerBalanceRequestController extends Controller
             if ($adjustBalance && $reseller) {
                 if ($transaction->type === 'credit') {
                     if ($reseller->balance < $transaction->amount) {
+                        DB::rollBack();
                         return back()->with('error', 'Tidak dapat menghapus transaksi kredit: Saldo reseller saat ini (Rp ' . number_format($reseller->balance, 0, ',', '.') . ') lebih kecil dari nominal yang ingin dibatalkan (Rp ' . number_format($transaction->amount, 0, ',', '.') . ').');
                     }
                     $reseller->balance -= $transaction->amount;
@@ -528,11 +551,8 @@ class ResellerBalanceRequestController extends Controller
                     $balReq->update(['status' => 'rejected', 'notes' => trim(($balReq->notes ?? '') . ' [Dibatalkan Admin]')]);
                 }
 
-                // Batalkan atau hapus invoice kasbon terkait
-                Invoice::where('is_reseller_balance', true)
-                    ->where(function($q) use ($reqId) {
-                        $q->where('notes', 'like', "%REQ-{$reqId}%");
-                    })
+                // Batalkan atau hapus invoice kasbon terkait secara exact
+                $this->findLinkedInvoices($reqId)
                     ->each(function($inv) {
                         if ($inv->status === 'unpaid') {
                             $inv->delete();

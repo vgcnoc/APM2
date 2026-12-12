@@ -62,7 +62,7 @@
     }
 
     /* Universal Font, Table & Surface adaptation for ALL active themes */
-    html[data-theme] .workspace-ui :is(h1, h2, h3, h4, h5, h6):not(.text-white):not([class*="text-white"]):not([class*="!text-white"]) { color: var(--ws-heading); }
+    html[data-theme] .workspace-ui :is(h1, h2, h3, h4, h5, h6):not(.text-white):not([class~="text-white"]):not([class~="!text-white"]) { color: var(--ws-heading); }
     html[data-theme] .workspace-ui :is(.text-gray-900, .text-slate-900, .text-gray-800, .text-slate-800) { color: var(--ws-heading) !important; }
     html[data-theme] .workspace-ui :is(.text-gray-700, .text-slate-700, .text-gray-600, .text-slate-600) { color: var(--ws-text) !important; }
     html[data-theme] .workspace-ui :is(.text-gray-500, .text-slate-500, .text-gray-400, .text-slate-400) { color: var(--ws-muted) !important; }
@@ -77,9 +77,9 @@
     /* ── IMMUNITY: Dark Cards, Banners, Headers & Surfaces Protection ── */
     /* Pastikan HANYA berefek pada container yang benar-benar dark (bukan card bg-white yang punya class dark:bg-slate-900) */
     .workspace-ui :is([class~="bg-slate-900"], [class~="bg-slate-950"], [class~="bg-slate-800"], [class~="bg-gray-900"], [class~="bg-gray-950"], [class~="bg-gray-800"], [class~="bg-indigo-950"], [class~="bg-indigo-900"], [class~="from-slate-900"], [class~="from-slate-950"], [class~="from-indigo-950"], [class~="from-indigo-900"], [class~="from-gray-900"], .bg-slate-900, .bg-indigo-950, .bg-gray-900):not([class*="bg-white"]) :is(h1, h2, h3, h4, h5, h6),
-    .workspace-ui :is(h1, h2, h3, h4, h5, h6):is(.text-white, [class*="!text-white"], [class*="text-white"]),
+    .workspace-ui :is(h1, h2, h3, h4, h5, h6):is(.text-white, [class~="!text-white"], [class~="text-white"]),
     html[data-theme] .workspace-ui :is([class~="bg-slate-900"], [class~="bg-slate-950"], [class~="bg-slate-800"], [class~="bg-gray-900"], [class~="bg-gray-950"], [class~="bg-gray-800"], [class~="bg-indigo-950"], [class~="bg-indigo-900"], [class~="from-slate-900"], [class~="from-slate-950"], [class~="from-indigo-950"], [class~="from-indigo-900"], [class~="from-gray-900"], .bg-slate-900, .bg-indigo-950, .bg-gray-900):not([class*="bg-white"]) :is(h1, h2, h3, h4, h5, h6),
-    html[data-theme] .workspace-ui :is(h1, h2, h3, h4, h5, h6):is(.text-white, [class*="!text-white"], [class*="text-white"]),
+    html[data-theme] .workspace-ui :is(h1, h2, h3, h4, h5, h6):is(.text-white, [class~="!text-white"], [class~="text-white"]),
     html.dark .workspace-ui :is([class*="dark:bg-slate-900"], [class*="dark:bg-slate-950"], [class*="dark:bg-slate-800"]) :is(h1, h2, h3, h4, h5, h6) {
         color: #ffffff !important;
     }
@@ -134,7 +134,7 @@
         box-shadow: var(--ws-shadow);
     }
 
-    .workspace-ui :is(h1, h2, h3, h4, h5, h6):not(.text-white):not([class*="text-white"]):not([class*="!text-white"]) { color: var(--ws-heading); letter-spacing: -.025em; }
+    .workspace-ui :is(h1, h2, h3, h4, h5, h6):not(.text-white):not([class~="text-white"]):not([class~="!text-white"]) { color: var(--ws-heading); letter-spacing: -.025em; }
     .workspace-ui :is(.text-gray-900, .text-slate-900, .text-gray-800, .text-slate-800) { color: var(--ws-heading) !important; }
     .workspace-ui :is(.text-gray-700, .text-slate-700, .text-gray-600, .text-slate-600) { color: var(--ws-text); }
     .workspace-ui :is(.text-gray-500, .text-slate-500, .text-gray-400, .text-slate-400) { color: var(--ws-muted); }

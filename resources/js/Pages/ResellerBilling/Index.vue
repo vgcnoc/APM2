@@ -417,7 +417,7 @@
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-slate-400">
                                     <template v-if="activeTab === 'paid'">
                                         <div class="font-medium text-gray-900 dark:text-white">
-                                            {{ inv.payments?.length ? new Date(Math.max(...inv.payments.map(p => new Date(p.payment_date)))).toLocaleDateString('id-ID', {day: '2-digit', month: 'short', year: 'numeric'}) : '-' }}
+                                            {{ getPaidDateLabel(inv) }}
                                         </div>
                                     </template>
                                     <template v-else-if="activeTab === 'promise'">
@@ -475,9 +475,9 @@
                                             ✓ Lunas
                                         </span>
 
-                                        <!-- Tombol Rollback (Jika sudah lunas, bayar sebagian, atau punya transaksi pembayaran) -->
+                                        <!-- Tombol Rollback (Hanya Admin/Keuangan jika sudah lunas, bayar sebagian, atau punya transaksi pembayaran) -->
                                         <button 
-                                            v-if="inv.status === 'paid' || inv.status === 'partial' || (inv.payments && inv.payments.length > 0)" 
+                                            v-if="permissions?.can_rollback && (inv.status === 'paid' || inv.status === 'partial' || (inv.payments && inv.payments.length > 0))" 
                                             type="button"
                                             @click="rollbackInvoice(inv)" 
                                             class="inline-flex items-center gap-1 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 px-2.5 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800 text-xs font-bold transition-all shadow-2xs cursor-pointer"
@@ -487,8 +487,9 @@
                                             <span>Rollback</span>
                                         </button>
 
-                                        <!-- Tombol Hapus Tagihan Kasbon -->
+                                        <!-- Tombol Hapus Tagihan Kasbon (Hanya Admin/Keuangan) -->
                                         <button 
+                                            v-if="permissions?.can_delete"
                                             type="button"
                                             @click="deleteInvoice(inv)" 
                                             class="inline-flex items-center gap-1 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 px-2.5 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800 text-xs font-bold transition-all shadow-2xs cursor-pointer"
@@ -508,7 +509,16 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                     </svg>
                                     <p class="font-medium text-gray-600 dark:text-slate-300">Tidak ada kasbon reseller yang cocok dengan filter</p>
-                                    <p class="text-xs text-gray-400 dark:text-slate-500 mt-1">Coba ubah tanggal, pilihan wilayah, atau kata kunci pencarian Anda</p>
+                                    <p class="text-xs text-gray-400 dark:text-slate-500 mt-1">
+                                        {{ hasActiveFilters ? 'Coba ubah tanggal, pilihan wilayah, atau kata kunci pencarian Anda' : 'Tagihan kasbon muncul otomatis saat Admin menyetujui atau membuat Top Up Saldo metode Kasbon.' }}
+                                    </p>
+                                    <Link
+                                        v-if="!hasActiveFilters && permissions?.can_create_kasbon"
+                                        href="/reseller-requests"
+                                        class="mt-3 inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors"
+                                    >
+                                        <span>+ Buat / Kelola Top Up Kasbon Reseller</span>
+                                    </Link>
                                 </td>
                             </tr>
                         </tbody>
@@ -621,7 +631,7 @@
                             <input 
                                 type="number" 
                                 v-model.number="form.amount" 
-                                min="1000"
+                                :min="Math.min(1000, selectedInvoice.effective_remaining || 1)"
                                 :max="selectedInvoice.effective_remaining"
                                 class="block w-full border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-white focus:bg-white dark:focus:bg-slate-900 rounded-xl font-bold text-lg px-4 py-2.5 font-mono" 
                                 required 
@@ -684,7 +694,7 @@
                             <textarea v-model="form.notes" rows="2" class="block w-full border-gray-300 dark:border-slate-700 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-white rounded-xl text-xs p-3"></textarea>
                         </div>
 
-                        <div class="flex items-start bg-indigo-50/80 dark:bg-slate-900/60 p-3 rounded-2xl border border-indigo-100 dark:border-slate-700">
+                        <div v-if="permissions?.can_direct_pay" class="flex items-start bg-indigo-50/80 dark:bg-slate-900/60 p-3 rounded-2xl border border-indigo-100 dark:border-slate-700">
                             <div class="flex items-center h-5">
                                 <input id="direct" v-model="form.is_direct_payment" type="checkbox" class="focus:ring-indigo-500 h-4 w-4 text-indigo-600 border-gray-300 rounded cursor-pointer">
                             </div>
@@ -749,7 +759,7 @@
                                     type="date" 
                                     v-model="promiseForm.promise_date" 
                                     required 
-                                    :min="new Date().toISOString().split('T')[0]" 
+                                    :min="todayLocalDate" 
                                     class="w-full px-4 py-2.5 bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-xl text-sm font-bold text-gray-900 dark:text-white focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all"
                                 />
                             </div>
@@ -800,7 +810,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, watch } from 'vue';
 import { useForm, Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import debounce from 'lodash/debounce';
@@ -819,6 +829,15 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    permissions: {
+        type: Object,
+        default: () => ({
+            can_direct_pay: false,
+            can_rollback: false,
+            can_delete: false,
+            can_create_kasbon: false,
+        }),
+    },
     filters: {
         type: Object,
         default: () => ({}),
@@ -835,6 +854,35 @@ const props = defineProps({
         }),
     },
 });
+
+const toLocalDateStr = (d = new Date()) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+const todayLocalDate = computed(() => toLocalDateStr());
+
+const escapeHtml = (val) => String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+
+const getPaidDateLabel = (inv) => {
+    const verifiedTimestamps = (inv?.payments || [])
+        .filter((p) => p?.status === 'verified' && p?.payment_date)
+        .map((p) => new Date(p.payment_date).getTime())
+        .filter((ts) => !Number.isNaN(ts));
+    if (!verifiedTimestamps.length) return '-';
+    return new Date(Math.max(...verifiedTimestamps)).toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+    });
+};
 
 const formatRupiah = (number) => {
     return new Intl.NumberFormat('id-ID').format(number || 0);
@@ -867,6 +915,18 @@ const filterForm = reactive({
     end_date: props.filters?.end_date || '',
     search: props.filters?.search || '',
 });
+
+watch(
+    () => [props.activeTab, props.filters],
+    ([newTab, newFilters]) => {
+        filterForm.tab = newFilters?.tab || newTab || 'unpaid';
+        filterForm.area_id = newFilters?.area_id ?? '';
+        filterForm.start_date = newFilters?.start_date ?? '';
+        filterForm.end_date = newFilters?.end_date ?? '';
+        filterForm.search = newFilters?.search ?? '';
+    },
+    { deep: true }
+);
 
 const hasActiveFilters = computed(() => {
     return !!(filterForm.area_id || filterForm.start_date || filterForm.end_date || filterForm.search);
@@ -911,7 +971,7 @@ const paymentType = ref('full');
 
 const form = useForm({
     amount: '',
-    payment_date: new Date().toISOString().split('T')[0],
+    payment_date: toLocalDateStr(),
     payment_method: 'cash',
     notes: '',
     is_direct_payment: false
@@ -923,7 +983,8 @@ const setPaymentType = (type) => {
         form.amount = selectedInvoice.value ? selectedInvoice.value.effective_remaining : '';
     } else {
         if (selectedInvoice.value && (form.amount >= selectedInvoice.value.effective_remaining || !form.amount)) {
-            form.amount = Math.max(1000, Math.floor(selectedInvoice.value.effective_remaining / 2));
+            const half = Math.floor(selectedInvoice.value.effective_remaining / 2);
+            form.amount = Math.min(selectedInvoice.value.effective_remaining, Math.max(1, half));
         }
     }
 };
@@ -937,8 +998,12 @@ const remainingAfterPartial = computed(() => {
 const openModal = (inv) => {
     selectedInvoice.value = inv;
     paymentType.value = 'full';
+    form.clearErrors();
     form.amount = inv.effective_remaining;
+    form.payment_date = toLocalDateStr();
+    form.payment_method = 'cash';
     form.notes = 'Terima dana kasbon reseller';
+    form.is_direct_payment = false;
     showModal.value = true;
 };
 
@@ -955,7 +1020,7 @@ const submitCollection = () => {
             Swal.fire({
                 icon: 'success',
                 title: 'Berhasil!',
-                text: 'Penerimaan pembayaran kasbon berhasil dicatat.',
+                text: res?.props?.flash?.success || 'Penerimaan pembayaran kasbon berhasil dicatat.',
                 timer: 2000,
                 showConfirmButton: false
             });
@@ -969,9 +1034,10 @@ const submitCollection = () => {
 
 // ── Rollback Action ──
 const rollbackInvoice = (inv) => {
+    const safeInvNum = escapeHtml(inv.invoice_number);
     Swal.fire({
         title: 'Rollback Pembayaran Kasbon?',
-        html: `Apakah Anda yakin ingin membatalkan pembayaran untuk tagihan kasbon <strong>#${inv.invoice_number}</strong>?<br><br>Status tagihan akan dikembalikan menjadi belum lunas dan riwayat pembayaran terkait akan dibatalkan.`,
+        html: `Apakah Anda yakin ingin membatalkan pembayaran untuk tagihan kasbon <strong>#${safeInvNum}</strong>?<br><br>Status tagihan akan dikembalikan menjadi belum lunas dan riwayat pembayaran terkait akan dibatalkan.`,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#EF4444',
@@ -980,7 +1046,7 @@ const rollbackInvoice = (inv) => {
         cancelButtonText: 'Batal'
     }).then((result) => {
         if (result.isConfirmed) {
-            router.post(route('invoices.rollback', inv.id), {}, {
+            router.post(route('reseller-billing.rollback', inv.id), {}, {
                 preserveScroll: true,
                 onSuccess: (res) => {
                     if (res?.props?.flash?.error) {
@@ -990,7 +1056,7 @@ const rollbackInvoice = (inv) => {
                     Swal.fire({
                         icon: 'success',
                         title: 'Rollback Berhasil!',
-                        text: `Status tagihan #${inv.invoice_number} dikembalikan menjadi belum lunas.`,
+                        text: res?.props?.flash?.success || `Status tagihan #${inv.invoice_number} dikembalikan menjadi belum lunas.`,
                         timer: 2000,
                         showConfirmButton: false
                     });
@@ -1005,16 +1071,17 @@ const rollbackInvoice = (inv) => {
 
 // ── Delete Invoice Kasbon Action ──
 const deleteInvoice = (inv) => {
-    const customerName = inv.customer?.name || 'Reseller';
+    const safeCustomerName = escapeHtml(inv.customer?.name || 'Reseller');
+    const safeInvNum = escapeHtml(inv.invoice_number);
     const amountStr = formatRupiah(inv.amount);
     
     Swal.fire({
         title: 'Hapus Tagihan Kasbon?',
         html: `
             <div class="text-left text-xs text-gray-600 dark:text-gray-300 space-y-3 mt-2">
-                <p>Apakah Anda yakin ingin menghapus tagihan kasbon <strong>#${inv.invoice_number}</strong>?</p>
+                <p>Apakah Anda yakin ingin menghapus tagihan kasbon <strong>#${safeInvNum}</strong>?</p>
                 <div class="bg-gray-50 dark:bg-slate-700 p-3 rounded-xl border border-gray-200 dark:border-slate-600 text-xs space-y-1">
-                    <div><span class="text-gray-500 dark:text-gray-400 font-semibold">Reseller:</span> <strong class="text-gray-900 dark:text-white">${customerName}</strong></div>
+                    <div><span class="text-gray-500 dark:text-gray-400 font-semibold">Reseller:</span> <strong class="text-gray-900 dark:text-white">${safeCustomerName}</strong></div>
                     <div><span class="text-gray-500 dark:text-gray-400 font-semibold">Total Tagihan:</span> <span class="font-bold font-mono text-gray-900 dark:text-white">Rp ${amountStr}</span></div>
                     <div><span class="text-gray-500 dark:text-gray-400 font-semibold">Sisa Tagihan:</span> <span class="font-bold font-mono text-indigo-600 dark:text-indigo-400">Rp ${formatRupiah(inv.remaining)}</span></div>
                 </div>
@@ -1055,7 +1122,7 @@ const deleteInvoice = (inv) => {
                     Swal.fire({
                         icon: 'success',
                         title: 'Berhasil Dihapus!',
-                        text: `Tagihan kasbon #${inv.invoice_number} berhasil dihapus.` + (adjust ? ' Saldo dompet reseller juga telah disesuaikan.' : ''),
+                        text: res?.props?.flash?.success || (`Tagihan kasbon #${inv.invoice_number} berhasil dihapus.` + (adjust ? ' Saldo dompet reseller juga telah disesuaikan.' : '')),
                         timer: 2000,
                         showConfirmButton: false
                     });
@@ -1079,6 +1146,7 @@ const promiseForm = useForm({
 
 const openPromiseModal = (inv) => {
     promiseInvoice.value = inv;
+    promiseForm.clearErrors();
     promiseForm.promise_date = inv.promise_date ? String(inv.promise_date).split('T')[0] : '';
     promiseForm.notes = inv.notes || '';
     showPromiseModal.value = true;
@@ -1092,7 +1160,7 @@ const closePromiseModal = () => {
 
 const submitPromise = () => {
     if (!promiseInvoice.value) return;
-    promiseForm.post(route('invoices.promise', promiseInvoice.value.id), {
+    promiseForm.post(route('reseller-billing.promise', promiseInvoice.value.id), {
         preserveScroll: true,
         onSuccess: (res) => {
             if (res?.props?.flash?.error) {
@@ -1103,7 +1171,7 @@ const submitPromise = () => {
             Swal.fire({
                 icon: 'success',
                 title: 'Berhasil!',
-                text: 'Tanggal janji bayar berhasil disimpan.',
+                text: res?.props?.flash?.success || 'Tanggal janji bayar berhasil disimpan.',
                 timer: 2000,
                 showConfirmButton: false
             });
@@ -1116,9 +1184,10 @@ const submitPromise = () => {
 
 const removePromise = () => {
     if (!promiseInvoice.value) return;
+    const safeInvNum = escapeHtml(promiseInvoice.value.invoice_number);
     Swal.fire({
         title: 'Hapus Janji Bayar?',
-        html: `Hapus tanggal janji bayar untuk kasbon <strong>#${promiseInvoice.value.invoice_number}</strong>?`,
+        html: `Hapus tanggal janji bayar untuk kasbon <strong>#${safeInvNum}</strong>?`,
         icon: 'question',
         showCancelButton: true,
         confirmButtonColor: '#EF4444',
@@ -1127,7 +1196,7 @@ const removePromise = () => {
         cancelButtonText: 'Batal'
     }).then((result) => {
         if (result.isConfirmed) {
-            router.post(route('invoices.promise', promiseInvoice.value.id), {
+            router.post(route('reseller-billing.promise', promiseInvoice.value.id), {
                 promise_date: null,
                 notes: promiseInvoice.value.notes || null,
             }, {
@@ -1141,7 +1210,7 @@ const removePromise = () => {
                     Swal.fire({
                         icon: 'success',
                         title: 'Dihapus!',
-                        text: 'Tanggal janji bayar berhasil dihapus.',
+                        text: res?.props?.flash?.success || 'Tanggal janji bayar berhasil dihapus.',
                         timer: 2000,
                         showConfirmButton: false
                     });
