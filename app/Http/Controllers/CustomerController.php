@@ -318,7 +318,8 @@ class CustomerController extends Controller
     {
         // 1. Ambil seluruh sesi online aktif (Dual Source: RADIUS RadAcct + Live MikroTik RouterOS API)
         $liveData = $this->getLiveConnectionSessions();
-        $onlineLookup = $liveData['lookup']; // normalized key => session info array
+        $onlineLookup = $liveData['lookup']; // normalized key => newest session info array
+        $onlineSessionsByKey = $liveData['sessions_by_key'] ?? []; // normalized key => list of unique active device sessions
         $onlineUsernames = $liveData['usernames']; // list of all online usernames
 
         // Resolve Area Filter
@@ -366,8 +367,8 @@ class CustomerController extends Controller
                 ->get(['id', 'customer_id', 'odp_id', 'pppoe_user', 'hotspot_user', 'access_mode', 'mac_address', 'serial_number'])
                 ->keyBy('customer_id')
             : collect();
-        $pkgMap = \Illuminate\Support\Facades\Cache::remember('conn_pkg_map_v1', 300, fn () =>
-            DB::table('internet_packages')->get(['id', 'name', 'price', 'access_mode'])->keyBy('id')
+        $pkgMap = \Illuminate\Support\Facades\Cache::remember('conn_pkg_map_v2', 300, fn () =>
+            DB::table('internet_packages')->get(['id', 'name', 'price', 'access_mode', 'shared_device'])->keyBy('id')
         );
         $areaMap = \Illuminate\Support\Facades\Cache::remember('conn_area_map_v1', 300, fn () =>
             DB::table('areas')->pluck('name', 'id')
@@ -440,110 +441,161 @@ class CustomerController extends Controller
             }
         }
 
-        // 4. Transformasi Data Baris
-        $rows = $customers->map(function ($c) use ($onlineLookup, $lastOfflineLookup, $ontMap, $pkgMap, $areaMap, $odpMap) {
+        // 4. Transformasi Data Baris (Hotspot / Member multi-device diekspansi 1 baris per perangkat aktif)
+        $rows = $customers->flatMap(function ($c) use ($onlineLookup, $onlineSessionsByKey, $lastOfflineLookup, $ontMap, $pkgMap, $areaMap, $odpMap) {
             $ont = $ontMap->get($c->id);
             $pkg = $c->package_id ? $pkgMap->get($c->package_id) : null;
             $mode = mb_strtolower((string) ($pkg->access_mode ?? $ont->access_mode ?? 'pppoe'));
             $isHotspot = str_contains($mode, 'hotspot');
+            $maxDevices = $isHotspot ? $this->resolvePackageMaxDevices($pkg) : null;
             $primaryUsername = $isHotspot
                 ? (($ont->hotspot_user ?? null) ?: ($ont->pppoe_user ?? null))
                 : (($ont->pppoe_user ?? null) ?: ($ont->hotspot_user ?? null));
 
-            $s = null;
             $candidates = array_filter([
                 $primaryUsername,
                 $ont->pppoe_user ?? null,
                 $ont->hotspot_user ?? null,
-                $c->customer_code
+                $c->customer_code,
             ]);
 
-            foreach ($candidates as $cand) {
-                $candKey = mb_strtolower(trim((string) $cand));
-                $candNoRealm = $this->stripRadiusRealm($candKey);
-                if (isset($onlineLookup[$candKey])) {
-                    $s = $onlineLookup[$candKey];
-                    break;
-                }
-                if ($candNoRealm !== '' && $candNoRealm !== $candKey && isset($onlineLookup[$candNoRealm])) {
-                    $s = $onlineLookup[$candNoRealm];
-                    break;
-                }
-            }
+            $matchedSessions = $this->resolveCustomerOnlineSessions(
+                $isHotspot,
+                $candidates,
+                $ont->mac_address ?? null,
+                $onlineLookup,
+                $onlineSessionsByKey
+            );
 
-            if (!$s && ($cleanMac = $this->normalizeValidMac($ont->mac_address ?? null))) {
-                if (isset($onlineLookup['mac_' . $cleanMac])) {
-                    $s = $onlineLookup['mac_' . $cleanMac];
-                }
-            }
-
-            $isOnline = !is_null($s);
             $isCuti = $c->status === 'suspended' && !empty($c->suspend_end);
             $isIsolated = $c->status === 'suspended' && empty($c->suspend_end);
             $isDisabled = (bool) $c->connection_disabled;
             $isRestricted = $isIsolated || $isCuti || $isDisabled;
-            $statusConnection = $isRestricted
-                ? ($isOnline ? 'isolir_online' : 'isolir_offline')
-                : ($isOnline ? 'online' : 'offline');
-            $displayUsername = $primaryUsername ?: ($s['username'] ?? '-');
+            $areaName = ($c->area_id ? ($areaMap[$c->area_id] ?? null) : null) ?? $c->area;
+            $odpName = ($ont && $ont->odp_id) ? ($odpMap[$ont->odp_id] ?? null) : null;
+            $accessModeVal = $pkg->access_mode ?? $ont->access_mode ?? 'pppoe';
 
-            $lastSession = null;
-            if (!$isOnline && !empty($lastOfflineLookup)) {
-                foreach ($candidates as $cand) {
-                    $candKey = mb_strtolower(trim((string) $cand));
-                    $candNoRealm = $this->stripRadiusRealm($candKey);
-                    if (isset($lastOfflineLookup[$candKey])) {
-                        $lastSession = $lastOfflineLookup[$candKey];
-                        break;
-                    }
-                    if ($candNoRealm !== '' && $candNoRealm !== $candKey && isset($lastOfflineLookup[$candNoRealm])) {
-                        $lastSession = $lastOfflineLookup[$candNoRealm];
-                        break;
+            if (empty($matchedSessions)) {
+                $statusConnection = $isRestricted ? 'isolir_offline' : 'offline';
+                $displayUsername = $primaryUsername ?: '-';
+
+                $lastSession = null;
+                if (!empty($lastOfflineLookup)) {
+                    foreach ($candidates as $cand) {
+                        $candKey = mb_strtolower(trim((string) $cand));
+                        $candNoRealm = $this->stripRadiusRealm($candKey);
+                        if (isset($lastOfflineLookup[$candKey])) {
+                            $lastSession = $lastOfflineLookup[$candKey];
+                            break;
+                        }
+                        if ($candNoRealm !== '' && $candNoRealm !== $candKey && isset($lastOfflineLookup[$candNoRealm])) {
+                            $lastSession = $lastOfflineLookup[$candNoRealm];
+                            break;
+                        }
                     }
                 }
+
+                return [[
+                    'id' => $c->id,
+                    'customer_id' => $c->id,
+                    'customer_code' => $c->customer_code,
+                    'name' => $c->name,
+                    'phone' => $c->phone,
+                    'area' => $areaName,
+                    'package' => $pkg->name ?? null,
+                    'package_price' => $pkg->price ?? null,
+                    'username' => $displayUsername,
+                    'access_mode' => $accessModeVal,
+                    'is_online' => false,
+                    'is_isolated' => $isIsolated,
+                    'is_cuti' => $isCuti,
+                    'is_disabled' => $isDisabled,
+                    'is_restricted' => $isRestricted,
+                    'status_connection' => $statusConnection,
+                    'ip_address' => null,
+                    'mac_address' => $lastSession?->callingstationid ?: ($ont->mac_address ?? null),
+                    'session_mac' => null,
+                    'nas_ip' => null,
+                    'radacctid' => null,
+                    'acctsessionid' => null,
+                    'device_index' => null,
+                    'device_count' => 0,
+                    'max_devices' => $maxDevices,
+                    'start_time' => null,
+                    'session_time' => 0,
+                    'upload' => 0,
+                    'download' => 0,
+                    'last_logout' => $lastSession?->acctstoptime ? (string) $lastSession->acctstoptime : null,
+                    'disconnect_cause' => $lastSession?->acctterminatecause ?? null,
+                    'customer_status' => $c->status,
+                    'odp_name' => $odpName,
+                    'ont_sn' => $ont->serial_number ?? null,
+                ]];
             }
 
-            return [
-                'id' => $c->id,
-                'customer_code' => $c->customer_code,
-                'name' => $c->name,
-                'phone' => $c->phone,
-                'area' => ($c->area_id ? ($areaMap[$c->area_id] ?? null) : null) ?? $c->area,
-                'package' => $pkg->name ?? null,
-                'package_price' => $pkg->price ?? null,
-                'username' => $displayUsername,
-                'access_mode' => $pkg->access_mode ?? $ont->access_mode ?? 'pppoe',
-                'is_online' => $isOnline,
-                'is_isolated' => $isIsolated,
-                'is_cuti' => $isCuti,
-                'is_disabled' => $isDisabled,
-                'is_restricted' => $isRestricted,
-                'status_connection' => $statusConnection,
-                'ip_address' => $isOnline ? ($s['framedipaddress'] ?? null) : null,
-                'mac_address' => ($s['callingstationid'] ?? null) ?: ($lastSession?->callingstationid ?: ($ont->mac_address ?? null)),
-                'nas_ip' => $s['nasipaddress'] ?? null,
-                'start_time' => $s['start_time'] ?? null,
-                'session_time' => $s['session_time'] ?? 0,
-                'upload' => (int) ($s['upload'] ?? 0),
-                'download' => (int) ($s['download'] ?? 0),
-                'last_logout' => $lastSession?->acctstoptime ? (string) $lastSession->acctstoptime : null,
-                'disconnect_cause' => $lastSession?->acctterminatecause ?? null,
-                'customer_status' => $c->status,
-                'odp_name' => ($ont && $ont->odp_id) ? ($odpMap[$ont->odp_id] ?? null) : null,
-                'ont_sn' => $ont->serial_number ?? null,
-            ];
-        });
+            $deviceCount = count($matchedSessions);
+            $statusConnection = $isRestricted ? 'isolir_online' : 'online';
+            $expanded = [];
+
+            foreach ($matchedSessions as $idx => $s) {
+                $displayUsername = $primaryUsername ?: ($s['username'] ?? '-');
+                $rowId = $deviceCount > 1
+                    ? $this->buildSessionRowId($c->id, $s, $idx)
+                    : $c->id;
+
+                $expanded[] = [
+                    'id' => $rowId,
+                    'customer_id' => $c->id,
+                    'customer_code' => $c->customer_code,
+                    'name' => $c->name,
+                    'phone' => $c->phone,
+                    'area' => $areaName,
+                    'package' => $pkg->name ?? null,
+                    'package_price' => $pkg->price ?? null,
+                    'username' => $displayUsername,
+                    'access_mode' => $accessModeVal,
+                    'is_online' => true,
+                    'is_isolated' => $isIsolated,
+                    'is_cuti' => $isCuti,
+                    'is_disabled' => $isDisabled,
+                    'is_restricted' => $isRestricted,
+                    'status_connection' => $statusConnection,
+                    'ip_address' => $s['framedipaddress'] ?? null,
+                    'mac_address' => ($s['callingstationid'] ?? null) ?: ($ont->mac_address ?? null),
+                    'session_mac' => $s['callingstationid'] ?? null,
+                    'nas_ip' => $s['nasipaddress'] ?? null,
+                    'radacctid' => $s['radacctid'] ?? null,
+                    'acctsessionid' => $s['acctsessionid'] ?? null,
+                    'device_index' => $isHotspot ? ($idx + 1) : null,
+                    'device_count' => $isHotspot ? $deviceCount : 1,
+                    'max_devices' => $maxDevices,
+                    'start_time' => $s['start_time'] ?? null,
+                    'session_time' => $s['session_time'] ?? 0,
+                    'upload' => (int) ($s['upload'] ?? 0),
+                    'download' => (int) ($s['download'] ?? 0),
+                    'last_logout' => null,
+                    'disconnect_cause' => null,
+                    'customer_status' => $c->status,
+                    'odp_name' => $odpName,
+                    'ont_sn' => $ont->serial_number ?? null,
+                ];
+            }
+
+            return $expanded;
+        })->values();
 
         // 5. Hitung Statistik Keseluruhan (Global Summary)
-        // Bucket saling lepas: Online Aktif + Offline Aktif (Perlu Cek) + Isolir/Cuti (Terhubung & Offline) = Total
+        // Bucket saling lepas: Online Aktif (per sesi/perangkat) + Offline Aktif (Perlu Cek) + Isolir/Cuti (Terhubung & Offline) = Total
         $totalAll = $rows->count();
         $totalOnline = $rows->where('status_connection', 'online')->count();
         $totalIsolirOnline = $rows->where('status_connection', 'isolir_online')->count();
         $totalIsolirOffline = $rows->where('status_connection', 'isolir_offline')->count();
         $totalIsolirAll = $totalIsolirOnline + $totalIsolirOffline;
         $totalOffline = $rows->where('status_connection', 'offline')->count();
-        $totalActiveEligible = $totalOnline + $totalOffline;
-        $healthRate = $totalActiveEligible > 0 ? round(($totalOnline / $totalActiveEligible) * 100, 1) : 0;
+        $onlineUniqueCustomers = $rows->where('status_connection', 'online')->pluck('customer_id')->unique()->count();
+        $offlineUniqueCustomers = $rows->where('status_connection', 'offline')->pluck('customer_id')->unique()->count();
+        $totalActiveEligible = $onlineUniqueCustomers + $offlineUniqueCustomers;
+        $healthRate = $totalActiveEligible > 0 ? round(($onlineUniqueCustomers / $totalActiveEligible) * 100, 1) : 0;
 
         $pppoeCount = $rows->filter(fn($r) => str_contains(mb_strtolower($r['access_mode'] ?? ''), 'pppoe'))->count();
         $hotspotCount = $rows->filter(fn($r) => str_contains(mb_strtolower($r['access_mode'] ?? ''), 'hotspot'))->count();
@@ -631,11 +683,13 @@ class CustomerController extends Controller
             });
         }
 
-        // 9. Sorting: Online normal paling atas -> Isolir terhubung -> Offline aktif -> Isolir offline, lalu abjad Nama
+        // 9. Sorting: Online normal paling atas -> Isolir terhubung -> Offline aktif -> Isolir offline, lalu abjad Nama & urutan Device
         $statusRank = ['online' => 3, 'isolir_online' => 2, 'offline' => 1, 'isolir_offline' => 0];
         $filtered = $filtered->sortBy([
             fn($a, $b) => ($statusRank[$b['status_connection']] ?? 0) <=> ($statusRank[$a['status_connection']] ?? 0),
-            ['name', 'asc']
+            fn($a, $b) => strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? '')),
+            fn($a, $b) => ((int) ($a['customer_id'] ?? 0)) <=> ((int) ($b['customer_id'] ?? 0)),
+            fn($a, $b) => ((int) ($a['device_index'] ?? 0)) <=> ((int) ($b['device_index'] ?? 0)),
         ])->values();
 
         // 10. Paginasi
@@ -654,7 +708,7 @@ class CustomerController extends Controller
             $pageUsernames = [];
             foreach ($paginated->getCollection() as $row) {
                 if ($row['is_online']) continue;
-                $ont = $ontMap->get($row['id']);
+                $ont = $ontMap->get($row['customer_id'] ?? $row['id']);
                 foreach (array_filter([$ont->pppoe_user ?? null, $ont->hotspot_user ?? null, $row['customer_code'] ?? null]) as $name) {
                     $name = trim((string) $name);
                     if ($name === '') continue;
@@ -689,7 +743,7 @@ class CustomerController extends Controller
             if (!empty($pageHistory)) {
                 $paginated->getCollection()->transform(function ($row) use ($ontMap, $pageHistory) {
                     if ($row['is_online']) return $row;
-                    $ont = $ontMap->get($row['id']);
+                    $ont = $ontMap->get($row['customer_id'] ?? $row['id']);
                     foreach (array_filter([$row['username'] !== '-' ? $row['username'] : null, $ont->pppoe_user ?? null, $ont->hotspot_user ?? null, $row['customer_code'] ?? null]) as $name) {
                         $key = mb_strtolower(trim((string) $name));
                         $keyNoRealm = $this->stripRadiusRealm($key);
@@ -741,6 +795,7 @@ class CustomerController extends Controller
         $scope = (string) $request->query('scope', 'filtered');
         $liveData = $this->getLiveConnectionSessions();
         $onlineLookup = $liveData['lookup'];
+        $onlineSessionsByKey = $liveData['sessions_by_key'] ?? [];
 
         $areaInput = $request->area_id ?: $request->area;
         $resolvedAreaId = null;
@@ -785,42 +840,27 @@ class CustomerController extends Controller
         $needle = $search !== '' ? mb_strtolower($search) : '';
 
         $targets = [];
-        $seenUsernames = [];
+        $seenTargetKeys = [];
         $onlineCount = 0;
         $isolirCount = 0;
 
         foreach ($customersQuery->get() as $c) {
             $isHotspot = str_contains(mb_strtolower($c->package?->access_mode ?? $c->ont?->access_mode ?? ''), 'hotspot');
+            $maxDevices = $isHotspot ? $this->resolvePackageMaxDevices($c->package) : null;
             $primaryUsername = $isHotspot
                 ? ($c->ont?->hotspot_user ?: $c->ont?->pppoe_user ?: $c->customer_code)
                 : ($c->ont?->pppoe_user ?: $c->ont?->hotspot_user ?: $c->customer_code);
 
-            $s = null;
             $candidates = array_filter([$primaryUsername, $c->ont?->pppoe_user, $c->ont?->hotspot_user, $c->customer_code]);
-            foreach ($candidates as $cand) {
-                $candKey = mb_strtolower(trim((string) $cand));
-                $candNoRealm = $this->stripRadiusRealm($candKey);
-                if (isset($onlineLookup[$candKey])) {
-                    $s = $onlineLookup[$candKey];
-                    break;
-                }
-                if ($candNoRealm !== '' && $candNoRealm !== $candKey && isset($onlineLookup[$candNoRealm])) {
-                    $s = $onlineLookup[$candNoRealm];
-                    break;
-                }
-            }
-            if (!$s && ($cleanMac = $this->normalizeValidMac($c->ont?->mac_address ?? null))) {
-                if (isset($onlineLookup['mac_' . $cleanMac])) {
-                    $s = $onlineLookup['mac_' . $cleanMac];
-                }
-            }
+            $matchedSessions = $this->resolveCustomerOnlineSessions(
+                $isHotspot,
+                $candidates,
+                $c->ont?->mac_address ?? null,
+                $onlineLookup,
+                $onlineSessionsByKey
+            );
 
-            if (!$s) {
-                continue;
-            }
-
-            $username = trim((string) ($s['username'] ?? $primaryUsername ?? ''));
-            if ($username === '' || $username === '-') {
+            if (empty($matchedSessions)) {
                 continue;
             }
 
@@ -850,60 +890,86 @@ class CustomerController extends Controller
                 }
             }
 
-            $row = [
-                'id' => $c->id,
-                'customer_id' => $c->id,
-                'customer_code' => $c->customer_code,
-                'name' => $c->name,
-                'phone' => $c->phone,
-                'area' => $c->areaModel?->name ?? $c->area,
-                'package' => $c->package?->name,
-                'username' => $username,
-                'access_mode' => $accessMode,
-                'ip_address' => $s['framedipaddress'] ?? null,
-                'mac_address' => $s['callingstationid'] ?? $c->ont?->mac_address,
-                'nas_ip' => $s['nasipaddress'] ?? null,
-                'odp_name' => $c->ont?->odp?->name,
-                'ont_sn' => $c->ont?->serial_number ?: $c->ont?->sn,
-                'status_connection' => $statusConnection,
-                'is_isolated' => $isIsolated,
-                'is_cuti' => $isCuti,
-                'is_disabled' => $isDisabled,
-            ];
+            $deviceCount = count($matchedSessions);
 
-            if ($needle !== '') {
-                $matched = false;
-                foreach (['name', 'customer_code', 'phone', 'area', 'package', 'username', 'ip_address', 'mac_address', 'ont_sn', 'odp_name'] as $f) {
-                    if (!empty($row[$f]) && str_contains(mb_strtolower((string) $row[$f]), $needle)) {
-                        $matched = true;
-                        break;
-                    }
-                }
-                if (!$matched) {
+            foreach ($matchedSessions as $idx => $s) {
+                $username = trim((string) ($s['username'] ?? $primaryUsername ?? ''));
+                if ($username === '' || $username === '-') {
                     continue;
                 }
-            }
 
-            $uKey = mb_strtolower($username);
-            if (isset($seenUsernames[$uKey])) {
-                continue;
-            }
-            $seenUsernames[$uKey] = true;
+                $rowId = $deviceCount > 1
+                    ? $this->buildSessionRowId($c->id, $s, $idx)
+                    : $c->id;
 
-            if ($statusConnection === 'isolir') {
-                $isolirCount++;
-            } else {
-                $onlineCount++;
-            }
+                $row = [
+                    'id' => $rowId,
+                    'customer_id' => $c->id,
+                    'customer_code' => $c->customer_code,
+                    'name' => $c->name,
+                    'phone' => $c->phone,
+                    'area' => $c->areaModel?->name ?? $c->area,
+                    'package' => $c->package?->name,
+                    'username' => $username,
+                    'access_mode' => $accessMode,
+                    'ip_address' => $s['framedipaddress'] ?? null,
+                    'mac_address' => $s['callingstationid'] ?? $c->ont?->mac_address,
+                    'session_mac' => $s['callingstationid'] ?? null,
+                    'nas_ip' => $s['nasipaddress'] ?? null,
+                    'radacctid' => $s['radacctid'] ?? null,
+                    'acctsessionid' => $s['acctsessionid'] ?? null,
+                    'device_index' => $isHotspot ? ($idx + 1) : null,
+                    'device_count' => $isHotspot ? $deviceCount : 1,
+                    'max_devices' => $maxDevices,
+                    'odp_name' => $c->ont?->odp?->name,
+                    'ont_sn' => $c->ont?->serial_number ?: $c->ont?->sn,
+                    'status_connection' => $statusConnection,
+                    'is_isolated' => $isIsolated,
+                    'is_cuti' => $isCuti,
+                    'is_disabled' => $isDisabled,
+                ];
 
-            $targets[] = $row;
+                if ($needle !== '') {
+                    $matched = false;
+                    foreach (['name', 'customer_code', 'phone', 'area', 'package', 'username', 'ip_address', 'mac_address', 'ont_sn', 'odp_name'] as $f) {
+                        if (!empty($row[$f]) && str_contains(mb_strtolower((string) $row[$f]), $needle)) {
+                            $matched = true;
+                            break;
+                        }
+                    }
+                    if (!$matched) {
+                        continue;
+                    }
+                }
+
+                $normMac = $this->normalizeValidMac($row['session_mac'] ?? null) ?? '';
+                $tKey = $isHotspot
+                    ? (mb_strtolower($username) . '|' . trim((string) ($row['ip_address'] ?? '')) . '|' . $normMac . '|' . ($row['radacctid'] ?? ''))
+                    : mb_strtolower($username);
+                if (isset($seenTargetKeys[$tKey])) {
+                    continue;
+                }
+                $seenTargetKeys[$tKey] = true;
+
+                if ($statusConnection === 'isolir') {
+                    $isolirCount++;
+                } else {
+                    $onlineCount++;
+                }
+
+                $targets[] = $row;
+            }
         }
 
         usort($targets, function ($a, $b) {
             if ($a['status_connection'] !== $b['status_connection']) {
                 return $a['status_connection'] === 'isolir' ? -1 : 1;
             }
-            return strcasecmp((string) $a['name'], (string) $b['name']);
+            $nameCmp = strcasecmp((string) $a['name'], (string) $b['name']);
+            if ($nameCmp !== 0) {
+                return $nameCmp;
+            }
+            return ((int) ($a['device_index'] ?? 0)) <=> ((int) ($b['device_index'] ?? 0));
         });
 
         return response()->json([
@@ -922,16 +988,42 @@ class CustomerController extends Controller
      */
     private function getLiveConnectionSessions(): array
     {
-        return \Illuminate\Support\Facades\Cache::remember('live_connection_sessions_v2', 30, function () {
+        return \Illuminate\Support\Facades\Cache::remember('live_connection_sessions_v3', 30, function () {
             $lookup = [];
+            $sessionsByKey = [];
             $usernames = [];
 
-            // 1. Baca sesi dari VizBillRadius RadAcct
+            $appendSession = function (string $key, array $session) use (&$sessionsByKey): void {
+                if (!isset($sessionsByKey[$key])) {
+                    $sessionsByKey[$key] = [$session];
+                    return;
+                }
+                foreach ($sessionsByKey[$key] as $existing) {
+                    if ($this->isSameDeviceSession($existing, $session)) {
+                        return;
+                    }
+                }
+                $sessionsByKey[$key][] = $session;
+            };
+
+            // 1. Baca sesi dari VizBillRadius RadAcct (terbaru lebih dulu)
             try {
                 if (class_exists(\App\Models\Radius\RadAcct::class)) {
                     $radSessions = \App\Models\Radius\RadAcct::online()
                         ->orderByDesc('acctstarttime')
-                        ->get(['radacctid', 'username', 'framedipaddress', 'callingstationid', 'nasipaddress', 'acctstarttime', 'acctsessiontime', 'acctinputoctets', 'acctoutputoctets']);
+                        ->get([
+                            'radacctid',
+                            'acctsessionid',
+                            'username',
+                            'framedprotocol',
+                            'framedipaddress',
+                            'callingstationid',
+                            'nasipaddress',
+                            'acctstarttime',
+                            'acctsessiontime',
+                            'acctinputoctets',
+                            'acctoutputoctets',
+                        ]);
 
                     foreach ($radSessions as $rs) {
                         $rawUser = trim((string) $rs->username);
@@ -942,10 +1034,13 @@ class CustomerController extends Controller
                         $usernames[] = $rawUser;
 
                         $data = [
+                            'radacctid' => $rs->radacctid ? (int) $rs->radacctid : null,
+                            'acctsessionid' => $rs->acctsessionid ? (string) $rs->acctsessionid : null,
                             'username' => $rawUser,
-                            'framedipaddress' => $rs->framedipaddress,
-                            'callingstationid' => $rs->callingstationid,
-                            'nasipaddress' => $rs->nasipaddress,
+                            'framedprotocol' => $rs->framedprotocol ? (string) $rs->framedprotocol : '',
+                            'framedipaddress' => $rs->framedipaddress ? trim((string) $rs->framedipaddress) : null,
+                            'callingstationid' => $rs->callingstationid ? trim((string) $rs->callingstationid) : null,
+                            'nasipaddress' => $rs->nasipaddress ? trim((string) $rs->nasipaddress) : null,
                             'start_time' => $rs->acctstarttime ? (string) $rs->acctstarttime : null,
                             'session_time' => $rs->liveSessionTime(),
                             'upload' => (int) ($rs->acctinputoctets ?? 0),
@@ -953,12 +1048,15 @@ class CustomerController extends Controller
                             'source' => 'radius',
                         ];
 
-                        $lookup[$k] = $data;
-                        if ($kNoRealm !== '' && $kNoRealm !== $k && !isset($lookup[$kNoRealm])) {
-                            $lookup[$kNoRealm] = $data;
+                        $lookup[$k] ??= $data;
+                        $appendSession($k, $data);
+
+                        if ($kNoRealm !== '' && $kNoRealm !== $k) {
+                            $lookup[$kNoRealm] ??= $data;
+                            $appendSession($kNoRealm, $data);
                         }
                         if ($cleanMac = $this->normalizeValidMac($rs->callingstationid ?? null)) {
-                            $lookup['mac_' . $cleanMac] = $data;
+                            $lookup['mac_' . $cleanMac] ??= $data;
                         }
                     }
                 }
@@ -999,25 +1097,30 @@ class CustomerController extends Controller
                                 $kNoRealm = $this->stripRadiusRealm($k);
                                 $usernames[] = $uName;
 
-                                if (!isset($lookup[$k]) && ($kNoRealm === $k || !isset($lookup[$kNoRealm]))) {
-                                    $data = [
-                                        'username' => $uName,
-                                        'framedipaddress' => $row['address'] ?? null,
-                                        'callingstationid' => $row['caller-id'] ?? null,
-                                        'nasipaddress' => $host,
-                                        'start_time' => null,
-                                        'session_time' => $this->parseRouterUptimeSeconds($row['uptime'] ?? ''),
-                                        'upload' => 0,
-                                        'download' => 0,
-                                        'source' => 'mikrotik_ppp',
-                                    ];
-                                    $lookup[$k] = $data;
-                                    if ($kNoRealm !== '' && $kNoRealm !== $k) {
-                                        $lookup[$kNoRealm] = $data;
-                                    }
-                                    if ($cleanMac = $this->normalizeValidMac($row['caller-id'] ?? null)) {
-                                        $lookup['mac_' . $cleanMac] = $data;
-                                    }
+                                $data = [
+                                    'radacctid' => null,
+                                    'acctsessionid' => null,
+                                    'username' => $uName,
+                                    'framedprotocol' => 'PPP',
+                                    'framedipaddress' => isset($row['address']) ? trim((string) $row['address']) : null,
+                                    'callingstationid' => isset($row['caller-id']) ? trim((string) $row['caller-id']) : null,
+                                    'nasipaddress' => $host,
+                                    'start_time' => null,
+                                    'session_time' => $this->parseRouterUptimeSeconds($row['uptime'] ?? ''),
+                                    'upload' => 0,
+                                    'download' => 0,
+                                    'source' => 'mikrotik_ppp',
+                                ];
+
+                                $lookup[$k] ??= $data;
+                                $appendSession($k, $data);
+
+                                if ($kNoRealm !== '' && $kNoRealm !== $k) {
+                                    $lookup[$kNoRealm] ??= $data;
+                                    $appendSession($kNoRealm, $data);
+                                }
+                                if ($cleanMac = $this->normalizeValidMac($row['caller-id'] ?? null)) {
+                                    $lookup['mac_' . $cleanMac] ??= $data;
                                 }
                             }
                         } catch (\Throwable $e) {}
@@ -1033,25 +1136,30 @@ class CustomerController extends Controller
                                 $kNoRealm = $this->stripRadiusRealm($k);
                                 $usernames[] = $uName;
 
-                                if (!isset($lookup[$k]) && ($kNoRealm === $k || !isset($lookup[$kNoRealm]))) {
-                                    $data = [
-                                        'username' => $uName,
-                                        'framedipaddress' => $row['address'] ?? null,
-                                        'callingstationid' => $row['mac-address'] ?? null,
-                                        'nasipaddress' => $host,
-                                        'start_time' => null,
-                                        'session_time' => $this->parseRouterUptimeSeconds($row['uptime'] ?? ''),
-                                        'upload' => 0,
-                                        'download' => 0,
-                                        'source' => 'mikrotik_hotspot',
-                                    ];
-                                    $lookup[$k] = $data;
-                                    if ($kNoRealm !== '' && $kNoRealm !== $k) {
-                                        $lookup[$kNoRealm] = $data;
-                                    }
-                                    if ($cleanMac = $this->normalizeValidMac($row['mac-address'] ?? null)) {
-                                        $lookup['mac_' . $cleanMac] = $data;
-                                    }
+                                $data = [
+                                    'radacctid' => null,
+                                    'acctsessionid' => null,
+                                    'username' => $uName,
+                                    'framedprotocol' => '',
+                                    'framedipaddress' => isset($row['address']) ? trim((string) $row['address']) : null,
+                                    'callingstationid' => isset($row['mac-address']) ? trim((string) $row['mac-address']) : null,
+                                    'nasipaddress' => $host,
+                                    'start_time' => null,
+                                    'session_time' => $this->parseRouterUptimeSeconds($row['uptime'] ?? ''),
+                                    'upload' => 0,
+                                    'download' => 0,
+                                    'source' => 'mikrotik_hotspot',
+                                ];
+
+                                $lookup[$k] ??= $data;
+                                $appendSession($k, $data);
+
+                                if ($kNoRealm !== '' && $kNoRealm !== $k) {
+                                    $lookup[$kNoRealm] ??= $data;
+                                    $appendSession($kNoRealm, $data);
+                                }
+                                if ($cleanMac = $this->normalizeValidMac($row['mac-address'] ?? null)) {
+                                    $lookup['mac_' . $cleanMac] ??= $data;
                                 }
                             }
                         } catch (\Throwable $e) {}
@@ -1066,9 +1174,164 @@ class CustomerController extends Controller
 
             return [
                 'lookup' => $lookup,
+                'sessions_by_key' => $sessionsByKey,
                 'usernames' => array_values(array_unique($usernames)),
             ];
         });
+    }
+
+    /**
+     * Cek apakah dua entri sesi merepresentasikan perangkat yang sama (untuk deduplikasi RADIUS + MikroTik).
+     */
+    private function isSameDeviceSession(array $a, array $b): bool
+    {
+        if (!empty($a['radacctid']) && !empty($b['radacctid']) && (int) $a['radacctid'] === (int) $b['radacctid']) {
+            return true;
+        }
+
+        $ipA = trim((string) ($a['framedipaddress'] ?? ''));
+        $ipB = trim((string) ($b['framedipaddress'] ?? ''));
+        if ($ipA !== '' && $ipB !== '' && $ipA === $ipB) {
+            return true;
+        }
+
+        $macA = $this->normalizeValidMac($a['callingstationid'] ?? null);
+        $macB = $this->normalizeValidMac($b['callingstationid'] ?? null);
+        if ($macA !== null && $macB !== null && $macA === $macB) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Kumpulkan sesi online untuk pelanggan:
+     * - Hotspot / Member: mengembalikan SELURUH perangkat aktif yang sedang konek (diurutkan stabil).
+     * - PPPoE: mengembalikan maksimal 1 sesi terbaru.
+     */
+    private function resolveCustomerOnlineSessions(
+        bool $isHotspot,
+        array $candidates,
+        ?string $ontMac,
+        array $onlineLookup,
+        array $onlineSessionsByKey
+    ): array {
+        if (!$isHotspot) {
+            foreach ($candidates as $cand) {
+                $candKey = mb_strtolower(trim((string) $cand));
+                if ($candKey === '') continue;
+                $candNoRealm = $this->stripRadiusRealm($candKey);
+                if (isset($onlineLookup[$candKey])) {
+                    return [$onlineLookup[$candKey]];
+                }
+                if ($candNoRealm !== '' && $candNoRealm !== $candKey && isset($onlineLookup[$candNoRealm])) {
+                    return [$onlineLookup[$candNoRealm]];
+                }
+            }
+            if ($cleanMac = $this->normalizeValidMac($ontMac)) {
+                if (isset($onlineLookup['mac_' . $cleanMac])) {
+                    return [$onlineLookup['mac_' . $cleanMac]];
+                }
+            }
+            return [];
+        }
+
+        $collected = [];
+        $pushUnique = function (array $session) use (&$collected): void {
+            foreach ($collected as $existing) {
+                if ($this->isSameDeviceSession($existing, $session)) {
+                    return;
+                }
+            }
+            $collected[] = $session;
+        };
+
+        foreach ($candidates as $cand) {
+            $candKey = mb_strtolower(trim((string) $cand));
+            if ($candKey === '') continue;
+            $candNoRealm = $this->stripRadiusRealm($candKey);
+
+            if (!empty($onlineSessionsByKey[$candKey])) {
+                foreach ($onlineSessionsByKey[$candKey] as $sess) {
+                    $pushUnique($sess);
+                }
+            }
+            if ($candNoRealm !== '' && $candNoRealm !== $candKey && !empty($onlineSessionsByKey[$candNoRealm])) {
+                foreach ($onlineSessionsByKey[$candNoRealm] as $sess) {
+                    $pushUnique($sess);
+                }
+            }
+        }
+
+        if (empty($collected) && ($cleanMac = $this->normalizeValidMac($ontMac))) {
+            if (isset($onlineLookup['mac_' . $cleanMac])) {
+                $pushUnique($onlineLookup['mac_' . $cleanMac]);
+            }
+        }
+
+        if (count($collected) > 1) {
+            // Jika ada sesi non-PPP (Hotspot murni), prioritaskan sesi non-PPP
+            $nonPpp = array_values(array_filter(
+                $collected,
+                fn ($s) => strcasecmp((string) ($s['framedprotocol'] ?? ''), 'PPP') !== 0 && ($s['source'] ?? '') !== 'mikrotik_ppp'
+            ));
+            if (!empty($nonPpp)) {
+                $collected = $nonPpp;
+            }
+
+            // Urutkan stabil berdasarkan waktu login (terlama = Device 1), lalu IP & MAC
+            usort($collected, function ($a, $b) {
+                $tA = (string) ($a['start_time'] ?? '9999-12-31 23:59:59');
+                $tB = (string) ($b['start_time'] ?? '9999-12-31 23:59:59');
+                if ($tA !== $tB) {
+                    return strcmp($tA, $tB);
+                }
+                $ipCmp = strcmp((string) ($a['framedipaddress'] ?? ''), (string) ($b['framedipaddress'] ?? ''));
+                if ($ipCmp !== 0) {
+                    return $ipCmp;
+                }
+                return strcmp((string) ($a['callingstationid'] ?? ''), (string) ($b['callingstationid'] ?? ''));
+            });
+        }
+
+        return $collected;
+    }
+
+    /**
+     * Buat ID unik per baris sesi agar DataTable key & checkbox selection tidak bentrok saat pelanggan multi-device.
+     */
+    private function buildSessionRowId(int $customerId, array $session, int $index): string
+    {
+        if (!empty($session['radacctid'])) {
+            return $customerId . '__rad_' . (int) $session['radacctid'];
+        }
+        $sig = substr(md5(
+            trim((string) ($session['framedipaddress'] ?? '')) . '|'
+            . ($this->normalizeValidMac($session['callingstationid'] ?? null) ?? '') . '|'
+            . $index
+        ), 0, 10);
+        return $customerId . '__dev_' . $sig;
+    }
+
+    /**
+     * Ambil kuota maksimal perangkat dari paket (kolom shared_device atau pola angka di nama paket, mis. "NEW 5 DEVICE").
+     */
+    private function resolvePackageMaxDevices(?object $pkg): ?int
+    {
+        if (!$pkg) {
+            return null;
+        }
+        $shared = (int) ($pkg->shared_device ?? 0);
+        if ($shared > 0) {
+            return $shared;
+        }
+        if (!empty($pkg->name) && preg_match('/\b(\d+)\s*(?:device|dev|perangkat|user|hp)\b/i', (string) $pkg->name, $m)) {
+            $parsed = (int) $m[1];
+            if ($parsed > 0) {
+                return $parsed;
+            }
+        }
+        return null;
     }
 
     /**

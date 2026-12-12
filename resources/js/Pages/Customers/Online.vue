@@ -497,7 +497,7 @@
                         <div class="flex flex-col min-w-0">
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <Link
-                                    :href="`/customers/${row.id}`"
+                                    :href="`/customers/${row.customer_id || row.id}`"
                                     class="font-bold text-sm text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 transition-colors truncate max-w-[200px]"
                                     :title="row.name"
                                 >
@@ -562,6 +562,25 @@
                             >
                                 <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                                 Offline
+                            </span>
+
+                            <!-- Multi-device Hotspot indicator -->
+                            <span
+                                v-if="row.is_online && row.device_index && row.device_count > 1"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 whitespace-nowrap"
+                                :title="`Perangkat ke-${row.device_index} dari ${row.device_count} perangkat online${row.max_devices ? ` (kuota paket: ${row.max_devices} device)` : ''}`"
+                            >
+                                <svg class="w-2.5 h-2.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                                </svg>
+                                Device {{ row.device_index }}/{{ row.device_count }}
+                            </span>
+                            <span
+                                v-else-if="row.is_online && row.device_index && row.max_devices && row.max_devices > 1"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 whitespace-nowrap"
+                                :title="`1 dari maksimal ${row.max_devices} perangkat aktif`"
+                            >
+                                1/{{ row.max_devices }} Dev
                             </span>
                         </div>
 
@@ -701,19 +720,19 @@
                             v-can="'customers_active_suspend'"
                             :id="`btn-kick-${row.id}`"
                             @click="kickSession(row)"
-                            :disabled="kicking === row.username"
+                            :disabled="kicking === row.id"
                             class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-600 hover:text-white border border-rose-200 dark:border-rose-800 transition-all shadow-xs disabled:opacity-50 cursor-pointer"
-                            title="Kick / Putuskan sesi online ini dari Mikrotik"
+                            :title="row.device_count > 1 ? `Kick perangkat ${row.device_index}/${row.device_count} (${row.ip_address || row.mac_address || row.username}) saja` : 'Kick / Putuskan sesi online ini dari Mikrotik'"
                         >
-                            <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': kicking === row.username }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': kicking === row.id }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
                             </svg>
-                            <span>{{ kicking === row.username ? 'Kicking...' : 'KICK' }}</span>
+                            <span>{{ kicking === row.id ? 'Kicking...' : 'KICK' }}</span>
                         </button>
 
                         <!-- Link Detail Pelanggan -->
                         <Link
-                            :href="`/customers/${row.id}`"
+                            :href="`/customers/${row.customer_id || row.id}`"
                             class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 bg-slate-50 dark:bg-gray-700/70 hover:bg-blue-50 dark:hover:bg-gray-700 rounded-lg transition-colors border border-slate-200 dark:border-gray-600 hover:border-blue-200 dark:hover:border-blue-500 shadow-2xs"
                             title="Buka Profil Pelanggan"
                         >
@@ -983,7 +1002,7 @@
                                     <div v-else class="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-gray-800">
                                         <div
                                             v-for="t in filteredBulkTargets"
-                                            :key="t.username"
+                                            :key="getTargetKey(t)"
                                             class="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50/80 dark:hover:bg-gray-800/50 transition-colors"
                                         >
                                             <div class="min-w-0 flex items-center gap-2.5">
@@ -995,12 +1014,16 @@
                                                     <div class="flex items-center gap-1.5 flex-wrap">
                                                         <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[200px]">{{ t.name }}</span>
                                                         <span class="font-mono text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold">{{ t.username }}</span>
+                                                        <span v-if="t.device_index && t.device_count > 1" class="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300">
+                                                            Device {{ t.device_index }}/{{ t.device_count }}
+                                                        </span>
                                                         <span v-if="t.status_connection === 'isolir' || t.status_connection === 'isolir_online'" class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300">
                                                             Isolir
                                                         </span>
                                                     </div>
                                                     <div class="text-[10px] text-slate-400 font-mono flex items-center gap-2 flex-wrap">
                                                         <span v-if="t.ip_address">{{ t.ip_address }}</span>
+                                                        <span v-if="t.session_mac || t.mac_address">• {{ t.session_mac || t.mac_address }}</span>
                                                         <span v-if="t.area">• {{ t.area }}</span>
                                                         <span v-if="t.package">• {{ t.package }}</span>
                                                     </div>
@@ -1008,7 +1031,7 @@
                                             </div>
                                             <button
                                                 type="button"
-                                                @click="removeBulkTarget(t.username)"
+                                                @click="removeBulkTarget(getTargetKey(t))"
                                                 class="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors shrink-0 cursor-pointer"
                                                 title="Keluarkan dari daftar kick"
                                             >
@@ -1088,7 +1111,7 @@
                                     <div class="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-gray-800">
                                         <div
                                             v-for="(res, idx) in bulkResults"
-                                            :key="`${res.username}-${idx}`"
+                                            :key="`${getTargetKey(res)}-${idx}`"
                                             class="px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
                                         >
                                             <div class="min-w-0 flex items-center gap-2">
@@ -1099,6 +1122,7 @@
                                                     <div class="flex items-center gap-1.5 flex-wrap">
                                                         <span class="font-bold text-slate-800 dark:text-slate-100 truncate max-w-[180px]">{{ res.name }}</span>
                                                         <span class="font-mono text-[11px] text-slate-500 dark:text-slate-400">{{ res.username }}</span>
+                                                        <span v-if="res.ip_address" class="font-mono text-[10px] text-indigo-600 dark:text-indigo-400">{{ res.ip_address }}</span>
                                                     </div>
                                                     <p class="text-[10px] text-slate-500 dark:text-slate-400 truncate">{{ res.message }}</p>
                                                 </div>
@@ -1319,7 +1343,7 @@ const filteredBulkTargets = computed(() => {
     const q = bulkPreviewSearch.value.trim().toLowerCase();
     if (!q) return bulkTargets.value;
     return bulkTargets.value.filter((t) =>
-        [t.name, t.username, t.ip_address, t.area, t.package, t.customer_code]
+        [t.name, t.username, t.ip_address, t.mac_address, t.session_mac, t.area, t.package, t.customer_code]
             .some((v) => v && String(v).toLowerCase().includes(q))
     );
 });
@@ -1341,10 +1365,22 @@ const bulkRunStats = computed(() => {
     return { kicked, already_offline, failed };
 });
 
+function getTargetKey(t) {
+    if (!t) return '';
+    if (t.id !== undefined && t.id !== null && String(t.id) !== '') {
+        return `id:${String(t.id)}`;
+    }
+    return `${String(t.username || '').toLowerCase()}|${String(t.ip_address || '')}|${String(t.session_mac || t.mac_address || '').toLowerCase()}`;
+}
+
+function isHotspotRow(row) {
+    return String(row?.access_mode || '').toLowerCase().includes('hotspot');
+}
+
 const bulkFailedTargets = computed(() => {
     return bulkResults.value
         .filter((r) => !r.ok)
-        .map((r) => bulkOriginalTargetsMap.get(String(r.username || '').toLowerCase()))
+        .map((r) => bulkOriginalTargetsMap.get(getTargetKey(r)) || bulkOriginalTargetsMap.get(String(r.username || '').toLowerCase()))
         .filter(Boolean);
 });
 
@@ -1373,8 +1409,15 @@ function mapRowToTarget(r) {
         customer_code: r.customer_code || '',
         name: r.name || r.username,
         username: r.username,
+        access_mode: r.access_mode || 'pppoe',
         ip_address: r.ip_address || null,
+        mac_address: r.mac_address || null,
+        session_mac: r.session_mac || null,
         nas_ip: r.nas_ip || null,
+        radacctid: r.radacctid || null,
+        device_index: r.device_index || null,
+        device_count: r.device_count || 1,
+        max_devices: r.max_devices || null,
         area: typeof r.area === 'object' ? (r.area?.name || '') : (r.area || ''),
         package: typeof r.package === 'object' ? (r.package?.name || '') : (r.package || ''),
         status_connection: r.status_connection || 'online',
@@ -1450,9 +1493,8 @@ async function selectBulkScope(scope) {
     }
 }
 
-function removeBulkTarget(username) {
-    const key = String(username || '').toLowerCase();
-    bulkTargets.value = bulkTargets.value.filter((t) => String(t.username || '').toLowerCase() !== key);
+function removeBulkTarget(targetKey) {
+    bulkTargets.value = bulkTargets.value.filter((t) => getTargetKey(t) !== targetKey);
 }
 
 async function executeBulkKick(customList = null) {
@@ -1465,7 +1507,14 @@ async function executeBulkKick(customList = null) {
     bulkProcessed.value = 0;
     bulkTotalToRun.value = list.length;
     bulkResults.value = [];
-    bulkOriginalTargetsMap = new Map(list.map((t) => [String(t.username || '').toLowerCase(), t]));
+    bulkOriginalTargetsMap = new Map();
+    list.forEach((t) => {
+        bulkOriginalTargetsMap.set(getTargetKey(t), t);
+        const uKey = String(t.username || '').toLowerCase();
+        if (!bulkOriginalTargetsMap.has(uKey)) {
+            bulkOriginalTargetsMap.set(uKey, t);
+        }
+    });
     bulkAbortController = new AbortController();
 
     const CHUNK_SIZE = 5;
@@ -1476,13 +1525,20 @@ async function executeBulkKick(customList = null) {
 
             const chunk = list.slice(i, i + CHUNK_SIZE);
             const payload = {
-                targets: chunk.map((t) => ({
-                    username: t.username,
-                    customer_id: t.customer_id ?? t.id ?? null,
-                    code: t.customer_code || null,
-                    name: t.name || t.username,
-                    nas_ip: t.nas_ip || null,
-                })),
+                targets: chunk.map((t) => {
+                    const perDevice = isHotspotRow(t) || Number(t.device_count || 1) > 1;
+                    return {
+                        id: t.id ?? null,
+                        username: t.username,
+                        customer_id: t.customer_id ?? (typeof t.id === 'number' ? t.id : null),
+                        code: t.customer_code || null,
+                        name: t.name || t.username,
+                        nas_ip: t.nas_ip || null,
+                        ip_address: perDevice ? (t.ip_address || null) : null,
+                        mac_address: perDevice ? (t.session_mac || null) : null,
+                        radacctid: perDevice ? (t.radacctid || null) : null,
+                    };
+                }),
                 sync_radius: bulkSyncRadius.value,
                 reason: bulkReason.value.trim() || null,
             };
@@ -1514,8 +1570,11 @@ async function executeBulkKick(customList = null) {
                     const errMsg = data?.message || `HTTP ${resp.status}`;
                     chunk.forEach((t) => {
                         bulkResults.value.push({
+                            id: t.id ?? null,
                             username: t.username,
                             name: t.name || t.username,
+                            ip_address: t.ip_address || null,
+                            mac_address: t.session_mac || t.mac_address || null,
                             ok: false,
                             already_offline: false,
                             method: 'Error',
@@ -1532,8 +1591,11 @@ async function executeBulkKick(customList = null) {
                 }
                 chunk.forEach((t) => {
                     bulkResults.value.push({
+                        id: t.id ?? null,
                         username: t.username,
                         name: t.name || t.username,
+                        ip_address: t.ip_address || null,
+                        mac_address: t.session_mac || t.mac_address || null,
                         ok: false,
                         already_offline: false,
                         method: 'Network Error',
@@ -1762,34 +1824,50 @@ function refreshData(silent = false) {
     });
 }
 
-// Kick Sesi Session
+// Kick Sesi Session (mendukung kick per perangkat khusus Hotspot multi-device)
 function kickSession(row) {
     if (!row.username) return;
 
+    const perDevice = isHotspotRow(row) || Number(row.device_count || 1) > 1;
+    const deviceDetail = [
+        row.device_index && row.device_count > 1 ? `Device ${row.device_index}/${row.device_count}` : null,
+        row.ip_address ? `IP ${row.ip_address}` : null,
+        row.session_mac ? `MAC ${row.session_mac}` : null,
+    ].filter(Boolean).join(' • ');
+
+    const confirmHtml = perDevice && deviceDetail
+        ? `Apakah Anda yakin ingin memutuskan sesi perangkat <b>${deviceDetail}</b> milik <b>${row.name}</b> (${row.username})?${row.device_count > 1 ? '<br><small class="text-slate-500">Perangkat lain milik pelanggan ini tetap tersambung.</small>' : ''}`
+        : `Apakah Anda yakin ingin memutuskan sesi koneksi online pelanggan <b>${row.name}</b> (${row.username}) di Mikrotik?`;
+
     Swal.fire({
-        title: 'Kick Sesi Online?',
-        html: `Apakah Anda yakin ingin memutuskan sesi koneksi online pelanggan <b>${row.name}</b> (${row.username}) di Mikrotik?`,
+        title: row.device_count > 1 ? 'Kick Perangkat Ini?' : 'Kick Sesi Online?',
+        html: confirmHtml,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',
         cancelButtonColor: '#64748b',
-        confirmButtonText: 'Ya, Kick Sesi!',
+        confirmButtonText: row.device_count > 1 ? 'Ya, Kick Perangkat!' : 'Ya, Kick Sesi!',
         cancelButtonText: 'Batal',
         reverseButtons: true,
     }).then((result) => {
         if (result.isConfirmed) {
-            kicking.value = row.username;
+            kicking.value = row.id;
             router.post('/radius/online-users/disconnect', {
                 username: row.username,
                 code: row.customer_code || undefined,
                 nasipaddress: row.nas_ip || undefined,
+                framedipaddress: perDevice ? (row.ip_address || undefined) : undefined,
+                callingstationid: perDevice ? (row.session_mac || undefined) : undefined,
+                radacctid: perDevice ? (row.radacctid || undefined) : undefined,
             }, {
                 preserveScroll: true,
                 onSuccess: () => {
                     Swal.fire({
                         icon: 'success',
                         title: 'Berhasil',
-                        text: `Sesi online untuk ${row.name} (${row.username}) berhasil diputuskan.`,
+                        text: deviceDetail
+                            ? `Sesi ${deviceDetail} (${row.username}) berhasil diputuskan.`
+                            : `Sesi online untuk ${row.name} (${row.username}) berhasil diputuskan.`,
                         toast: true,
                         position: 'top-end',
                         showConfirmButton: false,
@@ -1797,7 +1875,7 @@ function kickSession(row) {
                     });
                     refreshData(true);
                 },
-                onError: (err) => {
+                onError: () => {
                     Swal.fire({
                         icon: 'error',
                         title: 'Gagal',

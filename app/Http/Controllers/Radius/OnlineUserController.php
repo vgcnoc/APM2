@@ -111,7 +111,7 @@ class OnlineUserController extends Controller
     }
 
     /**
-     * Disconnect a specific user via CoA / Disconnect-Request, with RouterOS API fallback
+     * Disconnect a specific user (or specific single device session) via CoA / Disconnect-Request, with RouterOS API fallback
      */
     public function disconnect(Request $request, RadiusService $radiusService): RedirectResponse
     {
@@ -119,14 +119,45 @@ class OnlineUserController extends Controller
             'username' => 'required|string',
             'code' => 'nullable|string',
             'nasipaddress' => 'nullable|string',
+            'framedipaddress' => 'nullable|string|max:64',
+            'callingstationid' => 'nullable|string|max:64',
+            'radacctid' => 'nullable|integer',
         ]);
 
         $username = trim($validated['username']);
-        $code = trim($request->input('code', ''));
-        $count = $radiusService->disconnect($username);
+        $code = trim((string) $request->input('code', ''));
+        $framedIp = trim((string) ($validated['framedipaddress'] ?? ''));
+        $callingStationId = trim((string) ($validated['callingstationid'] ?? ''));
+        $radacctId = !empty($validated['radacctid']) ? (int) $validated['radacctid'] : null;
+        $nasIp = trim((string) ($validated['nasipaddress'] ?? ''));
+        $normTargetMac = $this->normalizeMac($callingStationId);
 
-        if ($count === 0 && !empty($code) && strcasecmp($code, $username) !== 0) {
-            $count = $radiusService->disconnect($code);
+        $isSingleDevice = $framedIp !== '' || $normTargetMac !== null || $radacctId !== null;
+
+        if ($isSingleDevice) {
+            $count = $radiusService->disconnectSingleDevice(
+                $username,
+                $framedIp !== '' ? $framedIp : null,
+                $callingStationId !== '' ? $callingStationId : null,
+                $radacctId,
+                $nasIp !== '' ? $nasIp : null
+            );
+
+            if ($count === 0 && $code !== '' && strcasecmp($code, $username) !== 0) {
+                $count = $radiusService->disconnectSingleDevice(
+                    $code,
+                    $framedIp !== '' ? $framedIp : null,
+                    $callingStationId !== '' ? $callingStationId : null,
+                    $radacctId,
+                    $nasIp !== '' ? $nasIp : null
+                );
+            }
+        } else {
+            $count = $radiusService->disconnect($username);
+
+            if ($count === 0 && !empty($code) && strcasecmp($code, $username) !== 0) {
+                $count = $radiusService->disconnect($code);
+            }
         }
 
         // Fallback: Disconnect langsung via RouterOS API jika radclient/CoA tidak merespons
@@ -135,8 +166,8 @@ class OnlineUserController extends Controller
                 $client = app(RouterOsApiClient::class);
                 $nases = Nas::forCurrentCompany()->get();
 
-                if (!empty($validated['nasipaddress'])) {
-                    $targetIp = \App\Support\NasAddress::ip($validated['nasipaddress']);
+                if ($nasIp !== '') {
+                    $targetIp = \App\Support\NasAddress::ip($nasIp);
                     $nases = $nases->sortByDesc(fn ($n) => ($n->nasname === $targetIp || $n->vpn_ip === $targetIp) ? 1 : 0);
                 }
 
@@ -153,19 +184,30 @@ class OnlineUserController extends Controller
                     try {
                         $client->connect($host, $port, $user, $pass, (float) config('radius.api_timeout', 3.0));
                         foreach ($targets as $target) {
-                            $pppRows = $client->command('/ppp/active/print', ['?name' => $target, '.proplist' => '.id'])['rows'] ?? [];
+                            $pppRows = $client->command('/ppp/active/print', [
+                                '?name' => $target,
+                                '.proplist' => '.id,address,caller-id',
+                            ])['rows'] ?? [];
                             foreach ($pppRows as $pr) {
-                                if (!empty($pr['.id'])) {
-                                    $client->command('/ppp/active/remove', ['.id' => $pr['.id']]);
-                                    $count++;
+                                if (empty($pr['.id'])) continue;
+                                if ($isSingleDevice && !$this->routerRowMatchesDevice($pr['address'] ?? null, $pr['caller-id'] ?? null, $framedIp, $normTargetMac)) {
+                                    continue;
                                 }
+                                $client->command('/ppp/active/remove', ['.id' => $pr['.id']]);
+                                $count++;
                             }
-                            $hsRows = $client->command('/ip/hotspot/active/print', ['?user' => $target, '.proplist' => '.id'])['rows'] ?? [];
+
+                            $hsRows = $client->command('/ip/hotspot/active/print', [
+                                '?user' => $target,
+                                '.proplist' => '.id,address,mac-address',
+                            ])['rows'] ?? [];
                             foreach ($hsRows as $hr) {
-                                if (!empty($hr['.id'])) {
-                                    $client->command('/ip/hotspot/active/remove', ['.id' => $hr['.id']]);
-                                    $count++;
+                                if (empty($hr['.id'])) continue;
+                                if ($isSingleDevice && !$this->routerRowMatchesDevice($hr['address'] ?? null, $hr['mac-address'] ?? null, $framedIp, $normTargetMac)) {
+                                    continue;
                                 }
+                                $client->command('/ip/hotspot/active/remove', ['.id' => $hr['.id']]);
+                                $count++;
                             }
                         }
                     } catch (\Throwable $e) {
@@ -173,15 +215,21 @@ class OnlineUserController extends Controller
                         $client->close();
                     }
 
-                    if ($count > 0) break;
+                    if ($count > 0) {
+                        $this->closeRadAcctSessions($targets, $isSingleDevice, $radacctId, $framedIp, $callingStationId);
+                        break;
+                    }
                 }
             } catch (\Throwable $e) {}
         }
 
         if ($count > 0) {
-            \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v1');
+            $this->forgetLiveSessionCaches();
+            $deviceInfo = $isSingleDevice && ($framedIp !== '' || $callingStationId !== '')
+                ? ' (' . implode(' / ', array_filter([$framedIp, $callingStationId])) . ')'
+                : '';
             return redirect()->back()
-                ->with('success', "Berhasil memutuskan sesi untuk pengguna {$username}. Sesi telah ditutup.");
+                ->with('success', "Berhasil memutuskan sesi untuk pengguna {$username}{$deviceInfo}. Sesi telah ditutup.");
         }
 
         return redirect()->back()
@@ -205,11 +253,15 @@ class OnlineUserController extends Controller
 
         $validated = $request->validate([
             'targets' => 'required|array|min:1|max:50',
+            'targets.*.id' => 'nullable',
             'targets.*.username' => 'required|string|max:191',
             'targets.*.customer_id' => 'nullable|integer',
             'targets.*.code' => 'nullable|string|max:191',
             'targets.*.name' => 'nullable|string|max:191',
             'targets.*.nas_ip' => 'nullable|string|max:64',
+            'targets.*.ip_address' => 'nullable|string|max:64',
+            'targets.*.mac_address' => 'nullable|string|max:64',
+            'targets.*.radacctid' => 'nullable|integer',
             'sync_radius' => 'nullable|boolean',
             'reason' => 'nullable|string|max:255',
         ]);
@@ -217,21 +269,35 @@ class OnlineUserController extends Controller
         $syncRadius = (bool) ($validated['sync_radius'] ?? false);
         $reason = trim((string) ($validated['reason'] ?? ''));
 
-        // Deduplikasi target berdasarkan username (case-insensitive)
+        // Deduplikasi target berdasarkan sesi perangkat (jika IP/MAC/radacctid tersedia) atau username
         $targets = [];
         $seen = [];
         foreach ($validated['targets'] as $item) {
             $u = trim((string) ($item['username'] ?? ''));
             if ($u === '' || $u === '-') continue;
-            $key = mb_strtolower($u);
+            $ip = trim((string) ($item['ip_address'] ?? ''));
+            $mac = trim((string) ($item['mac_address'] ?? ''));
+            $normMac = $this->normalizeMac($mac);
+            $radacctId = !empty($item['radacctid']) ? (int) $item['radacctid'] : null;
+            $isDeviceTargeted = $ip !== '' || $normMac !== null || $radacctId !== null;
+
+            $key = $isDeviceTargeted
+                ? (mb_strtolower($u) . '|' . $ip . '|' . ($normMac ?? '') . '|' . ($radacctId ?? ''))
+                : mb_strtolower($u);
             if (isset($seen[$key])) continue;
             $seen[$key] = true;
             $targets[$key] = [
+                'id' => $item['id'] ?? null,
                 'username' => $u,
                 'code' => trim((string) ($item['code'] ?? '')),
                 'name' => trim((string) ($item['name'] ?? $u)),
                 'customer_id' => !empty($item['customer_id']) ? (int) $item['customer_id'] : null,
                 'nas_ip' => trim((string) ($item['nas_ip'] ?? '')),
+                'ip_address' => $ip,
+                'mac_address' => $mac,
+                'norm_mac' => $normMac,
+                'radacctid' => $radacctId,
+                'is_device_targeted' => $isDeviceTargeted,
             ];
         }
 
@@ -301,16 +367,22 @@ class OnlineUserController extends Controller
         $remainingForApi = [];
 
         // Phase A & B: Optional Sync RADIUS + Targeted CoA Disconnect (hanya ke NAS sesi terkait)
+        $syncedCustomers = [];
         foreach ($targets as $key => $t) {
             $username = $t['username'];
             $code = $t['code'];
             $cid = $t['customer_id'];
+            $userKey = mb_strtolower($username);
+            $isDeviceTargeted = (bool) ($t['is_device_targeted'] ?? false);
 
             if ($accessibleCustomerIds !== null && (!$cid || !isset($accessibleCustomerIds[$cid]))) {
                 $results[$key] = [
+                    'id' => $t['id'],
                     'username' => $username,
                     'name' => $t['name'],
                     'customer_id' => $cid,
+                    'ip_address' => $t['ip_address'] ?: null,
+                    'mac_address' => $t['mac_address'] ?: null,
                     'ok' => false,
                     'already_offline' => false,
                     'synced' => false,
@@ -322,49 +394,74 @@ class OnlineUserController extends Controller
 
             $synced = false;
             if ($syncRadius && $cid && $customersMap->has($cid)) {
-                try {
-                    $radiusService->syncCustomer($customersMap->get($cid));
-                    $synced = true;
-                } catch (\Throwable $e) {
-                    \Illuminate\Support\Facades\Log::warning("[RADIUS BULK] Sync profile {$username} gagal: " . $e->getMessage());
+                if (isset($syncedCustomers[$cid])) {
+                    $synced = $syncedCustomers[$cid];
+                } else {
+                    try {
+                        $radiusService->syncCustomer($customersMap->get($cid));
+                        $synced = true;
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::warning("[RADIUS BULK] Sync profile {$username} gagal: " . $e->getMessage());
+                    }
+                    $syncedCustomers[$cid] = $synced;
                 }
             }
 
-            $sessions = $onlineSessionsByUser->get($key)
+            $allUserSessions = $onlineSessionsByUser->get($userKey)
                 ?? ($code !== '' ? $onlineSessionsByUser->get(mb_strtolower($code)) : null);
 
+            $sessions = $allUserSessions;
+            if ($isDeviceTargeted && $sessions && $sessions->isNotEmpty()) {
+                $sessions = $sessions->filter(function ($s) use ($t) {
+                    if (!empty($t['radacctid']) && (int) $s->radacctid === (int) $t['radacctid']) {
+                        return true;
+                    }
+                    $sIp = trim((string) ($s->framedipaddress ?? ''));
+                    if ($t['ip_address'] !== '' && $sIp !== '' && $sIp === $t['ip_address']) {
+                        return true;
+                    }
+                    if (!empty($t['norm_mac'])) {
+                        $sMac = $this->normalizeMac($s->callingstationid ?? null);
+                        if ($sMac !== null && $sMac === $t['norm_mac']) {
+                            return true;
+                        }
+                    }
+                    return false;
+                })->values();
+            }
+
             $coaOk = false;
+            $closeNames = array_values(array_unique(array_filter([$username, $code])));
             if ($sessions && $sessions->isNotEmpty()) {
                 foreach ($sessions as $session) {
-                    if ($radiusService->disconnectSession($session)) {
+                    if ($radiusService->disconnectSession($session, !$isDeviceTargeted)) {
                         $coaOk = true;
                     }
                 }
                 if ($coaOk) {
-                    $closeNames = array_values(array_unique(array_filter([$username, $code])));
-                    RadAcct::online()->whereIn('username', $closeNames)->update([
-                        'acctstoptime' => now(),
-                        'acctterminatecause' => 'Admin-Reset',
-                    ]);
+                    $this->closeRadAcctSessions($closeNames, $isDeviceTargeted, $t['radacctid'], $t['ip_address'], $t['mac_address']);
                 }
             } elseif ($t['nas_ip'] !== '') {
                 $targetIp = \App\Support\NasAddress::ip($t['nas_ip']);
                 if ($targetIp && isset($nasByIp[$targetIp])) {
-                    if ($radiusService->sendDisconnectToNas($nasByIp[$targetIp], $username, null, $targetIp)) {
-                        $coaOk = true;
-                        RadAcct::online()->where('username', $username)->update([
-                            'acctstoptime' => now(),
-                            'acctterminatecause' => 'Admin-Reset',
-                        ]);
+                    $framedIpArg = $t['ip_address'] !== '' ? $t['ip_address'] : null;
+                    if (!$isDeviceTargeted || $framedIpArg !== null) {
+                        if ($radiusService->sendDisconnectToNas($nasByIp[$targetIp], $username, $framedIpArg, $targetIp, !$isDeviceTargeted)) {
+                            $coaOk = true;
+                            $this->closeRadAcctSessions($closeNames, $isDeviceTargeted, $t['radacctid'], $t['ip_address'], $t['mac_address']);
+                        }
                     }
                 }
             }
 
             if ($coaOk) {
                 $results[$key] = [
+                    'id' => $t['id'],
                     'username' => $username,
                     'name' => $t['name'],
                     'customer_id' => $cid,
+                    'ip_address' => $t['ip_address'] ?: null,
+                    'mac_address' => $t['mac_address'] ?: null,
                     'ok' => true,
                     'already_offline' => false,
                     'synced' => $synced,
@@ -409,20 +506,28 @@ class OnlineUserController extends Controller
                     $client->connect($host, $port, $apiUser, $apiPass, (float) config('radius.api_timeout', 3.0));
                     $queriedNases++;
 
-                    // Ambil daftar active PPP & Hotspot sekaligus per NAS (jauh lebih cepat dari query 1 per 1)
+                    // Ambil daftar active PPP & Hotspot sekaligus per NAS (dengan IP & MAC untuk target per device)
                     $pppMap = [];
-                    $pppRows = $client->command('/ppp/active/print', ['.proplist' => '.id,name'])['rows'] ?? [];
+                    $pppRows = $client->command('/ppp/active/print', ['.proplist' => '.id,name,address,caller-id'])['rows'] ?? [];
                     foreach ($pppRows as $pr) {
                         if (!empty($pr['.id']) && !empty($pr['name'])) {
-                            $pppMap[mb_strtolower(trim((string) $pr['name']))][] = $pr['.id'];
+                            $pppMap[mb_strtolower(trim((string) $pr['name']))][] = [
+                                'id' => $pr['.id'],
+                                'address' => $pr['address'] ?? null,
+                                'mac' => $pr['caller-id'] ?? null,
+                            ];
                         }
                     }
 
                     $hsMap = [];
-                    $hsRows = $client->command('/ip/hotspot/active/print', ['.proplist' => '.id,user'])['rows'] ?? [];
+                    $hsRows = $client->command('/ip/hotspot/active/print', ['.proplist' => '.id,user,address,mac-address'])['rows'] ?? [];
                     foreach ($hsRows as $hr) {
                         if (!empty($hr['.id']) && !empty($hr['user'])) {
-                            $hsMap[mb_strtolower(trim((string) $hr['user']))][] = $hr['.id'];
+                            $hsMap[mb_strtolower(trim((string) $hr['user']))][] = [
+                                'id' => $hr['.id'],
+                                'address' => $hr['address'] ?? null,
+                                'mac' => $hr['mac-address'] ?? null,
+                            ];
                         }
                     }
 
@@ -432,29 +537,36 @@ class OnlineUserController extends Controller
                             $rem['code'] !== '' ? mb_strtolower($rem['code']) : null,
                         ])));
 
+                        $isDeviceTargeted = (bool) ($rem['is_device_targeted'] ?? false);
                         $removed = 0;
                         foreach ($matchKeys as $mk) {
-                            foreach ($pppMap[$mk] ?? [] as $id) {
-                                $client->command('/ppp/active/remove', ['.id' => $id]);
+                            foreach ($pppMap[$mk] ?? [] as $entry) {
+                                if ($isDeviceTargeted && !$this->routerRowMatchesDevice($entry['address'], $entry['mac'], $rem['ip_address'], $rem['norm_mac'])) {
+                                    continue;
+                                }
+                                $client->command('/ppp/active/remove', ['.id' => $entry['id']]);
                                 $removed++;
                             }
-                            foreach ($hsMap[$mk] ?? [] as $id) {
-                                $client->command('/ip/hotspot/active/remove', ['.id' => $id]);
+                            foreach ($hsMap[$mk] ?? [] as $entry) {
+                                if ($isDeviceTargeted && !$this->routerRowMatchesDevice($entry['address'], $entry['mac'], $rem['ip_address'], $rem['norm_mac'])) {
+                                    continue;
+                                }
+                                $client->command('/ip/hotspot/active/remove', ['.id' => $entry['id']]);
                                 $removed++;
                             }
                         }
 
                         if ($removed > 0) {
                             $closeNames = array_values(array_unique(array_filter([$rem['username'], $rem['code']])));
-                            RadAcct::online()->whereIn('username', $closeNames)->update([
-                                'acctstoptime' => now(),
-                                'acctterminatecause' => 'Admin-Reset',
-                            ]);
+                            $this->closeRadAcctSessions($closeNames, $isDeviceTargeted, $rem['radacctid'], $rem['ip_address'], $rem['mac_address']);
 
                             $results[$key] = [
+                                'id' => $rem['id'],
                                 'username' => $rem['username'],
                                 'name' => $rem['name'],
                                 'customer_id' => $rem['customer_id'],
+                                'ip_address' => $rem['ip_address'] ?: null,
+                                'mac_address' => $rem['mac_address'] ?: null,
                                 'ok' => true,
                                 'already_offline' => false,
                                 'synced' => $rem['synced'],
@@ -476,11 +588,15 @@ class OnlineUserController extends Controller
 
             // Sisa target yang tidak ditemukan di NAS mana pun
             foreach ($remainingForApi as $key => $rem) {
+                $isDeviceTargeted = (bool) ($rem['is_device_targeted'] ?? false);
                 if ($queriedNases > 0 && !$rem['had_radacct']) {
                     $results[$key] = [
+                        'id' => $rem['id'],
                         'username' => $rem['username'],
                         'name' => $rem['name'],
                         'customer_id' => $rem['customer_id'],
+                        'ip_address' => $rem['ip_address'] ?: null,
+                        'mac_address' => $rem['mac_address'] ?: null,
                         'ok' => true,
                         'already_offline' => true,
                         'synced' => $rem['synced'],
@@ -490,14 +606,14 @@ class OnlineUserController extends Controller
                 } elseif ($queriedNases > 0 && $rem['had_radacct']) {
                     // Stale RadAcct session (tidak ada lagi di MikroTik aktif) -> bersihkan agar sinkron
                     $closeNames = array_values(array_unique(array_filter([$rem['username'], $rem['code']])));
-                    RadAcct::online()->whereIn('username', $closeNames)->update([
-                        'acctstoptime' => now(),
-                        'acctterminatecause' => 'Admin-Reset',
-                    ]);
+                    $this->closeRadAcctSessions($closeNames, $isDeviceTargeted, $rem['radacctid'], $rem['ip_address'], $rem['mac_address']);
                     $results[$key] = [
+                        'id' => $rem['id'],
                         'username' => $rem['username'],
                         'name' => $rem['name'],
                         'customer_id' => $rem['customer_id'],
+                        'ip_address' => $rem['ip_address'] ?: null,
+                        'mac_address' => $rem['mac_address'] ?: null,
                         'ok' => true,
                         'already_offline' => true,
                         'synced' => $rem['synced'],
@@ -506,9 +622,12 @@ class OnlineUserController extends Controller
                     ];
                 } else {
                     $results[$key] = [
+                        'id' => $rem['id'],
                         'username' => $rem['username'],
                         'name' => $rem['name'],
                         'customer_id' => $rem['customer_id'],
+                        'ip_address' => $rem['ip_address'] ?: null,
+                        'mac_address' => $rem['mac_address'] ?: null,
                         'ok' => false,
                         'already_offline' => false,
                         'synced' => $rem['synced'],
@@ -520,7 +639,7 @@ class OnlineUserController extends Controller
         }
 
         // Bersihkan cache sesi live agar halaman langsung menampilkan kondisi terbaru
-        \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v1');
+        $this->forgetLiveSessionCaches();
 
         $orderedResults = [];
         $kicked = 0;
@@ -530,9 +649,12 @@ class OnlineUserController extends Controller
 
         foreach ($targets as $key => $t) {
             $res = $results[$key] ?? [
+                'id' => $t['id'],
                 'username' => $t['username'],
                 'name' => $t['name'],
                 'customer_id' => $t['customer_id'],
+                'ip_address' => $t['ip_address'] ?: null,
+                'mac_address' => $t['mac_address'] ?: null,
                 'ok' => false,
                 'already_offline' => false,
                 'synced' => false,
@@ -580,5 +702,83 @@ class OnlineUserController extends Controller
                 'failed' => $failed,
             ],
         ]);
+    }
+
+    private function normalizeMac(?string $raw): ?string
+    {
+        if (!$raw) {
+            return null;
+        }
+        $clean = strtolower(preg_replace('/[^a-f0-9]/i', '', $raw));
+        if (strlen($clean) !== 12 || $clean === '000000000000' || $clean === 'ffffffffffff') {
+            return null;
+        }
+        return $clean;
+    }
+
+    private function routerRowMatchesDevice(?string $rowIp, ?string $rowMac, string $targetIp, ?string $normTargetMac): bool
+    {
+        $cleanRowIp = trim((string) ($rowIp ?? ''));
+        if ($targetIp !== '' && $cleanRowIp !== '' && $cleanRowIp === $targetIp) {
+            return true;
+        }
+        if ($normTargetMac !== null) {
+            $cleanRowMac = $this->normalizeMac($rowMac);
+            if ($cleanRowMac !== null && $cleanRowMac === $normTargetMac) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function closeRadAcctSessions(
+        array $usernames,
+        bool $isDeviceTargeted,
+        ?int $radacctId,
+        string $framedIp,
+        string $callingStationId
+    ): void {
+        if (!$isDeviceTargeted) {
+            if (!empty($usernames)) {
+                RadAcct::online()->whereIn('username', $usernames)->update([
+                    'acctstoptime' => now(),
+                    'acctterminatecause' => 'Admin-Reset',
+                ]);
+            }
+            return;
+        }
+
+        if ($radacctId) {
+            $updated = RadAcct::online()->where('radacctid', $radacctId)->update([
+                'acctstoptime' => now(),
+                'acctterminatecause' => 'Admin-Reset',
+            ]);
+            if ($updated > 0) {
+                return;
+            }
+        }
+
+        if (!empty($usernames) && ($framedIp !== '' || $callingStationId !== '')) {
+            $q = RadAcct::online()->whereIn('username', $usernames);
+            $q->where(function ($sub) use ($framedIp, $callingStationId) {
+                if ($framedIp !== '') {
+                    $sub->orWhere('framedipaddress', $framedIp);
+                }
+                if ($callingStationId !== '') {
+                    $sub->orWhere('callingstationid', $callingStationId);
+                }
+            });
+            $q->update([
+                'acctstoptime' => now(),
+                'acctterminatecause' => 'Admin-Reset',
+            ]);
+        }
+    }
+
+    private function forgetLiveSessionCaches(): void
+    {
+        \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v3');
+        \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v2');
+        \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v1');
     }
 }

@@ -828,7 +828,98 @@ class RadiusService
         return $count;
     }
 
-    public function disconnectSession(RadAcct $session): bool
+    /**
+     * Putuskan 1 sesi perangkat spesifik (mis. 1 device dari akun Hotspot multi-device)
+     * tanpa memutus perangkat lain milik username yang sama.
+     */
+    public function disconnectSingleDevice(
+        string $username,
+        ?string $framedIp = null,
+        ?string $callingStationId = null,
+        ?int $radacctId = null,
+        ?string $nasIp = null
+    ): int {
+        $framedIp = $framedIp !== null ? trim($framedIp) : null;
+        $callingStationId = $callingStationId !== null ? trim($callingStationId) : null;
+        $nasIp = $nasIp !== null ? trim($nasIp) : null;
+
+        $normTargetMac = $callingStationId
+            ? strtolower(preg_replace('/[^a-f0-9]/i', '', $callingStationId))
+            : null;
+        if ($normTargetMac !== null && strlen($normTargetMac) !== 12) {
+            $normTargetMac = null;
+        }
+
+        $matchedSessions = collect();
+        if ($radacctId) {
+            $byId = RadAcct::online()->where('radacctid', $radacctId)->first();
+            if ($byId) {
+                $matchedSessions = collect([$byId]);
+            }
+        }
+
+        if ($matchedSessions->isEmpty()) {
+            $candidates = RadAcct::online()->where('username', $username)->orderByDesc('acctstarttime')->get();
+            $matchedSessions = $candidates->filter(function (RadAcct $s) use ($framedIp, $normTargetMac) {
+                $sIp = trim((string) ($s->framedipaddress ?? ''));
+                if ($framedIp && $sIp !== '' && $sIp === $framedIp) {
+                    return true;
+                }
+                if ($normTargetMac) {
+                    $sMac = strtolower(preg_replace('/[^a-f0-9]/i', '', (string) ($s->callingstationid ?? '')));
+                    if (strlen($sMac) === 12 && $sMac === $normTargetMac) {
+                        return true;
+                    }
+                }
+                return false;
+            })->values();
+        }
+
+        $count = 0;
+        foreach ($matchedSessions as $session) {
+            // Strict single-device CoA (jangan retry tanpa Framed-IP-Address agar device lain tidak ikut terputus)
+            if ($this->disconnectSession($session, false)) {
+                $session->acctstoptime = now();
+                $session->acctterminatecause = 'Admin-Reset';
+                $session->save();
+                $count++;
+            }
+        }
+
+        // Jika tidak ada record RadAcct yang cocok, coba kirim CoA langsung dengan User-Name + Framed-IP-Address
+        if ($count === 0 && $framedIp) {
+            $nases = collect();
+            if ($nasIp) {
+                $cleanNas = \App\Support\NasAddress::ip($nasIp) ?: $nasIp;
+                $exactNas = Nas::where('nasname', $cleanNas)->orWhere('vpn_ip', $cleanNas)->first();
+                if ($exactNas) {
+                    $nases = collect([$exactNas]);
+                }
+            }
+            if ($nases->isEmpty()) {
+                $nases = Nas::whereNotNull('vpn_ip')
+                    ->orWhere('nasname', '!=', '0.0.0.0/0')
+                    ->get();
+            }
+            foreach ($nases as $nas) {
+                if ($this->sendDisconnectToNas($nas, $username, $framedIp, null, false)) {
+                    $count++;
+                    RadAcct::online()
+                        ->where('username', $username)
+                        ->where('framedipaddress', $framedIp)
+                        ->update([
+                            'acctstoptime' => now(),
+                            'acctterminatecause' => 'Admin-Reset',
+                        ]);
+                    break;
+                }
+            }
+        }
+
+        return $count;
+    }
+
+    public function disconnectSession(RadAcct $session, bool $allowFallbackWithoutIp = true): bool
     {
         // 1. Cari NAS berdasarkan nasname atau vpn_ip
         $nas = Nas::where('nasname', $session->nasipaddress)
@@ -851,14 +942,19 @@ class RadiusService
             return false;
         }
 
-        return $this->sendDisconnectToNas($nas, $session->username, $session->framedipaddress, $targetIp);
+        return $this->sendDisconnectToNas($nas, $session->username, $session->framedipaddress, $targetIp, $allowFallbackWithoutIp);
     }
 
     /**
      * Kirim paket Disconnect-Request ke NAS via radclient
      */
-    public function sendDisconnectToNas(Nas $nas, string $username, ?string $framedIp = null, ?string $targetIp = null): bool
-    {
+    public function sendDisconnectToNas(
+        Nas $nas,
+        string $username,
+        ?string $framedIp = null,
+        ?string $targetIp = null,
+        bool $allowFallbackWithoutIp = true
+    ): bool {
         $ip = $targetIp ?: ($nas->vpn_ip ?: $nas->nasname);
         if (!$ip || $ip === '0.0.0.0' || str_contains($ip, '/')) {
             return false;
@@ -885,8 +981,8 @@ class RadiusService
 
         $ok = $result->successful() && str_contains($result->output(), 'Disconnect-ACK');
 
-        // Jika kombinasi gagal, coba kirim kembali hanya dengan User-Name
-        if (!$ok && $framedIp) {
+        // Jika kombinasi gagal dan mode bukan strict single-device, coba kirim kembali hanya dengan User-Name
+        if (!$ok && $framedIp && $allowFallbackWithoutIp) {
             $retryAttrs = "User-Name = \"" . addslashes($username) . "\"\n";
             $retryResult = Process::timeout(10)->input($retryAttrs)->run([
                 $radclient, '-r', '2', '-t', '3',
@@ -1135,6 +1231,8 @@ class RadiusService
             }
         }
 
+        \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v3');
+        \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v2');
         \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v1');
 
         $summary['kicked'] = max($summary['coa_kicked'], $summary['api_kicked']);
