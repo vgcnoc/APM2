@@ -1035,7 +1035,7 @@
                     </span>
                 </div>
                 <div class="text-[11px] text-gray-500">
-                    Status sesi modem ONT real-time VizBillRadius
+                    Status sesi Hotspot Gratis ONT real-time VizBillRadius
                 </div>
             </div>
 
@@ -1195,10 +1195,31 @@
                             </tr>
 
                             <tr v-if="!customers.data || customers.data.length === 0">
-                                <td colspan="8" class="px-6 py-8 text-center text-gray-500">
-                                    <div class="flex flex-col items-center justify-center">
+                                <td colspan="8" class="px-6 py-10 text-center text-gray-500">
+                                    <div class="flex flex-col items-center justify-center max-w-md mx-auto">
                                         <svg class="w-10 h-10 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-                                        <p class="text-sm font-medium">Tidak ada data pelanggan dengan fasilitas Free Hotspot ONT.</p>
+                                        <p class="text-sm font-semibold text-gray-700">
+                                            <template v-if="connectionStatusFilter === 'online'">
+                                                Belum ada pelanggan Free Hotspot ONT yang sedang online saat ini.
+                                            </template>
+                                            <template v-else-if="connectionStatusFilter === 'offline'">
+                                                Tidak ada pelanggan Free Hotspot ONT yang berstatus offline.
+                                            </template>
+                                            <template v-else-if="searchCustomer">
+                                                Tidak ditemukan pelanggan Free Hotspot ONT yang cocok dengan "{{ searchCustomer }}".
+                                            </template>
+                                            <template v-else>
+                                                Tidak ada data pelanggan dengan fasilitas Free Hotspot ONT.
+                                            </template>
+                                        </p>
+                                        <button
+                                            v-if="connectionStatusFilter || searchCustomer"
+                                            type="button"
+                                            @click="resetCustomerFilter"
+                                            class="mt-3 px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold border border-indigo-200 transition-colors cursor-pointer"
+                                        >
+                                            Tampilkan Semua Pelanggan ONT
+                                        </button>
                                     </div>
                                 </td>
                             </tr>
@@ -1852,18 +1873,24 @@ const props = defineProps({
 // Tab state
 const currentTab = ref(props.filters?.tab || 'vouchers');
 
-// Helper to check if customer or voucher is currently online in VizBillRadius (Hotspot session only)
+// Helper to check if customer or voucher is currently online in VizBillRadius (Hotspot session only, case-insensitive)
+const onlineUsernamesLowerSet = computed(() => {
+    return new Set((props.onlineUsernames || []).map((u) => String(u || '').trim().toLowerCase()).filter(Boolean));
+});
+
 const isCustomerOnline = (customer) => {
     if (customer?.is_hotspot_online !== undefined) return !!customer.is_hotspot_online;
-    const user = customer?.ont?.hotspot_user;
-    return !!(user && props.onlineUsernames?.includes(user));
+    const user = String(customer?.ont?.hotspot_user || '').trim().toLowerCase();
+    return !!(user && onlineUsernamesLowerSet.value.has(user));
 };
 
 const isVoucherOnline = (voucher) => {
     if (voucher?.is_online !== undefined) return voucher.is_online;
+    const u = String(voucher?.username || '').trim().toLowerCase();
+    const c = String(voucher?.code || '').trim().toLowerCase();
     return !!(
-        (voucher?.username && props.onlineUsernames?.includes(voucher.username)) ||
-        (voucher?.code && props.onlineUsernames?.includes(voucher.code))
+        (u && onlineUsernamesLowerSet.value.has(u)) ||
+        (c && onlineUsernamesLowerSet.value.has(c))
     );
 };
 

@@ -24,10 +24,11 @@ class VoucherController extends Controller
         // Jalankan pengecekan voucher expired terlebih dahulu
         self::checkAndExpireVouchers();
 
-        // Online Usernames & Sessions dari VizBillRadius (pisahkan sesi Hotspot dari PPPoE)
+        // Online Usernames & Sessions dari VizBillRadius (pisahkan sesi Hotspot dari PPPoE, normalisasi case-insensitive)
         $onlineSessions = collect();
         $onlineUsernames = [];
         $hotspotOnlineUsernames = [];
+        $hotspotOnlineUsernamesLower = [];
         try {
             $onlineSessions = RadAcct::online()
                 ->orderByDesc('acctstarttime')
@@ -36,14 +37,16 @@ class VoucherController extends Controller
                     $proto = strtoupper(trim((string) ($s->framedprotocol ?? '')));
                     return $proto !== 'PPP';
                 })
-                ->unique('username')
-                ->keyBy('username');
-            $onlineUsernames = $onlineSessions->keys()->all();
+                ->unique(fn ($s) => strtolower(trim((string) $s->username)))
+                ->keyBy(fn ($s) => strtolower(trim((string) $s->username)));
+            $hotspotOnlineUsernamesLower = $onlineSessions->keys()->filter()->values()->all();
+            $onlineUsernames = $onlineSessions->map(fn ($s) => trim((string) $s->username))->values()->all();
             $hotspotOnlineUsernames = $onlineUsernames;
         } catch (\Exception $e) {
             $onlineSessions = collect();
             $onlineUsernames = [];
             $hotspotOnlineUsernames = [];
+            $hotspotOnlineUsernamesLower = [];
         }
 
         // 1. Query Data Voucher Gratis (Hasil Generate & Khusus, Murni Non-Pelanggan ONT)
@@ -80,17 +83,23 @@ class VoucherController extends Controller
 
         if ($request->filled('status')) {
             if ($request->status === 'online') {
-                $voucherQuery->where('status', 'used')
-                    ->where(function($q) use ($onlineUsernames) {
-                        $q->whereIn('username', $onlineUsernames)
-                          ->orWhereIn('code', $onlineUsernames);
-                    });
+                if (empty($hotspotOnlineUsernamesLower)) {
+                    $voucherQuery->whereRaw('1 = 0');
+                } else {
+                    $voucherQuery->where('status', 'used')
+                        ->where(function($q) use ($hotspotOnlineUsernamesLower) {
+                            $q->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(username))'), $hotspotOnlineUsernamesLower)
+                              ->orWhereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(code))'), $hotspotOnlineUsernamesLower);
+                        });
+                }
             } elseif ($request->status === 'offline') {
-                $voucherQuery->where('status', 'used')
-                    ->where(function($q) use ($onlineUsernames) {
-                        $q->whereNotIn('username', $onlineUsernames)
-                          ->whereNotIn('code', $onlineUsernames);
+                $voucherQuery->where('status', 'used');
+                if (!empty($hotspotOnlineUsernamesLower)) {
+                    $voucherQuery->where(function($q) use ($hotspotOnlineUsernamesLower) {
+                        $q->whereNotIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(username))'), $hotspotOnlineUsernamesLower)
+                          ->whereNotIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(code))'), $hotspotOnlineUsernamesLower);
                     });
+                }
             } else {
                 $voucherQuery->where('status', $request->status);
             }
@@ -104,9 +113,12 @@ class VoucherController extends Controller
 
         $vouchers = $voucherQuery->latest('id')->paginate(20, ['*'], 'vouchers_page')->withQueryString();
 
-        // Lampirkan data sesi aktif mandiri VizBillRadius ke setiap voucher gratis
+        // Lampirkan data sesi aktif mandiri VizBillRadius ke setiap voucher gratis (case-insensitive)
         $vouchers->getCollection()->transform(function ($v) use ($onlineSessions) {
-            $s = $onlineSessions->get($v->username) ?? $onlineSessions->get($v->code);
+            $uKey = strtolower(trim((string) ($v->username ?? '')));
+            $cKey = strtolower(trim((string) ($v->code ?? '')));
+            $s = ($uKey !== '' ? $onlineSessions->get($uKey) : null)
+                ?? ($cKey !== '' ? $onlineSessions->get($cKey) : null);
             if ($s) {
                 $v->is_online = true;
                 $v->online_session = [
@@ -126,11 +138,20 @@ class VoucherController extends Controller
             return $v;
         });
 
-        // 2. Query Data Pelanggan Hotspot Gratis (Dari Aktivasi ONT)
-        $customerQuery = Customer::with(['ont', 'areaModel', 'package'])
-            ->whereHas('ont', function($q) {
-                $q->where('free_hotspot', true);
+        // 2. Query Data Pelanggan Hotspot Gratis (Murni Pelanggan PPPoE ONT — kecualikan paket Hotspot/Member agar 100% konsisten dengan Sinkronisasi Massal)
+        $applyFreeHotspotOntScope = function ($query) {
+            return $query->whereHas('ont', function ($q) {
+                $q->where('free_hotspot', true)
+                  ->where(function ($m) {
+                      $m->whereNull('access_mode')
+                        ->orWhereRaw("UPPER(access_mode) NOT LIKE '%HOTSPOT%' AND UPPER(access_mode) != 'MEMBER'");
+                  });
+            })->whereDoesntHave('package', function ($pq) {
+                $pq->whereRaw("LOWER(COALESCE(access_mode, '')) = 'hotspot'");
             });
+        };
+
+        $customerQuery = $applyFreeHotspotOntScope(Customer::with(['ont', 'areaModel', 'package']));
             
         if ($request->filled('search_customer')) {
             $searchCust = $request->search_customer;
@@ -145,25 +166,31 @@ class VoucherController extends Controller
 
         if ($request->filled('connection_status')) {
             if ($request->connection_status === 'online') {
-                $customerQuery->whereHas('ont', function($q) use ($hotspotOnlineUsernames) {
-                    $q->where('free_hotspot', true)
-                      ->whereNotNull('hotspot_user')
-                      ->where('hotspot_user', '!=', '')
-                      ->whereIn('hotspot_user', $hotspotOnlineUsernames)
-                      ->where(function ($sub) {
-                          $sub->whereNull('pppoe_user')
-                              ->orWhereRaw('LOWER(TRIM(hotspot_user)) != LOWER(TRIM(pppoe_user))');
-                      });
-                });
-            } elseif ($request->connection_status === 'offline') {
-                $customerQuery->whereHas('ont', function($q) use ($hotspotOnlineUsernames) {
-                    $q->where('free_hotspot', true)->where(function($sq) use ($hotspotOnlineUsernames) {
-                        $sq->whereNotIn('hotspot_user', $hotspotOnlineUsernames)
-                           ->orWhereNull('hotspot_user')
-                           ->orWhere('hotspot_user', '')
-                           ->orWhereRaw('(pppoe_user IS NOT NULL AND LOWER(TRIM(hotspot_user)) = LOWER(TRIM(pppoe_user)))');
+                if (empty($hotspotOnlineUsernamesLower)) {
+                    $customerQuery->whereRaw('1 = 0');
+                } else {
+                    $customerQuery->whereHas('ont', function($q) use ($hotspotOnlineUsernamesLower) {
+                        $q->where('free_hotspot', true)
+                          ->whereNotNull('hotspot_user')
+                          ->where('hotspot_user', '!=', '')
+                          ->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(hotspot_user))'), $hotspotOnlineUsernamesLower)
+                          ->where(function ($sub) {
+                              $sub->whereNull('pppoe_user')
+                                  ->orWhereRaw('LOWER(TRIM(hotspot_user)) != LOWER(TRIM(pppoe_user))');
+                          });
                     });
-                });
+                }
+            } elseif ($request->connection_status === 'offline') {
+                if (!empty($hotspotOnlineUsernamesLower)) {
+                    $customerQuery->whereHas('ont', function($q) use ($hotspotOnlineUsernamesLower) {
+                        $q->where('free_hotspot', true)->where(function($sq) use ($hotspotOnlineUsernamesLower) {
+                            $sq->whereNotIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(hotspot_user))'), $hotspotOnlineUsernamesLower)
+                               ->orWhereNull('hotspot_user')
+                               ->orWhere('hotspot_user', '')
+                               ->orWhereRaw('(pppoe_user IS NOT NULL AND LOWER(TRIM(hotspot_user)) = LOWER(TRIM(pppoe_user)))');
+                        });
+                    });
+                }
             }
         }
         
@@ -183,20 +210,21 @@ class VoucherController extends Controller
             ->paginate(15, ['*'], 'customers_page')
             ->withQueryString();
 
-        // Lampirkan status kesiapan & sesi Hotspot murni untuk setiap pelanggan ONT di halaman ini
+        // Lampirkan status kesiapan & sesi Hotspot murni untuk setiap pelanggan ONT di halaman ini (case-insensitive)
         $radiusService = app(RadiusService::class);
-        $pageHotspotUsers = $customers->getCollection()
-            ->map(fn ($c) => trim((string) ($c->ont?->hotspot_user ?? '')))
+        $pageHotspotUsersLower = $customers->getCollection()
+            ->map(fn ($c) => strtolower(trim((string) ($c->ont?->hotspot_user ?? ''))))
             ->filter()
             ->unique()
             ->values()
             ->all();
         $syncedRadUsers = [];
-        if (!empty($pageHotspotUsers)) {
+        if (!empty($pageHotspotUsersLower)) {
             try {
                 if ($radiusService->enabled()) {
-                    $syncedRadUsers = \App\Models\Radius\RadCheck::whereIn('username', $pageHotspotUsers)
+                    $syncedRadUsers = \App\Models\Radius\RadCheck::whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(username))'), $pageHotspotUsersLower)
                         ->pluck('username')
+                        ->map(fn ($u) => strtolower(trim((string) $u)))
                         ->flip()
                         ->all();
                 }
@@ -204,10 +232,11 @@ class VoucherController extends Controller
                 $syncedRadUsers = [];
             }
         }
-        $hotspotOnlineLookup = array_flip($hotspotOnlineUsernames);
+        $hotspotOnlineLookup = array_flip($hotspotOnlineUsernamesLower);
         $customers->getCollection()->transform(function ($c) use ($radiusService, $syncedRadUsers, $hotspotOnlineLookup) {
             $ont = $c->ont;
             $hsUser = trim((string) ($ont?->hotspot_user ?? ''));
+            $hsUserLower = strtolower($hsUser);
             $isHsPkg = $radiusService->isHotspotPackageCustomer($c, $ont);
             $isConflict = $radiusService->isFreeHotspotConflictingWithPppoe($ont, $isHsPkg);
 
@@ -219,13 +248,13 @@ class VoucherController extends Controller
                 $c->hotspot_status = 'isolated';
             } elseif ($c->status !== 'active') {
                 $c->hotspot_status = 'inactive';
-            } elseif ($radiusService->enabled() && !isset($syncedRadUsers[$hsUser])) {
+            } elseif ($radiusService->enabled() && !isset($syncedRadUsers[$hsUserLower])) {
                 $c->hotspot_status = 'unsynced';
             } else {
                 $c->hotspot_status = 'ready';
             }
 
-            $c->is_hotspot_online = (!$isConflict && $hsUser !== '' && isset($hotspotOnlineLookup[$hsUser]));
+            $c->is_hotspot_online = (!$isConflict && $hsUserLower !== '' && isset($hotspotOnlineLookup[$hsUserLower]));
             return $c;
         });
 
@@ -249,20 +278,27 @@ class VoucherController extends Controller
         $usedFree = (clone $statsBase)->where('status', 'used')->count();
         $expiredFree = (clone $statsBase)->where('status', 'expired')->count();
         
-        // HANYA hitung sesi online & offline untuk voucher yang berstatus 'used' (pernah/sedang login)
-        $usedUsernames = (clone $statsBase)->where('status', 'used')->pluck('username')->filter()->toArray();
-        $onlineFree = count(array_intersect($hotspotOnlineUsernames, $usedUsernames));
+        // HANYA hitung sesi online & offline untuk voucher yang berstatus 'used' (pernah/sedang login, case-insensitive)
+        $usedUsernamesLower = (clone $statsBase)
+            ->where('status', 'used')
+            ->pluck('username')
+            ->map(fn ($u) => strtolower(trim((string) $u)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+        $onlineFree = count(array_intersect($hotspotOnlineUsernamesLower, $usedUsernamesLower));
         $offlineFree = max(0, $usedFree - $onlineFree);
 
-        // Statistik Pelanggan ONT (hanya sesi Hotspot murni, tanpa false-positive PPPoE)
-        $baseCustQuery = Customer::whereHas('ont', fn($q) => $q->where('free_hotspot', true));
+        // Statistik Pelanggan ONT (Murni Pelanggan PPPoE ONT dengan fasilitas Free Hotspot, tanpa false-positive PPPoE & tanpa paket Hotspot/Member)
+        $baseCustQuery = $applyFreeHotspotOntScope(Customer::query());
         $ontTotal = (clone $baseCustQuery)->count();
-        $ontOnline = !empty($hotspotOnlineUsernames)
-            ? (clone $baseCustQuery)->whereHas('ont', function ($q) use ($hotspotOnlineUsernames) {
+        $ontOnline = !empty($hotspotOnlineUsernamesLower)
+            ? (clone $baseCustQuery)->whereHas('ont', function ($q) use ($hotspotOnlineUsernamesLower) {
                 $q->where('free_hotspot', true)
                   ->whereNotNull('hotspot_user')
                   ->where('hotspot_user', '!=', '')
-                  ->whereIn('hotspot_user', $hotspotOnlineUsernames)
+                  ->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(hotspot_user))'), $hotspotOnlineUsernamesLower)
                   ->where(function ($sub) {
                       $sub->whereNull('pppoe_user')
                           ->orWhereRaw('LOWER(TRIM(hotspot_user)) != LOWER(TRIM(pppoe_user))');
