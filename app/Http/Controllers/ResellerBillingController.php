@@ -5,6 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Area;
+use App\Models\Reseller;
+use App\Models\ResellerBalanceRequest;
+use App\Models\ResellerTransaction;
+use App\Models\Setting;
+use App\Models\Voucher;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
@@ -97,12 +102,213 @@ class ResellerBillingController extends Controller
     }
 
     /**
+     * Kumpulkan daftar Reseller yang memiliki aktivitas transaksi (mutasi saldo, request top-up/kasbon,
+     * tagihan kasbon reseller, atau voucher reseller) untuk memudahkan penagihan & cetak lembar penagihan.
+     *
+     * @param  int[]  $userAccessibleAreaIds
+     */
+    private function buildTransactingResellers(Request $request, array $userAccessibleAreaIds, bool $includeAllActiveIfRequested = false): \Illuminate\Support\Collection
+    {
+        $startDate = $request->filled('start_date') ? $request->start_date : null;
+        $endDate = $request->filled('end_date') ? $request->end_date : null;
+        $areaId = $request->filled('area_id') ? (int) $request->area_id : null;
+        $search = $request->filled('search') ? mb_strtolower(trim((string) $request->search)) : '';
+
+        $resellersQuery = Reseller::with(['customer.areaModel', 'user']);
+
+        if (!empty($userAccessibleAreaIds)) {
+            $resellersQuery->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+        }
+
+        if ($areaId) {
+            if (empty($userAccessibleAreaIds) || in_array($areaId, $userAccessibleAreaIds, true)) {
+                $resellersQuery->whereHas('customer', fn ($c) => $c->where('area_id', $areaId));
+            } else {
+                return collect();
+            }
+        }
+
+        $selectedIds = [];
+        if ($request->filled('reseller_ids')) {
+            $rawIds = is_array($request->reseller_ids)
+                ? $request->reseller_ids
+                : explode(',', (string) $request->reseller_ids);
+            $selectedIds = array_values(array_filter(array_map('intval', $rawIds)));
+            if (!empty($selectedIds)) {
+                $resellersQuery->whereIn('id', $selectedIds);
+            }
+        }
+
+        $resellers = $resellersQuery->get();
+        if ($resellers->isEmpty()) {
+            return collect();
+        }
+
+        $resellerIds = $resellers->pluck('id')->all();
+        $customerIds = $resellers->pluck('customer_id')->filter()->unique()->values()->all();
+
+        // 1. Mutasi Saldo (reseller_transactions)
+        $txQuery = ResellerTransaction::whereIn('reseller_id', $resellerIds);
+        if ($startDate) {
+            $txQuery->whereDate('created_at', '>=', $startDate);
+        }
+        if ($endDate) {
+            $txQuery->whereDate('created_at', '<=', $endDate);
+        }
+        $txByReseller = $txQuery->orderByDesc('id')->get()->groupBy('reseller_id');
+
+        // 2. Permintaan Top Up / Kasbon (reseller_balance_requests)
+        $reqQuery = ResellerBalanceRequest::whereIn('reseller_id', $resellerIds);
+        if ($startDate) {
+            $reqQuery->whereDate('created_at', '>=', $startDate);
+        }
+        if ($endDate) {
+            $reqQuery->whereDate('created_at', '<=', $endDate);
+        }
+        $reqByReseller = $reqQuery->orderByDesc('id')->get()->groupBy('reseller_id');
+
+        // 3. Tagihan Kasbon Reseller (invoices is_reseller_balance = true)
+        $invByCustomer = collect();
+        if (!empty($customerIds)) {
+            $invQuery = Invoice::with('payments')
+                ->where('is_reseller_balance', true)
+                ->whereIn('customer_id', $customerIds);
+            if ($startDate) {
+                $invQuery->whereDate('issued_date', '>=', $startDate);
+            }
+            if ($endDate) {
+                $invQuery->whereDate('issued_date', '<=', $endDate);
+            }
+            $invByCustomer = $invQuery->orderByDesc('id')->get()->groupBy('customer_id');
+        }
+
+        // 4. Transaksi Voucher Reseller (vouchers where reseller_id IN ...)
+        $voucherQuery = Voucher::with('profile')
+            ->whereIn('reseller_id', $resellerIds);
+        if ($startDate) {
+            $voucherQuery->whereDate('created_at', '>=', $startDate);
+        }
+        if ($endDate) {
+            $voucherQuery->whereDate('created_at', '<=', $endDate);
+        }
+        $vouchersByReseller = $voucherQuery->get()->groupBy('reseller_id');
+
+        return $resellers->map(function (Reseller $reseller) use ($txByReseller, $reqByReseller, $invByCustomer, $vouchersByReseller) {
+            $txList = $txByReseller->get($reseller->id, collect());
+            $reqList = $reqByReseller->get($reseller->id, collect());
+            $invList = $reseller->customer_id ? $invByCustomer->get($reseller->customer_id, collect()) : collect();
+            $vList = $vouchersByReseller->get($reseller->id, collect());
+
+            $totalCredit = (float) $txList->where('type', 'credit')->sum('amount');
+            $totalDebit = (float) $txList->where('type', 'debit')->sum('amount');
+
+            $totalKasbon = (float) $invList->sum('amount');
+            $verifiedPaid = (float) $invList->sum(fn ($inv) => $inv->payments->where('status', 'verified')->sum('amount'));
+            $pendingPaid = (float) $invList->sum(fn ($inv) => $inv->payments->where('status', 'pending')->sum('amount'));
+            $piutang = max(0, $totalKasbon - $verifiedPaid);
+            $unpaidInvoiceCount = $invList->whereIn('status', ['unpaid', 'partial'])->count();
+            $overdueInvoiceCount = $invList->filter(fn ($inv) => in_array($inv->status, ['unpaid', 'partial'], true) && $inv->due_date && Carbon::parse($inv->due_date)->lt(Carbon::today()))->count();
+            $nextDueDate = $invList
+                ->filter(fn ($inv) => in_array($inv->status, ['unpaid', 'partial'], true) && $inv->due_date)
+                ->sortBy('due_date')
+                ->first()?->due_date;
+
+            $paidVouchers = $vList->filter(fn ($v) => !$v->is_free);
+            $voucherTotalCount = $paidVouchers->count();
+            $voucherSoldCount = $paidVouchers->whereIn('status', ['used', 'expired'])->count();
+            $voucherNetSetoran = (float) $paidVouchers->whereIn('status', ['used', 'expired'])->sum(function ($v) {
+                $price = (float) ($v->profile?->price ?? 0);
+                $fee = (float) ($v->profile?->fee_reseller ?? 0);
+                return max(0, $price - $fee);
+            });
+
+            $txCount = $txList->count() + $reqList->count() + $invList->count() + $voucherTotalCount;
+
+            $dates = collect([
+                $txList->first()?->created_at,
+                $reqList->first()?->created_at,
+                $invList->first()?->created_at,
+                $vList->sortByDesc('id')->first()?->created_at,
+            ])->filter()->map(fn ($d) => Carbon::parse($d));
+            $lastTxAt = $dates->isNotEmpty() ? $dates->max() : null;
+
+            $latestTx = $txList->first();
+            $latestNote = $latestTx
+                ? ($latestTx->description . ($latestTx->reference_id ? " ({$latestTx->reference_id})" : ''))
+                : ($invList->first()?->invoice_number ? ('Tagihan ' . $invList->first()->invoice_number) : ($voucherTotalCount > 0 ? "{$voucherTotalCount} voucher" : '-'));
+
+            $name = $reseller->customer?->name ?? $reseller->user?->name ?? ('Reseller #' . $reseller->id);
+            $code = $reseller->customer?->customer_code ?? $reseller->user?->email ?? ('RES-' . str_pad((string) $reseller->id, 4, '0', STR_PAD_LEFT));
+            $phone = $reseller->customer?->phone ?? $reseller->user?->phone ?? '-';
+            $address = $reseller->customer?->address ?? '-';
+            $areaName = $reseller->customer?->areaModel?->name ?? $reseller->customer?->area ?? '-';
+
+            return [
+                'id' => $reseller->id,
+                'customer_id' => $reseller->customer_id,
+                'name' => $name,
+                'code' => $code,
+                'phone' => $phone,
+                'address' => $address,
+                'area_id' => $reseller->customer?->area_id,
+                'area_name' => $areaName,
+                'type' => $reseller->customer_id ? 'Pelanggan' : 'Mitra User',
+                'is_active' => (bool) $reseller->is_active,
+                'balance' => (float) $reseller->balance,
+                'total_credit' => $totalCredit,
+                'total_debit' => $totalDebit,
+                'total_kasbon' => $totalKasbon,
+                'total_paid' => $verifiedPaid,
+                'pending_amount' => $pendingPaid,
+                'piutang' => $piutang,
+                'unpaid_invoice_count' => $unpaidInvoiceCount,
+                'overdue_invoice_count' => $overdueInvoiceCount,
+                'next_due_date' => $nextDueDate ? Carbon::parse($nextDueDate)->format('Y-m-d') : null,
+                'voucher_total_count' => $voucherTotalCount,
+                'voucher_sold_count' => $voucherSoldCount,
+                'voucher_net_setoran' => $voucherNetSetoran,
+                'tx_count' => $txCount,
+                'mutasi_count' => $txList->count(),
+                'request_count' => $reqList->count(),
+                'invoice_count' => $invList->count(),
+                'last_tx_at' => $lastTxAt ? $lastTxAt->toIso8601String() : null,
+                'last_tx_label' => $latestNote,
+                'has_transaction' => $txCount > 0 || (float) $reseller->balance > 0,
+            ];
+        })->filter(function (array $row) use ($search, $includeAllActiveIfRequested) {
+            if (!$includeAllActiveIfRequested && !$row['has_transaction']) {
+                return false;
+            }
+            if ($search !== '') {
+                $haystack = mb_strtolower(implode(' ', [
+                    $row['name'],
+                    $row['code'],
+                    $row['phone'],
+                    $row['area_name'],
+                    $row['last_tx_label'],
+                ]));
+                if (!str_contains($haystack, $search)) {
+                    return false;
+                }
+            }
+            return true;
+        })->sortByDesc(function (array $row) {
+            return [
+                $row['piutang'] > 0 ? 1 : 0,
+                $row['piutang'],
+                $row['last_tx_at'] ?? '',
+                $row['balance'],
+            ];
+        })->values();
+    }
+
+    /**
      * Menu Penagihan (Untuk Penagih/Kolektor)
      */
     public function index(Request $request)
     {
         $activeTab = $request->get('tab', 'unpaid');
-        if (!in_array($activeTab, ['unpaid', 'partial', 'promise', 'overdue', 'paid'])) {
+        if (!in_array($activeTab, ['unpaid', 'partial', 'promise', 'overdue', 'paid', 'resellers'])) {
             $activeTab = 'unpaid';
         }
 
@@ -277,8 +483,12 @@ class ResellerBillingController extends Controller
         }
         $areas = $areasQuery->get(['id', 'name']);
 
+        // Daftar Reseller yang memiliki transaksi (untuk Tab "Reseller Transaksi" & cetak penagihan)
+        $transactingResellers = $this->buildTransactingResellers($request, $userAccessibleAreaIds);
+
         return Inertia::render('ResellerBilling/Index', [
             'invoices' => $invoices,
+            'transactingResellers' => $transactingResellers,
             'activeTab' => $activeTab,
             'areas' => $areas,
             'permissions' => [
@@ -315,6 +525,14 @@ class ResellerBillingController extends Controller
                     'total' => $paidTotal,
                     'count' => $paidCount,
                 ],
+                'resellers' => [
+                    'count' => $transactingResellers->count(),
+                    'total_balance' => (float) $transactingResellers->sum('balance'),
+                    'total_credit' => (float) $transactingResellers->sum('total_credit'),
+                    'total_debit' => (float) $transactingResellers->sum('total_debit'),
+                    'total_piutang' => (float) $transactingResellers->sum('piutang'),
+                    'total_tx' => (int) $transactingResellers->sum('tx_count'),
+                ],
                 'today' => [
                     'verified_amount' => $todayVerifiedAmount,
                     'verified_count' => $todayVerifiedCount,
@@ -324,6 +542,303 @@ class ResellerBillingController extends Controller
                 ],
             ]
         ]);
+    }
+
+    /**
+     * Cetak / PDF Daftar Penagihan Reseller (baik tab Tagihan Kasbon maupun tab Data Reseller Transaksi)
+     */
+    public function printList(Request $request)
+    {
+        $user = auth()->user();
+        $userAccessibleAreaIds = $this->scopedAreaIds($user);
+
+        $scope = $request->get('scope', $request->get('tab') === 'resellers' ? 'resellers' : 'invoices');
+        if (!in_array($scope, ['resellers', 'invoices'], true)) {
+            $scope = 'resellers';
+        }
+
+        $activeTab = $request->get('tab', $scope === 'resellers' ? 'resellers' : 'unpaid');
+        if (!in_array($activeTab, ['unpaid', 'partial', 'promise', 'overdue', 'paid', 'resellers'], true)) {
+            $activeTab = 'unpaid';
+        }
+
+        $isPdf = ($request->query('mode') === 'pdf');
+        $companyName = Setting::get('company_name', 'VIZBILL ISP BILLING SYSTEM');
+        $companyAddress = Setting::get('company_address', '');
+        $companyPhone = Setting::get('company_phone', '');
+        $areaLabel = $request->filled('area_id')
+            ? (Area::whereKey((int) $request->area_id)->value('name') ?? 'Wilayah Terpilih')
+            : 'Semua Wilayah / Area';
+
+        $resellersData = collect();
+        $invoicesData = collect();
+
+        if ($scope === 'resellers') {
+            $resellersData = $this->buildTransactingResellers($request, $userAccessibleAreaIds);
+        } else {
+            $q = Invoice::with(['customer.areaModel', 'customer.reseller.user', 'payments.collector'])
+                ->where('is_reseller_balance', true)
+                ->where(function ($sub) {
+                    $sub->whereHas('customer', function ($cq) {
+                        $cq->where('is_reseller', true)->orWhereHas('reseller');
+                    })->orWhereDoesntHave('customer');
+                });
+
+            if (!empty($userAccessibleAreaIds)) {
+                $q->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+            }
+            if ($request->filled('area_id')) {
+                $areaId = (int) $request->area_id;
+                if (empty($userAccessibleAreaIds) || in_array($areaId, $userAccessibleAreaIds, true)) {
+                    $q->whereHas('customer', fn ($c) => $c->where('area_id', $areaId));
+                } else {
+                    $q->whereRaw('1 = 0');
+                }
+            }
+            if ($request->filled('search')) {
+                $search = trim((string) $request->search);
+                $q->where(function ($sq) use ($search) {
+                    $sq->where('invoice_number', 'like', "%{$search}%")
+                       ->orWhere('notes', 'like', "%{$search}%")
+                       ->orWhereHas('customer', function ($cq) use ($search) {
+                           $cq->where('name', 'like', "%{$search}%")
+                              ->orWhere('phone', 'like', "%{$search}%")
+                              ->orWhere('customer_code', 'like', "%{$search}%");
+                       });
+                });
+            }
+            if ($request->filled('invoice_ids')) {
+                $ids = array_values(array_filter(array_map('intval', explode(',', (string) $request->invoice_ids))));
+                if (!empty($ids)) {
+                    $q->whereIn('id', $ids);
+                }
+            }
+
+            if ($activeTab === 'paid') {
+                $q->where('status', 'paid');
+                if ($request->filled('start_date') || $request->filled('end_date')) {
+                    $q->whereHas('payments', function ($pq) use ($request) {
+                        $pq->where('status', 'verified');
+                        if ($request->filled('start_date')) $pq->whereDate('payment_date', '>=', $request->start_date);
+                        if ($request->filled('end_date')) $pq->whereDate('payment_date', '<=', $request->end_date);
+                    });
+                }
+            } elseif ($activeTab === 'overdue') {
+                $q->whereIn('status', ['unpaid', 'partial'])->where('due_date', '<', Carbon::today());
+                if ($request->filled('start_date')) $q->whereDate('due_date', '>=', $request->start_date);
+                if ($request->filled('end_date')) $q->whereDate('due_date', '<=', $request->end_date);
+            } elseif ($activeTab === 'partial') {
+                $q->where('status', 'partial');
+                if ($request->filled('start_date')) $q->whereDate('due_date', '>=', $request->start_date);
+                if ($request->filled('end_date')) $q->whereDate('due_date', '<=', $request->end_date);
+            } elseif ($activeTab === 'promise') {
+                $q->whereNotNull('promise_date')->whereIn('status', ['unpaid', 'partial']);
+                if ($request->filled('start_date')) $q->whereDate('promise_date', '>=', $request->start_date);
+                if ($request->filled('end_date')) $q->whereDate('promise_date', '<=', $request->end_date);
+            } else {
+                $q->whereIn('status', ['unpaid', 'partial']);
+                if ($request->filled('start_date')) $q->whereDate('due_date', '>=', $request->start_date);
+                if ($request->filled('end_date')) $q->whereDate('due_date', '<=', $request->end_date);
+            }
+
+            $invoicesData = $q->latest('id')->get()->map(function (Invoice $inv) {
+                $verified = (float) $inv->payments->where('status', 'verified')->sum('amount');
+                $pending = (float) $inv->payments->where('status', 'pending')->sum('amount');
+                $inv->setAttribute('verified_paid', $verified);
+                $inv->setAttribute('pending_paid', $pending);
+                $inv->setAttribute('remaining_amount', max(0, (float) $inv->amount - $verified));
+                return $inv;
+            });
+        }
+
+        $tabLabels = [
+            'unpaid' => 'Tagihan Kasbon Belum Lunas',
+            'partial' => 'Tagihan Kasbon Bayar Sebagian',
+            'promise' => 'Tagihan Kasbon Janji Bayar',
+            'overdue' => 'Tagihan Kasbon Jatuh Tempo',
+            'paid' => 'Tagihan Kasbon Sudah Lunas',
+            'resellers' => 'Data Reseller Bertransaksi',
+        ];
+
+        $viewData = [
+            'scope' => $scope,
+            'activeTab' => $activeTab,
+            'reportTitle' => $scope === 'resellers'
+                ? 'Daftar Penagihan & Transaksi Reseller'
+                : ('Daftar ' . ($tabLabels[$activeTab] ?? 'Tagihan Kasbon Reseller')),
+            'resellers' => $resellersData,
+            'invoices' => $invoicesData,
+            'companyName' => $companyName,
+            'companyAddress' => $companyAddress,
+            'companyPhone' => $companyPhone,
+            'areaLabel' => $areaLabel,
+            'collectorName' => $user?->name ?? 'Petugas Penagihan',
+            'filters' => $request->only(['tab', 'scope', 'area_id', 'start_date', 'end_date', 'search', 'reseller_ids', 'invoice_ids']),
+            'printDate' => now()->timezone(config('billing.timezone', 'Asia/Jakarta'))->format('d M Y H:i') . ' WIB',
+            'isPdf' => $isPdf,
+        ];
+
+        if ($isPdf) {
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('print.reseller-billing-list', $viewData)
+                ->setPaper('a4', 'landscape');
+            $slug = $scope === 'resellers' ? 'Data_Transaksi_Reseller' : 'Daftar_Kasbon_Reseller';
+            return $pdf->download($slug . '_' . now()->format('Ymd_His') . '.pdf');
+        }
+
+        return view('print.reseller-billing-list', $viewData);
+    }
+
+    /**
+     * Cetak / PDF Rekap Transaksi & Lembar Penagihan Per Reseller (untuk diserahkan saat penagihan)
+     */
+    public function printReseller(Request $request, Reseller $reseller)
+    {
+        $user = auth()->user();
+        $reseller->loadMissing(['customer.areaModel', 'user']);
+
+        $scopedAreaIds = $this->scopedAreaIds($user);
+        if (!empty($scopedAreaIds)) {
+            $custAreaId = (int) ($reseller->customer?->area_id ?? 0);
+            if ($custAreaId === 0 || !in_array($custAreaId, $scopedAreaIds, true)) {
+                abort(403, 'Anda tidak memiliki akses ke wilayah reseller ini.');
+            }
+        }
+
+        $startDate = $request->filled('start_date') ? $request->start_date : null;
+        $endDate = $request->filled('end_date') ? $request->end_date : null;
+
+        $txQuery = ResellerTransaction::where('reseller_id', $reseller->id)->orderByDesc('id');
+        if ($startDate) $txQuery->whereDate('created_at', '>=', $startDate);
+        if ($endDate) $txQuery->whereDate('created_at', '<=', $endDate);
+        $transactions = $txQuery->limit(100)->get();
+
+        $invoices = collect();
+        if ($reseller->customer_id) {
+            $invQuery = Invoice::with(['payments.collector'])
+                ->where('is_reseller_balance', true)
+                ->where('customer_id', $reseller->customer_id)
+                ->orderByDesc('id');
+            if ($startDate) $invQuery->whereDate('issued_date', '>=', $startDate);
+            if ($endDate) $invQuery->whereDate('issued_date', '<=', $endDate);
+            $invoices = $invQuery->get()->map(function (Invoice $inv) {
+                $verified = (float) $inv->payments->where('status', 'verified')->sum('amount');
+                $pending = (float) $inv->payments->where('status', 'pending')->sum('amount');
+                $inv->setAttribute('verified_paid', $verified);
+                $inv->setAttribute('pending_paid', $pending);
+                $inv->setAttribute('remaining_amount', max(0, (float) $inv->amount - $verified));
+                return $inv;
+            });
+        }
+
+        $voucherQuery = Voucher::with('profile')
+            ->where('reseller_id', $reseller->id)
+            ->where('is_free', false);
+        if ($startDate) $voucherQuery->whereDate('created_at', '>=', $startDate);
+        if ($endDate) $voucherQuery->whereDate('created_at', '<=', $endDate);
+        $vouchers = $voucherQuery->get();
+
+        $voucherSummary = $vouchers->groupBy('voucher_profile_id')->map(function ($group) {
+            $profile = $group->first()?->profile;
+            $price = (float) ($profile?->price ?? 0);
+            $fee = (float) ($profile?->fee_reseller ?? 0);
+            $net = max(0, $price - $fee);
+            $sold = $group->whereIn('status', ['used', 'expired'])->count();
+            return [
+                'profile_name' => $profile?->name ?? 'Voucher',
+                'price' => $price,
+                'fee_reseller' => $fee,
+                'net_price' => $net,
+                'total_qty' => $group->count(),
+                'available_qty' => $group->where('status', 'available')->count(),
+                'sold_qty' => $sold,
+                'sold_net_total' => $sold * $net,
+            ];
+        })->values();
+
+        $totalKasbon = (float) $invoices->sum('amount');
+        $totalVerifiedPaid = (float) $invoices->sum('verified_paid');
+        $totalPendingPaid = (float) $invoices->sum('pending_paid');
+        $totalPiutang = max(0, $totalKasbon - $totalVerifiedPaid);
+
+        $isPdf = ($request->query('mode') === 'pdf');
+        $viewData = [
+            'reseller' => $reseller,
+            'resellerName' => $reseller->customer?->name ?? $reseller->user?->name ?? ('Reseller #' . $reseller->id),
+            'resellerCode' => $reseller->customer?->customer_code ?? $reseller->user?->email ?? ('RES-' . str_pad((string) $reseller->id, 4, '0', STR_PAD_LEFT)),
+            'resellerPhone' => $reseller->customer?->phone ?? $reseller->user?->phone ?? '-',
+            'resellerAddress' => $reseller->customer?->address ?? '-',
+            'resellerArea' => $reseller->customer?->areaModel?->name ?? $reseller->customer?->area ?? '-',
+            'transactions' => $transactions,
+            'invoices' => $invoices,
+            'voucherSummary' => $voucherSummary,
+            'summary' => [
+                'balance' => (float) $reseller->balance,
+                'total_credit' => (float) $transactions->where('type', 'credit')->sum('amount'),
+                'total_debit' => (float) $transactions->where('type', 'debit')->sum('amount'),
+                'total_kasbon' => $totalKasbon,
+                'total_verified_paid' => $totalVerifiedPaid,
+                'total_pending_paid' => $totalPendingPaid,
+                'total_piutang' => $totalPiutang,
+                'voucher_sold_net' => (float) $voucherSummary->sum('sold_net_total'),
+            ],
+            'companyName' => Setting::get('company_name', 'VIZBILL ISP BILLING SYSTEM'),
+            'companyAddress' => Setting::get('company_address', ''),
+            'companyPhone' => Setting::get('company_phone', ''),
+            'collectorName' => $user?->name ?? 'Petugas Penagihan',
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'printDate' => now()->timezone(config('billing.timezone', 'Asia/Jakarta'))->format('d M Y H:i') . ' WIB',
+            'isPdf' => $isPdf,
+        ];
+
+        if ($isPdf) {
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('print.reseller-billing-statement', $viewData)
+                ->setPaper('a4', 'portrait');
+            $safeName = preg_replace('/[^A-Za-z0-9_-]+/', '_', $viewData['resellerName']);
+            return $pdf->download("Rekap_Penagihan_Reseller_{$safeName}_" . now()->format('Ymd') . '.pdf');
+        }
+
+        return view('print.reseller-billing-statement', $viewData);
+    }
+
+    /**
+     * Cetak / PDF Nota Tagihan atau Kwitansi Per Invoice Kasbon Reseller
+     */
+    public function printInvoice(Request $request, Invoice $invoice)
+    {
+        $this->authorizeResellerInvoice($invoice, false);
+        $invoice->loadMissing(['customer.areaModel', 'customer.reseller.user', 'payments.collector']);
+
+        $verifiedPaid = (float) $invoice->payments->where('status', 'verified')->sum('amount');
+        $pendingPaid = (float) $invoice->payments->where('status', 'pending')->sum('amount');
+        $remaining = max(0, (float) $invoice->amount - $verifiedPaid);
+
+        $isPdf = ($request->query('mode') === 'pdf');
+        $viewData = [
+            'invoice' => $invoice,
+            'resellerName' => $invoice->customer?->name ?? $invoice->customer?->reseller?->user?->name ?? 'Mitra Reseller',
+            'resellerCode' => $invoice->customer?->customer_code ?? ('MITRA-' . ($invoice->customer_id ?? $invoice->id)),
+            'resellerPhone' => $invoice->customer?->phone ?? $invoice->customer?->reseller?->user?->phone ?? '-',
+            'resellerAddress' => $invoice->customer?->address ?? '-',
+            'resellerArea' => $invoice->customer?->areaModel?->name ?? $invoice->customer?->area ?? '-',
+            'verifiedPaid' => $verifiedPaid,
+            'pendingPaid' => $pendingPaid,
+            'remaining' => $remaining,
+            'companyName' => Setting::get('company_name', 'VIZBILL ISP BILLING SYSTEM'),
+            'companyAddress' => Setting::get('company_address', ''),
+            'companyPhone' => Setting::get('company_phone', ''),
+            'collectorName' => auth()->user()?->name ?? 'Petugas Penagihan',
+            'printDate' => now()->timezone(config('billing.timezone', 'Asia/Jakarta'))->format('d M Y H:i') . ' WIB',
+            'isPdf' => $isPdf,
+        ];
+
+        if ($isPdf) {
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('print.reseller-kasbon-invoice', $viewData)
+                ->setPaper('a4', 'portrait');
+            return $pdf->download("Nota_Kasbon_{$invoice->invoice_number}.pdf");
+        }
+
+        return view('print.reseller-kasbon-invoice', $viewData);
     }
 
     /**

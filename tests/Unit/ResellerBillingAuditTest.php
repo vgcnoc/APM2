@@ -191,4 +191,40 @@ class ResellerBillingAuditTest extends TestCase
             $this->assertSame(404, $e->getStatusCode());
         }
     }
+
+    public function test_reseller_billing_print_routes_are_registered_in_correct_order(): void
+    {
+        $printList = Route::getRoutes()->getByName('reseller-billing.print');
+        $printReseller = Route::getRoutes()->getByName('reseller-billing.print-reseller');
+        $printInvoice = Route::getRoutes()->getByName('reseller-billing.print-invoice');
+
+        $this->assertNotNull($printList);
+        $this->assertSame('reseller-billing/print', $printList->uri());
+        $this->assertSame(ResellerBillingController::class . '@printList', $printList->getActionName());
+
+        $this->assertNotNull($printReseller);
+        $this->assertSame('reseller-billing/reseller/{reseller}/print', $printReseller->uri());
+        $this->assertSame(ResellerBillingController::class . '@printReseller', $printReseller->getActionName());
+
+        $this->assertNotNull($printInvoice);
+        $this->assertSame('reseller-billing/{invoice}/print', $printInvoice->uri());
+        $this->assertSame(ResellerBillingController::class . '@printInvoice', $printInvoice->getActionName());
+    }
+
+    public function test_print_invoice_blocks_non_reseller_invoice_with_404(): void
+    {
+        $admin = Mockery::mock(User::class)->makePartial();
+        $admin->shouldReceive('isAdmin')->andReturn(true);
+        $this->be($admin);
+
+        $regularInvoice = new Invoice(['is_reseller_balance' => false]);
+        $controller = new ResellerBillingController();
+
+        try {
+            $controller->printInvoice(Request::create('/reseller-billing/1/print', 'GET'), $regularInvoice);
+            $this->fail('Expected 404 for non-reseller invoice print.');
+        } catch (HttpException $e) {
+            $this->assertSame(404, $e->getStatusCode());
+        }
+    }
 }

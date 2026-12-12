@@ -207,7 +207,7 @@
                         <!-- Filter Tanggal Mulai -->
                         <div class="min-w-0">
                             <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
-                                {{ activeTab === 'paid' ? 'Tgl Bayar Dari' : (activeTab === 'promise' ? 'Tgl Janji Dari' : 'Jatuh Tempo Dari') }}
+                                {{ activeTab === 'paid' ? 'Tgl Bayar Dari' : (activeTab === 'promise' ? 'Tgl Janji Dari' : (activeTab === 'resellers' ? 'Tgl Transaksi Dari' : 'Jatuh Tempo Dari')) }}
                             </label>
                             <input 
                                 type="date" 
@@ -264,6 +264,28 @@
                         </button>
                     </div>
 
+                    <!-- Tombol Cetak / PDF Penagihan -->
+                    <div class="flex items-end gap-1.5 shrink-0">
+                        <button
+                            type="button"
+                            @click="openPrintList('print')"
+                            class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
+                            :title="activeTab === 'resellers' ? 'Cetak lembar penagihan & transaksi reseller' : 'Cetak daftar tagihan kasbon reseller'"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                            <span>{{ activeTab === 'resellers' && selectedResellerIds.length > 0 ? `Print (${selectedResellerIds.length})` : 'Print Penagihan' }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            @click="openPrintList('pdf')"
+                            class="px-3 py-2 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold rounded-xl transition-all shadow-2xs inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
+                            title="Download daftar penagihan format PDF"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            <span>PDF</span>
+                        </button>
+                    </div>
+
                 </div>
             </div>
 
@@ -273,7 +295,7 @@
                 <div class="p-4 sm:p-6 border-b border-gray-100 dark:border-slate-700/80 bg-gray-50/50 dark:bg-slate-850 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
                     <div class="min-w-0">
                         <h3 class="text-base sm:text-lg font-bold text-gray-900 dark:text-white flex flex-wrap items-center gap-2">
-                            <span>Daftar Tagihan Kasbon Reseller</span>
+                            <span>{{ activeTab === 'resellers' ? 'Data Reseller Bertransaksi' : 'Daftar Tagihan Kasbon Reseller' }}</span>
                             <span 
                                 class="text-xs font-bold px-2.5 py-0.5 rounded-full"
                                 :class="{
@@ -282,18 +304,22 @@
                                     'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800': activeTab === 'promise',
                                     'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800': activeTab === 'overdue',
                                     'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800': activeTab === 'paid',
+                                    'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800': activeTab === 'resellers',
                                 }"
                             >
                                 {{ 
                                     activeTab === 'unpaid' ? 'Belum Lunas' : 
                                     activeTab === 'partial' ? 'Bayar Sebagian' :
                                     activeTab === 'promise' ? 'Janji Bayar' :
-                                    activeTab === 'overdue' ? 'Jatuh Tempo' : 'Sudah Lunas' 
+                                    activeTab === 'overdue' ? 'Jatuh Tempo' :
+                                    activeTab === 'resellers' ? 'Reseller Transaksi' : 'Sudah Lunas' 
                                 }}
                             </span>
                         </h3>
                         <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-                            Menampilkan kasbon deposit voucher reseller sesuai tab dan filter yang dipilih
+                            {{ activeTab === 'resellers'
+                                ? 'Daftar reseller yang memiliki transaksi saldo, kasbon, atau voucher — siap dicetak untuk memudahkan penagihan'
+                                : 'Menampilkan kasbon deposit voucher reseller sesuai tab dan filter yang dipilih' }}
                         </p>
                     </div>
                     
@@ -349,11 +375,171 @@
                                 {{ stats?.paid?.count || 0 }}
                             </span>
                         </button>
+                        <button 
+                            type="button"
+                            @click="switchTab('resellers')" 
+                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                            :class="activeTab === 'resellers' ? 'bg-indigo-600 text-white shadow-xs' : 'text-indigo-700 dark:text-indigo-300 hover:bg-white/70 dark:hover:bg-slate-800/70'">
+                            <span>Reseller Transaksi</span>
+                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'resellers' ? 'bg-white/25 text-white' : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300'">
+                                {{ stats?.resellers?.count || 0 }}
+                            </span>
+                        </button>
                     </div>
                 </div>
 
-                <!-- Table Content -->
-                <div class="overflow-x-auto w-full overscroll-x-contain">
+                <!-- Table Content: TAB RESELLER TRANSAKSI -->
+                <div v-if="activeTab === 'resellers'" class="overflow-x-auto w-full overscroll-x-contain">
+                    <div v-if="transactingResellers.length > 0" class="px-6 py-3 bg-indigo-50/50 dark:bg-slate-900/50 border-b border-gray-100 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span class="font-bold text-indigo-900 dark:text-indigo-300">
+                                Total Saldo Beredar: <span class="font-mono">Rp {{ formatRupiah(stats?.resellers?.total_balance || 0) }}</span>
+                            </span>
+                            <span class="text-gray-300 dark:text-slate-600">|</span>
+                            <span class="font-bold text-emerald-700 dark:text-emerald-400">
+                                Deposit Masuk: <span class="font-mono">Rp {{ formatRupiah(stats?.resellers?.total_credit || 0) }}</span>
+                            </span>
+                            <span class="text-gray-300 dark:text-slate-600">|</span>
+                            <span class="font-bold text-rose-700 dark:text-rose-400">
+                                Sisa Piutang Kasbon: <span class="font-mono">Rp {{ formatRupiah(stats?.resellers?.total_piutang || 0) }}</span>
+                            </span>
+                        </div>
+                        <div v-if="selectedResellerIds.length > 0" class="flex items-center gap-2">
+                            <span class="text-indigo-700 dark:text-indigo-300 font-semibold">{{ selectedResellerIds.length }} reseller dipilih</span>
+                            <button
+                                type="button"
+                                @click="selectedResellerIds = []"
+                                class="text-[11px] text-gray-500 hover:text-gray-800 underline cursor-pointer"
+                            >
+                                Batal pilih
+                            </button>
+                        </div>
+                    </div>
+
+                    <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
+                        <thead class="bg-gray-50/80 dark:bg-slate-900/60">
+                            <tr>
+                                <th scope="col" class="px-4 py-3.5 text-left w-10">
+                                    <input
+                                        type="checkbox"
+                                        :checked="isAllResellersSelected"
+                                        @change="toggleSelectAllResellers"
+                                        class="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                        title="Pilih semua reseller untuk dicetak"
+                                    />
+                                </th>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Reseller / Wilayah</th>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Saldo &amp; Mutasi</th>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Tagihan Kasbon &amp; Sisa</th>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aktivitas Terakhir</th>
+                                <th scope="col" class="px-5 py-3.5 text-right text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aksi Cetak</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-100 dark:divide-slate-700/60">
+                            <tr v-for="r in transactingResellers" :key="r.id" class="hover:bg-indigo-50/30 dark:hover:bg-slate-700/40 transition-colors">
+                                <td class="px-4 py-4 whitespace-nowrap">
+                                    <input
+                                        type="checkbox"
+                                        :value="r.id"
+                                        v-model="selectedResellerIds"
+                                        class="w-4 h-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                    />
+                                </td>
+                                <td class="px-5 py-4 whitespace-nowrap">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-sm font-bold text-gray-900 dark:text-white">{{ r.name }}</span>
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                            {{ r.type }}
+                                        </span>
+                                    </div>
+                                    <div class="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap">
+                                        <span class="font-mono">{{ r.code }}</span>
+                                        <span>&middot;</span>
+                                        <span>{{ r.phone }}</span>
+                                        <a
+                                            v-if="r.phone && r.phone !== '-'"
+                                            :href="`https://wa.me/${formatWa(r.phone)}?text=${encodeURIComponent(getWaResellerMessage(r))}`"
+                                            target="_blank"
+                                            class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+                                        >
+                                            💬 WA
+                                        </a>
+                                        <span v-if="r.area_name && r.area_name !== '-'" class="text-[10px] bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 px-1.5 py-0.5 rounded font-medium border border-slate-200/60 dark:border-slate-600">
+                                            📍 {{ r.area_name }}
+                                        </span>
+                                    </div>
+                                </td>
+                                <td class="px-5 py-4 whitespace-nowrap">
+                                    <div class="text-sm font-black font-mono text-gray-900 dark:text-white">
+                                        Saldo: Rp {{ formatRupiah(r.balance) }}
+                                    </div>
+                                    <div class="text-[11px] font-mono mt-0.5 flex items-center gap-2">
+                                        <span class="text-emerald-700 dark:text-emerald-400 font-bold">+Rp {{ formatRupiah(r.total_credit) }}</span>
+                                        <span class="text-gray-300">|</span>
+                                        <span class="text-rose-600 dark:text-rose-400">-Rp {{ formatRupiah(r.total_debit) }}</span>
+                                    </div>
+                                </td>
+                                <td class="px-5 py-4 whitespace-nowrap">
+                                    <div class="text-xs text-gray-500 dark:text-slate-400">
+                                        Kasbon: <span class="font-mono font-semibold text-gray-800 dark:text-slate-200">Rp {{ formatRupiah(r.total_kasbon) }}</span>
+                                    </div>
+                                    <div class="text-sm font-black font-mono mt-0.5" :class="r.piutang > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'">
+                                        {{ r.piutang > 0 ? `Sisa: Rp ${formatRupiah(r.piutang)}` : 'Tidak Ada Tunggakan' }}
+                                    </div>
+                                    <div v-if="r.pending_amount > 0" class="text-[10px] font-bold text-amber-700 dark:text-amber-300 mt-0.5">
+                                        Pending Validasi: Rp {{ formatRupiah(r.pending_amount) }}
+                                    </div>
+                                </td>
+                                <td class="px-5 py-4">
+                                    <div class="text-xs font-bold text-gray-800 dark:text-slate-200">
+                                        {{ r.tx_count }} Transaksi
+                                        <span v-if="r.voucher_total_count > 0" class="text-indigo-600 dark:text-indigo-400 font-normal">({{ r.voucher_sold_count }}/{{ r.voucher_total_count }} voucher)</span>
+                                    </div>
+                                    <div class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">
+                                        {{ formatDateTime(r.last_tx_at) }}
+                                    </div>
+                                    <div class="text-[11px] text-gray-500 dark:text-slate-400 truncate max-w-[240px]" :title="r.last_tx_label">
+                                        {{ r.last_tx_label }}
+                                    </div>
+                                </td>
+                                <td class="px-5 py-4 whitespace-nowrap text-right text-xs font-semibold">
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        <button
+                                            type="button"
+                                            @click="openPrintReseller(r, 'print')"
+                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 rounded-xl border border-emerald-200 dark:border-emerald-800 font-bold transition-all cursor-pointer"
+                                            title="Cetak rekap transaksi & lembar penagihan reseller ini"
+                                        >
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                                            <span>Print</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="openPrintReseller(r, 'pdf')"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 rounded-xl border border-rose-200 dark:border-rose-800 font-bold transition-all cursor-pointer"
+                                            title="Download PDF rekap transaksi & penagihan reseller ini"
+                                        >
+                                            <span>PDF</span>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+
+                            <tr v-if="!transactingResellers.length">
+                                <td colspan="6" class="px-6 py-12 text-center text-gray-500 dark:text-slate-400">
+                                    <svg class="w-10 h-10 text-gray-300 dark:text-slate-600 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    </svg>
+                                    <p class="font-medium text-gray-600 dark:text-slate-300">Belum ada reseller bertransaksi yang cocok dengan filter</p>
+                                    <p class="text-xs text-gray-400 dark:text-slate-500 mt-1">Reseller otomatis tampil di sini setelah memiliki transaksi saldo, kasbon, atau penjualan voucher.</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Table Content: TAB TAGIHAN KASBON -->
+                <div v-else class="overflow-x-auto w-full overscroll-x-contain">
                     <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
                         <thead class="bg-gray-50/80 dark:bg-slate-900/60">
                             <tr>
@@ -475,6 +661,17 @@
                                             ✓ Lunas
                                         </span>
 
+                                        <!-- Tombol Print Nota Kasbon -->
+                                        <button
+                                            type="button"
+                                            @click="openPrintInvoice(inv, 'print')"
+                                            class="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 px-2.5 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                                            title="Cetak Nota / Kwitansi Kasbon Reseller"
+                                        >
+                                            <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                                            <span>Print</span>
+                                        </button>
+
                                         <!-- Tombol Rollback (Hanya Admin/Keuangan jika sudah lunas, bayar sebagian, atau punya transaksi pembayaran) -->
                                         <button 
                                             v-if="permissions?.can_rollback && (inv.status === 'paid' || inv.status === 'partial' || (inv.payments && inv.payments.length > 0))" 
@@ -525,8 +722,8 @@
                     </table>
                 </div>
 
-                <!-- Pagination Footer -->
-                <div v-if="invoices.links && invoices.links.length > 3" class="px-6 py-4 bg-gray-50/50 dark:bg-slate-800 border-t border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <!-- Pagination Footer (Khusus tab Tagihan Kasbon) -->
+                <div v-if="activeTab !== 'resellers' && invoices.links && invoices.links.length > 3" class="px-6 py-4 bg-gray-50/50 dark:bg-slate-800 border-t border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <div class="text-xs text-gray-500 dark:text-slate-400">
                         Menampilkan <span class="font-bold text-gray-800 dark:text-white">{{ invoices.from || 0 }}</span> - <span class="font-bold text-gray-800 dark:text-white">{{ invoices.to || 0 }}</span> dari <span class="font-bold text-gray-800 dark:text-white">{{ invoices.total || 0 }}</span> tagihan kasbon
                     </div>
@@ -821,6 +1018,10 @@ const props = defineProps({
         type: Object,
         default: () => ({ data: [] }),
     },
+    transactingResellers: {
+        type: Array,
+        default: () => [],
+    },
     activeTab: {
         type: String,
         default: 'unpaid',
@@ -905,6 +1106,70 @@ const getWaInvoiceMessage = (inv) => {
     const customerName = inv.customer?.name || 'Mitra Reseller';
     const amountStr = formatRupiah(inv.remaining || inv.amount);
     return `Halo kak ${customerName}, kami dari tim keuangan mengonfirmasi penagihan kasbon voucher deposit #${inv.invoice_number} sebesar Rp ${amountStr}. Terima kasih.`;
+};
+
+const getWaResellerMessage = (r) => {
+    if (r.piutang > 0) {
+        return `Halo kak ${r.name}, berikut informasi rekap kasbon reseller Anda: Sisa tagihan kasbon Rp ${formatRupiah(r.piutang)} (Saldo dompet aktif Rp ${formatRupiah(r.balance)}). Terima kasih.`;
+    }
+    return `Halo kak ${r.name}, berikut informasi saldo reseller Anda saat ini Rp ${formatRupiah(r.balance)} (${r.tx_count} transaksi tercatat). Terima kasih.`;
+};
+
+const formatDateTime = (dateStr) => {
+    if (!dateStr) return '-';
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return '-';
+    return d.toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+};
+
+// ── Selection & Print Handlers ──
+const selectedResellerIds = ref([]);
+const isAllResellersSelected = computed(() => {
+    const list = props.transactingResellers || [];
+    return list.length > 0 && list.every((r) => selectedResellerIds.value.includes(r.id));
+});
+const toggleSelectAllResellers = (e) => {
+    if (e.target.checked) {
+        selectedResellerIds.value = (props.transactingResellers || []).map((r) => r.id);
+    } else {
+        selectedResellerIds.value = [];
+    }
+};
+
+const openPrintList = (mode = 'print') => {
+    const params = new URLSearchParams();
+    const scope = filterForm.tab === 'resellers' ? 'resellers' : 'invoices';
+    params.set('scope', scope);
+    params.set('tab', filterForm.tab || 'unpaid');
+    if (filterForm.area_id) params.set('area_id', filterForm.area_id);
+    if (filterForm.start_date) params.set('start_date', filterForm.start_date);
+    if (filterForm.end_date) params.set('end_date', filterForm.end_date);
+    if (filterForm.search) params.set('search', filterForm.search);
+    if (scope === 'resellers' && selectedResellerIds.value.length > 0) {
+        params.set('reseller_ids', selectedResellerIds.value.join(','));
+    }
+    if (mode === 'pdf') params.set('mode', 'pdf');
+    window.open(`${route('reseller-billing.print')}?${params.toString()}`, '_blank');
+};
+
+const openPrintReseller = (r, mode = 'print') => {
+    const params = new URLSearchParams();
+    if (filterForm.start_date) params.set('start_date', filterForm.start_date);
+    if (filterForm.end_date) params.set('end_date', filterForm.end_date);
+    if (mode === 'pdf') params.set('mode', 'pdf');
+    const qs = params.toString();
+    window.open(`${route('reseller-billing.print-reseller', r.id)}${qs ? '?' + qs : ''}`, '_blank');
+};
+
+const openPrintInvoice = (inv, mode = 'print') => {
+    const qs = mode === 'pdf' ? '?mode=pdf' : '';
+    window.open(`${route('reseller-billing.print-invoice', inv.id)}${qs}`, '_blank');
 };
 
 // ── Filter State ──

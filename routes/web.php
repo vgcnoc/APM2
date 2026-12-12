@@ -545,6 +545,9 @@ Route::middleware(['auth'])->group(function () {
     // ── Reseller Billing (Penagihan Kasbon) ──────────────────────
     Route::middleware(['permission:menu_reseller_billing|resellers_billing_collect'])->group(function () {
         Route::get('/reseller-billing', [\App\Http\Controllers\ResellerBillingController::class, 'index'])->name('reseller-billing.index');
+        Route::get('/reseller-billing/print', [\App\Http\Controllers\ResellerBillingController::class, 'printList'])->name('reseller-billing.print');
+        Route::get('/reseller-billing/reseller/{reseller}/print', [\App\Http\Controllers\ResellerBillingController::class, 'printReseller'])->name('reseller-billing.print-reseller');
+        Route::get('/reseller-billing/{invoice}/print', [\App\Http\Controllers\ResellerBillingController::class, 'printInvoice'])->name('reseller-billing.print-invoice');
         Route::post('/reseller-billing/{invoice}/collect', [\App\Http\Controllers\ResellerBillingController::class, 'collect'])->name('reseller-billing.collect');
         Route::post('/reseller-billing/{invoice}/promise', [\App\Http\Controllers\ResellerBillingController::class, 'promise'])->name('reseller-billing.promise');
         Route::post('/reseller-billing/{invoice}/rollback', [\App\Http\Controllers\ResellerBillingController::class, 'rollback'])->name('reseller-billing.rollback');
