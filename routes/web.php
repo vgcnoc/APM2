@@ -502,6 +502,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/vouchers/free', [\App\Http\Controllers\VoucherController::class, 'free'])->name('vouchers.free');
     Route::post('/vouchers/free/customers/sync-all', [\App\Http\Controllers\VoucherController::class, 'syncAllFreeCustomers'])->name('vouchers.free.customers.sync-all');
     Route::post('/vouchers/free/customer/{customer}', [\App\Http\Controllers\VoucherController::class, 'generateForCustomer'])->name('vouchers.free.customer');
+    Route::post('/vouchers/free/customer/{customer}/disconnect', [\App\Http\Controllers\VoucherController::class, 'disconnectCustomerFreeHotspot'])->name('vouchers.free.customer.disconnect');
     Route::post('/vouchers/free/clean-expired', [\App\Http\Controllers\VoucherController::class, 'cleanExpiredFree'])->name('vouchers.free.clean-expired');
     Route::post('/vouchers/free/check-expired', [\App\Http\Controllers\VoucherController::class, 'checkExpiredNow'])->name('vouchers.free.check-expired');
     Route::post('/vouchers/free/{voucher}/disconnect', [\App\Http\Controllers\VoucherController::class, 'disconnectFreeSession'])->name('vouchers.free.disconnect');

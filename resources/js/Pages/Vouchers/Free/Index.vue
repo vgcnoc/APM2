@@ -1127,6 +1127,21 @@
                                         <span v-else-if="customer.hotspot_status === 'isolated'" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">Nonaktif (Isolir)</span>
                                         <span v-else-if="customer.hotspot_status === 'unsynced'" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-300">Belum Sinkron</span>
                                     </div>
+                                    <div
+                                        v-if="isCustomerOnline(customer) && customer.hotspot_session"
+                                        class="mt-1.5 flex items-center gap-1.5 flex-wrap text-[10px] font-mono text-emerald-900"
+                                        :title="`NAS: ${customer.hotspot_session.nas_ip || '-'} | MAC: ${customer.hotspot_session.mac_address || '-'}`"
+                                    >
+                                        <span v-if="customer.hotspot_session.ip_address && customer.hotspot_session.ip_address !== '-'" class="px-1.5 py-0.5 rounded bg-emerald-100/80 border border-emerald-200 font-semibold">
+                                            IP {{ customer.hotspot_session.ip_address }}
+                                        </span>
+                                        <span v-if="customer.hotspot_session.uptime" class="px-1.5 py-0.5 rounded bg-white/90 border border-emerald-200 text-emerald-800 font-semibold">
+                                            ⏱ {{ formatSeconds(customer.hotspot_session.uptime) }}
+                                        </span>
+                                        <span v-if="customer.hotspot_session.mac_address && customer.hotspot_session.mac_address !== '-'" class="text-gray-500">
+                                            {{ customer.hotspot_session.mac_address }}
+                                        </span>
+                                    </div>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     <div class="flex items-center gap-2">
@@ -1170,6 +1185,18 @@
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-right text-xs font-semibold">
                                     <div class="inline-flex items-center justify-end gap-2">
+                                        <button
+                                            v-if="isCustomerOnline(customer) && (can('vouchers_free_sync_customer') || can('voucher_monitoring_btn_kick') || can('menu_vouchers_free'))"
+                                            type="button"
+                                            @click="kickCustomerHotspot(customer)"
+                                            :disabled="kickingCustomer === customer.id"
+                                            class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold border border-rose-700 shadow-2xs transition-all inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                                            title="Putuskan sesi Hotspot aktif (CoA + MikroTik API + bersihkan cookie) tanpa mengganggu PPPoE"
+                                        >
+                                            <svg v-if="kickingCustomer === customer.id" class="animate-spin w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                                            <svg v-else class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                                            <span>{{ kickingCustomer === customer.id ? 'Memutus...' : 'Kick' }}</span>
+                                        </button>
                                         <button
                                             v-if="customer.ont?.hotspot_user"
                                             type="button"
@@ -2247,12 +2274,12 @@ const toggleStatus = (voucher) => {
     });
 };
 
-// 1. Putuskan Sesi Online Aktif (Kick CoA Disconnect)
+// 1. Putuskan Sesi Online Aktif (Kick CoA + MikroTik API + Cookie Cleanup)
 const kickingVoucher = ref(null);
 const kickVoucherSession = (voucher) => {
     Swal.fire({
         title: `Putuskan Sesi ${voucher.code}?`,
-        text: 'Perangkat pengguna akan diputus seketika dari jaringan hotspot VizBillRadius.',
+        text: 'Perangkat pengguna akan diputus seketika dari jaringan hotspot VizBillRadius dan cookie hotspot dibersihkan.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',
@@ -2264,13 +2291,22 @@ const kickVoucherSession = (voucher) => {
             kickingVoucher.value = voucher.id;
             router.post(`/vouchers/free/${voucher.id}/disconnect`, {}, {
                 preserveScroll: true,
-                onSuccess: () => {
+                onSuccess: (page) => {
                     kickingVoucher.value = null;
+                    const errMsg = page?.props?.flash?.error;
+                    if (errMsg) {
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'Informasi Sesi',
+                            text: errMsg,
+                        });
+                        return;
+                    }
                     Swal.fire({
                         icon: 'success',
                         title: 'Sesi Diputuskan',
-                        text: `Koneksi voucher ${voucher.code} berhasil diputus dari hotspot.`,
-                        timer: 2000,
+                        text: page?.props?.flash?.success || `Koneksi voucher ${voucher.code} berhasil diputus dari hotspot.`,
+                        timer: 2500,
                         showConfirmButton: false
                     });
                 },
@@ -2283,6 +2319,79 @@ const kickVoucherSession = (voucher) => {
                 }
             });
         }
+    });
+};
+
+const escapeHtml = (val) => String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+
+// 1B. Putuskan Sesi Hotspot Gratis Pelanggan ONT (CoA + MikroTik API + Cookie Cleanup, tanpa menyentuh PPPoE)
+const kickingCustomer = ref(null);
+const kickCustomerHotspot = (customer) => {
+    const hsUser = customer?.ont?.hotspot_user || '-';
+    const sess = customer?.hotspot_session || null;
+    const safeName = escapeHtml(customer.name || '-');
+    const safeCode = escapeHtml(customer.customer_code || '-');
+    const safeUser = escapeHtml(hsUser);
+    const safeIp = escapeHtml(sess?.ip_address || '');
+    const safeMac = escapeHtml(sess?.mac_address || '');
+    const safeNas = escapeHtml(sess?.nas_ip || '');
+    const detailLines = [
+        `<div class="text-left text-xs bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1 mt-2">`,
+        `<div><span class="text-slate-500">Pelanggan:</span> <b class="text-slate-900">${safeName}</b> <span class="font-mono text-slate-500">(${safeCode})</span></div>`,
+        `<div><span class="text-slate-500">Hotspot User:</span> <b class="font-mono text-rose-700">${safeUser}</b></div>`,
+        sess?.ip_address && sess.ip_address !== '-' ? `<div><span class="text-slate-500">IP / MAC:</span> <span class="font-mono">${safeIp}${sess?.mac_address && sess.mac_address !== '-' ? ' &bull; ' + safeMac : ''}</span></div>` : '',
+        sess?.nas_ip && sess.nas_ip !== '-' ? `<div><span class="text-slate-500">NAS Router:</span> <span class="font-mono">${safeNas}</span></div>` : '',
+        `</div>`,
+        `<p class="text-xs text-slate-600 mt-3">Sesi hotspot & cookie perangkat akan diputus seketika agar tidak auto-login ulang. <b>Koneksi PPPoE modem ONT tetap aman dan tidak terputus.</b></p>`,
+    ].join('');
+
+    Swal.fire({
+        title: `Kick Hotspot ${hsUser}?`,
+        html: detailLines,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Ya, Kick Hotspot!',
+        cancelButtonText: 'Batal'
+    }).then((res) => {
+        if (!res.isConfirmed) return;
+        kickingCustomer.value = customer.id;
+        router.post(`/vouchers/free/customer/${customer.id}/disconnect`, {}, {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                kickingCustomer.value = null;
+                const errMsg = page?.props?.flash?.error;
+                if (errMsg) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Informasi Sesi',
+                        text: errMsg,
+                    });
+                    return;
+                }
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Hotspot Diputuskan',
+                    text: page?.props?.flash?.success || `Sesi hotspot ${hsUser} milik ${customer.name} berhasil diputuskan.`,
+                    timer: 2800,
+                    showConfirmButton: false
+                });
+            },
+            onError: (errors) => {
+                kickingCustomer.value = null;
+                const msg = errors?.message || 'Terjadi kesalahan saat memutuskan sesi hotspot pelanggan.';
+                Swal.fire('Gagal', msg, 'error');
+            },
+            onFinish: () => {
+                kickingCustomer.value = null;
+            }
+        });
     });
 };
 

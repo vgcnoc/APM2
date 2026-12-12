@@ -26,17 +26,26 @@ class VoucherController extends Controller
 
         // Online Usernames & Sessions dari VizBillRadius (pisahkan sesi Hotspot dari PPPoE, normalisasi case-insensitive)
         $onlineSessions = collect();
+        $onlineSessionCounts = [];
         $onlineUsernames = [];
         $hotspotOnlineUsernames = [];
         $hotspotOnlineUsernamesLower = [];
         try {
-            $onlineSessions = RadAcct::online()
+            $rawHotspotOnline = RadAcct::online()
                 ->orderByDesc('acctstarttime')
                 ->get()
                 ->filter(function ($s) {
                     $proto = strtoupper(trim((string) ($s->framedprotocol ?? '')));
                     return $proto !== 'PPP';
-                })
+                });
+            foreach ($rawHotspotOnline as $sess) {
+                $uKey = strtolower(trim((string) $sess->username));
+                if ($uKey === '') {
+                    continue;
+                }
+                $onlineSessionCounts[$uKey] = ($onlineSessionCounts[$uKey] ?? 0) + 1;
+            }
+            $onlineSessions = $rawHotspotOnline
                 ->unique(fn ($s) => strtolower(trim((string) $s->username)))
                 ->keyBy(fn ($s) => strtolower(trim((string) $s->username)));
             $hotspotOnlineUsernamesLower = $onlineSessions->keys()->filter()->values()->all();
@@ -44,6 +53,7 @@ class VoucherController extends Controller
             $hotspotOnlineUsernames = $onlineUsernames;
         } catch (\Exception $e) {
             $onlineSessions = collect();
+            $onlineSessionCounts = [];
             $onlineUsernames = [];
             $hotspotOnlineUsernames = [];
             $hotspotOnlineUsernamesLower = [];
@@ -233,7 +243,7 @@ class VoucherController extends Controller
             }
         }
         $hotspotOnlineLookup = array_flip($hotspotOnlineUsernamesLower);
-        $customers->getCollection()->transform(function ($c) use ($radiusService, $syncedRadUsers, $hotspotOnlineLookup) {
+        $customers->getCollection()->transform(function ($c) use ($radiusService, $syncedRadUsers, $hotspotOnlineLookup, $onlineSessions, $onlineSessionCounts) {
             $ont = $c->ont;
             $hsUser = trim((string) ($ont?->hotspot_user ?? ''));
             $hsUserLower = strtolower($hsUser);
@@ -255,6 +265,19 @@ class VoucherController extends Controller
             }
 
             $c->is_hotspot_online = (!$isConflict && $hsUserLower !== '' && isset($hotspotOnlineLookup[$hsUserLower]));
+            $hsSess = $c->is_hotspot_online ? $onlineSessions->get($hsUserLower) : null;
+            $c->hotspot_session = $hsSess ? [
+                'radacctid' => $hsSess->radacctid,
+                'username' => trim((string) ($hsSess->username ?? $hsUser)),
+                'ip_address' => $hsSess->framedipaddress ?? '-',
+                'mac_address' => $hsSess->callingstationid ?? '-',
+                'nas_ip' => $hsSess->nasipaddress ?? '-',
+                'uptime' => $hsSess->liveSessionTime(),
+                'download' => (int) ($hsSess->acctoutputoctets ?? 0),
+                'upload' => (int) ($hsSess->acctinputoctets ?? 0),
+                'session_count' => (int) ($onlineSessionCounts[$hsUserLower] ?? 1),
+                'login_time' => $hsSess->acctstarttime ? $hsSess->acctstarttime->toIso8601String() : null,
+            ] : null;
             return $c;
         });
 
@@ -2252,33 +2275,149 @@ class VoucherController extends Controller
     }
 
     /**
-     * Putuskan koneksi sesi online voucher gratis aktif dari VizBillRadius (Kick CoA).
+     * Putuskan sesi Hotspot Gratis milik pelanggan ONT secara menyeluruh (CoA + MikroTik API + Cookie Cleanup)
+     * tanpa menyentuh sesi PPPoE modem ONT.
+     */
+    public function disconnectCustomerFreeHotspot(Request $request, Customer $customer)
+    {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin()
+            && !$user->can('vouchers_free_sync_customer')
+            && !$user->can('voucher_monitoring_btn_kick')
+            && !$user->can('menu_vouchers_free')
+            && !$user->can('menu_vouchers')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk memutuskan sesi hotspot gratis pelanggan.');
+        }
+
+        $customer->loadMissing(['ont', 'package']);
+        $ont = $customer->ont;
+        $hotspotUser = trim((string) ($ont?->hotspot_user ?? ''));
+
+        if (!$ont || $hotspotUser === '') {
+            return redirect()->back()->with('error', "Pelanggan {$customer->name} belum memiliki akun Hotspot Gratis.");
+        }
+
+        $radius = app(RadiusService::class);
+        $isHsPkg = $radius->isHotspotPackageCustomer($customer, $ont);
+        if ($radius->isFreeHotspotConflictingWithPppoe($ont, $isHsPkg)) {
+            return redirect()->back()->with(
+                'error',
+                "Username hotspot {$hotspotUser} bentrok dengan akun PPPoE. Jalankan 'Sinkron / Buat Voucher' terlebih dahulu agar koneksi PPPoE tidak ikut terputus."
+            );
+        }
+
+        $summary = $radius->forceDisconnectUsernames(
+            $customer,
+            [$hotspotUser],
+            true,
+            false,
+            'Admin-Reset'
+        );
+
+        try {
+            \App\Models\AuditLog::createLog(
+                'Kick Hotspot Gratis ONT',
+                'CustomerFreeHotspot',
+                ['customer_id' => $customer->id, 'customer_code' => $customer->customer_code, 'hotspot_user' => $hotspotUser],
+                $summary,
+                "Kick Hotspot Gratis ONT {$hotspotUser} ({$customer->name}): CoA={$summary['coa_kicked']}, API={$summary['api_kicked']}, Cookie={$summary['cookies_removed']}, RadAcct={$summary['radacct_closed']}"
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('[HOTSPOT KICK] AuditLog error: ' . $e->getMessage());
+        }
+
+        $cookieNote = $summary['cookies_removed'] > 0
+            ? " & {$summary['cookies_removed']} cookie hotspot dibersihkan"
+            : '';
+
+        if ($summary['coa_kicked'] > 0 || $summary['api_kicked'] > 0) {
+            return redirect()->back()->with(
+                'success',
+                "Sesi hotspot {$hotspotUser} milik {$customer->name} berhasil diputuskan (Kick){$cookieNote}."
+            );
+        }
+
+        if ($summary['radacct_closed'] > 0) {
+            return redirect()->back()->with(
+                'success',
+                "Sesi hotspot {$hotspotUser} milik {$customer->name} di router sudah terputus; {$summary['radacct_closed']} sesi menggantung di VizBillRadius berhasil dibersihkan{$cookieNote}."
+            );
+        }
+
+        if ($summary['cookies_removed'] > 0) {
+            return redirect()->back()->with(
+                'success',
+                "Sesi aktif {$hotspotUser} sudah offline; {$summary['cookies_removed']} cookie hotspot di router berhasil dibersihkan."
+            );
+        }
+
+        return redirect()->back()->with(
+            'error',
+            "User hotspot {$hotspotUser} milik {$customer->name} sedang tidak memiliki sesi aktif (sudah Offline) atau NAS tidak terjangkau."
+        );
+    }
+
+    /**
+     * Putuskan koneksi sesi online voucher gratis aktif dari VizBillRadius (CoA + MikroTik API + Cookie Cleanup).
      */
     public function disconnectFreeSession(Voucher $voucher)
     {
         $user = auth()->user();
-        if ($user && !$user->isAdmin() && !$user->can('menu_vouchers_free') && !$user->can('menu_vouchers')) {
+        if ($user && !$user->isAdmin()
+            && !$user->can('voucher_monitoring_btn_kick')
+            && !$user->can('menu_vouchers_free')
+            && !$user->can('menu_vouchers')) {
             abort(403, 'Anda tidak memiliki hak akses untuk memutuskan sesi voucher gratis.');
         }
 
+        $voucher->loadMissing('customer');
+        $targets = array_values(array_unique(array_filter([
+            trim((string) ($voucher->username ?? '')),
+            trim((string) ($voucher->code ?? '')),
+        ])));
+
+        if (empty($targets)) {
+            return redirect()->back()->with('error', 'Voucher tidak memiliki username/kode yang valid.');
+        }
+
         $radius = app(RadiusService::class);
-        $disconnected = 0;
-        if ($voucher->username) {
-            $disconnected += $radius->disconnect($voucher->username);
-        }
-        if ($voucher->code && $voucher->code !== $voucher->username) {
-            $disconnected += $radius->disconnect($voucher->code);
-        }
+        $summary = $radius->forceDisconnectUsernames(
+            $voucher->customer,
+            $targets,
+            true,
+            false,
+            'Admin-Reset'
+        );
 
-        // Bersihkan sisa status online di RadAcct
         try {
-            \App\Models\Radius\RadAcct::online()->whereIn('username', array_filter([$voucher->username, $voucher->code]))->update([
-                'acctstoptime' => now(),
-                'acctterminatecause' => 'Admin-Reset',
-            ]);
-        } catch (\Throwable $e) {}
+            \App\Models\AuditLog::createLog(
+                'Kick Voucher Gratis',
+                'Voucher',
+                ['voucher_id' => $voucher->id, 'code' => $voucher->code, 'usernames' => $targets],
+                $summary,
+                "Kick Voucher Gratis {$voucher->code}: CoA={$summary['coa_kicked']}, API={$summary['api_kicked']}, Cookie={$summary['cookies_removed']}, RadAcct={$summary['radacct_closed']}"
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('[VOUCHER KICK] AuditLog error: ' . $e->getMessage());
+        }
 
-        return redirect()->back()->with('success', "Sesi online voucher gratis {$voucher->code} berhasil diputuskan (Kick).");
+        $cookieNote = $summary['cookies_removed'] > 0
+            ? " & {$summary['cookies_removed']} cookie hotspot dibersihkan"
+            : '';
+
+        if ($summary['coa_kicked'] > 0 || $summary['api_kicked'] > 0) {
+            return redirect()->back()->with('success', "Sesi online voucher gratis {$voucher->code} berhasil diputuskan (Kick){$cookieNote}.");
+        }
+
+        if ($summary['radacct_closed'] > 0) {
+            return redirect()->back()->with('success', "Sesi voucher {$voucher->code} di router sudah terputus; {$summary['radacct_closed']} sesi menggantung di VizBillRadius berhasil dibersihkan{$cookieNote}.");
+        }
+
+        if ($summary['cookies_removed'] > 0) {
+            return redirect()->back()->with('success', "Sesi aktif voucher {$voucher->code} sudah offline; {$summary['cookies_removed']} cookie hotspot di router berhasil dibersihkan.");
+        }
+
+        return redirect()->back()->with('error', "Voucher {$voucher->code} sedang tidak memiliki sesi aktif (sudah Offline) atau NAS tidak terjangkau.");
     }
 
     /**

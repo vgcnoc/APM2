@@ -1005,14 +1005,19 @@ class RadiusService
      * Putuskan seluruh sesi aktif (multi-device) untuk daftar username milik pelanggan secara menyeluruh:
      * 1. RADIUS CoA Disconnect-Request (radclient) ke NAS sesi aktif / area pelanggan.
      * 2. MikroTik RouterOS API fallback & pembersihan /ip/hotspot/cookie (agar perangkat tidak auto-login ulang dengan cookie lama),
-     *    dilanjutkan penghapusan seluruh /ip/hotspot/active dan /ppp/active yang cocok.
-     * 3. Penutupan sesi online di tabel radacct dan pembersihan cache sesi live.
+     *    dilanjutkan penghapusan seluruh /ip/hotspot/active dan (opsional) /ppp/active yang cocok.
+     * 3. Penutupan sesi online di tabel radacct (case-insensitive & hormati $includePpp) dan pembersihan cache sesi live.
      *
      * @param  string[]  $usernames
      * @return array{kicked: int, coa_kicked: int, api_kicked: int, cookies_removed: int, radacct_closed: int}
      */
-    public function forceDisconnectUsernames(Customer $customer, array $usernames, bool $removeHotspotCookies = true, bool $includePpp = true): array
-    {
+    public function forceDisconnectUsernames(
+        ?Customer $customer,
+        array $usernames,
+        bool $removeHotspotCookies = true,
+        bool $includePpp = true,
+        string $terminateCause = 'User-Request'
+    ): array {
         $targets = array_values(array_unique(array_filter(
             array_map(static fn ($u) => trim((string) $u), $usernames),
             static fn ($u) => $u !== ''
@@ -1033,18 +1038,27 @@ class RadiusService
         $targetLowers = array_values(array_unique(array_map('mb_strtolower', $targets)));
         $onlineSessions = collect();
         $acctNasIps = [];
+        $customerLabel = $customer ? "customer #{$customer->id} ({$customer->customer_code})" : 'standalone voucher';
 
         if ($this->enabled()) {
             try {
-                $onlineSessions = RadAcct::online()
-                    ->whereIn('username', $targets)
+                $onlineQuery = RadAcct::online()
+                    ->whereIn(DB::raw('LOWER(TRIM(username))'), $targetLowers);
+                if (!$includePpp) {
+                    $onlineQuery->whereRaw("UPPER(COALESCE(framedprotocol, '')) != 'PPP'");
+                }
+                $onlineSessions = $onlineQuery
                     ->orderByDesc('acctstarttime')
                     ->get();
 
                 $acctNasIps = $onlineSessions->pluck('nasipaddress')->filter()->unique()->values()->all();
 
                 if (empty($acctNasIps)) {
-                    $acctNasIps = RadAcct::whereIn('username', $targets)
+                    $recentQuery = RadAcct::whereIn(DB::raw('LOWER(TRIM(username))'), $targetLowers);
+                    if (!$includePpp) {
+                        $recentQuery->whereRaw("UPPER(COALESCE(framedprotocol, '')) != 'PPP'");
+                    }
+                    $acctNasIps = $recentQuery
                         ->orderByDesc('radacctid')
                         ->limit(10)
                         ->pluck('nasipaddress')
@@ -1054,40 +1068,24 @@ class RadiusService
                         ->all();
                 }
             } catch (\Throwable $e) {
-                Log::warning("[RADIUS] Gagal membaca radacct untuk auto-kick customer #{$customer->id}: " . $e->getMessage());
+                Log::warning("[RADIUS] Gagal membaca radacct untuk kick {$customerLabel}: " . $e->getMessage());
             }
         }
 
-        // Petakan NAS terkait pelanggan (router area pelanggan + NAS dari accounting + fallback NAS company)
+        // Petakan NAS prioritas (NAS sesi accounting dahulu agar roaming Hotspot langsung kena, lalu router area pelanggan)
+        // dan siapkan NAS company lainnya sebagai fallback jika sesi roaming belum tercatat di radacct.
         $nasTargets = [];
+        $fallbackNasTargets = [];
         try {
             $ports = \App\Models\Router::withoutGlobalScopes()
                 ->whereNotNull('nas_id')
                 ->pluck('api_port', 'nas_id');
 
-            if ($customer->area_id) {
-                $areaRouters = \App\Models\Router::withoutGlobalScopes()
-                    ->with('nas')
-                    ->where('area_id', $customer->area_id)
-                    ->whereNotNull('nas_id')
-                    ->get();
-
-                foreach ($areaRouters as $router) {
-                    if ($router->nas) {
-                        $nasTargets[$router->nas->id] = [
-                            'nas' => $router->nas,
-                            'port' => (int) ($router->api_port ?: 8728),
-                        ];
-                    }
-                }
-            }
-
             $allNases = Nas::all();
+
+            // Prioritas 1: NAS yang tercatat di radacct (paling akurat untuk Hotspot roaming)
             if (!empty($acctNasIps)) {
                 foreach ($allNases as $nas) {
-                    if (isset($nasTargets[$nas->id])) {
-                        continue;
-                    }
                     if (!empty(array_intersect($acctNasIps, $nas->accountingAddresses()))) {
                         $nasTargets[$nas->id] = [
                             'nas' => $nas,
@@ -1097,26 +1095,51 @@ class RadiusService
                 }
             }
 
-            if (empty($nasTargets)) {
-                $companyId = (int) ($customer->company_id ?: 1);
-                foreach ($allNases as $nas) {
-                    $nasCompanyId = $nas->company_id ? (int) $nas->company_id : 1;
-                    if ($nasCompanyId !== $companyId && $nas->company_id !== null) {
-                        continue;
-                    }
-                    if ($nas->apiHost()) {
-                        $nasTargets[$nas->id] = [
-                            'nas' => $nas,
-                            'port' => (int) ($ports->get($nas->id) ?: 8728),
+            // Prioritas 2: Router pada area pelanggan
+            if ($customer && $customer->area_id) {
+                $areaRouters = \App\Models\Router::withoutGlobalScopes()
+                    ->with('nas')
+                    ->where('area_id', $customer->area_id)
+                    ->whereNotNull('nas_id')
+                    ->get();
+
+                foreach ($areaRouters as $router) {
+                    if ($router->nas && !isset($nasTargets[$router->nas->id])) {
+                        $nasTargets[$router->nas->id] = [
+                            'nas' => $router->nas,
+                            'port' => (int) ($router->api_port ?: 8728),
                         ];
                     }
                 }
             }
+
+            // Prioritas 3 (fallback roaming): NAS lain dalam company yang sama
+            $companyId = (int) ($customer?->company_id ?: 1);
+            foreach ($allNases as $nas) {
+                if (isset($nasTargets[$nas->id])) {
+                    continue;
+                }
+                $nasCompanyId = $nas->company_id ? (int) $nas->company_id : 1;
+                if ($nasCompanyId !== $companyId && $nas->company_id !== null) {
+                    continue;
+                }
+                if ($nas->apiHost()) {
+                    $fallbackNasTargets[$nas->id] = [
+                        'nas' => $nas,
+                        'port' => (int) ($ports->get($nas->id) ?: 8728),
+                    ];
+                }
+            }
+
+            if (empty($nasTargets)) {
+                $nasTargets = $fallbackNasTargets;
+                $fallbackNasTargets = [];
+            }
         } catch (\Throwable $e) {
-            Log::warning("[RADIUS] Gagal memetakan NAS untuk auto-kick customer #{$customer->id}: " . $e->getMessage());
+            Log::warning("[RADIUS] Gagal memetakan NAS untuk kick {$customerLabel}: " . $e->getMessage());
         }
 
-        // Layer 1: RADIUS CoA Disconnect-Request untuk setiap sesi aktif
+        // Layer 1: RADIUS CoA Disconnect-Request untuk setiap sesi aktif (pakai username asli dari radacct agar case cocok di MikroTik)
         $coaAckUsers = [];
         if ($this->enabled()) {
             foreach ($onlineSessions as $session) {
@@ -1126,7 +1149,7 @@ class RadiusService
                         $coaAckUsers[mb_strtolower(trim((string) $session->username))] = true;
                     }
                 } catch (\Throwable $e) {
-                    Log::warning("[RADIUS] CoA disconnectSession error customer #{$customer->id}: " . $e->getMessage());
+                    Log::warning("[RADIUS] CoA disconnectSession error {$customerLabel}: " . $e->getMessage());
                 }
             }
 
@@ -1142,92 +1165,118 @@ class RadiusService
                             $coaAckUsers[$tKey] = true;
                         }
                     } catch (\Throwable $e) {
-                        Log::warning("[RADIUS] CoA sendDisconnectToNas error customer #{$customer->id}: " . $e->getMessage());
+                        Log::warning("[RADIUS] CoA sendDisconnectToNas error {$customerLabel}: " . $e->getMessage());
                     }
                 }
             }
         }
 
         // Layer 2: MikroTik RouterOS API — hapus cookie hotspot dulu (cegah auto-relogin), lalu kick semua sesi aktif
-        foreach ($nasTargets as $entry) {
-            /** @var Nas $nas */
-            $nas = $entry['nas'];
-            $port = $entry['port'];
-            $host = $nas->apiHost();
-            $apiUser = $nas->api_user;
-            $apiPass = (string) $nas->api_password;
+        $kickViaRouterApi = function (array $entries) use (&$summary, $targetLowers, $removeHotspotCookies, $includePpp, $customerLabel): void {
+            foreach ($entries as $entry) {
+                /** @var Nas $nas */
+                $nas = $entry['nas'];
+                $port = $entry['port'];
+                $host = $nas->apiHost();
+                $apiUser = $nas->api_user;
+                $apiPass = (string) $nas->api_password;
 
-            if (!$host || !$apiUser || !$apiPass) {
-                continue;
-            }
-
-            $client = app(RouterOsApiClient::class);
-            try {
-                $client->connect($host, $port, $apiUser, $apiPass, (float) config('radius.api_timeout', 3.0));
-
-                if ($removeHotspotCookies) {
-                    try {
-                        $cookieRows = $client->command('/ip/hotspot/cookie/print', ['.proplist' => '.id,user'])['rows'] ?? [];
-                        foreach ($cookieRows as $cr) {
-                            $u = mb_strtolower(trim((string) ($cr['user'] ?? '')));
-                            if (!empty($cr['.id']) && $u !== '' && in_array($u, $targetLowers, true)) {
-                                $client->command('/ip/hotspot/cookie/remove', ['.id' => $cr['.id']]);
-                                $summary['cookies_removed']++;
-                            }
-                        }
-                    } catch (\Throwable $e) {
-                        Log::debug("[RADIUS] Hotspot cookie cleanup skipped on {$host}: " . $e->getMessage());
-                    }
+                if (!$host || !$apiUser || !$apiPass) {
+                    continue;
                 }
 
+                $client = app(RouterOsApiClient::class);
                 try {
-                    $hsRows = $client->command('/ip/hotspot/active/print', ['.proplist' => '.id,user'])['rows'] ?? [];
-                    foreach ($hsRows as $hr) {
-                        $u = mb_strtolower(trim((string) ($hr['user'] ?? '')));
-                        if (!empty($hr['.id']) && $u !== '' && in_array($u, $targetLowers, true)) {
-                            $client->command('/ip/hotspot/active/remove', ['.id' => $hr['.id']]);
-                            $summary['api_kicked']++;
+                    $client->connect($host, $port, $apiUser, $apiPass, (float) config('radius.api_timeout', 3.0));
+
+                    if ($removeHotspotCookies) {
+                        try {
+                            $cookieRows = $client->command('/ip/hotspot/cookie/print', ['.proplist' => '.id,user'])['rows'] ?? [];
+                            foreach ($cookieRows as $cr) {
+                                $u = mb_strtolower(trim((string) ($cr['user'] ?? '')));
+                                if (!empty($cr['.id']) && $u !== '' && in_array($u, $targetLowers, true)) {
+                                    $client->command('/ip/hotspot/cookie/remove', ['.id' => $cr['.id']]);
+                                    $summary['cookies_removed']++;
+                                }
+                            }
+                        } catch (\Throwable $e) {
+                            Log::debug("[RADIUS] Hotspot cookie cleanup skipped on {$host}: " . $e->getMessage());
                         }
                     }
-                } catch (\Throwable $e) {
-                    Log::debug("[RADIUS] Hotspot active kick error on {$host}: " . $e->getMessage());
-                }
 
-                if ($includePpp) {
                     try {
-                        $pppRows = $client->command('/ppp/active/print', ['.proplist' => '.id,name'])['rows'] ?? [];
-                        foreach ($pppRows as $pr) {
-                            $u = mb_strtolower(trim((string) ($pr['name'] ?? '')));
-                            if (!empty($pr['.id']) && $u !== '' && in_array($u, $targetLowers, true)) {
-                                $client->command('/ppp/active/remove', ['.id' => $pr['.id']]);
+                        $hsRows = $client->command('/ip/hotspot/active/print', ['.proplist' => '.id,user'])['rows'] ?? [];
+                        foreach ($hsRows as $hr) {
+                            $u = mb_strtolower(trim((string) ($hr['user'] ?? '')));
+                            if (!empty($hr['.id']) && $u !== '' && in_array($u, $targetLowers, true)) {
+                                $client->command('/ip/hotspot/active/remove', ['.id' => $hr['.id']]);
                                 $summary['api_kicked']++;
                             }
                         }
                     } catch (\Throwable $e) {
-                        Log::debug("[RADIUS] PPP active kick error on {$host}: " . $e->getMessage());
+                        Log::debug("[RADIUS] Hotspot active kick error on {$host}: " . $e->getMessage());
+                    }
+
+                    if ($includePpp) {
+                        try {
+                            $pppRows = $client->command('/ppp/active/print', ['.proplist' => '.id,name'])['rows'] ?? [];
+                            foreach ($pppRows as $pr) {
+                                $u = mb_strtolower(trim((string) ($pr['name'] ?? '')));
+                                if (!empty($pr['.id']) && $u !== '' && in_array($u, $targetLowers, true)) {
+                                    $client->command('/ppp/active/remove', ['.id' => $pr['.id']]);
+                                    $summary['api_kicked']++;
+                                }
+                            }
+                        } catch (\Throwable $e) {
+                            Log::debug("[RADIUS] PPP active kick error on {$host}: " . $e->getMessage());
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("[RADIUS] RouterOS API kick {$host}:{$port} {$customerLabel} gagal: " . $e->getMessage());
+                } finally {
+                    try {
+                        $client->close();
+                    } catch (\Throwable $e) {
                     }
                 }
-            } catch (\Throwable $e) {
-                Log::warning("[RADIUS] RouterOS API auto-kick {$host}:{$port} customer #{$customer->id} gagal: " . $e->getMessage());
-            } finally {
-                try {
-                    $client->close();
-                } catch (\Throwable $e) {
+            }
+        };
+
+        $kickViaRouterApi($nasTargets);
+
+        // Jika belum ada sesi yang terputus di NAS prioritas dan masih ada NAS company lain (roaming Hotspot),
+        // jalankan fallback CoA + RouterOS API ke NAS tersisa.
+        if ($summary['coa_kicked'] === 0 && $summary['api_kicked'] === 0 && !empty($fallbackNasTargets)) {
+            if ($this->enabled()) {
+                foreach ($targets as $targetUser) {
+                    foreach ($fallbackNasTargets as $entry) {
+                        try {
+                            if ($this->sendDisconnectToNas($entry['nas'], $targetUser)) {
+                                $summary['coa_kicked']++;
+                            }
+                        } catch (\Throwable $e) {
+                            Log::warning("[RADIUS] Fallback CoA error {$customerLabel}: " . $e->getMessage());
+                        }
+                    }
                 }
             }
+            $kickViaRouterApi($fallbackNasTargets);
         }
 
-        // Layer 3: Tutup sesi online di radacct & bersihkan cache status koneksi live
+        // Layer 3: Tutup sesi online di radacct (case-insensitive, jangan sentuh PPPoE jika $includePpp = false) & bersihkan cache live
         if ($this->enabled()) {
             try {
-                $summary['radacct_closed'] = RadAcct::online()
-                    ->whereIn('username', $targets)
-                    ->update([
-                        'acctstoptime' => now(),
-                        'acctterminatecause' => 'User-Request',
-                    ]);
+                $closeQuery = RadAcct::online()
+                    ->whereIn(DB::raw('LOWER(TRIM(username))'), $targetLowers);
+                if (!$includePpp) {
+                    $closeQuery->whereRaw("UPPER(COALESCE(framedprotocol, '')) != 'PPP'");
+                }
+                $summary['radacct_closed'] = $closeQuery->update([
+                    'acctstoptime' => now(),
+                    'acctterminatecause' => $terminateCause,
+                ]);
             } catch (\Throwable $e) {
-                Log::warning("[RADIUS] Gagal menutup radacct customer #{$customer->id}: " . $e->getMessage());
+                Log::warning("[RADIUS] Gagal menutup radacct {$customerLabel}: " . $e->getMessage());
             }
         }
 
@@ -1237,8 +1286,10 @@ class RadiusService
 
         $summary['kicked'] = max($summary['coa_kicked'], $summary['api_kicked']);
 
-        Log::info("[RADIUS] Auto-kick selesai untuk customer #{$customer->id} ({$customer->customer_code})", [
+        Log::info("[RADIUS] Force disconnect selesai untuk {$customerLabel}", [
             'usernames' => $targets,
+            'include_ppp' => $includePpp,
+            'terminate_cause' => $terminateCause,
             'summary' => $summary,
         ]);
 
