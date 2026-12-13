@@ -1457,7 +1457,7 @@ class CustomerController extends Controller
     public function paid(Request $request): Response
     {
         $user = auth()->user();
-        if ($user && !$user->hasRole('admin') && !$user->can('menu_customers_active') && !$user->can('menu_customers_all') && !$user->can('menu_invoices')) {
+        if ($user && !$user->isAdmin() && !$user->can('menu_customers_active') && !$user->can('menu_customers_all') && !$user->can('menu_invoices')) {
             abort(403, 'Anda tidak memiliki hak akses untuk membuka Menu Pelanggan Berbayar.');
         }
 
@@ -1465,14 +1465,15 @@ class CustomerController extends Controller
         $selectedMonth = max(1, min(12, (int) ($request->period_month ?: now()->month)));
         $selectedYear = max(2000, min(2100, (int) ($request->period_year ?: now()->year)));
 
-        // Base Query Pelanggan Berbayar (Bukan Gratis & Bukan Free Home, Tidak Terminated & Tidak Canceled)
+        // Base Query Pelanggan Berbayar Operasional (Sudah Aktif/Terisolir, Bukan Calon PSB, Bukan Gratis/Free Home, Bukan Reseller Murni)
         $baseQuery = Customer::query()
             ->where(function($q) {
                 $q->whereNull('service_status')
                   ->orWhereNotIn('service_status', ['gratis', 'free_home']);
             })
-            ->whereNotIn('status', ['terminated', 'canceled'])
-            ->when(auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('customers_all_view_all'), function($q) {
+            ->whereNotIn('status', ['booking', 'survey', 'installing', 'pending', 'terminated', 'canceled', 'berhenti'])
+            ->notPureReseller()
+            ->when(auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('customers_all_view_all'), function($q) {
                 if (auth()->user()->can('customers_all_view_area')) {
                     $q->whereIn('area_id', auth()->user()->getAccessibleAreaIds());
                 } else {
