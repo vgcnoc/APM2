@@ -1492,11 +1492,10 @@ class CustomerController extends Controller
         // 1. Statistik Global untuk Pelanggan Berbayar
         $totalPaidCustomers = (clone $baseQuery)->count();
         $packagePrices = InternetPackage::pluck('price', 'id');
-        $totalMonthlyPotential = (float) (clone $baseQuery)
-            ->selectRaw('package_id, COUNT(*) AS total')
-            ->groupBy('package_id')
-            ->pluck('total', 'package_id')
-            ->sum(fn ($qty, $pkgId) => ((float) ($packagePrices[$pkgId] ?? 0)) * (int) $qty);
+        $totalMonthlyPotential = 0.0;
+        foreach ((clone $baseQuery)->selectRaw('package_id, COUNT(*) AS total')->groupBy('package_id')->pluck('total', 'package_id') as $pkgId => $qty) {
+            $totalMonthlyPotential += ((float) ($packagePrices[$pkgId] ?? 0)) * (int) $qty;
+        }
 
         // Ambil ID semua pelanggan berbayar untuk kalkulasi agregat invoice
         $customerIds = (clone $baseQuery)->pluck('id')->toArray();
