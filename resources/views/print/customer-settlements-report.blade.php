@@ -231,7 +231,11 @@
         </table>
 
         <div class="section-bar">
-            DAFTAR TRANSAKSI SETORAN PENAGIH ({{ count($paymentRows) }} TRANSAKSI)
+            @if(($totalMatchingCount ?? count($paymentRows)) > count($paymentRows))
+                DAFTAR TRANSAKSI SETORAN PENAGIH (MENAMPILKAN {{ count($paymentRows) }} DARI {{ $totalMatchingCount }} TRANSAKSI)
+            @else
+                DAFTAR TRANSAKSI SETORAN PENAGIH ({{ count($paymentRows) }} TRANSAKSI)
+            @endif
         </div>
 
         <table class="data-table">

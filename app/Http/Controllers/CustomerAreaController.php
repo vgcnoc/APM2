@@ -991,22 +991,23 @@ class CustomerAreaController extends Controller
         $proofPath = $request->file('proof_image')->store('payment_proofs', 'public');
         $senderName = trim((string) $validated['sender_name']);
         $extraNote = trim((string) ($validated['notes'] ?? ''));
-        $bankDest = trim((string) $validated['bank_destination']);
+        $bankDestFull = trim((string) $validated['bank_destination']);
+        $bankDestChannel = mb_substr($bankDestFull, 0, 150);
 
-        $formattedNotes = "Transfer Mandiri Pelanggan | Tujuan: {$bankDest} | Pengirim: {$senderName}";
+        $formattedNotes = "Transfer Mandiri Pelanggan | Tujuan: {$bankDestFull} | Pengirim: {$senderName}";
         if ($extraNote !== '') {
             $formattedNotes .= " | Catatan: {$extraNote}";
         }
 
         try {
-            $payment = DB::transaction(function () use ($invoice, $customer, $transferAmount, $bankDest, $validated, $formattedNotes, $proofPath) {
+            $payment = DB::transaction(function () use ($invoice, $customer, $transferAmount, $bankDestChannel, $validated, $formattedNotes, $proofPath) {
                 return Payment::create([
                     'company_id' => $invoice->company_id ?: $customer->company_id,
                     'invoice_id' => $invoice->id,
                     'customer_id' => $customer->id,
                     'amount' => $transferAmount,
                     'payment_method' => 'transfer',
-                    'payment_channel' => $bankDest,
+                    'payment_channel' => $bankDestChannel,
                     'payment_date' => $validated['transfer_date'],
                     'reference_number' => !empty($validated['reference_number']) ? trim((string) $validated['reference_number']) : null,
                     'notes' => $formattedNotes,
@@ -1024,7 +1025,7 @@ class CustomerAreaController extends Controller
                     'action' => 'upload_transfer_proof',
                     'entity_type' => 'Payment',
                     'entity_id' => $payment->id,
-                    'notes' => "Pelanggan {$customer->customer_code} mengunggah bukti transfer manual Rp " . number_format($transferAmount, 0, ',', '.') . " untuk {$invoice->invoice_number} ke {$bankDest}.",
+                    'notes' => "Pelanggan {$customer->customer_code} mengunggah bukti transfer manual Rp " . number_format($transferAmount, 0, ',', '.') . " untuk {$invoice->invoice_number} ke {$bankDestFull}.",
                     'ip_address' => $request->ip(),
                 ]);
             } catch (\Throwable $e) {

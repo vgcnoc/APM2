@@ -60,6 +60,100 @@ class CustomerBillingController extends Controller
     }
 
     /**
+     * Cek apakah user berhak membatalkan/menghapus record setoran tertentu.
+     * - Setoran 'verified' hanya boleh dibatalkan oleh Admin / Finance / Validator atau pemilik izin 'customer_settlements_cancel'.
+     * - Setoran 'pending' boleh dibatalkan oleh Validator ATAU oleh petugas penagih yang menginput setoran tersebut sendiri.
+     */
+    private function canCancelSettlement(?\App\Models\User $user, Payment $payment): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        if ($this->canValidateSettlements($user)) {
+            return true;
+        }
+
+        if (method_exists($user, 'can') && $user->can('customer_settlements_cancel')) {
+            return true;
+        }
+
+        if ($payment->status === 'pending' && $payment->collected_by && (int) $payment->collected_by === (int) $user->id) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Terapkan filter pencarian, petugas/sumber, metode, bukti foto, dan tanggal secara konsisten
+     * di halaman Validasi Setoran, kartu statistik, dan Cetak/PDF.
+     */
+    private function applySettlementCommonFilters($query, Request $request, bool $includeDateFilter = true): void
+    {
+        if ($request->filled('search')) {
+            $search = trim((string) $request->search);
+            $query->where(function ($q) use ($search) {
+                $q->whereHas('customer', function ($cq) use ($search) {
+                    $cq->where('name', 'like', "%{$search}%")
+                        ->orWhere('phone', 'like', "%{$search}%")
+                        ->orWhere('customer_code', 'like', "%{$search}%");
+                })->orWhereHas('invoice', function ($iq) use ($search) {
+                    $iq->where('invoice_number', 'like', "%{$search}%");
+                })->orWhereHas('collector', function ($colq) use ($search) {
+                    $colq->where('name', 'like', "%{$search}%");
+                })->orWhere('notes', 'like', "%{$search}%")
+                  ->orWhere('reference_number', 'like', "%{$search}%")
+                  ->orWhere('payment_channel', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('collector_id')) {
+            $colFilter = (string) $request->collector_id;
+            if ($colFilter === 'self_transfer') {
+                $query->whereNull('collected_by')
+                    ->where(function ($q) {
+                        $q->whereNull('payment_method')->orWhere('payment_method', '!=', 'payment_gateway');
+                    });
+            } elseif ($colFilter === 'payment_gateway') {
+                $query->where('payment_method', 'payment_gateway');
+            } elseif (is_numeric($colFilter)) {
+                $query->where('collected_by', (int) $colFilter);
+            }
+        }
+
+        if ($request->filled('payment_method')) {
+            $method = strtolower(trim((string) $request->payment_method));
+            if (in_array($method, ['loket', 'reseller_balance'], true)) {
+                $query->whereIn('payment_method', ['loket', 'reseller_balance']);
+            } elseif (in_array($method, ['cash', 'tunai'], true)) {
+                $query->whereIn('payment_method', ['cash', 'tunai']);
+            } else {
+                $query->where('payment_method', $method);
+            }
+        }
+
+        if ($request->filled('has_proof')) {
+            if ($request->has_proof === 'with_proof') {
+                $query->whereNotNull('proof_image')->where('proof_image', '!=', '');
+            } elseif ($request->has_proof === 'without_proof') {
+                $query->where(function ($q) {
+                    $q->whereNull('proof_image')->orWhere('proof_image', '');
+                });
+            }
+        }
+
+        if ($includeDateFilter) {
+            if ($request->filled('start_date')) {
+                $query->whereDate('payment_date', '>=', $request->start_date);
+            }
+            if ($request->filled('end_date')) {
+                $query->whereDate('payment_date', '<=', $request->end_date);
+            }
+        }
+    }
+
+    /**
      * Format nama bulan Indonesia lengkap / singkat.
      */
     private function formatIndonesianMonth(int $year, int $month, bool $short = false): string
@@ -755,154 +849,193 @@ class CustomerBillingController extends Controller
     {
         $user = auth()->user();
         $isAdmin = $this->canValidateSettlements($user);
+        $canCancelVerified = $isAdmin || ($user && method_exists($user, 'can') && $user->can('customer_settlements_cancel'));
+        $hasGlobalSettlementView = $user && (
+            $user->isAdmin()
+            || $user->isSuperAdmin()
+            || (method_exists($user, 'can') && (
+                $user->can('invoices_view_all')
+                || $user->can('customer_billing_view_all')
+                || $user->can('customers_all_view_all')
+            ))
+            || ($isAdmin && !(method_exists($user, 'can') && ($user->can('customer_billing_view_area') || $user->can('invoices_view_area'))))
+        );
+        $userAccessibleAreaIds = ($user && !$hasGlobalSettlementView)
+            ? $user->getAccessibleAreaIds()
+            : [];
 
-        $activeTab = $request->get('tab', 'pending');
-        
-        $baseQuery = Payment::whereHas('invoice', function($q) {
-            $q->where('is_reseller_balance', false);
-        });
+        $activeTab = in_array($request->get('tab'), ['pending', 'verified'], true)
+            ? $request->get('tab')
+            : 'pending';
 
-        if (!$isAdmin && $user) {
-            $baseQuery->where('collected_by', $user->id);
-        }
+        $makeBaseQuery = function () use ($isAdmin, $user, $userAccessibleAreaIds) {
+            $q = Payment::whereHas('invoice', function ($iq) {
+                $iq->where('is_reseller_balance', false);
+            });
 
-        // Hitung statistik untuk cards ringkasan
+            if (!$isAdmin && $user) {
+                $q->where('collected_by', $user->id);
+            } elseif (!empty($userAccessibleAreaIds)) {
+                $q->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+            }
+
+            return $q;
+        };
+
+        // Base query dengan filter non-tanggal (untuk kartu Hari Ini & Bulan Ini)
+        $statsNoDateQuery = $makeBaseQuery();
+        $this->applySettlementCommonFilters($statsNoDateQuery, $request, false);
+
+        // Base query dengan seluruh filter aktif termasuk tanggal (agar kartu & badge tab Menunggu/Tervalidasi 100% cocok dengan isi tabel)
+        $statsFilteredQuery = $makeBaseQuery();
+        $this->applySettlementCommonFilters($statsFilteredQuery, $request, true);
+
         $todayStr = now()->toDateString();
+        $nowObj = now();
         $stats = [
-            'pending_count' => (clone $baseQuery)->where('status', 'pending')->count(),
-            'pending_amount' => (float) (clone $baseQuery)->where('status', 'pending')->sum('amount'),
-            'today_verified_count' => (clone $baseQuery)->where('status', 'verified')->whereDate('updated_at', $todayStr)->count(),
-            'today_verified_amount' => (float) (clone $baseQuery)->where('status', 'verified')->whereDate('updated_at', $todayStr)->sum('amount'),
-            'month_verified_count' => (clone $baseQuery)->where('status', 'verified')->whereMonth('payment_date', now()->month)->whereYear('payment_date', now()->year)->count(),
-            'month_verified_amount' => (float) (clone $baseQuery)->where('status', 'verified')->whereMonth('payment_date', now()->month)->whereYear('payment_date', now()->year)->sum('amount'),
-            'total_verified_count' => (clone $baseQuery)->where('status', 'verified')->count(),
-            'total_verified_amount' => (float) (clone $baseQuery)->where('status', 'verified')->sum('amount'),
+            'pending_count' => (clone $statsFilteredQuery)->where('status', 'pending')->count(),
+            'pending_amount' => (float) (clone $statsFilteredQuery)->where('status', 'pending')->sum('amount'),
+            'today_verified_count' => (clone $statsNoDateQuery)->where('status', 'verified')->whereDate('payment_date', $todayStr)->count(),
+            'today_verified_amount' => (float) (clone $statsNoDateQuery)->where('status', 'verified')->whereDate('payment_date', $todayStr)->sum('amount'),
+            'month_verified_count' => (clone $statsNoDateQuery)->where('status', 'verified')->whereYear('payment_date', $nowObj->year)->whereMonth('payment_date', $nowObj->month)->count(),
+            'month_verified_amount' => (float) (clone $statsNoDateQuery)->where('status', 'verified')->whereYear('payment_date', $nowObj->year)->whereMonth('payment_date', $nowObj->month)->sum('amount'),
+            'total_verified_count' => (clone $statsFilteredQuery)->where('status', 'verified')->count(),
+            'total_verified_amount' => (float) (clone $statsFilteredQuery)->where('status', 'verified')->sum('amount'),
+            'today_date' => $todayStr,
+            'month_start' => $nowObj->copy()->startOfMonth()->toDateString(),
+            'month_end' => $nowObj->copy()->endOfMonth()->toDateString(),
         ];
 
-        $query = Payment::with(['invoice.payments', 'customer', 'collector'])
-            ->whereHas('invoice', function($q) {
-                $q->where('is_reseller_balance', false);
-            });
-
-        if (!$isAdmin && $user) {
-            $query->where('collected_by', $user->id);
-        }
+        $query = $makeBaseQuery()->with(['invoice.payments', 'customer', 'collector']);
+        $this->applySettlementCommonFilters($query, $request, true);
 
         if ($activeTab === 'verified') {
-            $query->where('status', 'verified');
+            $query->where('status', 'verified')
+                ->orderByDesc('payment_date')
+                ->orderByDesc('id');
         } else {
-            $query->where('status', 'pending');
+            $query->where('status', 'pending')
+                ->orderByDesc('id');
         }
 
-        // Filter Pencarian (nama pelanggan, no invoice, penagih, catatan)
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->whereHas('customer', function($cq) use ($search) {
-                    $cq->where('name', 'like', "%{$search}%")
-                       ->orWhere('phone', 'like', "%{$search}%")
-                       ->orWhere('customer_code', 'like', "%{$search}%");
-                })->orWhereHas('invoice', function($iq) use ($search) {
-                    $iq->where('invoice_number', 'like', "%{$search}%");
-                })->orWhereHas('collector', function($colq) use ($search) {
-                    $colq->where('name', 'like', "%{$search}%");
-                })->orWhere('notes', 'like', "%{$search}%");
-            });
-        }
-
-        // Filter Petugas Penagih
-        if ($request->filled('collector_id')) {
-            $query->where('collected_by', $request->collector_id);
-        }
-
-        // Filter Metode Pembayaran
-        if ($request->filled('payment_method')) {
-            $query->where('payment_method', $request->payment_method);
-        }
-
-        // Filter Rentang Tanggal Terima
-        if ($request->filled('start_date') && $request->filled('end_date')) {
-            $query->whereBetween('payment_date', [$request->start_date, $request->end_date]);
-        } elseif ($request->filled('start_date')) {
-            $query->where('payment_date', '>=', $request->start_date);
-        } elseif ($request->filled('end_date')) {
-            $query->where('payment_date', '<=', $request->end_date);
-        }
-            
-        $payments = $query->latest('id')->paginate(10)
+        $perPage = max(10, min(100, (int) ($request->get('per_page', 10))));
+        $payments = $query->paginate($perPage)
             ->withQueryString()
-            ->through(function ($payment) {
+            ->through(function ($payment) use ($user) {
                 if ($payment->invoice) {
                     $verifiedPaid = $payment->invoice->payments->where('status', 'verified')->sum('amount');
                     $pendingPaid = $payment->invoice->payments->where('status', 'pending')->sum('amount');
-                    
+
                     $payment->invoice->setAttribute('remaining', max(0, $payment->invoice->amount - $verifiedPaid));
                     $payment->invoice->setAttribute('total_paid', $verifiedPaid);
                     $payment->invoice->setAttribute('pending_amount', $pendingPaid);
                 }
+                $payment->setAttribute('payment_date_ymd', $payment->payment_date ? Carbon::parse($payment->payment_date)->format('Y-m-d') : null);
+                $payment->setAttribute('created_date_ymd', $payment->created_at ? $payment->created_at->copy()->timezone('Asia/Jakarta')->format('Y-m-d') : null);
+                $payment->setAttribute('created_time_wib', $payment->created_at ? $payment->created_at->copy()->timezone('Asia/Jakarta')->format('H:i') : null);
+                $payment->setAttribute('created_short_wib', $payment->created_at ? $payment->created_at->copy()->timezone('Asia/Jakarta')->translatedFormat('d M, H:i') : null);
+                $payment->setAttribute('can_cancel', $this->canCancelSettlement($user, $payment));
                 return $payment;
             });
 
-        // Daftar penagih untuk opsi filter
-        $collectors = \App\Models\User::forAssignment()
-            ->where('is_active', true)
-            ->where(function($q) {
-                $q->whereHas('roles', fn($rq) => $rq->whereIn('name', ['penagih', 'admin', 'super admin', 'biller', 'teknisi', 'teknisi-2']))
-                  ->orWhereIn('id', Payment::select('collected_by')->whereNotNull('collected_by'));
-            })
-            ->orderBy('name')
-            ->get(['id', 'name']);
+        // Daftar penagih untuk opsi filter (termasuk seluruh user perusahaan yang pernah mencatat pembayaran + karyawan aktif)
+        if (!$isAdmin && $user) {
+            $collectors = \App\Models\User::where('id', $user->id)->get(['id', 'name']);
+        } else {
+            $collectorUserIds = Payment::whereNotNull('collected_by')->distinct()->pluck('collected_by');
+            $eligibleCollectorIds = \App\Models\User::forAssignment()
+                ->where('is_active', true)
+                ->whereHas('roles', fn ($rq) => $rq->whereIn('name', ['penagih', 'kolektor', 'kolektor & sales', 'sales', 'admin', 'super admin', 'biller', 'teknisi', 'teknisi-2', 'hrd & finance', 'finance']))
+                ->pluck('id');
+
+            $mergedIds = $collectorUserIds->merge($eligibleCollectorIds)->filter()->unique()->values();
+            $collectors = $mergedIds->isEmpty()
+                ? collect()
+                : \App\Models\User::forCurrentCompany()
+                    ->whereIn('id', $mergedIds)
+                    ->orderBy('name')
+                    ->get(['id', 'name']);
+        }
 
         return Inertia::render('CustomerBilling/Settlements', [
             'payments' => $payments,
             'activeTab' => $activeTab,
             'stats' => $stats,
             'is_admin' => $isAdmin,
-            'filters' => $request->only(['search', 'collector_id', 'payment_method', 'start_date', 'end_date', 'tab']),
+            'can_approve' => $isAdmin,
+            'can_cancel_verified' => $canCancelVerified,
+            'filters' => [
+                'search' => (string) $request->get('search', ''),
+                'collector_id' => (string) $request->get('collector_id', ''),
+                'payment_method' => (string) $request->get('payment_method', ''),
+                'has_proof' => (string) $request->get('has_proof', ''),
+                'start_date' => (string) $request->get('start_date', ''),
+                'end_date' => (string) $request->get('end_date', ''),
+                'per_page' => $perPage,
+                'tab' => $activeTab,
+            ],
             'collectors' => $collectors,
         ]);
     }
 
     /**
-     * Admin menyetujui setoran penagih
+     * Admin / Finance menyetujui setoran penagih atau bukti transfer mandiri pelanggan.
      */
     public function approve(Request $request, Payment $payment)
     {
-        if ($payment->status !== 'pending') {
-            return back()->with('error', 'Pembayaran ini sudah tidak berstatus pending.');
+        $user = $request->user();
+        if (!$this->canValidateSettlements($user)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk memvalidasi setoran pelanggan.');
         }
 
         DB::beginTransaction();
         try {
-            $payment->update([
-                'status' => 'verified'
-            ]);
+            $lockedPayment = Payment::with(['invoice.customer', 'collector'])->lockForUpdate()->findOrFail($payment->id);
 
-            $invoice = $payment->invoice;
-            
-            // Sync status invoice
-            $totalPaid = $invoice->payments()->where('status', 'verified')->sum('amount');
-            
-            if ($totalPaid >= $invoice->amount) {
-                $invoice->update(['status' => 'paid']);
-                if ($invoice->customer) app(\App\Services\BillingIsolationService::class)->releaseAfterPayment($invoice->customer);
-            } elseif ($totalPaid > 0) {
-                $invoice->update(['status' => 'partial']);
+            if ($lockedPayment->status !== 'pending') {
+                DB::rollBack();
+                return back()->with('error', 'Pembayaran ini sudah diproses sebelumnya dan tidak lagi berstatus menunggu.');
             }
 
-            // AUTO INCENTIVE GENERATION
-            // Jika penagih (collector) memiliki incentive_rate > 0, berikan insentif
-            $collectorId = $payment->collected_by ?? $payment->collector?->id;
-            if ($payment->collector && $payment->collector->incentive_rate > 0 && $collectorId) {
-                \App\Models\Incentive::create([
-                    'user_id' => $collectorId,
-                    'amount' => $payment->collector->incentive_rate,
-                    'type' => 'auto',
-                    'description' => 'Insentif penagihan Invoice: ' . $invoice->invoice_number,
-                    'reference_id' => 'payment_' . $payment->id,
-                    'incentive_date' => now(),
-                    'status' => 'pending'
+            $invoice = $lockedPayment->invoice;
+            if (!$invoice || $invoice->is_reseller_balance) {
+                DB::rollBack();
+                return back()->with('error', 'Tagihan pelanggan tidak valid atau bukan merupakan tagihan pelanggan reguler.');
+            }
+
+            // Payment::saved() otomatis menyinkronkan status invoice & membuka isolir jika lunas
+            $lockedPayment->update([
+                'status' => 'verified',
+            ]);
+
+            // AUTO INCENTIVE GENERATION (idempoten via firstOrCreate agar tidak pernah dobel)
+            $collectorId = $lockedPayment->collected_by ?? $lockedPayment->collector?->id;
+            if ($lockedPayment->collector && $lockedPayment->collector->incentive_rate > 0 && $collectorId) {
+                \App\Models\Incentive::firstOrCreate(
+                    ['reference_id' => 'payment_' . $lockedPayment->id],
+                    [
+                        'user_id' => $collectorId,
+                        'amount' => $lockedPayment->collector->incentive_rate,
+                        'type' => 'auto',
+                        'description' => 'Insentif penagihan Invoice: ' . $invoice->invoice_number,
+                        'incentive_date' => now(),
+                        'status' => 'pending',
+                    ]
+                );
+            }
+
+            try {
+                \App\Models\AuditLog::create([
+                    'user_id' => $user?->id,
+                    'user_name' => $user?->name ?? 'System',
+                    'role' => $user?->role ?? 'admin',
+                    'action' => 'approve_customer_settlement',
+                    'entity_type' => 'Payment',
+                    'entity_id' => $lockedPayment->id,
+                    'notes' => "Memvalidasi setoran pelanggan {$invoice->invoice_number} sebesar Rp " . number_format((float) $lockedPayment->amount, 0, ',', '.'),
+                    'ip_address' => $request->ip(),
                 ]);
+            } catch (\Throwable $logErr) {
             }
 
             DB::commit();
@@ -914,38 +1047,61 @@ class CustomerBillingController extends Controller
     }
 
     /**
-     * Admin membatalkan setoran penagih
+     * Admin / Finance membatalkan setoran (atau penagih membatalkan setoran pending miliknya sendiri).
      */
     public function cancel(Request $request, Payment $payment)
     {
+        $user = $request->user();
+        if (!$this->canCancelSettlement($user, $payment)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk membatalkan setoran ini.');
+        }
+
         DB::beginTransaction();
         try {
-            $invoice = $payment->invoice;
+            $lockedPayment = Payment::with('invoice')->lockForUpdate()->findOrFail($payment->id);
+            $invoice = $lockedPayment->invoice;
+
+            if ($invoice && $invoice->is_reseller_balance) {
+                DB::rollBack();
+                return back()->with('error', 'Pembayaran ini bukan merupakan setoran tagihan pelanggan reguler.');
+            }
+
+            if (!$this->canCancelSettlement($user, $lockedPayment)) {
+                DB::rollBack();
+                abort(403, 'Setoran sudah tervalidasi dan hanya dapat dibatalkan oleh Finance / Admin.');
+            }
 
             // Hapus insentif pending jika ada yang terhubung
-            \App\Models\Incentive::where('reference_id', 'payment_' . $payment->id)
+            \App\Models\Incentive::where('reference_id', 'payment_' . $lockedPayment->id)
                 ->where('status', 'pending')
                 ->delete();
 
-            $isVerified = ($payment->status === 'verified');
+            $amountCopy = (float) $lockedPayment->amount;
+            $invNumCopy = $invoice?->invoice_number ?? ('INV#' . $lockedPayment->invoice_id);
+            $wasVerified = ($lockedPayment->status === 'verified');
+            $payIdCopy = $lockedPayment->id;
 
-            // Hapus record pembayaran
-            $payment->delete();
+            // Payment::deleted() otomatis menyinkronkan ulang status invoice & menghapus file proof_image
+            $lockedPayment->delete();
 
-            // Jika pembayaran tadinya sudah verified, sinkronkan ulang status invoice
-            if ($isVerified && $invoice) {
-                $totalPaid = $invoice->payments()->where('status', 'verified')->sum('amount');
-                if ($totalPaid >= $invoice->amount) {
-                    $invoice->update(['status' => 'paid']);
-                } elseif ($totalPaid > 0) {
-                    $invoice->update(['status' => 'partial']);
-                } else {
-                    $invoice->update(['status' => 'unpaid']);
-                }
+            try {
+                \App\Models\AuditLog::create([
+                    'user_id' => $user?->id,
+                    'user_name' => $user?->name ?? 'System',
+                    'role' => $user?->role ?? 'admin',
+                    'action' => 'cancel_customer_settlement',
+                    'entity_type' => 'Payment',
+                    'entity_id' => $payIdCopy,
+                    'notes' => 'Membatalkan/menghapus setoran ' . ($wasVerified ? 'tervalidasi' : 'pending') . " {$invNumCopy} sebesar Rp " . number_format($amountCopy, 0, ',', '.'),
+                    'ip_address' => $request->ip(),
+                ]);
+            } catch (\Throwable $logErr) {
             }
 
             DB::commit();
-            return back()->with('success', 'Setoran penagih berhasil dibatalkan/dihapus.');
+            return back()->with('success', 'Setoran pembayaran berhasil dibatalkan dan status Invoice telah diperbarui.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $httpEx) {
+            throw $httpEx;
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->with('error', 'Gagal membatalkan setoran: ' . $e->getMessage());
@@ -1379,6 +1535,19 @@ class CustomerBillingController extends Controller
     {
         $user = auth()->user();
         $isAdmin = $this->canValidateSettlements($user);
+        $hasGlobalSettlementView = $user && (
+            $user->isAdmin()
+            || $user->isSuperAdmin()
+            || (method_exists($user, 'can') && (
+                $user->can('invoices_view_all')
+                || $user->can('customer_billing_view_all')
+                || $user->can('customers_all_view_all')
+            ))
+            || ($isAdmin && !(method_exists($user, 'can') && ($user->can('customer_billing_view_area') || $user->can('invoices_view_area'))))
+        );
+        $userAccessibleAreaIds = ($user && !$hasGlobalSettlementView)
+            ? $user->getAccessibleAreaIds()
+            : [];
 
         $scope = $request->get('scope', $request->get('tab', 'pending'));
         if (!in_array($scope, ['pending', 'verified', 'all'])) {
@@ -1386,34 +1555,39 @@ class CustomerBillingController extends Controller
         }
         $isPdf = ($request->get('mode') === 'pdf');
 
-        $baseQuery = Payment::whereHas('invoice', function ($q) {
-            $q->where('is_reseller_balance', false);
-        });
+        $makeBaseQuery = function () use ($isAdmin, $user, $userAccessibleAreaIds) {
+            $q = Payment::whereHas('invoice', function ($iq) {
+                $iq->where('is_reseller_balance', false);
+            });
+            if (!$isAdmin && $user) {
+                $q->where('collected_by', $user->id);
+            } elseif (!empty($userAccessibleAreaIds)) {
+                $q->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+            }
+            return $q;
+        };
 
-        if (!$isAdmin && $user) {
-            $baseQuery->where('collected_by', $user->id);
-        }
+        $statsNoDateQuery = $makeBaseQuery();
+        $this->applySettlementCommonFilters($statsNoDateQuery, $request, false);
+
+        $statsFilteredQuery = $makeBaseQuery();
+        $this->applySettlementCommonFilters($statsFilteredQuery, $request, true);
 
         $todayStr = now()->toDateString();
+        $nowObj = now();
         $stats = [
-            'pending_count' => (clone $baseQuery)->where('status', 'pending')->count(),
-            'pending_amount' => (float) (clone $baseQuery)->where('status', 'pending')->sum('amount'),
-            'today_verified_count' => (clone $baseQuery)->where('status', 'verified')->whereDate('updated_at', $todayStr)->count(),
-            'today_verified_amount' => (float) (clone $baseQuery)->where('status', 'verified')->whereDate('updated_at', $todayStr)->sum('amount'),
-            'month_verified_count' => (clone $baseQuery)->where('status', 'verified')->whereMonth('payment_date', now()->month)->whereYear('payment_date', now()->year)->count(),
-            'month_verified_amount' => (float) (clone $baseQuery)->where('status', 'verified')->whereMonth('payment_date', now()->month)->whereYear('payment_date', now()->year)->sum('amount'),
-            'total_verified_count' => (clone $baseQuery)->where('status', 'verified')->count(),
-            'total_verified_amount' => (float) (clone $baseQuery)->where('status', 'verified')->sum('amount'),
+            'pending_count' => (clone $statsFilteredQuery)->where('status', 'pending')->count(),
+            'pending_amount' => (float) (clone $statsFilteredQuery)->where('status', 'pending')->sum('amount'),
+            'today_verified_count' => (clone $statsNoDateQuery)->where('status', 'verified')->whereDate('payment_date', $todayStr)->count(),
+            'today_verified_amount' => (float) (clone $statsNoDateQuery)->where('status', 'verified')->whereDate('payment_date', $todayStr)->sum('amount'),
+            'month_verified_count' => (clone $statsNoDateQuery)->where('status', 'verified')->whereYear('payment_date', $nowObj->year)->whereMonth('payment_date', $nowObj->month)->count(),
+            'month_verified_amount' => (float) (clone $statsNoDateQuery)->where('status', 'verified')->whereYear('payment_date', $nowObj->year)->whereMonth('payment_date', $nowObj->month)->sum('amount'),
+            'total_verified_count' => (clone $statsFilteredQuery)->where('status', 'verified')->count(),
+            'total_verified_amount' => (float) (clone $statsFilteredQuery)->where('status', 'verified')->sum('amount'),
         ];
 
-        $query = Payment::with(['invoice.payments', 'customer', 'collector'])
-            ->whereHas('invoice', function ($q) {
-                $q->where('is_reseller_balance', false);
-            });
-
-        if (!$isAdmin && $user) {
-            $query->where('collected_by', $user->id);
-        }
+        $query = $makeBaseQuery()->with(['invoice.payments', 'customer', 'collector']);
+        $this->applySettlementCommonFilters($query, $request, true);
 
         if ($scope === 'verified') {
             $query->where('status', 'verified');
@@ -1421,46 +1595,44 @@ class CustomerBillingController extends Controller
             $query->where('status', 'pending');
         }
 
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->whereHas('customer', function ($cq) use ($search) {
-                    $cq->where('name', 'like', "%{$search}%")
-                        ->orWhere('phone', 'like', "%{$search}%")
-                        ->orWhere('customer_code', 'like', "%{$search}%");
-                })->orWhereHas('invoice', function ($iq) use ($search) {
-                    $iq->where('invoice_number', 'like', "%{$search}%");
-                })->orWhereHas('collector', function ($colq) use ($search) {
-                    $colq->where('name', 'like', "%{$search}%");
-                })->orWhere('notes', 'like', "%{$search}%");
-            });
-        }
-
         $collectorFilterName = null;
         if ($request->filled('collector_id')) {
-            $query->where('collected_by', $request->collector_id);
-            $colUser = \App\Models\User::find($request->collector_id);
-            if ($colUser) {
-                $collectorFilterName = $colUser->name;
+            if ($request->collector_id === 'self_transfer') {
+                $collectorFilterName = 'Upload Mandiri Pelanggan (Client Area)';
+            } elseif ($request->collector_id === 'payment_gateway') {
+                $collectorFilterName = 'Payment Gateway Otomatis';
+            } elseif (is_numeric($request->collector_id)) {
+                $colUser = \App\Models\User::find((int) $request->collector_id);
+                if ($colUser) {
+                    $collectorFilterName = $colUser->name;
+                }
             }
         }
 
-        if ($request->filled('payment_method')) {
-            $query->where('payment_method', $request->payment_method);
-        }
+        $totalMatchingCount = (clone $query)->count();
+        $maxExportRows = $isPdf ? 800 : 3000;
 
-        if ($request->filled('start_date') && $request->filled('end_date')) {
-            $query->whereBetween('payment_date', [$request->start_date, $request->end_date]);
-        } elseif ($request->filled('start_date')) {
-            $query->where('payment_date', '>=', $request->start_date);
-        } elseif ($request->filled('end_date')) {
-            $query->where('payment_date', '<=', $request->end_date);
-        }
-
-        $paymentRows = $query->latest('id')->limit(600)->get()->map(function ($payment) {
+        $paymentRows = $query->orderByDesc('payment_date')->orderByDesc('id')->limit($maxExportRows)->get()->map(function ($payment) {
             $inv = $payment->invoice;
             $verifiedPaid = $inv ? (float) $inv->payments->where('status', 'verified')->sum('amount') : 0;
             $invRemaining = $inv ? max(0, (float) $inv->amount - $verifiedPaid) : 0;
+
+            $collectorLabel = $payment->collector?->name;
+            if (!$collectorLabel) {
+                $collectorLabel = ($payment->payment_method === 'payment_gateway')
+                    ? 'Payment Gateway'
+                    : 'Upload Mandiri (Client Area)';
+            }
+
+            $rawMethod = strtolower((string) ($payment->payment_method ?? 'cash'));
+            $methodLabel = match ($rawMethod) {
+                'cash', 'tunai' => 'TUNAI',
+                'transfer' => 'TRANSFER',
+                'payment_gateway' => 'PAYMENT GATEWAY',
+                'qris' => 'QRIS',
+                'loket', 'reseller_balance' => 'LOKET MITRA',
+                default => strtoupper(str_replace('_', ' ', $rawMethod ?: 'TUNAI')),
+            };
 
             return [
                 'id' => $payment->id,
@@ -1469,8 +1641,8 @@ class CustomerBillingController extends Controller
                 'customer_name' => $payment->customer?->name ?? 'Pelanggan',
                 'customer_code' => $payment->customer?->customer_code ?? '-',
                 'customer_phone' => $payment->customer?->phone ?? '-',
-                'collector_name' => $payment->collector?->name ?? 'Kasir / Admin',
-                'payment_method' => $payment->payment_method ?? 'cash',
+                'collector_name' => $collectorLabel,
+                'payment_method' => $methodLabel,
                 'amount' => (float) $payment->amount,
                 'invoice_remaining' => $invRemaining,
                 'status' => $payment->status,
@@ -1504,6 +1676,7 @@ class CustomerBillingController extends Controller
             'logoBase64' => $logoBase64,
             'stats' => $stats,
             'paymentRows' => $paymentRows,
+            'totalMatchingCount' => $totalMatchingCount,
         ];
 
         if ($isPdf) {

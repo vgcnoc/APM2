@@ -1,111 +1,133 @@
 <template>
-    <AppLayout title="Pelunasan Pelanggan" subtitle="Verifikasi penerimaan uang dari Penagih">
+    <AppLayout title="Pelunasan Pelanggan" subtitle="Verifikasi penerimaan setoran penagih & bukti transfer pelanggan">
         <div class="w-full max-w-7xl mx-auto min-w-0 space-y-5 sm:space-y-6 pb-12 font-sans">
-            
+
             <!-- Alert Messages -->
-            <div v-if="$page.props.flash?.success" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-2xl text-sm font-medium shadow-sm flex items-center gap-2">
+            <div v-if="$page.props.flash?.success" class="bg-green-50 dark:bg-emerald-950/50 border border-green-200 dark:border-emerald-800 text-green-700 dark:text-emerald-300 px-4 py-3 rounded-2xl text-sm font-medium shadow-sm flex items-center gap-2">
                 <span>✅</span>
                 <span>{{ $page.props.flash.success }}</span>
             </div>
-            <div v-if="$page.props.flash?.error" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl text-sm font-medium shadow-sm flex items-center gap-2">
+            <div v-if="$page.props.flash?.error" class="bg-red-50 dark:bg-rose-950/50 border border-red-200 dark:border-rose-800 text-red-700 dark:text-rose-300 px-4 py-3 rounded-2xl text-sm font-medium shadow-sm flex items-center gap-2">
                 <span>❌</span>
                 <span>{{ $page.props.flash.error }}</span>
             </div>
 
-            <!-- ── 4 RINGKASAN STATISTIK CARDS ── -->
+            <!-- ── 4 RINGKASAN STATISTIK CARDS (SEMUA INTERAKTIF & SINKRON 1:1 DENGAN TABEL) ── -->
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
-                
-                <!-- Card 1: Menunggu Validasi (Klik untuk filter tab pending) -->
-                <div 
-                    @click="switchTab('pending')"
+
+                <!-- Card 1: Menunggu Validasi -->
+                <div
+                    @click="selectCardShortcut('pending')"
                     class="cursor-pointer rounded-2xl p-4 sm:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
                     :class="[
                         activeTab === 'pending'
-                            ? 'bg-amber-50/90 border-amber-300 ring-2 ring-amber-500 shadow-md'
-                            : 'bg-white border-gray-200/80 hover:border-amber-200 hover:bg-amber-50/20 shadow-xs'
+                            ? 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 ring-2 ring-amber-500 shadow-md'
+                            : 'bg-white dark:bg-slate-900 border-gray-200/80 dark:border-slate-800 hover:border-amber-200 dark:hover:border-amber-800 hover:bg-amber-50/20 shadow-xs'
                     ]"
                 >
                     <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-amber-800 flex items-center gap-1.5 min-w-0 truncate">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1.5 min-w-0 truncate">
                             <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
                             <span class="truncate">Menunggu Validasi</span>
                         </span>
-                        <span v-if="activeTab === 'pending'" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 border border-amber-300 shrink-0">
+                        <span v-if="activeTab === 'pending'" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 shrink-0">
                             Aktif
                         </span>
                     </div>
-                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-amber-700 break-words leading-tight">
+                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-amber-700 dark:text-amber-400 break-words leading-tight">
                         Rp {{ formatRupiah(stats?.pending_amount || 0) }}
                     </div>
-                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-amber-800 font-semibold">
+                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-amber-800 dark:text-amber-300 font-semibold">
                         <span>{{ stats?.pending_count || 0 }} Setoran Menunggu</span>
                         <span class="text-xs">&rarr;</span>
                     </div>
                 </div>
 
-                <!-- Card 2: Tervalidasi Hari Ini -->
-                <div class="bg-white rounded-2xl p-4 sm:p-5 min-w-0 border border-gray-200/80 shadow-xs hover:border-sky-200 hover:bg-sky-50/20 transition-all duration-200">
+                <!-- Card 2: Tervalidasi Hari Ini (Berdasarkan Tanggal Terima Hari Ini) -->
+                <div
+                    @click="selectCardShortcut('today')"
+                    class="cursor-pointer rounded-2xl p-4 sm:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    :class="[
+                        isTodayShortcutActive
+                            ? 'bg-sky-50/90 dark:bg-sky-950/40 border-sky-300 dark:border-sky-700 ring-2 ring-sky-500 shadow-md'
+                            : 'bg-white dark:bg-slate-900 border-gray-200/80 dark:border-slate-800 hover:border-sky-200 dark:hover:border-sky-800 hover:bg-sky-50/20 shadow-xs'
+                    ]"
+                >
                     <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-sky-800 flex items-center gap-1.5 min-w-0 truncate">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300 flex items-center gap-1.5 min-w-0 truncate">
                             <span class="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0"></span>
                             <span class="truncate">Tervalidasi Hari Ini</span>
                         </span>
-                        <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200 shrink-0">
-                            Hari Ini
+                        <span
+                            class="text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 border"
+                            :class="isTodayShortcutActive ? 'bg-sky-200 dark:bg-sky-900 text-sky-900 dark:text-sky-200 border-sky-300 dark:border-sky-700' : 'bg-sky-100 dark:bg-sky-950 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800'"
+                        >
+                            {{ isTodayShortcutActive ? 'Aktif' : 'Hari Ini' }}
                         </span>
                     </div>
-                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-sky-700 break-words leading-tight">
+                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-sky-700 dark:text-sky-400 break-words leading-tight">
                         Rp {{ formatRupiah(stats?.today_verified_amount || 0) }}
                     </div>
-                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-sky-800 font-semibold">
+                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-sky-800 dark:text-sky-300 font-semibold">
                         <span>{{ stats?.today_verified_count || 0 }} Setoran Masuk</span>
-                        <span class="text-sky-500 text-xs">✓</span>
+                        <span class="text-sky-500 text-xs">&rarr;</span>
                     </div>
                 </div>
 
                 <!-- Card 3: Tervalidasi Bulan Ini -->
-                <div class="bg-white rounded-2xl p-4 sm:p-5 min-w-0 border border-gray-200/80 shadow-xs hover:border-indigo-200 hover:bg-indigo-50/20 transition-all duration-200">
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-800 flex items-center gap-1.5 min-w-0 truncate">
-                            <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0"></span>
-                            <span class="truncate">Tervalidasi Bulan Ini</span>
-                        </span>
-                        <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200 shrink-0">
-                            Bulan Ini
-                        </span>
-                    </div>
-                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-indigo-700 break-words leading-tight">
-                        Rp {{ formatRupiah(stats?.month_verified_amount || 0) }}
-                    </div>
-                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-indigo-800 font-semibold">
-                        <span>{{ stats?.month_verified_count || 0 }} Setoran Masuk</span>
-                        <span class="text-indigo-500 text-xs">📊</span>
-                    </div>
-                </div>
-
-                <!-- Card 4: Total Tervalidasi (Klik untuk filter tab verified) -->
-                <div 
-                    @click="switchTab('verified')"
+                <div
+                    @click="selectCardShortcut('month')"
                     class="cursor-pointer rounded-2xl p-4 sm:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
                     :class="[
-                        activeTab === 'verified'
-                            ? 'bg-emerald-50/90 border-emerald-300 ring-2 ring-emerald-500 shadow-md'
-                            : 'bg-white border-gray-200/80 hover:border-emerald-200 hover:bg-emerald-50/20 shadow-xs'
+                        isMonthShortcutActive
+                            ? 'bg-indigo-50/90 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700 ring-2 ring-indigo-500 shadow-md'
+                            : 'bg-white dark:bg-slate-900 border-gray-200/80 dark:border-slate-800 hover:border-indigo-200 dark:hover:border-indigo-800 hover:bg-indigo-50/20 shadow-xs'
                     ]"
                 >
                     <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5 min-w-0 truncate">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300 flex items-center gap-1.5 min-w-0 truncate">
+                            <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0"></span>
+                            <span class="truncate">Tervalidasi Bulan Ini</span>
+                        </span>
+                        <span
+                            class="text-[9px] font-bold px-2 py-0.5 rounded-full shrink-0 border"
+                            :class="isMonthShortcutActive ? 'bg-indigo-200 dark:bg-indigo-900 text-indigo-900 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700' : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'"
+                        >
+                            {{ isMonthShortcutActive ? 'Aktif' : 'Bulan Ini' }}
+                        </span>
+                    </div>
+                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-indigo-700 dark:text-indigo-400 break-words leading-tight">
+                        Rp {{ formatRupiah(stats?.month_verified_amount || 0) }}
+                    </div>
+                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-indigo-800 dark:text-indigo-300 font-semibold">
+                        <span>{{ stats?.month_verified_count || 0 }} Setoran Masuk</span>
+                        <span class="text-indigo-500 text-xs">&rarr;</span>
+                    </div>
+                </div>
+
+                <!-- Card 4: Total Tervalidasi -->
+                <div
+                    @click="selectCardShortcut('verified_all')"
+                    class="cursor-pointer rounded-2xl p-4 sm:p-5 min-w-0 border transition-all duration-200 transform hover:-translate-y-0.5 select-none"
+                    :class="[
+                        activeTab === 'verified' && !isTodayShortcutActive && !isMonthShortcutActive
+                            ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 ring-2 ring-emerald-500 shadow-md'
+                            : 'bg-white dark:bg-slate-900 border-gray-200/80 dark:border-slate-800 hover:border-emerald-200 dark:hover:border-emerald-800 hover:bg-emerald-50/20 shadow-xs'
+                    ]"
+                >
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5 min-w-0 truncate">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
                             <span class="truncate">Total Tervalidasi</span>
                         </span>
-                        <span v-if="activeTab === 'verified'" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 border border-emerald-300 shrink-0">
+                        <span v-if="activeTab === 'verified' && !isTodayShortcutActive && !isMonthShortcutActive" class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-200 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 shrink-0">
                             Aktif
                         </span>
                     </div>
-                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-emerald-700 break-words leading-tight">
+                    <div class="text-lg sm:text-xl 2xl:text-2xl font-black text-emerald-700 dark:text-emerald-400 break-words leading-tight">
                         Rp {{ formatRupiah(stats?.total_verified_amount || 0) }}
                     </div>
-                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-emerald-800 font-semibold">
+                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-emerald-800 dark:text-emerald-300 font-semibold">
                         <span>{{ stats?.total_verified_count || 0 }} Masuk Kas</span>
                         <span class="text-xs">&rarr;</span>
                     </div>
@@ -114,22 +136,22 @@
             </div>
 
             <!-- ── FILTER BAR ── -->
-            <div class="bg-white rounded-2xl shadow-xs border border-gray-200/80 p-4 sm:p-5 transition-all min-w-0">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-200/80 dark:border-slate-800 p-4 sm:p-5 transition-all min-w-0">
                 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 items-end">
-                    
+
                     <!-- Search Input -->
                     <div class="xl:col-span-4 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
                             Pencarian Data
                         </label>
                         <div class="relative">
-                            <input 
-                                type="text" 
-                                v-model="filterForm.search" 
+                            <input
+                                type="text"
+                                v-model="filterForm.search"
                                 @input="onSearchInput"
                                 @keyup.enter="applyFilters"
-                                placeholder="Cari nama, hp, invoice, penagih, catatan..." 
-                                class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 pl-8 pr-3 py-2 transition-colors"
+                                placeholder="Cari nama, ID, HP, invoice, rekening, catatan..."
+                                class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 pl-8 pr-3 py-2 transition-colors"
                             />
                             <svg class="w-4 h-4 text-gray-400 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -137,98 +159,139 @@
                         </div>
                     </div>
 
-                    <!-- Filter Petugas Penagih -->
+                    <!-- Filter Petugas / Sumber Setoran -->
                     <div class="xl:col-span-3 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                            Petugas Penagih
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                            Petugas / Sumber Setoran
                         </label>
-                        <select 
-                            v-model="filterForm.collector_id" 
+                        <select
+                            v-model="filterForm.collector_id"
                             @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
+                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
                         >
-                            <option value="">Semua Petugas Penagih</option>
-                            <option v-for="c in collectors" :key="c.id" :value="c.id">
-                                {{ c.name }}
-                            </option>
+                            <option value="">Semua Petugas &amp; Sumber</option>
+                            <optgroup v-if="is_admin" label="Sumber Mandiri &amp; Otomatis">
+                                <option value="self_transfer">📱 Upload Mandiri Pelanggan (Client Area)</option>
+                                <option value="payment_gateway">⚡ Payment Gateway Otomatis</option>
+                            </optgroup>
+                            <optgroup label="Petugas Penagih / Kasir">
+                                <option v-for="c in collectors" :key="c.id" :value="String(c.id)">
+                                    {{ c.name }}
+                                </option>
+                            </optgroup>
                         </select>
                     </div>
 
                     <!-- Filter Metode Pembayaran -->
-                    <div class="xl:col-span-3 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                            Metode Pembayaran
+                    <div class="xl:col-span-2 min-w-0">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                            Metode Bayar
                         </label>
-                        <select 
-                            v-model="filterForm.payment_method" 
+                        <select
+                            v-model="filterForm.payment_method"
                             @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
+                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
                         >
-                            <option value="">Semua Metode Pembayaran</option>
+                            <option value="">Semua Metode</option>
                             <option value="cash">Tunai (Cash)</option>
-                            <option value="transfer">Transfer Bank</option>
+                            <option value="transfer">Transfer Bank / E-Wallet</option>
+                            <option value="payment_gateway">Payment Gateway</option>
                             <option value="qris">QRIS</option>
-                            <option value="loket">Loket Mitra</option>
-                            <option value="other">Lainnya</option>
+                            <option value="reseller_balance">Loket Mitra / Reseller</option>
+                        </select>
+                    </div>
+
+                    <!-- Filter Bukti Foto -->
+                    <div class="xl:col-span-2 min-w-0">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                            Lampiran Bukti
+                        </label>
+                        <select
+                            v-model="filterForm.has_proof"
+                            @change="applyFilters"
+                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-2 transition-colors cursor-pointer"
+                        >
+                            <option value="">Semua Setoran</option>
+                            <option value="with_proof">🖼️ Ada Foto Bukti</option>
+                            <option value="without_proof">Tanpa Foto Bukti</option>
                         </select>
                     </div>
 
                     <!-- Action Buttons -->
-                    <div class="xl:col-span-2 flex items-center gap-2">
-                        <button 
+                    <div class="xl:col-span-1 flex items-center gap-1.5">
+                        <button
                             @click="applyFilters"
-                            type="button" 
-                            class="flex-1 inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2 px-3 rounded-xl transition shadow-xs cursor-pointer"
+                            type="button"
+                            class="flex-1 inline-flex items-center justify-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2 px-3 rounded-xl transition shadow-xs cursor-pointer"
+                            title="Terapkan Filter"
                         >
                             <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
-                            Filter
+                            <span class="xl:hidden">Filter</span>
                         </button>
-                        <button 
+                        <button
                             v-if="hasActiveFilters"
-                            @click="resetFilters" 
-                            type="button" 
+                            @click="resetFilters"
+                            type="button"
                             title="Reset Semua Filter"
-                            class="inline-flex items-center justify-center bg-gray-100 hover:bg-rose-50 hover:text-rose-600 text-gray-600 text-xs font-bold py-2 px-3 rounded-xl transition border border-gray-200 cursor-pointer shrink-0"
+                            class="inline-flex items-center justify-center bg-gray-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-600 text-gray-600 dark:text-slate-300 text-xs font-bold py-2 px-2.5 rounded-xl transition border border-gray-200 dark:border-slate-700 cursor-pointer shrink-0"
                         >
-                            Reset
+                            ↺
                         </button>
                     </div>
 
                 </div>
 
-                <!-- Date Range Row -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 mt-3 pt-3 border-t border-gray-100 items-center">
-                    <div class="xl:col-span-4 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
+                <!-- Date Range & Export Row -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 mt-3 pt-3 border-t border-gray-100 dark:border-slate-800 items-end">
+                    <div class="xl:col-span-3 min-w-0">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
                             Tanggal Terima Dari
                         </label>
-                        <input 
-                            type="date" 
-                            v-model="filterForm.start_date" 
+                        <input
+                            type="date"
+                            v-model="filterForm.start_date"
                             @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
+                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
                         />
                     </div>
-                    <div class="xl:col-span-4 min-w-0">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">
+                    <div class="xl:col-span-3 min-w-0">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
                             Sampai Dengan Tanggal
                         </label>
-                        <input 
-                            type="date" 
-                            v-model="filterForm.end_date" 
+                        <input
+                            type="date"
+                            v-model="filterForm.end_date"
                             @change="applyFilters"
-                            class="block w-full text-xs rounded-xl border-gray-300 bg-gray-50/50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
+                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
                         />
                     </div>
-                    <div class="sm:col-span-2 xl:col-span-4 flex flex-wrap items-center justify-start xl:justify-end gap-2 text-xs text-gray-500 pt-1 xl:pt-4">
-                        <span v-if="hasActiveFilters" class="inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 px-3 py-1 rounded-xl border border-amber-200 font-bold text-xs">
+                    <div class="sm:col-span-2 xl:col-span-6 flex flex-wrap items-center justify-start xl:justify-end gap-2 text-xs text-gray-500 dark:text-slate-400">
+                        <button
+                            v-if="hasActiveFilters"
+                            type="button"
+                            @click="resetFilters"
+                            class="inline-flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 text-amber-700 dark:text-amber-300 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-amber-800 font-bold text-xs cursor-pointer transition"
+                            title="Klik untuk menghapus semua filter"
+                        >
                             <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                            Filter sedang aktif
-                        </span>
+                            Reset Filter
+                        </button>
+
+                        <select
+                            v-model="filterForm.per_page"
+                            @change="applyFilters"
+                            class="text-xs font-bold rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-800 text-gray-800 dark:text-slate-100 py-1.5 pl-2.5 pr-7 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 cursor-pointer"
+                            title="Jumlah baris per halaman"
+                        >
+                            <option :value="10">10 / hal</option>
+                            <option :value="25">25 / hal</option>
+                            <option :value="50">50 / hal</option>
+                            <option :value="100">100 / hal</option>
+                        </select>
 
                         <select
                             v-model="exportScope"
-                            class="text-xs font-bold rounded-xl border-gray-300 bg-gray-50/80 text-gray-800 py-1.5 pl-3 pr-7 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 cursor-pointer"
+                            class="text-xs font-bold rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-800 text-gray-800 dark:text-slate-100 py-1.5 pl-3 pr-7 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 cursor-pointer"
                         >
                             <option value="active">Tab Aktif Saat Ini</option>
                             <option value="pending">Menunggu Validasi</option>
@@ -239,8 +302,8 @@
                         <button
                             type="button"
                             @click="openExportSettlements('print')"
-                            class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
-                            title="Cetak (Print) Daftar Setoran Penagih"
+                            class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
+                            title="Cetak (Print) Daftar Setoran Pelanggan"
                         >
                             <span>🖨️ Print</span>
                         </button>
@@ -249,7 +312,7 @@
                             type="button"
                             @click="openExportSettlements('pdf')"
                             class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
-                            title="Download PDF Daftar Setoran Penagih"
+                            title="Download PDF Daftar Setoran Pelanggan"
                         >
                             <span>📄 PDF</span>
                         </button>
@@ -258,36 +321,45 @@
             </div>
 
             <!-- ── TABEL DAFTAR SETORAN ── -->
-            <div class="bg-white rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-gray-100 overflow-hidden min-w-0">
-                <div class="p-4 sm:p-6 border-b border-gray-100 bg-gray-50/50 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-gray-100 dark:border-slate-800 overflow-hidden min-w-0">
+                <div class="p-4 sm:p-6 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-900/60 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div class="min-w-0">
-                        <h3 class="text-base sm:text-lg font-bold text-gray-900">Validasi Setoran Penagih</h3>
-                        <p class="text-xs sm:text-sm text-gray-500">Uang yang sudah diterima penagih diverifikasi di sini.</p>
+                        <h3 class="text-base sm:text-lg font-bold text-gray-900 dark:text-slate-100">Validasi Setoran &amp; Bukti Transfer Pelanggan</h3>
+                        <p class="text-xs sm:text-sm text-gray-500 dark:text-slate-400">
+                            <template v-if="can_approve">
+                                Setoran penagih lapangan &amp; unggahan bukti transfer mandiri pelanggan (Client Area) diverifikasi di sini.
+                            </template>
+                            <template v-else>
+                                Menampilkan riwayat setoran penagihan lapangan Anda beserta status verifikasi kasir.
+                            </template>
+                        </p>
                     </div>
-                    
-                    <div class="flex bg-gray-200/70 p-1 rounded-xl w-full lg:w-auto max-w-full overflow-x-auto overscroll-x-contain gap-1">
-                        <button 
+
+                    <div class="flex bg-gray-200/70 dark:bg-slate-800 p-1 rounded-xl w-full lg:w-auto max-w-full overflow-x-auto overscroll-x-contain gap-1">
+                        <button
                             type="button"
-                            @click="switchTab('pending')" 
+                            @click="switchTab('pending')"
                             class="px-3.5 sm:px-4 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap text-center flex-1 lg:flex-none flex items-center justify-center gap-2 cursor-pointer shrink-0"
-                            :class="activeTab === 'pending' ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'">
+                            :class="activeTab === 'pending' ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-sm' : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200'"
+                        >
                             <span>Menunggu Validasi</span>
-                            <span 
+                            <span
                                 class="px-2 py-0.5 rounded-full text-[10px] font-black"
-                                :class="activeTab === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-gray-300/80 text-gray-700'"
+                                :class="activeTab === 'pending' ? 'bg-amber-100 dark:bg-amber-900/70 text-amber-800 dark:text-amber-200' : 'bg-gray-300/80 dark:bg-slate-700 text-gray-700 dark:text-slate-300'"
                             >
                                 {{ stats?.pending_count || 0 }}
                             </span>
                         </button>
-                        <button 
+                        <button
                             type="button"
-                            @click="switchTab('verified')" 
+                            @click="switchTab('verified')"
                             class="px-3.5 sm:px-4 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap text-center flex-1 lg:flex-none flex items-center justify-center gap-2 cursor-pointer shrink-0"
-                            :class="activeTab === 'verified' ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'">
+                            :class="activeTab === 'verified' ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-sm' : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200'"
+                        >
                             <span>Sudah Tervalidasi</span>
-                            <span 
+                            <span
                                 class="px-2 py-0.5 rounded-full text-[10px] font-black"
-                                :class="activeTab === 'verified' ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-300/80 text-gray-700'"
+                                :class="activeTab === 'verified' ? 'bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200' : 'bg-gray-300/80 dark:bg-slate-700 text-gray-700 dark:text-slate-300'"
                             >
                                 {{ stats?.total_verified_count || 0 }}
                             </span>
@@ -296,104 +368,136 @@
                 </div>
 
                 <div class="overflow-x-auto w-full overscroll-x-contain">
-                    <table class="min-w-full divide-y divide-gray-200">
-                        <thead class="bg-gray-50">
+                    <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-800">
+                        <thead class="bg-gray-50 dark:bg-slate-800/70">
                             <tr>
-                                <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Tanggal Terima</th>
-                                <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Pelanggan / Invoice</th>
-                                <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Penagih & Metode</th>
-                                <th scope="col" class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Rincian Pembayaran</th>
-                                <th scope="col" class="px-6 py-4 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Aksi</th>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Tanggal Terima</th>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Pelanggan / Invoice</th>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Penagih &amp; Metode</th>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Rincian Pembayaran</th>
+                                <th scope="col" class="px-5 py-3.5 text-right text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody class="bg-white divide-y divide-gray-200">
-                            <tr v-for="pay in payments.data" :key="pay.id" class="hover:bg-gray-50/50 transition-colors">
+                        <tbody class="bg-white dark:bg-slate-900 divide-y divide-gray-200 dark:divide-slate-800">
+                            <tr v-for="pay in payments.data" :key="pay.id" class="hover:bg-gray-50/60 dark:hover:bg-slate-800/40 transition-colors">
                                 <!-- Tanggal Terima -->
-                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                    <div class="font-semibold text-gray-800">
-                                        {{ new Date(pay.payment_date).toLocaleDateString('id-ID', {day: '2-digit', month: 'short', year: 'numeric'}) }}
+                                <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-slate-400 align-top">
+                                    <div class="font-bold text-gray-800 dark:text-slate-100">
+                                        {{ formatDateYmd(pay.payment_date_ymd || pay.payment_date) }}
                                     </div>
-                                    <div v-if="pay.created_at" class="text-[11px] text-gray-400">
-                                        {{ new Date(pay.created_at).toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'}) }} WIB
+                                    <div
+                                        v-if="pay.created_date_ymd && pay.payment_date_ymd && pay.created_date_ymd !== pay.payment_date_ymd"
+                                        class="text-[11px] text-amber-600 dark:text-amber-400 font-medium mt-0.5"
+                                        title="Tanggal input ke sistem berbeda dengan tanggal bayar/transfer"
+                                    >
+                                        Input: {{ pay.created_short_wib }} WIB
+                                    </div>
+                                    <div v-else-if="pay.created_time_wib" class="text-[11px] text-gray-400 dark:text-slate-500 mt-0.5">
+                                        {{ pay.created_time_wib }} WIB
                                     </div>
                                 </td>
 
                                 <!-- Pelanggan / Invoice -->
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <div class="text-sm font-bold text-gray-900">{{ pay.customer?.name || 'Unknown' }}</div>
-                                    <div class="text-xs text-gray-500 flex items-center gap-2 mt-0.5">
-                                        <span v-if="pay.customer?.customer_code" class="text-indigo-600 font-mono font-medium">{{ pay.customer.customer_code }}</span>
-                                        <span v-if="pay.customer?.phone" class="text-gray-400">({{ pay.customer.phone }})</span>
+                                <td class="px-5 py-4 whitespace-nowrap align-top">
+                                    <div class="text-sm font-bold text-gray-900 dark:text-slate-100">{{ pay.customer?.name || 'Pelanggan Tidak Dikenal' }}</div>
+                                    <div class="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
+                                        <span v-if="pay.customer?.customer_code" class="text-indigo-600 dark:text-indigo-400 font-mono font-semibold">{{ pay.customer.customer_code }}</span>
+                                        <span v-if="pay.customer?.phone" class="text-gray-400 dark:text-slate-500">({{ pay.customer.phone }})</span>
                                     </div>
-                                    <div class="text-[11px] font-mono text-gray-500 mt-0.5">
-                                        INV: <span class="font-semibold text-gray-700">{{ pay.invoice?.invoice_number }}</span>
+                                    <div class="text-[11px] font-mono text-gray-500 dark:text-slate-400 mt-0.5">
+                                        INV: <span class="font-semibold text-gray-700 dark:text-slate-200">{{ pay.invoice?.invoice_number || '-' }}</span>
                                     </div>
                                 </td>
 
-                                <!-- Penagih & Metode -->
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <div v-if="pay.collector?.name" class="text-sm font-semibold text-gray-900 flex items-center gap-1.5">
-                                        <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold inline-flex items-center justify-center">
+                                <!-- Penagih / Sumber & Metode -->
+                                <td class="px-5 py-4 align-top">
+                                    <div v-if="pay.collector?.name" class="text-sm font-semibold text-gray-900 dark:text-slate-100 flex items-center gap-1.5 whitespace-nowrap">
+                                        <span class="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold inline-flex items-center justify-center shrink-0">
                                             {{ pay.collector.name[0].toUpperCase() }}
                                         </span>
-                                        {{ pay.collector.name }}
+                                        <span>{{ pay.collector.name }}</span>
                                     </div>
-                                    <div v-else class="text-xs font-bold text-indigo-700 inline-flex items-center gap-1.5 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200">
-                                        <span>🏦</span>
-                                        <span>Transfer Mandiri Pelanggan</span>
+                                    <div
+                                        v-else-if="pay.payment_method === 'payment_gateway'"
+                                        class="text-xs font-bold text-teal-700 dark:text-teal-300 inline-flex items-center gap-1.5 bg-teal-50 dark:bg-teal-950/50 px-2.5 py-1 rounded-lg border border-teal-200 dark:border-teal-800 whitespace-nowrap"
+                                    >
+                                        <span>⚡</span>
+                                        <span>Payment Gateway Otomatis</span>
                                     </div>
-                                    <div class="mt-1 flex items-center gap-1.5 flex-wrap">
-                                        <span 
-                                            class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full capitalize"
+                                    <div
+                                        v-else
+                                        class="text-xs font-bold text-indigo-700 dark:text-indigo-300 inline-flex items-center gap-1.5 bg-indigo-50 dark:bg-indigo-950/50 px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800 whitespace-nowrap"
+                                    >
+                                        <span>📱</span>
+                                        <span>Upload Mandiri (Client Area)</span>
+                                    </div>
+
+                                    <div class="mt-1.5 flex items-center gap-1.5 flex-wrap max-w-[260px]">
+                                        <span
+                                            class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full"
                                             :class="getMethodBadgeClass(pay.payment_method)"
                                         >
-                                            {{ pay.payment_method || 'Tunai' }}
+                                            {{ formatMethodLabel(pay.payment_method) }}
                                         </span>
-                                        <span v-if="pay.payment_channel" class="text-[10px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full max-w-[180px] truncate" :title="pay.payment_channel">
+                                        <span
+                                            v-if="pay.payment_channel"
+                                            class="text-[10px] font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-lg break-words leading-tight"
+                                        >
                                             {{ pay.payment_channel }}
                                         </span>
                                     </div>
-                                    <div v-if="pay.reference_number" class="text-[10px] font-mono text-gray-500 mt-0.5">
+                                    <div v-if="pay.reference_number" class="text-[10px] font-mono text-gray-500 dark:text-slate-400 mt-1 break-all max-w-[260px]">
                                         Ref: {{ pay.reference_number }}
                                     </div>
                                 </td>
 
                                 <!-- Rincian Pembayaran -->
-                                <td class="px-6 py-4 whitespace-nowrap">
-                                    <div class="flex flex-col gap-1">
-                                        <div class="text-[11px] text-gray-500 font-medium">
+                                <td class="px-5 py-4 align-top">
+                                    <div class="flex flex-col gap-1 min-w-[200px] max-w-[300px]">
+                                        <div class="text-[11px] text-gray-500 dark:text-slate-400 font-medium">
                                             Tagihan: Rp {{ formatRupiah(pay.invoice?.amount || 0) }}
                                         </div>
-                                        <div class="text-sm font-black text-green-600 flex items-center gap-1">
-                                            <span class="bg-green-100 text-green-700 px-1.5 py-0.5 rounded text-[10px] uppercase font-bold">Setor</span>
-                                            Rp {{ formatRupiah(pay.amount) }}
+                                        <div
+                                            class="text-sm font-black flex items-center gap-1.5"
+                                            :class="pay.status === 'pending' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'"
+                                        >
+                                            <span
+                                                class="px-1.5 py-0.5 rounded text-[10px] uppercase font-bold"
+                                                :class="pay.status === 'pending' ? 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300' : 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'"
+                                            >
+                                                {{ pay.status === 'pending' ? 'Pending' : 'Setor' }}
+                                            </span>
+                                            <span>Rp {{ formatRupiah(pay.amount) }}</span>
                                         </div>
-                                        <div class="text-[11px] font-bold" :class="(pay.invoice?.remaining || 0) > 0 ? 'text-red-500' : 'text-gray-400'">
+                                        <div class="text-[11px] font-bold" :class="(pay.invoice?.remaining || 0) > 0 ? 'text-rose-500 dark:text-rose-400' : 'text-gray-400 dark:text-slate-500'">
                                             Sisa Utang: Rp {{ formatRupiah(pay.invoice?.remaining || 0) }}
                                         </div>
-                                        <div v-if="pay.notes" class="text-[11px] text-gray-500 italic mt-0.5 line-clamp-1 max-w-[220px]" :title="pay.notes">
+                                        <div
+                                            v-if="pay.notes"
+                                            class="text-[11px] text-gray-600 dark:text-slate-300 italic mt-0.5 whitespace-normal break-words leading-snug bg-gray-50 dark:bg-slate-800/70 px-2 py-1 rounded-lg border border-gray-100 dark:border-slate-800"
+                                        >
                                             📝 {{ pay.notes }}
                                         </div>
                                     </div>
                                 </td>
 
                                 <!-- Aksi -->
-                                <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                <td class="px-5 py-4 whitespace-nowrap text-right text-sm font-medium align-top">
                                     <div class="flex items-center justify-end gap-1.5 flex-wrap">
                                         <button
                                             v-if="pay.proof_url"
                                             type="button"
                                             @click="openProofModal(pay)"
-                                            class="inline-flex items-center gap-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                                            class="inline-flex items-center gap-1 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
                                             title="Lihat Foto / File Bukti Transfer"
                                         >
-                                            <span>🖼️ Bukti Transfer</span>
+                                            <span>🖼️ Bukti</span>
                                         </button>
                                         <a
                                             v-if="pay.invoice?.id"
                                             :href="`/customer-billing/${pay.invoice.id}/print?mode=print`"
                                             target="_blank"
-                                            class="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs"
+                                            class="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs"
                                             title="Cetak Kwitansi / Nota Tagihan"
                                         >
                                             <span>🖨️ Kwitansi</span>
@@ -402,35 +506,48 @@
                                             v-if="pay.invoice?.id"
                                             :href="`/customer-billing/${pay.invoice.id}/print?mode=pdf`"
                                             target="_blank"
-                                            class="inline-flex items-center gap-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs"
+                                            class="inline-flex items-center gap-1 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs"
                                             title="Download PDF Kwitansi / Nota Tagihan"
                                         >
                                             <span>📄 PDF</span>
                                         </a>
 
                                         <template v-if="pay.status === 'pending'">
-                                            <button 
-                                                @click="approve(pay.id)" 
-                                                class="inline-flex items-center gap-1.5 bg-green-500 hover:bg-green-600 text-white px-3.5 py-2 rounded-xl shadow-sm transition-all hover:shadow text-xs font-bold ring-1 ring-green-600/50 cursor-pointer"
+                                            <button
+                                                v-if="can_approve"
+                                                type="button"
+                                                @click="approve(pay)"
+                                                class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-xl shadow-sm transition-all hover:shadow text-xs font-bold ring-1 ring-emerald-600/50 cursor-pointer"
                                             >
                                                 ✓ Validasi
                                             </button>
-                                            <button 
-                                                @click="cancel(pay.id, pay.amount)" 
-                                                class="inline-flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 px-3.5 py-2 rounded-xl border border-rose-200 transition-all text-xs font-bold shadow-sm cursor-pointer"
+                                            <span
+                                                v-else
+                                                class="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300 font-bold text-xs bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800"
+                                            >
+                                                ⏳ Menunggu Kasir
+                                            </span>
+
+                                            <button
+                                                v-if="pay.can_cancel"
+                                                type="button"
+                                                @click="cancel(pay)"
+                                                class="inline-flex items-center gap-1 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/70 text-rose-600 dark:text-rose-300 hover:text-rose-700 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800 transition-all text-xs font-bold shadow-2xs cursor-pointer"
                                             >
                                                 ✕ Cancel
                                             </button>
                                         </template>
                                         <template v-else>
-                                            <span class="inline-flex items-center gap-1.5 text-green-700 font-bold text-xs bg-green-50 px-3 py-1.5 rounded-lg border border-green-200">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                                            <span class="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-bold text-xs bg-emerald-50 dark:bg-emerald-950/50 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
                                                 Tervalidasi
                                             </span>
-                                            <button 
-                                                @click="cancel(pay.id, pay.amount)" 
-                                                title="Batalkan validasi setoran ini" 
-                                                class="inline-flex items-center gap-1 bg-gray-50 hover:bg-rose-50 text-gray-500 hover:text-rose-600 px-2.5 py-1.5 rounded-lg border border-gray-200 hover:border-rose-200 text-xs font-semibold transition-all cursor-pointer"
+                                            <button
+                                                v-if="pay.can_cancel"
+                                                type="button"
+                                                @click="cancel(pay)"
+                                                title="Batalkan validasi setoran ini"
+                                                class="inline-flex items-center gap-1 bg-gray-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 text-gray-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 hover:border-rose-200 text-xs font-semibold transition-all cursor-pointer"
                                             >
                                                 ✕ Cancel
                                             </button>
@@ -441,19 +558,23 @@
 
                             <!-- Empty State -->
                             <tr v-if="!payments.data.length">
-                                <td colspan="5" class="px-6 py-12 text-center text-gray-500">
+                                <td colspan="5" class="px-6 py-12 text-center text-gray-500 dark:text-slate-400">
                                     <div class="max-w-sm mx-auto flex flex-col items-center">
-                                        <div class="w-12 h-12 rounded-2xl bg-gray-100 text-gray-400 flex items-center justify-center text-2xl mb-3">
-                                            🔍
+                                        <div class="w-12 h-12 rounded-2xl bg-gray-100 dark:bg-slate-800 text-gray-400 flex items-center justify-center text-2xl mb-3">
+                                            {{ activeTab === 'pending' && !hasActiveFilters ? '✅' : '🔍' }}
                                         </div>
-                                        <p class="font-bold text-gray-700 text-sm">Tidak ada data setoran yang cocok</p>
-                                        <p class="text-xs text-gray-400 mt-1">Coba sesuaikan kata kunci pencarian, rentang tanggal, atau petugas penagih pada filter.</p>
-                                        <button 
-                                            v-if="hasActiveFilters" 
-                                            @click="resetFilters" 
-                                            class="mt-3 text-xs text-indigo-600 font-bold hover:underline cursor-pointer"
+                                        <p class="font-bold text-gray-700 dark:text-slate-200 text-sm">
+                                            {{ activeTab === 'pending' && !hasActiveFilters ? 'Tidak ada antrean setoran yang menunggu validasi' : 'Tidak ada data setoran yang cocok' }}
+                                        </p>
+                                        <p class="text-xs text-gray-400 dark:text-slate-500 mt-1">
+                                            {{ activeTab === 'pending' && !hasActiveFilters ? 'Seluruh setoran penagih dan unggahan bukti transfer pelanggan sudah tervalidasi.' : 'Coba sesuaikan kata kunci pencarian, rentang tanggal, atau sumber setoran pada filter.' }}
+                                        </p>
+                                        <button
+                                            v-if="hasActiveFilters"
+                                            @click="resetFilters"
+                                            class="mt-3 text-xs text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer"
                                         >
-                                            Reset Filter
+                                            Reset Semua Filter
                                         </button>
                                     </div>
                                 </td>
@@ -463,19 +584,22 @@
                 </div>
 
                 <!-- Pagination Footer -->
-                <div v-if="payments.links && payments.links.length > 3" class="px-6 py-4 bg-gray-50/50 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-                    <div class="text-xs text-gray-500">
-                        Menampilkan <span class="font-bold">{{ payments.from || 0 }}</span> - <span class="font-bold">{{ payments.to || 0 }}</span> dari <span class="font-bold">{{ payments.total || 0 }}</span> data setoran
+                <div v-if="payments.total > 0" class="px-6 py-4 bg-gray-50/50 dark:bg-slate-900/60 border-t border-gray-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="text-xs text-gray-500 dark:text-slate-400">
+                        Menampilkan <span class="font-bold text-gray-700 dark:text-slate-200">{{ payments.from || 0 }}</span> - <span class="font-bold text-gray-700 dark:text-slate-200">{{ payments.to || 0 }}</span> dari <span class="font-bold text-gray-700 dark:text-slate-200">{{ payments.total || 0 }}</span> data setoran
                     </div>
-                    <div class="flex flex-wrap gap-1">
-                        <Link 
-                            v-for="(link, i) in payments.links" 
-                            :key="i" 
-                            :href="link.url || '#'" 
+                    <div v-if="payments.links && payments.links.length > 3" class="flex flex-wrap gap-1">
+                        <Link
+                            v-for="(link, i) in payments.links"
+                            :key="i"
+                            :href="link.url || '#'"
                             v-html="link.label"
+                            preserve-scroll
                             class="px-3 py-1.5 text-xs rounded-lg border transition-all"
                             :class="[
-                                link.active ? 'bg-indigo-600 text-white font-bold border-indigo-600 shadow-sm' : 'bg-white text-gray-600 hover:bg-gray-50 border-gray-200',
+                                link.active
+                                    ? 'bg-indigo-600 text-white font-bold border-indigo-600 shadow-sm'
+                                    : 'bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700 border-gray-200 dark:border-slate-700',
                                 !link.url ? 'opacity-40 pointer-events-none' : ''
                             ]"
                         />
@@ -491,10 +615,10 @@
             class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs overflow-y-auto"
             @click.self="proofModalPayment = null"
         >
-            <div class="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-auto">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden my-auto">
                 <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
                     <div>
-                        <h4 class="text-sm sm:text-base font-extrabold">Bukti Transfer Pelanggan</h4>
+                        <h4 class="text-sm sm:text-base font-extrabold">Bukti Pembayaran / Transfer Pelanggan</h4>
                         <p class="text-xs text-slate-300 mt-0.5">
                             {{ proofModalPayment.customer?.name }} ({{ proofModalPayment.customer?.customer_code }}) &bull; {{ proofModalPayment.invoice?.invoice_number }}
                         </p>
@@ -510,27 +634,27 @@
 
                 <div class="p-6 space-y-4">
                     <!-- Detail Ringkas -->
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-slate-50 dark:bg-slate-800/80 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700">
                         <div>
-                            <span class="text-slate-500 block">Nominal Transfer</span>
-                            <strong class="text-emerald-700 font-mono text-sm">Rp {{ formatRupiah(proofModalPayment.amount) }}</strong>
+                            <span class="text-slate-500 dark:text-slate-400 block">Nominal Setoran</span>
+                            <strong class="text-emerald-700 dark:text-emerald-400 font-mono text-sm">Rp {{ formatRupiah(proofModalPayment.amount) }}</strong>
                         </div>
                         <div>
-                            <span class="text-slate-500 block">Tanggal Transfer</span>
-                            <strong class="text-slate-800">{{ new Date(proofModalPayment.payment_date).toLocaleDateString('id-ID', {day: '2-digit', month: 'short', year: 'numeric'}) }}</strong>
+                            <span class="text-slate-500 dark:text-slate-400 block">Tanggal Bayar</span>
+                            <strong class="text-slate-800 dark:text-slate-100">{{ formatDateYmd(proofModalPayment.payment_date_ymd || proofModalPayment.payment_date) }}</strong>
                         </div>
                         <div class="col-span-2">
-                            <span class="text-slate-500 block">Rekening Tujuan / Saluran</span>
-                            <strong class="text-slate-800">{{ proofModalPayment.payment_channel || proofModalPayment.payment_method || '-' }}</strong>
+                            <span class="text-slate-500 dark:text-slate-400 block">Rekening Tujuan / Saluran</span>
+                            <strong class="text-slate-800 dark:text-slate-100 break-words">{{ proofModalPayment.payment_channel || formatMethodLabel(proofModalPayment.payment_method) }}</strong>
                         </div>
                     </div>
 
-                    <div v-if="proofModalPayment.notes" class="text-xs text-slate-600 bg-amber-50/70 border border-amber-200 rounded-xl px-3.5 py-2.5">
+                    <div v-if="proofModalPayment.notes" class="text-xs text-slate-700 dark:text-amber-200 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl px-3.5 py-2.5 break-words">
                         <strong>Catatan:</strong> {{ proofModalPayment.notes }}
                     </div>
 
                     <!-- Preview Gambar atau Link PDF -->
-                    <div class="rounded-2xl border border-slate-200 bg-slate-100/70 p-3 flex flex-col items-center justify-center min-h-[220px]">
+                    <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/60 p-3 flex flex-col items-center justify-center min-h-[220px]">
                         <iframe
                             v-if="isPdfProof(proofModalPayment.proof_url)"
                             :src="proofModalPayment.proof_url"
@@ -545,12 +669,12 @@
                     </div>
                 </div>
 
-                <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between flex-wrap gap-2">
+                <div class="px-6 py-4 bg-slate-50 dark:bg-slate-800/70 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between flex-wrap gap-2">
                     <a
                         :href="proofModalPayment.proof_url"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-bold"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold"
                     >
                         ↗ Buka Ukuran Penuh
                     </a>
@@ -558,15 +682,17 @@
                     <div class="flex items-center gap-2">
                         <template v-if="proofModalPayment.status === 'pending'">
                             <button
+                                v-if="proofModalPayment.can_cancel"
                                 type="button"
-                                @click="cancelFromModal(proofModalPayment)"
-                                class="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
+                                @click="cancel(proofModalPayment, true)"
+                                class="px-4 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold cursor-pointer"
                             >
                                 ✕ Tolak / Hapus
                             </button>
                             <button
+                                v-if="can_approve"
                                 type="button"
-                                @click="approveFromModal(proofModalPayment)"
+                                @click="approve(proofModalPayment, true)"
                                 class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
                             >
                                 ✓ Validasi &amp; Lunasi
@@ -575,7 +701,7 @@
                         <button
                             type="button"
                             @click="proofModalPayment = null"
-                            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-bold cursor-pointer"
                         >
                             Tutup
                         </button>
@@ -589,38 +715,76 @@
 <script setup>
 import { ref, reactive, computed } from 'vue';
 import { router, Link } from '@inertiajs/vue3';
+import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
 const props = defineProps({
     payments: Object,
     activeTab: String,
     stats: Object,
+    is_admin: {
+        type: Boolean,
+        default: false,
+    },
+    can_approve: {
+        type: Boolean,
+        default: false,
+    },
+    can_cancel_verified: {
+        type: Boolean,
+        default: false,
+    },
     filters: Object,
-    collectors: Array
+    collectors: {
+        type: Array,
+        default: () => [],
+    },
 });
 
-// Form Filter reaktif
 const filterForm = reactive({
     search: props.filters?.search || '',
-    collector_id: props.filters?.collector_id || '',
+    collector_id: props.filters?.collector_id ? String(props.filters.collector_id) : '',
     payment_method: props.filters?.payment_method || '',
+    has_proof: props.filters?.has_proof || '',
     start_date: props.filters?.start_date || '',
     end_date: props.filters?.end_date || '',
+    per_page: Number(props.filters?.per_page || 10),
     tab: props.activeTab || 'pending',
 });
 
-// Deteksi apakah filter sedang aktif
+const isTodayShortcutActive = computed(() => {
+    const today = props.stats?.today_date;
+    return !!(
+        today &&
+        props.activeTab === 'verified' &&
+        filterForm.start_date === today &&
+        filterForm.end_date === today
+    );
+});
+
+const isMonthShortcutActive = computed(() => {
+    const mStart = props.stats?.month_start;
+    const mEnd = props.stats?.month_end;
+    return !!(
+        mStart &&
+        mEnd &&
+        props.activeTab === 'verified' &&
+        filterForm.start_date === mStart &&
+        filterForm.end_date === mEnd
+    );
+});
+
 const hasActiveFilters = computed(() => {
     return !!(
         filterForm.search ||
         filterForm.collector_id ||
         filterForm.payment_method ||
+        filterForm.has_proof ||
         filterForm.start_date ||
         filterForm.end_date
     );
 });
 
-// Debounce pencarian
 let searchTimeout = null;
 const onSearchInput = () => {
     clearTimeout(searchTimeout);
@@ -629,14 +793,15 @@ const onSearchInput = () => {
     }, 450);
 };
 
-// Terapkan filter ke backend
 const applyFilters = () => {
     router.get(route('customer-settlements.index'), {
         search: filterForm.search || undefined,
         collector_id: filterForm.collector_id || undefined,
         payment_method: filterForm.payment_method || undefined,
+        has_proof: filterForm.has_proof || undefined,
         start_date: filterForm.start_date || undefined,
         end_date: filterForm.end_date || undefined,
+        per_page: filterForm.per_page !== 10 ? filterForm.per_page : undefined,
         tab: filterForm.tab || 'pending',
     }, {
         preserveState: true,
@@ -645,17 +810,37 @@ const applyFilters = () => {
     });
 };
 
-// Beralih antar tab (Menunggu Validasi vs Sudah Tervalidasi)
 const switchTab = (tabName) => {
     filterForm.tab = tabName;
     applyFilters();
 };
 
-// Reset filter
+const selectCardShortcut = (cardType) => {
+    if (cardType === 'pending') {
+        filterForm.tab = 'pending';
+        filterForm.start_date = '';
+        filterForm.end_date = '';
+    } else if (cardType === 'today') {
+        filterForm.tab = 'verified';
+        filterForm.start_date = props.stats?.today_date || '';
+        filterForm.end_date = props.stats?.today_date || '';
+    } else if (cardType === 'month') {
+        filterForm.tab = 'verified';
+        filterForm.start_date = props.stats?.month_start || '';
+        filterForm.end_date = props.stats?.month_end || '';
+    } else if (cardType === 'verified_all') {
+        filterForm.tab = 'verified';
+        filterForm.start_date = '';
+        filterForm.end_date = '';
+    }
+    applyFilters();
+};
+
 const resetFilters = () => {
     filterForm.search = '';
     filterForm.collector_id = '';
     filterForm.payment_method = '';
+    filterForm.has_proof = '';
     filterForm.start_date = '';
     filterForm.end_date = '';
     applyFilters();
@@ -672,32 +857,17 @@ const isPdfProof = (url) => {
     return String(url || '').toLowerCase().split('?')[0].endsWith('.pdf');
 };
 
-const approveFromModal = (pay) => {
-    if (confirm('Uang sudah diterima di mutasi rekening? Memproses ini akan melunasi tagihan dan membuka isolir otomatis bila sedang terisolir.')) {
-        router.post(route('customer-settlements.approve', pay.id), {}, {
-            preserveScroll: true,
-            onSuccess: () => { proofModalPayment.value = null; },
-        });
-    }
-};
-
-const cancelFromModal = (pay) => {
-    if (confirm(`Yakin ingin menolak/menghapus bukti transfer Rp ${formatRupiah(pay.amount)}? Pelanggan dapat mengunggah ulang bukti yang benar.`)) {
-        router.post(route('customer-settlements.cancel', pay.id), {}, {
-            preserveScroll: true,
-            onSuccess: () => { proofModalPayment.value = null; },
-        });
-    }
-};
-
 const openExportSettlements = (mode = 'print') => {
-    const resolvedScope = exportScope.value === 'active' ? (filterForm.tab || props.activeTab || 'pending') : exportScope.value;
+    const resolvedScope = exportScope.value === 'active'
+        ? (filterForm.tab || props.activeTab || 'pending')
+        : exportScope.value;
     const params = new URLSearchParams();
     params.set('mode', mode);
     params.set('scope', resolvedScope);
     if (filterForm.search) params.set('search', filterForm.search);
     if (filterForm.collector_id) params.set('collector_id', filterForm.collector_id);
     if (filterForm.payment_method) params.set('payment_method', filterForm.payment_method);
+    if (filterForm.has_proof) params.set('has_proof', filterForm.has_proof);
     if (filterForm.start_date) params.set('start_date', filterForm.start_date);
     if (filterForm.end_date) params.set('end_date', filterForm.end_date);
 
@@ -705,26 +875,104 @@ const openExportSettlements = (mode = 'print') => {
 };
 
 const formatRupiah = (number) => {
-    return new Intl.NumberFormat('id-ID').format(number);
+    return new Intl.NumberFormat('id-ID').format(Number(number || 0));
+};
+
+const MONTHS_SHORT_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+const formatDateYmd = (rawDate) => {
+    if (!rawDate) return '-';
+    const str = String(rawDate).slice(0, 10);
+    const parts = str.split('-');
+    if (parts.length === 3) {
+        const year = parts[0];
+        const monthIdx = parseInt(parts[1], 10) - 1;
+        const day = parts[2];
+        if (monthIdx >= 0 && monthIdx < 12) {
+            return `${day} ${MONTHS_SHORT_ID[monthIdx]} ${year}`;
+        }
+    }
+    return new Date(rawDate).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const formatMethodLabel = (method) => {
+    const m = String(method || '').toLowerCase();
+    if (m === 'cash' || m === 'tunai') return 'Tunai';
+    if (m === 'transfer') return 'Transfer';
+    if (m === 'payment_gateway') return 'Payment Gateway';
+    if (m === 'qris') return 'QRIS';
+    if (m === 'loket' || m === 'reseller_balance') return 'Loket Mitra';
+    return method || 'Tunai';
 };
 
 const getMethodBadgeClass = (method) => {
-    const m = (method || '').toLowerCase();
-    if (m === 'cash' || m === 'tunai') return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-    if (m === 'transfer') return 'bg-blue-50 text-blue-700 border border-blue-200';
-    if (m === 'qris') return 'bg-purple-50 text-purple-700 border border-purple-200';
-    return 'bg-gray-100 text-gray-700 border border-gray-200';
+    const m = String(method || '').toLowerCase();
+    if (m === 'cash' || m === 'tunai') return 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+    if (m === 'transfer') return 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800';
+    if (m === 'payment_gateway') return 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800';
+    if (m === 'qris') return 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800';
+    if (m === 'loket' || m === 'reseller_balance') return 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
+    return 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 border border-gray-200 dark:border-slate-700';
 };
 
-const approve = (id) => {
-    if (confirm('Uang sudah diterima? Memproses ini akan melunasi atau mengurangi tagihan invoice Pelanggan.')) {
-        router.post(route('customer-settlements.approve', id), {}, { preserveScroll: true });
+const approve = async (pay, fromModal = false) => {
+    if (!props.can_approve) return;
+
+    const custName = pay.customer?.name || 'Pelanggan';
+    const invNum = pay.invoice?.invoice_number || '';
+    const result = await Swal.fire({
+        title: 'Validasi Setoran Ini?',
+        html: `Konfirmasi penerimaan dana <b>Rp ${formatRupiah(pay.amount)}</b> dari <b>${custName}</b> ${invNum ? `(${invNum})` : ''}.<br><span style="font-size:12px;color:#64748b;">Tagihan akan otomatis diperbarui &amp; isolir dibuka bila lunas.</span>`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#059669',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: '✓ Ya, Validasi Sekarang',
+        cancelButtonText: 'Batal',
+        reverseButtons: true,
+    });
+
+    if (result.isConfirmed) {
+        router.post(route('customer-settlements.approve', pay.id), {}, {
+            preserveScroll: true,
+            onSuccess: () => {
+                if (fromModal) {
+                    proofModalPayment.value = null;
+                }
+            },
+        });
     }
 };
 
-const cancel = (id, amount) => {
-    if (confirm(`Yakin ingin membatalkan setoran ini (Rp ${formatRupiah(amount)})? Pembayaran akan dihapus dan tagihan kembali ke status semula.`)) {
-        router.post(route('customer-settlements.cancel', id), {}, { preserveScroll: true });
+const cancel = async (pay, fromModal = false) => {
+    if (!pay.can_cancel) return;
+
+    const isVerified = pay.status === 'verified';
+    const custName = pay.customer?.name || 'Pelanggan';
+    const invNum = pay.invoice?.invoice_number || '';
+    const result = await Swal.fire({
+        title: isVerified ? 'Batalkan Setoran Tervalidasi?' : 'Tolak / Hapus Setoran Pending?',
+        html: isVerified
+            ? `Anda akan menghapus pembayaran tervalidasi sebesar <b>Rp ${formatRupiah(pay.amount)}</b> milik <b>${custName}</b> ${invNum ? `(${invNum})` : ''}.<br><span style="font-size:12px;color:#dc2626;">Status Invoice akan dikembalikan ke belum lunas / sebagian.</span>`
+            : `Hapus setoran pending <b>Rp ${formatRupiah(pay.amount)}</b> milik <b>${custName}</b> ${invNum ? `(${invNum})` : ''}?<br><span style="font-size:12px;color:#64748b;">Pelanggan atau penagih dapat menginput ulang setoran yang benar.</span>`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: isVerified ? '✕ Ya, Batalkan Setoran' : '✕ Ya, Tolak & Hapus',
+        cancelButtonText: 'Kembali',
+        reverseButtons: true,
+    });
+
+    if (result.isConfirmed) {
+        router.post(route('customer-settlements.cancel', pay.id), {}, {
+            preserveScroll: true,
+            onSuccess: () => {
+                if (fromModal) {
+                    proofModalPayment.value = null;
+                }
+            },
+        });
     }
 };
 </script>
