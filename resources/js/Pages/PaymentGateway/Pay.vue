@@ -71,7 +71,25 @@
                         <strong class="font-mono font-bold">{{ invoice.payment_ref }}</strong>
                     </div>
                 </div>
-                <div class="pt-2">
+                <div class="pt-2 flex items-center justify-center gap-2.5 flex-wrap">
+                    <a
+                        v-if="!isPublicGuest && !invoice.is_reseller_balance"
+                        :href="`/my/billing/${invoice.id}/print`"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold shadow-md transition inline-flex items-center gap-1.5"
+                    >
+                        Cetak Kwitansi Resmi
+                    </a>
+                    <a
+                        v-if="!isPublicGuest && !invoice.is_reseller_balance"
+                        :href="`/my/billing/${invoice.id}/print?mode=pdf`"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-sm font-bold shadow-md transition inline-flex items-center gap-1.5"
+                    >
+                        Download PDF
+                    </a>
                     <button @click="goBack" class="px-6 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl text-sm font-bold shadow-md transition cursor-pointer">
                         {{ isPublicGuest ? 'Kembali' : 'Kembali ke Dashboard' }}
                     </button>

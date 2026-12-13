@@ -1264,7 +1264,15 @@ class InvoiceController extends Controller
 
     public function print(Invoice $invoice, Request $request)
     {
-        $invoice->load(['customer.package', 'customer.areaModel', 'payments.collector', 'company']);
+        $invoice->load([
+            'customer' => fn ($q) => $q->withoutGlobalScopes(),
+            'customer.package' => fn ($q) => $q->withoutGlobalScopes(),
+            'customer.areaModel' => fn ($q) => $q->withoutGlobalScopes(),
+            'payments' => fn ($q) => $q->withoutGlobalScopes(),
+            'payments.collector',
+            'company',
+        ]);
+        $isCustomerPortal = $request->routeIs('customer-area.*');
         
         $invCompany = $invoice->company ?: ($invoice->company_id ? \App\Models\Company::find($invoice->company_id) : null);
         if ($invCompany) {
@@ -1307,6 +1315,7 @@ class InvoiceController extends Controller
                 'logoBase64' => $logoBase64,
                 'template' => $template,
                 'paper' => $paper,
+                'isCustomerPortal' => $isCustomerPortal,
             ]);
 
             if ($template === 'thermal_pro') {
@@ -1327,7 +1336,7 @@ class InvoiceController extends Controller
             return $pdf->download($prefix . '_' . ($invoice->invoice_number ?: $invoice->id) . '.pdf');
         }
 
-        return view('print.invoice', compact('invoice', 'company', 'banks', 'template'));
+        return view('print.invoice', compact('invoice', 'company', 'banks', 'template', 'isCustomerPortal'));
     }
 
     /**

@@ -880,6 +880,40 @@ class CustomerAreaController extends Controller
     }
 
     /**
+     * Cetak / Download PDF Invoice & Kwitansi resmi menggunakan template VizBill
+     * (khusus invoice milik pelanggan yang sedang login — anti-IDOR).
+     */
+    public function printInvoice(Request $request, int $invoice)
+    {
+        $user = auth()->user();
+        $customer = $this->getCustomer();
+
+        if (!$customer && $this->isStaffUser($user)) {
+            $customer = Customer::withoutGlobalScopes()->first();
+        }
+
+        if (!$customer) {
+            abort(403, 'Akun Anda tidak terhubung ke profil pelanggan.');
+        }
+
+        $inv = Invoice::withoutGlobalScopes()
+            ->where('id', $invoice)
+            ->where('customer_id', $customer->id)
+            ->where('is_reseller_balance', false)
+            ->where('status', '!=', 'cancelled')
+            ->first();
+
+        if (!$inv) {
+            abort(403, 'Anda tidak memiliki akses untuk mencetak invoice ini.');
+        }
+
+        // Pelanggan selalu menggunakan template invoice resmi yang ditetapkan di Pengaturan VizBill
+        $request->query->remove('template');
+
+        return app(InvoiceController::class)->print($inv, $request);
+    }
+
+    /**
      * Pelanggan mengunggah bukti transfer manual (Bank / E-Wallet) untuk diverifikasi Admin.
      * Pembayaran dicatat berstatus 'pending' (collected_by = null) dan otomatis tampil di menu
      * Validasi Pelunasan Pelanggan (/customer-settlements) agar Admin dapat meninjau bukti & memvalidasi.

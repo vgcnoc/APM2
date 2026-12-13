@@ -38,7 +38,6 @@ const page = usePage();
 const companyName = computed(() => page.props.current_company?.brand_name || page.props.company_name || page.props.app_name || 'VIRUZS');
 
 const activeStatus = computed(() => props.filters?.status || 'all');
-const receiptInvoice = ref(null);
 const bankTransferRef = ref(null);
 
 const openUploadForInvoice = (invoiceId) => {
@@ -81,16 +80,6 @@ const setStatusFilter = (status) => {
         preserveState: true,
         preserveScroll: true,
     });
-};
-
-const openReceipt = (invoice) => {
-    receiptInvoice.value = invoice;
-};
-
-const printReceipt = () => {
-    if (typeof window !== 'undefined') {
-        window.print();
-    }
 };
 </script>
 
@@ -264,6 +253,16 @@ const printReceipt = () => {
                             <td class="px-6 py-4 text-right">
                                 <div v-if="invoice.status !== 'paid'" class="inline-flex items-center justify-end gap-1.5 flex-wrap">
                                     <a
+                                        :href="`/my/billing/${invoice.id}/print`"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold transition-colors"
+                                        title="Cetak Invoice Resmi"
+                                    >
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                                        Invoice
+                                    </a>
+                                    <a
                                         v-if="invoice.pending_amount > 0 && invoice.latest_pending?.proof_url"
                                         :href="invoice.latest_pending.proof_url"
                                         target="_blank"
@@ -288,15 +287,28 @@ const printReceipt = () => {
                                         Bayar QRIS
                                     </Link>
                                 </div>
-                                <button
-                                    v-else
-                                    type="button"
-                                    @click="openReceipt(invoice)"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-bold transition-colors cursor-pointer"
-                                >
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                                    Bukti Bayar
-                                </button>
+                                <div v-else class="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                                    <a
+                                        :href="`/my/billing/${invoice.id}/print`"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-bold transition-colors"
+                                        title="Cetak Kwitansi Resmi VizBill"
+                                    >
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                                        Cetak Kwitansi
+                                    </a>
+                                    <a
+                                        :href="`/my/billing/${invoice.id}/print?mode=pdf`"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-bold transition-colors"
+                                        title="Download PDF Kwitansi Resmi"
+                                    >
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                        PDF
+                                    </a>
+                                </div>
                             </td>
                         </tr>
 
@@ -331,59 +343,5 @@ const printReceipt = () => {
             :unpaid-invoices="unpaidInvoices"
             class="mt-8 print:hidden"
         />
-
-        <!-- Modal Bukti Pembayaran (Cetak Struk) -->
-        <div v-if="receiptInvoice" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs print:static print:bg-white print:p-0">
-            <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden print:shadow-none print:border-slate-300">
-                <div class="px-6 py-5 bg-emerald-600 text-white text-center relative">
-                    <button type="button" @click="receiptInvoice = null" class="absolute right-4 top-4 text-white/80 hover:text-white text-xl leading-none cursor-pointer print:hidden">&times;</button>
-                    <p class="text-[11px] font-bold uppercase tracking-widest opacity-90">{{ companyName }}</p>
-                    <h3 class="text-lg font-black mt-0.5">BUKTI PEMBAYARAN LUNAS</h3>
-                    <p class="text-xs font-mono opacity-90 mt-1">{{ receiptInvoice.invoice_number }}</p>
-                </div>
-                <div class="p-6 space-y-3 text-xs text-slate-700 dark:text-slate-200">
-                    <div class="flex justify-between gap-4 border-b border-dashed border-slate-200 dark:border-slate-700 pb-2.5">
-                        <span class="text-slate-500 dark:text-slate-400">Nama Pelanggan</span>
-                        <strong class="font-bold text-right">{{ customer?.name || '-' }}</strong>
-                    </div>
-                    <div class="flex justify-between gap-4 border-b border-dashed border-slate-200 dark:border-slate-700 pb-2.5">
-                        <span class="text-slate-500 dark:text-slate-400">ID Pelanggan</span>
-                        <strong class="font-mono font-bold">{{ customer?.customer_code || '-' }}</strong>
-                    </div>
-                    <div class="flex justify-between gap-4 border-b border-dashed border-slate-200 dark:border-slate-700 pb-2.5">
-                        <span class="text-slate-500 dark:text-slate-400">Paket Layanan</span>
-                        <strong class="font-bold text-right">{{ customer?.package?.name || 'Internet Rumah' }}</strong>
-                    </div>
-                    <div class="flex justify-between gap-4 border-b border-dashed border-slate-200 dark:border-slate-700 pb-2.5">
-                        <span class="text-slate-500 dark:text-slate-400">Periode Tagihan</span>
-                        <strong class="font-bold">{{ formatPeriod(receiptInvoice) }}</strong>
-                    </div>
-                    <div class="flex justify-between gap-4 border-b border-dashed border-slate-200 dark:border-slate-700 pb-2.5">
-                        <span class="text-slate-500 dark:text-slate-400">Tanggal Bayar</span>
-                        <strong class="font-bold">{{ receiptInvoice.latest_payment?.payment_date || formatDate(receiptInvoice.issued_date) }}</strong>
-                    </div>
-                    <div class="flex justify-between gap-4 border-b border-dashed border-slate-200 dark:border-slate-700 pb-2.5">
-                        <span class="text-slate-500 dark:text-slate-400">Metode Bayar</span>
-                        <strong class="font-bold uppercase">{{ receiptInvoice.latest_payment?.method || receiptInvoice.payment_channel || 'Terverifikasi' }}</strong>
-                    </div>
-                    <div v-if="receiptInvoice.latest_payment?.reference || receiptInvoice.payment_ref" class="flex justify-between gap-4 border-b border-dashed border-slate-200 dark:border-slate-700 pb-2.5">
-                        <span class="text-slate-500 dark:text-slate-400">Referensi</span>
-                        <strong class="font-mono font-bold">{{ receiptInvoice.latest_payment?.reference || receiptInvoice.payment_ref }}</strong>
-                    </div>
-                    <div class="flex justify-between items-center pt-1">
-                        <span class="font-bold text-slate-900 dark:text-slate-100">Total Dibayar</span>
-                        <span class="text-lg font-black font-mono text-emerald-600 dark:text-emerald-400">{{ formatRupiah(receiptInvoice.paid_amount || receiptInvoice.amount) }}</span>
-                    </div>
-                </div>
-                <div class="px-6 py-4 bg-slate-50 dark:bg-slate-800/70 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5 print:hidden">
-                    <button type="button" @click="receiptInvoice = null" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
-                        Tutup
-                    </button>
-                    <button type="button" @click="printReceipt" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-xs cursor-pointer">
-                        Cetak / Simpan PDF
-                    </button>
-                </div>
-            </div>
-        </div>
     </CustomerLayout>
 </template>

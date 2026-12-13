@@ -792,5 +792,25 @@ class CustomerAreaAuditTest extends TestCase
 
         $this->assertSame('verified', $payment->fresh()->status);
         $this->assertSame('paid', $invoice->fresh()->status);
+
+        // 5. Pelanggan mencetak Kwitansi resmi (HTML & PDF) sesuai template VizBill + anti-IDOR
+        $printHtml = $this->actingAs($custUser)
+            ->get('/my/billing/' . $invoice->id . '/print')
+            ->assertOk();
+        $printHtml->assertSee('KWITANSI PEMBAYARAN')
+            ->assertSee('INV-202612-8844')
+            ->assertSee('Sandi Pelanggan')
+            ->assertSee('Admin Billing')
+            ->assertDontSee('class="tpl-switcher"', false);
+
+        $printPdf = $this->actingAs($custUser)
+            ->get('/my/billing/' . $invoice->id . '/print?mode=pdf')
+            ->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $printPdf->headers->get('Content-Type'));
+
+        // Anti-IDOR: pelanggan tidak boleh mencetak invoice milik pelanggan lain
+        $this->actingAs($custUser)
+            ->get('/my/billing/' . $otherInvoice->id . '/print')
+            ->assertForbidden();
     }
 }

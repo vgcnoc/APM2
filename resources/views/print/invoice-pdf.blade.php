@@ -26,8 +26,11 @@
     $statusLabel = $isPaid ? 'LUNAS' : ($isPartial ? 'BAYAR SEBAGIAN' : 'BELUM LUNAS');
     $docTitle = $isPaid ? 'KWITANSI PEMBAYARAN' : 'INVOICE TAGIHAN';
 
-    $lastPayment = $paymentsCollection->sortByDesc('payment_date')->first();
-    $collectorName = $lastPayment?->collector?->name ?? (auth()->user()->name ?? 'Admin Billing');
+    $lastPayment = $paymentsCollection->where('status', 'verified')->sortByDesc('payment_date')->first()
+        ?? $paymentsCollection->sortByDesc('payment_date')->first();
+    $isCustomerView = !empty($isCustomerPortal) || (auth()->check() && strtolower((string) (auth()->user()->role ?? '')) === 'customer');
+    $collectorName = $lastPayment?->collector?->name
+        ?? ($isCustomerView ? 'Admin Billing' : (auth()->user()->name ?? 'Admin Billing'));
 
     $issuedDateStr = !empty($invoice->issued_date)
         ? \Carbon\Carbon::parse($invoice->issued_date)->translatedFormat('d F Y')
