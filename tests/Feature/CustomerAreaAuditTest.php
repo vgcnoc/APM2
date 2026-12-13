@@ -215,8 +215,12 @@ class CustomerAreaAuditTest extends TestCase
             $t->unsignedBigInteger('customer_id')->nullable();
             $t->integer('amount');
             $t->string('payment_method')->default('qris');
+            $t->string('payment_channel')->nullable();
             $t->string('status')->default('verified');
             $t->string('reference_number')->nullable();
+            $t->text('notes')->nullable();
+            $t->string('proof_image')->nullable();
+            $t->unsignedBigInteger('collected_by')->nullable();
             $t->timestamp('payment_date')->nullable();
             $t->timestamps();
         });
@@ -660,5 +664,133 @@ class CustomerAreaAuditTest extends TestCase
             ->assertOk()
             ->assertJsonPath('props.paymentBanks.0.bank_name', 'BRI')
             ->assertJsonPath('props.paymentBanks.1.account_number', '08152340186');
+    }
+
+    public function test_customer_can_upload_manual_transfer_proof_and_admin_can_verify_it(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+
+        $custUser = User::forceCreate([
+            'company_id' => 1,
+            'name' => 'Sandi Pelanggan',
+            'email' => 'sandi@example.com',
+            'password' => Hash::make('12345678'),
+            'role' => 'customer',
+            'is_active' => true,
+        ]);
+        $custRole = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'customer']);
+        $custUser->assignRole($custRole);
+
+        $customer = Customer::forceCreate([
+            'company_id' => 1,
+            'user_id' => $custUser->id,
+            'customer_code' => 'CUS-001844',
+            'name' => 'Sandi Pelanggan',
+            'email' => 'sandi@example.com',
+            'package_id' => 1,
+            'status' => 'active',
+        ]);
+
+        $invoice = Invoice::forceCreate([
+            'company_id' => 1,
+            'customer_id' => $customer->id,
+            'invoice_number' => 'INV-202612-8844',
+            'period_month' => 12,
+            'period_year' => 2026,
+            'amount' => 150000,
+            'due_date' => '2026-12-20',
+            'status' => 'unpaid',
+        ]);
+
+        // Invoice milik pelanggan lain (cek IDOR)
+        $otherCustomer = Customer::forceCreate([
+            'company_id' => 1,
+            'customer_code' => 'CUS-009900',
+            'name' => 'Pelanggan Lain',
+            'package_id' => 1,
+            'status' => 'active',
+        ]);
+        $otherInvoice = Invoice::forceCreate([
+            'company_id' => 1,
+            'customer_id' => $otherCustomer->id,
+            'invoice_number' => 'INV-202612-9900',
+            'amount' => 150000,
+            'status' => 'unpaid',
+        ]);
+
+        // 1. Blokir upload ke invoice orang lain
+        $this->actingAs($custUser)
+            ->post('/my/billing/transfer-proof', [
+                'invoice_id' => $otherInvoice->id,
+                'bank_destination' => 'BRI - 410101025028534',
+                'sender_name' => 'Sandi',
+                'amount' => 150000,
+                'transfer_date' => now()->toDateString(),
+                'proof_image' => \Illuminate\Http\UploadedFile::fake()->create('struk.jpg', 200, 'image/jpeg'),
+            ])
+            ->assertSessionHas('error');
+
+        $this->assertSame(0, Payment::count());
+
+        // 2. Upload bukti transfer sah untuk invoice sendiri
+        $this->actingAs($custUser)
+            ->post('/my/billing/transfer-proof', [
+                'invoice_id' => $invoice->id,
+                'bank_destination' => 'BRI - 410101025028534 (a.n. Deri Gantinayasa)',
+                'sender_name' => 'Sandi Permana',
+                'amount' => 150000,
+                'transfer_date' => now()->toDateString(),
+                'reference_number' => 'REF-BRI-001',
+                'notes' => 'Transfer via BRImo',
+                'proof_image' => \Illuminate\Http\UploadedFile::fake()->create('struk-bri.jpg', 250, 'image/jpeg'),
+            ])
+            ->assertSessionHas('success');
+
+        $payment = Payment::firstOrFail();
+        $this->assertSame('pending', $payment->status);
+        $this->assertSame('transfer', $payment->payment_method);
+        $this->assertSame(150000, (int) $payment->amount);
+        $this->assertNull($payment->collected_by);
+        $this->assertNotEmpty($payment->proof_image);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($payment->proof_image);
+
+        // Invoice masih unpaid sampai diverifikasi Admin, namun pending_amount = 150000 tampil di Dashboard
+        $this->assertSame('unpaid', $invoice->fresh()->status);
+        $this->actingAs($custUser)
+            ->getJson('/my/dashboard', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.latestInvoice.pending_amount', 150000);
+
+        // 3. Cegah upload ganda saat seluruh sisa sudah pending verifikasi
+        $this->actingAs($custUser)
+            ->post('/my/billing/transfer-proof', [
+                'invoice_id' => $invoice->id,
+                'bank_destination' => 'BRI - 410101025028534',
+                'sender_name' => 'Sandi Permana',
+                'amount' => 150000,
+                'transfer_date' => now()->toDateString(),
+                'proof_image' => \Illuminate\Http\UploadedFile::fake()->create('struk-dup.jpg', 100, 'image/jpeg'),
+            ])
+            ->assertSessionHas('info');
+        $this->assertSame(1, Payment::count());
+
+        // 4. Admin menyetujui bukti transfer di /customer-settlements/{payment}/approve -> Invoice otomatis LUNAS!
+        $admin = User::forceCreate([
+            'company_id' => 1,
+            'name' => 'Admin Keuangan',
+            'email' => 'keuangan@viruzs.net',
+            'password' => Hash::make('secret123'),
+            'role' => 'admin',
+            'is_active' => true,
+        ]);
+        $perm = \Spatie\Permission\Models\Permission::findOrCreate('customer_settlements_approve', 'web');
+        $admin->givePermissionTo($perm);
+
+        $this->actingAs($admin)
+            ->post('/customer-settlements/' . $payment->id . '/approve')
+            ->assertSessionHas('success');
+
+        $this->assertSame('verified', $payment->fresh()->status);
+        $this->assertSame('paid', $invoice->fresh()->status);
     }
 }

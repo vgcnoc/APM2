@@ -486,6 +486,24 @@ const submitHotspotCredentials = async () => {
                             <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                             Jatuh Tempo: <strong class="text-rose-700">{{ formatDate(latestInvoice.due_date) }}</strong>
                         </p>
+                        <!-- Status jika pelanggan sudah mengunggah bukti transfer manual yang menunggu verifikasi Admin -->
+                        <div v-if="latestInvoice.pending_amount > 0" class="p-3 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse shrink-0"></span>
+                                <span>
+                                    Bukti transfer <strong class="font-mono">{{ formatRupiah(latestInvoice.pending_amount) }}</strong> sedang <strong>Menunggu Verifikasi Admin</strong>.
+                                </span>
+                            </div>
+                            <a
+                                v-if="latestInvoice.latest_pending?.proof_url"
+                                :href="latestInvoice.latest_pending.proof_url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="font-bold text-indigo-700 hover:underline shrink-0"
+                            >
+                                Lihat Bukti &rarr;
+                            </a>
+                        </div>
                         <!-- Peringatan jika ada lebih dari 1 bulan tunggakan -->
                         <div v-if="unpaidCount > 1" class="p-3 rounded-2xl bg-amber-50/90 border border-amber-200/80 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <span>
@@ -903,6 +921,7 @@ const submitHotspotCredentials = async () => {
             :customer-code="customer?.customer_code || ''"
             :invoice-number="latestInvoice?.invoice_number || ''"
             :amount="totalUnpaidAmount > 0 ? totalUnpaidAmount : (latestInvoice?.remaining ?? latestInvoice?.amount ?? 0)"
+            :unpaid-invoices="unpaidInvoices"
             class="mb-2"
         />
     </CustomerLayout>

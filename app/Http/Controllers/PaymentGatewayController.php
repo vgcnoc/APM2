@@ -206,9 +206,11 @@ class PaymentGatewayController extends Controller
         ]);
 
         $totalPaid = (int) $invoice->total_paid;
+        $pendingAmount = (int) round($invoice->payments->where('status', 'pending')->sum('amount'));
         $remaining = (int) $invoice->remaining;
         $arr = $invoice->toArray();
         $arr['total_paid'] = $totalPaid;
+        $arr['pending_amount'] = $pendingAmount;
         $arr['remaining'] = $remaining;
         $arr['period_label'] = $invoice->period_label;
 

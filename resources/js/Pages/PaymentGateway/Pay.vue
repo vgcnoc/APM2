@@ -195,6 +195,8 @@
                         :customer-code="invoice.customer?.customer_code || ''"
                         :invoice-number="invoice.invoice_number || ''"
                         :amount="payableAmount"
+                        :unpaid-invoices="isPublicGuest ? [] : [invoice]"
+                        :allow-upload="!isPublicGuest"
                         :company-name="companyName"
                         :company-phone="companyPhone"
                         compact

@@ -332,19 +332,29 @@
 
                                 <!-- Penagih & Metode -->
                                 <td class="px-6 py-4 whitespace-nowrap">
-                                    <div class="text-sm font-semibold text-gray-900 flex items-center gap-1.5">
+                                    <div v-if="pay.collector?.name" class="text-sm font-semibold text-gray-900 flex items-center gap-1.5">
                                         <span class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold inline-flex items-center justify-center">
-                                            {{ (pay.collector?.name || 'P')[0].toUpperCase() }}
+                                            {{ pay.collector.name[0].toUpperCase() }}
                                         </span>
-                                        {{ pay.collector?.name || 'Tidak tercatat' }}
+                                        {{ pay.collector.name }}
                                     </div>
-                                    <div class="mt-1">
+                                    <div v-else class="text-xs font-bold text-indigo-700 inline-flex items-center gap-1.5 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200">
+                                        <span>🏦</span>
+                                        <span>Transfer Mandiri Pelanggan</span>
+                                    </div>
+                                    <div class="mt-1 flex items-center gap-1.5 flex-wrap">
                                         <span 
                                             class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full capitalize"
                                             :class="getMethodBadgeClass(pay.payment_method)"
                                         >
                                             {{ pay.payment_method || 'Tunai' }}
                                         </span>
+                                        <span v-if="pay.payment_channel" class="text-[10px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full max-w-[180px] truncate" :title="pay.payment_channel">
+                                            {{ pay.payment_channel }}
+                                        </span>
+                                    </div>
+                                    <div v-if="pay.reference_number" class="text-[10px] font-mono text-gray-500 mt-0.5">
+                                        Ref: {{ pay.reference_number }}
                                     </div>
                                 </td>
 
@@ -370,6 +380,15 @@
                                 <!-- Aksi -->
                                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                     <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                                        <button
+                                            v-if="pay.proof_url"
+                                            type="button"
+                                            @click="openProofModal(pay)"
+                                            class="inline-flex items-center gap-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                                            title="Lihat Foto / File Bukti Transfer"
+                                        >
+                                            <span>🖼️ Bukti Transfer</span>
+                                        </button>
                                         <a
                                             v-if="pay.invoice?.id"
                                             :href="`/customer-billing/${pay.invoice.id}/print?mode=print`"
@@ -465,6 +484,105 @@
 
             </div>
         </div>
+
+        <!-- Modal Lightbox Preview Bukti Transfer -->
+        <div
+            v-if="proofModalPayment"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs overflow-y-auto"
+            @click.self="proofModalPayment = null"
+        >
+            <div class="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-auto">
+                <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
+                    <div>
+                        <h4 class="text-sm sm:text-base font-extrabold">Bukti Transfer Pelanggan</h4>
+                        <p class="text-xs text-slate-300 mt-0.5">
+                            {{ proofModalPayment.customer?.name }} ({{ proofModalPayment.customer?.customer_code }}) &bull; {{ proofModalPayment.invoice?.invoice_number }}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="proofModalPayment = null"
+                        class="text-slate-300 hover:text-white text-2xl leading-none px-1 cursor-pointer"
+                    >
+                        &times;
+                    </button>
+                </div>
+
+                <div class="p-6 space-y-4">
+                    <!-- Detail Ringkas -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+                        <div>
+                            <span class="text-slate-500 block">Nominal Transfer</span>
+                            <strong class="text-emerald-700 font-mono text-sm">Rp {{ formatRupiah(proofModalPayment.amount) }}</strong>
+                        </div>
+                        <div>
+                            <span class="text-slate-500 block">Tanggal Transfer</span>
+                            <strong class="text-slate-800">{{ new Date(proofModalPayment.payment_date).toLocaleDateString('id-ID', {day: '2-digit', month: 'short', year: 'numeric'}) }}</strong>
+                        </div>
+                        <div class="col-span-2">
+                            <span class="text-slate-500 block">Rekening Tujuan / Saluran</span>
+                            <strong class="text-slate-800">{{ proofModalPayment.payment_channel || proofModalPayment.payment_method || '-' }}</strong>
+                        </div>
+                    </div>
+
+                    <div v-if="proofModalPayment.notes" class="text-xs text-slate-600 bg-amber-50/70 border border-amber-200 rounded-xl px-3.5 py-2.5">
+                        <strong>Catatan:</strong> {{ proofModalPayment.notes }}
+                    </div>
+
+                    <!-- Preview Gambar atau Link PDF -->
+                    <div class="rounded-2xl border border-slate-200 bg-slate-100/70 p-3 flex flex-col items-center justify-center min-h-[220px]">
+                        <iframe
+                            v-if="isPdfProof(proofModalPayment.proof_url)"
+                            :src="proofModalPayment.proof_url"
+                            class="w-full h-[420px] rounded-xl bg-white"
+                        />
+                        <img
+                            v-else
+                            :src="proofModalPayment.proof_url"
+                            alt="Bukti Transfer Pelanggan"
+                            class="max-h-[460px] w-auto object-contain rounded-xl shadow-xs"
+                        />
+                    </div>
+                </div>
+
+                <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between flex-wrap gap-2">
+                    <a
+                        :href="proofModalPayment.proof_url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-bold"
+                    >
+                        ↗ Buka Ukuran Penuh
+                    </a>
+
+                    <div class="flex items-center gap-2">
+                        <template v-if="proofModalPayment.status === 'pending'">
+                            <button
+                                type="button"
+                                @click="cancelFromModal(proofModalPayment)"
+                                class="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
+                            >
+                                ✕ Tolak / Hapus
+                            </button>
+                            <button
+                                type="button"
+                                @click="approveFromModal(proofModalPayment)"
+                                class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                            >
+                                ✓ Validasi &amp; Lunasi
+                            </button>
+                        </template>
+                        <button
+                            type="button"
+                            @click="proofModalPayment = null"
+                            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                        >
+                            Tutup
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </AppLayout>
 </template>
 
@@ -544,6 +662,33 @@ const resetFilters = () => {
 };
 
 const exportScope = ref('active');
+const proofModalPayment = ref(null);
+
+const openProofModal = (pay) => {
+    proofModalPayment.value = pay;
+};
+
+const isPdfProof = (url) => {
+    return String(url || '').toLowerCase().split('?')[0].endsWith('.pdf');
+};
+
+const approveFromModal = (pay) => {
+    if (confirm('Uang sudah diterima di mutasi rekening? Memproses ini akan melunasi tagihan dan membuka isolir otomatis bila sedang terisolir.')) {
+        router.post(route('customer-settlements.approve', pay.id), {}, {
+            preserveScroll: true,
+            onSuccess: () => { proofModalPayment.value = null; },
+        });
+    }
+};
+
+const cancelFromModal = (pay) => {
+    if (confirm(`Yakin ingin menolak/menghapus bukti transfer Rp ${formatRupiah(pay.amount)}? Pelanggan dapat mengunggah ulang bukti yang benar.`)) {
+        router.post(route('customer-settlements.cancel', pay.id), {}, {
+            preserveScroll: true,
+            onSuccess: () => { proofModalPayment.value = null; },
+        });
+    }
+};
 
 const openExportSettlements = (mode = 'print') => {
     const resolvedScope = exportScope.value === 'active' ? (filterForm.tab || props.activeTab || 'pending') : exportScope.value;

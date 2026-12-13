@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Ont;
+use App\Models\Payment;
 use App\Models\Radius\RadAcct;
 use App\Models\Radius\RadCheck;
 use App\Models\Reseller;
@@ -132,9 +133,12 @@ class CustomerAreaController extends Controller
     private function formatInvoiceForPortal(Invoice $inv): array
     {
         $verifiedPayments = $inv->payments->where('status', 'verified')->sortByDesc('payment_date')->values();
+        $pendingPayments = $inv->payments->where('status', 'pending')->sortByDesc('id')->values();
         $paidAmount = (int) round($verifiedPayments->sum('amount'));
+        $pendingAmount = (int) round($pendingPayments->sum('amount'));
         $remaining = (int) max(0, round($inv->amount - $paidAmount));
         $latestPayment = $verifiedPayments->first();
+        $latestPending = $pendingPayments->first();
 
         return [
             'id' => $inv->id,
@@ -144,6 +148,7 @@ class CustomerAreaController extends Controller
             'period_label' => $inv->period_label ?: 'Tagihan Internet Bulanan',
             'amount' => (int) $inv->amount,
             'paid_amount' => $paidAmount,
+            'pending_amount' => $pendingAmount,
             'remaining' => $remaining,
             'due_date' => $inv->due_date ? $inv->due_date->toDateString() : null,
             'issued_date' => $inv->issued_date ? $inv->issued_date->toDateString() : null,
@@ -155,8 +160,20 @@ class CustomerAreaController extends Controller
                 'id' => $latestPayment->id,
                 'amount' => (int) round($latestPayment->amount),
                 'method' => $latestPayment->payment_method,
-                'payment_date' => $latestPayment->payment_date ? \Carbon\Carbon::parse($latestPayment->payment_date)->translatedFormat('d M Y H:i') : null,
+                'channel' => $latestPayment->payment_channel,
+                'payment_date' => $latestPayment->payment_date ? \Carbon\Carbon::parse($latestPayment->payment_date)->translatedFormat('d M Y') : null,
                 'reference' => $latestPayment->reference_number ?? $inv->payment_ref,
+                'proof_url' => $latestPayment->proof_url,
+            ] : null,
+            'latest_pending' => $latestPending ? [
+                'id' => $latestPending->id,
+                'amount' => (int) round($latestPending->amount),
+                'channel' => $latestPending->payment_channel,
+                'payment_date' => $latestPending->payment_date ? \Carbon\Carbon::parse($latestPending->payment_date)->translatedFormat('d M Y') : null,
+                'reference' => $latestPending->reference_number,
+                'notes' => $latestPending->notes,
+                'proof_url' => $latestPending->proof_url,
+                'submitted_at' => $latestPending->created_at ? $latestPending->created_at->translatedFormat('d M Y H:i') : null,
             ] : null,
         ];
     }
@@ -845,6 +862,7 @@ class CustomerAreaController extends Controller
         return Inertia::render('CustomerArea/Billing', [
             'customer' => $this->formatCustomerForPortal($customer),
             'invoices' => $invoices,
+            'unpaidInvoices' => $allUnpaid,
             'billingSummary' => [
                 'total_unpaid' => (int) $allUnpaid->sum('remaining'),
                 'unpaid_count' => $allUnpaid->count(),
@@ -859,5 +877,133 @@ class CustomerAreaController extends Controller
             'isIsolated' => $isIsolated,
             'isolationData' => $isolationData,
         ]);
+    }
+
+    /**
+     * Pelanggan mengunggah bukti transfer manual (Bank / E-Wallet) untuk diverifikasi Admin.
+     * Pembayaran dicatat berstatus 'pending' (collected_by = null) dan otomatis tampil di menu
+     * Validasi Pelunasan Pelanggan (/customer-settlements) agar Admin dapat meninjau bukti & memvalidasi.
+     */
+    public function storeTransferProof(Request $request)
+    {
+        $user = auth()->user();
+        $customer = $this->getCustomer();
+
+        if (!$customer) {
+            return back()->with('error', 'Akun Anda tidak terhubung ke profil pelanggan aktif.');
+        }
+
+        $validated = $request->validate([
+            'invoice_id' => ['required', 'integer'],
+            'bank_destination' => ['required', 'string', 'max:120'],
+            'sender_name' => ['required', 'string', 'min:2', 'max:100'],
+            'amount' => ['required', 'numeric', 'min:1000'],
+            'transfer_date' => ['required', 'date', 'before_or_equal:today'],
+            'reference_number' => ['nullable', 'string', 'max:80'],
+            'notes' => ['nullable', 'string', 'max:250'],
+            'proof_image' => ['required', 'file', 'mimes:jpeg,jpg,png,webp,pdf', 'max:5120'],
+        ], [
+            'invoice_id.required' => 'Pilih tagihan (invoice) yang dibayarkan.',
+            'bank_destination.required' => 'Pilih rekening bank / e-wallet tujuan transfer.',
+            'sender_name.required' => 'Nama pengirim / pemilik rekening asal wajib diisi.',
+            'amount.required' => 'Nominal transfer wajib diisi.',
+            'amount.min' => 'Nominal transfer minimal Rp 1.000.',
+            'transfer_date.required' => 'Tanggal transfer wajib diisi.',
+            'transfer_date.before_or_equal' => 'Tanggal transfer tidak boleh melebihi hari ini.',
+            'proof_image.required' => 'Foto atau file bukti transfer wajib diunggah.',
+            'proof_image.mimes' => 'Format bukti transfer harus JPG, PNG, WEBP, atau PDF.',
+            'proof_image.max' => 'Ukuran file bukti transfer maksimal 5 MB.',
+        ]);
+
+        $invoice = Invoice::withoutGlobalScopes()
+            ->with(['payments' => fn ($q) => $q->withoutGlobalScopes()])
+            ->where('id', (int) $validated['invoice_id'])
+            ->where('customer_id', $customer->id)
+            ->where('is_reseller_balance', false)
+            ->first();
+
+        if (!$invoice) {
+            return back()->with('error', 'Tagihan tidak ditemukan atau bukan milik akun Anda.');
+        }
+
+        if ($invoice->status === 'paid') {
+            return back()->with('info', "Tagihan {$invoice->invoice_number} sudah berstatus LUNAS.");
+        }
+
+        if ($invoice->status === 'cancelled') {
+            return back()->with('error', "Tagihan {$invoice->invoice_number} telah dibatalkan.");
+        }
+
+        $verifiedPaid = (int) round($invoice->payments->where('status', 'verified')->sum('amount'));
+        $pendingPaid = (int) round($invoice->payments->where('status', 'pending')->sum('amount'));
+        $remaining = max(0, (int) round($invoice->amount - $verifiedPaid));
+        $availableToSubmit = max(0, $remaining - $pendingPaid);
+
+        if ($remaining <= 0) {
+            return back()->with('info', "Tagihan {$invoice->invoice_number} tidak memiliki sisa pembayaran.");
+        }
+
+        if ($availableToSubmit <= 0) {
+            return back()->with('info', "Bukti transfer untuk tagihan {$invoice->invoice_number} sudah terkirim dan sedang menunggu verifikasi Admin.");
+        }
+
+        $transferAmount = (int) round((float) $validated['amount']);
+        if ($transferAmount > $availableToSubmit) {
+            return back()->withErrors([
+                'amount' => 'Nominal transfer melebihi sisa tagihan yang belum diajukan (maks. Rp ' . number_format($availableToSubmit, 0, ',', '.') . ').',
+            ])->withInput();
+        }
+
+        $proofPath = $request->file('proof_image')->store('payment_proofs', 'public');
+        $senderName = trim((string) $validated['sender_name']);
+        $extraNote = trim((string) ($validated['notes'] ?? ''));
+        $bankDest = trim((string) $validated['bank_destination']);
+
+        $formattedNotes = "Transfer Mandiri Pelanggan | Tujuan: {$bankDest} | Pengirim: {$senderName}";
+        if ($extraNote !== '') {
+            $formattedNotes .= " | Catatan: {$extraNote}";
+        }
+
+        try {
+            $payment = DB::transaction(function () use ($invoice, $customer, $transferAmount, $bankDest, $validated, $formattedNotes, $proofPath) {
+                return Payment::create([
+                    'company_id' => $invoice->company_id ?: $customer->company_id,
+                    'invoice_id' => $invoice->id,
+                    'customer_id' => $customer->id,
+                    'amount' => $transferAmount,
+                    'payment_method' => 'transfer',
+                    'payment_channel' => $bankDest,
+                    'payment_date' => $validated['transfer_date'],
+                    'reference_number' => !empty($validated['reference_number']) ? trim((string) $validated['reference_number']) : null,
+                    'notes' => $formattedNotes,
+                    'proof_image' => $proofPath,
+                    'status' => 'pending',
+                    'collected_by' => null,
+                ]);
+            });
+
+            try {
+                AuditLog::create([
+                    'user_id' => $user?->id,
+                    'user_name' => $customer->name,
+                    'role' => $user?->role ?? 'customer',
+                    'action' => 'upload_transfer_proof',
+                    'entity_type' => 'Payment',
+                    'entity_id' => $payment->id,
+                    'notes' => "Pelanggan {$customer->customer_code} mengunggah bukti transfer manual Rp " . number_format($transferAmount, 0, ',', '.') . " untuk {$invoice->invoice_number} ke {$bankDest}.",
+                    'ip_address' => $request->ip(),
+                ]);
+            } catch (\Throwable $e) {
+                Log::warning('[CustomerArea] AuditLog error on storeTransferProof: ' . $e->getMessage());
+            }
+
+            return back()->with('success', "Bukti transfer untuk tagihan {$invoice->invoice_number} (Rp " . number_format($transferAmount, 0, ',', '.') . ") berhasil diunggah dan sedang menunggu verifikasi Admin.");
+        } catch (\Throwable $e) {
+            if ($proofPath && \Illuminate\Support\Facades\Storage::disk('public')->exists($proofPath)) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($proofPath);
+            }
+            Log::error('[CustomerArea] storeTransferProof failed: ' . $e->getMessage());
+            return back()->with('error', 'Gagal menyimpan bukti transfer. Silakan coba beberapa saat lagi.');
+        }
     }
 }

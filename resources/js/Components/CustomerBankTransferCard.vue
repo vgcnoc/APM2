@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { usePage } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { useForm, usePage } from '@inertiajs/vue3';
 
 const props = defineProps({
     banks: {
@@ -23,6 +23,14 @@ const props = defineProps({
         type: [Number, String],
         default: 0,
     },
+    unpaidInvoices: {
+        type: Array,
+        default: () => [],
+    },
+    allowUpload: {
+        type: Boolean,
+        default: true,
+    },
     companyName: {
         type: String,
         default: '',
@@ -39,6 +47,34 @@ const props = defineProps({
 
 const page = usePage();
 const copiedIndex = ref(null);
+const showUploadModal = ref(false);
+const previewUrl = ref(null);
+const previewIsPdf = ref(false);
+const fileName = ref('');
+const clientFileError = ref('');
+
+const todayString = () => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+};
+
+const submittableInvoices = computed(() => {
+    return (props.unpaidInvoices || [])
+        .map((inv) => {
+            const remaining = Math.max(0, Math.round(Number(inv.remaining ?? inv.amount ?? 0)));
+            const pending = Math.max(0, Math.round(Number(inv.pending_amount ?? 0)));
+            const available = Math.max(0, remaining - pending);
+            return { ...inv, _remaining: remaining, _pending: pending, _available: available };
+        })
+        .filter((inv) => inv._remaining > 0);
+});
+
+const hasSubmittableInvoice = computed(() =>
+    props.allowUpload && submittableInvoices.value.some((inv) => inv._available > 0)
+);
 
 const resolvedCompanyName = computed(() =>
     props.companyName
@@ -51,6 +87,120 @@ const resolvedCompanyName = computed(() =>
 const resolvedCompanyPhone = computed(() =>
     props.companyPhone || page.props.company_phone || ''
 );
+
+const bankOptions = computed(() =>
+    (props.banks || []).map((b) => ({
+        ...b,
+        label: `${b.bank_name} - ${b.account_number}${b.account_name ? ` (a.n. ${b.account_name})` : ''}`,
+    }))
+);
+
+const form = useForm({
+    invoice_id: '',
+    bank_destination: '',
+    sender_name: '',
+    amount: '',
+    transfer_date: todayString(),
+    reference_number: '',
+    notes: '',
+    proof_image: null,
+});
+
+const selectedInvoiceObj = computed(() =>
+    submittableInvoices.value.find((inv) => Number(inv.id) === Number(form.invoice_id)) || null
+);
+
+watch(
+    () => form.invoice_id,
+    () => {
+        if (selectedInvoiceObj.value && selectedInvoiceObj.value._available > 0) {
+            form.amount = selectedInvoiceObj.value._available;
+        }
+    }
+);
+
+const clearPreview = () => {
+    if (previewUrl.value && previewUrl.value.startsWith('blob:')) {
+        URL.revokeObjectURL(previewUrl.value);
+    }
+    previewUrl.value = null;
+    previewIsPdf.value = false;
+    fileName.value = '';
+    clientFileError.value = '';
+    form.proof_image = null;
+};
+
+const openUploadModal = (targetInvoiceId = null, preselectedBankLabel = null) => {
+    form.clearErrors();
+    clearPreview();
+
+    const firstAvailable = targetInvoiceId
+        ? submittableInvoices.value.find((i) => Number(i.id) === Number(targetInvoiceId))
+        : (submittableInvoices.value.find((i) => i._available > 0) || submittableInvoices.value[0]);
+
+    form.invoice_id = firstAvailable ? firstAvailable.id : '';
+    form.amount = firstAvailable ? firstAvailable._available : Math.round(Number(props.amount) || 0);
+    form.bank_destination = preselectedBankLabel || (bankOptions.value[0]?.label || '');
+    form.sender_name = props.customerName || '';
+    form.transfer_date = todayString();
+    form.reference_number = '';
+    form.notes = '';
+    showUploadModal.value = true;
+};
+
+defineExpose({ openUploadModal });
+
+const closeUploadModal = () => {
+    if (form.processing) return;
+    showUploadModal.value = false;
+    clearPreview();
+};
+
+const handleFileChange = (event) => {
+    clientFileError.value = '';
+    form.clearErrors('proof_image');
+    const file = event.target?.files?.[0];
+    if (!file) {
+        clearPreview();
+        return;
+    }
+
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!allowed.includes(file.type)) {
+        clientFileError.value = 'Format file harus JPG, PNG, WEBP, atau PDF.';
+        event.target.value = '';
+        return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+        clientFileError.value = 'Ukuran file terlalu besar (maksimal 5 MB).';
+        event.target.value = '';
+        return;
+    }
+
+    if (previewUrl.value && previewUrl.value.startsWith('blob:')) {
+        URL.revokeObjectURL(previewUrl.value);
+    }
+
+    form.proof_image = file;
+    fileName.value = file.name;
+    previewIsPdf.value = file.type === 'application/pdf';
+    previewUrl.value = previewIsPdf.value ? null : URL.createObjectURL(file);
+};
+
+const submitTransferProof = () => {
+    if (!form.proof_image) {
+        clientFileError.value = 'Silakan pilih foto atau file bukti transfer terlebih dahulu.';
+        return;
+    }
+    form.post(route('customer-area.transfer-proof.store'), {
+        forceFormData: true,
+        preserveScroll: true,
+        onSuccess: () => {
+            showUploadModal.value = false;
+            clearPreview();
+        },
+    });
+};
 
 const formatRupiah = (val) => {
     return new Intl.NumberFormat('id-ID', {
@@ -142,23 +292,36 @@ const waConfirmHref = computed(() => {
                         </span>
                     </div>
                     <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Transfer ke salah satu rekening resmi di bawah ini, lalu kirim bukti transfer via WhatsApp CS untuk verifikasi.
+                        Transfer ke rekening resmi di bawah ini, lalu unggah bukti transfer di portal ini atau kirim ke WhatsApp CS untuk verifikasi.
                     </p>
                 </div>
             </div>
 
-            <a
-                v-if="waConfirmHref"
-                :href="waConfirmHref"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition-colors shrink-0"
-            >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                </svg>
-                Konfirmasi Transfer (WA)
-            </a>
+            <div class="flex items-center gap-2 flex-wrap shrink-0">
+                <button
+                    v-if="hasSubmittableInvoice"
+                    type="button"
+                    @click="openUploadModal()"
+                    class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                    </svg>
+                    Upload Bukti Transfer
+                </button>
+                <a
+                    v-if="waConfirmHref"
+                    :href="waConfirmHref"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition-colors"
+                >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                    </svg>
+                    Konfirmasi via WA
+                </a>
+            </div>
         </div>
 
         <!-- Daftar Rekening -->
@@ -211,14 +374,242 @@ const waConfirmHref = computed(() => {
             </div>
         </div>
 
-        <!-- Catatan Verifikasi -->
-        <p class="mt-4 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-            <svg class="w-4 h-4 text-indigo-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span>
-                Cantumkan ID Pelanggan <strong class="font-mono text-slate-700 dark:text-slate-200">{{ customerCode || '-' }}</strong> pada berita transfer (jika tersedia) agar proses verifikasi lebih cepat.
-            </span>
-        </p>
+        <!-- Panduan Kriteria Bukti Transfer yang Sah -->
+        <div class="mt-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/60 p-3.5 text-[11px] text-slate-600 dark:text-slate-300 space-y-1.5">
+            <p class="font-bold text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Syarat Bukti Transfer yang Sah:
+            </p>
+            <ul class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-3 pl-5 list-disc text-slate-600 dark:text-slate-300">
+                <li>Foto/screenshot struk m-Banking, ATM, atau e-Wallet <strong>utuh &amp; tidak terpotong</strong>.</li>
+                <li>Terlihat jelas <strong>Tanggal/Jam, Nominal, Rekening Tujuan, &amp; Status Berhasil</strong>.</li>
+                <li>Format <strong>JPG, PNG, WEBP, atau PDF</strong> (maks. 5 MB) dan cantumkan ID <strong class="font-mono text-slate-800 dark:text-slate-100">{{ customerCode || '-' }}</strong>.</li>
+            </ul>
+        </div>
+
+        <!-- Modal Upload Bukti Transfer -->
+        <div
+            v-if="showUploadModal"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs overflow-y-auto"
+            @click.self="closeUploadModal"
+        >
+            <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden my-auto">
+                <!-- Modal Header -->
+                <div class="px-6 py-4 bg-gradient-to-r from-indigo-600 to-blue-600 text-white flex items-center justify-between">
+                    <div>
+                        <h4 class="text-base font-extrabold leading-tight">Upload Bukti Transfer Manual</h4>
+                        <p class="text-[11px] text-indigo-100 mt-0.5">Bukti akan segera diverifikasi oleh Admin Keuangan</p>
+                    </div>
+                    <button
+                        type="button"
+                        @click="closeUploadModal"
+                        :disabled="form.processing"
+                        class="text-white/80 hover:text-white text-2xl leading-none px-1 cursor-pointer disabled:opacity-40"
+                    >
+                        &times;
+                    </button>
+                </div>
+
+                <!-- Modal Form -->
+                <form @submit.prevent="submitTransferProof" class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+                    <!-- Pilih Invoice -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                            Tagihan (Invoice) yang Dibayar <span class="text-rose-500">*</span>
+                        </label>
+                        <select
+                            v-model="form.invoice_id"
+                            required
+                            class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs font-semibold focus:border-indigo-500 focus:ring-indigo-500"
+                        >
+                            <option
+                                v-for="inv in submittableInvoices"
+                                :key="inv.id"
+                                :value="inv.id"
+                                :disabled="inv._available <= 0"
+                            >
+                                {{ inv.invoice_number }} ({{ inv.period_label || 'Bulanan' }}) — Sisa {{ formatRupiah(inv._available) }}{{ inv._pending > 0 ? ' (Ada pending verifikasi)' : '' }}
+                            </option>
+                        </select>
+                        <p v-if="form.errors.invoice_id" class="mt-1 text-[11px] font-semibold text-rose-600">{{ form.errors.invoice_id }}</p>
+                    </div>
+
+                    <!-- Pilih Rekening Tujuan -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                            Rekening Tujuan Transfer <span class="text-rose-500">*</span>
+                        </label>
+                        <select
+                            v-model="form.bank_destination"
+                            required
+                            class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs font-semibold focus:border-indigo-500 focus:ring-indigo-500"
+                        >
+                            <option v-for="(b, idx) in bankOptions" :key="idx" :value="b.label">
+                                {{ b.label }}
+                            </option>
+                        </select>
+                        <p v-if="form.errors.bank_destination" class="mt-1 text-[11px] font-semibold text-rose-600">{{ form.errors.bank_destination }}</p>
+                    </div>
+
+                    <!-- Nominal & Tanggal Transfer -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                                Nominal Transfer (Rp) <span class="text-rose-500">*</span>
+                            </label>
+                            <input
+                                v-model.number="form.amount"
+                                type="number"
+                                min="1000"
+                                :max="selectedInvoiceObj?._available || undefined"
+                                step="1"
+                                required
+                                placeholder="Contoh: 150000"
+                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs font-mono font-bold focus:border-indigo-500 focus:ring-indigo-500"
+                            />
+                            <p v-if="selectedInvoiceObj" class="mt-1 text-[10px] text-slate-500">
+                                Maksimal: <strong class="font-mono">{{ formatRupiah(selectedInvoiceObj._available) }}</strong>
+                            </p>
+                            <p v-if="form.errors.amount" class="mt-1 text-[11px] font-semibold text-rose-600">{{ form.errors.amount }}</p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                                Tanggal Transfer <span class="text-rose-500">*</span>
+                            </label>
+                            <input
+                                v-model="form.transfer_date"
+                                type="date"
+                                :max="todayString()"
+                                required
+                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs font-semibold focus:border-indigo-500 focus:ring-indigo-500"
+                            />
+                            <p v-if="form.errors.transfer_date" class="mt-1 text-[11px] font-semibold text-rose-600">{{ form.errors.transfer_date }}</p>
+                        </div>
+                    </div>
+
+                    <!-- Nama Pengirim & No Referensi -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                                Nama Pengirim / Pemilik Rekening <span class="text-rose-500">*</span>
+                            </label>
+                            <input
+                                v-model="form.sender_name"
+                                type="text"
+                                required
+                                maxlength="100"
+                                placeholder="Nama sesuai m-Banking / e-Wallet"
+                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs focus:border-indigo-500 focus:ring-indigo-500"
+                            />
+                            <p v-if="form.errors.sender_name" class="mt-1 text-[11px] font-semibold text-rose-600">{{ form.errors.sender_name }}</p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                                No. Referensi Transaksi <span class="text-slate-400 font-normal">(Opsional)</span>
+                            </label>
+                            <input
+                                v-model="form.reference_number"
+                                type="text"
+                                maxlength="80"
+                                placeholder="No. Ref di struk transfer"
+                                class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs font-mono focus:border-indigo-500 focus:ring-indigo-500"
+                            />
+                        </div>
+                    </div>
+
+                    <!-- Upload Bukti Transfer -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                            Foto / Screenshot Struk Transfer <span class="text-rose-500">*</span>
+                        </label>
+                        <div class="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 p-4 text-center">
+                            <input
+                                id="transfer-proof-input"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,application/pdf"
+                                @change="handleFileChange"
+                                class="hidden"
+                            />
+
+                            <!-- Preview Gambar -->
+                            <div v-if="previewUrl" class="space-y-2.5">
+                                <img :src="previewUrl" alt="Preview Bukti Transfer" class="max-h-52 mx-auto rounded-xl border border-slate-200 dark:border-slate-700 shadow-xs object-contain" />
+                                <p class="text-[11px] font-mono text-slate-600 dark:text-slate-300 truncate">{{ fileName }}</p>
+                                <div class="flex items-center justify-center gap-2">
+                                    <label for="transfer-proof-input" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer">
+                                        Ganti Foto
+                                    </label>
+                                    <button type="button" @click="clearPreview" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold hover:bg-rose-100 cursor-pointer">
+                                        Hapus
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Preview PDF -->
+                            <div v-else-if="previewIsPdf && fileName" class="space-y-2">
+                                <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                                    <span>📄</span>
+                                    <span class="truncate max-w-[240px]">{{ fileName }}</span>
+                                </div>
+                                <div class="flex items-center justify-center gap-2">
+                                    <label for="transfer-proof-input" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-700 cursor-pointer">Ganti File</label>
+                                    <button type="button" @click="clearPreview" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold cursor-pointer">Hapus</button>
+                                </div>
+                            </div>
+
+                            <!-- Empty Upload Prompt -->
+                            <label v-else for="transfer-proof-input" class="block cursor-pointer py-2 space-y-1.5">
+                                <svg class="w-8 h-8 mx-auto text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                </svg>
+                                <p class="text-xs font-bold text-indigo-600 dark:text-indigo-400">Klik untuk pilih foto / screenshot struk transfer</p>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400">Format JPG, PNG, WEBP, atau PDF (Maks. 5 MB)</p>
+                            </label>
+                        </div>
+                        <p v-if="clientFileError || form.errors.proof_image" class="mt-1 text-[11px] font-semibold text-rose-600">
+                            {{ clientFileError || form.errors.proof_image }}
+                        </p>
+                    </div>
+
+                    <!-- Catatan Opsional -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                            Catatan Tambahan <span class="text-slate-400 font-normal">(Opsional)</span>
+                        </label>
+                        <input
+                            v-model="form.notes"
+                            type="text"
+                            maxlength="250"
+                            placeholder="Contoh: Transfer dari rekening istri a.n. Siti"
+                            class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs focus:border-indigo-500 focus:ring-indigo-500"
+                        />
+                    </div>
+
+                    <!-- Tombol Aksi Modal -->
+                    <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
+                        <button
+                            type="button"
+                            @click="closeUploadModal"
+                            :disabled="form.processing"
+                            class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="submit"
+                            :disabled="form.processing || !form.proof_image"
+                            class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm transition-colors inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                        >
+                            <svg v-if="form.processing" class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                            <span>{{ form.processing ? 'Mengunggah Bukti...' : 'Kirim Bukti Transfer' }}</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </section>
 </template>

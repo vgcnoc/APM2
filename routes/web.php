@@ -105,6 +105,9 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(['role:customer|reseller|admin|super admin|superadmin|dispatcher|auditor|management'])->prefix('my')->name('customer-area.')->group(function () {
         Route::get('/dashboard', [\App\Http\Controllers\CustomerAreaController::class, 'dashboard'])->name('dashboard');
         Route::get('/billing', [\App\Http\Controllers\CustomerAreaController::class, 'billing'])->name('billing');
+        Route::post('/billing/transfer-proof', [\App\Http\Controllers\CustomerAreaController::class, 'storeTransferProof'])
+            ->middleware('throttle:10,1')
+            ->name('transfer-proof.store');
         Route::get('/hotspot-credentials/check', [\App\Http\Controllers\CustomerAreaController::class, 'checkHotspotUsername'])
             ->middleware('throttle:30,1')
             ->name('hotspot-credentials.check');

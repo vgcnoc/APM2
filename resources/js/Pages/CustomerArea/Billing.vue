@@ -8,6 +8,10 @@ import CustomerBankTransferCard from '@/Components/CustomerBankTransferCard.vue'
 const props = defineProps({
     customer: Object,
     invoices: Object,
+    unpaidInvoices: {
+        type: Array,
+        default: () => [],
+    },
     billingSummary: {
         type: Object,
         default: () => ({
@@ -35,6 +39,11 @@ const companyName = computed(() => page.props.current_company?.brand_name || pag
 
 const activeStatus = computed(() => props.filters?.status || 'all');
 const receiptInvoice = ref(null);
+const bankTransferRef = ref(null);
+
+const openUploadForInvoice = (invoiceId) => {
+    bankTransferRef.value?.openUploadModal(invoiceId);
+};
 
 const formatRupiah = (amount) => {
     return new Intl.NumberFormat('id-ID', {
@@ -235,6 +244,10 @@ const printReceipt = () => {
                                 <span v-if="invoice.status === 'paid'" class="px-2.5 py-1 inline-flex text-[11px] font-bold rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                                     LUNAS
                                 </span>
+                                <span v-else-if="invoice.pending_amount > 0 && invoice.pending_amount >= invoice.remaining" class="px-2.5 py-1 inline-flex items-center gap-1 text-[11px] font-bold rounded-full bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse"></span>
+                                    MENUNGGU VERIFIKASI
+                                </span>
                                 <span v-else-if="invoice.status === 'unpaid'" class="px-2.5 py-1 inline-flex text-[11px] font-bold rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
                                     BELUM BAYAR
                                 </span>
@@ -249,14 +262,32 @@ const printReceipt = () => {
                                 </span>
                             </td>
                             <td class="px-6 py-4 text-right">
-                                <Link
-                                    v-if="invoice.status !== 'paid'"
-                                    :href="route('payment-gateway.pay', invoice.id)"
-                                    class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition-all shadow-xs hover:shadow-rose-600/30"
-                                >
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                                    Bayar QRIS
-                                </Link>
+                                <div v-if="invoice.status !== 'paid'" class="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                                    <a
+                                        v-if="invoice.pending_amount > 0 && invoice.latest_pending?.proof_url"
+                                        :href="invoice.latest_pending.proof_url"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="inline-flex items-center gap-1 px-3 py-1.5 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 rounded-xl text-xs font-bold transition-colors"
+                                    >
+                                        Lihat Bukti
+                                    </a>
+                                    <button
+                                        v-if="paymentBanks && paymentBanks.length > 0 && (invoice.remaining - (invoice.pending_amount || 0)) > 0"
+                                        type="button"
+                                        @click="openUploadForInvoice(invoice.id)"
+                                        class="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                                    >
+                                        Upload Bukti
+                                    </button>
+                                    <Link
+                                        :href="route('payment-gateway.pay', invoice.id)"
+                                        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition-all shadow-xs hover:shadow-rose-600/30"
+                                    >
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                                        Bayar QRIS
+                                    </Link>
+                                </div>
                                 <button
                                     v-else
                                     type="button"
@@ -291,11 +322,13 @@ const printReceipt = () => {
 
         <!-- Rekening Transfer Bank & E-Wallet Resmi (Alternatif Selain Payment Gateway) -->
         <CustomerBankTransferCard
+            ref="bankTransferRef"
             v-if="paymentBanks && paymentBanks.length > 0"
             :banks="paymentBanks"
             :customer-name="customer?.name || ''"
             :customer-code="customer?.customer_code || ''"
             :amount="totalUnpaidAmount"
+            :unpaid-invoices="unpaidInvoices"
             class="mt-8 print:hidden"
         />
 
