@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Radius\RadAcct;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -86,6 +87,56 @@ class BillingIsolationService
             // Never reopen access for a payment transaction that may still roll back.
             DB::afterCommit(fn () => $this->reconcile($customer));
         });
+    }
+
+    /** Persist the requested billing state before networking; failed syncs remain retryable. */
+    public function setConnectionForBilling(Customer $customer, bool $enabled): array
+    {
+        try {
+            return Cache::lock('customer:connection-access:'.$customer->id, 180)->block(3, function () use ($customer, $enabled) {
+                $target = DB::transaction(function () use ($customer, $enabled) {
+                    $target = Customer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
+                    if (!in_array($target->status, ['active', 'suspended'], true)) return null;
+                    $changes = [
+                        'status' => $enabled ? 'active' : 'suspended',
+                        'suspend_start' => $enabled ? null : now()->toDateString(),
+                        'billing_isolation_pending' => true,
+                    ];
+                    if ($enabled) {
+                        $changes['suspend_end'] = null;
+                        $changes['billing_isolated_at'] = null;
+                    }
+                    // Avoid observer syncs before pending state is durably recorded.
+                    $target->forceFill($changes)->saveQuietly();
+                    return $target;
+                });
+                if (!$target) return ['state' => 'unchanged', 'pending' => false];
+                if (DB::transactionLevel() > 0) {
+                    DB::afterCommit(fn () => $this->reconcile($target));
+                } else {
+                    $this->syncConnection($target);
+                }
+                return $this->connectionState($target);
+            });
+        } catch (LockTimeoutException $e) {
+            // No desired-state write happened: do not claim this action was queued.
+            return ['state' => 'busy', 'pending' => false];
+        }
+    }
+
+    public function connectionState(Customer $customer): array
+    {
+        $customer->refresh();
+        $pending = (bool) $customer->billing_isolation_pending;
+        if ($customer->connection_disabled || $customer->service_status === 'isolir') {
+            return ['state' => 'blocked', 'pending' => $pending];
+        }
+        if ($pending) return ['state' => 'pending', 'pending' => true];
+        return ['state' => match ($customer->status) {
+            'active' => 'enabled',
+            'suspended' => 'isolated',
+            default => 'unchanged',
+        }, 'pending' => false];
     }
 
     private function syncConnection(Customer $customer): void

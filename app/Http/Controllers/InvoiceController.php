@@ -575,62 +575,33 @@ class InvoiceController extends Controller
             $oldStatus = $customer->status;
 
             if ($internetAction === 'on') {
-                $customer->update([
-                    'status' => 'active',
-                    'suspend_start' => null,
-                    'suspend_end' => null,
-                ]);
+                $connectionResult = app(\App\Services\BillingIsolationService::class)->setConnectionForBilling($customer, true);
+                $customer->refresh();
 
-                try {
-                    $radius->guard(function($r) use ($customer) {
-                        $r->syncCustomer($customer);
-                        $accounts = $r->customerAccounts($customer);
-                        foreach (array_keys($accounts) as $username) {
-                            $r->disconnect($username);
-                        }
-                    });
-                } catch (\Throwable $e) {
-                    \Log::warning('[RADIUS] Sync on payment (Nyalakan) error: ' . $e->getMessage());
-                }
-
-                if ($oldStatus !== 'active') {
+                if ($oldStatus !== $customer->status) {
                     \App\Models\AuditLog::createLog(
                         'Nyalakan Internet (Pembayaran)',
                         $customer,
                         $oldStatus,
-                        'active',
+                        $customer->status,
                         "Membuka isolir / mengaktifkan internet pelanggan saat pembayaran tagihan #{$invoice->invoice_number}"
                     );
                 }
-                $internetMessage = ' Internet pelanggan diaktifkan (buka isolir).';
+                $internetMessage = $this->billingConnectionMessage($connectionResult);
             } elseif ($internetAction === 'off') {
-                $customer->update([
-                    'status' => 'suspended',
-                    'suspend_start' => now()->toDateString(),
-                ]);
+                $connectionResult = app(\App\Services\BillingIsolationService::class)->setConnectionForBilling($customer, false);
+                $customer->refresh();
 
-                try {
-                    $radius->guard(function($r) use ($customer) {
-                        $r->syncCustomer($customer);
-                        $accounts = $r->customerAccounts($customer);
-                        foreach (array_keys($accounts) as $username) {
-                            $r->disconnect($username);
-                        }
-                    });
-                } catch (\Throwable $e) {
-                    \Log::warning('[RADIUS] Sync on payment (Matikan) error: ' . $e->getMessage());
-                }
-
-                if ($oldStatus !== 'suspended') {
+                if ($oldStatus !== $customer->status) {
                     \App\Models\AuditLog::createLog(
                         'Matikan Internet (Pembayaran)',
                         $customer,
                         $oldStatus,
-                        'suspended',
+                        $customer->status,
                         "Mematikan / mengisolir internet pelanggan saat pembayaran tagihan #{$invoice->invoice_number}"
                     );
                 }
-                $internetMessage = ' Internet pelanggan dimatikan (diisolir).';
+                $internetMessage = $this->billingConnectionMessage($connectionResult);
             } else {
                 // Fallback default: jika tagihan pelanggan tidak ada lagi yang menunggak dan statusnya suspended, aktifkan
                 $customer->refresh();
@@ -645,12 +616,25 @@ class InvoiceController extends Controller
                         'active',
                         "Otomatis membuka isolir saat pembayaran tagihan #{$invoice->invoice_number}"
                     );
-                    $internetMessage = ' Internet pelanggan diaktifkan.';
+                    $internetMessage = $this->billingConnectionMessage(app(\App\Services\BillingIsolationService::class)->connectionState($customer));
                 }
             }
         }
 
         return back()->with('success', 'Pembayaran berhasil diproses dengan sistem alokasi cerdas.' . $internetMessage);
+    }
+
+    private function billingConnectionMessage(array $result): string
+    {
+        return match ($result['state']) {
+            'pending' => ' Perubahan layanan tersimpan; sinkronisasi koneksi belum berhasil dan akan dicoba ulang otomatis.',
+            'enabled' => ' Konfigurasi buka isolir berhasil disinkronkan. Perangkat pelanggan perlu terhubung kembali.',
+            'isolated' => ' Konfigurasi isolir berhasil disinkronkan.',
+            'blocked' => ' Internet tetap diblokir oleh penonaktifan manual atau status layanan isolir; pembayaran/janji bayar tidak menghapus blokir tersebut.'
+                . ($result['pending'] ? ' Sinkronisasi koneksi masih menunggu percobaan ulang otomatis.' : ''),
+            'busy' => ' Perubahan koneksi belum diproses karena sinkronisasi lain sedang berjalan. Coba ulang aksi koneksi.',
+            default => ' Status koneksi tidak diubah karena pelanggan tidak dalam layanan aktif/isolir.',
+        };
     }
 
     public function rollback(Invoice $invoice)
@@ -767,62 +751,33 @@ class InvoiceController extends Controller
                 $oldStatus = $customer->status;
 
                 if ($internetAction === 'on') {
-                    $customer->update([
-                        'status' => 'active',
-                        'suspend_start' => null,
-                        'suspend_end' => null,
-                    ]);
+                    $connectionResult = app(\App\Services\BillingIsolationService::class)->setConnectionForBilling($customer, true);
+                    $customer->refresh();
 
-                    try {
-                        $radius->guard(function($r) use ($customer) {
-                            $r->syncCustomer($customer);
-                            $accounts = $r->customerAccounts($customer);
-                            foreach (array_keys($accounts) as $username) {
-                                $r->disconnect($username);
-                            }
-                        });
-                    } catch (\Throwable $e) {
-                        \Log::warning('[RADIUS] Sync on promise (Nyalakan) error: ' . $e->getMessage());
-                    }
-
-                    if ($oldStatus !== 'active') {
+                    if ($oldStatus !== $customer->status) {
                         \App\Models\AuditLog::createLog(
                             'Nyalakan Internet (Janji Bayar)',
                             $customer,
                             $oldStatus,
-                            'active',
+                            $customer->status,
                             "Membuka isolir / mengaktifkan internet pelanggan saat mengatur janji bayar hingga {$request->promise_date} (Tagihan #{$invoice->invoice_number})"
                         );
                     }
-                    $internetMessage = ' Layanan internet pelanggan telah diaktifkan (buka isolir).';
+                    $internetMessage = $this->billingConnectionMessage($connectionResult);
                 } elseif ($internetAction === 'off') {
-                    $customer->update([
-                        'status' => 'suspended',
-                        'suspend_start' => now()->toDateString(),
-                    ]);
+                    $connectionResult = app(\App\Services\BillingIsolationService::class)->setConnectionForBilling($customer, false);
+                    $customer->refresh();
 
-                    try {
-                        $radius->guard(function($r) use ($customer) {
-                            $r->syncCustomer($customer);
-                            $accounts = $r->customerAccounts($customer);
-                            foreach (array_keys($accounts) as $username) {
-                                $r->disconnect($username);
-                            }
-                        });
-                    } catch (\Throwable $e) {
-                        \Log::warning('[RADIUS] Sync on promise (Matikan) error: ' . $e->getMessage());
-                    }
-
-                    if ($oldStatus !== 'suspended') {
+                    if ($oldStatus !== $customer->status) {
                         \App\Models\AuditLog::createLog(
                             'Matikan Internet (Janji Bayar)',
                             $customer,
                             $oldStatus,
-                            'suspended',
+                            $customer->status,
                             "Mematikan / mengisolir internet pelanggan saat mengatur janji bayar hingga {$request->promise_date} (Tagihan #{$invoice->invoice_number})"
                         );
                     }
-                    $internetMessage = ' Layanan internet pelanggan tetap dimatikan (diisolir).';
+                    $internetMessage = $this->billingConnectionMessage($connectionResult);
                 } else {
                     // Fallback default: jika pelanggan sedang isolir/suspended, aktifkan
                     if (in_array($customer->status, ['isolir', 'suspended']) && !$customer->suspend_start && !$customer->suspend_end
@@ -836,7 +791,7 @@ class InvoiceController extends Controller
                             'active',
                             "Otomatis membuka isolir saat mengatur janji bayar hingga {$request->promise_date} (Tagihan #{$invoice->invoice_number})"
                         );
-                        $internetMessage = ' Layanan internet pelanggan telah diaktifkan kembali.';
+                        $internetMessage = $this->billingConnectionMessage(app(\App\Services\BillingIsolationService::class)->connectionState($customer));
                     }
                 }
             }
