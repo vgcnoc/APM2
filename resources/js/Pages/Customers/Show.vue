@@ -52,7 +52,19 @@
                             </div>
                         </div>
 
-                        <div v-if="canEditProfile" class="flex flex-col gap-2 pt-2">
+                        <!-- Quick Action: Kirim Link Portal Client Area, WiFi, Hotspot & Layanan via WA -->
+                        <div class="pt-1">
+                            <button
+                                type="button"
+                                @click="openCustomerWaModal()"
+                                class="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                            >
+                                <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5.016L2 22l5.156-1.359c1.469.797 3.125 1.219 4.875 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.109c-.25.703-1.438 1.344-1.984 1.422-.5.078-1.156.109-1.859-.109-.438-.141-1-.328-1.719-.641-3.031-1.313-5.016-4.375-5.172-4.578-.156-.203-1.234-1.641-1.234-3.125 0-1.484.781-2.219 1.063-2.516.281-.297.609-.375.813-.375.203 0 .406.016.578.016.188 0 .438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.031.547-.094.203-.156.344-.313.516-.156.172-.313.391-.453.516-.156.141-.313.297-.141.594.172.297.781 1.281 1.672 2.078 1.156 1.031 2.125 1.344 2.422 1.5.297.156.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.703.813 2 .953.297.141.5.219.578.344.078.125.078.734-.172 1.438z"/></svg>
+                                <span>Kirim Portal & Info Layanan via WA</span>
+                            </button>
+                        </div>
+
+                        <div v-if="canEditProfile" class="flex flex-col gap-2 pt-1">
                             <Link :href="`/customers/${customer.id}/edit`" class="btn-primary w-full justify-center py-2.5 text-sm shadow-md hover:shadow-lg transition-all">
                                 Edit Profil
                             </Link>
@@ -308,6 +320,15 @@
                             >
                                 <svg class="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                                 <span>Pelunasan PSB</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="openCustomerWaModal()"
+                                class="text-xs font-bold px-3.5 py-2 rounded-lg transition-all bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center gap-1.5 cursor-pointer"
+                                title="Kirim Link Portal Client Area, WiFi, Hotspot Gratis & info lainnya via WhatsApp"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5.016L2 22l5.156-1.359c1.469.797 3.125 1.219 4.875 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.109c-.25.703-1.438 1.344-1.984 1.422-.5.078-1.156.109-1.859-.109-.438-.141-1-.328-1.719-.641-3.031-1.313-5.016-4.375-5.172-4.578-.156-.203-1.234-1.641-1.234-3.125 0-1.484.781-2.219 1.063-2.516.281-.297.609-.375.813-.375.203 0 .406.016.578.016.188 0 .438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.031.547-.094.203-.156.344-.313.516-.156.172-.313.391-.453.516-.156.141-.313.297-.141.594.172.297.781 1.281 1.672 2.078 1.156 1.031 2.125 1.344 2.422 1.5.297.156.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.703.813 2 .953.297.141.5.219.578.344.078.125.078.734-.172 1.438z"/></svg>
+                                <span>Kirim WA</span>
                             </button>
                             <a 
                                 :href="`/customers/${customer.id}/print-psb`" 
@@ -2428,16 +2449,416 @@
                         <div v-if="resetPasswordForm.errors.password" class="text-xs text-red-500 mt-1">{{ resetPasswordForm.errors.password }}</div>
                     </div>
                 </div>
-                <div class="p-5 bg-gray-50 border-t border-gray-200 flex justify-end gap-3 rounded-b-2xl">
-                    <button type="button" @click="showResetPasswordModal = false" class="px-5 py-2.5 text-sm font-medium text-gray-600 hover:text-gray-900 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors shadow-sm">Batal</button>
-                    <button type="submit" :disabled="resetPasswordForm.processing" class="px-6 py-2.5 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white rounded-lg text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2">
-                        <svg v-if="resetPasswordForm.processing" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                        {{ resetPasswordForm.processing ? 'Menyimpan...' : 'Ubah Password' }}
+                <div class="p-5 bg-gray-50 border-t border-gray-200 flex items-center justify-between gap-3 rounded-b-2xl">
+                    <button
+                        type="button"
+                        @click="showResetPasswordModal = false; openCustomerWaModal('reset')"
+                        class="text-xs font-bold text-emerald-600 hover:underline cursor-pointer"
+                    >
+                        Reset & Kirim via WA →
                     </button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" @click="showResetPasswordModal = false" class="px-5 py-2.5 text-sm font-medium text-gray-600 hover:text-gray-900 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors shadow-sm">Batal</button>
+                        <button type="submit" :disabled="resetPasswordForm.processing" class="px-6 py-2.5 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white rounded-lg text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2">
+                            <svg v-if="resetPasswordForm.processing" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                            {{ resetPasswordForm.processing ? 'Menyimpan...' : 'Ubah Password' }}
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>
     </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL KIRIM PORTAL CLIENT AREA, WIFI, HOTSPOT & INFO LAYANAN VIA WHATSAPP -->
+    <!-- ========================================================================= -->
+    <Teleport to="body">
+        <div
+            v-if="showCustomerWaModal"
+            class="fixed inset-0 z-[130] flex items-center justify-center bg-gray-900/65 backdrop-blur-sm p-4 animate-fade-in"
+            @click.self="closeCustomerWaModal"
+        >
+            <div
+                class="bg-white dark:bg-slate-800 rounded-3xl max-w-2xl w-full shadow-2xl border border-gray-100 dark:border-slate-700 overflow-hidden flex flex-col max-h-[92vh]"
+                @click.stop
+            >
+                <!-- Header -->
+                <div class="px-6 py-4 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/50 dark:to-teal-950/40 border-b border-emerald-100 dark:border-emerald-900/50 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5.016L2 22l5.156-1.359c1.469.797 3.125 1.219 4.875 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.109c-.25.703-1.438 1.344-1.984 1.422-.5.078-1.156.109-1.859-.109-.438-.141-1-.328-1.719-.641-3.031-1.313-5.016-4.375-5.172-4.578-.156-.203-1.234-1.641-1.234-3.125 0-1.484.781-2.219 1.063-2.516.281-.297.609-.375.813-.375.203 0 .406.016.578.016.188 0 .438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.031.547-.094.203-.156.344-.313.516-.156.172-.313.391-.453.516-.156.141-.313.297-.141.594.172.297.781 1.281 1.672 2.078 1.156 1.031 2.125 1.344 2.422 1.5.297.156.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.703.813 2 .953.297.141.5.219.578.344.078.125.078.734-.172 1.438z"/></svg>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-base font-extrabold text-slate-900 dark:text-white truncate">
+                                Kirim Portal Client Area & Info Layanan via WA
+                            </h3>
+                            <div class="flex items-center gap-2 flex-wrap mt-0.5 text-xs">
+                                <span class="font-bold text-slate-700 dark:text-slate-200 truncate">{{ customer.name }}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-200">{{ customer.customer_code }}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" :class="customerWaHasAccount ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200'">
+                                    {{ customerWaHasAccount ? '✓ Akun Client Area Aktif' : '⚡ Belum Punya Akun Client Area' }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="closeCustomerWaModal"
+                        :disabled="customerWaSending"
+                        class="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-white/70 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+                    >
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+
+                <!-- Body -->
+                <div class="p-6 overflow-y-auto flex-1 space-y-4">
+                    <!-- Nomor WA & Link Portal -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
+                                Nomor WhatsApp Pelanggan <span class="text-rose-500">*</span>
+                            </label>
+                            <input
+                                v-model="customerWaForm.phone"
+                                type="text"
+                                class="w-full rounded-xl border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-emerald-500 text-xs font-semibold"
+                                placeholder="082121304028"
+                            />
+                            <p class="text-[10px] mt-1" :class="customerWaIsPhoneValid ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'">
+                                <span v-if="customerWaIsPhoneValid">Format WA: <code class="font-mono font-bold">+{{ customerWaNormalizedPhone }}</code></span>
+                                <span v-else>Masukkan nomor WA aktif (9–15 digit)</span>
+                            </p>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
+                                Link Portal Client Area
+                            </label>
+                            <div class="flex items-center gap-1.5">
+                                <input
+                                    :value="customerWaLoginUrl"
+                                    type="text"
+                                    readonly
+                                    class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300 text-xs font-mono"
+                                />
+                                <button
+                                    type="button"
+                                    @click="copyCustomerWaText(customerWaLoginUrl, 'Link Portal')"
+                                    class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 hover:bg-slate-50 text-slate-600 dark:text-slate-200 text-xs font-bold shrink-0 cursor-pointer"
+                                    title="Salin Link Portal"
+                                >
+                                    📋
+                                </button>
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-1">Langsung membuka form login Portal Pelanggan</p>
+                        </div>
+                    </div>
+
+                    <!-- Pilih Isi Informasi yang Dikirim (Modular Chips) -->
+                    <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 p-3.5 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                                Pilih Informasi yang Disertakan di Pesan WA
+                            </span>
+                            <span class="text-[10px] text-slate-400">Klik untuk aktif / nonaktifkan</span>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                @click="toggleCustomerWaSection('include_portal')"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5"
+                                :class="customerWaForm.include_portal ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-100'"
+                            >
+                                <span>{{ customerWaForm.include_portal ? '✓' : '+' }}</span>
+                                <span>👤 Portal Client Area</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="toggleCustomerWaSection('include_service')"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5"
+                                :class="customerWaForm.include_service ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-100'"
+                            >
+                                <span>{{ customerWaForm.include_service ? '✓' : '+' }}</span>
+                                <span>📦 Paket & Layanan</span>
+                            </button>
+
+                            <button
+                                v-if="customerHasWifiInfo"
+                                type="button"
+                                @click="toggleCustomerWaSection('include_wifi')"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5"
+                                :class="customerWaForm.include_wifi ? 'bg-teal-600 text-white border-teal-600 shadow-xs' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-100'"
+                            >
+                                <span>{{ customerWaForm.include_wifi ? '✓' : '+' }}</span>
+                                <span>📶 WiFi ({{ customerWifiSsid || 'SSID' }})</span>
+                            </button>
+
+                            <button
+                                v-if="customerHasHotspotInfo"
+                                type="button"
+                                @click="toggleCustomerWaSection('include_hotspot')"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5"
+                                :class="customerWaForm.include_hotspot ? 'bg-amber-500 text-white border-amber-500 shadow-xs' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-100'"
+                            >
+                                <span>{{ customerWaForm.include_hotspot ? '✓' : '+' }}</span>
+                                <span>🎁 Hotspot Gratis ({{ customerHotspotInfo.username }})</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="toggleCustomerWaSection('include_billing')"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5"
+                                :class="customerWaForm.include_billing ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-100'"
+                            >
+                                <span>{{ customerWaForm.include_billing ? '✓' : '+' }}</span>
+                                <span>💳 Info & Link Cek Tagihan</span>
+                            </button>
+
+                            <button
+                                v-if="customer.ont"
+                                type="button"
+                                @click="toggleCustomerWaSection('include_technical')"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5"
+                                :class="customerWaForm.include_technical ? 'bg-slate-700 text-white border-slate-700 shadow-xs' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-100'"
+                            >
+                                <span>{{ customerWaForm.include_technical ? '✓' : '+' }}</span>
+                                <span>⚙️ Teknis (PPPoE & ONT)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Konfigurasi Akun Login Client Area (jika Portal diaktifkan) -->
+                    <div v-if="customerWaForm.include_portal" class="rounded-2xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 space-y-3">
+                        <!-- Jika SUDAH punya akun Client Area -->
+                        <div v-if="customerWaHasAccount" class="space-y-3">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Mode Kredensial Client Area</span>
+                                <div class="inline-flex rounded-xl bg-white dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 gap-1">
+                                    <button
+                                        type="button"
+                                        @click="setCustomerWaMode('send_only')"
+                                        class="px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                                        :class="customerWaForm.mode === 'send_only' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'"
+                                    >
+                                        Kirim Info Saja
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="setCustomerWaMode('reset_and_send')"
+                                        class="px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                                        :class="customerWaForm.mode === 'reset_and_send' ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'"
+                                    >
+                                        🔑 Reset Password & Kirim
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Email / Username Login</label>
+                                    <input
+                                        v-model="customerWaForm.email"
+                                        type="email"
+                                        :readonly="customerWaForm.mode === 'send_only'"
+                                        class="w-full rounded-xl border-slate-300 dark:border-slate-600 text-xs font-mono"
+                                        :class="customerWaForm.mode === 'send_only' ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-amber-500 focus:ring-amber-500'"
+                                    />
+                                </div>
+
+                                <div v-if="customerWaForm.mode === 'reset_and_send'">
+                                    <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Password Baru <span class="text-rose-500">*</span></label>
+                                    <div class="flex items-center gap-1.5">
+                                        <input
+                                            v-model="customerWaForm.password"
+                                            :type="customerWaShowPassword ? 'text' : 'password'"
+                                            class="w-full rounded-xl border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-amber-500 focus:ring-amber-500 text-xs font-mono font-bold"
+                                            placeholder="Min. 6 karakter"
+                                        />
+                                        <button type="button" @click="customerWaShowPassword = !customerWaShowPassword" class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs cursor-pointer">
+                                            {{ customerWaShowPassword ? '🙈' : '👁️' }}
+                                        </button>
+                                        <button type="button" @click="regenerateCustomerWaPassword" class="px-2.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 text-[11px] font-bold shrink-0 cursor-pointer">
+                                            Acak
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div v-else class="flex items-center">
+                                    <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                                        Password lama tidak diubah. Pilih <strong>Reset Password & Kirim</strong> jika ingin membuatkan password baru untuk pelanggan.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Jika BELUM punya akun Client Area -->
+                        <div v-else class="space-y-3">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">Akun Login Client Area</span>
+                                <div class="inline-flex rounded-xl bg-white dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 gap-1">
+                                    <button
+                                        type="button"
+                                        @click="setCustomerWaMode('create_and_send')"
+                                        class="px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                                        :class="customerWaForm.mode === 'create_and_send' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'"
+                                    >
+                                        ⚡ Buat Akun Otomatis & Kirim
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="setCustomerWaMode('info_only')"
+                                        class="px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                                        :class="customerWaForm.mode === 'info_only' ? 'bg-slate-700 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100'"
+                                    >
+                                        🔗 Tanpa Buat Akun
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div v-if="customerWaForm.mode === 'create_and_send'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Email Login Baru <span class="text-rose-500">*</span></label>
+                                    <input
+                                        v-model="customerWaForm.email"
+                                        type="email"
+                                        class="w-full rounded-xl border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-emerald-500 text-xs font-mono"
+                                        placeholder="pelanggan@customer.apm"
+                                    />
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Password Baru <span class="text-rose-500">*</span></label>
+                                    <div class="flex items-center gap-1.5">
+                                        <input
+                                            v-model="customerWaForm.password"
+                                            :type="customerWaShowPassword ? 'text' : 'password'"
+                                            class="w-full rounded-xl border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-emerald-500 text-xs font-mono font-bold"
+                                            placeholder="Min. 6 karakter"
+                                        />
+                                        <button type="button" @click="customerWaShowPassword = !customerWaShowPassword" class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs cursor-pointer">
+                                            {{ customerWaShowPassword ? '🙈' : '👁️' }}
+                                        </button>
+                                        <button type="button" @click="regenerateCustomerWaPassword" class="px-2.5 py-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold shrink-0 cursor-pointer">
+                                            Acak
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <p v-else class="text-[11px] text-slate-500 dark:text-slate-400">
+                                Hanya mengirim link portal & informasi layanan/WiFi/Hotspot yang dipilih tanpa membuat akun login baru.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Preview & Editor Pesan WhatsApp -->
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <label class="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                                Pratinjau & Edit Pesan WhatsApp
+                            </label>
+                            <div class="flex items-center gap-2">
+                                <button
+                                    v-if="customerWaCustomEdited"
+                                    type="button"
+                                    @click="syncCustomerWaTemplate(true)"
+                                    class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                >
+                                    ↺ Reset Template
+                                </button>
+                                <span class="text-[10px] text-slate-400">{{ (customerWaForm.message || '').length }} karakter</span>
+                            </div>
+                        </div>
+                        <textarea
+                            v-model="customerWaForm.message"
+                            @input="customerWaCustomEdited = true"
+                            rows="10"
+                            class="w-full rounded-2xl border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:border-emerald-500 focus:ring-emerald-500 text-xs leading-relaxed font-sans"
+                        ></textarea>
+                    </div>
+
+                    <!-- Error Banner -->
+                    <div
+                        v-if="customerWaError"
+                        class="rounded-2xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-4 py-3 text-xs font-semibold text-rose-700 dark:text-rose-300"
+                    >
+                        ❌ {{ customerWaError }}
+                    </div>
+
+                    <!-- Gateway Offline Fallback / Status Feedback -->
+                    <div
+                        v-if="customerWaFeedback"
+                        class="rounded-2xl border px-4 py-3.5 space-y-2.5"
+                        :class="customerWaFeedback.type === 'gateway_offline' ? 'border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50' : 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50'"
+                    >
+                        <p class="text-xs font-semibold" :class="customerWaFeedback.type === 'gateway_offline' ? 'text-amber-900 dark:text-amber-200' : 'text-emerald-800 dark:text-emerald-200'">
+                            {{ customerWaFeedback.type === 'gateway_offline' ? '⚠️ ' : '✅ ' }}{{ customerWaFeedback.message }}
+                        </p>
+                        <div v-if="customerWaFeedback.wa_url" class="flex items-center gap-2 flex-wrap">
+                            <a
+                                :href="customerWaFeedback.wa_url"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors"
+                            >
+                                💬 Buka WhatsApp Web / App Sekarang →
+                            </a>
+                            <button
+                                type="button"
+                                @click="copyCustomerWaText(customerWaForm.message, 'Pesan WhatsApp')"
+                                class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                            >
+                                📋 Salin Pesan
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer Actions -->
+                <div class="px-6 py-4 bg-slate-50/90 dark:bg-slate-900/60 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            @click="copyCustomerWaText(customerWaForm.message, 'Pesan WhatsApp')"
+                            class="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 text-xs font-bold transition-colors cursor-pointer"
+                        >
+                            📋 Salin Pesan
+                        </button>
+                        <button
+                            type="button"
+                            @click="closeCustomerWaModal"
+                            :disabled="customerWaSending"
+                            class="px-3.5 py-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-700 text-xs font-bold cursor-pointer disabled:opacity-40"
+                        >
+                            Tutup
+                        </button>
+                    </div>
+
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button
+                            type="button"
+                            @click="submitCustomerWaPortal('wa_link')"
+                            :disabled="customerWaSending || !customerWaIsPhoneValid"
+                            class="px-4 py-2.5 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-300 bg-white dark:bg-slate-800 hover:bg-emerald-50 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                        >
+                            <span v-if="customerWaSending && customerWaDeliveryActive === 'wa_link'" class="w-3.5 h-3.5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin"></span>
+                            <span>💬 Buka di WhatsApp</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            @click="submitCustomerWaPortal('gateway')"
+                            :disabled="customerWaSending || !customerWaIsPhoneValid"
+                            class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                        >
+                            <span v-if="customerWaSending && customerWaDeliveryActive === 'gateway'" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                            <span>{{ customerWaSending && customerWaDeliveryActive === 'gateway' ? 'Mengirim via Gateway...' : '🚀 Kirim via WA Gateway' }}</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </Teleport>
         <!-- Modal Pemakaian Aktual / RMA -->
         <div v-if="showInstallModal" class="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
             <div class="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
@@ -3686,6 +4107,14 @@ const props = defineProps({
     dismantledMaterials: {
         type: Array,
         default: () => [],
+    },
+    freeHotspotCredential: {
+        type: Object,
+        default: () => ({ has_free_hotspot: false, username: null, password: null, vlan_id: null }),
+    },
+    portalConfig: {
+        type: Object,
+        default: () => ({ login_url: '', check_bill_url: '', company_name: 'VIRUZS', company_phone: '' }),
     },
 });
 
@@ -5404,6 +5833,471 @@ function openResetPasswordModal() {
     resetPasswordForm.clearErrors();
     showResetPasswordModal.value = true;
 }
+
+// ── Kirim Portal Client Area, WiFi, Hotspot & Info Layanan via WA ──────────
+const showCustomerWaModal = ref(false);
+const customerWaSending = ref(false);
+const customerWaDeliveryActive = ref('');
+const customerWaShowPassword = ref(true);
+const customerWaCustomEdited = ref(false);
+const customerWaError = ref('');
+const customerWaFeedback = ref(null);
+const customerWaLocalAccount = ref(null);
+
+const customerWaForm = ref({
+    phone: '',
+    mode: 'send_only', // 'info_only' | 'send_only' | 'create_and_send' | 'reset_and_send'
+    email: '',
+    password: '',
+    include_portal: true,
+    include_service: true,
+    include_wifi: true,
+    include_hotspot: true,
+    include_billing: false,
+    include_technical: false,
+    message: '',
+});
+
+const normalizeCustomerWaPhone = (phone) => {
+    if (!phone) return '';
+    let digits = String(phone).replace(/\D+/g, '');
+    if (digits.startsWith('0062')) digits = digits.substring(2);
+    else if (digits.startsWith('0')) digits = '62' + digits.substring(1);
+    else if (digits.startsWith('8')) digits = '62' + digits;
+    return digits;
+};
+
+const generateCustomerReadablePassword = () => {
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const lower = 'abcdefghjkmnpqrstuvwxyz';
+    const digits = '23456789';
+    const all = upper + lower + digits;
+    const pick = (str) => str[Math.floor(Math.random() * str.length)];
+    const chars = [pick(upper), pick(upper), pick(lower), pick(lower), pick(digits), pick(digits), pick(all), pick(all)];
+    for (let i = chars.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join('');
+};
+
+const getCustomerIndonesianGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour >= 4 && hour < 11) return 'Pagi';
+    if (hour >= 11 && hour < 15) return 'Siang';
+    if (hour >= 15 && hour < 18) return 'Sore';
+    return 'Malam';
+};
+
+const customerWaHasAccount = computed(() => {
+    return !!(customerWaLocalAccount.value?.has_account || props.customer?.user_id || props.customer?.user);
+});
+
+const customerWaLoginUrl = computed(() => {
+    if (props.portalConfig?.login_url) return props.portalConfig.login_url;
+    if (typeof window !== 'undefined') return `${window.location.origin}/login?portal=customer`;
+    return '/login?portal=customer';
+});
+
+const customerWaCheckBillUrl = computed(() => {
+    if (props.portalConfig?.check_bill_url) return props.portalConfig.check_bill_url;
+    if (typeof window !== 'undefined') return `${window.location.origin}/login`;
+    return '/login';
+});
+
+const customerWifiSsid = computed(() => (props.customer?.ont?.wifi_ssid || props.customer?.wifi_ssid || '').trim());
+const customerWifiPassword = computed(() => (props.customer?.ont?.wifi_password || props.customer?.wifi_password || '').trim());
+const customerHasWifiInfo = computed(() => !!(customerWifiSsid.value || customerWifiPassword.value));
+
+const customerHotspotInfo = computed(() => {
+    if (props.freeHotspotCredential?.has_free_hotspot && props.freeHotspotCredential?.username) {
+        return props.freeHotspotCredential;
+    }
+    if (props.customer?.ont?.free_hotspot && props.customer?.ont?.hotspot_user) {
+        return {
+            has_free_hotspot: true,
+            username: props.customer.ont.hotspot_user,
+            password: props.customer.ont.hotspot_password || '',
+            vlan_id: props.customer.ont.hotspot_vlan_id || null,
+        };
+    }
+    return { has_free_hotspot: false, username: null, password: null, vlan_id: null };
+});
+
+const customerHasHotspotInfo = computed(() => !!(customerHotspotInfo.value?.has_free_hotspot && customerHotspotInfo.value?.username));
+
+const customerUnpaidSummary = computed(() => {
+    const invs = Array.isArray(props.customer?.invoices) ? props.customer.invoices : [];
+    const unpaid = invs.filter(inv => ['unpaid', 'overdue', 'partial'].includes(inv.status));
+    const total = unpaid.reduce((sum, inv) => sum + Number(inv.total_amount || 0), 0);
+    return { count: unpaid.length, total };
+});
+
+const customerWaNormalizedPhone = computed(() => normalizeCustomerWaPhone(customerWaForm.value.phone));
+const customerWaIsPhoneValid = computed(() => {
+    const p = customerWaNormalizedPhone.value;
+    return p.length >= 9 && p.length <= 15;
+});
+
+const suggestCustomerEmail = () => {
+    const c = props.customer;
+    if (!c) return '';
+    if (customerWaLocalAccount.value?.email) return customerWaLocalAccount.value.email;
+    if (c.user?.email) return c.user.email;
+    if (c.email) return c.email;
+    if (c.customer_code) return `${c.customer_code.toLowerCase().replace(/[^a-z0-9]/g, '')}@customer.apm`;
+    const slug = (c.name || `pelanggan${c.id}`).toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20);
+    return `${slug || 'pelanggan'}${c.id}@customer.apm`;
+};
+
+const buildCustomerWaMessage = () => {
+    const c = props.customer;
+    if (!c) return '';
+
+    const companyName = props.portalConfig?.company_name || page.props.company_name || 'VIRUZS';
+    const companyPhone = (props.portalConfig?.company_phone || page.props.company_phone || '').trim();
+    const greeting = getCustomerIndonesianGreeting();
+    const f = customerWaForm.value;
+    const activeEmail = f.mode === 'info_only'
+        ? (customerWaLocalAccount.value?.email || c.user?.email || '')
+        : (f.email || customerWaLocalAccount.value?.email || c.user?.email || '').trim();
+    const includePass = f.mode === 'create_and_send' || f.mode === 'reset_and_send';
+    const passVal = (f.password || '').trim();
+
+    let msg = `🌐 *INFORMASI PORTAL CLIENT AREA & LAYANAN INTERNET*\n`;
+    msg += `🏢 *${companyName}*\n`;
+    msg += `━━━━━━━━━━━━━━━━━━━━\n`;
+    msg += `Selamat ${greeting} Bapak/Ibu *${c.name}*,\n`;
+    msg += `Terima kasih telah menggunakan layanan internet *${companyName}*. Berikut informasi akun & layanan Anda:\n`;
+
+    if (f.include_portal) {
+        msg += `\n👤 *PORTAL PELANGGAN (CLIENT AREA):*\n`;
+        msg += `• Link Login Portal: ${customerWaLoginUrl.value}\n`;
+        msg += `• Pilih Portal: *Pelanggan*\n`;
+        if (activeEmail) {
+            msg += `• Email / Username: \`${activeEmail}\`\n`;
+            if (includePass && passVal) {
+                msg += `• Password: \`${passVal}\`\n`;
+            } else {
+                msg += `• Password: _Gunakan password akun Anda saat ini (hubungi admin jika lupa untuk reset password)_\n`;
+            }
+        } else {
+            msg += `• Status Akun Login: _Belum dibuat (hubungi admin untuk pembuatan akun login)_\n`;
+        }
+        msg += `✓ Cek rincian paket, tagihan bulanan, riwayat bayar & lapor gangguan mandiri\n`;
+    }
+
+    if (f.include_service) {
+        const pkgName = c.service_status === 'free_home'
+            ? 'Free Home (Voucher Rumahan)'
+            : (c.is_reseller && !c.package ? 'Khusus Reseller Voucher' : (c.package?.name || 'Internet Broadband'));
+        const svcLabel = c.service_status === 'free_home'
+            ? 'Free Home (Rp 0)'
+            : (c.service_status === 'gratis' ? 'Gratis (Rp 0)' : 'Berbayar');
+        const billType = c.billing_type === 'pascabayar' ? 'Pasca Bayar' : 'Prabayar';
+        const areaName = c.areaModel?.name || c.area || '-';
+
+        msg += `\n📦 *DETAIL LAYANAN INTERNET:*\n`;
+        msg += `• ID Pelanggan: \`${c.customer_code}\`\n`;
+        msg += `• Paket Internet: *${pkgName}*\n`;
+        msg += `• Status Layanan: *${svcLabel}* (${billType})\n`;
+        msg += `• Wilayah / Area: ${areaName}\n`;
+        if (c.activation_date) {
+            try {
+                const actStr = new Date(c.activation_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+                msg += `• Tanggal Aktivasi: ${actStr}\n`;
+            } catch (e) {}
+        }
+    }
+
+    if (f.include_wifi && customerHasWifiInfo.value) {
+        msg += `\n📶 *WIFI RUMAH (SSID & SANDI):*\n`;
+        msg += `• Nama WiFi (SSID): \`${customerWifiSsid.value || '-'}\`\n`;
+        msg += `• Password WiFi: \`${customerWifiPassword.value || '-'}\`\n`;
+    }
+
+    if (f.include_hotspot && customerHasHotspotInfo.value) {
+        const hs = customerHotspotInfo.value;
+        const hsPass = hs.password ? `\`${hs.password}\`` : '_Tanpa Password_';
+        msg += `\n🎁 *GRATIS 1 USER HOTSPOT AKTIF:*\n`;
+        msg += `• Username Hotspot: \`${hs.username}\`\n`;
+        msg += `• Password Hotspot: ${hsPass}\n`;
+        if (hs.vlan_id) {
+            msg += `• VLAN Hotspot: ${hs.vlan_id}\n`;
+        }
+        msg += `_(Dapat dipakai login pada jaringan WiFi Hotspot ${companyName})_\n`;
+    }
+
+    if (f.include_billing) {
+        msg += `\n💳 *INFORMASI TAGIHAN:*\n`;
+        if (customerUnpaidSummary.value.count > 0) {
+            msg += `• Tagihan Belum Lunas: *${customerUnpaidSummary.value.count} tagihan* (*Rp ${Number(customerUnpaidSummary.value.total).toLocaleString('id-ID')}*)\n`;
+        } else {
+            msg += `• Status Tagihan: *Lunas / Tidak ada tunggakan*\n`;
+        }
+        msg += `• Cek & Bayar Tagihan Cepat: ${customerWaCheckBillUrl.value}\n`;
+        msg += `  _(Pilih menu Cek & Bayar Tagihan lalu masukkan ID \`${c.customer_code}\` atau nomor WA Anda)_\n`;
+    }
+
+    if (f.include_technical && c.ont) {
+        const pppUser = c.ont.pppoe_user || c.pppoe_username || '-';
+        const pppPass = c.ont.pppoe_password || c.pppoe_password || '-';
+        const accMode = c.ont.access_mode || 'PPPOE';
+        const vlanId = c.ont.vlan_id || c.ont.hotspot_vlan_id || '-';
+        const ipLogin = c.ont.ip_login || '192.168.1.1';
+        const ontUser = c.ont.login_user || 'admin';
+        const ontPass = c.ont.login_password || '-';
+
+        msg += `\n⚙️ *INFO TEKNIS PERANGKAT & ONT:*\n`;
+        msg += `• Mode Akses: *${accMode}* (VLAN: ${vlanId})\n`;
+        msg += `• Akun PPPoE/Dial-up: \`${pppUser}\` / \`${pppPass}\`\n`;
+        msg += `• Akses Router ONT: ${ipLogin} (User: \`${ontUser}\` | Pass: \`${ontPass}\`)\n`;
+    }
+
+    msg += `\n━━━━━━━━━━━━━━━━━━━━\n`;
+    msg += `🔒 *Keamanan:* Simpan informasi ini dengan baik dan jangan bagikan password Anda kepada pihak lain.`;
+    if (companyPhone) {
+        msg += `\n📞 Layanan & Bantuan CS: *${companyPhone}*`;
+    }
+
+    return msg;
+};
+
+const syncCustomerWaTemplate = (force = false) => {
+    if (!showCustomerWaModal.value) return;
+    if (force || !customerWaCustomEdited.value) {
+        customerWaForm.value.message = buildCustomerWaMessage();
+        if (force) customerWaCustomEdited.value = false;
+    }
+};
+
+watch(
+    () => [
+        customerWaForm.value.mode,
+        customerWaForm.value.email,
+        customerWaForm.value.password,
+        customerWaForm.value.include_portal,
+        customerWaForm.value.include_service,
+        customerWaForm.value.include_wifi,
+        customerWaForm.value.include_hotspot,
+        customerWaForm.value.include_billing,
+        customerWaForm.value.include_technical,
+    ],
+    () => {
+        if (!showCustomerWaModal.value) return;
+        syncCustomerWaTemplate(false);
+    }
+);
+
+const openCustomerWaModal = (preset = null) => {
+    customerWaError.value = '';
+    customerWaFeedback.value = null;
+    customerWaCustomEdited.value = false;
+    customerWaShowPassword.value = true;
+
+    const hasAcc = customerWaHasAccount.value;
+    let initialMode = hasAcc ? 'send_only' : 'create_and_send';
+    if (preset === 'reset' && hasAcc) {
+        initialMode = 'reset_and_send';
+    }
+
+    customerWaForm.value = {
+        phone: props.customer?.phone || props.customer?.user?.phone || '',
+        mode: initialMode,
+        email: suggestCustomerEmail(),
+        password: (initialMode === 'create_and_send' || initialMode === 'reset_and_send') ? generateCustomerReadablePassword() : '',
+        include_portal: true,
+        include_service: true,
+        include_wifi: customerHasWifiInfo.value,
+        include_hotspot: customerHasHotspotInfo.value,
+        include_billing: customerUnpaidSummary.value.count > 0,
+        include_technical: false,
+        message: '',
+    };
+
+    showCustomerWaModal.value = true;
+    syncCustomerWaTemplate(true);
+};
+
+const closeCustomerWaModal = () => {
+    if (customerWaSending.value) return;
+    showCustomerWaModal.value = false;
+    customerWaError.value = '';
+    customerWaFeedback.value = null;
+    customerWaCustomEdited.value = false;
+};
+
+const toggleCustomerWaSection = (key) => {
+    customerWaForm.value[key] = !customerWaForm.value[key];
+    if (key === 'include_portal' && !customerWaForm.value.include_portal) {
+        if (customerWaForm.value.mode === 'create_and_send' || customerWaForm.value.mode === 'reset_and_send') {
+            customerWaForm.value.mode = customerWaHasAccount.value ? 'send_only' : 'info_only';
+        }
+    }
+    syncCustomerWaTemplate(false);
+};
+
+const setCustomerWaMode = (mode) => {
+    customerWaForm.value.mode = mode;
+    customerWaError.value = '';
+    if ((mode === 'reset_and_send' || mode === 'create_and_send') && !customerWaForm.value.password) {
+        customerWaForm.value.password = generateCustomerReadablePassword();
+    }
+    syncCustomerWaTemplate(false);
+};
+
+const regenerateCustomerWaPassword = () => {
+    customerWaForm.value.password = generateCustomerReadablePassword();
+    customerWaShowPassword.value = true;
+    syncCustomerWaTemplate(false);
+};
+
+const copyCustomerWaText = (text, label = 'Teks') => {
+    if (!text) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'success',
+                title: `${label} berhasil disalin!`,
+                showConfirmButton: false,
+                timer: 2000,
+            });
+        });
+    }
+};
+
+const submitCustomerWaPortal = async (delivery) => {
+    if (!props.customer || customerWaSending.value) return;
+
+    customerWaError.value = '';
+    customerWaFeedback.value = null;
+
+    if (!customerWaIsPhoneValid.value) {
+        customerWaError.value = 'Nomor WhatsApp pelanggan tidak valid. Masukkan nomor WA aktif (contoh: 082121304028).';
+        return;
+    }
+
+    const f = customerWaForm.value;
+    const effectiveMode = f.include_portal ? f.mode : (customerWaHasAccount.value ? 'send_only' : 'info_only');
+    const trimmedEmail = (f.email || '').trim();
+    const trimmedPassword = (f.password || '').trim();
+
+    if (effectiveMode === 'create_and_send') {
+        if (!trimmedEmail || !trimmedEmail.includes('@')) {
+            customerWaError.value = 'Email login yang valid wajib diisi untuk membuat akun Client Area.';
+            return;
+        }
+        if (trimmedPassword.length < 6) {
+            customerWaError.value = 'Password baru minimal 6 karakter.';
+            return;
+        }
+    } else if (effectiveMode === 'reset_and_send') {
+        if (trimmedEmail && !trimmedEmail.includes('@')) {
+            customerWaError.value = 'Format email login tidak valid.';
+            return;
+        }
+        if (trimmedPassword.length < 6) {
+            customerWaError.value = 'Password baru minimal 6 karakter untuk reset password.';
+            return;
+        }
+    }
+
+    let waPopup = null;
+    if (delivery === 'wa_link' && typeof window !== 'undefined') {
+        waPopup = window.open('', '_blank');
+    }
+
+    customerWaSending.value = true;
+    customerWaDeliveryActive.value = delivery;
+
+    try {
+        const { data } = await axios.post(`/customers/${props.customer.id}/send-portal-wa`, {
+            phone: f.phone,
+            mode: effectiveMode,
+            delivery,
+            email: trimmedEmail || null,
+            password: (effectiveMode === 'create_and_send' || effectiveMode === 'reset_and_send') ? trimmedPassword : null,
+            include_portal: !!f.include_portal,
+            include_service: !!f.include_service,
+            include_wifi: !!f.include_wifi,
+            include_hotspot: !!f.include_hotspot,
+            include_billing: !!f.include_billing,
+            include_technical: !!f.include_technical,
+            custom_message: (f.message || '').trim() || null,
+        });
+
+        if (data.account_action === 'created' || data.account_action === 'reset') {
+            customerWaLocalAccount.value = {
+                has_account: true,
+                email: data.email,
+            };
+            customerWaCustomEdited.value = true;
+            if (data.composed_message) {
+                customerWaForm.value.message = data.composed_message;
+            }
+            customerWaForm.value.mode = 'send_only';
+            router.reload({ only: ['customer'], preserveScroll: true });
+        }
+
+        if (delivery === 'wa_link') {
+            if (data.wa_url) {
+                if (waPopup && !waPopup.closed) {
+                    waPopup.location.href = data.wa_url;
+                } else {
+                    window.open(data.wa_url, '_blank');
+                }
+            } else if (waPopup && !waPopup.closed) {
+                waPopup.close();
+            }
+
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'success',
+                title: data.message || 'WhatsApp dibuka dengan info pelanggan!',
+                showConfirmButton: false,
+                timer: 3200,
+            });
+
+            customerWaFeedback.value = {
+                type: 'success',
+                message: data.message || 'Pesan WhatsApp berhasil disiapkan dan dibuka.',
+                wa_url: data.wa_url,
+            };
+        } else if (data.success) {
+            Swal.fire({
+                icon: 'success',
+                title: 'Terkirim via WhatsApp!',
+                text: data.message,
+                confirmButtonColor: '#059669',
+            });
+            showCustomerWaModal.value = false;
+        } else if (data.gateway_offline) {
+            customerWaFeedback.value = {
+                type: 'gateway_offline',
+                message: data.message || 'WA Gateway sedang offline. Klik tombol di bawah untuk mengirim via WhatsApp Web/App.',
+                wa_url: data.wa_url,
+            };
+        } else {
+            customerWaError.value = data.message || 'Gagal mengirim pesan WhatsApp.';
+        }
+    } catch (error) {
+        if (waPopup && !waPopup.closed) {
+            waPopup.close();
+        }
+        const resp = error?.response?.data;
+        if (resp?.errors) {
+            customerWaError.value = Object.values(resp.errors).flat().join(' ');
+        } else {
+            customerWaError.value = resp?.message || 'Terjadi kesalahan saat memproses pengiriman WhatsApp.';
+        }
+    } finally {
+        customerWaSending.value = false;
+        customerWaDeliveryActive.value = '';
+    }
+};
 
 // ── Stop Permanen ───────────────────────────────────────────
 const showTerminateModal = ref(false);

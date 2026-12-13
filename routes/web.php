@@ -165,6 +165,10 @@ Route::middleware(['auth'])->group(function () {
         // Reset Password Akun Pelanggan
         Route::post('/{customer}/reset-password', [CustomerController::class, 'resetPassword'])
             ->name('reset-password');
+
+        // Kirim Info Portal Client Area, WiFi, Hotspot & Layanan via WhatsApp
+        Route::post('/{customer}/send-portal-wa', [CustomerController::class, 'sendPortalInfoWa'])
+            ->name('send-portal-wa');
             
         // Jadwalkan Pasang
         Route::post('/{customer}/assign-install', [CustomerController::class, 'assignInstall'])

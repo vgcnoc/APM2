@@ -3821,6 +3821,8 @@ class CustomerController extends Controller
             });
         });
 
+        $freeHotspotCredential = $this->resolveFreeHotspotCredentials($customer);
+
         return Inertia::render('Customers/Show', [
             'customer' => $customer,
             'source' => request()->query('source'),
@@ -3842,6 +3844,13 @@ class CustomerController extends Controller
             'materialTransactions' => $materialTransactions,
             'installedMaterials' => $installedMaterials,
             'dismantledMaterials' => $dismantledMaterials,
+            'freeHotspotCredential' => $freeHotspotCredential,
+            'portalConfig' => [
+                'login_url' => url('/login?portal=customer'),
+                'check_bill_url' => url('/login'),
+                'company_name' => Setting::get('company_name', config('app.name', 'PT VIRUZS GLOBAL CONNECTION')),
+                'company_phone' => Setting::get('company_phone', ''),
+            ],
         ]);
     }
 
@@ -4110,6 +4119,573 @@ class CustomerController extends Controller
         }
 
         return back()->with('info', 'Tidak ada perubahan pada akun login.');
+    }
+
+    /**
+     * Normalisasi nomor HP/WhatsApp ke format internasional (default 62 untuk Indonesia).
+     */
+    public static function normalizeWaPhone(?string $phone): string
+    {
+        if ($phone === null) {
+            return '';
+        }
+
+        $digits = preg_replace('/\D+/', '', trim($phone));
+        if ($digits === '') {
+            return '';
+        }
+
+        if (str_starts_with($digits, '0062')) {
+            $digits = substr($digits, 2);
+        } elseif (str_starts_with($digits, '0')) {
+            $digits = '62' . substr($digits, 1);
+        } elseif (str_starts_with($digits, '8')) {
+            $digits = '62' . $digits;
+        }
+
+        return $digits;
+    }
+
+    /**
+     * Deteksi kredensial fasilitas Hotspot Gratis pelanggan dari ONT atau tabel vouchers.
+     */
+    public function resolveFreeHotspotCredentials(Customer $customer): array
+    {
+        $customer->loadMissing(['ont', 'onts']);
+
+        $ont = $customer->ont
+            ?? ($customer->ont_id ? \App\Models\Ont::find($customer->ont_id) : null)
+            ?? $customer->onts()->latest('id')->first();
+
+        if ($ont && $ont->free_hotspot && !empty($ont->hotspot_user)) {
+            return [
+                'has_free_hotspot' => true,
+                'username' => (string) $ont->hotspot_user,
+                'password' => $ont->hotspot_password !== null ? (string) $ont->hotspot_password : '',
+                'vlan_id' => $ont->hotspot_vlan_id ? (string) $ont->hotspot_vlan_id : null,
+            ];
+        }
+
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('vouchers')) {
+                $freeVoucher = \App\Models\Voucher::where('customer_id', $customer->id)
+                    ->where(function ($q) {
+                        $q->where('is_free', true)
+                            ->orWhereHas('profile', fn ($p) => $p->where('is_customer_free', true));
+                    })
+                    ->latest('id')
+                    ->first();
+
+                if ($freeVoucher && !empty($freeVoucher->username)) {
+                    return [
+                        'has_free_hotspot' => true,
+                        'username' => (string) $freeVoucher->username,
+                        'password' => $freeVoucher->password !== null ? (string) $freeVoucher->password : '',
+                        'vlan_id' => $ont?->hotspot_vlan_id ? (string) $ont->hotspot_vlan_id : null,
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('[resolveFreeHotspotCredentials] Voucher lookup warning: ' . $e->getMessage());
+        }
+
+        return [
+            'has_free_hotspot' => false,
+            'username' => null,
+            'password' => null,
+            'vlan_id' => null,
+        ];
+    }
+
+    /**
+     * Format pesan WhatsApp lengkap & modular untuk pelanggan:
+     * Portal Client Area, Layanan/Paket, WiFi (SSID & Sandi), Hotspot Gratis, Tagihan, dan Info Teknis (opsional).
+     */
+    public function formatCustomerPortalInfoWaMessage(Customer $customer, array $options = []): string
+    {
+        $customer->loadMissing(['package', 'areaModel', 'ont', 'user']);
+
+        $companyName = Setting::get('company_name', config('app.name', 'PT VIRUZS GLOBAL CONNECTION'));
+        $companyPhone = trim((string) Setting::get('company_phone', ''));
+        $loginUrl = url('/login?portal=customer');
+        $checkBillUrl = url('/login');
+        $greeting = \App\Services\WhatsAppGatewayService::getTimeGreeting();
+
+        $includePortal = (bool) ($options['include_portal'] ?? true);
+        $includeService = (bool) ($options['include_service'] ?? true);
+        $includeWifi = (bool) ($options['include_wifi'] ?? true);
+        $includeHotspot = (bool) ($options['include_hotspot'] ?? true);
+        $includeBilling = (bool) ($options['include_billing'] ?? false);
+        $includeTechnical = (bool) ($options['include_technical'] ?? false);
+
+        $email = isset($options['email']) ? trim((string) $options['email']) : ($customer->user?->email ?? '');
+        $plainPassword = isset($options['password']) && $options['password'] !== '' ? (string) $options['password'] : null;
+
+        $msg = "🌐 *INFORMASI PORTAL CLIENT AREA & LAYANAN INTERNET*\n";
+        $msg .= "🏢 *{$companyName}*\n";
+        $msg .= "━━━━━━━━━━━━━━━━━━━━\n";
+        $msg .= "Selamat {$greeting} Bapak/Ibu *{$customer->name}*,\n";
+        $msg .= "Terima kasih telah menggunakan layanan internet *{$companyName}*. Berikut informasi akun & layanan Anda:\n";
+
+        if ($includePortal) {
+            $msg .= "\n👤 *PORTAL PELANGGAN (CLIENT AREA):*\n";
+            $msg .= "• Link Login Portal: {$loginUrl}\n";
+            $msg .= "• Pilih Portal: *Pelanggan*\n";
+            if ($email !== '') {
+                $msg .= "• Email / Username: `{$email}`\n";
+                if ($plainPassword !== null) {
+                    $msg .= "• Password: `{$plainPassword}`\n";
+                } else {
+                    $msg .= "• Password: _Gunakan password akun Anda saat ini (hubungi admin jika lupa untuk reset password)_\n";
+                }
+            } else {
+                $msg .= "• Status Akun Login: _Belum dibuat (hubungi admin untuk pembuatan akun login)_\n";
+            }
+            $msg .= "✓ Cek rincian paket, tagihan bulanan, riwayat bayar & lapor gangguan mandiri\n";
+        }
+
+        if ($includeService) {
+            $packageName = $customer->service_status === 'free_home'
+                ? 'Free Home (Voucher Rumahan)'
+                : ($customer->is_reseller && !$customer->package
+                    ? 'Khusus Reseller Voucher'
+                    : ($customer->package?->name ?? 'Internet Broadband'));
+            $serviceLabel = match ($customer->service_status) {
+                'free_home' => 'Free Home (Rp 0)',
+                'gratis' => 'Gratis (Rp 0)',
+                default => 'Berbayar',
+            };
+            $billingTypeLabel = $customer->billing_type === 'pascabayar' ? 'Pasca Bayar' : 'Prabayar';
+            $areaName = $customer->areaModel?->name ?? $customer->area ?? '-';
+
+            $msg .= "\n📦 *DETAIL LAYANAN INTERNET:*\n";
+            $msg .= "• ID Pelanggan: `{$customer->customer_code}`\n";
+            $msg .= "• Paket Internet: *{$packageName}*\n";
+            $msg .= "• Status Layanan: *{$serviceLabel}* ({$billingTypeLabel})\n";
+            $msg .= "• Wilayah / Area: {$areaName}\n";
+            if (!empty($customer->activation_date)) {
+                $msg .= "• Tanggal Aktivasi: " . date('d M Y', strtotime((string) $customer->activation_date)) . "\n";
+            }
+        }
+
+        if ($includeWifi) {
+            $wifiSsid = trim((string) ($customer->ont?->wifi_ssid ?: ($customer->wifi_ssid ?? '')));
+            $wifiPass = trim((string) ($customer->ont?->wifi_password ?: ($customer->wifi_password ?? '')));
+            if ($wifiSsid !== '' || $wifiPass !== '') {
+                $msg .= "\n📶 *WIFI RUMAH (SSID & SANDI):*\n";
+                $msg .= "• Nama WiFi (SSID): `" . ($wifiSsid !== '' ? $wifiSsid : '-') . "`\n";
+                $msg .= "• Password WiFi: `" . ($wifiPass !== '' ? $wifiPass : '-') . "`\n";
+            }
+        }
+
+        if ($includeHotspot) {
+            $hotspot = $this->resolveFreeHotspotCredentials($customer);
+            if (!empty($hotspot['has_free_hotspot']) && !empty($hotspot['username'])) {
+                $hsPassText = $hotspot['password'] !== '' ? "`{$hotspot['password']}`" : '_Tanpa Password_';
+                $msg .= "\n🎁 *GRATIS 1 USER HOTSPOT AKTIF:*\n";
+                $msg .= "• Username Hotspot: `{$hotspot['username']}`\n";
+                $msg .= "• Password Hotspot: {$hsPassText}\n";
+                if (!empty($hotspot['vlan_id'])) {
+                    $msg .= "• VLAN Hotspot: {$hotspot['vlan_id']}\n";
+                }
+                $msg .= "_(Dapat dipakai login pada jaringan WiFi Hotspot {$companyName})_\n";
+            }
+        }
+
+        if ($includeBilling) {
+            $unpaidInvoices = collect();
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('invoices')) {
+                    $unpaidInvoices = \App\Models\Invoice::where('customer_id', $customer->id)
+                        ->where('is_reseller_balance', false)
+                        ->where('invoice_number', 'not like', 'INV-MIG-%')
+                        ->whereIn('status', ['unpaid', 'overdue', 'partial'])
+                        ->get(['id', 'invoice_number', 'total_amount', 'due_date']);
+                }
+            } catch (\Throwable $e) {
+            }
+
+            $msg .= "\n💳 *INFORMASI TAGIHAN:*\n";
+            if ($unpaidInvoices->isNotEmpty()) {
+                $totalUnpaid = (float) $unpaidInvoices->sum('total_amount');
+                $msg .= "• Tagihan Belum Lunas: *{$unpaidInvoices->count()} tagihan* (*Rp " . number_format($totalUnpaid, 0, ',', '.') . "*)\n";
+            } else {
+                $msg .= "• Status Tagihan: *Lunas / Tidak ada tunggakan*\n";
+            }
+            $msg .= "• Cek & Bayar Tagihan Cepat: {$checkBillUrl}\n";
+            $msg .= "  _(Pilih menu Cek & Bayar Tagihan lalu masukkan ID `{$customer->customer_code}` atau nomor WA Anda)_\n";
+        }
+
+        if ($includeTechnical && $customer->ont) {
+            $pppoeUser = $customer->ont->pppoe_user ?: ($customer->pppoe_username ?: '-');
+            $pppoePass = $customer->ont->pppoe_password ?: ($customer->pppoe_password ?: '-');
+            $accessMode = $customer->ont->access_mode ?: 'PPPOE';
+            $vlanId = $customer->ont->vlan_id ?: ($customer->ont->hotspot_vlan_id ?: '-');
+            $ipLogin = $customer->ont->ip_login ?: '192.168.1.1';
+            $ontUser = $customer->ont->login_user ?: 'admin';
+            $ontPass = $customer->ont->login_password ?: '-';
+
+            $msg .= "\n⚙️ *INFO TEKNIS PERANGKAT & ONT:*\n";
+            $msg .= "• Mode Akses: *{$accessMode}* (VLAN: {$vlanId})\n";
+            $msg .= "• Akun PPPoE/Dial-up: `{$pppoeUser}` / `{$pppoePass}`\n";
+            $msg .= "• Akses Router ONT: {$ipLogin} (User: `{$ontUser}` | Pass: `{$ontPass}`)\n";
+        }
+
+        $msg .= "\n━━━━━━━━━━━━━━━━━━━━\n";
+        $msg .= "🔒 *Keamanan:* Simpan informasi ini dengan baik dan jangan bagikan password Anda kepada pihak lain.";
+        if ($companyPhone !== '') {
+            $msg .= "\n📞 Layanan & Bantuan CS: *{$companyPhone}*";
+        }
+
+        return $msg;
+    }
+
+    /**
+     * Kirim informasi Portal Client Area, WiFi, Hotspot Gratis, Tagihan, dll ke pelanggan via WhatsApp
+     * (mendukung pengiriman langsung WA Gateway maupun link WhatsApp Web/App, plus buat akun / reset password otomatis).
+     */
+    public function sendPortalInfoWa(Request $request, Customer $customer)
+    {
+        if (auth()->check()) {
+            $authUser = auth()->user();
+            $role = strtolower(trim((string) ($authUser->role ?? '')));
+            if (in_array($role, ['customer', 'reseller', 'affiliate'], true)
+                && !(method_exists($authUser, 'hasRole') && $authUser->hasRole('admin'))
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki hak akses untuk mengirim informasi akun pelanggan.',
+                ], 403);
+            }
+        }
+
+        if ($request->filled('email')) {
+            $request->merge(['email' => trim(strtolower((string) $request->input('email')))]);
+        }
+
+        $validated = $request->validate([
+            'phone' => 'nullable|string|max:40',
+            'mode' => 'required|in:info_only,send_only,create_and_send,reset_and_send',
+            'delivery' => 'required|in:gateway,wa_link',
+            'email' => 'nullable|email|max:255',
+            'password' => 'nullable|string|min:6|max:100',
+            'include_portal' => 'nullable|boolean',
+            'include_service' => 'nullable|boolean',
+            'include_wifi' => 'nullable|boolean',
+            'include_hotspot' => 'nullable|boolean',
+            'include_billing' => 'nullable|boolean',
+            'include_technical' => 'nullable|boolean',
+            'custom_message' => 'nullable|string|max:4000',
+        ], [
+            'email.email' => 'Format alamat email login tidak valid.',
+            'password.min' => 'Password minimal harus terdiri dari 6 karakter.',
+        ]);
+
+        $customer->loadMissing(['package', 'areaModel', 'ont', 'user']);
+
+        $rawPhone = !empty($validated['phone']) ? $validated['phone'] : ($customer->phone ?: ($customer->user?->phone ?: ''));
+        $normalizedPhone = self::normalizeWaPhone($rawPhone);
+
+        if ($normalizedPhone === '' || strlen($normalizedPhone) < 9 || strlen($normalizedPhone) > 15) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Nomor WhatsApp pelanggan tidak valid atau belum diisi. Masukkan nomor WA aktif (contoh: 082121304028).',
+            ], 422);
+        }
+
+        $mode = $validated['mode'];
+        $delivery = $validated['delivery'];
+        $plainPasswordForMsg = null;
+        $accountAction = 'none';
+
+        try {
+            $finalEmail = DB::transaction(function () use (
+                $customer,
+                $validated,
+                $mode,
+                $normalizedPhone,
+                &$plainPasswordForMsg,
+                &$accountAction
+            ) {
+                $role = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'customer']);
+
+                if ($mode === 'create_and_send') {
+                    $email = trim(strtolower((string) ($validated['email'] ?? '')));
+                    $password = (string) ($validated['password'] ?? '');
+
+                    if ($email === '' || $password === '') {
+                        throw new \InvalidArgumentException('Email login dan password baru (min. 6 karakter) wajib diisi untuk membuat akun Client Area.');
+                    }
+
+                    if ($customer->user) {
+                        $emailTaken = User::where('email', $email)
+                            ->where('id', '!=', $customer->user->id)
+                            ->exists();
+                        if ($emailTaken) {
+                            throw new \InvalidArgumentException('Email ini sudah digunakan oleh akun pengguna lain.');
+                        }
+
+                        $customer->user->update([
+                            'email' => $email,
+                            'password' => \Illuminate\Support\Facades\Hash::make($password),
+                            'is_active' => true,
+                            'phone' => $customer->user->phone ?: $normalizedPhone,
+                        ]);
+
+                        if (method_exists($customer->user, 'hasRole') && !$customer->user->hasRole('customer')) {
+                            $customer->user->assignRole($role);
+                        }
+
+                        $customer->update(['email' => $email]);
+                        $plainPasswordForMsg = $password;
+                        $accountAction = 'reset';
+                        return $email;
+                    }
+
+                    $existingUser = User::where('email', $email)->first();
+                    if ($existingUser) {
+                        $otherCustomer = Customer::where('user_id', $existingUser->id)
+                            ->where('id', '!=', $customer->id)
+                            ->first();
+                        if ($otherCustomer) {
+                            throw new \InvalidArgumentException("Email ini sudah digunakan oleh pelanggan lain ({$otherCustomer->name} - {$otherCustomer->customer_code}).");
+                        }
+
+                        if (method_exists($existingUser, 'hasRole') && !$existingUser->hasRole('customer')) {
+                            $existingUser->assignRole($role);
+                        }
+
+                        $existingUser->update([
+                            'password' => \Illuminate\Support\Facades\Hash::make($password),
+                            'is_active' => true,
+                            'phone' => $existingUser->phone ?: $normalizedPhone,
+                        ]);
+
+                        $customer->update([
+                            'user_id' => $existingUser->id,
+                            'email' => $email,
+                        ]);
+                    } else {
+                        $user = User::create([
+                            'name' => $customer->name,
+                            'email' => $email,
+                            'password' => \Illuminate\Support\Facades\Hash::make($password),
+                            'phone' => $customer->phone ?: $normalizedPhone,
+                            'role' => 'customer',
+                            'is_active' => true,
+                        ]);
+                        $user->assignRole($role);
+
+                        $customer->update([
+                            'user_id' => $user->id,
+                            'email' => $email,
+                        ]);
+                    }
+
+                    $plainPasswordForMsg = $password;
+                    $accountAction = 'created';
+                    return $email;
+                }
+
+                if ($mode === 'reset_and_send') {
+                    if (!$customer->user) {
+                        throw new \InvalidArgumentException('Pelanggan ini belum memiliki akun Client Area. Pilih mode Buat Akun Otomatis & Kirim.');
+                    }
+
+                    $password = (string) ($validated['password'] ?? '');
+                    if ($password === '') {
+                        throw new \InvalidArgumentException('Password baru (min. 6 karakter) wajib diisi untuk reset password.');
+                    }
+
+                    $email = !empty($validated['email'])
+                        ? trim(strtolower((string) $validated['email']))
+                        : $customer->user->email;
+
+                    if ($email !== $customer->user->email) {
+                        $emailTaken = User::where('email', $email)
+                            ->where('id', '!=', $customer->user->id)
+                            ->exists();
+                        if ($emailTaken) {
+                            throw new \InvalidArgumentException('Email ini sudah digunakan oleh akun pengguna lain.');
+                        }
+                    }
+
+                    $customer->user->update([
+                        'email' => $email,
+                        'password' => \Illuminate\Support\Facades\Hash::make($password),
+                        'is_active' => true,
+                    ]);
+
+                    if (method_exists($customer->user, 'hasRole') && !$customer->user->hasRole('customer')) {
+                        $customer->user->assignRole($role);
+                    }
+
+                    if ($customer->email !== $email) {
+                        $customer->update(['email' => $email]);
+                    }
+
+                    $plainPasswordForMsg = $password;
+                    $accountAction = 'reset';
+                    return $email;
+                }
+
+                // send_only atau info_only (tidak memodifikasi password)
+                if ($mode === 'send_only' && $customer->user && !$customer->user->is_active) {
+                    $customer->user->update(['is_active' => true]);
+                }
+
+                return $customer->user?->email ?? '';
+            });
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (\Throwable $e) {
+            \Log::error('[CustomerController::sendPortalInfoWa] Account transaction error: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memproses akun Client Area pelanggan: ' . $e->getMessage(),
+            ], 500);
+        }
+
+        $freshCustomer = $customer->fresh(['package', 'areaModel', 'ont', 'user']);
+        $loginUrl = url('/login?portal=customer');
+
+        $customMessage = trim((string) ($validated['custom_message'] ?? ''));
+        if ($customMessage !== '') {
+            $finalMessage = str_replace(
+                ['{{email}}', '{{password}}', '{{login_url}}'],
+                [$finalEmail, (string) ($plainPasswordForMsg ?? ''), $loginUrl],
+                $customMessage
+            );
+        } else {
+            $finalMessage = $this->formatCustomerPortalInfoWaMessage($freshCustomer, [
+                'include_portal' => $request->boolean('include_portal', true),
+                'include_service' => $request->boolean('include_service', true),
+                'include_wifi' => $request->boolean('include_wifi', true),
+                'include_hotspot' => $request->boolean('include_hotspot', true),
+                'include_billing' => $request->boolean('include_billing', false),
+                'include_technical' => $request->boolean('include_technical', false),
+                'email' => $finalEmail,
+                'password' => $plainPasswordForMsg,
+            ]);
+        }
+
+        $waUrl = 'https://api.whatsapp.com/send?phone=' . $normalizedPhone . '&text=' . rawurlencode($finalMessage);
+
+        $auditParts = ["Kirim info portal/layanan ke WA {$normalizedPhone}"];
+        if ($finalEmail !== '') {
+            $auditParts[] = "email: {$finalEmail}";
+        }
+        if ($accountAction === 'created') {
+            $auditParts[] = 'akun Client Area dibuat';
+        } elseif ($accountAction === 'reset') {
+            $auditParts[] = 'password Client Area direset';
+        }
+        $auditParts[] = $delivery === 'gateway' ? 'via WA Gateway' : 'via link WhatsApp';
+        $auditNote = implode(' • ', $auditParts);
+
+        if ($delivery === 'gateway') {
+            $sendRes = ['success' => false, 'message' => 'WhatsApp Gateway tidak merespons.'];
+            try {
+                $waService = app(\App\Services\WhatsAppGatewayService::class);
+                $sendRes = $waService->sendMessage($normalizedPhone, $finalMessage);
+            } catch (\Throwable $e) {
+                \Log::warning("[CustomerController::sendPortalInfoWa] WA Gateway exception for {$normalizedPhone}: " . $e->getMessage());
+                $sendRes = [
+                    'success' => false,
+                    'message' => 'Koneksi ke WA Gateway gagal: ' . $e->getMessage(),
+                ];
+            }
+
+            $gatewaySent = !empty($sendRes['success']);
+
+            try {
+                \App\Models\AuditLog::createLog(
+                    'Kirim Info Portal Pelanggan WA',
+                    $freshCustomer,
+                    $freshCustomer->status,
+                    $freshCustomer->status,
+                    $auditNote . ($gatewaySent ? ' (Terkirim)' : ' (Gateway offline/gagal)')
+                );
+            } catch (\Throwable $e) {
+                \Log::warning('[CustomerController::sendPortalInfoWa] AuditLog error: ' . $e->getMessage());
+            }
+
+            if ($gatewaySent) {
+                $msgText = "Informasi portal & layanan berhasil dikirim via WhatsApp Gateway ke {$normalizedPhone}.";
+                if ($accountAction === 'created') {
+                    $msgText = "Akun Client Area dibuat & informasi lengkap berhasil dikirim via WhatsApp Gateway ke {$normalizedPhone}.";
+                } elseif ($accountAction === 'reset') {
+                    $msgText = "Password Client Area diperbarui & informasi lengkap berhasil dikirim via WhatsApp Gateway ke {$normalizedPhone}.";
+                }
+
+                return response()->json([
+                    'success' => true,
+                    'delivered_via' => 'gateway',
+                    'gateway_offline' => false,
+                    'message' => $msgText,
+                    'phone' => $normalizedPhone,
+                    'email' => $finalEmail,
+                    'account_action' => $accountAction,
+                    'wa_url' => $waUrl,
+                    'composed_message' => $finalMessage,
+                    'has_account' => (bool) $freshCustomer->user_id,
+                ]);
+            }
+
+            $fallbackNotice = $accountAction !== 'none'
+                ? 'Akun/password Client Area sudah tersimpan di sistem, namun WhatsApp Gateway sedang tidak terhubung. Klik "Buka WhatsApp Web / App Sekarang" untuk langsung mengirim pesannya.'
+                : ($sendRes['message'] ?? 'WhatsApp Gateway sedang tidak terhubung. Gunakan tombol "Buka WhatsApp Web / App Sekarang" untuk mengirim secara manual.');
+
+            return response()->json([
+                'success' => false,
+                'delivered_via' => 'gateway_failed',
+                'gateway_offline' => true,
+                'message' => $fallbackNotice,
+                'gateway_error' => $sendRes['message'] ?? null,
+                'phone' => $normalizedPhone,
+                'email' => $finalEmail,
+                'account_action' => $accountAction,
+                'wa_url' => $waUrl,
+                'composed_message' => $finalMessage,
+                'has_account' => (bool) $freshCustomer->user_id,
+            ]);
+        }
+
+        // Delivery via wa_link
+        try {
+            \App\Models\AuditLog::createLog(
+                'Kirim Info Portal Pelanggan WA',
+                $freshCustomer,
+                $freshCustomer->status,
+                $freshCustomer->status,
+                $auditNote
+            );
+        } catch (\Throwable $e) {
+            \Log::warning('[CustomerController::sendPortalInfoWa] AuditLog error: ' . $e->getMessage());
+        }
+
+        $linkMsg = 'Pesan WhatsApp info portal & layanan pelanggan siap dikirim.';
+        if ($accountAction === 'created') {
+            $linkMsg = 'Akun Client Area dibuat & pesan WhatsApp siap dikirim.';
+        } elseif ($accountAction === 'reset') {
+            $linkMsg = 'Password Client Area direset & pesan WhatsApp siap dikirim.';
+        }
+
+        return response()->json([
+            'success' => true,
+            'delivered_via' => 'wa_link',
+            'gateway_offline' => false,
+            'message' => $linkMsg,
+            'phone' => $normalizedPhone,
+            'email' => $finalEmail,
+            'account_action' => $accountAction,
+            'wa_url' => $waUrl,
+            'composed_message' => $finalMessage,
+            'has_account' => (bool) $freshCustomer->user_id,
+        ]);
     }
 
     /**
