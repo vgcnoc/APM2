@@ -108,11 +108,11 @@
                     </div>
                     <div class="flex items-baseline gap-1">
                         <span class="text-xs font-bold text-gray-400">Rp</span>
-                        <span class="text-xl sm:text-[22px] font-extrabold text-emerald-600 tracking-tight tabular-nums">{{ Number((total_fee_profit || 0) + ((totalTransactionsCount || 0) * 2500)).toLocaleString('id-ID') }}</span>
+                        <span class="text-xl sm:text-[22px] font-extrabold text-emerald-600 tracking-tight tabular-nums">{{ Number((total_fee_profit || 0) + ((totalTransactionsCount || 0) * effectiveAdminFee)).toLocaleString('id-ID') }}</span>
                     </div>
                     <p class="text-[11px] text-emerald-700 mt-2 flex items-center gap-1.5 font-medium">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        Fee Paket: Rp {{ Number(total_fee_profit || 0).toLocaleString('id-ID') }} + Admin Tunai
+                        Fee Paket: Rp {{ Number(total_fee_profit || 0).toLocaleString('id-ID') }} + Admin (Rp {{ Number(effectiveAdminFee).toLocaleString('id-ID') }}/trx)
                     </p>
                 </div>
             </div>
@@ -441,8 +441,8 @@
                     <div id="receipt-paper" class="p-6 bg-white overflow-y-auto space-y-4 font-mono text-xs text-gray-900 flex-1">
                         <!-- Logo & Kop Loket -->
                         <div class="text-center space-y-1 pb-3 border-b-2 border-dashed border-gray-300">
-                            <div class="text-base font-black tracking-wider uppercase">APM NETWORK</div>
-                            <div class="text-[11px] text-gray-600 font-sans">Layanan Internet Cepat & Stabil</div>
+                            <div class="text-base font-black tracking-wider uppercase">{{ companyDisplayName }}</div>
+                            <div class="text-[11px] text-gray-600 font-sans">Layanan Internet Cepat &amp; Stabil</div>
                             <div class="text-[10px] text-gray-500">Loket Mitra: <strong class="text-gray-800">{{ activeReceipt.reseller_name }}</strong></div>
                         </div>
 
@@ -494,11 +494,11 @@
                             </div>
                             <div class="flex justify-between">
                                 <span class="text-gray-500">Biaya Admin Loket:</span>
-                                <span>Rp {{ Number(activeReceipt.admin_fee || 2500).toLocaleString('id-ID') }}</span>
+                                <span>Rp {{ Number(activeReceipt.admin_fee ?? effectiveAdminFee).toLocaleString('id-ID') }}</span>
                             </div>
                             <div class="flex justify-between text-sm font-black pt-1 border-t border-gray-200">
                                 <span>TOTAL TUNAI:</span>
-                                <span>Rp {{ Number(activeReceipt.total_collected || (activeReceipt.amount + 2500)).toLocaleString('id-ID') }}</span>
+                                <span>Rp {{ Number(activeReceipt.total_collected ?? (Number(activeReceipt.amount || 0) + effectiveAdminFee)).toLocaleString('id-ID') }}</span>
                             </div>
                         </div>
 
@@ -808,7 +808,7 @@
 </template>
 
 <script setup>
-import { ref, watch, computed } from 'vue';
+import { ref, watch, computed, onMounted } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
 import Swal from 'sweetalert2';
@@ -824,6 +824,14 @@ const props = defineProps({
         type: Number,
         default: 20000
     },
+    biller_admin_fee: {
+        type: Number,
+        default: 2500
+    },
+    payment_channels: {
+        type: Array,
+        default: () => []
+    },
     recentPayments: Object,
     totalTransactionsAmount: Number,
     totalTransactionsCount: Number,
@@ -831,6 +839,11 @@ const props = defineProps({
 });
 
 const page = usePage();
+
+const effectiveAdminFee = computed(() => Math.max(0, Number(props.biller_admin_fee ?? 2500)));
+const companyDisplayName = computed(() => {
+    return (page.props.company_name || page.props.current_company?.name || page.props.app_name || 'VIRUZS').toString().trim();
+});
 
 // Search state
 const searchQuery = ref('');
@@ -853,6 +866,18 @@ const openPhotoPreview = (url, title) => {
     previewPhotoTitle.value = title || 'Foto KTP';
     previewPhotoModal.value = true;
 };
+
+// Auto-cari jika user datang dari shortcut Dashboard (?search=...)
+onMounted(() => {
+    if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const initialQ = (params.get('search') || '').trim();
+        if (initialQ.length >= 2) {
+            searchQuery.value = initialQ;
+            performSearch(initialQ);
+        }
+    }
+});
 
 // Cek apakah ada flash receipt setelah pembayaran berhasil
 watch(() => page.props.flash, (flash) => {
@@ -942,9 +967,9 @@ const confirmPayInvoice = (customer, invoice) => {
                     </div>
                 </div>
                 <div class="p-2.5 bg-emerald-50 text-emerald-800 rounded-xl border border-emerald-200 space-y-1">
-                    <div>💡 <strong>Uang Diterima Tunai:</strong> Tarik tunai dari pelanggan sebesar <strong>Rp ${(remaining + 2500).toLocaleString('id-ID')}</strong> (termasuk admin Rp 2.500).</div>
+                    <div>💡 <strong>Uang Diterima Tunai:</strong> Tarik tunai dari pelanggan sebesar <strong>Rp ${(remaining + effectiveAdminFee.value).toLocaleString('id-ID')}</strong> (termasuk admin Rp ${effectiveAdminFee.value.toLocaleString('id-ID')}).</div>
                     ${feeReseller > 0 ? `
-                        <div class="text-[11px] text-emerald-700 font-semibold">🎉 <strong>Keuntungan Anda:</strong> Rp ${feeReseller.toLocaleString('id-ID')} (Fee Mitra Paket) + Rp 2.500 (Admin Tunai) = <strong>Rp ${(feeReseller + 2500).toLocaleString('id-ID')}</strong></div>
+                        <div class="text-[11px] text-emerald-700 font-semibold">🎉 <strong>Keuntungan Anda:</strong> Rp ${feeReseller.toLocaleString('id-ID')} (Fee Mitra Paket) + Rp ${effectiveAdminFee.value.toLocaleString('id-ID')} (Admin Tunai) = <strong>Rp ${(feeReseller + effectiveAdminFee.value).toLocaleString('id-ID')}</strong></div>
                     ` : ''}
                 </div>
             </div>
@@ -965,8 +990,23 @@ const executePayment = (invoiceId) => {
     payingInvoiceId.value = invoiceId;
     router.post(route('client-area.biller.pay', invoiceId), {}, {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (respPage) => {
             payingInvoiceId.value = null;
+            const flashError = respPage?.props?.flash?.error;
+            const flashInfo = respPage?.props?.flash?.info;
+            if (flashError) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal Memproses Pembayaran',
+                    text: flashError,
+                });
+            } else if (flashInfo && !respPage?.props?.flash?.billerReceipt) {
+                Swal.fire({
+                    icon: 'info',
+                    title: 'Informasi',
+                    text: flashInfo,
+                });
+            }
         },
         onError: (err) => {
             payingInvoiceId.value = null;
@@ -981,6 +1021,7 @@ const executePayment = (invoiceId) => {
 
 // Buka Struk dari Riwayat Tabel
 const openReceiptFromPayment = (pay) => {
+    const adminFee = effectiveAdminFee.value;
     activeReceipt.value = {
         payment_id: pay.id,
         reference_number: pay.reference_number || ('PAY-' + pay.id),
@@ -995,8 +1036,8 @@ const openReceiptFromPayment = (pay) => {
         invoice_number: pay.invoice?.invoice_number || '-',
         period: (pay.invoice?.period_month && pay.invoice?.period_year) ? `${pay.invoice.period_month}/${pay.invoice.period_year}` : '-',
         amount: Number(pay.amount || 0),
-        admin_fee: 2500,
-        total_collected: Number(pay.amount || 0) + 2500,
+        admin_fee: adminFee,
+        total_collected: Number(pay.amount || 0) + adminFee,
     };
 };
 
@@ -1018,8 +1059,11 @@ const shareViaWhatsApp = () => {
     const phone = (r.customer_phone || '').replace(/[^0-9]/g, '');
     const cleanPhone = phone.startsWith('0') ? '62' + phone.substring(1) : phone;
 
+    const adminFee = Number(r.admin_fee ?? effectiveAdminFee.value);
+    const totalCollected = Number(r.total_collected ?? (Number(r.amount || 0) + adminFee));
+
     const message = 
-`*BUKTI PEMBAYARAN INTERNET APM NETWORK*
+`*BUKTI PEMBAYARAN INTERNET ${companyDisplayName.value.toUpperCase()}*
 ---------------------------------------
 Loket Mitra : ${r.reseller_name}
 No. Ref     : ${r.reference_number}
@@ -1033,8 +1077,8 @@ Paket       : ${r.package_name}
 Periode     : ${r.period}
 ---------------------------------------
 Tagihan     : Rp ${Number(r.amount).toLocaleString('id-ID')}
-Admin Loket : Rp ${Number(r.admin_fee || 2500).toLocaleString('id-ID')}
-*TOTAL TUNAI : Rp ${Number(r.total_collected || (r.amount + 2500)).toLocaleString('id-ID')}*
+Admin Loket : Rp ${adminFee.toLocaleString('id-ID')}
+*TOTAL TUNAI : Rp ${totalCollected.toLocaleString('id-ID')}*
 ---------------------------------------
 Status      : *LUNAS (TERVERIFIKASI)*
 
@@ -1088,13 +1132,21 @@ const formatPresetLabel = (amt) => {
     }
     return 'Rp ' + (amt / 1000).toLocaleString('id-ID') + 'k';
 };
-const paymentChannels = [
+const defaultPaymentChannels = [
     { id: 'QRIS', name: 'QRIS', desc: 'GoPay, OVO, Dana, ShopeePay, BCA/BRI/Mandiri QR' },
     { id: 'BCAVA', name: 'BCA Virtual Account', desc: 'Transfer Otomatis Bank BCA' },
     { id: 'BRIVA', name: 'BRI Virtual Account', desc: 'Transfer Otomatis Bank BRI' },
     { id: 'BNIVA', name: 'BNI Virtual Account', desc: 'Transfer Otomatis Bank BNI' },
     { id: 'MANDIRIVA', name: 'Mandiri Virtual Account', desc: 'Transfer Otomatis Bank Mandiri' },
 ];
+const paymentChannels = computed(() => {
+    return (props.payment_channels && props.payment_channels.length > 0)
+        ? props.payment_channels
+        : defaultPaymentChannels;
+});
+if (paymentChannels.value.length > 0 && !paymentChannels.value.some(c => c.id === topUpForm.channel)) {
+    topUpForm.channel = paymentChannels.value[0].id;
+}
 
 const submitTopUp = () => {
     if (!topUpForm.amount || Number(topUpForm.amount) < effectiveMinDeposit.value) {
@@ -1125,6 +1177,16 @@ const submitTopUp = () => {
 
     topUpForm.post(route('client-area.top-up-balance'), {
         preserveScroll: true,
+        onSuccess: (respPage) => {
+            const flashError = respPage?.props?.flash?.error;
+            if (flashError) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Top Up Gagal',
+                    text: flashError,
+                });
+            }
+        },
         onError: (errors) => {
             Swal.fire({
                 icon: 'error',

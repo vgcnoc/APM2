@@ -26,17 +26,28 @@ class ResellerReportController extends Controller
         $sort = $request->get('sort', 'balance_desc');
         $search = $request->get('search');
 
+        // Helper filter wilayah yang mendukung reseller pelanggan (customer.area_id) maupun mitra mandiri (user.area_id)
+        $applyResellerAreaFilter = function ($query) use ($areaId) {
+            if ($areaId) {
+                $query->where(function ($aq) use ($areaId) {
+                    $aq->whereHas('customer', fn($c) => $c->where('area_id', $areaId))
+                       ->orWhereHas('user', fn($u) => $u->where('area_id', $areaId));
+                });
+            }
+        };
+
         // 1. Total Saldo Beredar (Saldo aktif yang dimiliki reseller saat ini)
         $saldoQuery = Reseller::query();
-        if ($areaId) {
-            $saldoQuery->whereHas('customer', fn($c) => $c->where('area_id', $areaId));
-        }
+        $applyResellerAreaFilter($saldoQuery);
         $totalSaldoBeredar = (float) $saldoQuery->sum('balance');
 
-        // 2. Data Invoices Kasbon Reseller
+        // 2. Data Invoices Saldo & Kasbon Reseller (mendukung customer_id maupun reseller_id mandiri)
         $invoicesQuery = Invoice::where('is_reseller_balance', true);
         if ($areaId) {
-            $invoicesQuery->whereHas('customer', fn($c) => $c->where('area_id', $areaId));
+            $invoicesQuery->where(function ($iq) use ($areaId) {
+                $iq->whereHas('customer', fn($c) => $c->where('area_id', $areaId))
+                   ->orWhereHas('reseller.user', fn($u) => $u->where('area_id', $areaId));
+            });
         }
         if ($startDate && $endDate) {
             $invoicesQuery->whereBetween('issued_date', [$startDate, $endDate]);
@@ -48,6 +59,17 @@ class ResellerReportController extends Controller
 
         $invoices = $invoicesQuery->get();
         $totalKasbonInvoices = (float) $invoices->sum('amount');
+
+        // Kumpulkan ID ResellerBalanceRequest yang SUDAH punya invoice agar tidak double-count dan sinkron 100% antara KPI atas & tabel per-reseller
+        $linkedRequestIds = [];
+        foreach (Invoice::where('is_reseller_balance', true)->whereNotNull('notes')->pluck('notes') as $noteStr) {
+            if (preg_match_all('/\bREQ-(\d+)\b/', (string) $noteStr, $matches)) {
+                foreach ($matches[1] as $reqId) {
+                    $linkedRequestIds[(int) $reqId] = true;
+                }
+            }
+        }
+        $linkedRequestIdList = array_keys($linkedRequestIds);
         
         $verifiedPaymentsQuery = Payment::where('status', 'verified')
             ->whereIn('invoice_id', $invoices->pluck('id'));
@@ -62,16 +84,17 @@ class ResellerReportController extends Controller
             
         $totalPiutangInvoices = max(0, $totalKasbonInvoices - $verifiedPayments);
 
-        // 3. Topup Tunai & Transfer via ResellerBalanceRequest (Bukan kasbon)
+        // 3. Topup Tunai & Transfer via ResellerBalanceRequest yang BELUM memiliki Invoice terkait (konsisten di global & per-reseller)
         $cashTransferQuery = ResellerBalanceRequest::where('status', 'approved')
-            ->whereIn('payment_method', ['transfer', 'cash'])
-            ->whereDoesntHave('reseller.customer.invoices', function($iq) {
-                $iq->where('is_reseller_balance', true)
-                   ->whereHas('payments', fn($pq) => $pq->where('status', 'verified'));
-            });
+            ->whereIn('payment_method', ['transfer', 'cash']);
+        if (!empty($linkedRequestIdList)) {
+            $cashTransferQuery->whereNotIn('id', $linkedRequestIdList);
+        }
 
         if ($areaId) {
-            $cashTransferQuery->whereHas('reseller.customer', fn($c) => $c->where('area_id', $areaId));
+            $cashTransferQuery->whereHas('reseller', function ($rq) use ($applyResellerAreaFilter) {
+                $applyResellerAreaFilter($rq);
+            });
         }
         if ($startDate && $endDate) {
             $cashTransferQuery->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
@@ -94,7 +117,9 @@ class ResellerReportController extends Controller
             });
 
         if ($areaId) {
-            $initialCreditQuery->whereHas('reseller.customer', fn($c) => $c->where('area_id', $areaId));
+            $initialCreditQuery->whereHas('reseller', function ($rq) use ($applyResellerAreaFilter) {
+                $applyResellerAreaFilter($rq);
+            });
         }
         if ($startDate && $endDate) {
             $initialCreditQuery->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
@@ -105,17 +130,32 @@ class ResellerReportController extends Controller
         }
         $initialAndDirectCredit = (float) $initialCreditQuery->sum('amount');
 
+        // Total Royalti Override Master Biller (OVR-*)
+        $royaltyQuery = ResellerTransaction::where('type', 'credit')
+            ->where('reference_id', 'like', 'OVR-%');
+        if ($areaId) {
+            $royaltyQuery->whereHas('reseller', function ($rq) use ($applyResellerAreaFilter) {
+                $applyResellerAreaFilter($rq);
+            });
+        }
+        if ($startDate && $endDate) {
+            $royaltyQuery->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
+        } elseif ($startDate) {
+            $royaltyQuery->where('created_at', '>=', $startDate . ' 00:00:00');
+        } elseif ($endDate) {
+            $royaltyQuery->where('created_at', '<=', $endDate . ' 23:59:59');
+        }
+        $totalRoyaltiOverride = (float) $royaltyQuery->sum('amount');
+
         // Total Pemasukan Riil dari Reseller
         $totalPemasukan = $verifiedPayments + $cashTransferTopups + $initialAndDirectCredit;
         $totalKasbon = $totalKasbonInvoices;
         $totalPiutang = $totalPiutangInvoices;
 
         // 5. Data per Reseller untuk tabel
-        $resellersQuery = Reseller::with(['customer.areaModel', 'user']);
+        $resellersQuery = Reseller::with(['customer.areaModel', 'user.area']);
 
-        if ($areaId) {
-            $resellersQuery->whereHas('customer', fn($c) => $c->where('area_id', $areaId));
-        }
+        $applyResellerAreaFilter($resellersQuery);
 
         if ($type === 'pelanggan') {
             $resellersQuery->whereNotNull('customer_id');
@@ -124,47 +164,63 @@ class ResellerReportController extends Controller
         }
 
         $resellers = $resellersQuery->get()
-            ->map(function ($reseller) use ($startDate, $endDate) {
+            ->map(function ($reseller) use ($startDate, $endDate, $linkedRequestIdList) {
                 $name = $reseller->customer?->name 
+                    ?? $reseller->outlet_name
                     ?? $reseller->user?->name 
                     ?? ('Reseller #' . $reseller->id);
                 $code = $reseller->customer?->customer_code ?? $reseller->user?->email ?? ('ID:' . $reseller->id);
                 $phone = $reseller->customer?->phone ?? $reseller->user?->phone ?? '-';
                 $email = $reseller->user?->email ?? $reseller->customer?->email ?? '-';
-                $areaName = $reseller->customer?->areaModel?->name ?? '-';
-                $areaId = $reseller->customer?->area_id ?? null;
+                $areaName = $reseller->customer?->areaModel?->name ?? $reseller->user?->area?->name ?? '-';
+                $areaId = $reseller->customer?->area_id ?? $reseller->user?->area_id ?? null;
                 $hasCustomer = !empty($reseller->customer_id);
                 $type = $hasCustomer ? 'Pelanggan' : 'Mitra User';
 
-                // Hitung kasbon & pembayaran per reseller
-                $totalKasbonReseller = 0;
-                $verifiedPaidReseller = 0;
-
-                if ($hasCustomer) {
-                    $customerInvoicesQuery = Invoice::where('is_reseller_balance', true)
-                        ->where('customer_id', $reseller->customer_id);
-                    
-                    if ($startDate && $endDate) {
-                        $customerInvoicesQuery->whereBetween('issued_date', [$startDate, $endDate]);
-                    }
-
-                    $customerInvoices = $customerInvoicesQuery->get();
-                    $totalKasbonReseller = (float) $customerInvoices->sum('amount');
-
-                    $paymentQuery = Payment::where('status', 'verified')
-                        ->whereIn('invoice_id', $customerInvoices->pluck('id'));
-                    if ($startDate && $endDate) {
-                        $paymentQuery->whereBetween('payment_date', [$startDate, $endDate]);
-                    }
-                    $verifiedPaidReseller = (float) $paymentQuery->sum('amount');
+                // Hitung kasbon & pembayaran per reseller (mendukung reseller_id mandiri maupun customer_id)
+                $resellerInvoicesQuery = Invoice::where('is_reseller_balance', true)
+                    ->where(function ($iq) use ($reseller, $hasCustomer) {
+                        $iq->where('reseller_id', $reseller->id);
+                        if ($hasCustomer) {
+                            $iq->orWhere('customer_id', $reseller->customer_id);
+                        }
+                    });
+                
+                if ($startDate && $endDate) {
+                    $resellerInvoicesQuery->whereBetween('issued_date', [$startDate, $endDate]);
+                } elseif ($startDate) {
+                    $resellerInvoicesQuery->where('issued_date', '>=', $startDate);
+                } elseif ($endDate) {
+                    $resellerInvoicesQuery->where('issued_date', '<=', $endDate);
                 }
 
-                // Tambahkan histori permohonan saldo direct tanpa invoice (jika ada)
+                $customerInvoices = $resellerInvoicesQuery->get();
+                $totalKasbonReseller = (float) $customerInvoices->sum('amount');
+
+                $paymentQuery = Payment::where('status', 'verified')
+                    ->whereIn('invoice_id', $customerInvoices->pluck('id'));
+                if ($startDate && $endDate) {
+                    $paymentQuery->whereBetween('payment_date', [$startDate, $endDate]);
+                } elseif ($startDate) {
+                    $paymentQuery->where('payment_date', '>=', $startDate);
+                } elseif ($endDate) {
+                    $paymentQuery->where('payment_date', '<=', $endDate);
+                }
+                $verifiedPaidReseller = (float) $paymentQuery->sum('amount');
+
+                // Tambahkan histori permohonan saldo direct TANPA invoice (menggunakan aturan sama persis dengan KPI global)
                 $directCashTransferQuery = ResellerBalanceRequest::where('reseller_id', $reseller->id)
                     ->where('status', 'approved')
                     ->whereIn('payment_method', ['transfer', 'cash']);
+                if (!empty($linkedRequestIdList)) {
+                    $directCashTransferQuery->whereNotIn('id', $linkedRequestIdList);
+                }
                 if ($startDate && $endDate) {
                     $directCashTransferQuery->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
+                } elseif ($startDate) {
+                    $directCashTransferQuery->where('created_at', '>=', $startDate . ' 00:00:00');
+                } elseif ($endDate) {
+                    $directCashTransferQuery->where('created_at', '<=', $endDate . ' 23:59:59');
                 }
                 $directCashTransfer = (float) $directCashTransferQuery->sum('amount');
 
@@ -217,7 +273,9 @@ class ResellerReportController extends Controller
         $trxQuery = ResellerTransaction::whereHas('reseller')
             ->with(['reseller.customer', 'reseller.user']);
         if ($areaId) {
-            $trxQuery->whereHas('reseller.customer', fn($c) => $c->where('area_id', $areaId));
+            $trxQuery->whereHas('reseller', function ($rq) use ($applyResellerAreaFilter) {
+                $applyResellerAreaFilter($rq);
+            });
         }
         if ($startDate && $endDate) {
             $trxQuery->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
@@ -261,6 +319,7 @@ class ResellerReportController extends Controller
                 'pemasukan' => $totalPemasukan,
                 'piutang' => $totalPiutang,
                 'pengeluaran' => $totalPengeluaranReseller,
+                'royalti_override' => $totalRoyaltiOverride,
                 'kas_bersih' => $kasBersih,
             ],
             'resellers' => $resellers,

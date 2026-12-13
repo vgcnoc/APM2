@@ -17,10 +17,10 @@
                         </span>
                     </div>
                     <h1 class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight leading-snug">
-                        Tagihan Kasbon &amp; Saldo Reseller
+                        Tagihan Kasbon, Top Up &amp; Mutasi Saldo
                     </h1>
                     <p class="text-xs sm:text-[13px] text-gray-500 mt-0.5">
-                        Pantau rincian tagihan kasbon saldo modal voucher dan transaksi saldo Anda serta bayar online otomatis.
+                        Pantau rincian faktur top up/kasbon serta buku mutasi saldo &amp; royalti dompet mitra Anda secara transparan.
                     </p>
                 </div>
 
@@ -65,7 +65,7 @@
                             <span class="text-xs font-bold text-gray-400">Rp</span>
                             <span class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight tabular-nums break-words leading-tight">{{ Number(reseller.balance || 0).toLocaleString('id-ID') }}</span>
                         </div>
-                        <button @click="showTopUpModal = true" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0">
+                        <button @click="openTopUpModal()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0">
                             <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
                             Isi Saldo
                         </button>
@@ -76,25 +76,125 @@
                     </p>
                 </div>
 
-                <!-- Total Invoice Terdata -->
+                <!-- Total Mutasi & Faktur -->
                 <div class="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-5 min-w-0 shadow-sm">
                     <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 truncate">Total Transaksi Faktur</span>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 truncate">{{ is_master ? 'Total Royalti Override' : 'Total Aktivitas Mutasi' }}</span>
                         <div class="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100 shrink-0">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                         </div>
                     </div>
-                    <div class="flex items-baseline gap-2">
-                        <span class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight tabular-nums">{{ invoices.total || invoices.data.length }}</span>
-                        <span class="text-[11px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md">Invoice</span>
+                    <div v-if="is_master" class="flex flex-wrap items-baseline gap-1 min-w-0">
+                        <span class="text-xs font-bold text-gray-400">Rp</span>
+                        <span class="text-xl sm:text-[22px] font-extrabold text-emerald-600 tracking-tight tabular-nums">{{ Number(tx_summary?.total_royalty || total_override_royalty || 0).toLocaleString('id-ID') }}</span>
+                    </div>
+                    <div v-else class="flex items-baseline gap-2">
+                        <span class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight tabular-nums">{{ tx_summary?.total_count || 0 }}</span>
+                        <span class="text-[11px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md">Mutasi</span>
                     </div>
                     <p class="text-xs text-gray-500 mt-2 flex items-center gap-1.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0"></span>
-                        <span>Riwayat invoice tercatat di sistem</span>
+                        <span>{{ invoices.total || invoices.data.length }} faktur • {{ tx_summary?.total_count || 0 }} catatan mutasi</span>
                     </p>
                 </div>
             </div>
 
+            <!-- Main Section Switcher: Mutasi Saldo & Royalti vs Faktur Top Up & Kasbon -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    @click="switchMainTab('mutations')"
+                    class="px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-2 border"
+                    :class="activeTab === 'mutations' ? 'bg-slate-900 text-white border-slate-900 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'"
+                >
+                    <span>📊 Mutasi Saldo &amp; Royalti</span>
+                    <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold" :class="activeTab === 'mutations' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'">
+                        {{ tx_summary?.total_count || 0 }}
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    @click="switchMainTab('invoices')"
+                    class="px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-2 border"
+                    :class="activeTab === 'invoices' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'"
+                >
+                    <span>🧾 Faktur Top Up &amp; Kasbon</span>
+                    <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold" :class="activeTab === 'invoices' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'">
+                        {{ invoices.total || invoices.data.length }}
+                    </span>
+                </button>
+            </div>
+
+            <!-- TAB 1: RIWAYAT MUTASI SALDO & ROYALTI -->
+            <template v-if="activeTab === 'mutations'">
+                <div class="bg-white rounded-2xl border border-gray-200/80 p-3 sm:p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" @click="filterTxType('')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="!filters?.tx_type ? 'bg-slate-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'">Semua Mutasi</button>
+                        <button type="button" @click="filterTxType('credit')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="filters?.tx_type === 'credit' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/70'">+ Saldo Masuk</button>
+                        <button type="button" @click="filterTxType('debit')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="filters?.tx_type === 'debit' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200/70'">- Saldo Keluar</button>
+                        <button v-if="is_master" type="button" @click="filterTxType('royalty')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="filters?.tx_type === 'royalty' ? 'bg-amber-500 text-slate-950' : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200/70'">💎 Royalti Override</button>
+                        <button type="button" @click="filterTxType('transfer')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="filters?.tx_type === 'transfer' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/70'">💸 Transfer P2P</button>
+                    </div>
+                    <div class="flex items-center gap-3 text-xs">
+                        <span class="text-gray-500">Masuk: <strong class="text-emerald-700 font-mono">+Rp {{ Number(tx_summary?.total_credit || 0).toLocaleString('id-ID') }}</strong></span>
+                        <span class="text-gray-300">|</span>
+                        <span class="text-gray-500">Keluar: <strong class="text-rose-600 font-mono">-Rp {{ Number(tx_summary?.total_debit || 0).toLocaleString('id-ID') }}</strong></span>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden flex flex-col min-w-0">
+                    <div class="overflow-x-auto w-full overscroll-x-contain flex-1">
+                        <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
+                            <thead class="bg-gray-50/75">
+                                <tr>
+                                    <th class="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-gray-500">Waktu &amp; Referensi</th>
+                                    <th class="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-gray-500">Jenis</th>
+                                    <th class="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-gray-500">Keterangan Transaksi</th>
+                                    <th class="px-5 py-3.5 text-right text-xs font-bold uppercase tracking-wider text-gray-500">Nominal</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100 bg-white text-xs">
+                                <tr v-for="tx in (transactions?.data || [])" :key="tx.id" class="hover:bg-slate-50/70 transition-colors">
+                                    <td class="px-5 py-3.5 whitespace-nowrap">
+                                        <div class="font-mono font-bold text-gray-900">{{ tx.reference_id || ('TRX-' + tx.id) }}</div>
+                                        <div class="text-[11px] text-gray-400 mt-0.5">{{ tx.created_at ? new Date(tx.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-' }}</div>
+                                    </td>
+                                    <td class="px-4 py-3.5 whitespace-nowrap">
+                                        <span v-if="(tx.reference_id || '').startsWith('OVR-')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">💎 Royalti</span>
+                                        <span v-else-if="(tx.reference_id || '').startsWith('TRF-')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">💸 Transfer P2P</span>
+                                        <span v-else-if="tx.type === 'credit'" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">+ Kredit</span>
+                                        <span v-else class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">- Debit</span>
+                                    </td>
+                                    <td class="px-4 py-3.5 text-gray-700 leading-relaxed max-w-md">
+                                        {{ tx.description }}
+                                    </td>
+                                    <td class="px-5 py-3.5 whitespace-nowrap text-right font-mono text-sm font-extrabold" :class="tx.type === 'credit' ? 'text-emerald-600' : 'text-rose-600'">
+                                        {{ tx.type === 'credit' ? '+' : '-' }}Rp {{ Number(tx.amount || 0).toLocaleString('id-ID') }}
+                                    </td>
+                                </tr>
+                                <tr v-if="!transactions?.data || transactions.data.length === 0">
+                                    <td colspan="4" class="px-6 py-12 text-center text-gray-400">
+                                        <p class="text-sm font-bold text-gray-700">Belum ada catatan mutasi saldo</p>
+                                        <p class="text-xs text-gray-400 mt-0.5">Semua transaksi isi saldo, transfer P2P, pemotongan loket/voucher, dan royalti override akan tampil otomatis di sini.</p>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div v-if="transactions?.links && transactions.links.length > 3" class="px-6 py-4 bg-white border-t border-gray-100">
+                        <div class="flex flex-wrap gap-1.5 justify-center sm:justify-start">
+                            <template v-for="(link, p) in transactions.links" :key="p">
+                                <div v-if="link.url === null" class="px-3 py-1.5 text-xs font-medium text-gray-300 border border-gray-100 rounded-lg bg-gray-50" v-html="link.label" />
+                                <Link v-else :href="link.url" class="px-3 py-1.5 text-xs font-semibold border rounded-lg hover:bg-indigo-50 focus:border-indigo-500 focus:text-indigo-600 transition-colors shadow-2xs" :class="{ 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700': link.active, 'border-gray-200 text-gray-600 bg-white': !link.active }" v-html="link.label" />
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- TAB 2: FAKTUR TOP UP & KASBON -->
+            <template v-if="activeTab === 'invoices'">
             <!-- Filter Tabs Bar -->
             <div class="bg-white rounded-2xl border border-gray-200/80 p-3 sm:p-4 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 min-w-0">
                 <!-- Tipe Tagihan Tabs -->
@@ -248,7 +348,7 @@
                                         <p class="text-sm font-bold text-gray-700">Tidak ada riwayat tagihan atau kasbon</p>
                                         <p class="text-xs text-gray-400 mt-0.5">Semua transaksi faktur Anda akan ditampilkan di halaman ini.</p>
                                         <div v-if="filters.type === 'topup'" class="mt-4">
-                                            <button @click="showTopUpModal = true" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition inline-flex items-center gap-2 cursor-pointer">
+                                            <button @click="openTopUpModal()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition inline-flex items-center gap-2 cursor-pointer">
                                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                                                 <span>Top Up Saldo Mandiri Sekarang</span>
                                             </button>
@@ -270,6 +370,7 @@
                     </div>
                 </div>
             </div>
+            </template>
 
         </div>
 
@@ -314,30 +415,40 @@
                                     :class="topUpForm.amount == amt ? 'bg-blue-600 text-white border-blue-600 ring-2 ring-blue-500/30' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:bg-blue-50/50'"
                                     class="py-2.5 px-3 rounded-xl border text-xs font-black transition cursor-pointer text-center"
                                 >
-                                    Rp {{ (amt / 1000).toLocaleString('id-ID') }}k
+                                    {{ formatPresetLabel(amt) }}
                                 </button>
                             </div>
                         </div>
 
                         <!-- Nominal Custom -->
                         <div>
-                            <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">Atau Masukkan Nominal Sendiri</label>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-700">Atau Masukkan Nominal Sendiri</label>
+                                <span class="text-[11px] font-bold" :class="isAmountBelowMin ? 'text-rose-600 font-extrabold' : 'text-gray-400'">
+                                    Min: Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}
+                                </span>
+                            </div>
                             <div class="relative rounded-2xl">
-                                <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-gray-500 font-bold text-sm">
+                                <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 font-bold text-sm" :class="isAmountBelowMin ? 'text-rose-600' : 'text-gray-500'">
                                     Rp
                                 </div>
                                 <input 
                                     v-model.number="topUpForm.amount" 
                                     type="number" 
-                                    min="10000" 
-                                    max="10000000" 
+                                    :min="effectiveMinDeposit" 
+                                    :max="effectiveMaxDeposit" 
                                     step="5000"
                                     required
-                                    class="w-full bg-gray-50/70 border border-gray-300 text-gray-900 text-base font-extrabold rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:bg-white block pl-11 pr-4 py-3 shadow-xs transition" 
-                                    placeholder="50000"
+                                    class="w-full text-base font-extrabold rounded-xl block pl-11 pr-4 py-3 shadow-xs transition" 
+                                    :class="isAmountBelowMin ? 'bg-rose-50/60 border-2 border-rose-500 text-rose-950' : 'bg-gray-50/70 border border-gray-300 text-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:bg-white'"
+                                    :placeholder="String(effectiveMinDeposit)"
                                 />
                             </div>
-                            <span class="text-[11px] text-gray-400 mt-1 block">Minimal pengisian saldo: Rp 10.000</span>
+                            <div v-if="isAmountBelowMin" class="mt-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-800 flex items-center justify-between gap-2">
+                                <span>Minimal pengisian untuk <strong>{{ is_master ? 'Master Biller' : 'Mitra Loket' }}</strong> adalah <strong>Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong>.</span>
+                                <button type="button" @click="topUpForm.amount = effectiveMinDeposit" class="px-2 py-0.5 rounded-lg bg-rose-600 text-white font-bold text-[10px] shrink-0 cursor-pointer">Pasang Min</button>
+                            </div>
+                            <span v-else class="text-[11px] text-gray-500 mt-1 block">Minimal pengisian saldo ({{ is_master ? 'Master Biller' : 'Mitra Loket' }}): <strong>Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong></span>
                         </div>
 
                         <!-- Pilihan Saluran Pembayaran -->
@@ -381,7 +492,7 @@
                             </button>
                             <button 
                                 type="submit" 
-                                :disabled="topUpForm.processing || !topUpForm.amount || topUpForm.amount < 10000"
+                                :disabled="topUpForm.processing || !topUpForm.amount || isAmountBelowMin || isAmountAboveMax"
                                 class="flex-1 sm:flex-initial justify-center px-6 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
                             >
                                 <svg v-if="topUpForm.processing" class="animate-spin -ml-1 mr-1 h-3.5 w-3.5 text-white shrink-0" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
@@ -398,28 +509,88 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
 import Swal from 'sweetalert2';
 
 const props = defineProps({
     reseller: Object,
+    is_master: {
+        type: Boolean,
+        default: false
+    },
+    min_deposit: {
+        type: Number,
+        default: 20000
+    },
+    total_override_royalty: {
+        type: Number,
+        default: 0
+    },
+    payment_channels: {
+        type: Array,
+        default: () => []
+    },
     invoices: Object,
+    transactions: {
+        type: Object,
+        default: () => ({ data: [], links: [] })
+    },
+    tx_summary: {
+        type: Object,
+        default: () => ({ total_credit: 0, total_debit: 0, total_royalty: 0, total_count: 0 })
+    },
     total_unpaid_kasbon: Number,
-    filters: Object,
+    filters: {
+        type: Object,
+        default: () => ({})
+    },
 });
+
+const activeTab = ref(
+    props.filters?.tab === 'invoices'
+        ? 'invoices'
+        : (props.filters?.tab === 'mutations'
+            ? 'mutations'
+            : ((props.filters?.type || props.filters?.status) ? 'invoices' : 'mutations'))
+);
+
+const switchMainTab = (tabName) => {
+    activeTab.value = tabName;
+    router.get(route('client-area.billing'), {
+        ...props.filters,
+        tab: tabName,
+    }, {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+    });
+};
+
+const filterTxType = (txType) => {
+    activeTab.value = 'mutations';
+    router.get(route('client-area.billing'), {
+        ...props.filters,
+        tab: 'mutations',
+        tx_type: txType || undefined,
+        tx_page: undefined,
+    }, {
+        preserveState: true,
+        preserveScroll: true,
+    });
+};
 
 const showTopUpModal = ref(false);
 
-const topUpForm = useForm({
-    amount: 50000,
-    channel: 'QRIS',
+const effectiveMinDeposit = computed(() => {
+    if (props.min_deposit && Number(props.min_deposit) > 0) return Number(props.min_deposit);
+    return props.is_master ? 2000000 : 20000;
 });
 
-const presetAmounts = [20000, 50000, 100000, 200000, 500000];
+const effectiveMaxDeposit = computed(() => props.is_master ? 50000000 : 10000000);
 
-const paymentChannels = [
+const defaultPaymentChannels = [
     { id: 'QRIS', name: 'QRIS', desc: 'GoPay, OVO, Dana, ShopeePay, BCA/BRI/Mandiri QR' },
     { id: 'BCAVA', name: 'BCA Virtual Account', desc: 'Transfer Otomatis Bank BCA' },
     { id: 'BRIVA', name: 'BRI Virtual Account', desc: 'Transfer Otomatis Bank BRI' },
@@ -427,9 +598,78 @@ const paymentChannels = [
     { id: 'MANDIRIVA', name: 'Mandiri Virtual Account', desc: 'Transfer Otomatis Bank Mandiri' },
 ];
 
+const paymentChannels = computed(() => {
+    return (props.payment_channels && props.payment_channels.length > 0)
+        ? props.payment_channels
+        : defaultPaymentChannels;
+});
+
+const topUpForm = useForm({
+    amount: props.is_master ? Math.max(2000000, Number(props.min_deposit || 2000000)) : Math.max(20000, Number(props.min_deposit || 20000)),
+    channel: paymentChannels.value[0]?.id || 'QRIS',
+});
+
+const isAmountBelowMin = computed(() => {
+    return topUpForm.amount !== null && topUpForm.amount !== '' && Number(topUpForm.amount) < effectiveMinDeposit.value;
+});
+
+const isAmountAboveMax = computed(() => {
+    return topUpForm.amount !== null && topUpForm.amount !== '' && Number(topUpForm.amount) > effectiveMaxDeposit.value;
+});
+
+const openTopUpModal = () => {
+    if (!topUpForm.amount || Number(topUpForm.amount) < effectiveMinDeposit.value) {
+        topUpForm.amount = effectiveMinDeposit.value;
+    }
+    if (paymentChannels.value.length > 0 && !paymentChannels.value.some(c => c.id === topUpForm.channel)) {
+        topUpForm.channel = paymentChannels.value[0].id;
+    }
+    showTopUpModal.value = true;
+};
+
+const presetAmounts = computed(() => {
+    return props.is_master
+        ? [2000000, 3000000, 5000000, 10000000, 15000000, 25000000]
+        : [20000, 50000, 100000, 200000, 500000, 1000000];
+});
+
+const formatPresetLabel = (amt) => {
+    if (amt >= 1000000) {
+        return 'Rp ' + (amt / 1000000).toLocaleString('id-ID') + ' Jt';
+    }
+    return 'Rp ' + (amt / 1000).toLocaleString('id-ID') + 'k';
+};
+
 const submitTopUp = () => {
+    if (!topUpForm.amount || Number(topUpForm.amount) < effectiveMinDeposit.value) {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Nominal Ditolak',
+            text: `Minimal pengisian saldo untuk ${props.is_master ? 'Master Biller' : 'Mitra Loket'} adalah Rp ${effectiveMinDeposit.value.toLocaleString('id-ID')}.`,
+        });
+        return;
+    }
+    if (Number(topUpForm.amount) > effectiveMaxDeposit.value) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Nominal Melebihi Batas',
+            text: `Nominal pengisian saldo maksimal adalah Rp ${effectiveMaxDeposit.value.toLocaleString('id-ID')}.`,
+        });
+        return;
+    }
+
     topUpForm.post(route('client-area.top-up-balance'), {
         preserveScroll: true,
+        onSuccess: (respPage) => {
+            const flashError = respPage?.props?.flash?.error;
+            if (flashError) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Top Up Gagal',
+                    text: flashError,
+                });
+            }
+        },
         onError: (errors) => {
             Swal.fire({
                 icon: 'error',
@@ -451,8 +691,10 @@ const getRemaining = (inv) => {
 };
 
 const filterType = (type) => {
+    activeTab.value = 'invoices';
     router.get(route('client-area.billing'), {
         ...props.filters,
+        tab: 'invoices',
         type: type || undefined,
         page: undefined,
     }, {
@@ -462,8 +704,10 @@ const filterType = (type) => {
 };
 
 const filterStatus = (status) => {
+    activeTab.value = 'invoices';
     router.get(route('client-area.billing'), {
         ...props.filters,
+        tab: 'invoices',
         status: status || undefined,
         page: undefined,
     }, {

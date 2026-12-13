@@ -127,8 +127,9 @@ class Reseller extends Model
         try {
             $kasbonInvoices = Invoice::where('is_reseller_balance', true)
                 ->where(function($q) {
+                    $q->where('reseller_id', $this->id);
                     if ($this->customer_id) {
-                        $q->where('customer_id', $this->customer_id);
+                        $q->orWhere('customer_id', $this->customer_id);
                     }
                     $q->orWhere('notes', 'like', "%Ref: REQ-{$this->id}%")
                       ->orWhere('notes', 'like', "%Reseller #{$this->id}%")

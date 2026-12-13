@@ -116,18 +116,25 @@ class RegisterResellerController extends Controller
 
         $requireApproval = (bool) ((int) Setting::get('reseller_registration_require_approval', '1'));
 
-        // Cek Master Referral Code jika diisi
+        // Cek Master Referral Code jika diisi (wajib valid & aktif agar calon binaan tidak diam-diam lepas jadi mandiri)
         $parentId = null;
-        if ($validated['tier'] === 'regular' && !empty($validated['master_referral_code'])) {
+        if ($validated['tier'] === 'regular' && !empty(trim((string) ($validated['master_referral_code'] ?? '')))) {
             $cleanedCode = trim(strtoupper($validated['master_referral_code']));
             $masterReseller = Reseller::where('tier', 'master')
                 ->where('referral_code', $cleanedCode)
                 ->where('is_active', true)
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhere('status', '!=', 'pending');
+                })
                 ->first();
 
-            if ($masterReseller) {
-                $parentId = $masterReseller->id;
+            if (!$masterReseller) {
+                throw ValidationException::withMessages([
+                    'master_referral_code' => "Kode referral Master '{$cleanedCode}' tidak ditemukan atau sudah tidak aktif. Periksa kembali kode dari sponsor Anda, atau kosongkan jika mendaftar mandiri.",
+                ]);
             }
+
+            $parentId = $masterReseller->id;
         }
 
         $user = null;
@@ -160,9 +167,11 @@ class RegisterResellerController extends Controller
             $canPayBills = (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1'));
 
             // 2. Buat Dompet Saldo Reseller (Murni Mitra, Tanpa Record Pelanggan / Customer)
+            $storeName = trim((string) ($validated['store_name'] ?? ''));
             $reseller = Reseller::create([
                 'customer_id' => null, // Bebas dari tabel customers agar tidak masuk siklus booking s/d aktivasi
                 'user_id' => $user->id,
+                'outlet_name' => $storeName !== '' ? $storeName : null,
                 'balance' => 0,
                 'is_active' => !$requireApproval,
                 'tier' => $validated['tier'],

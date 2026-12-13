@@ -13,7 +13,7 @@ class Invoice extends Model
 
     protected $fillable = [
         'company_id',
-        'customer_id', 'invoice_number', 'period_month', 'period_year',
+        'customer_id', 'reseller_id', 'invoice_number', 'period_month', 'period_year',
         'amount', 'due_date', 'issued_date', 'status', 'is_prorata', 'billing_type', 'billing_cycle', 'promise_date',
         'is_reseller_balance', 'notes',
         'customer_promise_signature', 'collector_promise_signature', 'promise_signer_name', 'promise_collector_name', 'promise_signed_at', 'promise_proof_photo',
@@ -58,6 +58,11 @@ class Invoice extends Model
         return $this->belongsTo(Customer::class);
     }
 
+    public function reseller(): BelongsTo
+    {
+        return $this->belongsTo(Reseller::class);
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
@@ -89,6 +94,11 @@ class Invoice extends Model
                 $cust = Customer::withoutGlobalScopes()->find($invoice->customer_id);
                 if ($cust && $cust->company_id) {
                     $invoice->company_id = (int) $cust->company_id;
+                }
+            } elseif (empty($invoice->company_id) && !empty($invoice->reseller_id)) {
+                $res = Reseller::withoutGlobalScopes()->find($invoice->reseller_id);
+                if ($res && $res->company_id) {
+                    $invoice->company_id = (int) $res->company_id;
                 }
             }
 

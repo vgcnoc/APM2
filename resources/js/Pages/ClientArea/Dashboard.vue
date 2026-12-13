@@ -99,6 +99,13 @@
                                 <span>💸</span>
                                 <span>Transfer Saldo ke Sub-Reseller</span>
                             </button>
+                            <Link
+                                href="/client-area/billing?tab=mutations"
+                                class="px-3.5 py-2.5 bg-white/10 hover:bg-white/15 border border-white/15 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                            >
+                                <span>📊</span>
+                                <span>Mutasi &amp; Royalti</span>
+                            </Link>
                             <button
                                 type="button"
                                 @click="showDownlinesPanel = !showDownlinesPanel"
@@ -256,7 +263,7 @@
                         <div class="text-2xl mb-2">🏪</div>
                         <p class="text-xs font-bold text-white">Belum ada loket binaan terdaftar</p>
                         <p class="text-[11px] text-slate-400 mt-1 max-w-md mx-auto">
-                            Bagikan link pendaftaran mandiri dengan kode referral <strong class="text-amber-300 font-mono">{{ reseller.referral_code }}</strong> kepada konter pulsa atau warung di wilayah Anda, atau langsung transfer saldo ke loket mandiri yang belum memiliki sponsor.
+                            Bagikan link pendaftaran mandiri dengan kode referral <strong class="text-amber-300 font-mono">{{ reseller.referral_code }}</strong> kepada konter pulsa atau warung di wilayah Anda agar terdaftar resmi sebagai loket binaan dan menghasilkan royalti override.
                         </p>
                     </div>
                 </div>
@@ -1124,9 +1131,9 @@
                                             🏪 {{ r.name }} {{ r.phone ? `(${r.phone})` : '' }} • Saldo: Rp {{ Number(r.balance || 0).toLocaleString('id-ID') }}
                                         </option>
                                     </optgroup>
-                                    <optgroup v-if="freeResellerOptions.length > 0" label="── Loket Mandiri (Otomatis Jadi Binaan) ──">
+                                    <optgroup v-if="freeResellerOptions.length > 0" label="── Loket Mandiri (Non-Binaan / Tanpa Royalti) ──">
                                         <option v-for="r in freeResellerOptions" :key="r.id" :value="r.id">
-                                            ➕ {{ r.name }} {{ r.phone ? `(${r.phone})` : '' }} • Saldo: Rp {{ Number(r.balance || 0).toLocaleString('id-ID') }}
+                                            🏪 {{ r.name }} {{ r.phone ? `(${r.phone})` : '' }} • Saldo: Rp {{ Number(r.balance || 0).toLocaleString('id-ID') }}
                                         </option>
                                     </optgroup>
                                 </select>
@@ -2054,6 +2061,10 @@ const props = defineProps({
         type: Array,
         default: () => []
     },
+    payment_channels: {
+        type: Array,
+        default: () => []
+    },
     min_deposit: {
         type: Number,
         default: 20000
@@ -2206,7 +2217,16 @@ const openTransferModal = (targetId = '') => {
 const submitTransferBalance = () => {
     transferForm.post(route('client-area.transfer-balance'), {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (respPage) => {
+            const flashError = respPage?.props?.flash?.error;
+            if (flashError) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Transfer Gagal',
+                    text: flashError,
+                });
+                return;
+            }
             showTransferModal.value = false;
             const targetName = selectedTransferTarget.value?.name || 'Sub-Reseller';
             const sentAmt = Number(transferForm.amount || 0).toLocaleString('id-ID');
@@ -2214,7 +2234,7 @@ const submitTransferBalance = () => {
             Swal.fire({
                 icon: 'success',
                 title: 'Transfer Saldo Berhasil!',
-                text: `Saldo modal Rp ${sentAmt} berhasil dikirim ke loket ${targetName}.`,
+                text: respPage?.props?.flash?.success || `Saldo modal Rp ${sentAmt} berhasil dikirim ke loket ${targetName}.`,
                 timer: 2500,
                 showConfirmButton: false,
             });
@@ -2271,18 +2291,28 @@ const copyRegistrationLink = async () => {
 const shareReferralWhatsApp = () => {
     const code = props.reseller?.referral_code || '-';
     const url = getRegistrationUrl();
-    const masterName = props.reseller?.customer?.name || 'Master Biller';
+    const masterName = props.reseller?.outlet_name || props.reseller?.customer?.name || props.reseller?.user?.name || page.props.auth?.user?.name || 'Master Biller';
     const text = `Halo! Mari bergabung menjadi *Mitra Loket Pembayaran WiFi & Reseller Voucher* binaan *${masterName}*.\n\n✅ Daftar gratis 100% bebas iuran\n✅ Dapatkan komisi setiap bayar tagihan warga & jual voucher WiFi\n✅ Top-up modal mudah bisa langsung lewat kami\n\n🔑 *Kode Sponsor Master:* ${code}\n📝 *Daftar langsung di sini:*\n${url}`;
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
 };
 
-const paymentChannels = [
+const defaultPaymentChannels = [
     { id: 'QRIS', name: 'QRIS', desc: 'GoPay, OVO, Dana, ShopeePay, BCA/BRI/Mandiri QR' },
     { id: 'BCAVA', name: 'BCA Virtual Account', desc: 'Transfer Otomatis Bank BCA' },
     { id: 'BRIVA', name: 'BRI Virtual Account', desc: 'Transfer Otomatis Bank BRI' },
     { id: 'BNIVA', name: 'BNI Virtual Account', desc: 'Transfer Otomatis Bank BNI' },
     { id: 'MANDIRIVA', name: 'Mandiri Virtual Account', desc: 'Transfer Otomatis Bank Mandiri' },
 ];
+
+const paymentChannels = computed(() => {
+    return (props.payment_channels && props.payment_channels.length > 0)
+        ? props.payment_channels
+        : defaultPaymentChannels;
+});
+
+if (paymentChannels.value.length > 0 && !paymentChannels.value.some(c => c.id === topUpForm.channel)) {
+    topUpForm.channel = paymentChannels.value[0].id;
+}
 
 const submitTopUp = () => {
     if (!topUpForm.amount || Number(topUpForm.amount) < effectiveMinDeposit.value) {
@@ -2313,6 +2343,16 @@ const submitTopUp = () => {
 
     topUpForm.post(route('client-area.top-up-balance'), {
         preserveScroll: true,
+        onSuccess: (respPage) => {
+            const flashError = respPage?.props?.flash?.error;
+            if (flashError) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Top Up Gagal',
+                    text: flashError,
+                });
+            }
+        },
         onError: (errors) => {
             Swal.fire({
                 icon: 'error',

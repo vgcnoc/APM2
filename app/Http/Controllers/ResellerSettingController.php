@@ -103,7 +103,7 @@ class ResellerSettingController extends Controller
         $fullAccessCount = max(0, $totalResellers - $customAccessCount);
 
         // Ambil data calon mitra yang mendaftar mandiri & berstatus pending approval
-        $pendingResellers = Reseller::with(['customer.areaModel', 'user.area'])
+        $pendingResellers = Reseller::with(['customer.areaModel', 'user.area', 'master.customer', 'master.user'])
             ->where(function ($q) {
                 $q->where('status', 'pending')
                   ->orWhere(function ($sub) {
@@ -127,6 +127,10 @@ class ResellerSettingController extends Controller
                     ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000))
                     : (int) Setting::get('reseller_min_deposit', 20000);
 
+                $masterName = $r->master
+                    ? ($r->master->outlet_name ?: ($r->master->customer?->name ?: ($r->master->user?->name ?: ('Master #' . $r->master->id))))
+                    : null;
+
                 return [
                     'id' => $r->id,
                     'user_id' => $r->user_id,
@@ -139,6 +143,8 @@ class ResellerSettingController extends Controller
                     'clean_phone' => $cleanPhone,
                     'area' => $r->customer?->area ?: $r->customer?->areaModel?->name ?: $r->user?->area?->name ?: '-',
                     'address' => $r->customer?->address ?: $r->user?->address ?: '-',
+                    'master_name' => $masterName,
+                    'master_referral_code' => $r->master?->referral_code,
                     'created_at' => $r->created_at ? $r->created_at->format('d M Y H:i') : '-',
                     'status' => $r->status,
                     'is_active' => (bool) $r->is_active,
@@ -149,6 +155,7 @@ class ResellerSettingController extends Controller
 
         $resellerMinDeposit = (int) Setting::get('reseller_min_deposit', 20000);
         $billerMinDeposit = (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000));
+        $billerAdminFee = (int) Setting::get('biller_admin_fee', 2500);
 
         $settings = [
             'reseller_registration_enabled' => (bool) ((int) Setting::get('reseller_registration_enabled', '1')),
@@ -157,6 +164,7 @@ class ResellerSettingController extends Controller
             'reseller_feature_billing_enabled' => (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1')),
             'reseller_min_deposit' => $resellerMinDeposit,
             'biller_min_deposit' => $billerMinDeposit,
+            'biller_admin_fee' => $billerAdminFee,
             'reseller_registration_require_approval' => (bool) ((int) Setting::get('reseller_registration_require_approval', '1')),
             'reseller_registration_terms' => Setting::get('reseller_registration_terms', null) ?: self::getDefaultTerms(),
             'company_phone' => Setting::get('company_phone', '088976397034'),
@@ -197,6 +205,7 @@ class ResellerSettingController extends Controller
             'reseller_feature_billing_enabled' => 'nullable|boolean',
             'reseller_min_deposit' => 'required|numeric|min:0',
             'biller_min_deposit' => 'required|numeric|min:0',
+            'biller_admin_fee' => 'nullable|numeric|min:0|max:50000',
             'reseller_registration_require_approval' => 'required|boolean',
             'reseller_registration_terms' => 'nullable|string|max:5000',
         ]);
@@ -208,6 +217,9 @@ class ResellerSettingController extends Controller
         Setting::set('reseller_min_deposit', (string) ((int) $validated['reseller_min_deposit']));
         Setting::set('biller_min_deposit', (string) ((int) $validated['biller_min_deposit']));
         Setting::set('master_reseller_min_deposit', (string) ((int) $validated['biller_min_deposit'])); // sinkronkan master biller
+        if (array_key_exists('biller_admin_fee', $validated) && $validated['biller_admin_fee'] !== null) {
+            Setting::set('biller_admin_fee', (string) ((int) $validated['biller_admin_fee']));
+        }
         Setting::set('reseller_registration_require_approval', $validated['reseller_registration_require_approval'] ? '1' : '0');
         Setting::set('reseller_registration_terms', $validated['reseller_registration_terms'] ?: self::getDefaultTerms());
 

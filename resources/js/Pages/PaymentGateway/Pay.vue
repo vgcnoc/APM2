@@ -92,11 +92,11 @@
                             </div>
                             <div class="flex justify-between gap-4 text-gray-600">
                                 <span class="shrink-0">Nama Pembayar:</span>
-                                <strong class="font-bold text-gray-900 text-right">{{ invoice.customer?.name || 'Pelanggan' }}</strong>
+                                <strong class="font-bold text-gray-900 text-right">{{ invoice.customer?.name || invoice.reseller?.outlet_name || invoice.reseller?.user?.name || 'Mitra / Pelanggan' }}</strong>
                             </div>
                             <div class="flex justify-between gap-4 text-gray-600">
                                 <span class="shrink-0">No. WhatsApp:</span>
-                                <span class="font-medium text-gray-700 font-mono">{{ formatPhone(invoice.customer?.phone) }}</span>
+                                <span class="font-medium text-gray-700 font-mono">{{ formatPhone(invoice.customer?.phone || invoice.reseller?.user?.phone) }}</span>
                             </div>
                         </div>
                     </div>

@@ -44,18 +44,29 @@ class FinancialReportController extends Controller
         // 1. Grand Summary Cards (Period Selected)
         
         // Pemasukan: Pembayaran tagihan terverifikasi + Pemasukan Kas Lainnya
-        $paymentsThisMonth = Payment::with(['invoice.customer.areaModel', 'customer.areaModel', 'collector'])
+        // Catatan Akuntansi: Pembayaran pelanggan dengan metode 'reseller_balance' (Loket Bayar)
+        // adalah pemakaian saldo deposit reseller yang uang kasnya SUDAH masuk pada omzetReseller
+        // (saat reseller top-up / lunasi kasbon), sehingga dikecualikan dari omzet kas pelanggan agar tidak double-counting.
+        $paymentsThisMonth = Payment::with(['invoice.customer.areaModel', 'invoice.reseller.user.area', 'invoice.reseller.customer.areaModel', 'customer.areaModel', 'collector'])
             ->where('status', 'verified')
             ->whereBetween('payment_date', [$startDate, $endDate])
             ->get();
             
         $omzetCustomer = (float) $paymentsThisMonth->filter(function($p) {
-            return $p->invoice && !$p->invoice->is_reseller_balance;
+            return $p->invoice && !$p->invoice->is_reseller_balance && $p->payment_method !== 'reseller_balance';
+        })->sum('amount');
+
+        $omzetLoketReseller = (float) $paymentsThisMonth->filter(function($p) {
+            return $p->invoice && !$p->invoice->is_reseller_balance && $p->payment_method === 'reseller_balance';
         })->sum('amount');
         
         $omzetReseller = (float) $paymentsThisMonth->filter(function($p) {
             return $p->invoice && $p->invoice->is_reseller_balance;
         })->sum('amount');
+
+        $totalRoyaltiOverride = (float) \App\Models\ResellerTransaction::where('reference_id', 'like', 'OVR-%')
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->sum('amount');
 
         // Pemasukan Lain-lain / Non-Tagihan (Manual Incomes)
         $incomesThisMonth = Income::with(['creator', 'category', 'areaModel'])
@@ -104,7 +115,10 @@ class FinancialReportController extends Controller
         $piutangReseller = (float) Invoice::with(['payments' => fn($q) => $q->where('status', 'verified')])
             ->where('is_reseller_balance', true)
             ->whereIn('status', ['unpaid', 'partial'])
-            ->whereHas('customer', fn($c) => $c->where('is_reseller', true))
+            ->where(function ($q) {
+                $q->whereHas('reseller')
+                  ->orWhereHas('customer', fn($c) => $c->where('is_reseller', true));
+            })
             ->get()
             ->sum(function($inv) {
                 $paid = $inv->payments->sum('amount');
@@ -144,7 +158,7 @@ class FinancialReportController extends Controller
                 ->whereBetween('payment_date', [$mStart, $mEnd])
                 ->get();
                 
-            $cCust = (float) $pBln->filter(fn($p) => $p->invoice && !$p->invoice->is_reseller_balance)->sum('amount');
+            $cCust = (float) $pBln->filter(fn($p) => $p->invoice && !$p->invoice->is_reseller_balance && $p->payment_method !== 'reseller_balance')->sum('amount');
             $cRes = (float) $pBln->filter(fn($p) => $p->invoice && $p->invoice->is_reseller_balance)->sum('amount');
             $cManual = (float) Income::whereBetween('income_date', [$mStart, $mEnd])->sum('amount');
             $cExp = (float) Expense::whereBetween('expense_date', [$mStart, $mEnd])->sum('amount');
@@ -164,11 +178,31 @@ class FinancialReportController extends Controller
         $ledger = collect([]);
         
         foreach ($paymentsThisMonth as $p) {
+            // Lewati pemotongan saldo loket reseller pada Buku Kas Umum (kas sudah masuk saat top-up/pelunasan kasbon reseller)
+            if ($p->payment_method === 'reseller_balance') {
+                continue;
+            }
             $type = ($p->invoice && $p->invoice->is_reseller_balance) ? 'reseller' : 'customer';
-            $custName = $p->customer?->name ?? ($p->invoice?->customer?->name ?? 'Pelanggan');
+            $invReseller = $p->invoice?->reseller;
+            $custName = $p->customer?->name
+                ?? $p->invoice?->customer?->name
+                ?? $invReseller?->outlet_name
+                ?? $invReseller?->customer?->name
+                ?? $invReseller?->user?->name
+                ?? ($type === 'reseller' ? 'Mitra Reseller' : 'Pelanggan');
             $collectorName = $p->collector?->name ?? 'System';
-            $custArea = $p->customer?->areaModel?->name ?? $p->customer?->area ?? ($p->invoice?->customer?->areaModel?->name ?? $p->invoice?->customer?->area ?? null);
-            $custAreaId = $p->customer?->area_id ?? ($p->invoice?->customer?->area_id ?? null);
+            $custArea = $p->customer?->areaModel?->name
+                ?? $p->customer?->area
+                ?? $p->invoice?->customer?->areaModel?->name
+                ?? $p->invoice?->customer?->area
+                ?? $invReseller?->customer?->areaModel?->name
+                ?? $invReseller?->user?->area?->name
+                ?? null;
+            $custAreaId = $p->customer?->area_id
+                ?? $p->invoice?->customer?->area_id
+                ?? $invReseller?->customer?->area_id
+                ?? $invReseller?->user?->area_id
+                ?? null;
 
             $ledger->push([
                 'id' => 'p_'.$p->id,
@@ -405,6 +439,8 @@ class FinancialReportController extends Controller
             'summary' => [
                 'omzet_customer' => $omzetCustomer,
                 'omzet_reseller' => $omzetReseller,
+                'omzet_loket_reseller' => $omzetLoketReseller,
+                'total_royalti_override' => $totalRoyaltiOverride,
                 'omzet_manual' => $omzetManual,
                 'total_omzet' => $totalOmzet,
                 'total_pengeluaran' => $totalPengeluaran,
@@ -466,12 +502,12 @@ class FinancialReportController extends Controller
         }
 
         // Verified Payments
-        $paymentsThisMonth = Payment::with(['invoice.customer.areaModel', 'customer.areaModel', 'collector'])
+        $paymentsThisMonth = Payment::with(['invoice.customer.areaModel', 'invoice.reseller.user.area', 'invoice.reseller.customer.areaModel', 'customer.areaModel', 'collector'])
             ->where('status', 'verified')
             ->whereBetween('payment_date', [$startDate, $endDate])
             ->get();
             
-        $omzetCustomer = (float) $paymentsThisMonth->filter(fn($p) => $p->invoice && !$p->invoice->is_reseller_balance)->sum('amount');
+        $omzetCustomer = (float) $paymentsThisMonth->filter(fn($p) => $p->invoice && !$p->invoice->is_reseller_balance && $p->payment_method !== 'reseller_balance')->sum('amount');
         $omzetReseller = (float) $paymentsThisMonth->filter(fn($p) => $p->invoice && $p->invoice->is_reseller_balance)->sum('amount');
 
         $incomesThisMonth = Income::with(['creator', 'category', 'areaModel'])
@@ -509,7 +545,10 @@ class FinancialReportController extends Controller
         $piutangReseller = (float) Invoice::with(['payments' => fn($q) => $q->where('status', 'verified')])
             ->where('is_reseller_balance', true)
             ->whereIn('status', ['unpaid', 'partial'])
-            ->whereHas('customer', fn($c) => $c->where('is_reseller', true))
+            ->where(function ($q) {
+                $q->whereHas('reseller')
+                  ->orWhereHas('customer', fn($c) => $c->where('is_reseller', true));
+            })
             ->get()
             ->sum(function($inv) {
                 $paid = $inv->payments->sum('amount');
@@ -521,11 +560,30 @@ class FinancialReportController extends Controller
         // Ledger
         $ledger = collect([]);
         foreach ($paymentsThisMonth as $p) {
+            if ($p->payment_method === 'reseller_balance') {
+                continue;
+            }
             $type = ($p->invoice && $p->invoice->is_reseller_balance) ? 'reseller' : 'customer';
-            $custName = $p->customer?->name ?? ($p->invoice?->customer?->name ?? 'Pelanggan');
+            $invReseller = $p->invoice?->reseller;
+            $custName = $p->customer?->name
+                ?? $p->invoice?->customer?->name
+                ?? $invReseller?->outlet_name
+                ?? $invReseller?->customer?->name
+                ?? $invReseller?->user?->name
+                ?? ($type === 'reseller' ? 'Mitra Reseller' : 'Pelanggan');
             $collectorName = $p->collector?->name ?? 'System';
-            $custArea = $p->customer?->areaModel?->name ?? $p->customer?->area ?? ($p->invoice?->customer?->areaModel?->name ?? $p->invoice?->customer?->area ?? null);
-            $custAreaId = $p->customer?->area_id ?? ($p->invoice?->customer?->area_id ?? null);
+            $custArea = $p->customer?->areaModel?->name
+                ?? $p->customer?->area
+                ?? $p->invoice?->customer?->areaModel?->name
+                ?? $p->invoice?->customer?->area
+                ?? $invReseller?->customer?->areaModel?->name
+                ?? $invReseller?->user?->area?->name
+                ?? null;
+            $custAreaId = $p->customer?->area_id
+                ?? $p->invoice?->customer?->area_id
+                ?? $invReseller?->customer?->area_id
+                ?? $invReseller?->user?->area_id
+                ?? null;
 
             $ledger->push([
                 'id' => 'p_'.$p->id,

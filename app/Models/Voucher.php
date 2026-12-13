@@ -12,6 +12,8 @@ class Voucher extends Model
     protected $fillable = [
         'company_id',
         'voucher_profile_id',
+        'sell_price',
+        'fee_reseller',
         'reseller_id',
         'customer_id',
         'code',
@@ -30,6 +32,8 @@ class Voucher extends Model
         'used_at' => 'datetime',
         'is_active' => 'boolean',
         'is_free' => 'boolean',
+        'sell_price' => 'decimal:2',
+        'fee_reseller' => 'decimal:2',
     ];
 
     public function profile()

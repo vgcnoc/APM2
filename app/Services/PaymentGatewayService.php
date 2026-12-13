@@ -371,6 +371,27 @@ class PaymentGatewayService
     }
 
     /**
+     * Resolve identitas pembayar dari Customer atau Mitra Reseller mandiri (tanpa customer_id).
+     */
+    protected function resolveInvoicePayer(Invoice $invoice): array
+    {
+        $invoice->loadMissing(['customer', 'reseller.customer', 'reseller.user']);
+        $customer = $invoice->customer ?: $invoice->reseller?->customer;
+        $user = $invoice->reseller?->user;
+
+        $name = trim((string) ($customer?->name ?: $invoice->reseller?->outlet_name ?: $user?->name ?: 'Pelanggan APM'));
+        $email = trim((string) ($customer?->email ?: $user?->email ?: ''));
+        $phone = trim((string) ($customer?->phone ?: $user?->phone ?: ''));
+
+        return [
+            'name' => $name !== '' ? $name : 'Pelanggan APM',
+            'email' => $email,
+            'phone' => $phone,
+            'id' => $customer?->id ?? $invoice->reseller_id ?? $invoice->id,
+        ];
+    }
+
+    /**
      * Buat transaksi via Tripay Closed Payment
      */
     protected function createTripayTransaction(Invoice $invoice, string $channel, string $referenceId, array $config): array
@@ -384,14 +405,14 @@ class PaymentGatewayService
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
         $signature = hash_hmac('sha256', $config['merchant_id'] . $merchantRef . $amount, $config['private_key']);
 
-        $customer = $invoice->customer;
+        $payer = $this->resolveInvoicePayer($invoice);
         $payload = [
             'method'         => $channel === 'QRIS' ? 'QRISC' : $channel,
             'merchant_ref'   => $merchantRef,
             'amount'         => $amount,
-            'customer_name'  => $customer ? $customer->name : 'Pelanggan APM',
-            'customer_email' => ($customer && $customer->email) ? $customer->email : 'billing@apm.net',
-            'customer_phone' => ($customer && $customer->phone) ? $customer->phone : '081234567890',
+            'customer_name'  => $payer['name'],
+            'customer_email' => filter_var($payer['email'], FILTER_VALIDATE_EMAIL) ? $payer['email'] : 'billing@apm.net',
+            'customer_phone' => $payer['phone'] !== '' ? $payer['phone'] : '081234567890',
             'order_items'    => [
                 [
                     'sku'      => $invoice->invoice_number,
@@ -456,7 +477,7 @@ class PaymentGatewayService
 
         $serverKey = $config['api_key'];
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
-        $customer = $invoice->customer;
+        $payer = $this->resolveInvoicePayer($invoice);
 
         $payload = [
             'transaction_details' => [
@@ -464,9 +485,9 @@ class PaymentGatewayService
                 'gross_amount' => $amount
             ],
             'customer_details' => [
-                'first_name' => $customer ? $customer->name : 'Pelanggan APM',
-                'email' => ($customer && $customer->email) ? $customer->email : 'billing@apm.net',
-                'phone' => ($customer && $customer->phone) ? $customer->phone : '081234567890',
+                'first_name' => $payer['name'],
+                'email' => filter_var($payer['email'], FILTER_VALIDATE_EMAIL) ? $payer['email'] : 'billing@apm.net',
+                'phone' => $payer['phone'] !== '' ? $payer['phone'] : '081234567890',
             ]
         ];
 
@@ -511,18 +532,18 @@ class PaymentGatewayService
     {
         $endpoint = 'https://api.xendit.co/v2/invoices';
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
-        $customer = $invoice->customer;
+        $payer = $this->resolveInvoicePayer($invoice);
         $externalId = $invoice->invoice_number . '-' . time();
 
         $payload = [
             'external_id' => $externalId,
             'amount' => $amount,
-            'payer_email' => ($customer && $customer->email) ? $customer->email : 'billing@apm.net',
+            'payer_email' => filter_var($payer['email'], FILTER_VALIDATE_EMAIL) ? $payer['email'] : 'billing@apm.net',
             'description' => $invoice->notes ?: ('Pembayaran ' . $invoice->invoice_number),
             'invoice_duration' => 86400,
             'customer' => [
-                'given_names' => $customer ? $customer->name : 'Pelanggan APM',
-                'mobile_number' => ($customer && $customer->phone) ? $customer->phone : '081234567890',
+                'given_names' => $payer['name'],
+                'mobile_number' => $payer['phone'] !== '' ? $payer['phone'] : '081234567890',
             ],
             'success_redirect_url' => url('/payment-gateway/pay/' . $invoice->id),
             'failure_redirect_url' => url('/payment-gateway/pay/' . $invoice->id),
@@ -645,16 +666,17 @@ class PaymentGatewayService
             }
         }
 
+        $payer = $this->resolveInvoicePayer($invoice);
         $invNumber = $invoice->invoice_number ?: ('INV-' . $invoice->id);
         $merchantOrderId = $invNumber . '-' . time();
         $signature = md5($config['merchant_id'] . $merchantOrderId . $amount . $config['api_key']);
 
-        $rawEmail = trim((string) ($customer?->email ?? ''));
+        $rawEmail = $payer['email'];
         $customerEmail = filter_var($rawEmail, FILTER_VALIDATE_EMAIL)
             ? $rawEmail
-            : ('pelanggan' . ($customer?->id ?? $invoice->id) . '@vizbill.viruzs.net');
+            : ('pelanggan' . $payer['id'] . '@vizbill.viruzs.net');
 
-        $rawPhone = preg_replace('/[^0-9]/', '', (string) ($customer?->phone ?? ''));
+        $rawPhone = preg_replace('/[^0-9]/', '', $payer['phone']);
         if (str_starts_with($rawPhone, '62')) {
             $rawPhone = '0' . substr($rawPhone, 2);
         } elseif (str_starts_with($rawPhone, '8')) {
@@ -662,7 +684,7 @@ class PaymentGatewayService
         }
         $customerPhone = strlen($rawPhone) >= 9 ? substr($rawPhone, 0, 15) : '081234567890';
 
-        $vaName = preg_replace('/[^A-Za-z0-9 ]/', '', (string) ($customer?->name ?? 'Pelanggan'));
+        $vaName = preg_replace('/[^A-Za-z0-9 ]/', '', $payer['name']);
         $vaName = trim(substr($vaName ?: 'Pelanggan', 0, 20)) ?: 'Pelanggan';
         $productTitle = mb_substr($invoice->notes ?: ('Tagihan Internet ' . $invNumber), 0, 100);
 
@@ -899,7 +921,7 @@ class PaymentGatewayService
             : 'https://sandbox.ipaymu.com/api/v2/payment/direct';
 
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
-        $customer = $invoice->customer;
+        $payer = $this->resolveInvoicePayer($invoice);
 
         $method = 'qris';
         $ipayChannel = 'mpm';
@@ -915,9 +937,9 @@ class PaymentGatewayService
         }
 
         $payload = [
-            'name' => $customer ? $customer->name : 'Pelanggan APM',
-            'phone' => ($customer && $customer->phone) ? $customer->phone : '081234567890',
-            'email' => ($customer && $customer->email) ? $customer->email : 'billing@apm.net',
+            'name' => $payer['name'],
+            'phone' => $payer['phone'] !== '' ? $payer['phone'] : '081234567890',
+            'email' => filter_var($payer['email'], FILTER_VALIDATE_EMAIL) ? $payer['email'] : 'billing@apm.net',
             'amount' => $amount,
             'notifyUrl' => url('/api/payment-gateway/callback'),
             'uredirect' => url('/payment-gateway/pay/' . $invoice->id),
@@ -976,7 +998,7 @@ class PaymentGatewayService
     {
         $endpoint = 'https://api.paydisini.co.id/v1/';
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
-        $customer = $invoice->customer;
+        $payer = $this->resolveInvoicePayer($invoice);
         $uniqueCode = $invoice->invoice_number . '-' . time();
 
         $serviceMap = [
@@ -1000,7 +1022,7 @@ class PaymentGatewayService
             'amount' => $amount,
             'note' => $invoice->notes ?: ('Pembayaran ' . $invoice->invoice_number),
             'valid_time' => $validTime,
-            'ewallet_phone' => ($customer && $customer->phone) ? $customer->phone : '081234567890',
+            'ewallet_phone' => $payer['phone'] !== '' ? $payer['phone'] : '081234567890',
             'signature' => $signature,
             'return_url' => url('/payment-gateway/pay/' . $invoice->id),
         ];
@@ -1046,12 +1068,12 @@ class PaymentGatewayService
     {
         $endpoint = 'https://api.mayar.id/hl/v1/payment/create';
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
-        $customer = $invoice->customer;
+        $payer = $this->resolveInvoicePayer($invoice);
 
         $payload = [
-            'name' => $customer ? $customer->name : 'Pelanggan APM',
-            'email' => ($customer && $customer->email) ? $customer->email : 'billing@apm.net',
-            'mobile' => ($customer && $customer->phone) ? $customer->phone : '081234567890',
+            'name' => $payer['name'],
+            'email' => filter_var($payer['email'], FILTER_VALIDATE_EMAIL) ? $payer['email'] : 'billing@apm.net',
+            'mobile' => $payer['phone'] !== '' ? $payer['phone'] : '081234567890',
             'amount' => $amount,
             'description' => $invoice->notes ?: ('Pembayaran ' . $invoice->invoice_number),
             'redirectUrl' => url('/payment-gateway/pay/' . $invoice->id),
@@ -1159,7 +1181,7 @@ class PaymentGatewayService
         DB::beginTransaction();
         try {
             $lockedInvoice = Invoice::withoutGlobalScopes()
-                ->with('customer.reseller')
+                ->with(['customer.reseller', 'reseller'])
                 ->where('id', $invoice->id)
                 ->lockForUpdate()
                 ->first();
@@ -1209,15 +1231,19 @@ class PaymentGatewayService
 
             $customer = $lockedInvoice->customer;
 
-            // 3. JIKA INVOICE RESELLER SALDO (Top Up Mandiri atau Pelunasan Kasbon)
-            if ($lockedInvoice->is_reseller_balance && $customer) {
-                $reseller = $customer->reseller;
+            // 3. JIKA INVOICE RESELLER SALDO (Top Up Mandiri atau Pelunasan Kasbon — mendukung mitra dengan maupun tanpa customer_id)
+            if ($lockedInvoice->is_reseller_balance) {
+                $targetResellerId = $lockedInvoice->reseller_id ?: $customer?->reseller?->id;
+                $reseller = $targetResellerId
+                    ? Reseller::withoutGlobalScopes()->where('id', $targetResellerId)->lockForUpdate()->first()
+                    : null;
+
                 if ($reseller) {
                     $isTopUp = str_contains(strtolower($lockedInvoice->notes ?? ''), 'top up')
                             || str_contains(strtolower($lockedInvoice->notes ?? ''), 'isi saldo');
 
                     if ($isTopUp) {
-                        $reseller->balance += $amount;
+                        $reseller->balance = (float) $reseller->balance + $amount;
                         $reseller->save();
 
                         ResellerTransaction::create([
@@ -1242,18 +1268,19 @@ class PaymentGatewayService
     }
 
     /**
-     * Top up saldo mandiri untuk reseller
+     * Top up saldo mandiri untuk reseller (mendukung mitra mandiri tanpa customer_id maupun reseller pelanggan).
      */
     public function createResellerTopUp(Reseller $reseller, float $amount, string $channel = 'QRIS'): array
     {
-        $customer = $reseller->customer;
-        if (!$customer) {
-            throw new \Exception('Data pelanggan tidak terhubung dengan akun reseller.');
-        }
+        $reseller->loadMissing(['customer', 'user']);
+        $companyId = $reseller->company_id
+            ?: ($reseller->customer?->company_id ?: ($reseller->user?->company_id ?: 1));
 
-        // Buat invoice baru untuk transaksi top up ini
+        // Buat invoice baru untuk transaksi top up ini (terhubung ke reseller_id & opsional customer_id)
         $invoice = Invoice::create([
-            'customer_id' => $customer->id,
+            'company_id' => $companyId,
+            'customer_id' => $reseller->customer_id,
+            'reseller_id' => $reseller->id,
             'amount' => $amount,
             'status' => 'unpaid',
             'issued_date' => Carbon::now(),
@@ -1261,9 +1288,11 @@ class PaymentGatewayService
             'period_month' => (int) date('n'),
             'period_year' => (int) date('Y'),
             'is_reseller_balance' => true,
-            'notes' => 'Top Up Saldo Mandiri Reseller via Payment Gateway (' . strtoupper($channel) . ')',
+            'notes' => 'Top Up Saldo Mandiri Reseller via Payment Gateway (' . strtoupper($channel) . ') [Reseller #' . $reseller->id . ']',
         ]);
 
-        return $this->createPaymentTransaction($invoice, $channel);
+        $result = $this->createPaymentTransaction($invoice, $channel);
+        $result['invoice_id'] = $invoice->id;
+        return $result;
     }
 }

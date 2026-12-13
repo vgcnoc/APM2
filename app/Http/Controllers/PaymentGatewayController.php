@@ -53,13 +53,29 @@ class PaymentGatewayController extends Controller
             }
         }
 
+        $allowedResellerIds = Reseller::withoutGlobalScopes()
+            ->where('user_id', $user->id)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
         foreach (Reseller::withoutGlobalScopes()->where('user_id', $user->id)->whereNotNull('customer_id')->pluck('customer_id') as $cid) {
             $allowedCustomerIds[] = (int) $cid;
         }
 
-        $allowedCustomerIds = array_values(array_unique(array_filter($allowedCustomerIds)));
+        if (!empty($allowedCustomerIds)) {
+            foreach (Reseller::withoutGlobalScopes()->whereIn('customer_id', $allowedCustomerIds)->pluck('id') as $rid) {
+                $allowedResellerIds[] = (int) $rid;
+            }
+        }
 
-        if (!in_array((int) $invoice->customer_id, $allowedCustomerIds, true)) {
+        $allowedCustomerIds = array_values(array_unique(array_filter($allowedCustomerIds)));
+        $allowedResellerIds = array_values(array_unique(array_filter($allowedResellerIds)));
+
+        $matchesCustomer = $invoice->customer_id && in_array((int) $invoice->customer_id, $allowedCustomerIds, true);
+        $matchesReseller = $invoice->reseller_id && in_array((int) $invoice->reseller_id, $allowedResellerIds, true);
+
+        if (!$matchesCustomer && !$matchesReseller) {
             abort(403, 'Anda tidak memiliki akses ke tagihan ini.');
         }
     }
@@ -137,16 +153,28 @@ class PaymentGatewayController extends Controller
 
         $channels = $this->pgService->getAvailableChannels($user->company_id, (int) round((float) $validated['amount']));
         $channel = $validated['channel'] ?: ($channels[0]['code'] ?? 'BRIVA');
-        $result = $this->pgService->createResellerTopUp($reseller, (float) $validated['amount'], $channel);
+
+        try {
+            $result = $this->pgService->createResellerTopUp($reseller, (float) $validated['amount'], $channel);
+        } catch (\Throwable $e) {
+            Log::error('[PaymentGateway] Reseller top-up failed: ' . $e->getMessage());
+            return back()->with('error', 'Gagal memproses pengisian saldo: ' . $e->getMessage());
+        }
 
         if (!($result['success'] ?? false)) {
+            if (!empty($result['invoice_id'])) {
+                return redirect()
+                    ->route('payment-gateway.pay', $result['invoice_id'])
+                    ->with('payment_error', $result['error'] ?? 'Gagal membuat transaksi top up. Silakan coba saluran pembayaran lain.')
+                    ->with('payment_error_channel', $result['channel_code'] ?? $channel);
+            }
             return back()->with('error', $result['error'] ?? 'Gagal membuat transaksi top up. Silakan coba saluran pembayaran lain.');
         }
 
-        // Cari invoice yang baru dibuat untuk diredirect ke halaman pembayaran
-        $invoice = !empty($result['reference']) ? Invoice::where('payment_ref', $result['reference'])->first() : null;
-        if ($invoice) {
-            return redirect()->route('payment-gateway.pay', $invoice->id);
+        // Redirect langsung ke halaman pembayaran untuk invoice yang baru dibuat
+        $invoiceId = $result['invoice_id'] ?? (!empty($result['reference']) ? Invoice::where('payment_ref', $result['reference'])->value('id') : null);
+        if ($invoiceId) {
+            return redirect()->route('payment-gateway.pay', $invoiceId);
         }
 
         return redirect()->route('client-area.dashboard')->with('success', 'Transaksi top up telah dibuat. Silakan lakukan pembayaran.');
@@ -158,7 +186,7 @@ class PaymentGatewayController extends Controller
     public function pay(Request $request, Invoice $invoice)
     {
         $this->authorizeInvoiceAccess($request, $invoice);
-        $invoice->load(['customer.package', 'customer.reseller']);
+        $invoice->load(['customer.package', 'customer.reseller', 'reseller.user', 'reseller.customer']);
 
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
         $publicConfig = $this->pgService->getPublicConfig($invoice->company_id);

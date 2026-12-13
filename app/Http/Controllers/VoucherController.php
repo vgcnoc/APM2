@@ -1617,6 +1617,8 @@ class VoucherController extends Controller
                     $voucher = Voucher::create([
                         'company_id' => $activeCompanyId,
                         'voucher_profile_id' => $profile->id,
+                        'sell_price' => $isFree ? 0 : (float) $profile->price,
+                        'fee_reseller' => $isFree ? 0 : (float) ($profile->fee_reseller ?? 0),
                         'reseller_id' => !empty($targetResellerId) ? $targetResellerId : null,
                         'customer_id' => !empty($validated['customer_id']) ? $validated['customer_id'] : null,
                         'code' => $username,
@@ -1814,6 +1816,8 @@ class VoucherController extends Controller
             $vouchers[] = [
                 'company_id' => $activeCompanyId,
                 'voucher_profile_id' => $profile->id,
+                'sell_price' => $isFree ? 0 : (float) $profile->price,
+                'fee_reseller' => $isFree ? 0 : (float) ($profile->fee_reseller ?? 0),
                 'reseller_id' => !empty($targetResellerId) ? $targetResellerId : null,
                 'customer_id' => !empty($validated['customer_id']) ? $validated['customer_id'] : null,
                 'code' => $code,

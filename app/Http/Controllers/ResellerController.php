@@ -56,8 +56,12 @@ class ResellerController extends Controller
 
         if ($request->filled('area_id')) {
             $areaId = $request->area_id;
-            $query->whereHas('customer', function($cq) use ($areaId) {
-                $cq->where('area_id', $areaId);
+            $query->where(function ($aq) use ($areaId) {
+                $aq->whereHas('customer', function ($cq) use ($areaId) {
+                    $cq->where('area_id', $areaId);
+                })->orWhereHas('user', function ($uq) use ($areaId) {
+                    $uq->where('area_id', $areaId);
+                });
             });
         }
 
@@ -194,15 +198,20 @@ class ResellerController extends Controller
      */
     public function toggleTier(Reseller $reseller)
     {
+        $reseller->loadMissing(['customer', 'user']);
+        $displayName = $reseller->outlet_name
+            ?: ($reseller->customer?->name ?: ($reseller->user?->name ?: ('Reseller #' . $reseller->id)));
+
         if ($reseller->tier === 'master') {
             $reseller->update(['tier' => 'regular']);
-            return redirect()->back()->with('success', "Status mitra {$reseller->customer?->name} diubah menjadi Reseller Biasa.");
+            return redirect()->back()->with('success', "Status mitra {$displayName} diubah menjadi Reseller Biasa.");
         } else {
             $reseller->update([
                 'tier' => 'master',
+                'parent_id' => null,
                 'referral_code' => $reseller->referral_code ?: Reseller::generateReferralCode(),
             ]);
-            return redirect()->back()->with('success', "Mitra {$reseller->customer?->name} berhasil dipromosikan menjadi Master Biller / Distributor! Kode Referral: {$reseller->referral_code}");
+            return redirect()->back()->with('success', "Mitra {$displayName} berhasil dipromosikan menjadi Master Biller / Distributor! Kode Referral: {$reseller->referral_code}");
         }
     }
 

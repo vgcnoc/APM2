@@ -68,6 +68,23 @@ class ResellerClientController extends Controller
     }
 
     /**
+     * Query dasar downline aktif milik Master Biller (bebas akun admin / staff / pending).
+     */
+    private function getActiveDownlinesQuery(Reseller $reseller)
+    {
+        return $reseller->downlines()
+            ->where('is_active', true)
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'pending');
+            })
+            ->whereHas('user', function ($u) {
+                $u->where('is_active', true)
+                  ->whereNotIn('email', ['admin@isp.local'])
+                  ->whereNotIn('role', ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'teknisi', 'cs', 'finance', 'manager']);
+            });
+    }
+
+    /**
      * Dapatkan daftar downline aktif milik Master Biller (bebas akun admin / staff).
      */
     private function getDownlinesData(Reseller $reseller): array
@@ -76,27 +93,75 @@ class ResellerClientController extends Controller
             return [];
         }
 
-        return $reseller->downlines()
+        return $this->getActiveDownlinesQuery($reseller)
             ->with(['customer', 'user'])
-            ->where('is_active', true)
-            ->whereHas('user', function ($u) {
-                $u->where('is_active', true)
-                  ->whereNotIn('email', ['admin@isp.local'])
-                  ->whereNotIn('role', ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'teknisi', 'cs', 'finance', 'manager']);
-            })
             ->get()
             ->map(function ($d) {
                 return [
                     'id' => $d->id,
-                    'name' => $d->customer?->name ?: $d->user?->name,
+                    'name' => $d->outlet_name ?: ($d->customer?->name ?: $d->user?->name),
                     'phone' => $d->customer?->phone ?: $d->user?->phone,
-                    'address' => $d->customer?->address ?: '-',
+                    'address' => $d->customer?->address ?: ($d->user?->address ?: '-'),
                     'balance' => (float) $d->balance,
                     'created_at' => $d->created_at ? $d->created_at->translatedFormat('d M Y') : '-',
                 ];
             })
             ->values()
             ->all();
+    }
+
+    /**
+     * Total saldo jaringan binaan yang 100% sinkron dengan daftar Loket Binaan Aktif.
+     */
+    private function getActiveDownlinesTotalBalance(Reseller $reseller): float
+    {
+        if (!$reseller->isMaster()) {
+            return 0.0;
+        }
+
+        return (float) $this->getActiveDownlinesQuery($reseller)->sum('balance');
+    }
+
+    /**
+     * Query faktur saldo (Top Up & Kasbon) milik reseller, mendukung mitra mandiri (tanpa customer_id) maupun reseller pelanggan.
+     */
+    private function getResellerOwnInvoicesQuery(Reseller $reseller)
+    {
+        return Invoice::with('payments')
+            ->where('is_reseller_balance', true)
+            ->where(function ($q) use ($reseller) {
+                $q->where('reseller_id', $reseller->id);
+                if ($reseller->customer_id) {
+                    $q->orWhere('customer_id', $reseller->customer_id);
+                }
+            });
+    }
+
+    /**
+     * Dapatkan saluran pembayaran aktif untuk modal Top Up Saldo Mandiri.
+     */
+    private function getTopUpPaymentChannels($user): array
+    {
+        try {
+            $channels = app(\App\Services\PaymentGatewayService::class)->getAvailableChannels($user?->company_id);
+            if (!empty($channels)) {
+                return array_values(array_map(fn ($ch) => [
+                    'id' => $ch['code'],
+                    'name' => $ch['name'],
+                    'desc' => $ch['description'] ?? 'Pembayaran otomatis',
+                ], $channels));
+            }
+        } catch (\Throwable $e) {
+            // Fallback ke daftar standar
+        }
+
+        return [
+            ['id' => 'QRIS', 'name' => 'QRIS', 'desc' => 'GoPay, OVO, Dana, ShopeePay, BCA/BRI/Mandiri QR'],
+            ['id' => 'BCAVA', 'name' => 'BCA Virtual Account', 'desc' => 'Transfer Otomatis Bank BCA'],
+            ['id' => 'BRIVA', 'name' => 'BRI Virtual Account', 'desc' => 'Transfer Otomatis Bank BRI'],
+            ['id' => 'BNIVA', 'name' => 'BNI Virtual Account', 'desc' => 'Transfer Otomatis Bank BNI'],
+            ['id' => 'MANDIRIVA', 'name' => 'Mandiri Virtual Account', 'desc' => 'Transfer Otomatis Bank Mandiri'],
+        ];
     }
 
     /**
@@ -168,66 +233,71 @@ class ResellerClientController extends Controller
             $profiles = VoucherProfile::where('is_customer_free', false)->get();
         }
 
-        // Hitung Total Pemasukan hanya dari voucher yang SUDAH TERJUAL / DIGUNAKAN / EXPIRED
-        $income = Voucher::where('vouchers.reseller_id', $reseller->id)
-            ->where('vouchers.status', '!=', 'available')
-            ->join('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
-            ->sum('voucher_profiles.price');
+        // Hitung Total Pemasukan & Margin hanya dari voucher yang BENAR-BENAR TERPAKAI/TERJUAL (status=used atau used_at terisi)
+        // Gunakan snapshot sell_price & fee_reseller di tabel vouchers jika ada agar histori tidak berubah saat tarif profil diedit
+        $soldVouchersBase = Voucher::where('vouchers.reseller_id', $reseller->id)
+            ->where('vouchers.is_free', false)
+            ->where(function ($q) {
+                $q->where('vouchers.status', 'used')
+                  ->orWhereNotNull('vouchers.used_at');
+            })
+            ->join('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id');
 
-        $totalMargin = Voucher::where('vouchers.reseller_id', $reseller->id)
-            ->where('vouchers.status', '!=', 'available')
-            ->join('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
-            ->sum('voucher_profiles.fee_reseller');
+        $income = (float) (clone $soldVouchersBase)
+            ->selectRaw('COALESCE(SUM(COALESCE(vouchers.sell_price, voucher_profiles.price)), 0) as total')
+            ->value('total');
+
+        $totalMargin = (float) (clone $soldVouchersBase)
+            ->selectRaw('COALESCE(SUM(COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)), 0) as total')
+            ->value('total');
 
         // Hitung jumlah voucher yang masih di stok (tersedia)
         $availableCount = Voucher::where('reseller_id', $reseller->id)
             ->where('status', 'available')
             ->count();
 
-        // Hitung Tagihan Kasbon Saldo Belum Lunas
-        $customer = $reseller->customer;
-        $totalUnpaidKasbon = 0;
-        $unpaidKasbonInvoices = [];
+        // Hitung Tagihan Kasbon Saldo Belum Lunas (mendukung reseller mandiri tanpa customer_id maupun reseller pelanggan)
+        $kasbonInvoices = $this->getResellerOwnInvoicesQuery($reseller)
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+            ->where(function ($q) {
+                $q->whereNull('notes')
+                  ->orWhere('notes', 'like', '%kasbon%')
+                  ->orWhere('notes', 'not like', '%top up%');
+            })
+            ->latest('due_date')
+            ->get();
 
-        if ($customer) {
-            $kasbonInvoices = Invoice::with('payments')
-                ->where('customer_id', $customer->id)
-                ->where('is_reseller_balance', true)
-                ->whereIn('status', ['unpaid', 'partial', 'overdue'])
-                ->latest('due_date')
-                ->get();
+        $totalUnpaidKasbon = (float) $kasbonInvoices->sum(function ($inv) {
+            $verifiedPaid = $inv->payments->where('status', 'verified')->sum('amount');
+            return max(0, $inv->amount - $verifiedPaid);
+        });
 
-            $totalUnpaidKasbon = (float) $kasbonInvoices->sum(function ($inv) {
-                $verifiedPaid = $inv->payments->where('status', 'verified')->sum('amount');
-                return max(0, $inv->amount - $verifiedPaid);
-            });
-
-            $unpaidKasbonInvoices = $kasbonInvoices->map(function ($inv) {
-                $verifiedPaid = $inv->payments->where('status', 'verified')->sum('amount');
-                return [
-                    'id' => $inv->id,
-                    'invoice_number' => $inv->invoice_number,
-                    'issued_date' => $inv->issued_date ? Carbon::parse($inv->issued_date)->translatedFormat('d M Y') : '-',
-                    'due_date' => $inv->due_date ? Carbon::parse($inv->due_date)->translatedFormat('d M Y') : '-',
-                    'amount' => (float) $inv->amount,
-                    'remaining' => max(0, (float) ($inv->amount - $verifiedPaid)),
-                    'status' => $inv->status,
-                    'notes' => $inv->notes,
-                ];
-            })->values()->all();
-        }
+        $unpaidKasbonInvoices = $kasbonInvoices->map(function ($inv) {
+            $verifiedPaid = $inv->payments->where('status', 'verified')->sum('amount');
+            return [
+                'id' => $inv->id,
+                'invoice_number' => $inv->invoice_number,
+                'issued_date' => $inv->issued_date ? Carbon::parse($inv->issued_date)->translatedFormat('d M Y') : '-',
+                'due_date' => $inv->due_date ? Carbon::parse($inv->due_date)->translatedFormat('d M Y') : '-',
+                'amount' => (float) $inv->amount,
+                'remaining' => max(0, (float) ($inv->amount - $verifiedPaid)),
+                'status' => $inv->status,
+                'notes' => $inv->notes,
+            ];
+        })->values()->all();
 
         return Inertia::render('ClientArea/Dashboard', [
-            'reseller' => $reseller->load(['customer', 'master.customer', 'master.user']),
+            'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
             'is_master' => $reseller->isMaster(),
             'can_sell_vouchers' => $reseller->canSellVouchers(),
             'can_pay_bills' => $reseller->canPayBills(),
             'downlines' => $this->getDownlinesData($reseller),
-            'total_downlines_balance' => $reseller->isMaster() ? (float) $reseller->downlines()->sum('balance') : 0,
+            'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
             'min_deposit' => $reseller->isMaster() ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000)) : (int) Setting::get('reseller_min_deposit', 20000),
             'override_fee_amount' => (float) ($reseller->override_fee ?: Setting::get('master_reseller_override_fee', 500)),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
+            'payment_channels' => $this->getTopUpPaymentChannels($user),
             'vouchers' => $vouchers,
             'profiles' => $profiles,
             'income' => $income,
@@ -258,15 +328,7 @@ class ResellerClientController extends Controller
             ]);
         }
 
-        $customer = $reseller->customer;
-        $invoicesQuery = Invoice::with('payments')
-            ->where('is_reseller_balance', true);
-
-        if ($customer) {
-            $invoicesQuery->where('customer_id', $customer->id);
-        } else {
-            $invoicesQuery->whereRaw('1 = 0');
-        }
+        $invoicesQuery = $this->getResellerOwnInvoicesQuery($reseller);
 
         if ($request->filled('type')) {
             if ($request->type === 'kasbon') {
@@ -288,37 +350,61 @@ class ResellerClientController extends Controller
             }
         }
 
-        $invoices = $invoicesQuery->latest('due_date')->paginate(10)->withQueryString();
+        $invoices = $invoicesQuery->latest('id')->paginate(10, ['*'], 'page')->withQueryString();
 
-        // Hitung total kasbon belum lunas
-        $totalUnpaidKasbon = 0;
-        if ($customer) {
-            $kasbonInvoices = Invoice::with('payments')
-                ->where('customer_id', $customer->id)
-                ->where('is_reseller_balance', true)
-                ->whereIn('status', ['unpaid', 'partial', 'overdue'])
-                ->get();
+        // Hitung total kasbon belum lunas (termasuk untuk mitra mandiri tanpa customer_id)
+        $kasbonInvoices = $this->getResellerOwnInvoicesQuery($reseller)
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+            ->where(function ($q) {
+                $q->whereNull('notes')
+                  ->orWhere('notes', 'like', '%kasbon%')
+                  ->orWhere('notes', 'not like', '%top up%');
+            })
+            ->get();
 
-            $totalUnpaidKasbon = (float) $kasbonInvoices->sum(function ($inv) {
-                $verifiedPaid = $inv->payments->where('status', 'verified')->sum('amount');
-                return max(0, $inv->amount - $verifiedPaid);
-            });
+        $totalUnpaidKasbon = (float) $kasbonInvoices->sum(function ($inv) {
+            $verifiedPaid = $inv->payments->where('status', 'verified')->sum('amount');
+            return max(0, $inv->amount - $verifiedPaid);
+        });
+
+        // Riwayat Mutasi Saldo & Royalti (ResellerTransaction) untuk transparansi pembukuan mitra
+        $txQuery = ResellerTransaction::where('reseller_id', $reseller->id)->latest('id');
+        $txType = (string) $request->input('tx_type', '');
+        if ($txType === 'credit') {
+            $txQuery->where('type', 'credit');
+        } elseif ($txType === 'debit') {
+            $txQuery->where('type', 'debit');
+        } elseif ($txType === 'royalty') {
+            $txQuery->where('reference_id', 'like', 'OVR-%');
+        } elseif ($txType === 'transfer') {
+            $txQuery->where('reference_id', 'like', 'TRF-%');
         }
+        $transactions = $txQuery->paginate(15, ['*'], 'tx_page')->withQueryString();
+
+        $txSummary = [
+            'total_credit' => (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('type', 'credit')->sum('amount'),
+            'total_debit' => (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('type', 'debit')->sum('amount'),
+            'total_royalty' => (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount'),
+            'total_count' => (int) ResellerTransaction::where('reseller_id', $reseller->id)->count(),
+        ];
 
         return Inertia::render('ClientArea/Billing', [
-            'reseller' => $reseller->load(['customer', 'master.customer', 'master.user']),
+            'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
             'is_master' => $reseller->isMaster(),
             'can_sell_vouchers' => $reseller->canSellVouchers(),
             'can_pay_bills' => $reseller->canPayBills(),
             'downlines' => $this->getDownlinesData($reseller),
-            'total_downlines_balance' => $reseller->isMaster() ? (float) $reseller->downlines()->sum('balance') : 0,
-            'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
+            'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
+            'total_override_royalty' => $reseller->isMaster() ? $txSummary['total_royalty'] : 0,
             'min_deposit' => $reseller->isMaster() ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000)) : (int) Setting::get('reseller_min_deposit', 20000),
             'override_fee_amount' => (float) ($reseller->override_fee ?: Setting::get('master_reseller_override_fee', 500)),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
+            'payment_channels' => $this->getTopUpPaymentChannels($user),
             'invoices' => $invoices,
+            'transactions' => $transactions,
+            'tx_summary' => $txSummary,
             'total_unpaid_kasbon' => $totalUnpaidKasbon,
-            'filters' => $request->only(['type', 'status']),
+            'filters' => $request->only(['tab', 'type', 'status', 'tx_type']),
         ]);
     }
 
@@ -465,6 +551,8 @@ class ResellerClientController extends Controller
             $vouchers[] = [
                 'company_id' => $activeCompanyId,
                 'voucher_profile_id' => $profile->id,
+                'sell_price' => $sellPrice,
+                'fee_reseller' => $margin,
                 'reseller_id' => $reseller->id,
                 'code' => $code,
                 'username' => $code,
@@ -569,16 +657,18 @@ class ResellerClientController extends Controller
             });
 
         return Inertia::render('ClientArea/Biller', [
-            'reseller' => $reseller->load(['customer', 'master.customer', 'master.user']),
+            'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
             'is_master' => $reseller->isMaster(),
             'can_sell_vouchers' => $reseller->canSellVouchers(),
             'can_pay_bills' => $reseller->canPayBills(),
             'downlines' => $this->getDownlinesData($reseller),
-            'total_downlines_balance' => $reseller->isMaster() ? (float) $reseller->downlines()->sum('balance') : 0,
+            'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
             'min_deposit' => $reseller->isMaster() ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000)) : (int) Setting::get('reseller_min_deposit', 20000),
+            'biller_admin_fee' => (int) Setting::get('biller_admin_fee', 2500),
             'override_fee_amount' => (float) ($reseller->override_fee ?: Setting::get('master_reseller_override_fee', 500)),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
+            'payment_channels' => $this->getTopUpPaymentChannels($user),
             'recentPayments' => $recentPayments,
             'totalTransactionsAmount' => $totalTransactionsAmount,
             'totalTransactionsCount' => $totalTransactionsCount,
@@ -796,10 +886,10 @@ class ResellerClientController extends Controller
                 'payment_channel' => 'SALDO_RESELLER',
             ]);
 
-            // 4b. Jika Reseller ini adalah Downline dari Master Reseller aktif, berikan Royalti Override Komisi
+            // 4b. Jika Reseller ini adalah Downline dari Master Reseller aktif (wajib tier = master), berikan Royalti Override Komisi
             if ($lockedReseller->parent_id) {
                 $lockedMaster = Reseller::lockForUpdate()->find($lockedReseller->parent_id);
-                if ($lockedMaster && $this->isResellerActive($lockedMaster)) {
+                if ($lockedMaster && $lockedMaster->isMaster() && $this->isResellerActive($lockedMaster)) {
                     $overrideFee = (float) ($lockedMaster->override_fee ?: Setting::get('master_reseller_override_fee', 500));
                     if ($overrideFee > 0) {
                         $lockedMaster->increment('balance', $overrideFee);
@@ -864,6 +954,8 @@ class ResellerClientController extends Controller
                     ? ' Catatan: Pelanggan masih memiliki tagihan lain yang belum lunas sehingga isolir dibuka otomatis setelah seluruh tunggakan lunas.'
                     : '');
 
+            $billerAdminFee = (int) Setting::get('biller_admin_fee', 2500);
+
             return back()->with([
                 'success' => "Pembayaran tagihan {$customer->name} sebesar Rp " . number_format($invoiceRemaining, 0, ',', '.') . " BERHASIL! Saldo modal terpotong Rp " . number_format($costToDeduct, 0, ',', '.') . " (Fee Keuntungan Mitra: Rp " . number_format($feeReseller, 0, ',', '.') . ").{$statusSuffix}",
                 'billerReceipt' => [
@@ -883,8 +975,8 @@ class ResellerClientController extends Controller
                     'amount' => $invoiceRemaining,
                     'fee_reseller' => $feeReseller,
                     'modal_cost' => $costToDeduct,
-                    'admin_fee' => 2500,
-                    'total_collected' => $invoiceRemaining + 2500,
+                    'admin_fee' => $billerAdminFee,
+                    'total_collected' => $invoiceRemaining + $billerAdminFee,
                     'remaining_balance' => (float) $lockedReseller->balance,
                 ]
             ]);

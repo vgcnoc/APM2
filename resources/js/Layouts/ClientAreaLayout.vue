@@ -393,6 +393,28 @@
 
         <!-- Main Content Slot -->
         <main class="workspace-content max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 flex-1 w-full">
+            <!-- Global Flash Notification Banners -->
+            <div v-if="activeFlashError" class="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800 flex items-start justify-between gap-3 shadow-2xs print:hidden">
+                <div class="flex items-start gap-2.5">
+                    <span class="mt-0.5 shrink-0 text-rose-600">⚠️</span>
+                    <span class="leading-relaxed">{{ activeFlashError }}</span>
+                </div>
+                <button type="button" @click="dismissedFlash.error = true" class="text-rose-500 hover:text-rose-700 font-bold cursor-pointer px-1">✕</button>
+            </div>
+            <div v-if="activeFlashSuccess" class="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800 flex items-start justify-between gap-3 shadow-2xs print:hidden">
+                <div class="flex items-start gap-2.5">
+                    <span class="mt-0.5 shrink-0 text-emerald-600">✅</span>
+                    <span class="leading-relaxed">{{ activeFlashSuccess }}</span>
+                </div>
+                <button type="button" @click="dismissedFlash.success = true" class="text-emerald-500 hover:text-emerald-700 font-bold cursor-pointer px-1">✕</button>
+            </div>
+            <div v-if="activeFlashInfo" class="mb-4 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs font-semibold text-sky-800 flex items-start justify-between gap-3 shadow-2xs print:hidden">
+                <div class="flex items-start gap-2.5">
+                    <span class="mt-0.5 shrink-0 text-sky-600">ℹ️</span>
+                    <span class="leading-relaxed">{{ activeFlashInfo }}</span>
+                </div>
+                <button type="button" @click="dismissedFlash.info = true" class="text-sky-500 hover:text-sky-700 font-bold cursor-pointer px-1">✕</button>
+            </div>
             <slot />
         </main>
 
@@ -411,7 +433,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import AppLogo from '@/Components/AppLogo.vue';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
@@ -419,6 +441,17 @@ import ChangePasswordModal from '@/Components/ChangePasswordModal.vue';
 import { initTheme } from '@/Composables/useTheme';
 
 const page = usePage();
+
+const dismissedFlash = ref({ success: false, error: false, info: false });
+watch(
+    () => [page.props.flash?.success, page.props.flash?.error, page.props.flash?.info],
+    () => {
+        dismissedFlash.value = { success: false, error: false, info: false };
+    }
+);
+const activeFlashError = computed(() => (!dismissedFlash.value.error ? page.props.flash?.error : null));
+const activeFlashSuccess = computed(() => (!dismissedFlash.value.success ? page.props.flash?.success : null));
+const activeFlashInfo = computed(() => (!dismissedFlash.value.info ? page.props.flash?.info : null));
 
 const isAdmin = computed(() => {
     const role = String(page.props.auth?.user?.role || '').toLowerCase();

@@ -163,11 +163,6 @@ class ResellerBalanceRequestController extends Controller
             $reseller = Reseller::with(['customer', 'user'])->findOrFail($validated['reseller_id']);
             $customer = $reseller->customer;
 
-            if ($validated['payment_method'] === 'kasbon' && !$customer) {
-                DB::rollBack();
-                return back()->with('error', 'Metode Kasbon hanya bisa digunakan untuk reseller yang terhubung dengan data Pelanggan (agar invoice kasbon dapat diterbitkan dan ditagih).');
-            }
-
             $balanceRequest = ResellerBalanceRequest::create([
                 'reseller_id' => $reseller->id,
                 'amount' => $validated['amount'],
@@ -188,34 +183,34 @@ class ResellerBalanceRequestController extends Controller
                 'reference_id' => 'TOPUP-' . $balanceRequest->id,
             ]);
 
-            // Jika ada customer, buatkan invoice pencatatan keuangan
-            if ($customer) {
-                $isKasbon = $validated['payment_method'] === 'kasbon';
-                
-                $invoice = Invoice::create([
-                    'customer_id' => $customer->id,
-                    'amount' => $validated['amount'],
-                    'status' => $isKasbon ? 'unpaid' : 'paid',
-                    'issued_date' => Carbon::now(),
-                    'due_date' => $isKasbon ? Carbon::tomorrow() : Carbon::now(),
-                    'period_month' => (int)date('n'),
-                    'period_year' => (int)date('Y'),
-                    'is_reseller_balance' => true,
-                    'notes' => ($isKasbon ? 'Kasbon' : 'Pembelian') . ' Saldo Reseller via Admin. Ref: REQ-' . $balanceRequest->id,
-                ]);
+            // Buat invoice pencatatan keuangan (mendukung mitra mandiri tanpa customer_id maupun reseller pelanggan)
+            $isKasbon = $validated['payment_method'] === 'kasbon';
+            $invoice = Invoice::create([
+                'company_id' => $reseller->company_id ?: ($customer?->company_id ?: ($reseller->user?->company_id ?: 1)),
+                'customer_id' => $customer?->id,
+                'reseller_id' => $reseller->id,
+                'amount' => $validated['amount'],
+                'status' => $isKasbon ? 'unpaid' : 'paid',
+                'issued_date' => Carbon::now(),
+                'due_date' => $isKasbon ? Carbon::tomorrow() : Carbon::now(),
+                'period_month' => (int)date('n'),
+                'period_year' => (int)date('Y'),
+                'is_reseller_balance' => true,
+                'notes' => ($isKasbon ? 'Kasbon' : 'Pembelian') . ' Saldo Reseller via Admin. Ref: REQ-' . $balanceRequest->id,
+            ]);
 
-                // Jika cash atau transfer, langsung buatkan record pembayaran (Lunas)
-                if (!$isKasbon) {
-                    $invoice->payments()->create([
-                        'customer_id' => $customer->id,
-                        'payment_date' => Carbon::now(),
-                        'amount' => $validated['amount'],
-                        'payment_method' => $validated['payment_method'] === 'transfer' ? 'transfer' : 'cash',
-                        'notes' => 'Pembayaran Langsung via Admin (' . $validated['payment_method'] . ')',
-                        'status' => 'verified',
-                        'collected_by' => auth()->id(),
-                    ]);
-                }
+            // Jika cash atau transfer, langsung buatkan record pembayaran (Lunas)
+            if (!$isKasbon) {
+                $invoice->payments()->create([
+                    'company_id' => $invoice->company_id,
+                    'customer_id' => $customer?->id,
+                    'payment_date' => Carbon::now(),
+                    'amount' => $validated['amount'],
+                    'payment_method' => $validated['payment_method'] === 'transfer' ? 'transfer' : 'cash',
+                    'notes' => 'Pembayaran Langsung via Admin (' . $validated['payment_method'] . ')',
+                    'status' => 'verified',
+                    'collected_by' => auth()->id(),
+                ]);
             }
 
             DB::commit();
@@ -240,13 +235,8 @@ class ResellerBalanceRequestController extends Controller
                 return back()->with('error', 'Hanya permintaan berstatus pending yang bisa disetujui.');
             }
 
-            $reseller = Reseller::with('customer')->whereKey($lockedRequest->reseller_id)->lockForUpdate()->firstOrFail();
+            $reseller = Reseller::with(['customer', 'user'])->whereKey($lockedRequest->reseller_id)->lockForUpdate()->firstOrFail();
             $customer = $reseller->customer;
-
-            if ($lockedRequest->payment_method === 'kasbon' && !$customer) {
-                DB::rollBack();
-                return back()->with('error', 'Permintaan Kasbon tidak dapat disetujui karena reseller belum terhubung ke data Pelanggan (invoice kasbon tidak dapat diterbitkan).');
-            }
 
             $lockedRequest->update([
                 'status' => 'approved',
@@ -264,32 +254,32 @@ class ResellerBalanceRequestController extends Controller
                 'reference_id' => 'REQ-' . $lockedRequest->id,
             ]);
 
-            if ($customer) {
-                $isKasbon = $lockedRequest->payment_method === 'kasbon';
-                
-                $invoice = Invoice::create([
-                    'customer_id' => $customer->id,
-                    'amount' => $lockedRequest->amount,
-                    'status' => $isKasbon ? 'unpaid' : 'paid',
-                    'issued_date' => Carbon::now(),
-                    'due_date' => $isKasbon ? Carbon::tomorrow() : Carbon::now(),
-                    'period_month' => (int)date('n'),
-                    'period_year' => (int)date('Y'),
-                    'is_reseller_balance' => true,
-                    'notes' => ($isKasbon ? 'Kasbon' : 'Pembelian') . ' Saldo Reseller (Approval). Ref: REQ-' . $lockedRequest->id,
-                ]);
+            $isKasbon = $lockedRequest->payment_method === 'kasbon';
+            $invoice = Invoice::create([
+                'company_id' => $reseller->company_id ?: ($customer?->company_id ?: ($reseller->user?->company_id ?: 1)),
+                'customer_id' => $customer?->id,
+                'reseller_id' => $reseller->id,
+                'amount' => $lockedRequest->amount,
+                'status' => $isKasbon ? 'unpaid' : 'paid',
+                'issued_date' => Carbon::now(),
+                'due_date' => $isKasbon ? Carbon::tomorrow() : Carbon::now(),
+                'period_month' => (int)date('n'),
+                'period_year' => (int)date('Y'),
+                'is_reseller_balance' => true,
+                'notes' => ($isKasbon ? 'Kasbon' : 'Pembelian') . ' Saldo Reseller (Approval). Ref: REQ-' . $lockedRequest->id,
+            ]);
 
-                if (!$isKasbon) {
-                    $invoice->payments()->create([
-                        'customer_id' => $customer->id,
-                        'payment_date' => Carbon::now(),
-                        'amount' => $lockedRequest->amount,
-                        'payment_method' => $lockedRequest->payment_method === 'transfer' ? 'transfer' : 'cash',
-                        'notes' => 'Disetujui Admin (' . $lockedRequest->payment_method . ')',
-                        'status' => 'verified',
-                        'collected_by' => auth()->id(),
-                    ]);
-                }
+            if (!$isKasbon) {
+                $invoice->payments()->create([
+                    'company_id' => $invoice->company_id,
+                    'customer_id' => $customer?->id,
+                    'payment_date' => Carbon::now(),
+                    'amount' => $lockedRequest->amount,
+                    'payment_method' => $lockedRequest->payment_method === 'transfer' ? 'transfer' : 'cash',
+                    'notes' => 'Disetujui Admin (' . $lockedRequest->payment_method . ')',
+                    'status' => 'verified',
+                    'collected_by' => auth()->id(),
+                ]);
             }
 
             DB::commit();

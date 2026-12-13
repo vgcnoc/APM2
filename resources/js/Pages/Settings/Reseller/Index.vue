@@ -437,6 +437,29 @@
                                 </p>
                             </div>
                         </div>
+
+                        <!-- Biaya Admin Loket Bayar Pelanggan -->
+                        <div class="p-4 rounded-2xl bg-sky-50/40 border border-sky-200/80 space-y-2 mt-4">
+                            <label for="biller_admin_fee" class="block text-xs font-extrabold uppercase tracking-wider text-sky-950">
+                                Biaya Admin Tunai Loket Bayar (Rp / Tagihan)
+                            </label>
+                            <div class="relative max-w-sm">
+                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-sky-700">Rp</span>
+                                <input
+                                    id="biller_admin_fee"
+                                    type="number"
+                                    v-model.number="settingsForm.biller_admin_fee"
+                                    min="0"
+                                    max="50000"
+                                    step="500"
+                                    placeholder="2500"
+                                    class="w-full pl-10 pr-4 py-2.5 bg-white border border-sky-300 rounded-xl text-sm font-black font-mono text-sky-950 focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                                />
+                            </div>
+                            <p class="text-[10.5px] text-slate-500 leading-relaxed">
+                                Biaya admin tunai standar yang ditampilkan pada struk Loket Pembayaran Mitra (Default: <strong>Rp 2.500</strong>).
+                            </p>
+                        </div>
                     </div>
 
                     <!-- Section 3: Kebijakan Persetujuan (Approve) Admin -->
@@ -584,6 +607,11 @@
                                         </span>
                                         <div class="text-[10.5px] text-slate-500 mt-1">
                                             Min. Modal: <strong class="text-slate-800 font-mono">Rp {{ formatRupiah(p.min_deposit) }}</strong>
+                                        </div>
+                                        <div v-if="p.master_name" class="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800">
+                                            <span>👑 Sponsor:</span>
+                                            <span>{{ p.master_name }}</span>
+                                            <span v-if="p.master_referral_code" class="font-mono text-amber-600">({{ p.master_referral_code }})</span>
                                         </div>
                                     </td>
 
@@ -2172,6 +2200,7 @@ const settingsForm = useForm({
     biller_registration_enabled: props.settings?.biller_registration_enabled ?? true,
     reseller_min_deposit: props.settings?.reseller_min_deposit ?? 20000,
     biller_min_deposit: props.settings?.biller_min_deposit ?? 2000000,
+    biller_admin_fee: props.settings?.biller_admin_fee ?? 2500,
     reseller_registration_require_approval: props.settings?.reseller_registration_require_approval ?? true,
     reseller_registration_terms: props.settings?.reseller_registration_terms || defaultTermsText,
 });

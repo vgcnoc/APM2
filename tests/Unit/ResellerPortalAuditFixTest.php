@@ -201,6 +201,8 @@ class ResellerPortalAuditFixTest extends TestCase
             $table->id();
             $table->unsignedBigInteger('company_id')->nullable();
             $table->unsignedBigInteger('voucher_profile_id');
+            $table->decimal('sell_price', 12, 2)->nullable();
+            $table->decimal('fee_reseller', 12, 2)->nullable();
             $table->unsignedBigInteger('reseller_id')->nullable();
             $table->unsignedBigInteger('customer_id')->nullable();
             $table->string('code')->unique();
@@ -212,13 +214,15 @@ class ResellerPortalAuditFixTest extends TestCase
             $table->boolean('is_active')->default(true);
             $table->boolean('is_free')->default(false);
             $table->string('payment_method')->nullable();
+            $table->timestamp('used_at')->nullable();
             $table->timestamps();
         });
 
         Schema::create('invoices', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('company_id')->nullable();
-            $table->unsignedBigInteger('customer_id');
+            $table->unsignedBigInteger('customer_id')->nullable();
+            $table->unsignedBigInteger('reseller_id')->nullable();
             $table->string('invoice_number');
             $table->decimal('amount', 15, 2)->default(0);
             $table->decimal('total_amount', 15, 2)->default(0);

@@ -114,15 +114,21 @@ class ResellerBillingController extends Controller
         $areaId = $request->filled('area_id') ? (int) $request->area_id : null;
         $search = $request->filled('search') ? mb_strtolower(trim((string) $request->search)) : '';
 
-        $resellersQuery = Reseller::with(['customer.areaModel', 'user']);
+        $resellersQuery = Reseller::with(['customer.areaModel', 'user.area']);
 
         if (!empty($userAccessibleAreaIds)) {
-            $resellersQuery->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+            $resellersQuery->where(function ($aq) use ($userAccessibleAreaIds) {
+                $aq->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds))
+                   ->orWhereHas('user', fn ($u) => $u->whereIn('area_id', $userAccessibleAreaIds));
+            });
         }
 
         if ($areaId) {
             if (empty($userAccessibleAreaIds) || in_array($areaId, $userAccessibleAreaIds, true)) {
-                $resellersQuery->whereHas('customer', fn ($c) => $c->where('area_id', $areaId));
+                $resellersQuery->where(function ($aq) use ($areaId) {
+                    $aq->whereHas('customer', fn ($c) => $c->where('area_id', $areaId))
+                       ->orWhereHas('user', fn ($u) => $u->where('area_id', $areaId));
+                });
             } else {
                 return collect();
             }
@@ -167,20 +173,24 @@ class ResellerBillingController extends Controller
         }
         $reqByReseller = $reqQuery->orderByDesc('id')->get()->groupBy('reseller_id');
 
-        // 3. Tagihan Kasbon Reseller (invoices is_reseller_balance = true)
-        $invByCustomer = collect();
-        if (!empty($customerIds)) {
-            $invQuery = Invoice::with('payments')
-                ->where('is_reseller_balance', true)
-                ->whereIn('customer_id', $customerIds);
-            if ($startDate) {
-                $invQuery->whereDate('issued_date', '>=', $startDate);
-            }
-            if ($endDate) {
-                $invQuery->whereDate('issued_date', '<=', $endDate);
-            }
-            $invByCustomer = $invQuery->orderByDesc('id')->get()->groupBy('customer_id');
+        // 3. Tagihan Kasbon & Saldo Reseller (mendukung customer_id maupun reseller_id mandiri)
+        $invQuery = Invoice::with('payments')
+            ->where('is_reseller_balance', true)
+            ->where(function ($q) use ($resellerIds, $customerIds) {
+                $q->whereIn('reseller_id', $resellerIds);
+                if (!empty($customerIds)) {
+                    $q->orWhereIn('customer_id', $customerIds);
+                }
+            });
+        if ($startDate) {
+            $invQuery->whereDate('issued_date', '>=', $startDate);
         }
+        if ($endDate) {
+            $invQuery->whereDate('issued_date', '<=', $endDate);
+        }
+        $allResellerInvoices = $invQuery->orderByDesc('id')->get();
+        $invByReseller = $allResellerInvoices->whereNotNull('reseller_id')->groupBy('reseller_id');
+        $invByCustomer = $allResellerInvoices->whereNotNull('customer_id')->groupBy('customer_id');
 
         // 4. Transaksi Voucher Reseller (vouchers where reseller_id IN ...)
         $voucherQuery = Voucher::with('profile')
@@ -193,10 +203,13 @@ class ResellerBillingController extends Controller
         }
         $vouchersByReseller = $voucherQuery->get()->groupBy('reseller_id');
 
-        return $resellers->map(function (Reseller $reseller) use ($txByReseller, $reqByReseller, $invByCustomer, $vouchersByReseller) {
+        return $resellers->map(function (Reseller $reseller) use ($txByReseller, $reqByReseller, $invByReseller, $invByCustomer, $vouchersByReseller) {
             $txList = $txByReseller->get($reseller->id, collect());
             $reqList = $reqByReseller->get($reseller->id, collect());
-            $invList = $reseller->customer_id ? $invByCustomer->get($reseller->customer_id, collect()) : collect();
+            $invList = $invByReseller->get($reseller->id, collect())
+                ->merge($reseller->customer_id ? $invByCustomer->get($reseller->customer_id, collect()) : collect())
+                ->unique('id')
+                ->values();
             $vList = $vouchersByReseller->get($reseller->id, collect());
 
             $totalCredit = (float) $txList->where('type', 'credit')->sum('amount');
@@ -240,8 +253,8 @@ class ResellerBillingController extends Controller
             $name = $reseller->customer?->name ?? $reseller->user?->name ?? ('Reseller #' . $reseller->id);
             $code = $reseller->customer?->customer_code ?? $reseller->user?->email ?? ('RES-' . str_pad((string) $reseller->id, 4, '0', STR_PAD_LEFT));
             $phone = $reseller->customer?->phone ?? $reseller->user?->phone ?? '-';
-            $address = $reseller->customer?->address ?? '-';
-            $areaName = $reseller->customer?->areaModel?->name ?? $reseller->customer?->area ?? '-';
+            $address = $reseller->customer?->address ?? $reseller->user?->address ?? '-';
+            $areaName = $reseller->customer?->areaModel?->name ?? $reseller->customer?->area ?? $reseller->user?->area?->name ?? '-';
 
             return [
                 'id' => $reseller->id,
