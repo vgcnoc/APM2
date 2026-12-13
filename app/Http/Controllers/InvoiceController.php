@@ -212,12 +212,18 @@ class InvoiceController extends Controller
         $periodActiveBaseQuery = clone $activeBaseQuery;
         \App\Support\InvoiceListingPeriod::apply($periodActiveBaseQuery, $listingPeriod);
 
-        // Sertakan prorata yang telah terbit maupun yang belum terbit.
+        $hasExplicitDateRange = $request->filled('start_date') || $request->filled('end_date');
+
+        // Sertakan prorata yang telah terbit maupun yang belum terbit sesuai periode bulan aktif
+        // (kecuali bila user mengisi filter rentang tanggal start_date / end_date secara eksplisit).
         $prorataBaseQuery = Invoice::where('is_reseller_balance', false)
             ->where('invoice_number', 'not like', 'INV-MIG-%')
             ->where('status', '!=', 'cancelled')
             ->whereDoesntHave('customer', fn($q) => $q->whereIn('service_status', ['gratis', 'free_home']));
         \App\Support\InvoiceProrataFilter::only($prorataBaseQuery);
+        if (!$hasExplicitDateRange) {
+            \App\Support\InvoiceListingPeriod::apply($prorataBaseQuery, $listingPeriod);
+        }
         $scopedAreaFilter($prorataBaseQuery);
         if ($request->filled('area_id')) {
             $prorataBaseQuery->whereHas('customer', fn($q) => $q->where('area_id', $request->area_id));
@@ -230,7 +236,6 @@ class InvoiceController extends Controller
         $this->applyBankFilter($prorataBaseQuery, $request);
 
         // Paid query respects area, package, billing_type, and date/period filter
-        $hasExplicitDateRange = $request->filled('start_date') || $request->filled('end_date');
         $paidQuery = \App\Models\Payment::where('status', 'verified')
             ->whereHas('invoice', function($q) use ($request, $scopedAreaFilter, $listingPeriod, $hasExplicitDateRange) {
                 $q->where('is_reseller_balance', false)
@@ -1871,6 +1876,9 @@ class InvoiceController extends Controller
 
         if ($tab === 'prorata') {
             \App\Support\InvoiceProrataFilter::only($targetQuery);
+            if (!request()->filled('start_date') && !request()->filled('end_date')) {
+                \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
+            }
         } else {
             // Tab Selain Prorata (Daftar Tagihan, Lunas, Jatuh Tempo, dll):
             // HANYA tagihan yang SUDAH terbit (issued_date <= cycleEnd).
