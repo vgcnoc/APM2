@@ -4012,12 +4012,17 @@ class CustomerController extends Controller
                         $waSent = true;
                         $waStatusMessage = "Pesan WhatsApp berhasil terkirim otomatis ke {$cleanPhone}.";
                     } else {
-                        $waStatusMessage = $res['message'] ?? 'Gateway WhatsApp tidak merespons atau sedang offline.';
+                        $rawMsg = (string) ($res['message'] ?? '');
+                        if (stripos($rawMsg, 'cURL error') !== false || stripos($rawMsg, 'Connection refused') !== false) {
+                            $waStatusMessage = "Gateway WhatsApp otomatis sedang offline. Gunakan tombol 'Buka / Kirim WhatsApp' di bawah untuk mengirim detail login ke {$cleanPhone}.";
+                        } else {
+                            $waStatusMessage = $rawMsg ?: 'Gateway WhatsApp tidak merespons atau sedang offline.';
+                        }
                         \Log::warning("[createAccount] WA Gateway returned error for {$cleanPhone}: " . json_encode($res));
                     }
                 } catch (\Throwable $e) {
                     \Log::warning("[createAccount] WA exception for {$cleanPhone}: " . $e->getMessage());
-                    $waStatusMessage = 'Layanan WA Gateway offline: ' . $e->getMessage();
+                    $waStatusMessage = "Gateway WhatsApp otomatis sedang offline. Gunakan tombol 'Buka / Kirim WhatsApp' di bawah untuk mengirim detail login ke {$cleanPhone}.";
                 }
             } else {
                 $waStatusMessage = 'Pengiriman otomatis via gateway dinonaktifkan.';

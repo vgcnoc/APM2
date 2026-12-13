@@ -6,7 +6,7 @@ import {
     CreditCardIcon, EyeIcon, EyeSlashIcon, GlobeAltIcon, LockClosedIcon,
     ReceiptPercentIcon, ServerStackIcon, SignalIcon, SparklesIcon, UserGroupIcon, UserIcon, XMarkIcon,
 } from '@heroicons/vue/24/outline';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import axios from 'axios';
 import AppLogo from '@/Components/AppLogo.vue';
 import CustomerIsolatedBanner from '@/Components/CustomerIsolatedBanner.vue';
@@ -54,6 +54,18 @@ const showPassword = ref(false);
 const form = useForm({ email: '', password: '', remember: false });
 const showIsolatedModal = ref(false);
 const activeIsolationData = computed(() => props.isolatedCustomer || page.props.flash?.isolated_customer);
+const flashError = computed(() => page.props.flash?.error || '');
+
+watch(
+    activeIsolationData,
+    (val) => {
+        if (val) {
+            activeDialog.value = null;
+            showIsolatedModal.value = true;
+        }
+    },
+    { immediate: true }
+);
 
 const openLogin = (portal) => {
     selectedPortal.value = portal;
@@ -69,7 +81,11 @@ const closeDialog = () => {
     showPassword.value = false;
 };
 const submit = () => {
-    form.transform(data => ({ ...data, portal: selectedPortal.value.id }));
+    form.transform(data => ({
+        ...data,
+        email: String(data.email || '').trim(),
+        portal: selectedPortal.value.id,
+    }));
     form.post('/login', {
         onError: () => { activeDialog.value = 'login'; },
         onFinish: () => form.reset('password'),
@@ -170,6 +186,7 @@ onUnmounted(() => {
                 </div>
 
                 <p v-if="status" role="status" class="notice notice-success">{{ status }}</p>
+                <p v-if="flashError" role="alert" class="notice notice-error">{{ flashError }}</p>
 
                 <div class="portal-list">
                     <button
@@ -214,6 +231,7 @@ onUnmounted(() => {
                     <DialogTitle as="h2" class="dialog-title">Masuk ke akun Anda.</DialogTitle>
                     <DialogDescription class="dialog-description">{{ selectedPortal.description }}</DialogDescription>
 
+                    <p v-if="flashError" class="notice notice-error" role="alert">{{ flashError }}</p>
                     <form class="login-form" @submit.prevent="submit">
                         <div class="field">
                             <label for="login-email">Email</label>

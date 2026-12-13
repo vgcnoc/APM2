@@ -30,33 +30,35 @@ class CustomerAreaController extends Controller
             return null;
         }
 
-        // 1. Relasi langsung user->customer
-        if ($user->customer) {
-            return $user->customer;
-        }
-
-        // 2. Query langsung via user_id
-        $customer = Customer::where('user_id', $user->id)->first();
+        // 1. Query langsung via user_id (withoutGlobalScopes agar pelanggan cabang/mitra dengan company_id berbeda tidak tersembunyi)
+        $customer = Customer::withoutGlobalScopes()->where('user_id', $user->id)->first();
         if ($customer) {
+            if (empty($user->company_id) && !empty($customer->company_id)) {
+                $user->update(['company_id' => $customer->company_id]);
+            }
             return $customer;
         }
 
-        // 3. Fallback matching via email HANYA jika record pelanggan belum tertaut ke user manapun (mencegah pembajakan user_id)
+        // 2. Fallback matching via email HANYA jika record pelanggan belum tertaut ke user manapun (mencegah pembajakan user_id)
         if (!empty($user->email)) {
-            $customer = Customer::whereNull('user_id')
-                ->where('email', $user->email)
+            $customer = Customer::withoutGlobalScopes()
+                ->whereNull('user_id')
+                ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim((string) $user->email))])
                 ->first();
             if ($customer) {
                 // Auto-link user_id agar request berikutnya instan
                 $customer->update(['user_id' => $user->id]);
+                if (empty($user->company_id) && !empty($customer->company_id)) {
+                    $user->update(['company_id' => $customer->company_id]);
+                }
                 return $customer;
             }
         }
 
-        // 4. Cek jika terhubung via Akun Reseller
-        $reseller = Reseller::where('user_id', $user->id)->first();
-        if ($reseller && $reseller->customer) {
-            return $reseller->customer;
+        // 3. Cek jika terhubung via Akun Reseller
+        $reseller = Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
+        if ($reseller && $reseller->customer_id) {
+            return Customer::withoutGlobalScopes()->find($reseller->customer_id);
         }
 
         return null;
@@ -84,7 +86,7 @@ class CustomerAreaController extends Controller
      */
     private function formatCustomerForPortal(Customer $customer): array
     {
-        $isIsolated = ($customer->status === 'suspended' || !empty($customer->billing_isolated_at) || $customer->service_status === 'isolir');
+        $isIsolated = $customer->isCurrentlyIsolated();
 
         return [
             'id' => $customer->id,
@@ -188,7 +190,8 @@ class CustomerAreaController extends Controller
         }
 
         // Ambil seluruh invoice tertunggak beserta payments agar sisa tagihan & total tunggakan akurat
-        $unpaidCollection = Invoice::with('payments')
+        $unpaidCollection = Invoice::withoutGlobalScopes()
+            ->with(['payments' => fn ($q) => $q->withoutGlobalScopes()])
             ->where('customer_id', $customer->id)
             ->whereIn('status', ['unpaid', 'overdue', 'partial'])
             ->where('is_reseller_balance', false)
@@ -214,9 +217,9 @@ class CustomerAreaController extends Controller
 
         $isReseller = ($user->role === 'reseller')
             || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
-            || Reseller::where('user_id', $user->id)->exists();
+            || Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists();
 
-        $isIsolated = ($customer && ($customer->status === 'suspended' || !empty($customer->billing_isolated_at) || $customer->service_status === 'isolir'));
+        $isIsolated = $customer->isCurrentlyIsolated();
         $isolationData = $isIsolated ? \App\Http\Controllers\CustomerIsolationController::getCustomerIsolationData($customer, $user->id) : null;
 
         $hotspotAccount = $this->buildHotspotAccountProp($customer, $ownCustomer !== null, $isIsolated, $radius);
@@ -792,14 +795,15 @@ class CustomerAreaController extends Controller
             $statusFilter = 'all';
         }
 
-        $baseQuery = Invoice::where('customer_id', $customer->id)
+        $baseQuery = Invoice::withoutGlobalScopes()
+            ->where('customer_id', $customer->id)
             ->where('is_reseller_balance', false)
             ->where('invoice_number', 'not like', 'INV-MIG-%')
             ->where('status', '!=', 'cancelled');
 
         // Hitung ringkasan akurat dari SELURUH tagihan pelanggan (bukan hanya 10 baris di halaman pagination aktif)
         $allUnpaid = (clone $baseQuery)
-            ->with('payments')
+            ->with(['payments' => fn ($q) => $q->withoutGlobalScopes()])
             ->whereIn('status', ['unpaid', 'overdue', 'partial'])
             ->get()
             ->map(fn (Invoice $inv) => $this->formatInvoiceForPortal($inv))
@@ -809,7 +813,7 @@ class CustomerAreaController extends Controller
         $paidCount = (clone $baseQuery)->where('status', 'paid')->count();
         $totalCount = (clone $baseQuery)->count();
 
-        $listQuery = (clone $baseQuery)->with('payments');
+        $listQuery = (clone $baseQuery)->with(['payments' => fn ($q) => $q->withoutGlobalScopes()]);
         if ($statusFilter === 'unpaid') {
             $listQuery->whereIn('status', ['unpaid', 'overdue', 'partial']);
         } elseif ($statusFilter === 'paid') {
@@ -826,9 +830,9 @@ class CustomerAreaController extends Controller
 
         $isReseller = ($user->role === 'reseller')
             || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
-            || Reseller::where('user_id', $user->id)->exists();
+            || Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists();
 
-        $isIsolated = ($customer && ($customer->status === 'suspended' || !empty($customer->billing_isolated_at) || $customer->service_status === 'isolir'));
+        $isIsolated = $customer->isCurrentlyIsolated();
         $isolationData = $isIsolated ? \App\Http\Controllers\CustomerIsolationController::getCustomerIsolationData($customer, $user->id) : null;
 
         return Inertia::render('CustomerArea/Billing', [

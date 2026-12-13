@@ -640,9 +640,28 @@ class Customer extends Model
         return $candidate;
     }
 
+    /**
+     * Tentukan apakah pelanggan benar-benar sedang dalam status isolir aktif saat ini.
+     * Mencegah pelanggan berstatus 'active' salah dianggap terisolir akibat timestamp billing_isolated_at lama.
+     */
+    public function isCurrentlyIsolated(): bool
+    {
+        return strtolower(trim((string) ($this->status ?? ''))) === 'suspended'
+            || strtolower(trim((string) ($this->service_status ?? ''))) === 'isolir';
+    }
+
     protected static function booted(): void
     {
         static::saving(function (Customer $customer) {
+            // Jika status pelanggan aktif (bukan isolir), pastikan timestamp billing_isolated_at lama ikut dibersihkan
+            if (
+                strtolower(trim((string) ($customer->status ?? ''))) === 'active'
+                && strtolower(trim((string) ($customer->service_status ?? ''))) !== 'isolir'
+                && !empty($customer->billing_isolated_at)
+            ) {
+                $customer->billing_isolated_at = null;
+            }
+
             // Sinkronisasi otomatis dua arah antara area_id dan area string
             if ($customer->isDirty('area_id') && !empty($customer->area_id)) {
                 $areaName = \App\Models\Area::where('id', $customer->area_id)->value('name');

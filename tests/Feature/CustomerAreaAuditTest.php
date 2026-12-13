@@ -535,4 +535,106 @@ class CustomerAreaAuditTest extends TestCase
         $this->assertSame(1, (int) $createdUser->company_id);
         $this->assertSame('081234567890', $createdUser->phone);
     }
+
+    public function test_customer_login_succeeds_for_stale_isolir_uppercase_email_suspended_and_branch_accounts(): void
+    {
+        // 1. Akun hybrid teknisi + customer dengan stale billing_isolated_at (persis seperti kasus Riski CUS-001900)
+        $hybridUser = User::forceCreate([
+            'company_id' => 1,
+            'name' => 'Riski Hybrid',
+            'email' => 'riski@gmail.com',
+            'password' => Hash::make('12345678'),
+            'role' => 'teknisi',
+            'is_active' => true,
+        ]);
+        $custRole = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'customer']);
+        $hybridUser->assignRole($custRole);
+
+        // Sisipkan langsung via DB::table untuk mensimulasikan stale billing_isolated_at yang sudah terlanjur ada di DB
+        DB::table('customers')->insert([
+            'company_id' => 1,
+            'user_id' => $hybridUser->id,
+            'customer_code' => 'CUS-001900',
+            'name' => 'Riski',
+            'email' => 'riski@gmail.com',
+            'package_id' => 1,
+            'status' => 'active',
+            'service_status' => 'berbayar',
+            'billing_isolated_at' => '2026-12-12 17:01:54',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Login dengan huruf kapital (simulasi auto-capitalize keyboard HP)
+        $this->post('/login', [
+            'email' => 'Riski@Gmail.com',
+            'password' => '12345678',
+            'portal' => 'customer',
+        ])->assertRedirect(route('customer-area.dashboard'));
+
+        $this->assertAuthenticatedAs($hybridUser);
+
+        // Dashboard menampilkan status aktif (isIsolated = false), bukan salah deteksi isolir
+        $this->getJson('/my/dashboard', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('component', 'CustomerArea/Dashboard')
+            ->assertJsonPath('props.isIsolated', false)
+            ->assertJsonPath('props.customer.customer_code', 'CUS-001900');
+
+        // Mengunjungi '/' saat login_portal = customer tetap diarahkan ke dashboard pelanggan
+        $this->get('/')->assertRedirect(route('customer-area.dashboard'));
+
+        // Logout dari portal pelanggan mengarah kembali ke /login?portal=customer
+        $this->post('/logout')->assertRedirect(route('login', ['portal' => 'customer']));
+        $this->assertGuest();
+
+        // 2. Pelanggan yang benar-benar terisolir (status=suspended) tetap bisa login langsung ke /my/dashboard dengan banner isolir
+        $isoUser = User::forceCreate([
+            'company_id' => null, // Simulasi akun lama tanpa company_id di cabang/mitra
+            'name' => 'Pelanggan Cabang Isolir',
+            'email' => 'isolir.cabang@example.com',
+            'password' => Hash::make('12345678'),
+            'role' => 'customer',
+            'is_active' => true,
+        ]);
+        $isoUser->assignRole($custRole);
+
+        DB::table('companies')->insert([
+            'id' => 2,
+            'name' => 'Mitra Cabang 2',
+            'brand_name' => 'CABANG2',
+            'status' => 'active',
+            'is_holding' => false,
+        ]);
+        $isoCustomer = Customer::forceCreate([
+            'company_id' => 2,
+            'user_id' => $isoUser->id,
+            'customer_code' => 'CUS-CAB2-001',
+            'name' => 'Pelanggan Cabang Isolir',
+            'email' => 'isolir.cabang@example.com',
+            'package_id' => 1,
+            'status' => 'suspended',
+            'service_status' => 'isolir',
+            'billing_isolated_at' => now(),
+        ]);
+
+        $this->post('/login', [
+            'email' => 'isolir.cabang@example.com',
+            'password' => '12345678',
+            'portal' => 'customer',
+        ])->assertRedirect(route('customer-area.dashboard'));
+
+        $this->assertAuthenticatedAs($isoUser);
+        $this->assertSame(2, (int) $isoUser->fresh()->company_id);
+
+        $this->getJson('/my/dashboard', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('component', 'CustomerArea/Dashboard')
+            ->assertJsonPath('props.isIsolated', true)
+            ->assertJsonPath('props.customer.customer_code', 'CUS-CAB2-001');
+
+        // 3. Saat pelanggan diaktifkan kembali (status=active), hook saving otomatis membersihkan billing_isolated_at
+        $isoCustomer->update(['status' => 'active', 'service_status' => 'berbayar']);
+        $this->assertNull($isoCustomer->fresh()->billing_isolated_at);
+    }
 }

@@ -26,7 +26,8 @@ class CustomerIsolationController extends Controller
         }
 
         // 1. Cocokkan persis ID Pelanggan (case-insensitive)
-        $byCode = Customer::with(['package', 'areaModel'])
+        $byCode = Customer::withoutGlobalScopes()
+            ->with(['package' => fn ($p) => $p->withoutGlobalScopes(), 'areaModel' => fn ($a) => $a->withoutGlobalScopes()])
             ->whereRaw('LOWER(TRIM(customer_code)) = ?', [mb_strtolower($q)])
             ->first();
         if ($byCode) {
@@ -57,7 +58,8 @@ class CustomerIsolationController extends Controller
         }
         $variants = array_values(array_unique(array_filter($variants)));
 
-        $exactPhone = Customer::with(['package', 'areaModel'])
+        $exactPhone = Customer::withoutGlobalScopes()
+            ->with(['package' => fn ($p) => $p->withoutGlobalScopes(), 'areaModel' => fn ($a) => $a->withoutGlobalScopes()])
             ->whereIn('phone', $variants)
             ->first();
         if ($exactPhone) {
@@ -72,7 +74,8 @@ class CustomerIsolationController extends Controller
             ? '62' . substr($canonicalDigits, 1)
             : $canonicalDigits;
 
-        return Customer::with(['package', 'areaModel'])
+        return Customer::withoutGlobalScopes()
+            ->with(['package' => fn ($p) => $p->withoutGlobalScopes(), 'areaModel' => fn ($a) => $a->withoutGlobalScopes()])
             ->whereRaw(
                 "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(phone, ''), ' ', ''), '-', ''), '+', ''), '(', ''), ')', '') IN (?, ?)",
                 [$canonicalDigits, $canonical62]
@@ -138,7 +141,8 @@ class CustomerIsolationController extends Controller
     {
         $customer->loadMissing(['package', 'areaModel']);
 
-        $unpaidInvoices = Invoice::with('payments')
+        $unpaidInvoices = Invoice::withoutGlobalScopes()
+            ->with(['payments' => fn ($q) => $q->withoutGlobalScopes()])
             ->where('customer_id', $customer->id)
             ->where('is_reseller_balance', false)
             ->where('invoice_number', 'not like', 'INV-MIG-%')
@@ -170,7 +174,7 @@ class CustomerIsolationController extends Controller
 
         $banks = self::resolveOfficialBanks($custCompany);
 
-        $isIsolated = ($customer->status === 'suspended' || !empty($customer->billing_isolated_at) || $customer->service_status === 'isolir');
+        $isIsolated = $customer->isCurrentlyIsolated();
         $effectivePrice = ((float) ($customer->base_amount ?? 0)) > 0
             ? (float) $customer->base_amount
             : (float) ($customer->package?->price ?? 0);

@@ -32,10 +32,18 @@ class AuthController extends Controller
     public function store(Request $request)
     {
         $request->validate(['portal' => ['nullable', 'in:staff,reseller,affiliate,customer']]);
-        $credentials = $request->validate([
+        $validated = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required'],
         ]);
+
+        // Normalisasi email (trim & case-insensitive) agar auto-kapitalisasi keyboard HP tetap dapat login
+        $normalizedEmail = mb_strtolower(trim((string) $validated['email']));
+        $matchedUser = \App\Models\User::whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])->first();
+        $credentials = [
+            'email' => $matchedUser ? $matchedUser->email : $normalizedEmail,
+            'password' => $validated['password'],
+        ];
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $request->session()->regenerate();
@@ -99,17 +107,29 @@ class AuthController extends Controller
 
             // 3. Portal Pelanggan
             if ($portal === 'customer') {
-                $customer = \App\Models\Customer::where('user_id', $user->id)->first();
+                // Gunakan withoutGlobalScopes agar pelanggan cabang/mitra atau akun lama dengan company_id null tetap terdeteksi
+                $customer = \App\Models\Customer::withoutGlobalScopes()
+                    ->where('user_id', $user->id)
+                    ->first();
                 if (!$customer && !empty($user->email)) {
-                    $customer = \App\Models\Customer::whereNull('user_id')
-                        ->where('email', $user->email)
+                    $customer = \App\Models\Customer::withoutGlobalScopes()
+                        ->whereNull('user_id')
+                        ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim((string) $user->email))])
                         ->first();
+                    if ($customer) {
+                        $customer->update(['user_id' => $user->id]);
+                    }
                 }
                 if (!$customer) {
-                    $reseller = \App\Models\Reseller::where('user_id', $user->id)->first();
+                    $reseller = \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
                     if ($reseller && $reseller->customer_id) {
-                        $customer = \App\Models\Customer::find($reseller->customer_id);
+                        $customer = \App\Models\Customer::withoutGlobalScopes()->find($reseller->customer_id);
                     }
+                }
+
+                // Auto-sinkronkan company_id user pelanggan jika sebelumnya null
+                if ($customer && empty($user->company_id) && !empty($customer->company_id)) {
+                    $user->update(['company_id' => $customer->company_id]);
                 }
 
                 $isStaff = in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
@@ -117,7 +137,7 @@ class AuthController extends Controller
 
                 $isReseller = ($userRole === 'reseller')
                     || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
-                    || \App\Models\Reseller::where('user_id', $user->id)->exists();
+                    || \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists();
 
                 // OPSI A: Jika akun adalah Reseller murni (tidak berlangganan paket internet rumah), tolak login di portal pelanggan
                 if (!$isStaff && $isReseller && (!$customer || !$customer->package_id)) {
@@ -131,11 +151,9 @@ class AuthController extends Controller
                 }
 
                 $canAccessCustomer = $isStaff
-                    || ($customer && $customer->package_id)
+                    || ($customer !== null)
                     || in_array($userRole, ['customer'], true)
-                    || (method_exists($user, 'hasRole') && $user->hasRole('customer'))
-                    || \App\Models\Customer::where('user_id', $user->id)->exists()
-                    || (!empty($user->email) && \App\Models\Customer::whereNull('user_id')->where('email', $user->email)->exists());
+                    || (method_exists($user, 'hasRole') && $user->hasRole('customer'));
 
                 if (!$canAccessCustomer) {
                     Auth::logout();
@@ -156,21 +174,8 @@ class AuthController extends Controller
                     ])->onlyInput('email');
                 }
 
-                // Cek status isolir pelanggan
-                $isIsolated = ($customer && ($customer->status === 'suspended' || !empty($customer->billing_isolated_at) || $customer->service_status === 'isolir'));
-
-                if ($isIsolated && !$request->boolean('allow_isolated_dashboard')) {
-                    $isolationData = \App\Http\Controllers\CustomerIsolationController::getCustomerIsolationData($customer, $user->id);
-
-                    Auth::logout();
-                    $request->session()->invalidate();
-                    $request->session()->regenerateToken();
-
-                    $request->session()->put('isolated_login_user_id', $user->id);
-
-                    return back()->with('isolated_customer', $isolationData)->withInput(['email' => $request->input('email')]);
-                }
-
+                // Pelanggan aktif maupun terisolir tetap masuk langsung ke Dashboard Pelanggan
+                // (Dashboard otomatis menampilkan Banner Isolir lengkap + tombol bayar QRIS bila sedang isolir)
                 $request->session()->put('login_portal', 'customer');
                 $request->session()->forget('url.intended');
                 return redirect()->route('customer-area.dashboard');
@@ -267,10 +272,16 @@ class AuthController extends Controller
      */
     public function destroy(Request $request)
     {
+        $portal = $request->session()->get('login_portal');
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
+        if (in_array($portal, ['customer', 'reseller', 'affiliate'], true)) {
+            return redirect()->route('login', ['portal' => $portal]);
+        }
 
         return redirect('/');
     }

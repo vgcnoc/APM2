@@ -43,6 +43,18 @@ class DashboardController extends Controller
     public function index(Request $request)
     {
         $currentUser = auth()->user();
+
+        // Hormati portal yang dipilih saat login (termasuk akun hybrid teknisi/staf + pelanggan/reseller)
+        if ($currentUser) {
+            $loginPortal = $request->session()->get('login_portal');
+            if ($loginPortal === 'customer') {
+                return redirect()->route('customer-area.dashboard');
+            }
+            if ($loginPortal === 'reseller') {
+                return redirect()->route('client-area.dashboard');
+            }
+        }
+
         if ($currentUser && (
             in_array($currentUser->role, ['teknisi', 'teknisi-2', 'maintenance', 'teknisi tim serbu', 'maintenance-1']) ||
             (method_exists($currentUser, 'hasAnyRole') && $currentUser->hasAnyRole(['teknisi', 'teknisi-2', 'maintenance', 'teknisi tim serbu', 'Maintenance-1', 'maintenance-1']))
