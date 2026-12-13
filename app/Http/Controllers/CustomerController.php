@@ -1868,7 +1868,12 @@ class CustomerController extends Controller
                 $key = mb_strtolower(trim((string) $cand));
                 if ($key === '') continue;
                 $noRealm = $this->stripRadiusRealm($key);
-                if (isset($onlineLookup[$key]) || ($noRealm !== '' && $noRealm !== $key && isset($onlineLookup[$noRealm]))) {
+                $isMatched = isset($onlineLookup[$key]);
+                if (!$isMatched && $noRealm !== '' && $noRealm !== $key && isset($onlineLookup[$noRealm])) {
+                    $sessionUser = mb_strtolower(trim((string) ($onlineLookup[$noRealm]['username'] ?? '')));
+                    $isMatched = ($sessionUser === $noRealm);
+                }
+                if ($isMatched) {
                     $onlineCustomerIds[] = $snap->id;
                     break;
                 }
