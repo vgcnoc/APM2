@@ -590,6 +590,12 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/reseller-reports', [\App\Http\Controllers\ResellerReportController::class, 'index'])->name('reseller-reports.index');
     });
 
+    // ── Monitoring Penjualan Voucher per Reseller ────────────────
+    Route::middleware(['permission:menu_reseller_voucher_sales'])->group(function () {
+        Route::get('/reseller-voucher-sales', [\App\Http\Controllers\ResellerVoucherSalesController::class, 'index'])->name('reseller-voucher-sales.index');
+        Route::get('/reseller-voucher-sales/{reseller}/detail', [\App\Http\Controllers\ResellerVoucherSalesController::class, 'detail'])->name('reseller-voucher-sales.detail');
+    });
+
     // ── Catat & Hapus Pengeluaran & Pemasukan (Buku Kas & Laporan Keuangan) ──
     Route::middleware(['permission:menu_financial_reports|menu_reseller_reports'])->group(function () {
         Route::post('/expenses', [\App\Http\Controllers\ExpenseController::class, 'store'])->name('expenses.store');

@@ -640,6 +640,15 @@ class VoucherController extends Controller
             });
         }
         
+        // Filter Rentang Tanggal Generate
+        if ($request->filled('start_date') && $request->filled('end_date')) {
+            $query->whereBetween('vouchers.created_at', [$request->start_date . ' 00:00:00', $request->end_date . ' 23:59:59']);
+        } elseif ($request->filled('start_date')) {
+            $query->where('vouchers.created_at', '>=', $request->start_date . ' 00:00:00');
+        } elseif ($request->filled('end_date')) {
+            $query->where('vouchers.created_at', '<=', $request->end_date . ' 23:59:59');
+        }
+
         $this->applyResellerFilter($query);
 
         $vouchers = $query->latest('vouchers.id')->paginate(20)->withQueryString();
@@ -720,6 +729,14 @@ class VoucherController extends Controller
             });
         }
 
+        if ($request->filled('start_date') && $request->filled('end_date')) {
+            $statsBase->whereBetween('vouchers.created_at', [$request->start_date . ' 00:00:00', $request->end_date . ' 23:59:59']);
+        } elseif ($request->filled('start_date')) {
+            $statsBase->where('vouchers.created_at', '>=', $request->start_date . ' 00:00:00');
+        } elseif ($request->filled('end_date')) {
+            $statsBase->where('vouchers.created_at', '<=', $request->end_date . ' 23:59:59');
+        }
+
         $totalCount = (clone $statsBase)->count();
         $availableCount = (clone $statsBase)->where('vouchers.status', 'available')->count();
         $usedCount = (clone $statsBase)->where('vouchers.status', 'used')->count();
@@ -762,6 +779,8 @@ class VoucherController extends Controller
                 'status' => $request->input('status', ''),
                 'reseller_id' => $request->input('reseller_id', ''),
                 'area_id' => $request->input('area_id', ''),
+                'start_date' => $request->input('start_date', ''),
+                'end_date' => $request->input('end_date', ''),
             ],
             'onlineUsernames' => $onlineUsernames,
             'usageStats' => (function() use ($vouchers) {

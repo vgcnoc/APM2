@@ -1288,13 +1288,14 @@ const menuItems = [
         icon: 'credit-card',
         label: 'Keuangan Reseller',
         theme: 'green',
-        active: (url) => ['/reseller-requests', '/reseller-billing', '/reseller-settlements', '/reseller-reports'].some(path => (url || '').startsWith(path)),
-        permission: ['menu_resellers', 'menu_reseller_billing', 'menu_reseller_requests', 'menu_reseller_settlements', 'menu_reseller_reports'],
+        active: (url) => ['/reseller-requests', '/reseller-billing', '/reseller-settlements', '/reseller-reports', '/reseller-voucher-sales'].some(path => (url || '').startsWith(path)),
+        permission: ['menu_resellers', 'menu_reseller_billing', 'menu_reseller_requests', 'menu_reseller_settlements', 'menu_reseller_reports', 'menu_reseller_voucher_sales'],
         children: [
             { href: '/reseller-requests', label: 'Riwayat Saldo', active: (url) => (url || '').startsWith('/reseller-requests'), permission: 'menu_reseller_requests' },
             { href: '/reseller-billing', label: 'Penagihan Kasbon', active: (url) => (url || '').startsWith('/reseller-billing'), permission: 'menu_reseller_billing' },
             { href: '/reseller-settlements', label: 'Pelunasan Kasbon', active: (url) => (url || '').startsWith('/reseller-settlements'), permission: 'menu_reseller_settlements' },
             { href: '/reseller-reports', label: 'Laporan Reseller', active: (url) => (url || '').startsWith('/reseller-reports'), permission: 'menu_reseller_reports' },
+            { href: '/reseller-voucher-sales', label: 'Penjualan Voucher Reseller', active: (url) => (url || '').startsWith('/reseller-voucher-sales'), permission: 'menu_reseller_voucher_sales' },
         ]
     },
 
