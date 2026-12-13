@@ -1339,6 +1339,32 @@ class CustomerController extends Controller
     /**
      * Hapus @realm hanya jika '@' ada di tengah username (posisi > 0), bukan prefix seperti '@VIR576'.
      */
+    /**
+     * Cari sesi online (RADIUS + MikroTik live) untuk kandidat username pelanggan.
+     * Case-insensitive, dan mencegah tabrakan realm (mis. user@vnet.id vs user@vnet.id2).
+     */
+    private function findLiveSessionForCandidates(array $candidates, array $onlineLookup): ?array
+    {
+        foreach ($candidates as $cand) {
+            $key = mb_strtolower(trim((string) $cand));
+            if ($key === '') {
+                continue;
+            }
+            if (isset($onlineLookup[$key])) {
+                return $onlineLookup[$key];
+            }
+            $noRealm = $this->stripRadiusRealm($key);
+            if ($noRealm !== '' && $noRealm !== $key && isset($onlineLookup[$noRealm])) {
+                $sessionUser = mb_strtolower(trim((string) ($onlineLookup[$noRealm]['username'] ?? '')));
+                if ($sessionUser === $noRealm) {
+                    return $onlineLookup[$noRealm];
+                }
+            }
+        }
+
+        return null;
+    }
+
     private function stripRadiusRealm(string $username): string
     {
         $atPos = strpos($username, '@');
@@ -1436,8 +1462,8 @@ class CustomerController extends Controller
         }
 
         // Tentukan Periode Bulan & Tahun (Default: Bulan & Tahun Berjalan)
-        $selectedMonth = (int) ($request->period_month ?: now()->month);
-        $selectedYear = (int) ($request->period_year ?: now()->year);
+        $selectedMonth = max(1, min(12, (int) ($request->period_month ?: now()->month)));
+        $selectedYear = max(2000, min(2100, (int) ($request->period_year ?: now()->year)));
 
         // Base Query Pelanggan Berbayar (Bukan Gratis & Bukan Free Home, Tidak Terminated & Tidak Canceled)
         $baseQuery = Customer::query()
@@ -1463,27 +1489,48 @@ class CustomerController extends Controller
             })
             ->when($request->filled('package_id'), fn ($q) => $q->where('package_id', $request->package_id));
 
-        // 1. Online Usernames & Sessions dari VizBillRadius
-        $onlineSessions = collect();
-        $onlineUsernames = [];
-        try {
-            $onlineSessions = \App\Models\Radius\RadAcct::online()
-                ->orderByDesc('acctstarttime')
-                ->get()
-                ->unique('username')
-                ->keyBy('username');
-            $onlineUsernames = $onlineSessions->keys()->all();
-        } catch (\Exception $e) {
-            $onlineSessions = collect();
-            $onlineUsernames = [];
-        }
-
-        // 2. Statistik Global untuk Pelanggan Berbayar
+        // 1. Statistik Global untuk Pelanggan Berbayar
         $totalPaidCustomers = (clone $baseQuery)->count();
-        $totalMonthlyPotential = (clone $baseQuery)->with('package')->get()->sum(fn($c) => $c->package?->price ?? 0);
+        $packagePrices = InternetPackage::pluck('price', 'id');
+        $totalMonthlyPotential = (float) (clone $baseQuery)
+            ->selectRaw('package_id, COUNT(*) AS total')
+            ->groupBy('package_id')
+            ->pluck('total', 'package_id')
+            ->sum(fn ($qty, $pkgId) => ((float) ($packagePrices[$pkgId] ?? 0)) * (int) $qty);
 
         // Ambil ID semua pelanggan berbayar untuk kalkulasi agregat invoice
         $customerIds = (clone $baseQuery)->pluck('id')->toArray();
+
+        // 2. Sesi online dual-source (RADIUS + MikroTik live): case-insensitive & aman dari tabrakan realm.
+        // Sumber yang sama dengan halaman Monitoring Online, sehingga angka kartu, filter, dan badge baris selalu sinkron.
+        $onlineLookup = [];
+        try {
+            $onlineLookup = $this->getLiveConnectionSessions()['lookup'] ?? [];
+        } catch (\Throwable $e) {
+            $onlineLookup = [];
+        }
+
+        $onlineIds = [];
+        if (!empty($customerIds) && !empty($onlineLookup)) {
+            $ontUsersByCustomer = DB::table('onts')
+                ->whereIn('customer_id', $customerIds)
+                ->get(['customer_id', 'pppoe_user', 'hotspot_user'])
+                ->groupBy('customer_id');
+            $customerCodes = (clone $baseQuery)->pluck('customer_code', 'id');
+
+            foreach ($customerIds as $cid) {
+                $candidates = [];
+                foreach ($ontUsersByCustomer->get($cid, collect()) as $ontRow) {
+                    $candidates[] = $ontRow->pppoe_user;
+                    $candidates[] = $ontRow->hotspot_user;
+                }
+                $candidates[] = $customerCodes[$cid] ?? null;
+
+                if ($this->findLiveSessionForCandidates($candidates, $onlineLookup)) {
+                    $onlineIds[] = $cid;
+                }
+            }
+        }
 
         $selectedPeriodEnd = \Carbon\Carbon::createFromDate($selectedYear, $selectedMonth, 1)->endOfMonth();
 
@@ -1508,7 +1555,9 @@ class CustomerController extends Controller
             ->where('status', '!=', 'cancelled')
             ->with('payments')
             ->get()
-            ->groupBy('customer_id');
+            ->groupBy('customer_id')
+            // Jika ada >1 tagihan di periode yang sama (mis. prorata + reguler), prioritaskan yang masih unpaid/partial
+            ->map(fn ($group) => $group->sortBy(fn ($i) => [in_array($i->status, ['unpaid', 'partial'], true) ? 0 : 1, -$i->id])->values());
 
         // Ambil tunggakan masa lalu (invoice sebelum periode terpilih yang belum paid dan bukan migrasi)
         $pastUnpaidInvoices = \App\Models\Invoice::whereIn('customer_id', $customerIds)
@@ -1530,7 +1579,8 @@ class CustomerController extends Controller
             ->get()
             ->groupBy('customer_id');
 
-        // Hitung statistik pembayaran periode ini
+        // Hitung statistik pembayaran periode ini.
+        // Angka kartu dibuat 1:1 dengan hasil filter tab di bawah (Menunggu Bayar, Jatuh Tempo, Cicilan, dst).
         $paidCount = 0;
         $paidAmount = 0;
         $unpaidCount = 0;
@@ -1538,6 +1588,7 @@ class CustomerController extends Controller
         $overdueCount = 0;
         $overdueAmount = 0;
         $partialCount = 0;
+        $partialAmount = 0;
         $noInvoiceCount = 0;
         $suspendedCount = (clone $baseQuery)->where('status', 'suspended')->count();
 
@@ -1545,19 +1596,29 @@ class CustomerController extends Controller
 
         foreach ($customerIds as $cId) {
             $inv = $periodInvoices->get($cId)?->first();
+            $pastDebt = (float) ($pastUnpaidInvoices->get($cId) ?: collect())
+                ->sum(fn ($i) => $i->status === 'partial' ? $i->remaining : $i->amount);
+
+            $customerOverdue = false;
+            $customerOverdueAmount = 0;
+
             if ($inv) {
+                $isPastDue = $inv->due_date && \Carbon\Carbon::parse($inv->due_date)->startOfDay()->lt($today);
                 if ($inv->status === 'paid') {
                     $paidCount++;
                     $paidAmount += $inv->amount;
                 } elseif ($inv->status === 'partial') {
                     $partialCount++;
                     $paidAmount += $inv->total_paid;
-                    $unpaidAmount += $inv->remaining;
+                    $partialAmount += $inv->remaining;
+                    if ($isPastDue) {
+                        $customerOverdue = true;
+                        $customerOverdueAmount += $inv->remaining;
+                    }
                 } else {
-                    $isOverdue = $inv->due_date && \Carbon\Carbon::parse($inv->due_date)->startOfDay()->lt($today);
-                    if ($isOverdue) {
-                        $overdueCount++;
-                        $overdueAmount += $inv->amount;
+                    if ($isPastDue) {
+                        $customerOverdue = true;
+                        $customerOverdueAmount += $inv->amount;
                     } else {
                         $unpaidCount++;
                         $unpaidAmount += $inv->amount;
@@ -1566,10 +1627,21 @@ class CustomerController extends Controller
             } else {
                 $noInvoiceCount++;
             }
+
+            // Tunggakan bulan-bulan sebelumnya ikut dihitung sebagai piutang jatuh tempo
+            if ($pastDebt > 0) {
+                $customerOverdue = true;
+                $customerOverdueAmount += $pastDebt;
+            }
+
+            if ($customerOverdue) {
+                $overdueCount++;
+                $overdueAmount += $customerOverdueAmount;
+            }
         }
 
-        // Online count
-        $onlineCount = (clone $baseQuery)->whereHas('ont', fn($q) => $q->whereIn('pppoe_user', $onlineUsernames))->count();
+        // Online count (dual-source)
+        $onlineCount = count($onlineIds);
         $offlineCount = max(0, $totalPaidCustomers - $onlineCount);
 
         $stats = [
@@ -1582,6 +1654,7 @@ class CustomerController extends Controller
             'overdue_count' => $overdueCount,
             'overdue_amount' => $overdueAmount,
             'partial_count' => $partialCount,
+            'partial_amount' => $partialAmount,
             'no_invoice_count' => $noInvoiceCount,
             'suspended_count' => $suspendedCount,
             'online_count' => $onlineCount,
@@ -1592,15 +1665,16 @@ class CustomerController extends Controller
         // 3. Query Data Pelanggan Berbayar dengan Filter & Pagination
         $query = (clone $baseQuery)->with(['package', 'areaModel', 'ont.odp', 'user', 'sales']);
 
-        // Filter Koneksi Online / Offline
+        // Filter Koneksi Online / Offline (memakai daftar ID hasil deteksi dual-source yang sama dengan kartu statistik)
         if ($request->filled('connection_status') && in_array($request->connection_status, ['online', 'offline'])) {
             if ($request->connection_status === 'online') {
-                $query->whereHas('ont', fn($oq) => $oq->whereIn('pppoe_user', $onlineUsernames));
-            } elseif ($request->connection_status === 'offline') {
-                $query->where(function($sq) use ($onlineUsernames) {
-                    $sq->whereDoesntHave('ont')
-                       ->orWhereHas('ont', fn($oq) => $oq->whereNotIn('pppoe_user', $onlineUsernames)->orWhereNull('pppoe_user'));
-                });
+                if (empty($onlineIds)) {
+                    $query->whereRaw('0 = 1');
+                } else {
+                    $query->whereIn('customers.id', $onlineIds);
+                }
+            } elseif (!empty($onlineIds)) {
+                $query->whereNotIn('customers.id', $onlineIds);
             }
         }
 
@@ -1698,25 +1772,26 @@ class CustomerController extends Controller
             }
         }
 
-        $perPage = (int) ($request->per_page ?? 15);
+        $perPage = max(5, min(200, (int) ($request->per_page ?? 15)));
         $customers = $query->latest('id')->paginate($perPage)->withQueryString();
 
         // 4. Enrich Customer Collection dengan Data Pembayaran & Sesi Real-Time
-        $customers->getCollection()->transform(function ($c) use ($periodInvoices, $pastUnpaidInvoices, $onlineSessions, $today) {
+        $customers->getCollection()->transform(function ($c) use ($periodInvoices, $pastUnpaidInvoices, $onlineLookup, $today) {
             $inv = $periodInvoices->get($c->id)?->first();
             $pastInvs = $pastUnpaidInvoices->get($c->id) ?: collect();
 
-            // Sesi online VizBillRadius
-            $pppoeUser = $c->ont?->pppoe_user;
-            $hotspotUser = $c->ont?->hotspot_user;
-            $session = ($pppoeUser ? $onlineSessions->get($pppoeUser) : null) ?: ($hotspotUser ? $onlineSessions->get($hotspotUser) : null);
+            // Sesi online dual-source (RADIUS + MikroTik live)
+            $session = $this->findLiveSessionForCandidates(
+                [$c->ont?->pppoe_user, $c->ont?->hotspot_user, $c->customer_code],
+                $onlineLookup
+            );
 
             $c->is_online = !is_null($session);
             $c->online_session = $session ? [
-                'ip' => $session->framedipaddress ?? '-',
-                'mac' => $session->callingstationid ?? '-',
-                'uptime' => $session->liveSessionTime(),
-                'nas_ip' => $session->nasipaddress ?? '-',
+                'ip' => $session['framedipaddress'] ?? '-',
+                'mac' => $session['callingstationid'] ?? '-',
+                'uptime' => (int) ($session['session_time'] ?? 0),
+                'nas_ip' => $session['nasipaddress'] ?? '-',
             ] : null;
 
             // Tunggakan masa lalu

@@ -110,6 +110,10 @@
                         <span class="truncate">Nominal:</span>
                         <span class="text-amber-700 dark:text-amber-400 font-bold font-mono whitespace-nowrap">{{ formatShortRupiah(stats.unpaid_amount) }}</span>
                     </div>
+                    <div v-if="Number(stats.partial_amount || 0) > 0" class="mt-1 text-[10px] text-blue-700 dark:text-blue-400 font-semibold flex items-center justify-between gap-1">
+                        <span class="truncate">Sisa cicilan ({{ Number(stats.partial_count || 0).toLocaleString('id-ID') }}):</span>
+                        <span class="font-mono whitespace-nowrap">{{ formatShortRupiah(stats.partial_amount) }}</span>
+                    </div>
                 </div>
 
                 <!-- Card 4: Menunggak / Overdue -->
@@ -595,7 +599,7 @@
 
                                         <!-- Tombol WhatsApp Pengingat Tagihan (Jika belum bayar / overdue) -->
                                         <a 
-                                            v-if="customer.payment_summary?.status !== 'paid' && customer.phone"
+                                            v-if="customer.phone && canSendReminder(customer)"
                                             :href="getWhatsAppReminderUrl(customer)" 
                                             target="_blank"
                                             class="p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg shadow-2xs transition-all hover:scale-105 active:scale-95"
@@ -813,7 +817,15 @@ const cleanPhone = (phone) => {
     if (!phone) return '';
     let p = String(phone).replace(/\D/g, '');
     if (p.startsWith('0')) p = '62' + p.substring(1);
+    else if (p.startsWith('8')) p = '62' + p;
     return p;
+};
+
+// Pengingat hanya relevan jika ada tagihan berjalan yang belum lunas atau ada tunggakan bulan lalu
+const canSendReminder = (customer) => {
+    const status = customer.payment_summary?.status;
+    if (['unpaid', 'overdue', 'partial'].includes(status)) return true;
+    return Number(customer.payment_summary?.past_debt_amount || 0) > 0;
 };
 
 const getWhatsAppUrl = (customer) => {
@@ -825,14 +837,20 @@ const getWhatsAppReminderUrl = (customer) => {
     const p = cleanPhone(customer.phone);
     const inv = customer.current_invoice;
     const invNum = inv?.invoice_number || '-';
-    const amount = formatRupiah(inv?.remaining || inv?.amount || customer.package?.price || 0);
+    // Total tagihan = tagihan periode berjalan (sisa jika cicilan) + tunggakan bulan sebelumnya
+    const amount = formatRupiah(customer.payment_summary?.total_bill || inv?.remaining || inv?.amount || customer.package?.price || 0);
     const dueDate = inv?.due_date ? formatDate(inv.due_date) : 'Segera';
     const period = props.currentPeriod?.label || '';
+    const pastMonths = Number(customer.payment_summary?.past_debt_months || 0);
+    const pastLine = pastMonths > 0
+        ? `• Tunggakan Sebelumnya: *${formatRupiah(customer.payment_summary.past_debt_amount)}* (${pastMonths} bulan)\n`
+        : '';
 
     const text = `Halo Kak *${customer.name}*,\n\nKami menginformasikan tagihan internet Anda periode *${period}*:\n` +
         `• No. Pelanggan: *${customer.customer_code}*\n` +
         `• No. Tagihan: *${invNum}*\n` +
         `• Paket: *${customer.package?.name || '-'}*\n` +
+        pastLine +
         `• Total Tagihan: *${amount}*\n` +
         `• Jatuh Tempo: *${dueDate}*\n\n` +
         `Mohon dapat melakukan pembayaran sebelum tanggal jatuh tempo agar koneksi internet tetap lancar dan tidak terisolir. Terima kasih! 🙏`;
