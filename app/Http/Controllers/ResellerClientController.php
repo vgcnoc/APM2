@@ -50,6 +50,24 @@ class ResellerClientController extends Controller
     }
 
     /**
+     * Cek apakah akun kemitraan reseller aktif dan tidak dalam status pending.
+     */
+    private function isResellerActive(?Reseller $reseller): bool
+    {
+        return (bool) ($reseller && $reseller->is_active && $reseller->status !== 'pending');
+    }
+
+    /**
+     * Dapatkan nama tampilan reseller yang akurat (model Reseller tidak memiliki kolom name).
+     */
+    private function resolveResellerDisplayName(Reseller $reseller, $user = null): string
+    {
+        $reseller->loadMissing(['customer', 'user']);
+        return trim((string) ($reseller->outlet_name ?: ''))
+            ?: ($reseller->customer?->name ?: ($reseller->user?->name ?: ($user?->name ?: ('Reseller #' . $reseller->id))));
+    }
+
+    /**
      * Dapatkan daftar downline aktif milik Master Biller (bebas akun admin / staff).
      */
     private function getDownlinesData(Reseller $reseller): array
@@ -132,6 +150,12 @@ class ResellerClientController extends Controller
                 return redirect()->route('customer-area.dashboard');
             }
             return redirect()->route('dashboard')->with('error', 'Akun Anda tidak memiliki hak akses sebagai reseller.');
+        }
+
+        if (!$this->isResellerActive($reseller)) {
+            return redirect()->route('login', ['portal' => 'reseller'])->withErrors([
+                'email' => 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.',
+            ]);
         }
 
         $vouchers = Voucher::where('reseller_id', $reseller->id)
@@ -228,6 +252,12 @@ class ResellerClientController extends Controller
             return redirect()->route('dashboard')->with('error', 'Akun Anda tidak memiliki hak akses sebagai reseller.');
         }
 
+        if (!$this->isResellerActive($reseller)) {
+            return redirect()->route('login', ['portal' => 'reseller'])->withErrors([
+                'email' => 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.',
+            ]);
+        }
+
         $customer = $reseller->customer;
         $invoicesQuery = Invoice::with('payments')
             ->where('is_reseller_balance', true);
@@ -241,7 +271,8 @@ class ResellerClientController extends Controller
         if ($request->filled('type')) {
             if ($request->type === 'kasbon') {
                 $invoicesQuery->where(function ($q) {
-                    $q->where('notes', 'like', '%kasbon%')
+                    $q->whereNull('notes')
+                      ->orWhere('notes', 'like', '%kasbon%')
                       ->orWhere('notes', 'not like', '%top up%');
                 });
             } elseif ($request->type === 'topup') {
@@ -301,6 +332,10 @@ class ResellerClientController extends Controller
         
         if (!$reseller) {
             return redirect()->back()->with('error', 'Akun Anda tidak memiliki hak akses sebagai reseller.');
+        }
+
+        if (!$this->isResellerActive($reseller)) {
+            return redirect()->back()->with('error', 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.');
         }
 
         if (!$reseller->canSellVouchers()) {
@@ -495,6 +530,12 @@ class ResellerClientController extends Controller
             return redirect()->route('dashboard')->with('error', 'Akun Anda tidak memiliki hak akses sebagai reseller.');
         }
 
+        if (!$this->isResellerActive($reseller)) {
+            return redirect()->route('login', ['portal' => 'reseller'])->withErrors([
+                'email' => 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.',
+            ]);
+        }
+
         if (!$reseller->canPayBills()) {
             return redirect()->route('client-area.dashboard')->with('error', 'Layanan loket pembayaran tagihan internet belum dibuka untuk akun Anda.');
         }
@@ -550,6 +591,16 @@ class ResellerClientController extends Controller
      */
     public function searchCustomer(Request $request)
     {
+        $user = auth()->user();
+        $reseller = $this->getOrCreateReseller($user);
+        if (!$reseller || !$this->isResellerActive($reseller) || !$reseller->canPayBills()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki hak akses ke fitur pencarian loket pembayaran.',
+                'customers' => [],
+            ], 403);
+        }
+
         $query = trim($request->input('q', ''));
         if (strlen($query) < 2) {
             return response()->json(['success' => true, 'customers' => []]);
@@ -640,6 +691,10 @@ class ResellerClientController extends Controller
             return back()->with('error', 'Akun Anda tidak memiliki hak akses sebagai reseller.');
         }
 
+        if (!$this->isResellerActive($reseller)) {
+            return back()->with('error', 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.');
+        }
+
         if (!$reseller->canPayBills()) {
             return back()->with('error', 'Layanan loket pembayaran tagihan internet belum dibuka untuk akun Anda.');
         }
@@ -647,6 +702,10 @@ class ResellerClientController extends Controller
         // Invoice harus berupa invoice internet pelanggan (bukan invoice reseller sendiri)
         if ($invoice->is_reseller_balance) {
             return back()->with('error', 'Invoice kasbon saldo tidak dapat dibayar melalui loket ini.');
+        }
+
+        if ($invoice->status === 'cancelled') {
+            return back()->with('error', 'Tagihan yang sudah dibatalkan tidak dapat dibayar.');
         }
 
         if ($invoice->status === 'paid') {
@@ -659,46 +718,67 @@ class ResellerClientController extends Controller
         }
         $customer->loadMissing(['areaModel', 'package']);
 
-        // Hitung sisa tagihan yang harus dibayar pelanggan
-        $verifiedPaid = $invoice->payments()->where('status', 'verified')->sum('amount');
-        $invoiceRemaining = max(0, (float) ($invoice->amount - $verifiedPaid));
-
-        if ($invoiceRemaining <= 0) {
-            $invoice->update(['status' => 'paid']);
-            return back()->with('info', 'Tagihan ini sudah lunas.');
-        }
-
-        // Ambil Fee Reseller/Mitra dari paket internet (Hanya berfungsi saat pembayaran via reseller)
-        $feeReseller = (float) ($customer->package?->fee_reseller ?? 0);
-        // Reseller hanya membayar harga modal: Tagihan - Fee Reseller
-        $costToDeduct = max(0, $invoiceRemaining - $feeReseller);
-
-        // Validasi kecukupan saldo modal reseller
-        if ((float) $reseller->balance < $costToDeduct) {
-            $kurang = $costToDeduct - (float) $reseller->balance;
-            return back()->with('error', 'Saldo dompet Anda tidak mencukupi! Butuh modal Rp ' . number_format($costToDeduct, 0, ',', '.') . ' (Tagihan Rp ' . number_format($invoiceRemaining, 0, ',', '.') . ' - Fee Reseller Rp ' . number_format($feeReseller, 0, ',', '.') . '). Saldo saat ini: Rp ' . number_format($reseller->balance, 0, ',', '.') . '. Kurang Rp ' . number_format($kurang, 0, ',', '.') . '. Silakan isi saldo terlebih dahulu.');
-        }
+        $resellerDisplayName = $this->resolveResellerDisplayName($reseller, $user);
 
         \Illuminate\Support\Facades\DB::beginTransaction();
         try {
-            // 1. Potong saldo modal reseller seharga modal (Tagihan - Fee Reseller)
-            $reseller->balance -= $costToDeduct;
-            $reseller->save();
+            // Lock invoice & reseller secara atomik untuk mencegah race condition / double-payment / overdraft
+            $lockedInvoice = Invoice::lockForUpdate()->findOrFail($invoice->id);
+            if ($lockedInvoice->is_reseller_balance) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Invoice kasbon saldo tidak dapat dibayar melalui loket ini.');
+            }
+            if ($lockedInvoice->status === 'cancelled') {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Tagihan yang sudah dibatalkan tidak dapat dibayar.');
+            }
+            if ($lockedInvoice->status === 'paid') {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('info', 'Tagihan ini sudah lunas sebelumnya.');
+            }
 
-            $refNumber = 'LOKET-' . date('YmdHis') . '-' . $reseller->id;
+            $verifiedPaid = $lockedInvoice->payments()->where('status', 'verified')->sum('amount');
+            $invoiceRemaining = max(0, (float) ($lockedInvoice->amount - $verifiedPaid));
+
+            if ($invoiceRemaining <= 0) {
+                $lockedInvoice->update(['status' => 'paid']);
+                \Illuminate\Support\Facades\DB::commit();
+                return back()->with('info', 'Tagihan ini sudah lunas.');
+            }
+
+            $feeReseller = (float) ($customer->package?->fee_reseller ?? 0);
+            $costToDeduct = max(0, $invoiceRemaining - $feeReseller);
+
+            $lockedReseller = Reseller::lockForUpdate()->findOrFail($reseller->id);
+            if (!$this->isResellerActive($lockedReseller)) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Akun kemitraan reseller Anda sedang nonaktif.');
+            }
+
+            if ((float) $lockedReseller->balance < $costToDeduct) {
+                $kurang = $costToDeduct - (float) $lockedReseller->balance;
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Saldo dompet Anda tidak mencukupi! Butuh modal Rp ' . number_format($costToDeduct, 0, ',', '.') . ' (Tagihan Rp ' . number_format($invoiceRemaining, 0, ',', '.') . ' - Fee Reseller Rp ' . number_format($feeReseller, 0, ',', '.') . '). Saldo saat ini: Rp ' . number_format($lockedReseller->balance, 0, ',', '.') . '. Kurang Rp ' . number_format($kurang, 0, ',', '.') . '. Silakan isi saldo terlebih dahulu.');
+            }
+
+            // 1. Potong saldo modal reseller seharga modal (Tagihan - Fee Reseller)
+            $lockedReseller->balance = (float) $lockedReseller->balance - $costToDeduct;
+            $lockedReseller->save();
+
+            $refNumber = 'LOKET-' . date('YmdHis') . '-' . $lockedReseller->id;
 
             // 2. Catat mutasi debet saldo reseller
             \App\Models\ResellerTransaction::create([
-                'reseller_id' => $reseller->id,
+                'reseller_id' => $lockedReseller->id,
                 'type' => 'debit',
                 'amount' => $costToDeduct,
-                'description' => "Bayar Tagihan Internet: {$customer->name} ({$customer->customer_code}) - Faktur: {$invoice->invoice_number} (Tagihan: Rp " . number_format($invoiceRemaining, 0, ',', '.') . ", Fee Mitra: Rp " . number_format($feeReseller, 0, ',', '.') . ", Modal Terpotong: Rp " . number_format($costToDeduct, 0, ',', '.') . ")",
-                'reference_id' => $invoice->invoice_number,
+                'description' => "Bayar Tagihan Internet: {$customer->name} ({$customer->customer_code}) - Faktur: {$lockedInvoice->invoice_number} (Tagihan: Rp " . number_format($invoiceRemaining, 0, ',', '.') . ", Fee Mitra: Rp " . number_format($feeReseller, 0, ',', '.') . ", Modal Terpotong: Rp " . number_format($costToDeduct, 0, ',', '.') . ")",
+                'reference_id' => $lockedInvoice->invoice_number,
             ]);
 
             // 3. Buat data pembayaran terverifikasi untuk invoice pelanggan dengan nominal penuh tagihan
             $payment = \App\Models\Payment::create([
-                'invoice_id' => $invoice->id,
+                'invoice_id' => $lockedInvoice->id,
                 'customer_id' => $customer->id,
                 'amount' => $invoiceRemaining,
                 'payment_method' => 'reseller_balance',
@@ -706,46 +786,69 @@ class ResellerClientController extends Controller
                 'payment_date' => Carbon::now(),
                 'reference_number' => $refNumber,
                 'status' => 'verified',
-                'notes' => "Dibayar di Loket Mitra: {$reseller->name} (User: {$user->name}) via Potong Saldo Modal [Tagihan: Rp " . number_format($invoiceRemaining, 0, ',', '.') . ", Modal: Rp " . number_format($costToDeduct, 0, ',', '.') . ", Fee: Rp " . number_format($feeReseller, 0, ',', '.') . "]",
+                'notes' => "Dibayar di Loket Mitra: {$resellerDisplayName} (User: {$user->name}) via Potong Saldo Modal [Tagihan: Rp " . number_format($invoiceRemaining, 0, ',', '.') . ", Modal: Rp " . number_format($costToDeduct, 0, ',', '.') . ", Fee: Rp " . number_format($feeReseller, 0, ',', '.') . "]",
                 'collected_by' => $user->id,
             ]);
 
             // 4. Update status invoice menjadi lunas
-            $invoice->update([
+            $lockedInvoice->update([
                 'status' => 'paid',
                 'payment_channel' => 'SALDO_RESELLER',
             ]);
 
-            // 4b. Jika Reseller ini adalah Downline dari Master Reseller, berikan Royalti Override Komisi ke Master Reseller!
-            if ($reseller->parent_id && $reseller->master && $reseller->master->is_active) {
-                $master = $reseller->master;
-                $overrideFee = (float) ($master->override_fee ?: Setting::get('master_reseller_override_fee', 500));
-                if ($overrideFee > 0) {
-                    $master->increment('balance', $overrideFee);
-                    ResellerTransaction::create([
-                        'reseller_id' => $master->id,
-                        'type' => 'credit',
-                        'amount' => $overrideFee,
-                        'description' => "Royalti Transaksi Sub-Reseller (" . ($reseller->customer?->name ?: $user->name) . "): Bayar Tagihan Pelanggan {$customer->name} (Faktur: {$invoice->invoice_number})",
-                        'reference_id' => 'OVR-' . $payment->id,
-                    ]);
-                }
-            }
-
-            // 5. Jika pelanggan sedang diisolir (suspended), otomatis aktifkan kembali & sync RADIUS
-            if ($customer->status === 'suspended') {
-                $customer->update(['status' => 'active']);
-
-                if (class_exists(\App\Services\RadiusService::class)) {
-                    try {
-                        app(\App\Services\RadiusService::class)->syncCustomer($customer);
-                    } catch (\Exception $re) {
-                        \Illuminate\Support\Facades\Log::warning('[Biller] Radius sync failed: ' . $re->getMessage());
+            // 4b. Jika Reseller ini adalah Downline dari Master Reseller aktif, berikan Royalti Override Komisi
+            if ($lockedReseller->parent_id) {
+                $lockedMaster = Reseller::lockForUpdate()->find($lockedReseller->parent_id);
+                if ($lockedMaster && $this->isResellerActive($lockedMaster)) {
+                    $overrideFee = (float) ($lockedMaster->override_fee ?: Setting::get('master_reseller_override_fee', 500));
+                    if ($overrideFee > 0) {
+                        $lockedMaster->increment('balance', $overrideFee);
+                        ResellerTransaction::create([
+                            'reseller_id' => $lockedMaster->id,
+                            'type' => 'credit',
+                            'amount' => $overrideFee,
+                            'description' => "Royalti Transaksi Sub-Reseller ({$resellerDisplayName}): Bayar Tagihan Pelanggan {$customer->name} (Faktur: {$lockedInvoice->invoice_number})",
+                            'reference_id' => 'OVR-' . $payment->id,
+                        ]);
                     }
                 }
             }
 
+            // 5. Buka isolir pelanggan HANYA jika sudah tidak ada tagihan internet lain yang menunggak
+            $hasOtherUnpaid = Invoice::where('customer_id', $customer->id)
+                ->where('id', '!=', $lockedInvoice->id)
+                ->where('is_reseller_balance', false)
+                ->where('invoice_number', 'not like', 'INV-MIG-%')
+                ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+                ->exists();
+
+            $wasIsolated = $customer->status === 'suspended'
+                || !empty($customer->billing_isolated_at)
+                || $customer->service_status === 'isolir';
+
+            $serviceReactivated = false;
+            if ($wasIsolated && !$hasOtherUnpaid) {
+                $restoreData = [
+                    'status' => 'active',
+                    'billing_isolated_at' => null,
+                ];
+                if ($customer->service_status === 'isolir') {
+                    $restoreData['service_status'] = 'berbayar';
+                }
+                $customer->forceFill($restoreData)->save();
+                $serviceReactivated = true;
+            }
+
             \Illuminate\Support\Facades\DB::commit();
+
+            // Sync RADIUS setelah commit transaksi DB agar tidak menahan row lock saat komunikasi ke RADIUS/MikroTik
+            if ($serviceReactivated && class_exists(\App\Services\RadiusService::class)) {
+                try {
+                    app(\App\Services\RadiusService::class)->syncCustomer($customer->fresh());
+                } catch (\Exception $re) {
+                    \Illuminate\Support\Facades\Log::warning('[Biller] Radius sync failed: ' . $re->getMessage());
+                }
+            }
 
             $receiptKtpUrl = null;
             if ($customer->identity_photo) {
@@ -755,13 +858,19 @@ class ResellerClientController extends Controller
                     : asset('storage/' . $cleanPhoto);
             }
 
+            $statusSuffix = $serviceReactivated
+                ? ' Layanan internet langsung aktif kembali.'
+                : ($wasIsolated && $hasOtherUnpaid
+                    ? ' Catatan: Pelanggan masih memiliki tagihan lain yang belum lunas sehingga isolir dibuka otomatis setelah seluruh tunggakan lunas.'
+                    : '');
+
             return back()->with([
-                'success' => "Pembayaran tagihan {$customer->name} sebesar Rp " . number_format($invoiceRemaining, 0, ',', '.') . " BERHASIL! Saldo modal terpotong Rp " . number_format($costToDeduct, 0, ',', '.') . " (Fee Keuntungan Mitra: Rp " . number_format($feeReseller, 0, ',', '.') . "). Layanan internet langsung aktif.",
+                'success' => "Pembayaran tagihan {$customer->name} sebesar Rp " . number_format($invoiceRemaining, 0, ',', '.') . " BERHASIL! Saldo modal terpotong Rp " . number_format($costToDeduct, 0, ',', '.') . " (Fee Keuntungan Mitra: Rp " . number_format($feeReseller, 0, ',', '.') . ").{$statusSuffix}",
                 'billerReceipt' => [
                     'payment_id' => $payment->id,
                     'reference_number' => $refNumber,
                     'payment_date' => Carbon::now()->translatedFormat('d F Y H:i:s'),
-                    'reseller_name' => $reseller->name ?: $user->name,
+                    'reseller_name' => $resellerDisplayName,
                     'customer_code' => $customer->customer_code,
                     'customer_name' => $customer->name,
                     'customer_phone' => $customer->phone,
@@ -769,14 +878,14 @@ class ResellerClientController extends Controller
                     'customer_area' => $customer->areaModel?->name ?? $customer->area ?? '-',
                     'identity_photo_url' => $receiptKtpUrl,
                     'package_name' => $customer->package?->name ?? 'Internet Rumah',
-                    'invoice_number' => $invoice->invoice_number,
-                    'period' => $invoice->period_label,
+                    'invoice_number' => $lockedInvoice->invoice_number,
+                    'period' => $lockedInvoice->period_label,
                     'amount' => $invoiceRemaining,
                     'fee_reseller' => $feeReseller,
                     'modal_cost' => $costToDeduct,
                     'admin_fee' => 2500,
                     'total_collected' => $invoiceRemaining + 2500,
-                    'remaining_balance' => (float) $reseller->balance,
+                    'remaining_balance' => (float) $lockedReseller->balance,
                 ]
             ]);
 
@@ -798,6 +907,10 @@ class ResellerClientController extends Controller
             return back()->with('error', 'Hanya Master Reseller / Distributor yang memiliki hak untuk mentransfer saldo ke loket binaan.');
         }
 
+        if (!$this->isResellerActive($reseller)) {
+            return back()->with('error', 'Akun kemitraan Master Reseller Anda sedang nonaktif.');
+        }
+
         $validated = $request->validate([
             'target_reseller_id' => 'required|exists:resellers,id',
             'amount' => 'required|numeric|min:10000',
@@ -810,47 +923,80 @@ class ResellerClientController extends Controller
         ]);
 
         $amount = (float) $validated['amount'];
-        if ((float) $reseller->balance < $amount) {
-            return back()->with('error', 'Saldo modal Anda tidak mencukupi! Saldo saat ini: Rp ' . number_format($reseller->balance, 0, ',', '.') . ', dibutuhkan Rp ' . number_format($amount, 0, ',', '.'));
-        }
+        $targetId = (int) $validated['target_reseller_id'];
 
-        $target = Reseller::with(['customer', 'user'])->findOrFail($validated['target_reseller_id']);
-        if ($target->id === $reseller->id) {
+        if ($targetId === (int) $reseller->id) {
             return back()->with('error', 'Tidak dapat mentransfer saldo ke akun sendiri.');
-        }
-
-        if ($target->isMaster()) {
-            return back()->with('error', 'Tidak dapat mentransfer saldo P2P ke sesama Master Biller.');
-        }
-
-        $targetUser = $target->user;
-        $targetUserRole = strtolower(trim((string) ($targetUser?->role ?? '')));
-        if (in_array($targetUserRole, ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'teknisi', 'cs', 'finance', 'manager']) || $targetUser?->email === 'admin@isp.local') {
-            return back()->with('error', 'Tidak dapat mentransfer saldo ke akun Administrator atau Staf.');
-        }
-
-        if ($target->parent_id && $target->parent_id !== $reseller->id) {
-            return back()->with('error', 'Sub-Reseller ini terdaftar di bawah naungan Master Reseller lain.');
         }
 
         \Illuminate\Support\Facades\DB::beginTransaction();
         try {
-            if (empty($target->parent_id)) {
-                $target->parent_id = $reseller->id;
-                $target->save();
+            // Lock kedua akun reseller secara deterministik berdasarkan urutan ID agar bebas deadlock & race condition
+            $firstId = min((int) $reseller->id, $targetId);
+            $secondId = max((int) $reseller->id, $targetId);
+            $lockedRows = Reseller::with(['customer', 'user'])
+                ->whereIn('id', [$firstId, $secondId])
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $lockedSender = $lockedRows->get((int) $reseller->id);
+            $lockedTarget = $lockedRows->get($targetId);
+
+            if (!$lockedSender || !$lockedTarget) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Data akun reseller pengirim atau tujuan tidak ditemukan.');
             }
 
-            $reseller->decrement('balance', $amount);
-            $target->increment('balance', $amount);
+            if (!$this->isResellerActive($lockedSender)) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Akun kemitraan Master Reseller Anda sedang nonaktif.');
+            }
 
-            $ref = 'TRF-' . date('YmdHis') . '-' . $reseller->id . '-' . $target->id;
-            $targetName = $target->customer?->name ?: $target->user?->name;
-            $masterName = $reseller->customer?->name ?: $reseller->user?->name;
+            if (!$this->isResellerActive($lockedTarget)) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Tidak dapat mentransfer saldo ke akun reseller yang berstatus nonaktif atau belum disetujui.');
+            }
+
+            if ($lockedTarget->isMaster()) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Tidak dapat mentransfer saldo P2P ke sesama Master Biller.');
+            }
+
+            $targetUser = $lockedTarget->user;
+            $targetUserRole = strtolower(trim((string) ($targetUser?->role ?? '')));
+            if (in_array($targetUserRole, ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'teknisi', 'cs', 'finance', 'manager'], true) || $targetUser?->email === 'admin@isp.local') {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Tidak dapat mentransfer saldo ke akun Administrator atau Staf.');
+            }
+
+            if ($lockedTarget->parent_id && (int) $lockedTarget->parent_id !== (int) $lockedSender->id) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Sub-Reseller ini terdaftar di bawah naungan Master Reseller lain.');
+            }
+
+            if ((float) $lockedSender->balance < $amount) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Saldo modal Anda tidak mencukupi! Saldo saat ini: Rp ' . number_format($lockedSender->balance, 0, ',', '.') . ', dibutuhkan Rp ' . number_format($amount, 0, ',', '.'));
+            }
+
+            // Catatan keamanan: JANGAN ubah $lockedTarget->parent_id secara diam-diam saat transfer P2P
+            // (keterikatan sponsor/downline hanya ditetapkan saat pendaftaran kode referral atau oleh Admin).
+            $lockedSender->balance = (float) $lockedSender->balance - $amount;
+            $lockedSender->save();
+
+            $lockedTarget->balance = (float) $lockedTarget->balance + $amount;
+            $lockedTarget->save();
+
+            $ref = 'TRF-' . date('YmdHis') . '-' . $lockedSender->id . '-' . $lockedTarget->id;
+            $targetName = $this->resolveResellerDisplayName($lockedTarget);
+            $masterName = $this->resolveResellerDisplayName($lockedSender, $user);
             $noteText = !empty($validated['notes']) ? " ({$validated['notes']})" : '';
 
             // 1. Debet Saldo Master
             ResellerTransaction::create([
-                'reseller_id' => $reseller->id,
+                'reseller_id' => $lockedSender->id,
                 'type' => 'debit',
                 'amount' => $amount,
                 'description' => "Transfer Saldo ke Sub-Reseller: {$targetName}{$noteText}",
@@ -859,7 +1005,7 @@ class ResellerClientController extends Controller
 
             // 2. Kredit Saldo Sub-Reseller
             ResellerTransaction::create([
-                'reseller_id' => $target->id,
+                'reseller_id' => $lockedTarget->id,
                 'type' => 'credit',
                 'amount' => $amount,
                 'description' => "Terima Saldo dari Master Reseller: {$masterName}{$noteText}",
@@ -882,8 +1028,8 @@ class ResellerClientController extends Controller
     {
         $user = auth()->user();
         $reseller = $this->getOrCreateReseller($user);
-        if (!$reseller) {
-            return redirect()->back()->with('error', 'Akun reseller tidak ditemukan.');
+        if (!$reseller || !$this->isResellerActive($reseller)) {
+            return redirect()->back()->with('error', 'Akun reseller tidak ditemukan atau sedang nonaktif.');
         }
 
         $validated = $request->validate([

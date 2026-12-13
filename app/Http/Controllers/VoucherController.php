@@ -1468,11 +1468,17 @@ class VoucherController extends Controller
             || ($user->reseller && !$isAdminLike)
         );
 
-        // Reseller atau biller tidak boleh membuat voucher gratis sama sekali
+        // Reseller atau biller tidak boleh membuat voucher gratis, tidak boleh bypass potong saldo, dan wajib berstatus aktif
+        $lockedActorReseller = null;
         if ($isResellerUser) {
             $isFree = false;
-            $reseller = $user->reseller ?: ($user->customer?->reseller);
-            if ($reseller && !$reseller->canSellVouchers()) {
+            $lockedActorReseller = $this->getOrCreateReseller($user);
+            if (!$lockedActorReseller || !$lockedActorReseller->is_active || $lockedActorReseller->status === 'pending') {
+                return redirect()->back()->withErrors([
+                    'voucher_profile_id' => 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.'
+                ])->withInput();
+            }
+            if (!$lockedActorReseller->canSellVouchers()) {
                 return redirect()->back()->withErrors([
                     'voucher_profile_id' => 'Layanan penjualan voucher hotspot belum dibuka untuk akun Anda.'
                 ])->withInput();
@@ -1511,6 +1517,9 @@ class VoucherController extends Controller
             }
             if ($isResellerUser && $profile->price <= 0) {
                 return redirect()->back()->withErrors(['voucher_profile_id' => 'Paket voucher gratis tidak dapat dijual oleh reseller.'])->withInput();
+            }
+            if ($isResellerUser && $user->voucherProfiles()->exists() && !$user->voucherProfiles()->where('voucher_profiles.id', $profile->id)->exists()) {
+                return redirect()->back()->withErrors(['voucher_profile_id' => "Akun Anda tidak memiliki hak akses untuk menjual profil voucher '{$profile->name}'."])->withInput();
             }
             if ($profile->price <= 0) {
                 $isFree = true;
@@ -1555,12 +1564,13 @@ class VoucherController extends Controller
                 $password = trim($validated['password']);
             }
 
-            $targetResellerId = $validated['reseller_id'] ?? null;
-            if (!$targetResellerId && $isResellerUser) {
-                $autoReseller = $this->getOrCreateReseller($user);
-                if ($autoReseller) {
-                    $targetResellerId = $autoReseller->id;
-                }
+            // Keamanan: Reseller WAJIB memakai ID reseller miliknya sendiri dan WAJIB potong saldo (cegah IDOR & bypass reseller_payment=cash)
+            if ($isResellerUser) {
+                $targetResellerId = $lockedActorReseller->id;
+                $resellerPayment = 'balance';
+            } else {
+                $targetResellerId = $validated['reseller_id'] ?? null;
+                $resellerPayment = $request->input('reseller_payment', 'balance');
             }
 
             // Normalisasi nomor telepon pembeli jika diisi (08xxx / 628xxx)
@@ -1575,15 +1585,20 @@ class VoucherController extends Controller
             }
 
             $reseller = null;
-            $resellerPayment = $request->input('reseller_payment', 'balance');
             $voucher = null;
 
             try {
-                \DB::transaction(function () use ($validated, $profile, $targetResellerId, $isFree, $resellerPayment, $username, $password, $buyerPhone, $activeCompanyId, &$voucher) {
+                \DB::transaction(function () use ($validated, $profile, $targetResellerId, $isFree, $isResellerUser, $resellerPayment, $username, $password, $buyerPhone, $activeCompanyId, &$voucher) {
                     if (!empty($targetResellerId) && !$isFree) {
                         $reseller = Reseller::lockForUpdate()->find($targetResellerId);
+                        if (!$reseller) {
+                            throw new \Exception('Data akun reseller tidak ditemukan.');
+                        }
+                        if ($isResellerUser && (!$reseller->is_active || $reseller->status === 'pending')) {
+                            throw new \Exception('Akun kemitraan reseller sedang nonaktif.');
+                        }
                         $costPerVoucher = max(0, (float)$profile->price - (float)($profile->fee_reseller ?? 0));
-                        if ($reseller && $resellerPayment === 'balance') {
+                        if ($resellerPayment === 'balance') {
                             if ($reseller->balance < $costPerVoucher) {
                                 throw new \Exception('Saldo reseller tidak mencukupi (Butuh Rp ' . number_format($costPerVoucher, 0, ',', '.') . ', Saldo: Rp ' . number_format($reseller->balance, 0, ',', '.') . ').');
                             }
@@ -1656,20 +1671,23 @@ class VoucherController extends Controller
         if ($isResellerUser && $profile->price <= 0) {
             return redirect()->back()->withErrors(['voucher_profile_id' => 'Paket voucher gratis tidak dapat dijual oleh reseller.'])->withInput();
         }
+        if ($isResellerUser && $user->voucherProfiles()->exists() && !$user->voucherProfiles()->where('voucher_profiles.id', $profile->id)->exists()) {
+            return redirect()->back()->withErrors(['voucher_profile_id' => "Akun Anda tidak memiliki hak akses untuk menjual profil voucher '{$profile->name}'."])->withInput();
+        }
         if ($profile->price <= 0) {
             $isFree = true;
         }
 
-        $targetResellerId = $validated['reseller_id'] ?? null;
-        if (!$targetResellerId && $isResellerUser) {
-            $autoReseller = $this->getOrCreateReseller($user);
-            if ($autoReseller) {
-                $targetResellerId = $autoReseller->id;
-            }
+        // Keamanan: Reseller WAJIB memakai ID reseller miliknya sendiri dan WAJIB potong saldo (cegah IDOR & bypass reseller_payment=cash)
+        if ($isResellerUser) {
+            $targetResellerId = $lockedActorReseller->id;
+            $resellerPayment = 'balance';
+        } else {
+            $targetResellerId = $validated['reseller_id'] ?? null;
+            $resellerPayment = $request->input('reseller_payment', 'balance');
         }
 
         $reseller = null;
-        $resellerPayment = $request->input('reseller_payment', 'balance');
         $costPerVoucher = max(0, (float)$profile->price - (float)($profile->fee_reseller ?? 0));
         $totalPrice = $costPerVoucher * $validated['amount'];
 
@@ -1811,25 +1829,29 @@ class VoucherController extends Controller
         }
 
         try {
-            \DB::transaction(function () use ($targetResellerId, $isFree, $profile, $validated, $resellerPayment, $costPerVoucher, $totalPrice, $vouchers) {
+            \DB::transaction(function () use ($targetResellerId, $isFree, $isResellerUser, $profile, $validated, $resellerPayment, $costPerVoucher, $totalPrice, $vouchers) {
                 if (!empty($targetResellerId) && !$isFree && $resellerPayment === 'balance') {
                     $reseller = Reseller::lockForUpdate()->find($targetResellerId);
-                    if ($reseller) {
-                        if ($reseller->balance < $totalPrice) {
-                            throw new \Exception('Saldo reseller tidak mencukupi (Butuh Rp ' . number_format($totalPrice, 0, ',', '.') . ', Saldo: Rp ' . number_format($reseller->balance, 0, ',', '.') . ').');
-                        }
-
-                        $reseller->balance -= $totalPrice;
-                        $reseller->save();
-
-                        \App\Models\ResellerTransaction::create([
-                            'reseller_id' => $reseller->id,
-                            'type' => 'debit',
-                            'amount' => $totalPrice,
-                            'description' => "Pembelian {$validated['amount']} Voucher {$profile->name} (Modal: Rp " . number_format($costPerVoucher, 0, ',', '.') . "/voucher)",
-                            'reference_id' => 'VOUCHER-GEN',
-                        ]);
+                    if (!$reseller) {
+                        throw new \Exception('Data akun reseller tidak ditemukan.');
                     }
+                    if ($isResellerUser && (!$reseller->is_active || $reseller->status === 'pending')) {
+                        throw new \Exception('Akun kemitraan reseller sedang nonaktif.');
+                    }
+                    if ($reseller->balance < $totalPrice) {
+                        throw new \Exception('Saldo reseller tidak mencukupi (Butuh Rp ' . number_format($totalPrice, 0, ',', '.') . ', Saldo: Rp ' . number_format($reseller->balance, 0, ',', '.') . ').');
+                    }
+
+                    $reseller->balance -= $totalPrice;
+                    $reseller->save();
+
+                    \App\Models\ResellerTransaction::create([
+                        'reseller_id' => $reseller->id,
+                        'type' => 'debit',
+                        'amount' => $totalPrice,
+                        'description' => "Pembelian {$validated['amount']} Voucher {$profile->name} (Modal: Rp " . number_format($costPerVoucher, 0, ',', '.') . "/voucher)",
+                        'reference_id' => 'VOUCHER-GEN',
+                    ]);
                 }
 
                 // Chunk insert vouchers to keep queries light and safe
@@ -2005,6 +2027,14 @@ class VoucherController extends Controller
         }
 
         if (!empty($customerIds)) {
+            $user = auth()->user();
+            $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower(trim((string) ($user->role ?? ''))), ['admin', 'super admin', 'superadmin', 'super-admin'], true));
+            $canPrintCustomerFree = $isAdminLike
+                || ($user && ($user->can('menu_vouchers_free') || $user->can('vouchers_free_print') || $user->can('menu_customers_all') || $user->can('customers_active_view')));
+            if (!$canPrintCustomerFree || session('login_portal') === 'reseller') {
+                abort(403, 'Anda tidak memiliki hak akses untuk mencetak kartu hotspot gratis pelanggan.');
+            }
+
             $freeProfile = VoucherProfile::where('is_customer_free', true)->first()
                 ?? new VoucherProfile([
                     'name' => 'Hotspot Gratis Pelanggan',
@@ -2241,6 +2271,11 @@ class VoucherController extends Controller
      */
     public function checkExpiredNow(Request $request)
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin() && !$user->can('menu_vouchers_free') && !$user->can('menu_vouchers')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk memeriksa status voucher expired.');
+        }
+
         $expiredCount = self::checkAndExpireVouchers();
         return redirect()->back()->with('success', "Pemeriksaan selesai. {$expiredCount} voucher ditandai sebagai expired.");
     }

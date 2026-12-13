@@ -9,8 +9,25 @@ use Inertia\Inertia;
 
 class VoucherProfileController extends Controller
 {
+    private function authorizeProfileAccess(): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(401, 'Silakan login terlebih dahulu.');
+        }
+
+        $isAdmin = (method_exists($user, 'isAdmin') && $user->isAdmin())
+            || in_array(strtolower(trim((string) ($user->role ?? ''))), ['admin', 'super admin', 'superadmin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin']));
+
+        if (!$isAdmin && !$user->can('menu_vouchers_profiles')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengelola profil voucher.');
+        }
+    }
+
     public function index()
     {
+        $this->authorizeProfileAccess();
         $profiles = VoucherProfile::withCount([
             'vouchers',
             'vouchers as available_vouchers_count' => function ($q) {
@@ -45,6 +62,7 @@ class VoucherProfileController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorizeProfileAccess();
         $isCustomerFree = $request->boolean('is_customer_free');
 
         if ($isCustomerFree && VoucherProfile::where('is_customer_free', true)->exists()) {
@@ -113,6 +131,7 @@ class VoucherProfileController extends Controller
 
     public function update(Request $request, VoucherProfile $voucherProfile)
     {
+        $this->authorizeProfileAccess();
         $isCustomerFree = $request->boolean('is_customer_free') || $voucherProfile->is_customer_free;
 
         if ($request->boolean('is_customer_free') && !$voucherProfile->is_customer_free) {
@@ -183,6 +202,7 @@ class VoucherProfileController extends Controller
 
     public function syncSingle(VoucherProfile $voucherProfile)
     {
+        $this->authorizeProfileAccess();
         try {
             app(RadiusService::class)->syncVoucherProfile($voucherProfile);
             return redirect()->back()->with('success', "Profil \"{$voucherProfile->name}\" berhasil disinkronkan ke VizBillRadius & MikroTik.");
@@ -194,6 +214,7 @@ class VoucherProfileController extends Controller
 
     public function syncAll()
     {
+        $this->authorizeProfileAccess();
         try {
             $radius = app(RadiusService::class);
             $profiles = VoucherProfile::all();
@@ -211,6 +232,7 @@ class VoucherProfileController extends Controller
 
     public function destroy(VoucherProfile $voucherProfile)
     {
+        $this->authorizeProfileAccess();
         if ($voucherProfile->is_customer_free) {
             return redirect()->back()->with('error', 'Profil khusus voucher gratis pelanggan tidak dapat dihapus karena digunakan oleh sistem aktivasi pelanggan.');
         }

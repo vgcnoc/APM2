@@ -16,7 +16,7 @@
                         </span>
                         <span class="text-xs text-gray-300">•</span>
                         <span class="text-xs font-medium text-gray-500">
-                            {{ reseller.name || 'Mitra Reseller' }}
+                            {{ reseller.outlet_name || reseller.customer?.name || $page.props.auth?.user?.name || 'Mitra Reseller' }}
                         </span>
                     </div>
                     <h1 class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight leading-snug">
@@ -985,7 +985,7 @@ const openReceiptFromPayment = (pay) => {
         payment_id: pay.id,
         reference_number: pay.reference_number || ('PAY-' + pay.id),
         payment_date: pay.payment_date ? new Date(pay.payment_date).toLocaleString('id-ID') : '-',
-        reseller_name: props.reseller.name || 'Mitra Reseller',
+        reseller_name: props.reseller.outlet_name || props.reseller.customer?.name || props.reseller.user?.name || 'Mitra Reseller',
         customer_code: pay.customer?.customer_code || '-',
         customer_name: pay.customer?.name || '-',
         customer_phone: pay.customer?.phone || '',

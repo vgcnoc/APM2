@@ -118,6 +118,10 @@ class PaymentGatewayController extends Controller
             return back()->with('error', 'Akun Anda tidak terdaftar sebagai reseller.');
         }
 
+        if (!$reseller->is_active || $reseller->status === 'pending') {
+            return back()->with('error', 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.');
+        }
+
         $minDeposit = $reseller->isMaster()
             ? (int) \App\Models\Setting::get('biller_min_deposit', \App\Models\Setting::get('master_reseller_min_deposit', 2000000))
             : (int) \App\Models\Setting::get('reseller_min_deposit', 20000);
@@ -540,6 +544,19 @@ class PaymentGatewayController extends Controller
     public function simulateSuccess(Request $request, Invoice $invoice)
     {
         $this->authorizeInvoiceAccess($request, $invoice);
+
+        $user = $request->user();
+        $role = strtolower(trim((string) ($user?->role ?? '')));
+        $isAdmin = $user && (
+            (method_exists($user, 'isAdmin') && $user->isAdmin())
+            || in_array($role, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin']))
+        );
+
+        if (!$isAdmin) {
+            abort(403, 'Hanya Administrator yang diizinkan menjalankan simulasi pembayaran sandbox.');
+        }
+
         $publicConfig = $this->pgService->getPublicConfig($invoice->company_id);
         if ($publicConfig['is_production']) {
             Log::warning('[PaymentGateway] Blocked simulateSuccess attempt in production', [

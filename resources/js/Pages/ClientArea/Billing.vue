@@ -13,7 +13,7 @@
                         </span>
                         <span class="text-xs text-gray-300">•</span>
                         <span class="text-xs font-medium text-gray-500 truncate">
-                            {{ reseller.name || 'Mitra Reseller' }}
+                            {{ reseller.outlet_name || reseller.customer?.name || $page.props.auth?.user?.name || 'Mitra Reseller' }}
                         </span>
                     </div>
                     <h1 class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight leading-snug">
