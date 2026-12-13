@@ -3873,6 +3873,22 @@ class CustomerController extends Controller
         $existingUser = User::where('email', $email)->first();
 
         if ($existingUser) {
+            // Lindungi akun Admin / Super Admin / Staf agar password & role-nya tidak tertimpa dari form pelanggan
+            $protectedStaffRoles = [
+                'admin', 'superadmin', 'super admin', 'super-admin',
+                'noc', 'teknisi', 'teknisi-2', 'maintenance', 'maintenance-1', 'teknisi tim serbu',
+                'cs', 'finance', 'manager', 'dispatcher', 'auditor', 'management', 'hrd', 'collector', 'penagih',
+            ];
+            $existingRole = strtolower(trim((string) ($existingUser->role ?? '')));
+            $isProtectedStaff = in_array($existingRole, $protectedStaffRoles, true)
+                || (method_exists($existingUser, 'hasAnyRole') && $existingUser->hasAnyRole($protectedStaffRoles));
+
+            if ($isProtectedStaff && (int) $customer->user_id !== (int) $existingUser->id) {
+                return back()->withErrors([
+                    'email' => 'Email ini sudah terdaftar sebagai akun Admin / Staf internal. Gunakan email khusus pelanggan agar tidak menimpa akses staf.'
+                ]);
+            }
+
             // Cek apakah user ini sudah terikat dengan pelanggan LAIN
             $otherCustomer = Customer::where('user_id', $existingUser->id)
                 ->where('id', '!=', $customer->id)
@@ -3892,6 +3908,12 @@ class CustomerController extends Controller
                 }
 
                 $updateData = ['is_active' => true];
+                if (empty($existingUser->company_id) && !empty($customer->company_id)) {
+                    $updateData['company_id'] = $customer->company_id;
+                }
+                if (empty($existingUser->phone) && !empty($customer->phone)) {
+                    $updateData['phone'] = $customer->phone;
+                }
                 if (!empty($password)) {
                     $updateData['password'] = bcrypt($password);
                 }
@@ -3903,11 +3925,13 @@ class CustomerController extends Controller
                 ]);
             });
         } else {
-            // Jika user belum ada, buat user baru
+            // Jika user belum ada, buat user baru dengan company_id & phone pelanggan
             DB::transaction(function () use ($customer, $email, $password) {
                 $user = User::create([
+                    'company_id' => $customer->company_id,
                     'name' => $customer->name,
                     'email' => $email,
+                    'phone' => $customer->phone,
                     'password' => bcrypt($password),
                     'role' => 'customer',
                     'is_active' => true,

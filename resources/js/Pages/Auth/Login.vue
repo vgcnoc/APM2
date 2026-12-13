@@ -95,8 +95,8 @@ const handleCheckBill = async () => {
     const q = searchQuery.value.trim();
     searchError.value = '';
     billResult.value = null;
-    if (q.length < 3) {
-        searchError.value = 'Masukkan minimal 3 karakter ID pelanggan atau nomor WhatsApp.';
+    if (q.length < 4) {
+        searchError.value = 'Masukkan ID pelanggan lengkap (mis. CUS-001900) atau nomor WhatsApp lengkap (min. 8 digit).';
         return;
     }
     billRequest?.abort();
@@ -255,8 +255,8 @@ onUnmounted(() => {
                     <DialogTitle as="h2" class="dialog-title">Cek tagihan Anda.</DialogTitle>
                     <DialogDescription class="dialog-description">Lihat tagihan dan lanjutkan pembayaran tanpa perlu masuk akun.</DialogDescription>
                     <form class="bill-form field" @submit.prevent="handleCheckBill">
-                        <label for="bill-query">ID pelanggan atau nomor WhatsApp</label>
-                        <input id="bill-query" ref="billInput" v-model="searchQuery" type="text" autocomplete="off" placeholder="CUST-0012 atau 08123456789" required :disabled="isSearching" :aria-invalid="Boolean(searchError)" :aria-describedby="searchError ? 'bill-error' : undefined" />
+                        <label for="bill-query">ID pelanggan atau nomor WhatsApp lengkap</label>
+                        <input id="bill-query" ref="billInput" v-model="searchQuery" type="text" autocomplete="off" placeholder="CUS-001900 atau 081234567890" required :disabled="isSearching" :aria-invalid="Boolean(searchError)" :aria-describedby="searchError ? 'bill-error' : undefined" />
                         <button type="submit" class="primary-button" :disabled="isSearching"><span v-if="isSearching" class="spinner" aria-hidden="true"></span>{{ isSearching ? 'Memeriksa…' : 'Periksa tagihan' }}<ArrowRightIcon v-if="!isSearching" /></button>
                     </form>
                     <p v-if="searchError" id="bill-error" class="notice notice-error" role="alert">{{ searchError }}</p>
@@ -284,7 +284,7 @@ onUnmounted(() => {
                             <div class="invoice-list">
                                 <article v-for="invoice in billResult.invoices" :key="invoice.id || invoice.invoice_number" class="invoice-item">
                                     <div><strong>{{ invoice.invoice_number }}</strong><p>{{ invoice.period_label || 'Tagihan layanan' }}</p><p>Jatuh tempo: {{ invoice.due_date }}</p><span class="invoice-status">{{ invoice.status }}</span></div>
-                                    <div class="invoice-payment"><strong>{{ formatRupiah(invoice.remaining) }}</strong><a v-if="invoice.id" :href="`/payment-gateway/pay/${invoice.id}`">Bayar <ArrowUpRightIcon /></a></div>
+                                    <div class="invoice-payment"><strong>{{ formatRupiah(invoice.remaining) }}</strong><a v-if="invoice.pay_url || invoice.id" :href="invoice.pay_url || `/payment-gateway/pay/${invoice.id}`">Bayar <ArrowUpRightIcon /></a></div>
                                 </article>
                             </div>
                             <p class="bill-guidance">Bayar melalui kanal resmi perusahaan atau loket mitra terdekat. Periksa rincian sebelum mengonfirmasi pembayaran.</p>

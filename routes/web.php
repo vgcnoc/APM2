@@ -20,24 +20,32 @@ use Illuminate\Support\Facades\Route;
 */
 
 // ── Public Routes (Tanpa Login) ─────────────────────────────────
-Route::get('/isolir', [\App\Http\Controllers\CustomerIsolationController::class, 'index'])->name('customer.isolated');
-Route::get('/pemberitahuan-isolir', [\App\Http\Controllers\CustomerIsolationController::class, 'index'])->name('customer.isolated.alias');
-Route::post('/customer/isolated-continue-login', [\App\Http\Controllers\CustomerIsolationController::class, 'continueLogin'])->name('customer.isolated.continue');
+Route::get('/isolir', [\App\Http\Controllers\CustomerIsolationController::class, 'index'])
+    ->middleware('throttle:20,1')
+    ->name('customer.isolated');
+Route::get('/pemberitahuan-isolir', [\App\Http\Controllers\CustomerIsolationController::class, 'index'])
+    ->middleware('throttle:20,1')
+    ->name('customer.isolated.alias');
+Route::post('/customer/isolated-continue-login', [\App\Http\Controllers\CustomerIsolationController::class, 'continueLogin'])
+    ->middleware('throttle:10,1')
+    ->name('customer.isolated.continue');
 
 Route::get('/public/check-bill', function (\Illuminate\Http\Request $request) {
-    $q = trim($request->input('q', ''));
-    if (strlen($q) < 3) {
-        return response()->json(['success' => false, 'message' => 'Masukkan minimal 3 karakter ID Pelanggan atau No WhatsApp.']);
+    $q = trim((string) $request->input('q', ''));
+    if (mb_strlen($q) < 4) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Masukkan ID Pelanggan lengkap (mis. CUS-001234) atau Nomor WhatsApp lengkap (min. 8 digit).',
+        ]);
     }
-    $customer = \App\Models\Customer::with(['package', 'areaModel'])
-        ->where(function ($sub) use ($q) {
-            $sub->where('customer_code', 'like', "%{$q}%")
-                ->orWhere('phone', 'like', "%{$q}%");
-        })
-        ->first();
+
+    $customer = \App\Http\Controllers\CustomerIsolationController::findCustomerByPublicQuery($q);
 
     if (!$customer) {
-        return response()->json(['success' => false, 'message' => 'Data pelanggan tidak ditemukan. Pastikan ID Pelanggan atau No. WhatsApp sudah sesuai.']);
+        return response()->json([
+            'success' => false,
+            'message' => 'Data pelanggan tidak ditemukan. Pastikan ID Pelanggan atau Nomor WhatsApp ditulis lengkap sesuai data terdaftar.',
+        ]);
     }
 
     $isolationData = \App\Http\Controllers\CustomerIsolationController::getCustomerIsolationData($customer);
@@ -52,7 +60,14 @@ Route::get('/public/check-bill', function (\Illuminate\Http\Request $request) {
         'company_phone' => $isolationData['company_phone'],
         'is_isolated' => $isolationData['customer']['is_isolated'],
     ]);
-})->name('public.check-bill');
+})->middleware('throttle:20,1')->name('public.check-bill');
+
+// Pembayaran Online Publik (dilindungi Laravel Temporary Signed URL, khusus tagihan pelanggan dari /isolir & cek tagihan)
+Route::prefix('payment-gateway')->name('payment-gateway.')->middleware(['signed', 'throttle:30,1'])->group(function () {
+    Route::get('/public-pay/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'publicPay'])->name('public-pay');
+    Route::post('/public-checkout/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'publicCheckout'])->name('public-checkout');
+    Route::post('/public-check-status/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'publicCheckStatus'])->name('public-check-status');
+});
 
 // ── Auth Routes (dari Laravel Breeze) ──────────────────────────
 require __DIR__ . '/auth.php';
@@ -90,8 +105,6 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(['role:customer|reseller|admin|super admin|superadmin|dispatcher|auditor|management'])->prefix('my')->name('customer-area.')->group(function () {
         Route::get('/dashboard', [\App\Http\Controllers\CustomerAreaController::class, 'dashboard'])->name('dashboard');
         Route::get('/billing', [\App\Http\Controllers\CustomerAreaController::class, 'billing'])->name('billing');
-        Route::get('/tickets', [\App\Http\Controllers\CustomerAreaController::class, 'tickets'])->name('tickets');
-        Route::post('/tickets', [\App\Http\Controllers\CustomerAreaController::class, 'storeTicket'])->name('tickets.store');
         Route::get('/hotspot-credentials/check', [\App\Http\Controllers\CustomerAreaController::class, 'checkHotspotUsername'])
             ->middleware('throttle:30,1')
             ->name('hotspot-credentials.check');

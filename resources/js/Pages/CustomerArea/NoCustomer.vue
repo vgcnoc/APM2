@@ -1,8 +1,23 @@
 <script setup>
-import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 
-defineProps({
+const props = defineProps({
     user: Object
+});
+
+const page = usePage();
+const companyName = computed(() => page.props.company_name || page.props.app_name || 'VIRUZS');
+const companyPhone = computed(() => page.props.company_phone || '');
+
+const waSupportLink = computed(() => {
+    let digits = (companyPhone.value || '').replace(/[^0-9]/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('0')) {
+        digits = '62' + digits.slice(1);
+    }
+    const text = `Halo Customer Service ${companyName.value}, akun Client Area saya (${props.user?.email || props.user?.name || ''}) belum tertaut ke ID Pelanggan. Mohon bantuannya.`;
+    return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 });
 </script>
 
@@ -33,17 +48,29 @@ defineProps({
                     <span>Langkah Selanjutnya:</span>
                 </div>
                 <p class="leading-relaxed text-slate-400">
-                    Silakan hubungi Customer Service kami untuk menautkan ID Pelanggan internet Anda ke akun ini, atau pastikan email yang Anda gunakan saat aktivasi sesuai.
+                    Silakan hubungi Customer Service {{ companyName }} untuk menautkan ID Pelanggan internet Anda ke akun ini, atau pastikan email yang Anda gunakan saat aktivasi sesuai.
+                </p>
+                <p v-if="companyPhone" class="text-[11px] text-slate-300 font-mono pt-1">
+                    CS / WhatsApp: <strong class="text-emerald-400">{{ companyPhone }}</strong>
                 </p>
             </div>
 
             <!-- Actions -->
             <div class="pt-2 flex flex-col gap-2.5">
+                <a
+                    v-if="waSupportLink"
+                    :href="waSupportLink"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-emerald-600/20"
+                >
+                    Hubungi CS via WhatsApp
+                </a>
                 <Link
                     href="/logout"
                     method="post"
                     as="button"
-                    class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-indigo-600/20"
+                    class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-indigo-600/20 cursor-pointer"
                 >
                     Keluar / Ganti Akun
                 </Link>

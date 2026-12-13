@@ -23,9 +23,23 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold" :class="invoice.status === 'paid' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'">
-                        <span class="w-2 h-2 rounded-full" :class="invoice.status === 'paid' ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'"></span>
-                        {{ invoice.status === 'paid' ? 'Lunas' : 'Menunggu Pembayaran' }}
+                    <span
+                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold"
+                        :class="invoice.status === 'paid'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : invoice.status === 'cancelled'
+                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                : 'bg-amber-50 text-amber-700 border border-amber-200'"
+                    >
+                        <span
+                            class="w-2 h-2 rounded-full"
+                            :class="invoice.status === 'paid'
+                                ? 'bg-emerald-500'
+                                : invoice.status === 'cancelled'
+                                    ? 'bg-rose-500'
+                                    : 'bg-amber-500 animate-pulse'"
+                        ></span>
+                        {{ invoice.status === 'paid' ? 'Lunas' : (invoice.status === 'cancelled' ? 'Dibatalkan' : (invoice.status === 'partial' ? 'Sisa Tagihan' : 'Menunggu Pembayaran')) }}
                     </span>
                 </div>
             </div>
@@ -59,7 +73,23 @@
                 </div>
                 <div class="pt-2">
                     <button @click="goBack" class="px-6 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl text-sm font-bold shadow-md transition cursor-pointer">
-                        Kembali ke Dashboard
+                        {{ isPublicGuest ? 'Kembali' : 'Kembali ke Dashboard' }}
+                    </button>
+                </div>
+            </div>
+
+            <!-- Jika Tagihan Dibatalkan -->
+            <div v-else-if="invoice.status === 'cancelled'" class="bg-white rounded-3xl p-8 border border-rose-100 shadow-xl text-center space-y-4">
+                <div class="w-20 h-20 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto">
+                    <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                </div>
+                <div>
+                    <h2 class="text-2xl font-black text-gray-900">Tagihan Dibatalkan</h2>
+                    <p class="text-sm text-gray-500 mt-1">Invoice {{ invoice.invoice_number }} telah dibatalkan sehingga tidak memerlukan pembayaran.</p>
+                </div>
+                <div class="pt-2">
+                    <button @click="goBack" class="px-6 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl text-sm font-bold shadow-md transition cursor-pointer">
+                        Kembali
                     </button>
                 </div>
             </div>
@@ -73,9 +103,16 @@
                     <div class="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4">
                         <div class="flex items-center justify-between border-b border-gray-100 pb-4">
                             <div>
-                                <span class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Total Tagihan</span>
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                                    {{ isPartialPayment ? 'Sisa Tagihan yang Harus Dibayar' : 'Total Tagihan' }}
+                                </span>
                                 <div class="text-3xl font-black text-indigo-700 tracking-tight mt-0.5">
                                     {{ formatRupiah(payableAmount) }}
+                                </div>
+                                <div v-if="isPartialPayment" class="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
+                                    <span>Total Awal: <strong class="text-gray-700">{{ formatRupiah(invoice.amount) }}</strong></span>
+                                    <span>&bull;</span>
+                                    <span class="text-emerald-700">Sudah Dibayar: <strong>{{ formatRupiah(invoice.total_paid) }}</strong></span>
                                 </div>
                             </div>
                             <div class="text-right">
@@ -296,9 +333,9 @@
                                 <span>{{ checkingStatus ? 'Mengecek ke Duitku...' : 'Saya Sudah Bayar — Cek Status' }}</span>
                             </button>
 
-                            <!-- Mode Sandbox / Simulator Saja -->
+                            <!-- Mode Sandbox / Simulator Saja (hanya untuk user terautentikasi) -->
                             <button
-                                v-else
+                                v-else-if="!isPublicGuest"
                                 @click="simulatePayment"
                                 :disabled="processing"
                                 type="button"
@@ -343,6 +380,22 @@ const props = defineProps({
         type: Object,
         default: () => ({}),
     },
+    isPublicGuest: {
+        type: Boolean,
+        default: false,
+    },
+    checkoutUrl: {
+        type: String,
+        default: null,
+    },
+    checkStatusUrl: {
+        type: String,
+        default: null,
+    },
+    backUrl: {
+        type: String,
+        default: null,
+    },
 });
 
 const resolveInitialChannel = () => {
@@ -368,8 +421,13 @@ watch(
 );
 
 const payableAmount = computed(() => {
-    const rem = Number(props.invoice?.remaining || 0);
+    const rem = Number(props.invoice?.remaining ?? 0);
     return rem > 0 ? rem : Number(props.invoice?.amount || 0);
+});
+
+const isPartialPayment = computed(() => {
+    const paid = Number(props.invoice?.total_paid ?? 0);
+    return paid > 0 && payableAmount.value < Number(props.invoice?.amount || 0);
 });
 
 const isProduction = computed(() => Boolean(props.config?.is_production));
@@ -458,6 +516,18 @@ const switchChannel = (code) => {
     switchingChannel.value = code;
     statusNotice.value = null;
 
+    if (props.isPublicGuest && props.checkoutUrl) {
+        router.post(props.checkoutUrl, {
+            channel: code,
+        }, {
+            preserveScroll: true,
+            onFinish: () => {
+                switchingChannel.value = null;
+            },
+        });
+        return;
+    }
+
     router.post(route('payment-gateway.checkout'), {
         invoice_id: props.invoice.id,
         channel: code,
@@ -484,7 +554,10 @@ const checkPaymentStatus = async (silent = false) => {
     if (!silent) statusNotice.value = null;
 
     try {
-        const { data } = await axios.post(route('payment-gateway.check-status', props.invoice.id), {}, {
+        const statusEndpoint = (props.isPublicGuest && props.checkStatusUrl)
+            ? props.checkStatusUrl
+            : route('payment-gateway.check-status', props.invoice.id);
+        const { data } = await axios.post(statusEndpoint, {}, {
             headers: { Accept: 'application/json' },
         });
         if (data?.paid) {
@@ -536,6 +609,10 @@ onUnmounted(() => {
 });
 
 const goBack = () => {
+    if (props.isPublicGuest) {
+        router.visit(props.backUrl || '/isolir');
+        return;
+    }
     if (props.invoice.is_reseller_balance) {
         router.visit(route('client-area.dashboard'));
     } else {

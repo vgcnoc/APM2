@@ -99,9 +99,12 @@ class AuthController extends Controller
 
             // 3. Portal Pelanggan
             if ($portal === 'customer') {
-                $customer = \App\Models\Customer::where('user_id', $user->id)
-                    ->orWhere('email', $user->email)
-                    ->first();
+                $customer = \App\Models\Customer::where('user_id', $user->id)->first();
+                if (!$customer && !empty($user->email)) {
+                    $customer = \App\Models\Customer::whereNull('user_id')
+                        ->where('email', $user->email)
+                        ->first();
+                }
                 if (!$customer) {
                     $reseller = \App\Models\Reseller::where('user_id', $user->id)->first();
                     if ($reseller && $reseller->customer_id) {
@@ -131,7 +134,8 @@ class AuthController extends Controller
                     || ($customer && $customer->package_id)
                     || in_array($userRole, ['customer'], true)
                     || (method_exists($user, 'hasRole') && $user->hasRole('customer'))
-                    || \App\Models\Customer::where('user_id', $user->id)->orWhere('email', $user->email)->exists();
+                    || \App\Models\Customer::where('user_id', $user->id)->exists()
+                    || (!empty($user->email) && \App\Models\Customer::whereNull('user_id')->where('email', $user->email)->exists());
 
                 if (!$canAccessCustomer) {
                     Auth::logout();
@@ -139,6 +143,17 @@ class AuthController extends Controller
                     $request->session()->regenerateToken();
 
                     return back()->withErrors(['email' => 'Akun tidak terdaftar sebagai Pelanggan. Gunakan email pelanggan yang terdaftar pada sistem.'])->onlyInput('email');
+                }
+
+                // Tolak login pelanggan yang berstatus berhenti/terminated/canceled
+                if (!$isStaff && $customer && in_array(strtolower(trim((string) $customer->status)), ['terminated', 'canceled', 'cancelled'], true)) {
+                    Auth::logout();
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+
+                    return back()->withErrors([
+                        'email' => 'Status langganan Anda sudah dihentikan (berhenti berlangganan). Hubungi Customer Service kami jika Anda ingin mengaktifkan layanan kembali.'
+                    ])->onlyInput('email');
                 }
 
                 // Cek status isolir pelanggan

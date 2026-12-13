@@ -37,7 +37,7 @@ const props = defineProps({
     },
     companyPhone: {
         type: String,
-        default: '088976397034',
+        default: '',
     },
     companyAddress: {
         type: String,
@@ -136,7 +136,7 @@ const handleSearch = () => {
                         Layanan Internet Terputus atau Tertangguhkan?
                     </h1>
                     <p class="mt-3 sm:mt-4 text-xs sm:text-base text-slate-300 max-w-xl mx-auto leading-relaxed">
-                        Masukkan ID Pelanggan Anda (cth: <span class="font-mono text-indigo-300">CUST-0012</span>) atau nomor WhatsApp yang terdaftar untuk memeriksa rincian tagihan dan membuka isolir secara otomatis.
+                        Masukkan ID Pelanggan lengkap Anda (cth: <span class="font-mono text-indigo-300">CUS-001900</span>) atau nomor WhatsApp lengkap yang terdaftar untuk memeriksa rincian tagihan dan membuka isolir secara otomatis.
                     </p>
 
                     <!-- Search Box Form -->
@@ -162,7 +162,7 @@ const handleSearch = () => {
                     </form>
 
                     <p v-if="searchQuery && !isolationData" class="mt-4 text-xs text-rose-400 font-semibold">
-                        Data pelanggan untuk pencarian "{{ searchQuery }}" tidak ditemukan. Pastikan ID Pelanggan atau nomor HP sesuai.
+                        Data pelanggan untuk pencarian "{{ searchQuery }}" tidak ditemukan. Pastikan ID Pelanggan lengkap (mis. CUS-001900) atau nomor WhatsApp lengkap (min. 8 digit) sudah sesuai.
                     </p>
                 </div>
 

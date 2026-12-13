@@ -8,10 +8,34 @@ import CustomerIsolatedBanner from '@/Components/CustomerIsolatedBanner.vue';
 const props = defineProps({
     customer: Object,
     latestInvoice: Object,
+    unpaidInvoices: {
+        type: Array,
+        default: () => [],
+    },
+    totalUnpaidAmount: {
+        type: Number,
+        default: 0,
+    },
+    unpaidCount: {
+        type: Number,
+        default: 0,
+    },
+    isReseller: Boolean,
     isIsolated: Boolean,
     isolationData: Object,
     hotspotAccount: Object,
 });
+
+const invoiceStatusLabel = (status) => {
+    const map = {
+        paid: 'LUNAS',
+        unpaid: 'BELUM BAYAR',
+        overdue: 'JATUH TEMPO',
+        partial: 'BAYAR SEBAGIAN',
+        cancelled: 'DIBATALKAN',
+    };
+    return map[(status || '').toLowerCase()] || (status || '-').toUpperCase();
+};
 
 const formatRupiah = (amount) => {
     return new Intl.NumberFormat('id-ID', {
@@ -178,7 +202,7 @@ const scheduleUsernameCheck = () => {
         return;
     }
 
-    if (hsState.value.username && trimmed.toLowerCase() === hsState.value.username.toLowerCase()) {
+    if (hsState.value.username && trimmed === hsState.value.username) {
         usernameCheck.value = {
             checking: false,
             available: true,
@@ -332,23 +356,24 @@ const submitHotspotCredentials = async () => {
                         <div class="flex items-center gap-2 flex-wrap">
                             <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">{{ customer?.name || 'Pelanggan' }}</h1>
                             <span
-                                v-if="customer?.status === 'active'"
+                                v-if="isIsolated || customer?.status === 'suspended'"
+                                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                            >
+                                <span class="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping"></span>
+                                DIISOLIR
+                            </span>
+                            <span
+                                v-else-if="customer?.status === 'active'"
                                 class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
                             >
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                                 AKTIF
                             </span>
                             <span
-                                v-else-if="customer?.status === 'suspended'"
-                                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                            >
-                                ISOLIR
-                            </span>
-                            <span
                                 v-else
                                 class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/20 text-slate-300 border border-slate-500/30 capitalize"
                             >
-                                {{ customer?.status || 'Customer' }}
+                                {{ customer?.status || 'Pelanggan' }}
                             </span>
                         </div>
                         <p class="text-xs sm:text-sm text-slate-400 mt-1 flex items-center gap-2">
@@ -421,9 +446,12 @@ const submitHotspotCredentials = async () => {
 
                         <span
                             v-if="latestInvoice"
-                            class="px-2.5 py-1 text-[11px] font-bold rounded-full bg-rose-50 text-rose-700 border border-rose-200 uppercase"
+                            class="px-2.5 py-1 text-[11px] font-bold rounded-full border uppercase"
+                            :class="latestInvoice.status === 'partial'
+                                ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'"
                         >
-                            {{ latestInvoice.status }}
+                            {{ invoiceStatusLabel(latestInvoice.status) }}
                         </span>
                         <span
                             v-else
@@ -434,19 +462,34 @@ const submitHotspotCredentials = async () => {
                     </div>
 
                     <!-- Jika ada tagihan belum lunas -->
-                    <div v-if="latestInvoice" class="mt-4">
+                    <div v-if="latestInvoice" class="mt-4 space-y-2.5">
                         <div class="flex flex-col sm:flex-row sm:items-baseline gap-2">
                             <p class="text-2xl sm:text-3xl font-black text-rose-600 font-mono tracking-tight">
                                 {{ formatRupiah(latestInvoice.remaining !== undefined && latestInvoice.remaining !== null ? latestInvoice.remaining : latestInvoice.amount) }}
                             </p>
                             <span class="text-xs text-slate-500 font-medium">
                                 Invoice: <strong class="text-slate-700 font-mono">{{ latestInvoice.invoice_number }}</strong>
+                                <span v-if="latestInvoice.period_label" class="ml-1 text-slate-400">({{ latestInvoice.period_label }})</span>
                             </span>
                         </div>
-                        <p class="text-xs text-slate-600 mt-2 flex items-center gap-1.5">
+                        <div v-if="latestInvoice.status === 'partial' && latestInvoice.paid_amount > 0" class="text-[11px] text-slate-500 flex flex-wrap items-center gap-2">
+                            <span>Total Awal: <strong class="text-slate-700">{{ formatRupiah(latestInvoice.amount) }}</strong></span>
+                            <span>&bull;</span>
+                            <span class="text-emerald-700">Sudah Dibayar: <strong>{{ formatRupiah(latestInvoice.paid_amount) }}</strong></span>
+                        </div>
+                        <p class="text-xs text-slate-600 flex items-center gap-1.5">
                             <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                             Jatuh Tempo: <strong class="text-rose-700">{{ formatDate(latestInvoice.due_date) }}</strong>
                         </p>
+                        <!-- Peringatan jika ada lebih dari 1 bulan tunggakan -->
+                        <div v-if="unpaidCount > 1" class="p-3 rounded-2xl bg-amber-50/90 border border-amber-200/80 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <span>
+                                Anda memiliki <strong>{{ unpaidCount }} tagihan belum lunas</strong> dengan total tunggakan <strong class="font-mono text-rose-700">{{ formatRupiah(totalUnpaidAmount) }}</strong>.
+                            </span>
+                            <Link href="/my/billing?status=unpaid" class="font-bold text-indigo-700 hover:underline shrink-0">
+                                Lihat {{ unpaidCount }} Tagihan &rarr;
+                            </Link>
+                        </div>
                     </div>
 
                     <!-- Jika tidak ada tagihan / lunas -->
@@ -571,6 +614,24 @@ const submitHotspotCredentials = async () => {
             >
                 <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 <span>{{ hotspotAccount.disabled_reason }}</span>
+            </div>
+
+            <!-- Peringatan jika akun sedang terisolir -->
+            <div
+                v-if="hotspotAccount.is_isolated && hotspotAccount.can_edit"
+                class="relative z-10 mt-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium flex items-center gap-2"
+            >
+                <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                <span>Layanan internet Anda sedang dalam masa <strong>isolir sementara</strong>. Perubahan akun hotspot tetap tersimpan, namun akses internet baru aktif kembali setelah tagihan lunas.</span>
+            </div>
+
+            <!-- Peringatan jika akun free_hotspot sebelumnya bentrok dengan PPPoE sehingga perlu diatur ulang -->
+            <div
+                v-if="hotspotAccount.needs_reset && hotspotAccount.can_edit"
+                class="relative z-10 mt-5 p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-medium flex items-center gap-2"
+            >
+                <svg class="w-4 h-4 text-indigo-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span>Akun Hotspot Gratis Anda perlu diatur ulang dengan username baru (terpisah dari koneksi utama router). Klik <strong>Ubah Akun</strong> untuk membuat username &amp; password hotspot Anda.</span>
             </div>
 
             <!-- Tampilan Kredensial Saat Ini -->

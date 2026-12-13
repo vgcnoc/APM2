@@ -6,6 +6,7 @@ use App\Models\Invoice;
 use App\Models\Reseller;
 use App\Services\PaymentGatewayService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Log;
 
@@ -48,7 +49,7 @@ class PaymentGatewayController extends Controller
         }
 
         if (!empty($user->email)) {
-            foreach (\App\Models\Customer::withoutGlobalScopes()->where('email', $user->email)->pluck('id') as $cid) {
+            foreach (\App\Models\Customer::withoutGlobalScopes()->whereNull('user_id')->where('email', $user->email)->pluck('id') as $cid) {
                 $allowedCustomerIds[] = (int) $cid;
             }
         }
@@ -93,12 +94,22 @@ class PaymentGatewayController extends Controller
         $invoice = Invoice::with('customer.reseller')->findOrFail($validated['invoice_id']);
         $this->authorizeInvoiceAccess($request, $invoice);
 
+        if ($invoice->status === 'cancelled') {
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => 'Tagihan ini telah dibatalkan dan tidak dapat dibayar.'], 422);
+            }
+            return redirect()->route('payment-gateway.pay', $invoice->id)
+                ->with('error', 'Tagihan ini telah dibatalkan dan tidak dapat dibayar.');
+        }
+
         if ($invoice->status === 'paid') {
             if ($request->wantsJson()) {
                 return response()->json(['success' => true, 'paid' => true, 'message' => 'Tagihan ini sudah lunas.']);
             }
             return back()->with('info', 'Tagihan ini sudah lunas.');
         }
+
+        $invoice->load(['payments' => fn ($q) => $q->withoutGlobalScopes()]);
 
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
         $channels = $this->pgService->getAvailableChannels($invoice->company_id, $amount);
@@ -181,12 +192,58 @@ class PaymentGatewayController extends Controller
     }
 
     /**
-     * Halaman Pembayaran / Checkout
+     * Siapkan data invoice lengkap dengan sisa tagihan (remaining) & total sudah dibayar (total_paid)
+     * untuk tampilan checkout Pay.vue agar sinkron dengan nominal yang ditagihkan ke Payment Gateway.
      */
-    public function pay(Request $request, Invoice $invoice)
+    protected function serializeInvoiceForPay(Invoice $invoice, bool $maskPrivateDetails = false): array
     {
-        $this->authorizeInvoiceAccess($request, $invoice);
-        $invoice->load(['customer.package', 'customer.reseller', 'reseller.user', 'reseller.customer']);
+        $invoice->loadMissing([
+            'customer.package',
+            'customer.reseller',
+            'reseller.user',
+            'reseller.customer',
+            'payments' => fn ($q) => $q->withoutGlobalScopes(),
+        ]);
+
+        $totalPaid = (int) $invoice->total_paid;
+        $remaining = (int) $invoice->remaining;
+        $arr = $invoice->toArray();
+        $arr['total_paid'] = $totalPaid;
+        $arr['remaining'] = $remaining;
+        $arr['period_label'] = $invoice->period_label;
+
+        if ($maskPrivateDetails && !empty($arr['customer'])) {
+            $phone = (string) ($arr['customer']['phone'] ?? '');
+            $maskedPhone = strlen($phone) >= 6
+                ? substr($phone, 0, 4) . str_repeat('*', max(2, strlen($phone) - 7)) . substr($phone, -3)
+                : '';
+            $arr['customer'] = [
+                'id' => $arr['customer']['id'] ?? null,
+                'name' => $arr['customer']['name'] ?? 'Pelanggan',
+                'customer_code' => $arr['customer']['customer_code'] ?? '-',
+                'phone' => $maskedPhone,
+                'package' => $arr['customer']['package'] ? [
+                    'name' => $arr['customer']['package']['name'] ?? null,
+                ] : null,
+            ];
+            unset($arr['payments']);
+        }
+
+        return $arr;
+    }
+
+    /**
+     * Render halaman pembayaran (dipakai bersama oleh route auth & public signed route).
+     */
+    protected function renderPayPage(Request $request, Invoice $invoice, bool $isPublicGuest = false)
+    {
+        $invoice->load([
+            'customer.package',
+            'customer.reseller',
+            'reseller.user',
+            'reseller.customer',
+            'payments' => fn ($q) => $q->withoutGlobalScopes(),
+        ]);
 
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
         $publicConfig = $this->pgService->getPublicConfig($invoice->company_id);
@@ -201,7 +258,7 @@ class PaymentGatewayController extends Controller
         $flashError = session('payment_error');
         $flashErrorChannel = session('payment_error_channel');
 
-        if ($invoice->status !== 'paid' && empty($flashError)) {
+        if (!in_array($invoice->status, ['paid', 'cancelled'], true) && empty($flashError)) {
             $needsCreate = empty($payload)
                 || empty($payload['provider'])
                 || (($payload['provider'] ?? '') === 'simulator' && $publicConfig['is_production'])
@@ -210,6 +267,13 @@ class PaymentGatewayController extends Controller
             if ($needsCreate) {
                 $payload = $this->pgService->createPaymentTransaction($invoice, $defaultChannel);
                 $invoice->refresh();
+                $invoice->load([
+                    'customer.package',
+                    'customer.reseller',
+                    'reseller.user',
+                    'reseller.customer',
+                    'payments' => fn ($q) => $q->withoutGlobalScopes(),
+                ]);
             }
         }
 
@@ -220,12 +284,121 @@ class PaymentGatewayController extends Controller
             }
         }
 
-        return Inertia::render('PaymentGateway/Pay', [
-            'invoice' => $invoice,
+        $props = [
+            'invoice' => $this->serializeInvoiceForPay($invoice, $isPublicGuest),
             'channels' => $channels,
             'paymentData' => $payload,
             'config' => $publicConfig,
+            'isPublicGuest' => $isPublicGuest,
+        ];
+
+        if ($isPublicGuest) {
+            $props['checkoutUrl'] = URL::temporarySignedRoute('payment-gateway.public-checkout', now()->addMinutes(60), ['invoice' => $invoice->id]);
+            $props['checkStatusUrl'] = URL::temporarySignedRoute('payment-gateway.public-check-status', now()->addMinutes(60), ['invoice' => $invoice->id]);
+            $props['backUrl'] = route('customer.isolated', ['q' => $invoice->customer?->customer_code]);
+        }
+
+        return Inertia::render('PaymentGateway/Pay', $props);
+    }
+
+    /**
+     * Halaman Pembayaran / Checkout (User Terautentikasi)
+     */
+    public function pay(Request $request, Invoice $invoice)
+    {
+        $this->authorizeInvoiceAccess($request, $invoice);
+        return $this->renderPayPage($request, $invoice, false);
+    }
+
+    /**
+     * Halaman Pembayaran Publik via Temporary Signed URL (khusus tagihan pelanggan dari /isolir & cek tagihan).
+     */
+    public function publicPay(Request $request, int $invoice)
+    {
+        $inv = Invoice::withoutGlobalScopes()->with([
+            'customer.package',
+            'payments' => fn ($q) => $q->withoutGlobalScopes(),
+        ])->findOrFail($invoice);
+        if ($inv->is_reseller_balance || !$inv->customer_id) {
+            abort(403, 'Tautan pembayaran publik hanya berlaku untuk tagihan pelanggan internet.');
+        }
+
+        return $this->renderPayPage($request, $inv, true);
+    }
+
+    /**
+     * Ganti saluran pembayaran dari halaman publik (Temporary Signed URL).
+     */
+    public function publicCheckout(Request $request, int $invoice)
+    {
+        $inv = Invoice::withoutGlobalScopes()->with([
+            'customer',
+            'payments' => fn ($q) => $q->withoutGlobalScopes(),
+        ])->findOrFail($invoice);
+        if ($inv->is_reseller_balance || !$inv->customer_id) {
+            abort(403, 'Tautan pembayaran publik hanya berlaku untuk tagihan pelanggan internet.');
+        }
+
+        $validated = $request->validate([
+            'channel' => 'nullable|string|max:30',
         ]);
+
+        $signedPayUrl = URL::temporarySignedRoute('payment-gateway.public-pay', now()->addMinutes(60), ['invoice' => $inv->id]);
+
+        if ($inv->status === 'cancelled') {
+            return redirect()->to($signedPayUrl)->with('error', 'Tagihan ini telah dibatalkan dan tidak dapat dibayar.');
+        }
+        if ($inv->status === 'paid') {
+            return redirect()->to($signedPayUrl)->with('info', 'Tagihan ini sudah lunas.');
+        }
+
+        $amount = (int) round($inv->remaining > 0 ? $inv->remaining : $inv->amount);
+        $channels = $this->pgService->getAvailableChannels($inv->company_id, $amount);
+        $defaultChannel = $channels[0]['code'] ?? 'BRIVA';
+        $channel = $validated['channel'] ?: $defaultChannel;
+
+        $result = $this->pgService->createPaymentTransaction($inv, $channel);
+
+        if (!($result['success'] ?? false)) {
+            return redirect()
+                ->to($signedPayUrl)
+                ->with('payment_error', $result['error'] ?? 'Gagal membuat transaksi pembayaran. Silakan pilih saluran pembayaran lain.')
+                ->with('payment_error_channel', $result['channel_code'] ?? $channel);
+        }
+
+        return redirect()->to($signedPayUrl);
+    }
+
+    /**
+     * Cek status pembayaran dari halaman publik (Temporary Signed URL).
+     */
+    public function publicCheckStatus(Request $request, int $invoice)
+    {
+        $inv = Invoice::withoutGlobalScopes()->findOrFail($invoice);
+        if ($inv->is_reseller_balance || !$inv->customer_id) {
+            abort(403, 'Tautan pembayaran publik hanya berlaku untuk tagihan pelanggan internet.');
+        }
+
+        if ($inv->status === 'cancelled') {
+            return response()->json(['paid' => false, 'status' => 'CANCELLED', 'message' => 'Tagihan ini telah dibatalkan.'], 422);
+        }
+
+        if ($inv->status === 'paid') {
+            return response()->json(['paid' => true, 'status' => '00', 'message' => 'Tagihan ini sudah lunas.']);
+        }
+
+        $config = $this->pgService->getConfig($inv->company_id);
+        if (($config['provider'] ?? 'none') === 'duitku') {
+            $result = $this->pgService->checkDuitkuTransactionStatus($inv);
+        } else {
+            $result = [
+                'paid' => false,
+                'status' => 'PENDING',
+                'message' => 'Status pembayaran masih menunggu konfirmasi otomatis dari gateway.',
+            ];
+        }
+
+        return response()->json($result);
     }
 
     /**
@@ -234,6 +407,12 @@ class PaymentGatewayController extends Controller
     public function checkStatus(Request $request, Invoice $invoice)
     {
         $this->authorizeInvoiceAccess($request, $invoice);
+        if ($invoice->status === 'cancelled') {
+            if ($request->wantsJson()) {
+                return response()->json(['paid' => false, 'status' => 'CANCELLED', 'message' => 'Tagihan ini telah dibatalkan.'], 422);
+            }
+            return redirect()->route('payment-gateway.pay', $invoice->id)->with('error', 'Tagihan ini telah dibatalkan.');
+        }
         if ($invoice->status === 'paid') {
             if ($request->wantsJson()) {
                 return response()->json(['paid' => true, 'status' => '00', 'message' => 'Tagihan ini sudah lunas.']);

@@ -9,7 +9,6 @@ use App\Models\Ont;
 use App\Models\Radius\RadAcct;
 use App\Models\Radius\RadCheck;
 use App\Models\Reseller;
-use App\Models\Ticket;
 use App\Models\Voucher;
 use App\Services\RadiusService;
 use Illuminate\Http\JsonResponse;
@@ -42,9 +41,11 @@ class CustomerAreaController extends Controller
             return $customer;
         }
 
-        // 3. Fallback matching via email jika user_id belum terhubung
+        // 3. Fallback matching via email HANYA jika record pelanggan belum tertaut ke user manapun (mencegah pembajakan user_id)
         if (!empty($user->email)) {
-            $customer = Customer::where('email', $user->email)->first();
+            $customer = Customer::whereNull('user_id')
+                ->where('email', $user->email)
+                ->first();
             if ($customer) {
                 // Auto-link user_id agar request berikutnya instan
                 $customer->update(['user_id' => $user->id]);
@@ -77,6 +78,87 @@ class CustomerAreaController extends Controller
         return false;
     }
 
+    /**
+     * Whitelist field pelanggan yang aman dikirim ke Portal Pelanggan
+     * (menghindari kebocoran catatan internal admin, koordinat GPS, foto KTP, dan kredensial PPPoE/ONT).
+     */
+    private function formatCustomerForPortal(Customer $customer): array
+    {
+        $isIsolated = ($customer->status === 'suspended' || !empty($customer->billing_isolated_at) || $customer->service_status === 'isolir');
+
+        return [
+            'id' => $customer->id,
+            'customer_code' => $customer->customer_code,
+            'name' => $customer->name,
+            'email' => $customer->email,
+            'phone' => $customer->phone,
+            'address' => $customer->address,
+            'status' => $customer->status,
+            'service_status' => $customer->service_status,
+            'billing_isolated_at' => $customer->billing_isolated_at,
+            'billing_type' => $customer->billing_type,
+            'activation_date' => $customer->activation_date,
+            'base_amount' => $customer->base_amount,
+            'area' => $customer->area,
+            'is_isolated' => $isIsolated,
+            'area_model' => $customer->areaModel ? [
+                'id' => $customer->areaModel->id,
+                'name' => $customer->areaModel->name,
+            ] : null,
+            'package' => $customer->package ? [
+                'id' => $customer->package->id,
+                'name' => $customer->package->name,
+                'speed' => $customer->package->speed,
+                'price' => $customer->package->price,
+                'description' => $customer->package->description,
+            ] : null,
+            'ont' => $customer->ont ? [
+                'id' => $customer->ont->id,
+                'sn' => $customer->ont->sn,
+                'merk_type' => $customer->ont->merk_type,
+                'wifi_ssid' => $customer->ont->wifi_ssid,
+                'wifi_password' => $customer->ont->wifi_password,
+                'free_hotspot' => (bool) $customer->ont->free_hotspot,
+                'status' => $customer->ont->status,
+            ] : null,
+        ];
+    }
+
+    /**
+     * Serialisasi invoice pelanggan secara konsisten (termasuk sisa tagihan, total dibayar, dan detail pembayaran terakhir).
+     */
+    private function formatInvoiceForPortal(Invoice $inv): array
+    {
+        $verifiedPayments = $inv->payments->where('status', 'verified')->sortByDesc('payment_date')->values();
+        $paidAmount = (int) round($verifiedPayments->sum('amount'));
+        $remaining = (int) max(0, round($inv->amount - $paidAmount));
+        $latestPayment = $verifiedPayments->first();
+
+        return [
+            'id' => $inv->id,
+            'invoice_number' => $inv->invoice_number,
+            'period_month' => $inv->period_month,
+            'period_year' => $inv->period_year,
+            'period_label' => $inv->period_label ?: 'Tagihan Internet Bulanan',
+            'amount' => (int) $inv->amount,
+            'paid_amount' => $paidAmount,
+            'remaining' => $remaining,
+            'due_date' => $inv->due_date ? $inv->due_date->toDateString() : null,
+            'issued_date' => $inv->issued_date ? $inv->issued_date->toDateString() : null,
+            'status' => $inv->status,
+            'payment_channel' => $inv->payment_channel,
+            'payment_ref' => $inv->payment_ref,
+            'notes' => $inv->notes,
+            'latest_payment' => $latestPayment ? [
+                'id' => $latestPayment->id,
+                'amount' => (int) round($latestPayment->amount),
+                'method' => $latestPayment->payment_method,
+                'payment_date' => $latestPayment->payment_date ? \Carbon\Carbon::parse($latestPayment->payment_date)->translatedFormat('d M Y H:i') : null,
+                'reference' => $latestPayment->reference_number ?? $inv->payment_ref,
+            ] : null,
+        ];
+    }
+
     public function dashboard(RadiusService $radius)
     {
         $user = auth()->user();
@@ -96,19 +178,32 @@ class CustomerAreaController extends Controller
             if (!$customer) {
                 // Mencegah redirect loop tak berujung jika user adalah pelanggan tanpa data customer
                 return Inertia::render('CustomerArea/NoCustomer', [
-                    'user' => $user
+                    'user' => [
+                        'id' => $user->id,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                    ],
                 ]);
             }
         }
 
-        // Ambil invoice tertunggak paling mutakhir
-        $latestInvoice = Invoice::where('customer_id', $customer->id)
+        // Ambil seluruh invoice tertunggak beserta payments agar sisa tagihan & total tunggakan akurat
+        $unpaidCollection = Invoice::with('payments')
+            ->where('customer_id', $customer->id)
             ->whereIn('status', ['unpaid', 'overdue', 'partial'])
             ->where('is_reseller_balance', false)
             ->where('invoice_number', 'not like', 'INV-MIG-%')
-            ->where('status', '!=', 'cancelled')
-            ->latest('due_date')
-            ->first();
+            ->orderBy('due_date', 'asc')
+            ->orderBy('id', 'asc')
+            ->get()
+            ->map(fn (Invoice $inv) => $this->formatInvoiceForPortal($inv))
+            ->filter(fn (array $inv) => $inv['remaining'] > 0)
+            ->values();
+
+        // Tagihan utama yang ditampilkan di Dashboard adalah tunggakan paling mendesak (jatuh tempo paling awal)
+        $latestInvoice = $unpaidCollection->first();
+        $totalUnpaidAmount = (int) $unpaidCollection->sum('remaining');
+        $unpaidCount = $unpaidCollection->count();
 
         // Load relasi paket, ONT, dan area pelanggan tanpa terhalang global scope company
         $customer->load([
@@ -126,14 +221,12 @@ class CustomerAreaController extends Controller
 
         $hotspotAccount = $this->buildHotspotAccountProp($customer, $ownCustomer !== null, $isIsolated, $radius);
 
-        // Jangan pernah mengekspos kredensial PPPoE atau login perangkat ONT ke payload Portal Pelanggan
-        if ($customer->ont) {
-            $customer->ont->makeHidden(['pppoe_user', 'pppoe_password', 'login_user', 'login_password']);
-        }
-
         return Inertia::render('CustomerArea/Dashboard', [
-            'customer' => $customer,
+            'customer' => $this->formatCustomerForPortal($customer),
             'latestInvoice' => $latestInvoice,
+            'unpaidInvoices' => $unpaidCollection,
+            'totalUnpaidAmount' => $totalUnpaidAmount,
+            'unpaidCount' => $unpaidCount,
             'isReseller' => $isReseller,
             'isIsolated' => $isIsolated,
             'isolationData' => $isolationData,
@@ -175,6 +268,7 @@ class CustomerAreaController extends Controller
         $isHotspotPackage = $accountType === 'hotspot_package';
 
         // Untuk free_hotspot: HANYA baca hotspot_user & hotspot_password (JANGAN pernah fallback ke pppoe_user/pppoe_password!)
+        $isConflicting = false;
         if ($isHotspotPackage) {
             $currentUser = trim((string) ($ont?->hotspot_user ?: $ont?->pppoe_user ?: ''));
             $currentPass = (string) ($ont?->hotspot_password ?: $ont?->pppoe_password ?: '');
@@ -191,15 +285,16 @@ class CustomerAreaController extends Controller
             try {
                 $lookup = $isHotspotPackage
                     ? array_values(array_unique(array_filter([
-                        $currentUser,
-                        trim((string) ($ont?->pppoe_user ?? '')),
-                        trim((string) ($ont?->hotspot_user ?? '')),
+                        mb_strtolower($currentUser),
+                        mb_strtolower(trim((string) ($ont?->pppoe_user ?? ''))),
+                        mb_strtolower(trim((string) ($ont?->hotspot_user ?? ''))),
                     ])))
-                    : [$currentUser];
+                    : [mb_strtolower($currentUser)];
 
+                $placeholders = implode(',', array_fill(0, count($lookup), '?'));
                 $onlineSessions = RadAcct::online()
                     ->fresh()
-                    ->whereIn('username', $lookup)
+                    ->whereRaw("LOWER(TRIM(username)) IN ({$placeholders})", $lookup)
                     ->orderByDesc('acctstarttime')
                     ->get(['radacctid', 'username', 'framedipaddress', 'callingstationid', 'acctstarttime'])
                     ->map(fn ($s) => [
@@ -234,6 +329,7 @@ class CustomerAreaController extends Controller
             'account_type' => $accountType,
             'can_edit' => $disabledReason === null,
             'disabled_reason' => $disabledReason,
+            'needs_reset' => $isConflicting,
             'username' => $currentUser,
             'password' => $currentPass,
             'shared_device' => $sharedDevice,
@@ -676,39 +772,80 @@ class CustomerAreaController extends Controller
             }
             if (!$customer) {
                 return Inertia::render('CustomerArea/NoCustomer', [
-                    'user' => $user
+                    'user' => [
+                        'id' => $user->id,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                    ],
                 ]);
             }
         }
 
-        // Pastikan relasi paket selalu dimuat untuk pelanggan yang login
+        // Pastikan relasi paket & area selalu dimuat untuk pelanggan yang login
         $customer->load([
             'package' => fn ($q) => $q->withoutGlobalScopes(),
+            'areaModel' => fn ($q) => $q->withoutGlobalScopes(),
         ]);
 
-        $invoices = Invoice::where('customer_id', $customer->id)
+        $statusFilter = request()->string('status', 'all')->toString();
+        if (!in_array($statusFilter, ['all', 'unpaid', 'paid'], true)) {
+            $statusFilter = 'all';
+        }
+
+        $baseQuery = Invoice::where('customer_id', $customer->id)
             ->where('is_reseller_balance', false)
             ->where('invoice_number', 'not like', 'INV-MIG-%')
-            ->where('status', '!=', 'cancelled')
-            ->latest('id')
-            ->paginate(10);
+            ->where('status', '!=', 'cancelled');
+
+        // Hitung ringkasan akurat dari SELURUH tagihan pelanggan (bukan hanya 10 baris di halaman pagination aktif)
+        $allUnpaid = (clone $baseQuery)
+            ->with('payments')
+            ->whereIn('status', ['unpaid', 'overdue', 'partial'])
+            ->get()
+            ->map(fn (Invoice $inv) => $this->formatInvoiceForPortal($inv))
+            ->filter(fn (array $inv) => $inv['remaining'] > 0)
+            ->values();
+
+        $paidCount = (clone $baseQuery)->where('status', 'paid')->count();
+        $totalCount = (clone $baseQuery)->count();
+
+        $listQuery = (clone $baseQuery)->with('payments');
+        if ($statusFilter === 'unpaid') {
+            $listQuery->whereIn('status', ['unpaid', 'overdue', 'partial']);
+        } elseif ($statusFilter === 'paid') {
+            $listQuery->where('status', 'paid');
+        }
+
+        $invoices = $listQuery
+            ->orderByDesc('period_year')
+            ->orderByDesc('period_month')
+            ->orderByDesc('id')
+            ->paginate(10)
+            ->withQueryString()
+            ->through(fn (Invoice $inv) => $this->formatInvoiceForPortal($inv));
+
+        $isReseller = ($user->role === 'reseller')
+            || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
+            || Reseller::where('user_id', $user->id)->exists();
+
+        $isIsolated = ($customer && ($customer->status === 'suspended' || !empty($customer->billing_isolated_at) || $customer->service_status === 'isolir'));
+        $isolationData = $isIsolated ? \App\Http\Controllers\CustomerIsolationController::getCustomerIsolationData($customer, $user->id) : null;
 
         return Inertia::render('CustomerArea/Billing', [
-            'customer' => $customer,
-            'invoices' => $invoices
+            'customer' => $this->formatCustomerForPortal($customer),
+            'invoices' => $invoices,
+            'billingSummary' => [
+                'total_unpaid' => (int) $allUnpaid->sum('remaining'),
+                'unpaid_count' => $allUnpaid->count(),
+                'paid_count' => $paidCount,
+                'total_count' => $totalCount,
+            ],
+            'filters' => [
+                'status' => $statusFilter,
+            ],
+            'isReseller' => $isReseller,
+            'isIsolated' => $isIsolated,
+            'isolationData' => $isolationData,
         ]);
-    }
-
-    public function tickets()
-    {
-        return redirect()->route('customer-area.dashboard');
-    }
-
-    /**
-     * Pelanggan membuat tiket keluhan / gangguan baru dari portal
-     */
-    public function storeTicket(Request $request)
-    {
-        return redirect()->route('customer-area.dashboard');
     }
 }

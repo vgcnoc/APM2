@@ -40,7 +40,7 @@ const props = defineProps({
     },
     companyPhone: {
         type: String,
-        default: '088976397034',
+        default: '',
     },
     companyName: {
         type: String,
@@ -96,7 +96,8 @@ const copyCustomerCode = (code) => {
 
 // URL WhatsApp CS dengan format teks konfirmasi otomatis
 const waLink = computed(() => {
-    let cleanPhone = (props.companyPhone || '088976397034').replace(/[^0-9]/g, '');
+    let cleanPhone = (props.companyPhone || '').replace(/[^0-9]/g, '');
+    if (!cleanPhone) return '';
     if (cleanPhone.startsWith('0')) {
         cleanPhone = '62' + cleanPhone.substring(1);
     }
@@ -312,10 +313,10 @@ const continueLogin = () => {
                                 {{ formatRupiah(inv.remaining) }}
                             </span>
 
-                            <!-- Tombol Bayar Online QRIS jika ada ID -->
+                            <!-- Tombol Bayar Online QRIS jika ada ID atau signed pay_url -->
                             <a
-                                v-if="inv.id"
-                                :href="`/payment-gateway/pay/${inv.id}`"
+                                v-if="inv.pay_url || inv.id"
+                                :href="inv.pay_url || `/payment-gateway/pay/${inv.id}`"
                                 class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-rose-950/40 transition-all hover:scale-105 active:scale-95 shrink-0"
                             >
                                 <CreditCardIcon class="w-3.5 h-3.5" />
@@ -335,7 +336,7 @@ const continueLogin = () => {
                 </h4>
 
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <!-- Rekening Bank Resmi -->
+                    <!-- Rekening Bank Resmi (hanya tampil jika sudah diatur di Setting) -->
                     <div
                         v-for="(b, idx) in banks"
                         :key="b.account_number || idx"
@@ -362,8 +363,23 @@ const continueLogin = () => {
                             <p class="font-mono text-base sm:text-lg font-black text-white tracking-wider mt-1 select-all">
                                 {{ b.account_number }}
                             </p>
-                            <p class="text-[11px] text-slate-400 truncate mt-0.5">
+                            <p v-if="b.account_name" class="text-[11px] text-slate-400 truncate mt-0.5">
                                 a.n {{ b.account_name }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Fallback info jika rekening manual belum diatur -->
+                    <div v-if="!banks || banks.length === 0" class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between hover:border-slate-700 transition-colors md:col-span-2">
+                        <div>
+                            <span class="font-bold text-xs uppercase text-indigo-300 px-2 py-0.5 rounded bg-indigo-950/80 border border-indigo-800/40 inline-block mb-1.5">
+                                Pembayaran Online Otomatis
+                            </span>
+                            <p class="text-xs font-bold text-white mt-1">
+                                Bayar Instan via QRIS / Virtual Account
+                            </p>
+                            <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                                Klik tombol <strong class="text-slate-200">Bayar Sekarang (QRIS)</strong> di atas untuk pembayaran otomatis atau hubungi Customer Service kami untuk nomor rekening transfer resmi.
                             </p>
                         </div>
                     </div>
@@ -390,6 +406,7 @@ const continueLogin = () => {
                 <div class="flex items-center gap-2.5 w-full sm:w-auto">
                     <!-- Tombol WhatsApp CS Konfirmasi -->
                     <a
+                        v-if="waLink"
                         :href="waLink"
                         target="_blank"
                         rel="noopener noreferrer"
@@ -412,7 +429,7 @@ const continueLogin = () => {
                     </button>
                 </div>
 
-                <div class="text-[11px] text-slate-400 text-center sm:text-right">
+                <div v-if="companyPhone" class="text-[11px] text-slate-400 text-center sm:text-right">
                     <span>Butuh bantuan teknis? Hubungi </span>
                     <strong class="text-slate-300">{{ companyPhone }}</strong>
                 </div>
