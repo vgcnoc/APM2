@@ -4,6 +4,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import CustomerLayout from '@/Layouts/CustomerLayout.vue';
 import CustomerIsolatedBanner from '@/Components/CustomerIsolatedBanner.vue';
+import CustomerBankTransferCard from '@/Components/CustomerBankTransferCard.vue';
 
 const props = defineProps({
     customer: Object,
@@ -19,6 +20,10 @@ const props = defineProps({
     unpaidCount: {
         type: Number,
         default: 0,
+    },
+    paymentBanks: {
+        type: Array,
+        default: () => [],
     },
     isReseller: Boolean,
     isIsolated: Boolean,
@@ -849,7 +854,7 @@ const submitHotspotCredentials = async () => {
                 </div>
                 <div>
                     <p class="text-xs text-slate-500">Wilayah / Area</p>
-                    <p class="text-sm font-bold text-slate-900">{{ customer?.areaModel?.name || customer?.area || '-' }}</p>
+                    <p class="text-sm font-bold text-slate-900">{{ customer?.area_model?.name || customer?.areaModel?.name || customer?.area || '-' }}</p>
                 </div>
                 <div>
                     <p class="text-xs text-slate-500">Alamat Terdaftar</p>
@@ -865,7 +870,7 @@ const submitHotspotCredentials = async () => {
                 </div>
                 <div>
                     <p class="text-xs text-slate-500">Perangkat ONT / Router</p>
-                    <p class="text-sm font-bold text-slate-900">{{ [customer?.ont?.brand, customer?.ont?.model].filter(Boolean).join(' ') || customer?.ont?.brand || customer?.ont?.model || 'Optical Network Terminal' }}</p>
+                    <p class="text-sm font-bold text-slate-900">{{ customer?.ont?.merk_type || [customer?.ont?.brand, customer?.ont?.model].filter(Boolean).join(' ') || 'Optical Network Terminal' }}</p>
                 </div>
                 <div>
                     <p class="text-xs text-slate-500">Serial Number (SN)</p>
@@ -881,7 +886,7 @@ const submitHotspotCredentials = async () => {
                 </div>
                 <div>
                     <p class="text-xs text-slate-500">No. WhatsApp Pelanggan</p>
-                    <p class="text-sm font-bold text-slate-900 font-mono">{{ customer?.phone || '-' }}</p>
+                    <p class="text-sm font-bold text-slate-900 font-mono">{{ customer?.phone ? (String(customer.phone).startsWith('8') ? '0' + customer.phone : customer.phone) : '-' }}</p>
                 </div>
                 <div>
                     <p class="text-xs text-slate-500">Tanggal Mulai Berlangganan</p>
@@ -889,5 +894,16 @@ const submitHotspotCredentials = async () => {
                 </div>
             </div>
         </div>
+
+        <!-- Rekening Transfer Manual & E-Wallet Resmi (Alternatif Selain Payment Gateway) -->
+        <CustomerBankTransferCard
+            v-if="paymentBanks && paymentBanks.length > 0"
+            :banks="paymentBanks"
+            :customer-name="customer?.name || ''"
+            :customer-code="customer?.customer_code || ''"
+            :invoice-number="latestInvoice?.invoice_number || ''"
+            :amount="totalUnpaidAmount > 0 ? totalUnpaidAmount : (latestInvoice?.remaining ?? latestInvoice?.amount ?? 0)"
+            class="mb-2"
+        />
     </CustomerLayout>
 </template>

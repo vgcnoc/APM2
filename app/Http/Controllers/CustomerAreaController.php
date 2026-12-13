@@ -222,6 +222,9 @@ class CustomerAreaController extends Controller
         $isIsolated = $customer->isCurrentlyIsolated();
         $isolationData = $isIsolated ? \App\Http\Controllers\CustomerIsolationController::getCustomerIsolationData($customer, $user->id) : null;
 
+        $custCompany = $customer->company ?: ($customer->company_id ? \App\Models\Company::find($customer->company_id) : null);
+        $paymentBanks = \App\Http\Controllers\CustomerIsolationController::resolveOfficialBanks($custCompany);
+
         $hotspotAccount = $this->buildHotspotAccountProp($customer, $ownCustomer !== null, $isIsolated, $radius);
 
         return Inertia::render('CustomerArea/Dashboard', [
@@ -230,6 +233,7 @@ class CustomerAreaController extends Controller
             'unpaidInvoices' => $unpaidCollection,
             'totalUnpaidAmount' => $totalUnpaidAmount,
             'unpaidCount' => $unpaidCount,
+            'paymentBanks' => $paymentBanks,
             'isReseller' => $isReseller,
             'isIsolated' => $isIsolated,
             'isolationData' => $isolationData,
@@ -835,6 +839,9 @@ class CustomerAreaController extends Controller
         $isIsolated = $customer->isCurrentlyIsolated();
         $isolationData = $isIsolated ? \App\Http\Controllers\CustomerIsolationController::getCustomerIsolationData($customer, $user->id) : null;
 
+        $custCompany = $customer->company ?: ($customer->company_id ? \App\Models\Company::find($customer->company_id) : null);
+        $paymentBanks = \App\Http\Controllers\CustomerIsolationController::resolveOfficialBanks($custCompany);
+
         return Inertia::render('CustomerArea/Billing', [
             'customer' => $this->formatCustomerForPortal($customer),
             'invoices' => $invoices,
@@ -847,6 +854,7 @@ class CustomerAreaController extends Controller
             'filters' => [
                 'status' => $statusFilter,
             ],
+            'paymentBanks' => $paymentBanks,
             'isReseller' => $isReseller,
             'isIsolated' => $isIsolated,
             'isolationData' => $isolationData,

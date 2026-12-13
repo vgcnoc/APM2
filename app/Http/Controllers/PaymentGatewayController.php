@@ -284,12 +284,26 @@ class PaymentGatewayController extends Controller
             }
         }
 
+        $invCompany = $invoice->company_id ? \App\Models\Company::find($invoice->company_id) : null;
+        $paymentBanks = !$invoice->is_reseller_balance
+            ? \App\Http\Controllers\CustomerIsolationController::resolveOfficialBanks($invCompany)
+            : [];
+        $companyName = $invCompany
+            ? ($invCompany->brand_name ?: $invCompany->name)
+            : \App\Models\Setting::get('company_name', config('app.name', 'VIRUZS'));
+        $companyPhone = $invCompany
+            ? ($invCompany->phone ?: \App\Models\Setting::get('company_phone', ''))
+            : \App\Models\Setting::get('company_phone', '');
+
         $props = [
             'invoice' => $this->serializeInvoiceForPay($invoice, $isPublicGuest),
             'channels' => $channels,
             'paymentData' => $payload,
             'config' => $publicConfig,
             'isPublicGuest' => $isPublicGuest,
+            'paymentBanks' => $paymentBanks,
+            'companyName' => $companyName,
+            'companyPhone' => $companyPhone,
         ];
 
         if ($isPublicGuest) {

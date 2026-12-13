@@ -186,6 +186,19 @@
                             </button>
                         </div>
                     </div>
+
+                    <!-- Alternatif Transfer Bank / E-Wallet Manual (Selain Payment Gateway) -->
+                    <CustomerBankTransferCard
+                        v-if="!invoice.is_reseller_balance && paymentBanks && paymentBanks.length > 0"
+                        :banks="paymentBanks"
+                        :customer-name="invoice.customer?.name || ''"
+                        :customer-code="invoice.customer?.customer_code || ''"
+                        :invoice-number="invoice.invoice_number || ''"
+                        :amount="payableAmount"
+                        :company-name="companyName"
+                        :company-phone="companyPhone"
+                        compact
+                    />
                 </div>
 
                 <!-- Kolom Kanan: Instruksi & Kode Pembayaran -->
@@ -365,6 +378,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import axios from 'axios';
+import CustomerBankTransferCard from '@/Components/CustomerBankTransferCard.vue';
 
 const props = defineProps({
     invoice: Object,
@@ -395,6 +409,18 @@ const props = defineProps({
     backUrl: {
         type: String,
         default: null,
+    },
+    paymentBanks: {
+        type: Array,
+        default: () => [],
+    },
+    companyName: {
+        type: String,
+        default: '',
+    },
+    companyPhone: {
+        type: String,
+        default: '',
     },
 });
 

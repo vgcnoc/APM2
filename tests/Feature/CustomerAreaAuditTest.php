@@ -636,5 +636,29 @@ class CustomerAreaAuditTest extends TestCase
         // 3. Saat pelanggan diaktifkan kembali (status=active), hook saving otomatis membersihkan billing_isolated_at
         $isoCustomer->update(['status' => 'active', 'service_status' => 'berbayar']);
         $this->assertNull($isoCustomer->fresh()->billing_isolated_at);
+
+        // 4. Rekening transfer bank resmi dari setting tampil di Dashboard, Billing, dan Pay checkout
+        DB::table('company_settings')->insert([
+            'company_id' => 1,
+            'key' => 'payment_banks',
+            'value' => json_encode([
+                ['bank_name' => 'BRI', 'account_name' => 'Deri Gantinayasa', 'account_number' => '410101025028534'],
+                ['bank_name' => 'DANA', 'account_name' => 'Deri Gantinayasa', 'account_number' => '08152340186'],
+            ]),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        \Illuminate\Support\Facades\Cache::flush();
+
+        $this->actingAs($hybridUser)->getJson('/my/dashboard', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.paymentBanks.0.bank_name', 'BRI')
+            ->assertJsonPath('props.paymentBanks.0.account_number', '410101025028534')
+            ->assertJsonPath('props.paymentBanks.1.bank_name', 'DANA');
+
+        $this->actingAs($hybridUser)->getJson('/my/billing', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('props.paymentBanks.0.bank_name', 'BRI')
+            ->assertJsonPath('props.paymentBanks.1.account_number', '08152340186');
     }
 }

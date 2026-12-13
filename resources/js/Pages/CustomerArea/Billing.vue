@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import CustomerLayout from '@/Layouts/CustomerLayout.vue';
 import CustomerIsolatedBanner from '@/Components/CustomerIsolatedBanner.vue';
+import CustomerBankTransferCard from '@/Components/CustomerBankTransferCard.vue';
 
 const props = defineProps({
     customer: Object,
@@ -19,6 +20,10 @@ const props = defineProps({
     filters: {
         type: Object,
         default: () => ({ status: 'all' }),
+    },
+    paymentBanks: {
+        type: Array,
+        default: () => [],
     },
     isIsolated: Boolean,
     isolationData: Object,
@@ -141,8 +146,8 @@ const printReceipt = () => {
             <div class="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-200/80 dark:border-slate-800 shadow-xs flex items-center justify-between">
                 <div>
                     <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Metode Pembayaran</p>
-                    <p class="text-base font-bold text-slate-900 dark:text-slate-100 mt-1">QRIS / Online &amp; Loket Mitra</p>
-                    <p class="text-[11px] text-slate-400 mt-1">Otomatis terverifikasi 24/7</p>
+                    <p class="text-base font-bold text-slate-900 dark:text-slate-100 mt-1">QRIS, Transfer Bank &amp; Loket</p>
+                    <p class="text-[11px] text-slate-400 mt-1">Bayar online otomatis atau transfer manual</p>
                 </div>
                 <div class="w-12 h-12 rounded-2xl bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
@@ -283,6 +288,16 @@ const printReceipt = () => {
                 </div>
             </div>
         </div>
+
+        <!-- Rekening Transfer Bank & E-Wallet Resmi (Alternatif Selain Payment Gateway) -->
+        <CustomerBankTransferCard
+            v-if="paymentBanks && paymentBanks.length > 0"
+            :banks="paymentBanks"
+            :customer-name="customer?.name || ''"
+            :customer-code="customer?.customer_code || ''"
+            :amount="totalUnpaidAmount"
+            class="mt-8 print:hidden"
+        />
 
         <!-- Modal Bukti Pembayaran (Cetak Struk) -->
         <div v-if="receiptInvoice" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs print:static print:bg-white print:p-0">
