@@ -528,6 +528,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/resellers/{reseller}/create-account', [\App\Http\Controllers\ResellerController::class, 'createAccount'])->name('resellers.create-account');
         Route::post('/resellers/{reseller}/reset-password', [\App\Http\Controllers\ResellerController::class, 'resetPassword'])->name('resellers.reset-password');
         Route::post('/resellers/{reseller}/toggle-tier', [\App\Http\Controllers\ResellerController::class, 'toggleTier'])->name('resellers.toggle-tier');
+        Route::post('/resellers/{reseller}/send-portal-wa', [\App\Http\Controllers\ResellerController::class, 'sendPortalCredentialsWa'])->name('resellers.send-portal-wa');
     });
     
     // ── Reseller Requests (Riwayat & Top Up Saldo) ──────────────

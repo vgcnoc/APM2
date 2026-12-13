@@ -119,6 +119,12 @@ onMounted(() => {
     document.body.style.zoom = '100%';
     if (activeIsolationData.value) {
         showIsolatedModal.value = true;
+    } else if (typeof window !== 'undefined') {
+        const queryPortal = new URLSearchParams(window.location.search).get('portal');
+        const matchedPortal = queryPortal ? portals.value.find(portal => portal.id === queryPortal) : null;
+        if (matchedPortal) {
+            openLogin(matchedPortal);
+        }
     }
 });
 onUnmounted(() => {

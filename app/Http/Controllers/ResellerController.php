@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Reseller;
+use App\Models\Setting;
+use App\Services\WhatsAppGatewayService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Role;
 
 class ResellerController extends Controller
@@ -110,7 +115,12 @@ class ResellerController extends Controller
             'stats' => $stats,
             'masterOptions' => $masterOptions,
             'areas' => $areas,
-            'filters' => $request->only(['search', 'tier', 'status', 'balance_filter', 'area_id'])
+            'filters' => $request->only(['search', 'tier', 'status', 'balance_filter', 'area_id']),
+            'portalConfig' => [
+                'login_url' => url('/login?portal=reseller'),
+                'company_name' => Setting::get('company_name', config('app.name', 'PT VIRUZS GLOBAL CONNECTION')),
+                'company_phone' => Setting::get('company_phone', ''),
+            ],
         ]);
     }
 
@@ -296,8 +306,12 @@ class ResellerController extends Controller
      */
     public function resetPassword(Request $request, Reseller $reseller)
     {
+        if ($request->filled('email')) {
+            $request->merge(['email' => trim(strtolower((string) $request->input('email')))]);
+        }
+
         $validated = $request->validate([
-            'email' => 'nullable|email|unique:users,email,' . $reseller->user_id,
+            'email' => ['nullable', 'email', Rule::unique('users', 'email')->ignore($reseller->user_id)],
             'password' => 'nullable|string|min:6',
         ]);
 
@@ -307,10 +321,13 @@ class ResellerController extends Controller
 
         $userUpdates = [];
         if (!empty($validated['password'])) {
-            $userUpdates['password'] = bcrypt($validated['password']);
+            $userUpdates['password'] = Hash::make($validated['password']);
         }
-        if (!empty($validated['email'])) {
+        if (!empty($validated['email']) && $validated['email'] !== $reseller->user->email) {
             $userUpdates['email'] = $validated['email'];
+        }
+        if (!$reseller->user->is_active) {
+            $userUpdates['is_active'] = true;
         }
 
         $changed = false;
@@ -318,11 +335,14 @@ class ResellerController extends Controller
             $reseller->user->update($userUpdates);
             $changed = true;
         }
-        
-        if ($reseller->user->role !== 'reseller') {
+
+        $role = Role::firstOrCreate(['name' => 'reseller']);
+        if (method_exists($reseller->user, 'hasRole') && !$reseller->user->hasRole('reseller')) {
+            $reseller->user->assignRole($role);
+            $changed = true;
+        }
+        if (empty($reseller->user->role) || $reseller->user->role === 'customer') {
             $reseller->user->update(['role' => 'reseller']);
-            $role = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'reseller']);
-            $reseller->user->syncRoles([$role]);
             $changed = true;
         }
 
@@ -331,5 +351,475 @@ class ResellerController extends Controller
         }
 
         return redirect()->back()->with('info', 'Tidak ada perubahan pada akun login.');
+    }
+
+    /**
+     * Normalisasi nomor HP/WhatsApp ke format internasional (default 62 untuk Indonesia).
+     */
+    public static function normalizeWaPhone(?string $phone): string
+    {
+        if ($phone === null) {
+            return '';
+        }
+
+        $digits = preg_replace('/\D+/', '', trim($phone));
+        if ($digits === '') {
+            return '';
+        }
+
+        if (str_starts_with($digits, '0062')) {
+            $digits = substr($digits, 2);
+        } elseif (str_starts_with($digits, '0')) {
+            $digits = '62' . substr($digits, 1);
+        } elseif (str_starts_with($digits, '8')) {
+            $digits = '62' . $digits;
+        }
+
+        return $digits;
+    }
+
+    /**
+     * Format template pesan WhatsApp pemberitahuan akun login Portal Reseller / Mitra Biller.
+     */
+    public function formatResellerPortalWaMessage(
+        Reseller $reseller,
+        string $email,
+        ?string $plainPassword = null
+    ): string {
+        $reseller->loadMissing(['customer', 'user']);
+
+        $companyName = Setting::get('company_name', config('app.name', 'PT VIRUZS GLOBAL CONNECTION'));
+        $companyPhone = trim((string) Setting::get('company_phone', ''));
+        $loginUrl = url('/login?portal=reseller');
+        $greeting = WhatsAppGatewayService::getTimeGreeting();
+
+        $resellerName = $reseller->customer?->name
+            ?: ($reseller->user?->name ?: ('Mitra Reseller #' . $reseller->id));
+        $outletName = trim((string) ($reseller->outlet_name ?? ''));
+        $tierLabel = $reseller->isMaster() ? 'Master Biller / Distributor' : 'Mitra Loket & Reseller';
+
+        $msg = "🔐 *INFORMASI AKUN PORTAL RESELLER*\n";
+        $msg .= "🏢 *{$companyName}*\n";
+        $msg .= "━━━━━━━━━━━━━━━━━━━━\n";
+        $msg .= "Selamat {$greeting} *{$resellerName}*,\n";
+        $msg .= "Berikut informasi akun login Anda untuk mengakses *Portal Mitra Biller & Reseller* *{$companyName}*:\n\n";
+
+        $msg .= "👤 *DETAIL LOGIN PORTAL:*\n";
+        $msg .= "• Link Login: {$loginUrl}\n";
+        $msg .= "• Portal: *Mitra Biller & Master*\n";
+        $msg .= "• Email / Username: `{$email}`\n";
+        if ($plainPassword !== null && $plainPassword !== '') {
+            $msg .= "• Password: `{$plainPassword}`\n";
+        } else {
+            $msg .= "• Password: _Gunakan password akun Anda sebelumnya (hubungi admin jika lupa untuk reset password)_\n";
+        }
+        $msg .= "• Tingkatan Mitra: *{$tierLabel}*\n";
+        if ($outletName !== '') {
+            $msg .= "• Nama Loket: *{$outletName}*\n";
+        }
+        if ($reseller->isMaster() && !empty($reseller->referral_code)) {
+            $msg .= "• Kode Referral Master: `{$reseller->referral_code}`\n";
+        }
+
+        $features = [];
+        if ($reseller->canSellVouchers()) {
+            $features[] = '✓ Generate & jual voucher hotspot instan';
+        }
+        if ($reseller->canPayBills()) {
+            $features[] = '✓ Layani pembayaran tagihan internet pelanggan (Loket Biller)';
+        }
+        $features[] = '✓ Pantau saldo dompet, riwayat mutasi & pengajuan top up';
+        if ($reseller->isMaster()) {
+            $features[] = '✓ Kelola jaringan loket binaan & transfer saldo P2P';
+        }
+
+        $msg .= "\n📱 *Fasilitas di Portal Reseller:*\n";
+        $msg .= implode("\n", $features) . "\n";
+
+        $msg .= "\n📌 *Cara Masuk Portal:*\n";
+        $msg .= "1. Klik link login di atas\n";
+        $msg .= "2. Pilih menu *Mitra Biller & Master*\n";
+        $msg .= "3. Masukkan Email & Password di atas lalu klik *Masuk sekarang*\n";
+
+        $msg .= "\n━━━━━━━━━━━━━━━━━━━━\n";
+        $msg .= "🔒 *Keamanan Akun:* Simpan informasi login ini dengan baik dan jangan bagikan password kepada pihak lain.";
+        if ($companyPhone !== '') {
+            $msg .= "\n📞 Bantuan / Admin: *{$companyPhone}*";
+        }
+
+        return $msg;
+    }
+
+    /**
+     * Kirim pemberitahuan akun login Portal Reseller via WhatsApp (Gateway Otomatis / WhatsApp Web Link),
+     * termasuk opsi pintar buat akun otomatis, reset password baru, dan aktivasi akses kemitraan.
+     */
+    public function sendPortalCredentialsWa(Request $request, Reseller $reseller)
+    {
+        if ($request->filled('email')) {
+            $request->merge(['email' => trim(strtolower((string) $request->input('email')))]);
+        }
+
+        $validated = $request->validate([
+            'phone' => 'nullable|string|max:40',
+            'mode' => 'required|in:send_only,reset_and_send,create_and_send',
+            'delivery' => 'required|in:gateway,wa_link',
+            'email' => 'nullable|email|max:255',
+            'password' => 'nullable|string|min:6|max:100',
+            'activate_reseller' => 'nullable|boolean',
+            'custom_message' => 'nullable|string|max:4000',
+        ], [
+            'email.email' => 'Format alamat email login tidak valid.',
+            'password.min' => 'Password minimal harus terdiri dari 6 karakter.',
+        ]);
+
+        $reseller->loadMissing(['customer', 'user']);
+
+        $rawPhone = !empty($validated['phone'])
+            ? $validated['phone']
+            : ($reseller->customer?->phone ?: ($reseller->user?->phone ?: ''));
+        $normalizedPhone = self::normalizeWaPhone($rawPhone);
+
+        if ($normalizedPhone === '' || strlen($normalizedPhone) < 9 || strlen($normalizedPhone) > 15) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Nomor WhatsApp reseller tidak valid atau belum diisi. Masukkan nomor WA aktif (contoh: 081234567890).',
+            ], 422);
+        }
+
+        $mode = $validated['mode'];
+        $delivery = $validated['delivery'];
+        $activateReseller = $request->boolean('activate_reseller', false);
+        $plainPasswordForMsg = null;
+        $accountAction = 'none';
+        $wasActivated = false;
+
+        try {
+            $finalEmail = DB::transaction(function () use (
+                $reseller,
+                $validated,
+                $mode,
+                $activateReseller,
+                $normalizedPhone,
+                &$plainPasswordForMsg,
+                &$accountAction,
+                &$wasActivated
+            ) {
+                $customer = $reseller->customer;
+                $resellerName = $customer?->name ?: ($reseller->user?->name ?: ('Reseller ' . $reseller->id));
+                $role = Role::firstOrCreate(['name' => 'reseller']);
+
+                if ($mode === 'create_and_send') {
+                    $email = trim(strtolower((string) ($validated['email'] ?? '')));
+                    $password = (string) ($validated['password'] ?? '');
+
+                    if ($email === '' || $password === '') {
+                        throw new \InvalidArgumentException('Email login dan password baru (min. 6 karakter) wajib diisi untuk membuat akun portal.');
+                    }
+
+                    if ($reseller->user) {
+                        $emailTaken = User::where('email', $email)
+                            ->where('id', '!=', $reseller->user->id)
+                            ->exists();
+                        if ($emailTaken) {
+                            throw new \InvalidArgumentException('Email ini sudah digunakan oleh akun pengguna lain.');
+                        }
+
+                        $reseller->user->update([
+                            'email' => $email,
+                            'password' => Hash::make($password),
+                            'is_active' => true,
+                            'phone' => $reseller->user->phone ?: $normalizedPhone,
+                        ]);
+
+                        if (method_exists($reseller->user, 'hasRole') && !$reseller->user->hasRole('reseller')) {
+                            $reseller->user->assignRole($role);
+                        }
+                        if (empty($reseller->user->role) || $reseller->user->role === 'customer') {
+                            $reseller->user->update(['role' => 'reseller']);
+                        }
+
+                        $plainPasswordForMsg = $password;
+                        $accountAction = 'reset';
+                        $targetEmail = $email;
+                    } else {
+                        $existingUser = User::where('email', $email)->first();
+                        if (!$existingUser && $customer && $customer->user_id) {
+                            $existingUser = User::find($customer->user_id);
+                        }
+
+                        if ($existingUser) {
+                            $otherReseller = Reseller::where('user_id', $existingUser->id)
+                                ->where('id', '!=', $reseller->id)
+                                ->first();
+
+                            if ($otherReseller) {
+                                throw new \InvalidArgumentException('Email ini sudah digunakan oleh akun reseller lain.');
+                            }
+
+                            if ($existingUser->email !== $email) {
+                                $emailTaken = User::where('email', $email)
+                                    ->where('id', '!=', $existingUser->id)
+                                    ->exists();
+                                if ($emailTaken) {
+                                    throw new \InvalidArgumentException('Email ini sudah digunakan oleh akun pengguna lain.');
+                                }
+                            }
+
+                            if (method_exists($existingUser, 'hasRole') && !$existingUser->hasRole('reseller')) {
+                                $existingUser->assignRole($role);
+                            }
+
+                            $updateUser = [
+                                'email' => $email,
+                                'password' => Hash::make($password),
+                                'is_active' => true,
+                            ];
+                            if (empty($existingUser->phone)) {
+                                $updateUser['phone'] = $customer?->phone ?: $normalizedPhone;
+                            }
+                            if (empty($existingUser->role) || $existingUser->role === 'customer') {
+                                $updateUser['role'] = 'reseller';
+                            }
+                            $existingUser->update($updateUser);
+
+                            $reseller->update(['user_id' => $existingUser->id]);
+                            if ($customer && !$customer->user_id) {
+                                $customer->update(['user_id' => $existingUser->id]);
+                            }
+                        } else {
+                            $user = User::create([
+                                'name' => $resellerName,
+                                'email' => $email,
+                                'password' => Hash::make($password),
+                                'phone' => $customer?->phone ?: $normalizedPhone,
+                                'role' => 'reseller',
+                                'is_active' => true,
+                            ]);
+
+                            $user->assignRole($role);
+                            $reseller->update(['user_id' => $user->id]);
+
+                            if ($customer && !$customer->user_id) {
+                                $customer->update(['user_id' => $user->id]);
+                            }
+                        }
+
+                        $plainPasswordForMsg = $password;
+                        $accountAction = 'created';
+                        $targetEmail = $email;
+                    }
+                } elseif ($mode === 'reset_and_send') {
+                    if (!$reseller->user) {
+                        throw new \InvalidArgumentException('Reseller ini belum memiliki akun login. Gunakan opsi Buat Akun Otomatis & Kirim.');
+                    }
+
+                    $password = (string) ($validated['password'] ?? '');
+                    if ($password === '') {
+                        throw new \InvalidArgumentException('Password baru (min. 6 karakter) wajib diisi untuk reset password.');
+                    }
+
+                    $email = !empty($validated['email'])
+                        ? trim(strtolower((string) $validated['email']))
+                        : $reseller->user->email;
+
+                    if ($email !== $reseller->user->email) {
+                        $emailTaken = User::where('email', $email)
+                            ->where('id', '!=', $reseller->user->id)
+                            ->exists();
+                        if ($emailTaken) {
+                            throw new \InvalidArgumentException('Email ini sudah digunakan oleh akun pengguna lain.');
+                        }
+                    }
+
+                    $reseller->user->update([
+                        'email' => $email,
+                        'password' => Hash::make($password),
+                        'is_active' => true,
+                    ]);
+
+                    if (method_exists($reseller->user, 'hasRole') && !$reseller->user->hasRole('reseller')) {
+                        $reseller->user->assignRole($role);
+                    }
+                    if (empty($reseller->user->role) || $reseller->user->role === 'customer') {
+                        $reseller->user->update(['role' => 'reseller']);
+                    }
+
+                    $plainPasswordForMsg = $password;
+                    $accountAction = 'reset';
+                    $targetEmail = $email;
+                } else {
+                    // send_only
+                    if (!$reseller->user) {
+                        throw new \InvalidArgumentException('Reseller ini belum memiliki akun login portal. Aktifkan pembuatan akun terlebih dahulu.');
+                    }
+
+                    if (!$reseller->user->is_active && $activateReseller) {
+                        $reseller->user->update(['is_active' => true]);
+                    }
+                    if (method_exists($reseller->user, 'hasRole') && !$reseller->user->hasRole('reseller')) {
+                        $reseller->user->assignRole($role);
+                    }
+
+                    $targetEmail = $reseller->user->email;
+                }
+
+                if ($activateReseller && (!$reseller->is_active || $reseller->status === 'pending')) {
+                    $reseller->update([
+                        'is_active' => true,
+                        'status' => 'active',
+                    ]);
+                    $wasActivated = true;
+                }
+
+                return $targetEmail;
+            });
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (\Throwable $e) {
+            Log::error('[ResellerController::sendPortalCredentialsWa] Account transaction error: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memproses akun login reseller: ' . $e->getMessage(),
+            ], 500);
+        }
+
+        $freshReseller = $reseller->fresh(['customer', 'user']);
+        $loginUrl = url('/login?portal=reseller');
+
+        $customMessage = trim((string) ($validated['custom_message'] ?? ''));
+        if ($customMessage !== '') {
+            $finalMessage = str_replace(
+                ['{{email}}', '{{password}}', '{{login_url}}'],
+                [$finalEmail, (string) ($plainPasswordForMsg ?? ''), $loginUrl],
+                $customMessage
+            );
+        } else {
+            $finalMessage = $this->formatResellerPortalWaMessage($freshReseller, $finalEmail, $plainPasswordForMsg);
+        }
+
+        $waUrl = 'https://api.whatsapp.com/send?phone=' . $normalizedPhone . '&text=' . rawurlencode($finalMessage);
+
+        $auditSummaryParts = ["Kirim info akun portal ({$finalEmail}) ke WA {$normalizedPhone}"];
+        if ($accountAction === 'created') {
+            $auditSummaryParts[] = 'akun baru dibuat';
+        } elseif ($accountAction === 'reset') {
+            $auditSummaryParts[] = 'password direset';
+        }
+        if ($wasActivated) {
+            $auditSummaryParts[] = 'akses kemitraan diaktifkan';
+        }
+        $auditSummaryParts[] = $delivery === 'gateway' ? 'via WA Gateway' : 'via link WhatsApp';
+        $auditNote = implode(' • ', $auditSummaryParts);
+
+        if ($delivery === 'gateway') {
+            $sendRes = ['success' => false, 'message' => 'WhatsApp Gateway tidak merespons.'];
+            try {
+                $waService = app(WhatsAppGatewayService::class);
+                $sendRes = $waService->sendMessage($normalizedPhone, $finalMessage);
+            } catch (\Throwable $e) {
+                Log::warning("[ResellerController::sendPortalCredentialsWa] WA Gateway exception for {$normalizedPhone}: " . $e->getMessage());
+                $sendRes = [
+                    'success' => false,
+                    'message' => 'Koneksi ke WA Gateway gagal: ' . $e->getMessage(),
+                ];
+            }
+
+            $gatewaySent = !empty($sendRes['success']);
+
+            try {
+                AuditLog::createLog(
+                    'Kirim Akun Portal Reseller WA',
+                    $freshReseller,
+                    $freshReseller->is_active ? 'active' : 'inactive',
+                    $freshReseller->is_active ? 'active' : 'inactive',
+                    $auditNote . ($gatewaySent ? ' (Terkirim)' : ' (Gateway offline/gagal)')
+                );
+            } catch (\Throwable $e) {
+                Log::warning('[ResellerController::sendPortalCredentialsWa] AuditLog error: ' . $e->getMessage());
+            }
+
+            if ($gatewaySent) {
+                $msgText = "Informasi akun portal reseller berhasil dikirim via WhatsApp Gateway ke {$normalizedPhone}.";
+                if ($accountAction === 'created') {
+                    $msgText = "Akun portal dibuat & informasi login berhasil dikirim via WhatsApp Gateway ke {$normalizedPhone}.";
+                } elseif ($accountAction === 'reset') {
+                    $msgText = "Password diperbarui & informasi login berhasil dikirim via WhatsApp Gateway ke {$normalizedPhone}.";
+                }
+
+                return response()->json([
+                    'success' => true,
+                    'delivered_via' => 'gateway',
+                    'gateway_offline' => false,
+                    'message' => $msgText,
+                    'phone' => $normalizedPhone,
+                    'email' => $finalEmail,
+                    'account_action' => $accountAction,
+                    'activated' => $wasActivated,
+                    'wa_url' => $waUrl,
+                    'composed_message' => $finalMessage,
+                    'reseller_is_active' => (bool) $freshReseller->is_active,
+                    'has_account' => (bool) $freshReseller->user_id,
+                ]);
+            }
+
+            $fallbackNotice = $accountAction !== 'none'
+                ? 'Akun/password sudah tersimpan di sistem, namun WhatsApp Gateway sedang tidak terhubung. Klik "Buka WhatsApp Web/App" untuk langsung mengirim pesannya.'
+                : ($sendRes['message'] ?? 'WhatsApp Gateway sedang tidak terhubung. Gunakan tombol "Buka WhatsApp Web/App" untuk mengirim secara manual.');
+
+            return response()->json([
+                'success' => false,
+                'delivered_via' => 'gateway_failed',
+                'gateway_offline' => true,
+                'message' => $fallbackNotice,
+                'gateway_error' => $sendRes['message'] ?? null,
+                'phone' => $normalizedPhone,
+                'email' => $finalEmail,
+                'account_action' => $accountAction,
+                'activated' => $wasActivated,
+                'wa_url' => $waUrl,
+                'composed_message' => $finalMessage,
+                'reseller_is_active' => (bool) $freshReseller->is_active,
+                'has_account' => (bool) $freshReseller->user_id,
+            ]);
+        }
+
+        // Delivery via wa_link
+        try {
+            AuditLog::createLog(
+                'Kirim Akun Portal Reseller WA',
+                $freshReseller,
+                $freshReseller->is_active ? 'active' : 'inactive',
+                $freshReseller->is_active ? 'active' : 'inactive',
+                $auditNote
+            );
+        } catch (\Throwable $e) {
+            Log::warning('[ResellerController::sendPortalCredentialsWa] AuditLog error: ' . $e->getMessage());
+        }
+
+        $linkSuccessMsg = 'Pesan WhatsApp akun portal siap dikirim.';
+        if ($accountAction === 'created') {
+            $linkSuccessMsg = 'Akun portal reseller berhasil dibuat & pesan WhatsApp siap dikirim.';
+        } elseif ($accountAction === 'reset') {
+            $linkSuccessMsg = 'Password portal reseller berhasil direset & pesan WhatsApp siap dikirim.';
+        }
+
+        return response()->json([
+            'success' => true,
+            'delivered_via' => 'wa_link',
+            'gateway_offline' => false,
+            'message' => $linkSuccessMsg,
+            'phone' => $normalizedPhone,
+            'email' => $finalEmail,
+            'account_action' => $accountAction,
+            'activated' => $wasActivated,
+            'wa_url' => $waUrl,
+            'composed_message' => $finalMessage,
+            'reseller_is_active' => (bool) $freshReseller->is_active,
+            'has_account' => (bool) $freshReseller->user_id,
+        ]);
     }
 }

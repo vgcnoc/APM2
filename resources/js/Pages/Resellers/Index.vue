@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, onMounted, onUnmounted, computed } from 'vue';
 import { Head, router, useForm, Link } from '@inertiajs/vue3';
+import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Swal from 'sweetalert2';
 
@@ -33,6 +34,14 @@ const props = defineProps({
     filters: {
         type: Object,
         default: () => ({})
+    },
+    portalConfig: {
+        type: Object,
+        default: () => ({
+            login_url: '',
+            company_name: 'VIRUZS',
+            company_phone: ''
+        })
     }
 });
 
@@ -385,7 +394,7 @@ function toggleDropdown(event, reseller) {
         return;
     }
     const rect = event.currentTarget.getBoundingClientRect();
-    const dropdownHeight = 440;
+    const dropdownHeight = 490;
     const dropdownWidth = 288;
 
     let top = rect.bottom + 6;
@@ -430,12 +439,384 @@ function getAvatarColor(name) {
 const cleanPhoneForWa = (phone) => {
     if (!phone) return '';
     let digits = phone.toString().replace(/\D/g, '');
-    if (digits.startsWith('0')) {
+    if (digits.startsWith('0062')) {
+        digits = digits.substring(2);
+    } else if (digits.startsWith('0')) {
         digits = '62' + digits.substring(1);
     } else if (digits.startsWith('8')) {
         digits = '62' + digits;
     }
     return digits;
+};
+
+// ==========================================
+// Modal Kirim Akun Login Portal via WhatsApp
+// ==========================================
+const showWaPortalModal = ref(false);
+const waPortalReseller = ref(null);
+const waPortalSending = ref(false);
+const waPortalDeliveryActive = ref('');
+const waPortalShowPassword = ref(true);
+const waPortalCustomEdited = ref(false);
+const waPortalError = ref('');
+const waPortalFeedback = ref(null); // { type: 'gateway_offline' | 'success', message, wa_url, account_action, activated }
+
+const waPortalForm = ref({
+    phone: '',
+    mode: 'send_only', // 'send_only' | 'reset_and_send' | 'create_and_send'
+    email: '',
+    password: '',
+    activate_reseller: false,
+    message: '',
+});
+
+const generateReadablePassword = () => {
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const lower = 'abcdefghjkmnpqrstuvwxyz';
+    const digits = '23456789';
+    const all = upper + lower + digits;
+    const pick = (str) => str[Math.floor(Math.random() * str.length)];
+    const chars = [
+        pick(upper),
+        pick(upper),
+        pick(lower),
+        pick(lower),
+        pick(digits),
+        pick(digits),
+        pick(all),
+        pick(all),
+    ];
+    for (let i = chars.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join('');
+};
+
+const suggestResellerEmail = (reseller) => {
+    if (!reseller) return '';
+    if (reseller.user?.email) return reseller.user.email;
+    if (reseller.customer?.email) return reseller.customer.email;
+    const baseCode = reseller.customer?.customer_code
+        ? reseller.customer.customer_code.toLowerCase().replace(/[^a-z0-9]/g, '')
+        : '';
+    if (baseCode) return `${baseCode}@reseller.apm`;
+    const baseName = (reseller.customer?.name || reseller.outlet_name || `reseller${reseller.id}`)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '')
+        .slice(0, 20);
+    return `${baseName || 'reseller'}${reseller.id}@reseller.apm`;
+};
+
+const getIndonesianGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour >= 4 && hour < 11) return 'Pagi';
+    if (hour >= 11 && hour < 15) return 'Siang';
+    if (hour >= 15 && hour < 18) return 'Sore';
+    return 'Malam';
+};
+
+const waPortalLoginUrl = computed(() => {
+    if (props.portalConfig?.login_url) return props.portalConfig.login_url;
+    if (typeof window !== 'undefined') return `${window.location.origin}/login?portal=reseller`;
+    return '/login?portal=reseller';
+});
+
+const waPortalHasAccount = computed(() => {
+    return !!(waPortalReseller.value && (waPortalReseller.value.user || waPortalReseller.value.user_id));
+});
+
+const waPortalNormalizedPhone = computed(() => cleanPhoneForWa(waPortalForm.value.phone));
+
+const waPortalIsPhoneValid = computed(() => {
+    const p = waPortalNormalizedPhone.value;
+    return p.length >= 9 && p.length <= 15;
+});
+
+const buildWaPortalMessage = () => {
+    const reseller = waPortalReseller.value;
+    if (!reseller) return '';
+
+    const companyName = props.portalConfig?.company_name || 'VIRUZS';
+    const companyPhone = (props.portalConfig?.company_phone || '').trim();
+    const loginUrl = waPortalLoginUrl.value;
+    const greeting = getIndonesianGreeting();
+    const resellerName = reseller.customer?.name || reseller.user?.name || `Mitra Reseller #${reseller.id}`;
+    const outletName = (reseller.outlet_name || '').trim();
+    const isMaster = reseller.tier === 'master';
+    const tierLabel = isMaster ? 'Master Biller / Distributor' : 'Mitra Loket & Reseller';
+    const email = (waPortalForm.value.email || reseller.user?.email || '').trim();
+    const includePassword = waPortalForm.value.mode === 'create_and_send' || waPortalForm.value.mode === 'reset_and_send';
+    const password = (waPortalForm.value.password || '').trim();
+
+    let msg = `🔐 *INFORMASI AKUN PORTAL RESELLER*\n`;
+    msg += `🏢 *${companyName}*\n`;
+    msg += `━━━━━━━━━━━━━━━━━━━━\n`;
+    msg += `Selamat ${greeting} *${resellerName}*,\n`;
+    msg += `Berikut informasi akun login Anda untuk mengakses *Portal Mitra Biller & Reseller* *${companyName}*:\n\n`;
+
+    msg += `👤 *DETAIL LOGIN PORTAL:*\n`;
+    msg += `• Link Login: ${loginUrl}\n`;
+    msg += `• Portal: *Mitra Biller & Master*\n`;
+    msg += `• Email / Username: \`${email || '-'}\`\n`;
+    if (includePassword && password) {
+        msg += `• Password: \`${password}\`\n`;
+    } else {
+        msg += `• Password: _Gunakan password akun Anda sebelumnya (hubungi admin jika lupa untuk reset password)_\n`;
+    }
+    msg += `• Tingkatan Mitra: *${tierLabel}*\n`;
+    if (outletName) {
+        msg += `• Nama Loket: *${outletName}*\n`;
+    }
+    if (isMaster && reseller.referral_code) {
+        msg += `• Kode Referral Master: \`${reseller.referral_code}\`\n`;
+    }
+
+    const features = [];
+    if (reseller.can_sell_vouchers !== false) {
+        features.push('✓ Generate & jual voucher hotspot instan');
+    }
+    if (reseller.can_pay_bills !== false) {
+        features.push('✓ Layani pembayaran tagihan internet pelanggan (Loket Biller)');
+    }
+    features.push('✓ Pantau saldo dompet, riwayat mutasi & pengajuan top up');
+    if (isMaster) {
+        features.push('✓ Kelola jaringan loket binaan & transfer saldo P2P');
+    }
+
+    msg += `\n📱 *Fasilitas di Portal Reseller:*\n`;
+    msg += `${features.join('\n')}\n`;
+
+    msg += `\n📌 *Cara Masuk Portal:*\n`;
+    msg += `1. Klik link login di atas\n`;
+    msg += `2. Pilih menu *Mitra Biller & Master*\n`;
+    msg += `3. Masukkan Email & Password di atas lalu klik *Masuk sekarang*\n`;
+
+    msg += `\n━━━━━━━━━━━━━━━━━━━━\n`;
+    msg += `🔒 *Keamanan Akun:* Simpan informasi login ini dengan baik dan jangan bagikan password kepada pihak lain.`;
+    if (companyPhone) {
+        msg += `\n📞 Bantuan / Admin: *${companyPhone}*`;
+    }
+
+    return msg;
+};
+
+const syncWaPortalTemplate = (force = false) => {
+    if (!showWaPortalModal.value) return;
+    if (force || !waPortalCustomEdited.value) {
+        waPortalForm.value.message = buildWaPortalMessage();
+        if (force) {
+            waPortalCustomEdited.value = false;
+        }
+    }
+};
+
+watch(
+    () => [waPortalForm.value.mode, waPortalForm.value.email, waPortalForm.value.password],
+    () => {
+        if (!showWaPortalModal.value) return;
+        syncWaPortalTemplate(false);
+    }
+);
+
+const openWaPortalModal = (reseller) => {
+    waPortalReseller.value = reseller;
+    waPortalError.value = '';
+    waPortalFeedback.value = null;
+    waPortalCustomEdited.value = false;
+    waPortalShowPassword.value = true;
+
+    const hasAcc = !!(reseller.user || reseller.user_id);
+    const defaultPhone = reseller.customer?.phone || reseller.user?.phone || '';
+    const isInactive = !reseller.is_active || reseller.status === 'pending';
+
+    waPortalForm.value = {
+        phone: defaultPhone,
+        mode: hasAcc ? 'send_only' : 'create_and_send',
+        email: suggestResellerEmail(reseller),
+        password: hasAcc ? '' : generateReadablePassword(),
+        activate_reseller: isInactive,
+        message: '',
+    };
+
+    showWaPortalModal.value = true;
+    syncWaPortalTemplate(true);
+};
+
+const closeWaPortalModal = () => {
+    if (waPortalSending.value) return;
+    showWaPortalModal.value = false;
+    waPortalReseller.value = null;
+    waPortalError.value = '';
+    waPortalFeedback.value = null;
+    waPortalCustomEdited.value = false;
+};
+
+const setWaPortalMode = (mode) => {
+    waPortalForm.value.mode = mode;
+    waPortalError.value = '';
+    if (mode === 'reset_and_send' && !waPortalForm.value.password) {
+        waPortalForm.value.password = generateReadablePassword();
+    }
+    syncWaPortalTemplate(false);
+};
+
+const regenerateWaPortalPassword = () => {
+    waPortalForm.value.password = generateReadablePassword();
+    waPortalShowPassword.value = true;
+    syncWaPortalTemplate(false);
+};
+
+const submitWaPortal = async (delivery) => {
+    if (!waPortalReseller.value || waPortalSending.value) return;
+
+    waPortalError.value = '';
+    waPortalFeedback.value = null;
+
+    if (!waPortalIsPhoneValid.value) {
+        waPortalError.value = 'Nomor WhatsApp reseller tidak valid. Masukkan nomor WA aktif (contoh: 081234567890).';
+        return;
+    }
+
+    const mode = waPortalForm.value.mode;
+    const trimmedEmail = (waPortalForm.value.email || '').trim();
+    const trimmedPassword = (waPortalForm.value.password || '').trim();
+
+    if (mode === 'create_and_send') {
+        if (!trimmedEmail || !trimmedEmail.includes('@')) {
+            waPortalError.value = 'Email login yang valid wajib diisi untuk membuat akun portal.';
+            return;
+        }
+        if (trimmedPassword.length < 6) {
+            waPortalError.value = 'Password baru minimal 6 karakter.';
+            return;
+        }
+    } else if (mode === 'reset_and_send') {
+        if (trimmedEmail && !trimmedEmail.includes('@')) {
+            waPortalError.value = 'Format email login tidak valid.';
+            return;
+        }
+        if (trimmedPassword.length < 6) {
+            waPortalError.value = 'Password baru minimal 6 karakter untuk reset password.';
+            return;
+        }
+    }
+
+    let waPopup = null;
+    if (delivery === 'wa_link' && typeof window !== 'undefined') {
+        waPopup = window.open('', '_blank');
+    }
+
+    waPortalSending.value = true;
+    waPortalDeliveryActive.value = delivery;
+
+    try {
+        const { data } = await axios.post(
+            route('resellers.send-portal-wa', waPortalReseller.value.id),
+            {
+                phone: waPortalForm.value.phone,
+                mode,
+                delivery,
+                email: trimmedEmail || null,
+                password: (mode === 'create_and_send' || mode === 'reset_and_send') ? trimmedPassword : null,
+                activate_reseller: !!waPortalForm.value.activate_reseller,
+                custom_message: (waPortalForm.value.message || '').trim() || null,
+            }
+        );
+
+        const didMutateDb = data.account_action !== 'none' || !!data.activated;
+        if (didMutateDb && waPortalReseller.value) {
+            if (data.has_account) {
+                waPortalReseller.value = {
+                    ...waPortalReseller.value,
+                    user_id: waPortalReseller.value.user_id || 1,
+                    is_active: data.reseller_is_active,
+                    status: data.reseller_is_active ? 'active' : waPortalReseller.value.status,
+                    user: {
+                        ...(waPortalReseller.value.user || {}),
+                        email: data.email,
+                    },
+                };
+            } else if (data.activated) {
+                waPortalReseller.value = {
+                    ...waPortalReseller.value,
+                    is_active: true,
+                    status: 'active',
+                };
+            }
+            if (data.account_action === 'created' || data.account_action === 'reset') {
+                // Pertahankan isi pesan yang sudah berisi password baru agar tetap bisa disalin/dikirim ulang tanpa reset ulang DB
+                waPortalCustomEdited.value = true;
+                if (data.composed_message) {
+                    waPortalForm.value.message = data.composed_message;
+                }
+                waPortalForm.value.mode = 'send_only';
+            }
+            waPortalForm.value.activate_reseller = false;
+            router.reload({ only: ['resellers', 'stats'], preserveScroll: true });
+        }
+
+        if (delivery === 'wa_link') {
+            if (data.wa_url) {
+                if (waPopup && !waPopup.closed) {
+                    waPopup.location.href = data.wa_url;
+                } else {
+                    window.open(data.wa_url, '_blank');
+                }
+            } else if (waPopup && !waPopup.closed) {
+                waPopup.close();
+            }
+
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'success',
+                title: data.message || 'WhatsApp dibuka dengan info akun portal!',
+                showConfirmButton: false,
+                timer: 3200,
+            });
+
+            waPortalFeedback.value = {
+                type: 'success',
+                message: data.message || 'Pesan WhatsApp akun portal berhasil disiapkan dan dibuka.',
+                wa_url: data.wa_url,
+                account_action: data.account_action,
+                activated: data.activated,
+            };
+        } else if (data.success) {
+            Swal.fire({
+                icon: 'success',
+                title: 'Terkirim via WhatsApp!',
+                text: data.message,
+                confirmButtonColor: '#059669',
+            });
+            showWaPortalModal.value = false;
+            waPortalReseller.value = null;
+        } else if (data.gateway_offline) {
+            waPortalFeedback.value = {
+                type: 'gateway_offline',
+                message: data.message || 'WA Gateway sedang offline. Klik tombol di bawah untuk mengirim via WhatsApp Web/App.',
+                wa_url: data.wa_url,
+                account_action: data.account_action,
+                activated: data.activated,
+            };
+        } else {
+            waPortalError.value = data.message || 'Gagal mengirim pesan WhatsApp.';
+        }
+    } catch (error) {
+        if (waPopup && !waPopup.closed) {
+            waPopup.close();
+        }
+        const resp = error?.response?.data;
+        if (resp?.errors) {
+            waPortalError.value = Object.values(resp.errors).flat().join(' ');
+        } else {
+            waPortalError.value = resp?.message || 'Terjadi kesalahan saat memproses pengiriman WhatsApp.';
+        }
+    } finally {
+        waPortalSending.value = false;
+        waPortalDeliveryActive.value = '';
+    }
 };
 
 onMounted(() => {
@@ -981,6 +1362,23 @@ onUnmounted(() => {
 
                     <!-- Grup 3: Akun Login Portal Reseller -->
                     <div class="py-1">
+                        <!-- Kirim Informasi Akun Login Portal via WhatsApp -->
+                        <button 
+                            type="button" 
+                            @click="openWaPortalModal(activeDropdownRow); closeDropdown()"
+                            class="w-full px-3.5 py-2 text-left flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-emerald-50/90 dark:hover:bg-emerald-950/50 hover:text-emerald-700 transition-colors font-medium group cursor-pointer"
+                        >
+                            <div class="w-6 h-6 rounded-lg bg-emerald-100 dark:bg-emerald-900/80 group-hover:bg-emerald-200 dark:group-hover:bg-emerald-800 flex items-center justify-center shrink-0 text-emerald-700 dark:text-emerald-300">
+                                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5.016L2 22l5.156-1.359c1.469.797 3.125 1.219 4.875 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.109c-.25.703-1.438 1.344-1.984 1.422-.5.078-1.156.109-1.859-.109-.438-.141-1-.328-1.719-.641-3.031-1.313-5.016-4.375-5.172-4.578-.156-.203-1.234-1.641-1.234-3.125 0-1.484.781-2.219 1.063-2.516.281-.297.609-.375.813-.375.203 0 .406.016.578.016.188 0 .438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.031.547-.094.203-.156.344-.313.516-.156.172-.313.391-.453.516-.156.141-.313.297-.141.594.172.297.781 1.281 1.672 2.078 1.156 1.031 2.125 1.344 2.422 1.5.297.156.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.703.813 2 .953.297.141.5.219.578.344.078.125.078.734-.172 1.438z"/></svg>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <span class="font-bold text-xs block text-emerald-700 dark:text-emerald-300 group-hover:text-emerald-800 dark:group-hover:text-emerald-200">Kirim Akun Portal via WA</span>
+                                <p class="text-[10px] text-slate-500 dark:text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-300 font-normal leading-tight">
+                                    {{ (activeDropdownRow.user || activeDropdownRow.user_id) ? 'Kirim link login & kredensial ke WhatsApp' : 'Buat akun otomatis & kirim via WhatsApp' }}
+                                </p>
+                            </div>
+                        </button>
+
                         <!-- Buat Akun Login -->
                         <button 
                             v-if="!activeDropdownRow.user && !activeDropdownRow.user_id"
@@ -1519,11 +1917,20 @@ onUnmounted(() => {
                                 <div v-if="createForm.errors.password" class="mt-1 text-xs text-red-600">{{ createForm.errors.password }}</div>
                             </div>
 
-                            <div class="pt-4 border-t border-gray-100 dark:border-slate-700 flex justify-end gap-2">
-                                <button type="button" @click="closeCreateModal" class="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 cursor-pointer">Batal</button>
-                                <button type="submit" class="px-5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer transition-colors" :disabled="createForm.processing">
-                                    {{ createForm.processing ? 'Menyimpan...' : 'Buat Akun Portal' }}
+                            <div class="pt-4 border-t border-gray-100 dark:border-slate-700 flex items-center justify-between gap-2">
+                                <button
+                                    type="button"
+                                    @click="const target = accountReseller; closeCreateModal(); openWaPortalModal(target)"
+                                    class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                                >
+                                    Buat & Kirim via WA →
                                 </button>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" @click="closeCreateModal" class="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 cursor-pointer">Batal</button>
+                                    <button type="submit" class="px-5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer transition-colors" :disabled="createForm.processing">
+                                        {{ createForm.processing ? 'Menyimpan...' : 'Buat Akun Portal' }}
+                                    </button>
+                                </div>
                             </div>
                         </form>
                     </div>
@@ -1570,13 +1977,366 @@ onUnmounted(() => {
                                 <div v-if="resetForm.errors.password" class="mt-1 text-xs text-red-600">{{ resetForm.errors.password }}</div>
                             </div>
                             
-                            <div class="pt-4 border-t border-gray-100 dark:border-slate-700 flex justify-end gap-2">
-                                <button type="button" @click="closeResetModal" class="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 cursor-pointer">Batal</button>
-                                <button type="submit" class="px-5 py-2 bg-amber-600 text-white rounded-xl text-xs font-bold hover:bg-amber-700 disabled:opacity-50 flex items-center gap-2 cursor-pointer transition-colors" :disabled="resetForm.processing">
-                                    {{ resetForm.processing ? 'Menyimpan...' : 'Ubah Akun' }}
+                            <div class="pt-4 border-t border-gray-100 dark:border-slate-700 flex items-center justify-between gap-2">
+                                <button
+                                    type="button"
+                                    @click="const target = resetReseller; closeResetModal(); openWaPortalModal(target)"
+                                    class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                                >
+                                    Kirim Akun via WA →
                                 </button>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" @click="closeResetModal" class="px-4 py-2 border border-gray-300 dark:border-slate-600 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 cursor-pointer">Batal</button>
+                                    <button type="submit" class="px-5 py-2 bg-amber-600 text-white rounded-xl text-xs font-bold hover:bg-amber-700 disabled:opacity-50 flex items-center gap-2 cursor-pointer transition-colors" :disabled="resetForm.processing">
+                                        {{ resetForm.processing ? 'Menyimpan...' : 'Ubah Akun' }}
+                                    </button>
+                                </div>
                             </div>
                         </form>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- ========================================================================= -->
+        <!-- MODAL KIRIM INFORMASI AKUN LOGIN PORTAL VIA WHATSAPP                      -->
+        <!-- ========================================================================= -->
+        <Teleport to="body">
+            <div 
+                v-if="showWaPortalModal && waPortalReseller" 
+                class="fixed inset-0 z-[125] flex items-center justify-center bg-gray-900/65 backdrop-blur-sm p-4 animate-fade-in"
+                @click.self="closeWaPortalModal"
+            >
+                <div 
+                    class="bg-white dark:bg-slate-800 rounded-3xl max-w-2xl w-full shadow-2xl border border-gray-100 dark:border-slate-700 overflow-hidden transform transition-all animate-scale-up flex flex-col max-h-[92vh]"
+                    @click.stop
+                >
+                    <!-- Header -->
+                    <div class="px-6 py-4 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/50 dark:to-teal-950/40 border-b border-emerald-100 dark:border-emerald-900/50 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5.016L2 22l5.156-1.359c1.469.797 3.125 1.219 4.875 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.109c-.25.703-1.438 1.344-1.984 1.422-.5.078-1.156.109-1.859-.109-.438-.141-1-.328-1.719-.641-3.031-1.313-5.016-4.375-5.172-4.578-.156-.203-1.234-1.641-1.234-3.125 0-1.484.781-2.219 1.063-2.516.281-.297.609-.375.813-.375.203 0 .406.016.578.016.188 0 .438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.031.547-.094.203-.156.344-.313.516-.156.172-.313.391-.453.516-.156.141-.313.297-.141.594.172.297.781 1.281 1.672 2.078 1.156 1.031 2.125 1.344 2.422 1.5.297.156.469.125.641-.078.172-.203.75-.875.953-1.172.203-.297.406-.25.672-.156.266.094 1.703.813 2 .953.297.141.5.219.578.344.078.125.078.734-.172 1.438z"/></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="text-base font-extrabold text-slate-900 dark:text-white truncate">
+                                    Kirim Akun Login Portal via WhatsApp
+                                </h3>
+                                <div class="flex items-center gap-2 flex-wrap mt-0.5 text-xs">
+                                    <span class="font-bold text-slate-700 dark:text-slate-200 truncate">
+                                        {{ waPortalReseller.customer?.name || waPortalReseller.user?.name || ('Reseller #' + waPortalReseller.id) }}
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" :class="waPortalReseller.tier === 'master' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200' : 'bg-slate-200/80 text-slate-700 dark:bg-slate-700 dark:text-slate-200'">
+                                        {{ waPortalReseller.tier === 'master' ? '👑 Master Biller' : '🏪 Regular' }}
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" :class="waPortalHasAccount ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200'">
+                                        {{ waPortalHasAccount ? '✓ Akun Portal Terdaftar' : '⚡ Belum Punya Akun (Dibuat Otomatis)' }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="closeWaPortalModal"
+                            :disabled="waPortalSending"
+                            class="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-white/70 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
+                        >
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+
+                    <!-- Body -->
+                    <div class="p-6 overflow-y-auto flex-1 space-y-4">
+                        <!-- Smart Alert jika status reseller masih Nonaktif / Pending -->
+                        <div
+                            v-if="!waPortalReseller.is_active || waPortalReseller.status === 'pending'"
+                            class="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/90 dark:bg-amber-950/40 p-3.5 space-y-2"
+                        >
+                            <div class="flex items-start gap-2.5">
+                                <span class="text-base leading-none mt-0.5">⚠️</span>
+                                <div class="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                                    Status kemitraan reseller ini saat ini <strong>Nonaktif</strong>. Reseller belum dapat masuk ke portal sebelum akses kemitraannya diaktifkan.
+                                </div>
+                            </div>
+                            <label class="flex items-center gap-2 pl-6 cursor-pointer select-none">
+                                <input
+                                    v-model="waPortalForm.activate_reseller"
+                                    type="checkbox"
+                                    class="rounded border-amber-400 text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer"
+                                />
+                                <span class="text-xs font-bold text-amber-950 dark:text-amber-100">
+                                    Sekaligus aktifkan akses kemitraan reseller sekarang agar bisa langsung login
+                                </span>
+                            </label>
+                        </div>
+
+                        <!-- Nomor WhatsApp & Mode Pengiriman Kredensial -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <div>
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
+                                    Nomor WhatsApp Tujuan <span class="text-rose-500">*</span>
+                                </label>
+                                <input
+                                    v-model="waPortalForm.phone"
+                                    type="text"
+                                    class="w-full rounded-xl border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-emerald-500 text-xs font-semibold"
+                                    placeholder="081234567890"
+                                />
+                                <p class="text-[10px] mt-1" :class="waPortalIsPhoneValid ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'">
+                                    <span v-if="waPortalIsPhoneValid">Format WA: <code class="font-mono font-bold">+{{ waPortalNormalizedPhone }}</code></span>
+                                    <span v-else>Masukkan nomor WA aktif (9–15 digit)</span>
+                                </p>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1">
+                                    Link Portal Login
+                                </label>
+                                <div class="flex items-center gap-1.5">
+                                    <input
+                                        :value="waPortalLoginUrl"
+                                        type="text"
+                                        readonly
+                                        class="w-full rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300 text-xs font-mono"
+                                    />
+                                    <button
+                                        type="button"
+                                        @click="copyToClipboard(waPortalLoginUrl, 'Link Portal')"
+                                        class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 hover:bg-slate-50 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-200 text-xs font-bold shrink-0 cursor-pointer"
+                                        title="Salin Link Login"
+                                    >
+                                        📋
+                                    </button>
+                                </div>
+                                <p class="text-[10px] text-slate-400 mt-1">Langsung mengarah ke Portal Mitra Biller & Master</p>
+                            </div>
+                        </div>
+
+                        <!-- Pengaturan Akun Login (Otomatis menyesuaikan punya akun vs belum punya akun) -->
+                        <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 p-4 space-y-3">
+                            <!-- Jika SUDAH punya akun: pilih mode Kirim Info Saja vs Reset Password Baru -->
+                            <div v-if="waPortalHasAccount" class="space-y-3">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Mode Kredensial Login</span>
+                                    <div class="inline-flex rounded-xl bg-white dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 gap-1">
+                                        <button
+                                            type="button"
+                                            @click="setWaPortalMode('send_only')"
+                                            class="px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                                            :class="waPortalForm.mode === 'send_only' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'"
+                                        >
+                                            Kirim Info Saja
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="setWaPortalMode('reset_and_send')"
+                                            class="px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
+                                            :class="waPortalForm.mode === 'reset_and_send' ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'"
+                                        >
+                                            🔑 Reset Password & Kirim
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Email / Username Login</label>
+                                        <input
+                                            v-model="waPortalForm.email"
+                                            type="email"
+                                            :readonly="waPortalForm.mode === 'send_only'"
+                                            class="w-full rounded-xl border-slate-300 dark:border-slate-600 text-xs font-mono"
+                                            :class="waPortalForm.mode === 'send_only' ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-amber-500 focus:ring-amber-500'"
+                                        />
+                                    </div>
+
+                                    <div v-if="waPortalForm.mode === 'reset_and_send'">
+                                        <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Password Baru <span class="text-rose-500">*</span></label>
+                                        <div class="flex items-center gap-1.5">
+                                            <input
+                                                v-model="waPortalForm.password"
+                                                :type="waPortalShowPassword ? 'text' : 'password'"
+                                                class="w-full rounded-xl border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-amber-500 focus:ring-amber-500 text-xs font-mono font-bold"
+                                                placeholder="Min. 6 karakter"
+                                            />
+                                            <button
+                                                type="button"
+                                                @click="waPortalShowPassword = !waPortalShowPassword"
+                                                class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs cursor-pointer"
+                                                :title="waPortalShowPassword ? 'Sembunyikan' : 'Tampilkan'"
+                                            >
+                                                {{ waPortalShowPassword ? '🙈' : '👁️' }}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                @click="regenerateWaPortalPassword"
+                                                class="px-2.5 py-2 rounded-xl bg-amber-100 dark:bg-amber-900/60 hover:bg-amber-200 text-amber-800 dark:text-amber-200 text-[11px] font-bold shrink-0 cursor-pointer"
+                                                title="Generate password acak baru"
+                                            >
+                                                Acak
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div v-else class="flex items-center">
+                                        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                                            Password lama terenkripsi di sistem dan tidak diubah. Pilih <strong>Reset Password & Kirim</strong> jika reseller lupa password atau butuh password baru.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Jika BELUM punya akun: buat akun otomatis & langsung kirim -->
+                            <div v-else class="space-y-3">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                                        ⚡ Buat Akun Portal Otomatis & Kirim via WA
+                                    </span>
+                                    <span class="text-[10px] text-slate-500 dark:text-slate-400">Tersimpan otomatis saat dikirim</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Email Login Baru <span class="text-rose-500">*</span></label>
+                                        <input
+                                            v-model="waPortalForm.email"
+                                            type="email"
+                                            class="w-full rounded-xl border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-emerald-500 text-xs font-mono"
+                                            placeholder="nama@reseller.apm"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Password Baru <span class="text-rose-500">*</span></label>
+                                        <div class="flex items-center gap-1.5">
+                                            <input
+                                                v-model="waPortalForm.password"
+                                                :type="waPortalShowPassword ? 'text' : 'password'"
+                                                class="w-full rounded-xl border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:border-emerald-500 focus:ring-emerald-500 text-xs font-mono font-bold"
+                                                placeholder="Min. 6 karakter"
+                                            />
+                                            <button
+                                                type="button"
+                                                @click="waPortalShowPassword = !waPortalShowPassword"
+                                                class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs cursor-pointer"
+                                            >
+                                                {{ waPortalShowPassword ? '🙈' : '👁️' }}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                @click="regenerateWaPortalPassword"
+                                                class="px-2.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 hover:bg-emerald-200 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold shrink-0 cursor-pointer"
+                                            >
+                                                Acak
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Preview & Editor Pesan WhatsApp -->
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <label class="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                                    Pratinjau & Edit Pesan WhatsApp
+                                </label>
+                                <div class="flex items-center gap-2">
+                                    <button
+                                        v-if="waPortalCustomEdited"
+                                        type="button"
+                                        @click="syncWaPortalTemplate(true)"
+                                        class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                    >
+                                        ↺ Reset Template
+                                    </button>
+                                    <span class="text-[10px] text-slate-400">{{ (waPortalForm.message || '').length }} karakter</span>
+                                </div>
+                            </div>
+                            <textarea
+                                v-model="waPortalForm.message"
+                                @input="waPortalCustomEdited = true"
+                                rows="10"
+                                class="w-full rounded-2xl border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:border-emerald-500 focus:ring-emerald-500 text-xs leading-relaxed font-sans"
+                            ></textarea>
+                        </div>
+
+                        <!-- Error Banner -->
+                        <div
+                            v-if="waPortalError"
+                            class="rounded-2xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-4 py-3 text-xs font-semibold text-rose-700 dark:text-rose-300"
+                        >
+                            ❌ {{ waPortalError }}
+                        </div>
+
+                        <!-- Gateway Offline Fallback / Status Feedback -->
+                        <div
+                            v-if="waPortalFeedback"
+                            class="rounded-2xl border px-4 py-3.5 space-y-2.5"
+                            :class="waPortalFeedback.type === 'gateway_offline' ? 'border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50' : 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50'"
+                        >
+                            <p class="text-xs font-semibold" :class="waPortalFeedback.type === 'gateway_offline' ? 'text-amber-900 dark:text-amber-200' : 'text-emerald-800 dark:text-emerald-200'">
+                                {{ waPortalFeedback.type === 'gateway_offline' ? '⚠️ ' : '✅ ' }}{{ waPortalFeedback.message }}
+                            </p>
+                            <div v-if="waPortalFeedback.wa_url" class="flex items-center gap-2 flex-wrap">
+                                <a
+                                    :href="waPortalFeedback.wa_url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors"
+                                >
+                                    💬 Buka WhatsApp Web / App Sekarang →
+                                </a>
+                                <button
+                                    type="button"
+                                    @click="copyToClipboard(waPortalForm.message, 'Pesan WhatsApp')"
+                                    class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                                >
+                                    📋 Salin Pesan
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Footer Actions -->
+                    <div class="px-6 py-4 bg-slate-50/90 dark:bg-slate-900/60 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-2">
+                            <button
+                                type="button"
+                                @click="copyToClipboard(waPortalForm.message, 'Pesan WhatsApp')"
+                                class="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                            >
+                                📋 Salin Pesan
+                            </button>
+                            <button
+                                type="button"
+                                @click="closeWaPortalModal"
+                                :disabled="waPortalSending"
+                                class="px-3.5 py-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs font-bold cursor-pointer disabled:opacity-40"
+                            >
+                                Tutup
+                            </button>
+                        </div>
+
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <button
+                                type="button"
+                                @click="submitWaPortal('wa_link')"
+                                :disabled="waPortalSending || !waPortalIsPhoneValid"
+                                class="px-4 py-2.5 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-300 bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                            >
+                                <span v-if="waPortalSending && waPortalDeliveryActive === 'wa_link'" class="w-3.5 h-3.5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin"></span>
+                                <span>💬 Buka di WhatsApp</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="submitWaPortal('gateway')"
+                                :disabled="waPortalSending || !waPortalIsPhoneValid"
+                                class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                            >
+                                <span v-if="waPortalSending && waPortalDeliveryActive === 'gateway'" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                                <span>{{ waPortalSending && waPortalDeliveryActive === 'gateway' ? 'Mengirim via Gateway...' : '🚀 Kirim via WA Gateway' }}</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
