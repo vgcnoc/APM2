@@ -16,10 +16,10 @@
                             {{ reseller.name || 'Mitra Reseller' }}
                         </span>
                     </div>
-                    <h1 class="text-xl sm:text-2xl lg:text-3xl font-extrabold text-gray-900 tracking-tight">
-                        Tagihan Kasbon & Saldo Reseller
+                    <h1 class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight leading-snug">
+                        Tagihan Kasbon &amp; Saldo Reseller
                     </h1>
-                    <p class="text-xs sm:text-sm text-gray-500 mt-1">
+                    <p class="text-xs sm:text-[13px] text-gray-500 mt-0.5">
                         Pantau rincian tagihan kasbon saldo modal voucher dan transaksi saldo Anda serta bayar online otomatis.
                     </p>
                 </div>
@@ -37,14 +37,14 @@
                 <!-- Total Kasbon Belum Lunas -->
                 <div :class="total_unpaid_kasbon > 0 ? 'bg-gradient-to-br from-rose-50/60 via-amber-50/30 to-white border-rose-200/80' : 'bg-white border-gray-200/80'" class="rounded-2xl border p-4 sm:p-5 min-w-0 shadow-sm">
                     <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-xs font-bold uppercase tracking-wider truncate" :class="total_unpaid_kasbon > 0 ? 'text-rose-700' : 'text-gray-500'">Hutang Kasbon Saldo</span>
-                        <div class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0" :class="total_unpaid_kasbon > 0 ? 'bg-rose-100 text-rose-600 border-rose-200' : 'bg-emerald-50 text-emerald-600 border-emerald-100'">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span class="text-[11px] font-bold uppercase tracking-wider truncate" :class="total_unpaid_kasbon > 0 ? 'text-rose-700' : 'text-gray-500'">Hutang Kasbon Saldo</span>
+                        <div class="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0" :class="total_unpaid_kasbon > 0 ? 'bg-rose-100 text-rose-600 border-rose-200' : 'bg-emerald-50 text-emerald-600 border-emerald-100'">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         </div>
                     </div>
                     <div class="flex flex-wrap items-baseline gap-1 min-w-0">
-                        <span class="text-sm font-bold" :class="total_unpaid_kasbon > 0 ? 'text-rose-400' : 'text-gray-400'">Rp</span>
-                        <span class="text-xl sm:text-2xl font-extrabold tracking-tight break-words leading-tight" :class="total_unpaid_kasbon > 0 ? 'text-rose-600' : 'text-emerald-600'">{{ Number(total_unpaid_kasbon || 0).toLocaleString('id-ID') }}</span>
+                        <span class="text-xs font-bold" :class="total_unpaid_kasbon > 0 ? 'text-rose-400' : 'text-gray-400'">Rp</span>
+                        <span class="text-xl sm:text-[22px] font-extrabold tracking-tight tabular-nums break-words leading-tight" :class="total_unpaid_kasbon > 0 ? 'text-rose-600' : 'text-emerald-600'">{{ Number(total_unpaid_kasbon || 0).toLocaleString('id-ID') }}</span>
                     </div>
                     <p class="text-xs mt-2 flex items-center gap-1.5" :class="total_unpaid_kasbon > 0 ? 'text-rose-600 font-semibold' : 'text-gray-500'">
                         <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="total_unpaid_kasbon > 0 ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'"></span>
@@ -55,15 +55,15 @@
                 <!-- Sisa Saldo Modal Aktif -->
                 <div class="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-5 min-w-0 shadow-sm">
                     <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-xs font-bold uppercase tracking-wider text-gray-500 truncate">Sisa Saldo Dompet</span>
-                        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 truncate">Sisa Saldo Dompet</span>
+                        <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
                         </div>
                     </div>
                     <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
                         <div class="flex items-baseline gap-1 min-w-0">
-                            <span class="text-sm font-bold text-gray-400">Rp</span>
-                            <span class="text-xl sm:text-2xl font-extrabold text-gray-900 tracking-tight break-words leading-tight">{{ Number(reseller.balance || 0).toLocaleString('id-ID') }}</span>
+                            <span class="text-xs font-bold text-gray-400">Rp</span>
+                            <span class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight tabular-nums break-words leading-tight">{{ Number(reseller.balance || 0).toLocaleString('id-ID') }}</span>
                         </div>
                         <button @click="showTopUpModal = true" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0">
                             <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
@@ -79,14 +79,14 @@
                 <!-- Total Invoice Terdata -->
                 <div class="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-5 min-w-0 shadow-sm">
                     <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-xs font-bold uppercase tracking-wider text-gray-500 truncate">Total Transaksi Faktur</span>
-                        <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100 shrink-0">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 truncate">Total Transaksi Faktur</span>
+                        <div class="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100 shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                         </div>
                     </div>
                     <div class="flex items-baseline gap-2">
-                        <span class="text-xl sm:text-2xl font-extrabold text-gray-900 tracking-tight">{{ invoices.total || invoices.data.length }}</span>
-                        <span class="text-xs font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md">Invoice</span>
+                        <span class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight tabular-nums">{{ invoices.total || invoices.data.length }}</span>
+                        <span class="text-[11px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md">Invoice</span>
                     </div>
                     <p class="text-xs text-gray-500 mt-2 flex items-center gap-1.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0"></span>

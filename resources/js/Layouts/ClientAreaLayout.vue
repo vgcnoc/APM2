@@ -3,7 +3,7 @@
         <!-- Top Navbar -->
         <nav class="apm-topbar bg-white/95 dark:bg-gray-900/95 backdrop-blur-md shadow-xs border-b border-gray-100 dark:border-gray-800/90 sticky top-0 z-50 transition-colors">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div class="flex justify-between items-center h-16">
+                <div class="flex justify-between items-center h-14">
                     <!-- Sisi Kiri: Hamburger Mobile & Logo -->
                     <div class="flex items-center gap-2 sm:gap-4 shrink-0">
                         <!-- Mobile menu button -->
@@ -40,7 +40,7 @@
                         <!-- 1. Dashboard -->
                         <Link 
                             href="/client-area/dashboard" 
-                            class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm transition-all duration-200"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] transition-all duration-200"
                             :class="$page.url === '/client-area/dashboard' 
                                 ? 'text-blue-600 dark:text-blue-400 bg-blue-50/90 dark:bg-blue-900/40 font-semibold shadow-2xs border border-blue-100 dark:border-blue-800/60' 
                                 : 'text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-100/70 dark:hover:bg-gray-800/60 font-medium'"
@@ -55,7 +55,7 @@
                         <Link 
                             v-if="canPayBills"
                             href="/client-area/biller" 
-                            class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm transition-all duration-200"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] transition-all duration-200"
                             :class="$page.url.startsWith('/client-area/biller') 
                                 ? 'text-blue-600 dark:text-blue-400 bg-blue-50/90 dark:bg-blue-900/40 font-semibold shadow-2xs border border-blue-100 dark:border-blue-800/60' 
                                 : 'text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-100/70 dark:hover:bg-gray-800/60 font-medium'"
@@ -71,7 +71,7 @@
                             <button 
                                 type="button"
                                 @click="toggleVoucherDropdown"
-                                class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm transition-all duration-200 cursor-pointer"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] transition-all duration-200 cursor-pointer"
                                 :class="isVoucherActive 
                                     ? 'text-blue-600 dark:text-blue-400 bg-blue-50/90 dark:bg-blue-900/40 font-semibold shadow-2xs border border-blue-100 dark:border-blue-800/60' 
                                     : 'text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-100/70 dark:hover:bg-gray-800/60 font-medium'"
@@ -163,7 +163,7 @@
                         <!-- 4. Tagihan & Kasbon -->
                         <Link 
                             href="/client-area/billing" 
-                            class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-sm transition-all duration-200"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] transition-all duration-200"
                             :class="$page.url.startsWith('/client-area/billing') 
                                 ? 'text-blue-600 dark:text-blue-400 bg-blue-50/90 dark:bg-blue-900/40 font-semibold shadow-2xs border border-blue-100 dark:border-blue-800/60' 
                                 : 'text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-gray-100/70 dark:hover:bg-gray-800/60 font-medium'"
@@ -204,7 +204,7 @@
                                     :src="'https://ui-avatars.com/api/?name='+encodeURIComponent($page.props.auth?.user?.name || 'User')+'&color=4F46E5&background=EEF2FF'" 
                                     :alt="$page.props.auth?.user?.name || 'User'" 
                                 />
-                                <span class="text-sm font-semibold text-gray-800 dark:text-gray-200 hidden md:block max-w-[120px] truncate">
+                                <span class="text-[13px] font-semibold text-gray-800 dark:text-gray-200 hidden md:block max-w-[120px] truncate">
                                     {{ $page.props.auth?.user?.name || 'User' }}
                                 </span>
                                 <svg 
