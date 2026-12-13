@@ -405,7 +405,8 @@
                                     </div>
                                     <div class="text-[11px] text-gray-500 font-mono mt-1 flex items-center gap-1">
                                         <span class="text-gray-400 text-[10px]">User:</span>
-                                        <span class="font-bold text-gray-700 truncate max-w-[130px]">{{ c.ont?.pppoe_user || c.ont?.hotspot_user || c.ont?.ip_login || '-' }}</span>
+                                        <span v-if="c.ont?.pppoe_user || c.ont?.hotspot_user" class="font-bold text-gray-700 truncate max-w-[140px]">{{ c.ont?.pppoe_user || c.ont?.hotspot_user }}</span>
+                                        <span v-else class="italic text-amber-600 font-semibold font-sans">Belum diset</span>
                                     </div>
                                     <div class="mt-0.5 flex items-center gap-1.5">
                                         <span class="text-[9px] uppercase px-1.5 py-0.2 rounded font-bold" :class="c.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'">
@@ -661,10 +662,29 @@ const formatRupiah = (val) => {
     return new Intl.NumberFormat('id-ID').format(val || 0);
 };
 
+const onlineLookupSet = computed(() => {
+    const set = new Set();
+    for (const u of (props.onlineUsernames || [])) {
+        const key = String(u || '').trim().toLowerCase();
+        if (!key) continue;
+        set.add(key);
+        const stripped = key.replace(/@.+$/, '');
+        if (stripped && stripped !== key) set.add(stripped);
+    }
+    return set;
+});
+
 const isCustomerOnline = (customer) => {
-    const user = customer.ont?.pppoe_user;
-    if (!user) return false;
-    return (props.onlineUsernames || []).includes(user);
+    if (typeof customer?.is_online === 'boolean') return customer.is_online;
+    const candidates = [customer?.ont?.pppoe_user, customer?.ont?.hotspot_user, customer?.customer_code]
+        .map((v) => String(v || '').trim().toLowerCase())
+        .filter(Boolean);
+    for (const key of candidates) {
+        if (onlineLookupSet.value.has(key)) return true;
+        const stripped = key.replace(/@.+$/, '');
+        if (stripped && onlineLookupSet.value.has(stripped)) return true;
+    }
+    return false;
 };
 
 const getAccessMode = (customer) => {

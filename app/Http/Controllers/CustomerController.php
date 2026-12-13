@@ -1810,14 +1810,10 @@ class CustomerController extends Controller
                 }
             });
 
-        // Online sessions dari RADIUS
-        $onlineUsernames = (function() {
-            try {
-                return \App\Models\Radius\RadAcct::online()->pluck('username')->toArray();
-            } catch (\Exception $e) {
-                return [];
-            }
-        })();
+        // Online sessions dual-source (RADIUS RadAcct + Live MikroTik RouterOS API)
+        $liveData = $this->getLiveConnectionSessions();
+        $onlineLookup = $liveData['lookup'] ?? [];
+        $onlineUsernames = $liveData['usernames'] ?? [];
 
         // Filtered base query (sebelum connection_status dan status spesifik agar card & pill stats sinkron dengan filter pencarian / wilayah / paket)
         $filteredBaseQuery = (clone $baseQuery)
@@ -1828,7 +1824,7 @@ class CustomerController extends Controller
                        ->orWhere('customer_code', 'like', "%{$search}%")
                        ->orWhere('phone', 'like', "%{$search}%")
                        ->orWhere('address', 'like', "%{$search}%")
-                       ->orWhereHas('ont', fn($oq) => $oq->where('pppoe_user', 'like', "%{$search}%"));
+                       ->orWhereHas('ont', fn($oq) => $oq->where('pppoe_user', 'like', "%{$search}%")->orWhere('hotspot_user', 'like', "%{$search}%"));
                 });
             })
             ->when($request->filled('area_id') || $request->filled('area'), function ($q) use ($request) {
@@ -1856,30 +1852,51 @@ class CustomerController extends Controller
                 });
             });
 
+        // Evaluasi status online per pelanggan gratis (dukungan PPPoE, Hotspot, case-insensitive, realm-stripped, & MikroTik live)
+        $filteredSnapshot = (clone $filteredBaseQuery)
+            ->with(['package:id,speed_mbps,price', 'ont:id,customer_id,pppoe_user,hotspot_user'])
+            ->get(['id', 'customer_code', 'status', 'package_id']);
+
+        $onlineCustomerIds = [];
+        foreach ($filteredSnapshot as $snap) {
+            $candidates = array_filter([
+                $snap->ont?->pppoe_user,
+                $snap->ont?->hotspot_user,
+                $snap->customer_code,
+            ]);
+            foreach ($candidates as $cand) {
+                $key = mb_strtolower(trim((string) $cand));
+                if ($key === '') continue;
+                $noRealm = $this->stripRadiusRealm($key);
+                if (isset($onlineLookup[$key]) || ($noRealm !== '' && $noRealm !== $key && isset($onlineLookup[$noRealm]))) {
+                    $onlineCustomerIds[] = $snap->id;
+                    break;
+                }
+            }
+        }
+        $onlineIdSet = array_flip($onlineCustomerIds);
+
         // Statistik Ringkasan Cerdas (mengikuti filter yang sedang aktif)
-        $totalGratis = (clone $filteredBaseQuery)->count();
-        $activeGratis = (clone $filteredBaseQuery)->where('status', 'active')->count();
-        $totalBandwidthMbps = (clone $filteredBaseQuery)->with('package')->get()->sum(fn($c) => $c->package?->speed_mbps ?? 0);
-        $totalCsrValue = (clone $filteredBaseQuery)->with('package')->get()->sum(fn($c) => $c->package?->price ?? 0);
-        $onlineGratis = !empty($onlineUsernames) ? (clone $filteredBaseQuery)->whereHas('ont', fn($q) => $q->whereIn('pppoe_user', $onlineUsernames))->count() : 0;
+        $totalGratis = $filteredSnapshot->count();
+        $activeGratis = $filteredSnapshot->where('status', 'active')->count();
+        $totalBandwidthMbps = $filteredSnapshot->sum(fn($c) => $c->package?->speed_mbps ?? 0);
+        $totalCsrValue = $filteredSnapshot->sum(fn($c) => $c->package?->price ?? 0);
+        $onlineGratis = count($onlineCustomerIds);
         $offlineGratis = max(0, $totalGratis - $onlineGratis);
 
         // Data Pelanggan Gratis dengan filter lanjutan (connection_status & status) & pagination
         $customers = (clone $filteredBaseQuery)
             ->with(['package', 'ont.odp', 'areaModel', 'user', 'sales'])
-            ->when($request->filled('connection_status') && in_array($request->connection_status, ['online', 'offline']), function($q) use ($request, $onlineUsernames) {
+            ->when($request->filled('connection_status') && in_array($request->connection_status, ['online', 'offline']), function($q) use ($request, $onlineCustomerIds) {
                 if ($request->connection_status === 'online') {
-                    if (empty($onlineUsernames)) {
+                    if (empty($onlineCustomerIds)) {
                         $q->whereRaw('0 = 1');
                     } else {
-                        $q->whereHas('ont', fn($oq) => $oq->whereIn('pppoe_user', $onlineUsernames));
+                        $q->whereIn('customers.id', $onlineCustomerIds);
                     }
                 } elseif ($request->connection_status === 'offline') {
-                    if (!empty($onlineUsernames)) {
-                        $q->where(function($sq) use ($onlineUsernames) {
-                            $sq->whereDoesntHave('ont')
-                               ->orWhereHas('ont', fn($oq) => $oq->whereNotIn('pppoe_user', $onlineUsernames)->orWhereNull('pppoe_user'));
-                        });
+                    if (!empty($onlineCustomerIds)) {
+                        $q->whereNotIn('customers.id', $onlineCustomerIds);
                     }
                 }
             })
@@ -1887,6 +1904,11 @@ class CustomerController extends Controller
             ->latest('id')
             ->paginate($request->per_page ?? 12)
             ->withQueryString();
+
+        $customers->getCollection()->transform(function ($customer) use ($onlineIdSet) {
+            $customer->setAttribute('is_online', isset($onlineIdSet[$customer->id]));
+            return $customer;
+        });
 
         return Inertia::render('Customers/Gratis', [
             'customers' => $customers,
