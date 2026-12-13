@@ -311,6 +311,7 @@ class CustomerPortalHotspotCredentialsTest extends TestCase
             $t->string('username');
             $t->string('nasipaddress')->nullable();
             $t->string('framedipaddress')->nullable();
+            $t->string('framedprotocol')->nullable();
             $t->string('callingstationid')->nullable();
             $t->timestamp('acctstarttime')->nullable();
             $t->timestamp('acctupdatetime')->nullable();
@@ -755,6 +756,192 @@ class CustomerPortalHotspotCredentialsTest extends TestCase
 
         // RadAcct online session is now closed
         $this->assertSame(0, RadAcct::online()->where('username', 'kick_me')->count());
+    }
+
+    public function test_force_disconnect_purges_cookies_by_mac_and_user_before_active_removes_host_skips_bypassed_and_sweeps_post_kick(): void
+    {
+        [, , $customer] = $this->makeCustomer(
+            'pppoe',
+            'PPPOE',
+            '0318@vnet.id',
+            'pass123',
+            ['name' => 'TETI SURYATI'],
+            ['free_hotspot' => true, 'hotspot_user' => 'TETI04', 'hotspot_password' => 'TETI04']
+        );
+
+        $nas = Nas::forceCreate([
+            'company_id' => 1,
+            'nasname' => '10.9.0.10',
+            'shortname' => 'BC1 VIRUZS',
+            'secret' => 'testing123',
+            'coa_port' => 3799,
+            'vpn_ip' => '10.9.0.10',
+            'api_user' => 'admin',
+            'api_password' => 'apipass',
+        ]);
+
+        Router::forceCreate([
+            'company_id' => 1,
+            'area_id' => 10,
+            'nas_id' => $nas->id,
+            'name' => 'BC1 VIRUZS',
+            'api_port' => 8777,
+        ]);
+
+        RadAcct::forceCreate([
+            'acctsessionid' => 'sess-teti',
+            'acctuniqueid' => 'uniq-teti',
+            'username' => 'TETI04',
+            'nasipaddress' => '10.9.0.10',
+            'framedipaddress' => '10.10.0.140',
+            'callingstationid' => '28:D2:5A:4E:E8:7D',
+            'acctstarttime' => now()->subMinutes(5),
+            'acctupdatetime' => now(),
+            'acctstoptime' => null,
+        ]);
+
+        $events = [];
+        $activeRemoved = false;
+        $fakeApi = Mockery::mock(RouterOsApiClient::class);
+        $fakeApi->shouldReceive('connect')->once()->with('10.9.0.10', 8777, 'admin', 'apipass', Mockery::any());
+        $fakeApi->shouldReceive('command')->andReturnUsing(function (string $cmd, array $params = []) use (&$events, &$activeRemoved) {
+            $events[] = [$cmd, $params];
+
+            if ($cmd === '/ip/hotspot/active/print') {
+                // Initial scan returns active session; post-kick recheck returns empty
+                if (!isset($params['?user'])) {
+                    return ['rows' => [
+                        ['.id' => '*A1', 'user' => 'TETI04', 'address' => '10.10.0.140', 'mac-address' => '28:D2:5A:4E:E8:7D'],
+                    ]];
+                }
+                return ['rows' => []];
+            }
+
+            if ($cmd === '/ip/hotspot/cookie/print') {
+                // Must NEVER run unfiltered full cookie print (5,000+ rows timeout!)
+                $this->assertTrue(isset($params['?user']) || isset($params['?mac-address']), 'Cookie query must be filtered by ?user or ?mac-address');
+
+                if (($params['?user'] ?? null) === 'TETI04') {
+                    // Simulate a brand new cookie recreated after active removal to verify post-kick sweep catches it
+                    if ($activeRemoved) {
+                        return ['rows' => [
+                            ['.id' => '*C_RACE', 'user' => 'TETI04', 'mac-address' => '28:D2:5A:4E:E8:7D'],
+                        ]];
+                    }
+                    return ['rows' => [
+                        ['.id' => '*C_HTTP', 'user' => 'TETI04', 'mac-address' => '28:D2:5A:4E:E8:7D'],
+                        ['.id' => '*C_MAC', 'user' => 'TETI04', 'mac-address' => '28:D2:5A:4E:E8:7D'],
+                    ]];
+                }
+                if (($params['?mac-address'] ?? null) === '28:D2:5A:4E:E8:7D') {
+                    // Stale cookie from old username (TETI15) on the SAME phone MAC must also be removed!
+                    return ['rows' => [
+                        ['.id' => '*C_OLD_USER', 'user' => 'TETI15', 'mac-address' => '28:D2:5A:4E:E8:7D'],
+                    ]];
+                }
+                return ['rows' => []];
+            }
+
+            if ($cmd === '/ip/hotspot/active/remove' && ($params['.id'] ?? null) === '*A1') {
+                $activeRemoved = true;
+            }
+
+            if ($cmd === '/ip/hotspot/host/print') {
+                return ['rows' => [
+                    ['.id' => '*HOST1', 'mac-address' => '28:D2:5A:4E:E8:7D', 'address' => '192.168.1.111', 'to-address' => '10.10.0.140', 'bypassed' => 'false'],
+                    ['.id' => '*HOST_BYPASS', 'mac-address' => '28:D2:5A:4E:E8:7D', 'address' => '10.10.0.1', 'to-address' => '10.10.0.1', 'bypassed' => 'true'],
+                ]];
+            }
+
+            return ['rows' => []];
+        });
+        $fakeApi->shouldReceive('close')->once();
+        $this->app->instance(RouterOsApiClient::class, $fakeApi);
+
+        // CoA must NOT be called redundantly when RouterOS API already kicked the session cleanly!
+        $radius = Mockery::mock(RadiusService::class)->makePartial();
+        $radius->shouldNotReceive('disconnectSession');
+        $radius->shouldNotReceive('sendDisconnectToNas');
+
+        $summary = $radius->forceDisconnectUsernames($customer, ['TETI04'], true, false, 'Admin-Reset');
+
+        $this->assertSame(4, $summary['cookies_removed']); // *C_HTTP + *C_MAC + *C_OLD_USER + *C_RACE
+        $this->assertSame(1, $summary['api_kicked']);
+        $this->assertSame(1, $summary['hosts_removed']); // *HOST1 removed, *HOST_BYPASS untouched!
+        $this->assertSame(0, $summary['coa_kicked']);
+        $this->assertSame(1, $summary['radacct_closed']);
+
+        $httpCookieIdx = array_search(['/ip/hotspot/cookie/remove', ['.id' => '*C_HTTP']], $events, true);
+        $oldUserCookieIdx = array_search(['/ip/hotspot/cookie/remove', ['.id' => '*C_OLD_USER']], $events, true);
+        $activeIdx = array_search(['/ip/hotspot/active/remove', ['.id' => '*A1']], $events, true);
+        $hostIdx = array_search(['/ip/hotspot/host/remove', ['.id' => '*HOST1']], $events, true);
+        $raceCookieIdx = array_search(['/ip/hotspot/cookie/remove', ['.id' => '*C_RACE']], $events, true);
+
+        $this->assertNotFalse($httpCookieIdx);
+        $this->assertNotFalse($oldUserCookieIdx);
+        $this->assertNotFalse($activeIdx);
+        $this->assertNotFalse($hostIdx);
+        $this->assertNotFalse($raceCookieIdx);
+
+        // Strict anti-race ordering: cookies -> active -> host -> post-kick cookie sweep
+        $this->assertLessThan($activeIdx, $httpCookieIdx);
+        $this->assertLessThan($activeIdx, $oldUserCookieIdx);
+        $this->assertLessThan($hostIdx, $activeIdx);
+        $this->assertLessThan($raceCookieIdx, $hostIdx);
+
+        // Bypassed host must NEVER be removed
+        $this->assertFalse(array_search(['/ip/hotspot/host/remove', ['.id' => '*HOST_BYPASS']], $events, true));
+    }
+
+    public function test_purge_hotspot_state_single_device_only_removes_target_mac_cookie_active_and_host(): void
+    {
+        $removed = [];
+        $fakeApi = Mockery::mock(RouterOsApiClient::class);
+        $fakeApi->shouldReceive('command')->andReturnUsing(function (string $cmd, array $params = []) use (&$removed) {
+            if ($cmd === '/ip/hotspot/active/print') {
+                return ['rows' => [
+                    ['.id' => '*DEV1', 'user' => 'MULTI', 'address' => '10.20.0.10', 'mac-address' => 'AA:AA:AA:AA:AA:01'],
+                    ['.id' => '*DEV2', 'user' => 'MULTI', 'address' => '10.20.0.20', 'mac-address' => 'BB:BB:BB:BB:BB:02'],
+                ]];
+            }
+            if ($cmd === '/ip/hotspot/cookie/print') {
+                // Single-device mode must NOT query cookies by ?user= (which could delete DEV2's cookies!)
+                $this->assertArrayNotHasKey('?user', $params);
+                return ['rows' => [
+                    ['.id' => '*CK1', 'user' => 'MULTI', 'mac-address' => 'AA:AA:AA:AA:AA:01'],
+                    ['.id' => '*CK2', 'user' => 'MULTI', 'mac-address' => 'BB:BB:BB:BB:BB:02'],
+                ]];
+            }
+            if ($cmd === '/ip/hotspot/host/print') {
+                return ['rows' => [
+                    ['.id' => '*HS1', 'mac-address' => 'AA:AA:AA:AA:AA:01', 'to-address' => '10.20.0.10', 'bypassed' => 'false'],
+                    ['.id' => '*HS2', 'mac-address' => 'BB:BB:BB:BB:BB:02', 'to-address' => '10.20.0.20', 'bypassed' => 'false'],
+                ]];
+            }
+            if (str_ends_with($cmd, '/remove')) {
+                $removed[] = $cmd . ':' . ($params['.id'] ?? '');
+            }
+            return ['rows' => []];
+        });
+
+        $radius = new RadiusService();
+        $res = $radius->purgeHotspotStateOnClient(
+            $fakeApi,
+            ['MULTI'],
+            ['aa-aa-aa-aa-aa-01'],
+            ['10.20.0.10'],
+            true,
+            true
+        );
+
+        $this->assertSame(1, $res['cookies_removed']);
+        $this->assertSame(1, $res['api_kicked']);
+        $this->assertSame(1, $res['hosts_removed']);
+        $this->assertSame([
+            '/ip/hotspot/cookie/remove:*CK1',
+            '/ip/hotspot/active/remove:*DEV1',
+            '/ip/hotspot/host/remove:*HS1',
+        ], $removed);
     }
 
     public function test_portal_user_can_change_own_login_password_safely(): void

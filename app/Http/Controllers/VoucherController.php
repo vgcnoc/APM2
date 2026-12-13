@@ -2353,13 +2353,14 @@ class VoucherController extends Controller
             'Admin-Reset'
         );
 
+        $hostsRemoved = (int) ($summary['hosts_removed'] ?? 0);
         try {
             \App\Models\AuditLog::createLog(
                 'Kick Hotspot Gratis ONT',
                 'CustomerFreeHotspot',
                 ['customer_id' => $customer->id, 'customer_code' => $customer->customer_code, 'hotspot_user' => $hotspotUser],
                 $summary,
-                "Kick Hotspot Gratis ONT {$hotspotUser} ({$customer->name}): CoA={$summary['coa_kicked']}, API={$summary['api_kicked']}, Cookie={$summary['cookies_removed']}, RadAcct={$summary['radacct_closed']}"
+                "Kick Hotspot Gratis ONT {$hotspotUser} ({$customer->name}): CoA={$summary['coa_kicked']}, API={$summary['api_kicked']}, Cookie={$summary['cookies_removed']}, Host={$hostsRemoved}, RadAcct={$summary['radacct_closed']}"
             );
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('[HOTSPOT KICK] AuditLog error: ' . $e->getMessage());
@@ -2368,25 +2369,35 @@ class VoucherController extends Controller
         $cookieNote = $summary['cookies_removed'] > 0
             ? " & {$summary['cookies_removed']} cookie hotspot dibersihkan"
             : '';
+        $hostNote = $hostsRemoved > 0
+            ? " & {$hostsRemoved} host hotspot direset"
+            : '';
 
         if ($summary['coa_kicked'] > 0 || $summary['api_kicked'] > 0) {
             return redirect()->back()->with(
                 'success',
-                "Sesi hotspot {$hotspotUser} milik {$customer->name} berhasil diputuskan (Kick){$cookieNote}."
+                "Sesi hotspot {$hotspotUser} milik {$customer->name} berhasil diputuskan (Kick){$cookieNote}{$hostNote}."
             );
         }
 
         if ($summary['radacct_closed'] > 0) {
             return redirect()->back()->with(
                 'success',
-                "Sesi hotspot {$hotspotUser} milik {$customer->name} di router sudah terputus; {$summary['radacct_closed']} sesi menggantung di VizBillRadius berhasil dibersihkan{$cookieNote}."
+                "Sesi hotspot {$hotspotUser} milik {$customer->name} di router sudah terputus; {$summary['radacct_closed']} sesi menggantung di VizBillRadius berhasil dibersihkan{$cookieNote}{$hostNote}."
             );
         }
 
-        if ($summary['cookies_removed'] > 0) {
+        if ($summary['cookies_removed'] > 0 || $hostsRemoved > 0) {
+            $cleanedParts = [];
+            if ($summary['cookies_removed'] > 0) {
+                $cleanedParts[] = "{$summary['cookies_removed']} cookie hotspot";
+            }
+            if ($hostsRemoved > 0) {
+                $cleanedParts[] = "{$hostsRemoved} host hotspot";
+            }
             return redirect()->back()->with(
                 'success',
-                "Sesi aktif {$hotspotUser} sudah offline; {$summary['cookies_removed']} cookie hotspot di router berhasil dibersihkan."
+                "Sesi aktif {$hotspotUser} sudah offline; " . implode(' & ', $cleanedParts) . ' di router berhasil dibersihkan.'
             );
         }
 
@@ -2397,7 +2408,7 @@ class VoucherController extends Controller
     }
 
     /**
-     * Putuskan koneksi sesi online voucher gratis aktif dari VizBillRadius (CoA + MikroTik API + Cookie Cleanup).
+     * Putuskan koneksi sesi online voucher gratis aktif dari VizBillRadius (CoA + MikroTik API + Cookie & Host Cleanup).
      */
     public function disconnectFreeSession(Voucher $voucher)
     {
@@ -2428,13 +2439,14 @@ class VoucherController extends Controller
             'Admin-Reset'
         );
 
+        $hostsRemoved = (int) ($summary['hosts_removed'] ?? 0);
         try {
             \App\Models\AuditLog::createLog(
                 'Kick Voucher Gratis',
                 'Voucher',
                 ['voucher_id' => $voucher->id, 'code' => $voucher->code, 'usernames' => $targets],
                 $summary,
-                "Kick Voucher Gratis {$voucher->code}: CoA={$summary['coa_kicked']}, API={$summary['api_kicked']}, Cookie={$summary['cookies_removed']}, RadAcct={$summary['radacct_closed']}"
+                "Kick Voucher Gratis {$voucher->code}: CoA={$summary['coa_kicked']}, API={$summary['api_kicked']}, Cookie={$summary['cookies_removed']}, Host={$hostsRemoved}, RadAcct={$summary['radacct_closed']}"
             );
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('[VOUCHER KICK] AuditLog error: ' . $e->getMessage());
@@ -2443,17 +2455,27 @@ class VoucherController extends Controller
         $cookieNote = $summary['cookies_removed'] > 0
             ? " & {$summary['cookies_removed']} cookie hotspot dibersihkan"
             : '';
+        $hostNote = $hostsRemoved > 0
+            ? " & {$hostsRemoved} host hotspot direset"
+            : '';
 
         if ($summary['coa_kicked'] > 0 || $summary['api_kicked'] > 0) {
-            return redirect()->back()->with('success', "Sesi online voucher gratis {$voucher->code} berhasil diputuskan (Kick){$cookieNote}.");
+            return redirect()->back()->with('success', "Sesi online voucher gratis {$voucher->code} berhasil diputuskan (Kick){$cookieNote}{$hostNote}.");
         }
 
         if ($summary['radacct_closed'] > 0) {
-            return redirect()->back()->with('success', "Sesi voucher {$voucher->code} di router sudah terputus; {$summary['radacct_closed']} sesi menggantung di VizBillRadius berhasil dibersihkan{$cookieNote}.");
+            return redirect()->back()->with('success', "Sesi voucher {$voucher->code} di router sudah terputus; {$summary['radacct_closed']} sesi menggantung di VizBillRadius berhasil dibersihkan{$cookieNote}{$hostNote}.");
         }
 
-        if ($summary['cookies_removed'] > 0) {
-            return redirect()->back()->with('success', "Sesi aktif voucher {$voucher->code} sudah offline; {$summary['cookies_removed']} cookie hotspot di router berhasil dibersihkan.");
+        if ($summary['cookies_removed'] > 0 || $hostsRemoved > 0) {
+            $cleanedParts = [];
+            if ($summary['cookies_removed'] > 0) {
+                $cleanedParts[] = "{$summary['cookies_removed']} cookie hotspot";
+            }
+            if ($hostsRemoved > 0) {
+                $cleanedParts[] = "{$hostsRemoved} host hotspot";
+            }
+            return redirect()->back()->with('success', "Sesi aktif voucher {$voucher->code} sudah offline; " . implode(' & ', $cleanedParts) . ' di router berhasil dibersihkan.');
         }
 
         return redirect()->back()->with('error', "Voucher {$voucher->code} sedang tidak memiliki sesi aktif (sudah Offline) atau NAS tidak terjangkau.");

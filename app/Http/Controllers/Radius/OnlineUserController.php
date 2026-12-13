@@ -133,34 +133,142 @@ class OnlineUserController extends Controller
         $normTargetMac = $this->normalizeMac($callingStationId);
 
         $isSingleDevice = $framedIp !== '' || $normTargetMac !== null || $radacctId !== null;
+        $targets = array_values(array_unique(array_filter([$username, $code])));
 
-        if ($isSingleDevice) {
-            $count = $radiusService->disconnectSingleDevice(
-                $username,
-                $framedIp !== '' ? $framedIp : null,
-                $callingStationId !== '' ? $callingStationId : null,
-                $radacctId,
-                $nasIp !== '' ? $nasIp : null
-            );
+        // Deteksi apakah sesi target adalah PPPoE murni atau Hotspot (untuk Hotspot wajib bersihkan cookie & host SEBELUM CoA!)
+        $isStrictPppoe = false;
+        $hotspotMacs = [];
+        $hotspotIps = [];
+        $sessionNasIps = [];
+        if ($nasIp !== '') {
+            $cleanNasIp = \App\Support\NasAddress::ip($nasIp) ?: $nasIp;
+            $sessionNasIps[] = $cleanNasIp;
+        }
+        if ($callingStationId !== '') {
+            $hotspotMacs[] = $callingStationId;
+        }
+        if ($framedIp !== '') {
+            $hotspotIps[] = $framedIp;
+        }
 
-            if ($count === 0 && $code !== '' && strcasecmp($code, $username) !== 0) {
+        try {
+            $onlineMatchQuery = RadAcct::online();
+            if ($radacctId) {
+                $onlineMatchQuery->where('radacctid', $radacctId);
+            } else {
+                $onlineMatchQuery->whereIn('username', $targets);
+            }
+            $onlineMatches = $onlineMatchQuery->orderByDesc('acctstarttime')->get();
+            if ($onlineMatches->isNotEmpty()) {
+                $allPpp = $onlineMatches->every(fn ($s) => strtoupper(trim((string) ($s->framedprotocol ?? ''))) === 'PPP');
+                $isStrictPppoe = $allPpp;
+                foreach ($onlineMatches as $om) {
+                    $sNas = \App\Support\NasAddress::ip($om->nasipaddress ?? '');
+                    if ($sNas) {
+                        $sessionNasIps[] = $sNas;
+                    }
+                    if (strtoupper(trim((string) ($om->framedprotocol ?? ''))) !== 'PPP') {
+                        if (!empty($om->callingstationid)) {
+                            $hotspotMacs[] = (string) $om->callingstationid;
+                        }
+                        if (!empty($om->framedipaddress)) {
+                            $hotspotIps[] = (string) $om->framedipaddress;
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+        $sessionNasIps = array_values(array_unique(array_filter($sessionNasIps)));
+
+        $count = 0;
+        $cookiesRemoved = 0;
+        $hostsRemoved = 0;
+
+        // Layer 1 (Khusus Hotspot / non-PPPoE murni): bersihkan /ip/hotspot/cookie -> /ip/hotspot/active -> /ip/hotspot/host
+        // LEBIH DULU via RouterOS API agar mac-cookie tidak langsung auto-relogin saat CoA diterima MikroTik.
+        if (!$isStrictPppoe) {
+            try {
+                $client = app(RouterOsApiClient::class);
+                $nases = Nas::forCurrentCompany()->get();
+
+                if (!empty($sessionNasIps)) {
+                    $prioritized = $nases->filter(fn ($n) => !empty(array_intersect($sessionNasIps, $n->accountingAddresses())));
+                    if ($prioritized->isNotEmpty()) {
+                        $nases = $prioritized;
+                    }
+                }
+
+                $ports = Router::whereNotNull('nas_id')->pluck('api_port', 'nas_id');
+
+                foreach ($nases as $nas) {
+                    $host = $nas->apiHost();
+                    $user = $nas->api_user;
+                    $pass = (string) $nas->api_password;
+                    $port = (int) ($ports->get($nas->id) ?: 8728);
+                    if (!$host || !$user || !$pass) {
+                        continue;
+                    }
+
+                    try {
+                        $client->connect($host, $port, $user, $pass, (float) config('radius.api_timeout', 3.0));
+                        $hsRes = $radiusService->purgeHotspotStateOnClient(
+                            $client,
+                            $targets,
+                            $hotspotMacs,
+                            $hotspotIps,
+                            true,
+                            $isSingleDevice
+                        );
+                        $cookiesRemoved += $hsRes['cookies_removed'];
+                        $hostsRemoved += $hsRes['hosts_removed'];
+                        if ($hsRes['api_kicked'] > 0) {
+                            $count += $hsRes['api_kicked'];
+                        }
+                    } catch (\Throwable $e) {
+                    } finally {
+                        $client->close();
+                    }
+
+                    if ($count > 0) {
+                        $this->closeRadAcctSessions($targets, $isSingleDevice, $radacctId, $framedIp, $callingStationId);
+                        break;
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        // Layer 2: CoA / Disconnect-Request (untuk PPPoE, atau jika RouterOS API tidak menemukan/tidak menjangkau NAS)
+        if ($count === 0) {
+            if ($isSingleDevice) {
                 $count = $radiusService->disconnectSingleDevice(
-                    $code,
+                    $username,
                     $framedIp !== '' ? $framedIp : null,
                     $callingStationId !== '' ? $callingStationId : null,
                     $radacctId,
                     $nasIp !== '' ? $nasIp : null
                 );
-            }
-        } else {
-            $count = $radiusService->disconnect($username);
 
-            if ($count === 0 && !empty($code) && strcasecmp($code, $username) !== 0) {
-                $count = $radiusService->disconnect($code);
+                if ($count === 0 && $code !== '' && strcasecmp($code, $username) !== 0) {
+                    $count = $radiusService->disconnectSingleDevice(
+                        $code,
+                        $framedIp !== '' ? $framedIp : null,
+                        $callingStationId !== '' ? $callingStationId : null,
+                        $radacctId,
+                        $nasIp !== '' ? $nasIp : null
+                    );
+                }
+            } else {
+                $count = $radiusService->disconnect($username);
+
+                if ($count === 0 && !empty($code) && strcasecmp($code, $username) !== 0) {
+                    $count = $radiusService->disconnect($code);
+                }
             }
         }
 
-        // Fallback: Disconnect langsung via RouterOS API jika radclient/CoA tidak merespons
+        // Layer 3: Fallback RouterOS API untuk PPPoE (atau Hotspot di NAS lain jika CoA juga gagal)
         if ($count === 0) {
             try {
                 $client = app(RouterOsApiClient::class);
@@ -172,7 +280,6 @@ class OnlineUserController extends Controller
                 }
 
                 $ports = Router::whereNotNull('nas_id')->pluck('api_port', 'nas_id');
-                $targets = array_unique(array_filter([$username, $code]));
 
                 foreach ($nases as $nas) {
                     $host = $nas->apiHost();
@@ -196,19 +303,20 @@ class OnlineUserController extends Controller
                                 $client->command('/ppp/active/remove', ['.id' => $pr['.id']]);
                                 $count++;
                             }
+                        }
 
-                            $hsRows = $client->command('/ip/hotspot/active/print', [
-                                '?user' => $target,
-                                '.proplist' => '.id,address,mac-address',
-                            ])['rows'] ?? [];
-                            foreach ($hsRows as $hr) {
-                                if (empty($hr['.id'])) continue;
-                                if ($isSingleDevice && !$this->routerRowMatchesDevice($hr['address'] ?? null, $hr['mac-address'] ?? null, $framedIp, $normTargetMac)) {
-                                    continue;
-                                }
-                                $client->command('/ip/hotspot/active/remove', ['.id' => $hr['.id']]);
-                                $count++;
-                            }
+                        if ($count === 0 && !$isStrictPppoe) {
+                            $hsRes = $radiusService->purgeHotspotStateOnClient(
+                                $client,
+                                $targets,
+                                $hotspotMacs,
+                                $hotspotIps,
+                                true,
+                                $isSingleDevice
+                            );
+                            $cookiesRemoved += $hsRes['cookies_removed'];
+                            $hostsRemoved += $hsRes['hosts_removed'];
+                            $count += $hsRes['api_kicked'];
                         }
                     } catch (\Throwable $e) {
                     } finally {
@@ -223,13 +331,25 @@ class OnlineUserController extends Controller
             } catch (\Throwable $e) {}
         }
 
-        if ($count > 0) {
+        if ($count > 0 || $cookiesRemoved > 0 || $hostsRemoved > 0) {
             $this->forgetLiveSessionCaches();
             $deviceInfo = $isSingleDevice && ($framedIp !== '' || $callingStationId !== '')
                 ? ' (' . implode(' / ', array_filter([$framedIp, $callingStationId])) . ')'
                 : '';
+            $extras = [];
+            if ($cookiesRemoved > 0) {
+                $extras[] = "{$cookiesRemoved} cookie dibersihkan";
+            }
+            if ($hostsRemoved > 0) {
+                $extras[] = "{$hostsRemoved} host direset";
+            }
+            $extraNote = !empty($extras) ? ' (' . implode(', ', $extras) . ')' : '';
+            if ($count > 0) {
+                return redirect()->back()
+                    ->with('success', "Berhasil memutuskan sesi untuk pengguna {$username}{$deviceInfo}. Sesi telah ditutup{$extraNote}.");
+            }
             return redirect()->back()
-                ->with('success', "Berhasil memutuskan sesi untuk pengguna {$username}{$deviceInfo}. Sesi telah ditutup.");
+                ->with('success', "Sesi aktif pengguna {$username}{$deviceInfo} sudah offline{$extraNote}.");
         }
 
         return redirect()->back()
@@ -432,6 +552,46 @@ class OnlineUserController extends Controller
 
             $coaOk = false;
             $closeNames = array_values(array_unique(array_filter([$username, $code])));
+            $isHotspotSession = $sessions && $sessions->isNotEmpty()
+                && $sessions->contains(fn ($s) => strtoupper(trim((string) ($s->framedprotocol ?? ''))) !== 'PPP');
+
+            // Untuk sesi Hotspot, utamakan pooled RouterOS API (cookie -> active -> host -> post-sweep)
+            // agar tidak terkena race condition mac-cookie auto-relogin saat CoA dikirim sebelum cookie dihapus.
+            if ($isHotspotSession) {
+                $hsMacs = [];
+                $hsIps = [];
+                if ($t['mac_address'] !== '') {
+                    $hsMacs[] = $t['mac_address'];
+                }
+                if ($t['ip_address'] !== '') {
+                    $hsIps[] = $t['ip_address'];
+                }
+                $hsNasIp = $t['nas_ip'];
+                foreach ($sessions as $s) {
+                    if (strtoupper(trim((string) ($s->framedprotocol ?? ''))) !== 'PPP') {
+                        if (!empty($s->callingstationid)) {
+                            $hsMacs[] = (string) $s->callingstationid;
+                        }
+                        if (!empty($s->framedipaddress)) {
+                            $hsIps[] = (string) $s->framedipaddress;
+                        }
+                        if ($hsNasIp === '' && !empty($s->nasipaddress)) {
+                            $hsNasIp = (string) $s->nasipaddress;
+                        }
+                    }
+                }
+                $remainingForApi[$key] = array_merge($t, [
+                    'nas_ip' => $hsNasIp,
+                    'synced' => $synced,
+                    'had_radacct' => true,
+                    'is_hotspot' => true,
+                    'hotspot_macs' => array_values(array_unique($hsMacs)),
+                    'hotspot_ips' => array_values(array_unique($hsIps)),
+                    'radacct_sessions' => $sessions,
+                ]);
+                continue;
+            }
+
             if ($sessions && $sessions->isNotEmpty()) {
                 foreach ($sessions as $session) {
                     if ($radiusService->disconnectSession($session, !$isDeviceTargeted)) {
@@ -472,11 +632,12 @@ class OnlineUserController extends Controller
                 $remainingForApi[$key] = array_merge($t, [
                     'synced' => $synced,
                     'had_radacct' => (bool) ($sessions && $sessions->isNotEmpty()),
+                    'is_hotspot' => false,
                 ]);
             }
         }
 
-        // Phase C: Pooled RouterOS API Fallback (1 koneksi per NAS untuk seluruh sisa batch)
+        // Phase C: Pooled RouterOS API (1 koneksi per NAS untuk seluruh batch Hotspot & fallback PPPoE)
         if (!empty($remainingForApi)) {
             $ports = Router::whereNotNull('nas_id')->pluck('api_port', 'nas_id');
             $priorityIps = array_values(array_unique(array_filter(array_map(
@@ -525,6 +686,7 @@ class OnlineUserController extends Controller
                         if (!empty($hr['.id']) && !empty($hr['user'])) {
                             $hsMap[mb_strtolower(trim((string) $hr['user']))][] = [
                                 'id' => $hr['.id'],
+                                'user' => trim((string) $hr['user']),
                                 'address' => $hr['address'] ?? null,
                                 'mac' => $hr['mac-address'] ?? null,
                             ];
@@ -539,26 +701,94 @@ class OnlineUserController extends Controller
 
                         $isDeviceTargeted = (bool) ($rem['is_device_targeted'] ?? false);
                         $removed = 0;
+                        $hsMatchedEntries = [];
+                        $hsMacs = $rem['hotspot_macs'] ?? [];
+                        $hsIps = $rem['hotspot_ips'] ?? [];
+                        $hsUsers = array_values(array_unique(array_filter([$rem['username'], $rem['code']])));
+
                         foreach ($matchKeys as $mk) {
-                            foreach ($pppMap[$mk] ?? [] as $entry) {
-                                if ($isDeviceTargeted && !$this->routerRowMatchesDevice($entry['address'], $entry['mac'], $rem['ip_address'], $rem['norm_mac'])) {
-                                    continue;
+                            if (empty($rem['is_hotspot'])) {
+                                foreach ($pppMap[$mk] ?? [] as $entry) {
+                                    if ($isDeviceTargeted && !$this->routerRowMatchesDevice($entry['address'], $entry['mac'], $rem['ip_address'], $rem['norm_mac'])) {
+                                        continue;
+                                    }
+                                    $client->command('/ppp/active/remove', ['.id' => $entry['id']]);
+                                    $removed++;
                                 }
-                                $client->command('/ppp/active/remove', ['.id' => $entry['id']]);
-                                $removed++;
                             }
                             foreach ($hsMap[$mk] ?? [] as $entry) {
                                 if ($isDeviceTargeted && !$this->routerRowMatchesDevice($entry['address'], $entry['mac'], $rem['ip_address'], $rem['norm_mac'])) {
                                     continue;
                                 }
+                                $hsMatchedEntries[] = $entry;
+                                if (!empty($entry['user'])) {
+                                    $hsUsers[] = $entry['user'];
+                                }
+                                if (!empty($entry['mac'])) {
+                                    $hsMacs[] = $entry['mac'];
+                                }
+                                if (!empty($entry['address'])) {
+                                    $hsIps[] = $entry['address'];
+                                }
+                            }
+                        }
+
+                        // Untuk Hotspot: hapus cookie DULU -> kick active -> hapus host -> post-sweep cookie!
+                        $cookiesRemoved = 0;
+                        $hostsRemoved = 0;
+                        if (!empty($hsMatchedEntries) || !empty($rem['is_hotspot'])) {
+                            $removedCookieIds = [];
+                            $removedHostIds = [];
+                            $userVariants = array_values(array_unique(array_merge(
+                                $hsUsers,
+                                array_map('mb_strtoupper', $hsUsers),
+                                array_map('mb_strtolower', $hsUsers)
+                            )));
+                            $cookiesRemoved += $radiusService->purgeHotspotCookiesOnClient(
+                                $client,
+                                $userVariants,
+                                $hsMacs,
+                                $matchKeys,
+                                $removedCookieIds,
+                                !$isDeviceTargeted
+                            );
+
+                            foreach ($hsMatchedEntries as $entry) {
                                 $client->command('/ip/hotspot/active/remove', ['.id' => $entry['id']]);
                                 $removed++;
+                            }
+
+                            if (!empty($hsMatchedEntries) && (!empty($hsMacs) || !empty($hsIps))) {
+                                $hostsRemoved += $radiusService->purgeHotspotHostsOnClient(
+                                    $client,
+                                    $hsMacs,
+                                    $hsIps,
+                                    $removedHostIds
+                                );
+                                // Post-kick anti-race cookie sweep
+                                $cookiesRemoved += $radiusService->purgeHotspotCookiesOnClient(
+                                    $client,
+                                    $userVariants,
+                                    $hsMacs,
+                                    $matchKeys,
+                                    $removedCookieIds,
+                                    !$isDeviceTargeted
+                                );
                             }
                         }
 
                         if ($removed > 0) {
                             $closeNames = array_values(array_unique(array_filter([$rem['username'], $rem['code']])));
                             $this->closeRadAcctSessions($closeNames, $isDeviceTargeted, $rem['radacctid'], $rem['ip_address'], $rem['mac_address']);
+
+                            $noteParts = [];
+                            if ($cookiesRemoved > 0) {
+                                $noteParts[] = "{$cookiesRemoved} cookie";
+                            }
+                            if ($hostsRemoved > 0) {
+                                $noteParts[] = "{$hostsRemoved} host";
+                            }
+                            $cleanSuffix = !empty($noteParts) ? ' (' . implode(' & ', $noteParts) . ' dibersihkan)' : '';
 
                             $results[$key] = [
                                 'id' => $rem['id'],
@@ -571,7 +801,7 @@ class OnlineUserController extends Controller
                                 'already_offline' => false,
                                 'synced' => $rem['synced'],
                                 'method' => 'RouterOS API',
-                                'message' => $rem['synced'] ? 'Profil disinkronkan & sesi diputus via API' : 'Sesi berhasil diputus via RouterOS API',
+                                'message' => ($rem['synced'] ? 'Profil disinkronkan & sesi diputus via API' : 'Sesi berhasil diputus via RouterOS API') . $cleanSuffix,
                             ];
                             unset($remainingForApi[$key]);
                         }
@@ -583,6 +813,38 @@ class OnlineUserController extends Controller
                         $client->close();
                     } catch (\Throwable $e) {
                     }
+                }
+            }
+
+            // Fallback CoA untuk target Hotspot yang RouterOS API-nya tidak terjangkau
+            foreach ($remainingForApi as $key => $rem) {
+                if (empty($rem['is_hotspot']) || empty($rem['radacct_sessions'])) {
+                    continue;
+                }
+                $isDeviceTargeted = (bool) ($rem['is_device_targeted'] ?? false);
+                $coaOk = false;
+                foreach ($rem['radacct_sessions'] as $session) {
+                    if ($radiusService->disconnectSession($session, !$isDeviceTargeted)) {
+                        $coaOk = true;
+                    }
+                }
+                if ($coaOk) {
+                    $closeNames = array_values(array_unique(array_filter([$rem['username'], $rem['code']])));
+                    $this->closeRadAcctSessions($closeNames, $isDeviceTargeted, $rem['radacctid'], $rem['ip_address'], $rem['mac_address']);
+                    $results[$key] = [
+                        'id' => $rem['id'],
+                        'username' => $rem['username'],
+                        'name' => $rem['name'],
+                        'customer_id' => $rem['customer_id'],
+                        'ip_address' => $rem['ip_address'] ?: null,
+                        'mac_address' => $rem['mac_address'] ?: null,
+                        'ok' => true,
+                        'already_offline' => false,
+                        'synced' => $rem['synced'],
+                        'method' => 'RADIUS CoA',
+                        'message' => $rem['synced'] ? 'Profil disinkronkan & sesi diputus (CoA ACK)' : 'Sesi berhasil diputus (CoA ACK)',
+                    ];
+                    unset($remainingForApi[$key]);
                 }
             }
 
