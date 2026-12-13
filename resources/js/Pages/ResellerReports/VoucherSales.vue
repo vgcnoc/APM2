@@ -167,7 +167,7 @@
                 </div>
 
                 <!-- Baris 2: Filter Inputs -->
-                <form @submit.prevent="applyFilters" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-2.5">
+                <form @submit.prevent="applyFilters" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                     <div>
                         <label class="block text-[10px] font-bold uppercase text-gray-400 mb-1">Dari Tanggal</label>
                         <input
@@ -324,8 +324,26 @@
                             Rekap Penjualan Voucher per Reseller
                         </h3>
                         <p class="text-[11px] text-gray-500 dark:text-slate-400">
-                            Menampilkan {{ resellerSales.length }} reseller &bull; Periode {{ periodLabel }}
+                            <template v-if="resellerSales.length > 0">
+                                Menampilkan {{ paginationStart }}–{{ paginationEnd }} dari {{ resellerSales.length }} reseller &bull; Periode {{ periodLabel }}
+                            </template>
+                            <template v-else>
+                                0 reseller &bull; Periode {{ periodLabel }}
+                            </template>
                         </p>
+                    </div>
+                    <div class="flex items-center gap-2 print:hidden">
+                        <label class="text-[11px] font-semibold text-gray-500 dark:text-slate-400">Tampilkan:</label>
+                        <select
+                            v-model.number="perPage"
+                            class="rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs font-bold py-1.5 pl-2.5 pr-7"
+                        >
+                            <option :value="10">10 / hal</option>
+                            <option :value="15">15 / hal</option>
+                            <option :value="25">25 / hal</option>
+                            <option :value="50">50 / hal</option>
+                            <option :value="0">Semua</option>
+                        </select>
                     </div>
                 </div>
 
@@ -351,7 +369,7 @@
                                 </td>
                             </tr>
 
-                            <template v-for="row in resellerSales" :key="row.id">
+                            <template v-for="row in paginatedResellerSales" :key="row.id">
                                 <tr class="hover:bg-gray-50/70 dark:hover:bg-slate-800/40 transition">
                                     <!-- Reseller & Wilayah -->
                                     <td class="px-4 py-3 align-top">
@@ -536,6 +554,50 @@
                         </tfoot>
                     </table>
                 </div>
+
+                <!-- Bar Paginasi Utama -->
+                <div
+                    v-if="totalPages > 1"
+                    class="px-5 py-3.5 border-t border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-900/60 flex flex-col sm:flex-row items-center justify-between gap-3 print:hidden"
+                >
+                    <div class="text-xs text-gray-500 dark:text-slate-400">
+                        Menampilkan <strong class="text-gray-800 dark:text-slate-200">{{ paginationStart }}–{{ paginationEnd }}</strong> dari
+                        <strong class="text-gray-800 dark:text-slate-200">{{ resellerSales.length }}</strong> reseller
+                        <span class="text-gray-400 ml-1">(Halaman {{ currentPage }} / {{ totalPages }})</span>
+                    </div>
+                    <div class="flex items-center gap-1 flex-wrap justify-center">
+                        <button
+                            type="button"
+                            :disabled="currentPage <= 1"
+                            @click="goToPage(currentPage - 1)"
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700"
+                        >
+                            &larr; Sebelumnya
+                        </button>
+                        <template v-for="(p, idx) in visiblePageNumbers" :key="idx">
+                            <span v-if="p === '...'" class="px-2 text-xs text-gray-400 select-none">...</span>
+                            <button
+                                v-else
+                                type="button"
+                                @click="goToPage(p)"
+                                class="min-w-[32px] h-8 px-2.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+                                :class="p === currentPage
+                                    ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                                    : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700'"
+                            >
+                                {{ p }}
+                            </button>
+                        </template>
+                        <button
+                            type="button"
+                            :disabled="currentPage >= totalPages"
+                            @click="goToPage(currentPage + 1)"
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700"
+                        >
+                            Berikutnya &rarr;
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -606,7 +668,7 @@
                                 <tr v-if="detailModal.vouchers.length === 0">
                                     <td colspan="8" class="px-4 py-10 text-center text-gray-400">Tidak ada voucher pada status ini.</td>
                                 </tr>
-                                <tr v-for="v in detailModal.vouchers" :key="v.id" class="hover:bg-gray-50/70 dark:hover:bg-slate-800/40">
+                                <tr v-for="v in paginatedDetailVouchers" :key="v.id" class="hover:bg-gray-50/70 dark:hover:bg-slate-800/40">
                                     <td class="px-4 py-2 font-mono font-bold text-gray-900 dark:text-white">{{ v.code || v.username }}</td>
                                     <td class="px-3 py-2 text-gray-700 dark:text-slate-300">{{ v.profile_name }}</td>
                                     <td class="px-3 py-2 text-center">
@@ -630,6 +692,35 @@
                             </tbody>
                         </table>
                     </div>
+
+                    <!-- Paginasi Modal Detail Voucher -->
+                    <div
+                        v-if="!detailModal.loading && detailTotalPages > 1"
+                        class="px-5 py-3 border-t border-gray-100 dark:border-slate-800 bg-gray-50 dark:bg-slate-800/60 flex items-center justify-between gap-2 text-xs"
+                    >
+                        <span class="text-gray-500 dark:text-slate-400">
+                            Hal. <strong class="text-gray-800 dark:text-slate-200">{{ detailModal.page }}</strong> / {{ detailTotalPages }}
+                            ({{ detailModal.vouchers.length }} voucher dimuat)
+                        </span>
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                :disabled="detailModal.page <= 1"
+                                @click="detailModal.page--"
+                                class="px-2.5 py-1 rounded-lg font-bold border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                            >
+                                &larr; Prev
+                            </button>
+                            <button
+                                type="button"
+                                :disabled="detailModal.page >= detailTotalPages"
+                                @click="detailModal.page++"
+                                class="px-2.5 py-1 rounded-lg font-bold border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                            >
+                                Next &rarr;
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </Teleport>
@@ -637,7 +728,7 @@
 </template>
 
 <script setup>
-import { reactive, ref, computed } from 'vue';
+import { reactive, ref, computed, watch, nextTick } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -676,6 +767,68 @@ const form = reactive({
 
 const customDateActive = ref(false);
 const expandedIds = ref([]);
+const currentPage = ref(1);
+const perPage = ref(10);
+const isPrinting = ref(false);
+
+const totalPages = computed(() => {
+    const total = (props.resellerSales || []).length;
+    if (!perPage.value || perPage.value <= 0) return 1;
+    return Math.max(1, Math.ceil(total / perPage.value));
+});
+
+const paginatedResellerSales = computed(() => {
+    const list = props.resellerSales || [];
+    if (isPrinting.value || !perPage.value || perPage.value <= 0) {
+        return list;
+    }
+    const start = (currentPage.value - 1) * perPage.value;
+    return list.slice(start, start + perPage.value);
+});
+
+const paginationStart = computed(() => {
+    const total = (props.resellerSales || []).length;
+    if (total === 0) return 0;
+    if (!perPage.value || perPage.value <= 0) return 1;
+    return (currentPage.value - 1) * perPage.value + 1;
+});
+
+const paginationEnd = computed(() => {
+    const total = (props.resellerSales || []).length;
+    if (total === 0) return 0;
+    if (!perPage.value || perPage.value <= 0) return total;
+    return Math.min(total, currentPage.value * perPage.value);
+});
+
+const visiblePageNumbers = computed(() => {
+    const total = totalPages.value;
+    const current = currentPage.value;
+    if (total <= 7) {
+        return Array.from({ length: total }, (_, i) => i + 1);
+    }
+    const pages = [1];
+    if (current > 3) pages.push('...');
+    const start = Math.max(2, current - 1);
+    const end = Math.min(total - 1, current + 1);
+    for (let i = start; i <= end; i++) pages.push(i);
+    if (current < total - 2) pages.push('...');
+    pages.push(total);
+    return pages;
+});
+
+const goToPage = (page) => {
+    if (page < 1 || page > totalPages.value) return;
+    currentPage.value = page;
+};
+
+watch(() => props.resellerSales, () => {
+    currentPage.value = 1;
+    expandedIds.value = [];
+});
+
+watch(perPage, () => {
+    currentPage.value = 1;
+});
 
 const periodLabel = computed(() => {
     if (form.start_date && form.end_date) {
@@ -757,9 +910,17 @@ const detailModal = reactive({
     resellerId: null,
     resellerName: '',
     status: 'all',
+    page: 1,
+    perPage: 15,
     totalCount: 0,
     showingLimit: 150,
     vouchers: [],
+});
+
+const detailTotalPages = computed(() => Math.max(1, Math.ceil((detailModal.vouchers || []).length / detailModal.perPage)));
+const paginatedDetailVouchers = computed(() => {
+    const start = (detailModal.page - 1) * detailModal.perPage;
+    return (detailModal.vouchers || []).slice(start, start + detailModal.perPage);
 });
 
 const fetchDetailVouchers = async () => {
@@ -791,6 +952,7 @@ const openDetailModal = (row) => {
     detailModal.resellerId = row.id;
     detailModal.resellerName = row.name;
     detailModal.status = 'all';
+    detailModal.page = 1;
     detailModal.vouchers = [];
     detailModal.open = true;
     fetchDetailVouchers();
@@ -798,6 +960,7 @@ const openDetailModal = (row) => {
 
 const changeDetailStatus = (st) => {
     detailModal.status = st;
+    detailModal.page = 1;
     fetchDetailVouchers();
 };
 
@@ -822,7 +985,14 @@ const formatDateTime = (val) => {
     return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
-const printReport = () => window.print();
+const printReport = async () => {
+    isPrinting.value = true;
+    await nextTick();
+    window.print();
+    setTimeout(() => {
+        isPrinting.value = false;
+    }, 300);
+};
 
 const exportCsv = () => {
     const headers = [
