@@ -1375,7 +1375,21 @@ class PgkController extends Controller
                 $isOldLayak = in_array(strtolower($oldCondInput), ['normal_reusable', 'layak pakai', 'normal']);
                 $initialOldStatus = $isOldLayak ? 'Belum Set/Baru Input' : 'rusak';
 
-                // 1. Lepas SEMUA ONT lama pelanggan dan tandai ditarik
+                // Snapshot kredensial aktivasi ONT lama SEBELUM dilepas agar 100% terbawa ke ONT pengganti tanpa duplikasi
+                $copiedPppoeUser = $oldOnt?->pppoe_user;
+                $copiedPppoePassword = $oldOnt?->pppoe_password;
+                $copiedAccessMode = $oldOnt?->access_mode;
+                $copiedVlanId = $oldOnt?->vlan_id;
+                $copiedVlanMode = $oldOnt?->vlan_mode;
+                $copiedIpLogin = $oldOnt?->ip_login;
+                $copiedLoginUser = $oldOnt?->login_user;
+                $copiedLoginPassword = $oldOnt?->login_password;
+                $copiedFreeHotspot = $oldOnt?->free_hotspot;
+                $copiedHotspotUser = $oldOnt?->hotspot_user;
+                $copiedHotspotPassword = $oldOnt?->hotspot_password;
+                $copiedHotspotVlanId = $oldOnt?->hotspot_vlan_id;
+
+                // 1. Lepas SEMUA ONT lama pelanggan, bersihkan kredensial lama agar tidak duplikat, dan tandai ditarik
                 Ont::where('customer_id', $pgk->customer_id)
                     ->where('id', '!=', $preparedOnt->id)
                     ->update([
@@ -1383,12 +1397,23 @@ class PgkController extends Controller
                         'odp_id' => null,
                         'port_number' => null,
                         'odp_port_id' => null,
+                        'pppoe_user' => null,
+                        'pppoe_password' => null,
+                        'hotspot_user' => null,
+                        'hotspot_password' => null,
+                        'free_hotspot' => false,
                         'area_id' => $customer?->area_id ?? $pgk->area_id ?? $preparedOnt->area_id,
                         'status' => $initialOldStatus,
                     ]);
 
                 if ($oldOnt) {
                     $oldOntUpdates = [
+                        'customer_id' => null,
+                        'pppoe_user' => null,
+                        'pppoe_password' => null,
+                        'hotspot_user' => null,
+                        'hotspot_password' => null,
+                        'free_hotspot' => false,
                         'area_id' => $customer?->area_id ?? $pgk->area_id ?? $preparedOnt->area_id,
                         'status' => $initialOldStatus,
                     ];
@@ -1427,18 +1452,18 @@ class PgkController extends Controller
                     'port_number' => $portNum ?? $preparedOnt->port_number,
                     'odp_port_id' => $odpPortId ?? $preparedOnt->odp_port_id,
                     'status' => 'active',
-                    'pppoe_user' => $oldOnt?->pppoe_user ?: $preparedOnt->pppoe_user,
-                    'pppoe_password' => $oldOnt?->pppoe_password ?: $preparedOnt->pppoe_password,
-                    'access_mode' => $oldOnt?->access_mode ?: ($preparedOnt->access_mode ?? 'PPPOE'),
-                    'vlan_id' => $oldOnt?->vlan_id ?: $preparedOnt->vlan_id,
-                    'vlan_mode' => $oldOnt?->vlan_mode ?: $preparedOnt->vlan_mode,
-                    'ip_login' => $preparedOnt->ip_login ?: ($oldOnt?->ip_login ?? '192.168.1.1'),
-                    'login_user' => $preparedOnt->login_user ?: ($oldOnt?->login_user ?? 'admin'),
-                    'login_password' => $preparedOnt->login_password ?: ($oldOnt?->login_password ?? 'admin'),
-                    'free_hotspot' => $oldOnt?->free_hotspot ?? ($preparedOnt->free_hotspot ?? false),
-                    'hotspot_user' => $oldOnt?->hotspot_user ?: $preparedOnt->hotspot_user,
-                    'hotspot_password' => $oldOnt?->hotspot_password ?: $preparedOnt->hotspot_password,
-                    'hotspot_vlan_id' => $oldOnt?->hotspot_vlan_id ?: $preparedOnt->hotspot_vlan_id,
+                    'pppoe_user' => $copiedPppoeUser ?: $preparedOnt->pppoe_user,
+                    'pppoe_password' => $copiedPppoePassword ?: $preparedOnt->pppoe_password,
+                    'access_mode' => $copiedAccessMode ?: ($preparedOnt->access_mode ?? 'PPPOE'),
+                    'vlan_id' => $copiedVlanId ?: $preparedOnt->vlan_id,
+                    'vlan_mode' => $copiedVlanMode ?: $preparedOnt->vlan_mode,
+                    'ip_login' => $preparedOnt->ip_login ?: ($copiedIpLogin ?? '192.168.1.1'),
+                    'login_user' => $preparedOnt->login_user ?: ($copiedLoginUser ?? 'admin'),
+                    'login_password' => $preparedOnt->login_password ?: ($copiedLoginPassword ?? 'admin'),
+                    'free_hotspot' => $copiedFreeHotspot ?? ($preparedOnt->free_hotspot ?? false),
+                    'hotspot_user' => $copiedHotspotUser ?: $preparedOnt->hotspot_user,
+                    'hotspot_password' => $copiedHotspotPassword ?: $preparedOnt->hotspot_password,
+                    'hotspot_vlan_id' => $copiedHotspotVlanId ?: $preparedOnt->hotspot_vlan_id,
                     'rx_power' => $rxVal,
                     'initial_rx_power' => $preparedOnt->initial_rx_power ?: $rxVal,
                     'last_rx_updated_at' => now(),

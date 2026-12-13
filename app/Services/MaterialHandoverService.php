@@ -577,6 +577,14 @@ class MaterialHandoverService
                     $oldOnt->update([
                         'status' => 'pending_return',
                         'customer_id' => null,
+                        'odp_id' => null,
+                        'port_number' => null,
+                        'odp_port_id' => null,
+                        'pppoe_user' => null,
+                        'pppoe_password' => null,
+                        'hotspot_user' => null,
+                        'hotspot_password' => null,
+                        'free_hotspot' => false,
                     ]);
                 }
             }

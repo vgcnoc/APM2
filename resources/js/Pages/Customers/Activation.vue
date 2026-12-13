@@ -1529,19 +1529,22 @@
                             <!-- PPPoE / Member Username & Password (Hanya jika bukan Free Home) -->
                             <template v-else>
                                 <!-- Info Target Perangkat ONT yang Dikonfigurasi -->
-                                <div class="p-3.5 bg-gradient-to-r from-purple-50 via-indigo-50 to-white border border-purple-200 rounded-xl flex items-center justify-between gap-3 text-xs shadow-2xs">
+                                <div :class="editCustomer.ont ? 'from-purple-50 via-indigo-50 to-white border-purple-200' : 'from-amber-50 via-orange-50/70 to-white border-amber-300'" class="p-3.5 bg-gradient-to-r border rounded-xl flex items-center justify-between gap-3 text-xs shadow-2xs">
                                     <div class="flex items-center gap-2.5">
-                                        <span class="p-1.5 bg-purple-100 text-purple-700 rounded-lg text-sm">📟</span>
+                                        <span :class="editCustomer.ont ? 'bg-purple-100 text-purple-700' : 'bg-amber-100 text-amber-700'" class="p-1.5 rounded-lg text-sm">📟</span>
                                         <div>
-                                            <div class="text-[10px] text-purple-700 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                                            <div :class="editCustomer.ont ? 'text-purple-700' : 'text-amber-800'" class="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5">
                                                 <span>Target Perangkat ONT</span>
                                                 <span v-if="editCustomer.ont?.ont_id" class="bg-purple-200/80 text-purple-900 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold">
                                                     {{ editCustomer.ont.ont_id }}
                                                 </span>
                                             </div>
-                                            <div class="font-black text-purple-950 flex items-center gap-1.5 flex-wrap mt-0.5">
-                                                <span>{{ editCustomer.ont?.brand || 'Modem ONT' }} {{ editCustomer.ont?.model || '' }}</span>
-                                                <span class="font-mono text-purple-700 font-semibold text-[11px]">({{ editCustomer.ont?.serial_number || 'Tanpa SN' }})</span>
+                                            <div v-if="editCustomer.ont" class="font-black text-purple-950 flex items-center gap-1.5 flex-wrap mt-0.5">
+                                                <span>{{ editCustomer.ont.brand || 'Modem ONT' }} {{ editCustomer.ont.model || '' }}</span>
+                                                <span class="font-mono text-purple-700 font-semibold text-[11px]">({{ editCustomer.ont.serial_number || 'Tanpa SN' }})</span>
+                                            </div>
+                                            <div v-else class="font-bold text-amber-950 mt-0.5">
+                                                Belum Ada ONT Terkait — akan otomatis ditautkan/disinkronkan ke Data ONT saat disimpan
                                             </div>
                                         </div>
                                     </div>
@@ -1588,7 +1591,10 @@
                                             <span v-else-if="editPppoeStatus === 'available'" class="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-500 text-sm font-bold" title="Tersedia & Bebas Bentrok">✓</span>
                                             <span v-else-if="editPppoeStatus === 'duplicate'" class="absolute right-3 top-1/2 -translate-y-1/2 text-rose-500 text-sm font-bold" title="Username Duplikat">⚠️</span>
                                         </div>
-                                        <p v-if="editPppoeStatus === 'duplicate'" class="text-[11px] text-rose-600 font-medium mt-1">
+                                        <p v-if="editForm.errors.pppoe_user" class="text-[11px] text-rose-600 font-medium mt-1">
+                                            {{ editForm.errors.pppoe_user }}
+                                        </p>
+                                        <p v-else-if="editPppoeStatus === 'duplicate'" class="text-[11px] text-rose-600 font-medium mt-1">
                                             {{ editPppoeConflictMessage }}
                                         </p>
                                         <p v-else-if="editPppoeStatus === 'available'" class="text-[11px] text-emerald-600 font-medium mt-1">
@@ -2488,7 +2494,8 @@ function checkEditPppoeAvailability() {
             const res = await axios.get('/onts/check-pppoe-user', {
                 params: {
                     user: val,
-                    ignore_ont_id: editCustomer.value?.ont?.id || null
+                    ignore_ont_id: editCustomer.value?.ont?.id || null,
+                    ignore_customer_id: editCustomer.value?.id || null
                 }
             });
             if (res.data && res.data.available) {
@@ -3112,7 +3119,8 @@ function checkActivationPppoeAvailability() {
             const res = await axios.get('/onts/check-pppoe-user', {
                 params: {
                     user: val,
-                    ignore_ont_id: activeCustomer.value?.ont?.id || null
+                    ignore_ont_id: activeCustomer.value?.ont?.id || null,
+                    ignore_customer_id: activeCustomer.value?.id || null
                 }
             });
             if (res.data && res.data.available) {

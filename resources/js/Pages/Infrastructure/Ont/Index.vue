@@ -1893,8 +1893,11 @@ const form = useForm({
     id: null
 });
 
+const editingCustomerId = ref(null);
+
 function openCreateModal(initialBrand = '') {
     isEditing.value = false;
+    editingCustomerId.value = null;
     form.reset();
     form.clearErrors();
     form.id = null;
@@ -1918,6 +1921,7 @@ onMounted(() => {
 
 function openEditModal(ont) {
     isEditing.value = true;
+    editingCustomerId.value = ont.customer_id || null;
     form.id = ont.id;
     form.ont_id = ont.ont_id || '';
     form.area_id = ont.area_id || '';
@@ -2126,6 +2130,7 @@ function onPppoeUserInput() {
                 params: {
                     user: val,
                     ignore_ont_id: isEditing.value && form.id ? form.id : null,
+                    ignore_customer_id: isEditing.value && editingCustomerId.value ? editingCustomerId.value : null,
                 }
             });
             if (res.data && res.data.available) {
@@ -2158,7 +2163,8 @@ async function submit() {
             const checkRes = await axios.get('/onts/check-pppoe-user', {
                 params: {
                     user: form.pppoe_user.trim(),
-                    ignore_ont_id: isEditing.value && form.id ? form.id : null
+                    ignore_ont_id: isEditing.value && form.id ? form.id : null,
+                    ignore_customer_id: isEditing.value && editingCustomerId.value ? editingCustomerId.value : null,
                 }
             });
             if (checkRes.data && !checkRes.data.available) {

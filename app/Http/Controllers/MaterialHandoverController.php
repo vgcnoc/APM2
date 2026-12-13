@@ -255,22 +255,35 @@ class MaterialHandoverController extends Controller
         if ($transaction->old_ont_id) {
             $ont = \App\Models\Ont::find($transaction->old_ont_id);
             if ($ont) {
-                $ontItem = collect($validated['items'])->first(function ($i) {
-                    $itemObj = \App\Models\MaterialTransactionItem::find($i['id']);
-                    $name = strtolower($itemObj?->material_name ?? ($itemObj?->material?->name ?? ''));
-                    return str_contains($name, 'ont') || str_contains($name, 'modem');
-                }) ?? collect($validated['items'])->first();
+                // Jangan pernah mencabut/mengubah status ONT jika unit sudah aktif terpasang di pelanggan LAIN (mis. serah terima lama terlambat dikonfirmasi)
+                $belongsToAnotherCustomer = !empty($ont->customer_id)
+                    && !empty($transaction->customer_id)
+                    && (int) $ont->customer_id !== (int) $transaction->customer_id;
 
-                $isOntLayak = ($ontItem['condition'] ?? '') === 'Layak Pakai';
-                $ont->update([
-                    'status' => $isOntLayak ? 'Sudah Set' : 'rusak', // Layak Pakai menjadi 'Sudah Set' (stok siap pakai)
-                    'area_id' => $transaction->area_id ?: $ont->area_id,
-                    'customer_id' => null,
-                    'odp_id' => null,
-                    'port_number' => null,
-                    'odp_port_id' => null,
-                    'description' => trim(($ont->description ? $ont->description . ' | ' : '') . "Diterima di gudang oleh " . auth()->user()->name . " (" . ($isOntLayak ? 'Layak Pakai / Stok Gudang' : 'Rusak / Afkir') . ") pada " . now()->format('d/m/Y H:i')),
-                ]);
+                if (!$belongsToAnotherCustomer) {
+                    $ontItem = collect($validated['items'])->first(function ($i) {
+                        $itemObj = \App\Models\MaterialTransactionItem::find($i['id']);
+                        $name = strtolower($itemObj?->material_name ?? ($itemObj?->material?->name ?? ''));
+                        return str_contains($name, 'ont') || str_contains($name, 'modem');
+                    }) ?? collect($validated['items'])->first();
+
+                    $isOntLayak = ($ontItem['condition'] ?? '') === 'Layak Pakai';
+                    $ont->update([
+                        'status' => $isOntLayak ? 'Sudah Set' : 'rusak', // Layak Pakai menjadi 'Sudah Set' (stok siap pakai)
+                        'area_id' => $transaction->area_id ?: $ont->area_id,
+                        'customer_id' => null,
+                        'odp_id' => null,
+                        'port_number' => null,
+                        'odp_port_id' => null,
+                        // Bersihkan kredensial PPPoE/Hotspot lama agar unit gudang/rusak tidak memicu duplikasi akun pelanggan
+                        'pppoe_user' => null,
+                        'pppoe_password' => null,
+                        'hotspot_user' => null,
+                        'hotspot_password' => null,
+                        'free_hotspot' => false,
+                        'description' => trim(($ont->description ? $ont->description . ' | ' : '') . "Diterima di gudang oleh " . auth()->user()->name . " (" . ($isOntLayak ? 'Layak Pakai / Stok Gudang' : 'Rusak / Afkir') . ") pada " . now()->format('d/m/Y H:i')),
+                    ]);
+                }
             }
         }
 

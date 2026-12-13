@@ -5803,7 +5803,7 @@ class CustomerController extends Controller
                 }
 
                 if (!empty($pppoeUser)) {
-                    $dup = \App\Http\Controllers\OntController::findPppoeDuplicate($pppoeUser, $customer->ont->id);
+                    $dup = \App\Http\Controllers\OntController::findPppoeDuplicate($pppoeUser, $customer->ont->id, $customer->id);
                     if ($dup) {
                         $detail = $dup->customer ? " (digunakan pelanggan {$dup->customer->name} / {$dup->customer->customer_code})" : " (digunakan ONT SN: {$dup->serial_number})";
                         throw \Illuminate\Validation\ValidationException::withMessages([
@@ -6279,7 +6279,7 @@ class CustomerController extends Controller
 
             $pppoeUserCheck = trim((string) ($validated['pppoe_user'] ?? $customer->ont->pppoe_user ?? ''));
             if (!empty($validated['pppoe_user'])) {
-                $dup = \App\Http\Controllers\OntController::findPppoeDuplicate($validated['pppoe_user'], $customer->ont->id);
+                $dup = \App\Http\Controllers\OntController::findPppoeDuplicate($validated['pppoe_user'], $customer->ont->id, $customer->id);
                 if ($dup) {
                     $detail = $dup->customer ? " (digunakan pelanggan {$dup->customer->name} / {$dup->customer->customer_code})" : " (digunakan ONT SN: {$dup->serial_number})";
                     return back()->withErrors([
@@ -6305,7 +6305,10 @@ class CustomerController extends Controller
                 }
             }
 
+            $oldOntPppoe = $customer->ont->pppoe_user;
+            $oldOntHotspot = $customer->ont->hotspot_user;
             $customer->ont->update($validated);
+            $customer->setRelation('ont', $customer->ont->fresh());
             if (isset($validated['wifi_ssid']) || isset($validated['wifi_password'])) {
                 $customer->update(array_filter([
                     'wifi_ssid' => $validated['wifi_ssid'] ?? $customer->wifi_ssid,
@@ -6313,7 +6316,10 @@ class CustomerController extends Controller
                 ], fn($val) => !is_null($val)));
             }
             try {
-                app(\App\Services\RadiusService::class)->syncCustomer($customer);
+                app(\App\Services\RadiusService::class)->syncCustomer(
+                    $customer,
+                    array_values(array_unique(array_filter([$oldOntPppoe, $oldOntHotspot])))
+                );
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('[RADIUS] ONT update sync error: ' . $e->getMessage());
             }
@@ -7494,20 +7500,56 @@ class CustomerController extends Controller
             })
             ->latest('id')
             ->first();
-        if (!$ont && !empty($customer->ont_id)) {
-            $candidateOnt = \App\Models\Ont::find($customer->ont_id);
-            if ($candidateOnt && $candidateOnt->status !== 'rusak') {
-                $ont = $candidateOnt;
-                if (!$ont->customer_id) {
-                    $ont->update(['customer_id' => $customer->id]);
+
+        // Auto-recover ONT pengganti dari tiket PGK/PGS jika ONT sempat terlepas (customer_id = null)
+        if (!$ont) {
+            $preparedIds = array_values(array_unique(array_filter(array_merge(
+                \App\Models\PgkTicket::where('customer_id', $customer->id)
+                    ->whereNotNull('prepared_ont_id')
+                    ->orderByDesc('id')
+                    ->pluck('prepared_ont_id')
+                    ->all(),
+                \App\Models\PgsTicket::where('customer_id', $customer->id)
+                    ->whereNotNull('prepared_ont_id')
+                    ->orderByDesc('id')
+                    ->pluck('prepared_ont_id')
+                    ->all()
+            ))));
+
+            if (!empty($preparedIds)) {
+                $orphanCandidate = \App\Models\Ont::whereIn('id', $preparedIds)
+                    ->whereNull('customer_id')
+                    ->whereRaw("LOWER(COALESCE(status, '')) NOT IN ('rusak', 'damaged')")
+                    ->latest('id')
+                    ->first();
+                if ($orphanCandidate) {
+                    $orphanCandidate->update([
+                        'customer_id' => $customer->id,
+                        'status' => 'active',
+                    ]);
+                    $ont = $orphanCandidate->fresh();
                 }
             }
         }
-        if ($ont && $customer->ont_id !== $ont->id) {
-            $customer->update(['ont_id' => $ont->id]);
+
+        // Jika pelanggan aktif (bukan reseller murni) belum punya record ONT tapi ada konfigurasi PPPoE/Hotspot, buat record ONT otomatis agar Data ONT 100% sama dengan Aktivasi
+        $hasSubmittedCreds = trim((string) ($validated['pppoe_user'] ?? '')) !== ''
+            || trim((string) ($validated['hotspot_user'] ?? '')) !== '';
+        if (!$ont && !$isPureReseller && $hasSubmittedCreds) {
+            $ont = \App\Models\Ont::create([
+                'company_id' => $customer->company_id,
+                'customer_id' => $customer->id,
+                'area_id' => $customer->area_id,
+                'serial_number' => 'AUTO-' . ($customer->customer_code ?: ('CUST' . $customer->id)),
+                'brand' => 'Modem ONT',
+                'status' => 'active',
+                'access_mode' => $validated['access_mode'] ?? 'PPPOE',
+            ]);
         }
 
         if ($ont) {
+            $oldPppoeUser = $ont->pppoe_user;
+            $oldHotspotUser = $ont->hotspot_user;
             $accessMode = $validated['access_mode'] ?? 'PPPOE';
             $isHotspot = in_array(strtoupper($accessMode), ['HOTSPOT', 'HOTSPOT/MEMBER', 'MEMBER']);
 
@@ -7550,7 +7592,7 @@ class CustomerController extends Controller
             }
 
             if (!empty($pppoeUser)) {
-                $dup = \App\Http\Controllers\OntController::findPppoeDuplicate($pppoeUser, $ont->id);
+                $dup = \App\Http\Controllers\OntController::findPppoeDuplicate($pppoeUser, $ont->id, $customer->id);
                 if ($dup) {
                     $detail = $dup->customer ? " (digunakan pelanggan {$dup->customer->name} / {$dup->customer->customer_code})" : " (digunakan ONT SN: {$dup->serial_number})";
                     return back()->withErrors([
@@ -7593,8 +7635,12 @@ class CustomerController extends Controller
                 ], fn($val) => !is_null($val)));
             }
 
+            $customer->setRelation('ont', $ont->fresh());
             try {
-                app(\App\Services\RadiusService::class)->syncCustomer($customer);
+                app(\App\Services\RadiusService::class)->syncCustomer(
+                    $customer,
+                    array_values(array_unique(array_filter([$oldPppoeUser, $oldHotspotUser])))
+                );
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('[RADIUS] Activation sync error: ' . $e->getMessage());
             }

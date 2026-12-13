@@ -229,7 +229,7 @@ class OntController extends Controller
 
         // Auto-reject duplikasi Akun Member / PPPoE
         if (!empty($validated['pppoe_user'])) {
-            $duplicate = self::findPppoeDuplicate($validated['pppoe_user']);
+            $duplicate = self::findPppoeDuplicate($validated['pppoe_user'], null, $validated['customer_id'] ?? null);
             if ($duplicate) {
                 $detail = $duplicate->customer ? " (digunakan oleh pelanggan: {$duplicate->customer->name} / {$duplicate->customer->customer_code})" : " (digunakan oleh perangkat ONT SN: {$duplicate->serial_number})";
                 return back()->withErrors([
@@ -319,9 +319,25 @@ class OntController extends Controller
             'description' => 'nullable|string',
         ]);
 
-        if (empty($validated['customer_id'])) {
+        // Hanya kosongkan ODP & port jika request SECARA EKSPLISIT melepas customer_id (bukan saat form Data ONT tidak mengirim field customer_id!)
+        if (array_key_exists('customer_id', $validated) && empty($validated['customer_id'])) {
             $validated['odp_id'] = null;
             $validated['port_number'] = null;
+            $validated['odp_port_id'] = null;
+        }
+
+        $effectiveCustomerId = array_key_exists('customer_id', $validated)
+            ? ($validated['customer_id'] ? (int) $validated['customer_id'] : null)
+            : ($ont->customer_id ? (int) $ont->customer_id : null);
+
+        // Jika ONT berada di gudang (tanpa pelanggan) dengan status rusak/nonaktif, bersihkan kredensial lama agar tidak memblokir pelanggan aktif
+        $effectiveStatus = strtolower(trim((string) ($validated['status'] ?? $ont->status ?? '')));
+        if ($effectiveCustomerId === null && in_array($effectiveStatus, ['rusak', 'damaged', 'pending_return', 'inactive'], true)) {
+            $validated['pppoe_user'] = null;
+            $validated['pppoe_password'] = null;
+            $validated['hotspot_user'] = null;
+            $validated['hotspot_password'] = null;
+            $validated['free_hotspot'] = false;
         }
 
         // Mode Hotspot / Member: selaraskan pppoe_user dan hotspot_user agar kredensial selalu sinkron
@@ -337,13 +353,13 @@ class OntController extends Controller
             $hsTrim = trim((string) ($validated['hotspot_user'] ?? ''));
             $ppTrim = trim((string) ($validated['pppoe_user'] ?? ''));
             if ($hsTrim !== '') {
-                $hsConflict = self::findHotspotUserConflict($hsTrim, $ont->id, $validated['customer_id'] ?? $ont->customer_id, $ppTrim);
+                $hsConflict = self::findHotspotUserConflict($hsTrim, $ont->id, $effectiveCustomerId, $ppTrim);
                 if ($hsConflict) {
                     return back()->withErrors(['hotspot_user' => $hsConflict])->withInput();
                 }
                 $validated['hotspot_user'] = $hsTrim;
             } elseif (!empty($validated['free_hotspot'])) {
-                $targetCust = !empty($validated['customer_id']) ? Customer::find($validated['customer_id']) : $ont->customer;
+                $targetCust = $effectiveCustomerId ? Customer::find($effectiveCustomerId) : $ont->customer;
                 $validated['hotspot_user'] = app(\App\Services\RadiusService::class)->generateUniqueFreeHotspotUsername($targetCust, $ppTrim);
             }
             if (!empty($validated['free_hotspot']) && trim((string) ($validated['hotspot_password'] ?? '')) === '') {
@@ -351,9 +367,9 @@ class OntController extends Controller
             }
         }
 
-        // Auto-reject duplikasi Akun Member / PPPoE
+        // Auto-reject duplikasi Akun Member / PPPoE (abaikan ONT ini sendiri, milik pelanggan yang sama, serta ONT rusak/nonaktif)
         if (!empty($validated['pppoe_user'])) {
-            $duplicate = self::findPppoeDuplicate($validated['pppoe_user'], $ont->id);
+            $duplicate = self::findPppoeDuplicate($validated['pppoe_user'], $ont->id, $effectiveCustomerId);
             if ($duplicate) {
                 $detail = $duplicate->customer ? " (digunakan oleh pelanggan: {$duplicate->customer->name} / {$duplicate->customer->customer_code})" : " (digunakan oleh perangkat ONT SN: {$duplicate->serial_number})";
                 return back()->withErrors([
@@ -364,8 +380,8 @@ class OntController extends Controller
 
         $oldOdpId = $ont->odp_id;
         $oldPortNumber = $ont->port_number;
-        $newOdpId = $validated['odp_id'] ?? null;
-        $newPortNumber = $validated['port_number'] ?? null;
+        $newOdpId = array_key_exists('odp_id', $validated) ? $validated['odp_id'] : $ont->odp_id;
+        $newPortNumber = array_key_exists('port_number', $validated) ? $validated['port_number'] : $ont->port_number;
 
         DB::transaction(function () use ($ont, $validated, $oldOdpId, $oldPortNumber, $newOdpId, $newPortNumber) {
             $lockedOnt = Ont::where('id', $ont->id)->lockForUpdate()->first();
@@ -497,6 +513,7 @@ class OntController extends Controller
             }
 
             $oldPppoeUser = $lockedOnt->pppoe_user;
+            $oldHotspotUser = $lockedOnt->hotspot_user;
             $lockedOnt->update($validated);
 
             if ($lockedOnt->customer_id) {
@@ -505,17 +522,26 @@ class OntController extends Controller
                     $custSync = [];
                     if (array_key_exists('wifi_ssid', $validated)) $custSync['wifi_ssid'] = $validated['wifi_ssid'];
                     if (array_key_exists('wifi_password', $validated)) $custSync['wifi_password'] = $validated['wifi_password'];
-                    if (array_key_exists('pppoe_user', $validated)) $custSync['pppoe_username'] = $validated['pppoe_user'];
-                    if (array_key_exists('pppoe_password', $validated)) $custSync['pppoe_password'] = $validated['pppoe_password'];
                     if (!empty($custSync)) {
                         $customer->update($custSync);
                     }
 
-                    // Sinkronisasi server RADIUS MikroTik jika akun dial-up PPPoE diperbarui di Data ONT
-                    if (array_key_exists('pppoe_user', $validated) || array_key_exists('pppoe_password', $validated)) {
+                    // Sinkronisasi server RADIUS MikroTik jika kredensial PPPoE/Hotspot diperbarui di Data ONT
+                    if (
+                        array_key_exists('pppoe_user', $validated)
+                        || array_key_exists('pppoe_password', $validated)
+                        || array_key_exists('hotspot_user', $validated)
+                        || array_key_exists('hotspot_password', $validated)
+                        || array_key_exists('free_hotspot', $validated)
+                        || array_key_exists('access_mode', $validated)
+                    ) {
                         $newPppoeUser = $lockedOnt->pppoe_user;
+                        $customer->setRelation('ont', $lockedOnt);
                         try {
-                            app(\App\Services\RadiusService::class)->syncCustomer($customer, array_filter([$oldPppoeUser]));
+                            app(\App\Services\RadiusService::class)->syncCustomer(
+                                $customer,
+                                array_values(array_unique(array_filter([$oldPppoeUser, $oldHotspotUser])))
+                            );
                         } catch (\Throwable $e) {
                             \Illuminate\Support\Facades\Log::warning('[RADIUS] ONT update PPPoE sync error: ' . $e->getMessage());
                         }
@@ -821,9 +847,10 @@ class OntController extends Controller
     }
 
     /**
-     * Check if a PPPoE username already exists in another ONT (auto-reject duplicate check)
+     * Check if a PPPoE username already exists in another active/usable ONT (auto-reject duplicate check).
+     * Abaikan ONT yang sudah rusak/afkir/pending_return/nonaktif serta ONT milik pelanggan yang sama.
      */
-    public static function findPppoeDuplicate(string $username, ?int $ignoreOntId = null): ?Ont
+    public static function findPppoeDuplicate(string $username, ?int $ignoreOntId = null, ?int $ignoreCustomerId = null): ?Ont
     {
         $username = trim($username);
         if ($username === '') {
@@ -837,7 +864,14 @@ class OntController extends Controller
                 $q->whereRaw('LOWER(TRIM(pppoe_user)) = ?', [$lower])
                   ->orWhereRaw('LOWER(TRIM(hotspot_user)) = ?', [$lower]);
             })
+            ->whereRaw("LOWER(COALESCE(status, '')) NOT IN ('rusak', 'damaged', 'pending_return', 'inactive')")
             ->when($ignoreOntId, fn($q) => $q->where('id', '!=', $ignoreOntId))
+            ->when($ignoreCustomerId, function ($q) use ($ignoreCustomerId) {
+                $q->where(function ($sub) use ($ignoreCustomerId) {
+                    $sub->whereNull('customer_id')
+                        ->orWhere('customer_id', '!=', $ignoreCustomerId);
+                });
+            })
             ->with(['customer:id,customer_code,name,phone,address', 'odp:id,name'])
             ->first();
     }
@@ -865,13 +899,20 @@ class OntController extends Controller
             return "Username Hotspot Gratis '{$username}' tidak boleh sama dengan Username PPPoE pelanggan ini. Silakan ketik username hotspot yang berbeda.";
         }
 
-        // 2. Tolak jika sudah dipakai oleh ONT / pelanggan lain (baik sebagai PPPoE maupun Hotspot)
+        // 2. Tolak jika sudah dipakai oleh ONT / pelanggan lain yang masih aktif (abaikan ONT rusak/nonaktif & milik pelanggan ini)
         $dupOnt = Ont::withoutGlobalScopes()
             ->where(function ($q) use ($lower) {
                 $q->whereRaw('LOWER(TRIM(pppoe_user)) = ?', [$lower])
                   ->orWhereRaw('LOWER(TRIM(hotspot_user)) = ?', [$lower]);
             })
+            ->whereRaw("LOWER(COALESCE(status, '')) NOT IN ('rusak', 'damaged', 'pending_return', 'inactive')")
             ->when($ignoreOntId, fn ($q) => $q->where('id', '!=', $ignoreOntId))
+            ->when($ignoreCustomerId, function ($q) use ($ignoreCustomerId) {
+                $q->where(function ($sub) use ($ignoreCustomerId) {
+                    $sub->whereNull('customer_id')
+                        ->orWhere('customer_id', '!=', $ignoreCustomerId);
+                });
+            })
             ->with(['customer:id,customer_code,name'])
             ->first();
 
@@ -959,6 +1000,7 @@ class OntController extends Controller
     {
         $username = trim((string) $request->input('user', ''));
         $ignoreOntId = $request->filled('ignore_ont_id') ? (int) $request->input('ignore_ont_id') : null;
+        $ignoreCustomerId = $request->filled('ignore_customer_id') ? (int) $request->input('ignore_customer_id') : null;
 
         if ($username === '') {
             return response()->json([
@@ -967,7 +1009,7 @@ class OntController extends Controller
             ]);
         }
 
-        $duplicate = self::findPppoeDuplicate($username, $ignoreOntId);
+        $duplicate = self::findPppoeDuplicate($username, $ignoreOntId, $ignoreCustomerId);
 
         if ($duplicate) {
             $customerInfo = null;
