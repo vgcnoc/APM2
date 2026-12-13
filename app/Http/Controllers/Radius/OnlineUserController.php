@@ -83,6 +83,9 @@ class OnlineUserController extends Controller
             $nas = $nasMap->get($u->nasipaddress);
             $u->setAttribute('nas_name', $nas?->shortname ?: $nas?->nasname);
             $u->setAttribute('live_session_time', $u->liveSessionTime());
+            if ($effectiveStart = $u->effectiveStartTime()) {
+                $u->setAttribute('acctstarttime', $effectiveStart);
+            }
             
             $customer = $customerMap->get($u->username);
             if ($customer) {

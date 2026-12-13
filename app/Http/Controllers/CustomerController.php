@@ -1020,6 +1020,7 @@ class CustomerController extends Controller
                             'callingstationid',
                             'nasipaddress',
                             'acctstarttime',
+                            'acctupdatetime',
                             'acctsessiontime',
                             'acctinputoctets',
                             'acctoutputoctets',
@@ -1033,6 +1034,7 @@ class CustomerController extends Controller
                         $kNoRealm = $this->stripRadiusRealm($k);
                         $usernames[] = $rawUser;
 
+                        $effectiveStart = $rs->effectiveStartTime();
                         $data = [
                             'radacctid' => $rs->radacctid ? (int) $rs->radacctid : null,
                             'acctsessionid' => $rs->acctsessionid ? (string) $rs->acctsessionid : null,
@@ -1041,7 +1043,7 @@ class CustomerController extends Controller
                             'framedipaddress' => $rs->framedipaddress ? trim((string) $rs->framedipaddress) : null,
                             'callingstationid' => $rs->callingstationid ? trim((string) $rs->callingstationid) : null,
                             'nasipaddress' => $rs->nasipaddress ? trim((string) $rs->nasipaddress) : null,
-                            'start_time' => $rs->acctstarttime ? (string) $rs->acctstarttime : null,
+                            'start_time' => $effectiveStart ? $effectiveStart->toIso8601String() : ($rs->acctstarttime ? (string) $rs->acctstarttime : null),
                             'session_time' => $rs->liveSessionTime(),
                             'upload' => (int) ($rs->acctinputoctets ?? 0),
                             'download' => (int) ($rs->acctoutputoctets ?? 0),
