@@ -78,8 +78,8 @@ class AuthController extends Controller
             // 2. Portal Mitra Biller & Reseller
             if ($portal === 'reseller') {
                 $canAccessReseller = in_array($userRole, ['reseller', 'admin', 'superadmin', 'super admin', 'super-admin'], true)
-                    || (method_exists($user, 'hasRole') && ($user->hasRole('reseller') || $user->hasRole('admin') || $user->hasRole('super admin')))
-                    || \App\Models\Reseller::where('user_id', $user->id)->exists();
+                    || (method_exists($user, 'hasRole') && ($user->hasRole('reseller') || $user->hasRole('admin') || $user->hasRole('super admin') || $user->hasRole('super-admin')))
+                    || \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists();
 
                 if (!$canAccessReseller) {
                     Auth::logout();
@@ -89,7 +89,7 @@ class AuthController extends Controller
                     return back()->withErrors(['email' => 'Akun tidak memiliki hak akses sebagai Mitra Biller / Reseller. Silakan daftar atau gunakan akun mitra yang valid.'])->onlyInput('email');
                 }
 
-                $resellerRecord = \App\Models\Reseller::where('user_id', $user->id)->first();
+                $resellerRecord = \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
                 if ($resellerRecord && ($resellerRecord->status === 'pending' || !$resellerRecord->is_active)) {
                     Auth::logout();
                     $request->session()->invalidate();

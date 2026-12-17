@@ -43,8 +43,9 @@ class HandleInertiaRequests extends Middleware
 
                 $cachedMeta = Cache::remember($cacheKey, 600, function () use ($user, $loginPortal) {
                     $customerData = null;
-                    if ($user->role === 'customer') {
-                        $customer = \App\Models\Customer::where('user_id', $user->id)
+                    if ($user->role === 'customer' || $loginPortal === 'customer') {
+                        $customer = \App\Models\Customer::withoutGlobalScopes()
+                            ->where('user_id', $user->id)
                             ->first(['id', 'is_reseller', 'package_id']);
                         if ($customer) {
                             $customerData = [
@@ -53,8 +54,9 @@ class HandleInertiaRequests extends Middleware
                             ];
                         }
                     } elseif ($user->role === 'reseller' || $loginPortal === 'reseller') {
-                        $resellerRec = \App\Models\Reseller::where('user_id', $user->id)->first();
-                        $customer = \App\Models\Customer::where('user_id', $user->id)
+                        $resellerRec = \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
+                        $customer = \App\Models\Customer::withoutGlobalScopes()
+                            ->where('user_id', $user->id)
                             ->orWhere(function ($q) use ($resellerRec) {
                                 if ($resellerRec && $resellerRec->customer_id) {
                                     $q->where('id', $resellerRec->customer_id);
@@ -72,11 +74,11 @@ class HandleInertiaRequests extends Middleware
                     }
 
                     $resellerFeatures = null;
-                    $resellerObj = \App\Models\Reseller::where('user_id', $user->id)->first();
-                    if (!$resellerObj && $user->role === 'customer') {
-                        $cust = \App\Models\Customer::where('user_id', $user->id)->first();
+                    $resellerObj = \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
+                    if (!$resellerObj && ($user->role === 'customer' || $loginPortal === 'customer')) {
+                        $cust = \App\Models\Customer::withoutGlobalScopes()->where('user_id', $user->id)->first();
                         if ($cust) {
-                            $resellerObj = \App\Models\Reseller::where('customer_id', $cust->id)->first();
+                            $resellerObj = \App\Models\Reseller::withoutGlobalScopes()->where('customer_id', $cust->id)->first();
                         }
                     }
                     if ($resellerObj) {

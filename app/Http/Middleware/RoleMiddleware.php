@@ -2,8 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Customer;
+use App\Models\Reseller;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\Response;
 
 class RoleMiddleware
@@ -23,7 +27,15 @@ class RoleMiddleware
 
         // Admin dan Superadmin memiliki hak akses penuh (bypass)
         $userRole = strtolower(trim((string) $user->role));
-        if (in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin']) || (method_exists($user, 'hasRole') && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->hasRole('superadmin')))) {
+        if (
+            in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
+            || (method_exists($user, 'hasRole') && (
+                $user->hasRole('admin')
+                || $user->hasRole('super admin')
+                || $user->hasRole('superadmin')
+                || $user->hasRole('super-admin')
+            ))
+        ) {
             return $next($request);
         }
 
@@ -38,10 +50,101 @@ class RoleMiddleware
             }
         }
 
-        if (in_array($user->role, $allowedRoles, true) || in_array($userRole, array_map('strtolower', $allowedRoles), true) || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole($allowedRoles))) {
+        $allowedRolesLower = array_map('strtolower', $allowedRoles);
+
+        if (
+            in_array($user->role, $allowedRoles, true)
+            || in_array($userRole, $allowedRolesLower, true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole($allowedRoles))
+        ) {
+            return $next($request);
+        }
+
+        // Dukungan akun hybrid (mis. karyawan/teknisi/maintenance yang juga berlangganan internet atau menjadi mitra reseller)
+        if (in_array('customer', $allowedRolesLower, true) && $this->hasLinkedCustomer($user)) {
+            return $next($request);
+        }
+
+        if (in_array('reseller', $allowedRolesLower, true) && $this->hasLinkedReseller($user)) {
             return $next($request);
         }
 
         abort(403, 'Anda tidak memiliki akses ke halaman ini.');
+    }
+
+    /**
+     * Cek apakah user tertaut ke profil pelanggan yang tidak berstatus terminated/canceled.
+     */
+    private function hasLinkedCustomer($user): bool
+    {
+        if (!Schema::hasTable('customers') || !Schema::hasColumn('customers', 'user_id')) {
+            return false;
+        }
+
+        $activeStatusFilter = function ($query) {
+            $query->whereNull('status')
+                ->orWhereNotIn(DB::raw('LOWER(TRIM(status))'), ['terminated', 'canceled', 'cancelled']);
+        };
+
+        $directMatch = Customer::withoutGlobalScopes()
+            ->where('user_id', $user->id)
+            ->where($activeStatusFilter)
+            ->exists();
+
+        if ($directMatch) {
+            return true;
+        }
+
+        if (!empty($user->email) && Schema::hasColumn('customers', 'email')) {
+            $emailMatch = Customer::withoutGlobalScopes()
+                ->whereNull('user_id')
+                ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim((string) $user->email))])
+                ->where($activeStatusFilter)
+                ->exists();
+
+            if ($emailMatch) {
+                return true;
+            }
+        }
+
+        if (Schema::hasTable('resellers') && Schema::hasColumn('resellers', 'customer_id')) {
+            $customerId = Reseller::withoutGlobalScopes()
+                ->where('user_id', $user->id)
+                ->whereNotNull('customer_id')
+                ->value('customer_id');
+
+            if ($customerId) {
+                return Customer::withoutGlobalScopes()
+                    ->where('id', $customerId)
+                    ->where($activeStatusFilter)
+                    ->exists();
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Cek apakah user tertaut ke akun mitra reseller yang aktif.
+     */
+    private function hasLinkedReseller($user): bool
+    {
+        if (!Schema::hasTable('resellers') || !Schema::hasColumn('resellers', 'user_id')) {
+            return false;
+        }
+
+        $query = Reseller::withoutGlobalScopes()->where('user_id', $user->id);
+
+        if (Schema::hasColumn('resellers', 'is_active')) {
+            $query->where('is_active', true);
+        }
+
+        if (Schema::hasColumn('resellers', 'status')) {
+            $query->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'pending');
+            });
+        }
+
+        return $query->exists();
     }
 }

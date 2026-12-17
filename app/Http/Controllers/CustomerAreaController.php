@@ -71,7 +71,7 @@ class CustomerAreaController extends Controller
     private function isStaffUser($user): bool
     {
         if (!$user) return false;
-        $staffRoles = ['admin', 'superadmin', 'super admin', 'dispatcher', 'auditor', 'management'];
+        $staffRoles = ['admin', 'superadmin', 'super admin', 'super-admin', 'dispatcher', 'auditor', 'management'];
         if (in_array(strtolower($user->role ?? ''), $staffRoles)) {
             return true;
         }
@@ -185,7 +185,9 @@ class CustomerAreaController extends Controller
         $customer = $ownCustomer;
 
         // OPSI A: Jika user adalah Mitra Reseller murni (tanpa paket langganan internet rumah), alihkan ke portal reseller
-        $isReseller = ($user->role === 'reseller' || Reseller::where('user_id', $user->id)->exists());
+        $isReseller = ($user->role === 'reseller'
+            || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
+            || Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists());
         if (!$this->isStaffUser($user) && $isReseller && (!$customer || !$customer->package_id)) {
             return redirect()->route('client-area.dashboard');
         }
@@ -785,7 +787,9 @@ class CustomerAreaController extends Controller
         $customer = $this->getCustomer();
 
         // OPSI A: Jika user adalah Mitra Reseller murni (tanpa paket langganan internet rumah), alihkan ke billing reseller
-        $isReseller = ($user->role === 'reseller' || Reseller::where('user_id', $user->id)->exists());
+        $isReseller = ($user->role === 'reseller'
+            || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
+            || Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists());
         if (!$this->isStaffUser($user) && $isReseller && (!$customer || !$customer->package_id)) {
             return redirect()->route('client-area.billing');
         }

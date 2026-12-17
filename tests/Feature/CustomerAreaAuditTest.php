@@ -813,4 +813,102 @@ class CustomerAreaAuditTest extends TestCase
             ->get('/my/billing/' . $otherInvoice->id . '/print')
             ->assertForbidden();
     }
+
+    public function test_hybrid_staff_customer_can_login_and_access_my_dashboard_without_403_while_unlinked_staff_is_blocked(): void
+    {
+        // 1. Akun hybrid karyawan (role: maintenance) yang juga memiliki profil pelanggan (status: suspended/isolir)
+        $hybridStaff = User::forceCreate([
+            'company_id' => 1,
+            'name' => 'Sandi Permana Majid',
+            'email' => 'sandi.hybrid@example.com',
+            'password' => Hash::make('secret123'),
+            'role' => 'maintenance',
+            'is_active' => true,
+        ]);
+        $maintRole = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'maintenance']);
+        $hybridStaff->assignRole($maintRole);
+
+        $hybridCustomer = Customer::forceCreate([
+            'company_id' => 1,
+            'user_id' => $hybridStaff->id,
+            'customer_code' => 'CUS-HYBRID-894',
+            'name' => 'Sandi Permana Majid',
+            'email' => 'sandi.hybrid@example.com',
+            'package_id' => 1,
+            'status' => 'suspended',
+            'service_status' => 'isolir',
+            'billing_isolated_at' => now(),
+        ]);
+
+        $hybridInvoice = Invoice::forceCreate([
+            'company_id' => 1,
+            'customer_id' => $hybridCustomer->id,
+            'invoice_number' => 'INV-202612-8940',
+            'period_month' => 12,
+            'period_year' => 2026,
+            'amount' => 150000,
+            'due_date' => '2026-12-20',
+            'status' => 'unpaid',
+        ]);
+
+        // Login via Portal Pelanggan -> redirect ke /my/dashboard -> HARUS 200 (tidak boleh 403)
+        $this->post('/login', [
+            'email' => 'sandi.hybrid@example.com',
+            'password' => 'secret123',
+            'portal' => 'customer',
+        ])->assertRedirect('/my/dashboard');
+
+        $this->getJson('/my/dashboard', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('component', 'CustomerArea/Dashboard')
+            ->assertJsonPath('props.customer.customer_code', 'CUS-HYBRID-894')
+            ->assertJsonPath('props.isIsolated', true);
+
+        $this->getJson('/my/billing', ['X-Inertia' => 'true'])
+            ->assertOk()
+            ->assertJsonPath('component', 'CustomerArea/Billing')
+            ->assertJsonPath('props.customer.customer_code', 'CUS-HYBRID-894');
+
+        $this->get('/my/billing/' . $hybridInvoice->id . '/print')
+            ->assertOk()
+            ->assertSee('INV-202612-8940');
+
+        // 2. Karyawan maintenance TANPA profil pelanggan tetap diblokir 403 di /my/dashboard
+        $nonCustomerStaff = User::forceCreate([
+            'company_id' => 1,
+            'name' => 'Teknisi Non Pelanggan',
+            'email' => 'teknisi.noncust@example.com',
+            'password' => Hash::make('secret123'),
+            'role' => 'maintenance',
+            'is_active' => true,
+        ]);
+        $nonCustomerStaff->assignRole($maintRole);
+
+        $this->actingAs($nonCustomerStaff)
+            ->get('/my/dashboard')
+            ->assertForbidden();
+
+        // 3. Karyawan dengan profil pelanggan berstatus terminated tetap diblokir 403 di /my/dashboard
+        $terminatedStaff = User::forceCreate([
+            'company_id' => 1,
+            'name' => 'Mantap Berhenti',
+            'email' => 'terminated.hybrid@example.com',
+            'password' => Hash::make('secret123'),
+            'role' => 'teknisi',
+            'is_active' => true,
+        ]);
+        Customer::forceCreate([
+            'company_id' => 1,
+            'user_id' => $terminatedStaff->id,
+            'customer_code' => 'CUS-TERM-001',
+            'name' => 'Mantap Berhenti',
+            'email' => 'terminated.hybrid@example.com',
+            'package_id' => 1,
+            'status' => 'terminated',
+        ]);
+
+        $this->actingAs($terminatedStaff)
+            ->get('/my/dashboard')
+            ->assertForbidden();
+    }
 }
