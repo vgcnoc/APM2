@@ -2057,7 +2057,7 @@
                                     Video Tutorial Generate Voucher Hotspot
                                 </h3>
                                 <p class="text-[11px] sm:text-xs text-slate-300 truncate">
-                                    Panduan lengkap Reseller &amp; Biller: Login, Cek Saldo, Single, Massal, Cetak &amp; Kirim WA (HD 720p • 01:20)
+                                    Panduan lengkap Reseller &amp; Biller dengan suara narasi &amp; teks subtitle (HD 720p • 03:04)
                                 </p>
                             </div>
                         </div>
@@ -2114,7 +2114,7 @@
                     <!-- Footer with Download Button -->
                     <div class="px-5 sm:px-6 py-4 bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
                         <p class="text-xs text-slate-500 dark:text-slate-400">
-                            Video format <strong>MP4 HD (5 MB)</strong> — bisa disimpan di HP atau dibagikan ke loket binaan via WhatsApp.
+                            Video format <strong>MP4 HD (suara narasi Indonesia + teks)</strong> — bisa disimpan di HP atau dibagikan ke loket binaan via WhatsApp.
                         </p>
                         <div class="flex items-center gap-2.5 shrink-0">
                             <button
@@ -2763,14 +2763,14 @@ const sendViaWhatsApp = () => {
 // Video Tutorial Modal
 const showTutorialModal = ref(false);
 const tutorialVideoRef = ref(null);
-const tutorialVideoUrl = '/tutorials/tutorial-generate-voucher-reseller-vizbill.mp4';
+const tutorialVideoUrl = '/tutorials/tutorial-generate-voucher-reseller-vizbill.mp4?v=2';
 const tutorialDownloadUrl = '/client-area/tutorial-voucher/download';
 const tutorialChapters = [
-    { stamp: '00:05', time: 5.5, label: '1. Login Portal' },
-    { stamp: '00:16', time: 16.5, label: '2. Cek Saldo & Konter' },
-    { stamp: '00:26', time: 26.5, label: '3. Generate Satuan' },
-    { stamp: '00:43', time: 43.5, label: '4. Generate Massal' },
-    { stamp: '00:59', time: 59.5, label: '5. Cetak & Kirim WA' },
+    { stamp: '00:12', time: 12.3, label: '1. Login Portal' },
+    { stamp: '00:29', time: 29.0, label: '2. Cek Saldo & Konter' },
+    { stamp: '00:55', time: 55.2, label: '3. Generate Satuan' },
+    { stamp: '01:37', time: 97.7, label: '4. Generate Massal' },
+    { stamp: '02:16', time: 136.1, label: '5. Cetak & Kirim WA' },
 ];
 
 const openTutorialModal = () => {
