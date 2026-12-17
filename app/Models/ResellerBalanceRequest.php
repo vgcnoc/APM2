@@ -10,9 +10,16 @@ class ResellerBalanceRequest extends Model
         'reseller_id',
         'amount',
         'payment_method',
+        'order_date',
+        'due_date',
         'status',
         'notes',
         'approved_by'
+    ];
+
+    protected $casts = [
+        'order_date' => 'date:Y-m-d',
+        'due_date' => 'date:Y-m-d',
     ];
 
     public function reseller()

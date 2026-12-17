@@ -151,11 +151,20 @@ class ResellerBalanceRequestController extends Controller
 
     public function store(Request $request)
     {
+        $isKasbonReq = $request->input('payment_method') === 'kasbon';
         $validated = $request->validate([
             'reseller_id' => 'required|exists:resellers,id',
             'amount' => 'required|numeric|min:1000',
             'payment_method' => 'required|in:transfer,kasbon,cash',
+            'order_date' => 'required|date',
+            'due_date' => ($isKasbonReq ? 'required' : 'nullable') . '|date|after_or_equal:order_date',
             'notes' => 'nullable|string',
+        ], [
+            'order_date.required' => 'Tanggal order wajib diisi.',
+            'order_date.date' => 'Format tanggal order tidak valid.',
+            'due_date.required' => 'Tanggal jatuh tempo wajib diisi untuk metode Kasbon.',
+            'due_date.date' => 'Format tanggal jatuh tempo tidak valid.',
+            'due_date.after_or_equal' => 'Tanggal jatuh tempo tidak boleh lebih awal dari tanggal order.',
         ]);
 
         DB::beginTransaction();
@@ -163,38 +172,54 @@ class ResellerBalanceRequestController extends Controller
             $reseller = Reseller::with(['customer', 'user'])->findOrFail($validated['reseller_id']);
             $customer = $reseller->customer;
 
-            $balanceRequest = ResellerBalanceRequest::create([
+            $tz = config('app.timezone', 'Asia/Jakarta');
+            $now = Carbon::now($tz);
+            $isKasbon = $validated['payment_method'] === 'kasbon';
+            $orderDate = Carbon::parse($validated['order_date'], $tz);
+            $dueDate = !empty($validated['due_date'])
+                ? Carbon::parse($validated['due_date'], $tz)
+                : ($isKasbon ? $orderDate->copy()->addDay() : $orderDate->copy());
+            $orderDateTime = $orderDate->copy()->setTimeFrom($now);
+
+            $balanceRequest = new ResellerBalanceRequest([
                 'reseller_id' => $reseller->id,
                 'amount' => $validated['amount'],
                 'payment_method' => $validated['payment_method'],
-                'notes' => $validated['notes'],
+                'order_date' => $orderDate->toDateString(),
+                'due_date' => $dueDate->toDateString(),
+                'notes' => $validated['notes'] ?? null,
                 'status' => 'approved',
                 'approved_by' => auth()->id(),
             ]);
+            $balanceRequest->created_at = $orderDateTime;
+            $balanceRequest->updated_at = $now;
+            $balanceRequest->save();
 
             $reseller->balance += $validated['amount'];
             $reseller->save();
 
-            ResellerTransaction::create([
+            $tx = new ResellerTransaction([
                 'reseller_id' => $reseller->id,
                 'type' => 'credit',
                 'amount' => $validated['amount'],
-                'description' => 'Penambahan Saldo (' . ucfirst($validated['payment_method']) . ') via Admin' . ($validated['notes'] ? ' - ' . $validated['notes'] : ''),
+                'description' => 'Penambahan Saldo (' . ucfirst($validated['payment_method']) . ') via Admin' . (!empty($validated['notes']) ? ' - ' . $validated['notes'] : ''),
                 'reference_id' => 'TOPUP-' . $balanceRequest->id,
             ]);
+            $tx->created_at = $orderDateTime;
+            $tx->updated_at = $now;
+            $tx->save();
 
             // Buat invoice pencatatan keuangan (mendukung mitra mandiri tanpa customer_id maupun reseller pelanggan)
-            $isKasbon = $validated['payment_method'] === 'kasbon';
             $invoice = Invoice::create([
                 'company_id' => $reseller->company_id ?: ($customer?->company_id ?: ($reseller->user?->company_id ?: 1)),
                 'customer_id' => $customer?->id,
                 'reseller_id' => $reseller->id,
                 'amount' => $validated['amount'],
                 'status' => $isKasbon ? 'unpaid' : 'paid',
-                'issued_date' => Carbon::now(),
-                'due_date' => $isKasbon ? Carbon::tomorrow() : Carbon::now(),
-                'period_month' => (int)date('n'),
-                'period_year' => (int)date('Y'),
+                'issued_date' => $orderDate->toDateString(),
+                'due_date' => $dueDate->toDateString(),
+                'period_month' => (int) $orderDate->format('n'),
+                'period_year' => (int) $orderDate->format('Y'),
                 'is_reseller_balance' => true,
                 'notes' => ($isKasbon ? 'Kasbon' : 'Pembelian') . ' Saldo Reseller via Admin. Ref: REQ-' . $balanceRequest->id,
             ]);
@@ -204,7 +229,7 @@ class ResellerBalanceRequestController extends Controller
                 $invoice->payments()->create([
                     'company_id' => $invoice->company_id,
                     'customer_id' => $customer?->id,
-                    'payment_date' => Carbon::now(),
+                    'payment_date' => $orderDateTime,
                     'amount' => $validated['amount'],
                     'payment_method' => $validated['payment_method'] === 'transfer' ? 'transfer' : 'cash',
                     'notes' => 'Pembayaran Langsung via Admin (' . $validated['payment_method'] . ')',
@@ -214,7 +239,7 @@ class ResellerBalanceRequestController extends Controller
             }
 
             DB::commit();
-            return back()->with('success', 'Saldo reseller berhasil ditambahkan sebesar Rp ' . number_format($validated['amount'], 0, ',', '.') . ($validated['payment_method'] === 'kasbon' ? ' dan invoice kasbon telah dibuat.' : '.'));
+            return back()->with('success', 'Saldo reseller berhasil ditambahkan sebesar Rp ' . number_format($validated['amount'], 0, ',', '.') . ($isKasbon ? ' (Order: ' . $orderDate->format('d/m/Y') . ', Jatuh Tempo: ' . $dueDate->format('d/m/Y') . ') dan invoice kasbon telah dibuat.' : ' (Tanggal Order: ' . $orderDate->format('d/m/Y') . ').'));
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->with('error', 'Gagal menambah saldo: ' . $e->getMessage());
@@ -255,16 +280,23 @@ class ResellerBalanceRequestController extends Controller
             ]);
 
             $isKasbon = $lockedRequest->payment_method === 'kasbon';
+            $orderDate = $lockedRequest->order_date
+                ? Carbon::parse($lockedRequest->order_date)
+                : Carbon::now();
+            $dueDate = $lockedRequest->due_date
+                ? Carbon::parse($lockedRequest->due_date)
+                : ($isKasbon ? $orderDate->copy()->addDay() : $orderDate->copy());
+
             $invoice = Invoice::create([
                 'company_id' => $reseller->company_id ?: ($customer?->company_id ?: ($reseller->user?->company_id ?: 1)),
                 'customer_id' => $customer?->id,
                 'reseller_id' => $reseller->id,
                 'amount' => $lockedRequest->amount,
                 'status' => $isKasbon ? 'unpaid' : 'paid',
-                'issued_date' => Carbon::now(),
-                'due_date' => $isKasbon ? Carbon::tomorrow() : Carbon::now(),
-                'period_month' => (int)date('n'),
-                'period_year' => (int)date('Y'),
+                'issued_date' => $orderDate->toDateString(),
+                'due_date' => $dueDate->toDateString(),
+                'period_month' => (int) $orderDate->format('n'),
+                'period_year' => (int) $orderDate->format('Y'),
                 'is_reseller_balance' => true,
                 'notes' => ($isKasbon ? 'Kasbon' : 'Pembelian') . ' Saldo Reseller (Approval). Ref: REQ-' . $lockedRequest->id,
             ]);

@@ -393,8 +393,17 @@
                                 <tr v-for="req in requests.data" :key="req.id" class="hover:bg-indigo-50/30 dark:hover:bg-slate-700/40 transition-colors">
                                     <!-- Tanggal -->
                                     <td class="px-6 py-4 whitespace-nowrap text-xs text-gray-600 dark:text-slate-300">
-                                        <div class="font-bold text-gray-900 dark:text-white">{{ formatDate(req.created_at) }}</div>
+                                        <div class="font-bold text-gray-900 dark:text-white">{{ formatDate(req.order_date || req.created_at) }}</div>
                                         <div class="text-[11px] text-gray-400 dark:text-slate-500 font-mono mt-0.5">{{ formatTime(req.created_at) }} WIB</div>
+                                        <div v-if="req.due_date" class="mt-1">
+                                            <span
+                                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold"
+                                                :class="req.payment_method === 'kasbon' ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800' : 'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-slate-600'"
+                                            >
+                                                <span>JT:</span>
+                                                <span>{{ formatDate(req.due_date) }}</span>
+                                            </span>
+                                        </div>
                                     </td>
 
                                     <!-- Reseller -->
@@ -701,19 +710,20 @@
                                     <input 
                                         type="radio" 
                                         v-model="form.payment_method" 
+                                        @change="onPaymentMethodChange"
                                         value="kasbon" 
                                         :disabled="selectedReseller && !selectedReseller.has_customer" 
                                         class="sr-only" 
                                     />
                                     <span class="text-base mb-1">📝</span>
                                     <span class="text-xs">Kasbon</span>
-                                    <span class="text-[9px] text-gray-400 dark:text-slate-500 mt-0.5">Tagihan Besok</span>
+                                    <span class="text-[9px] text-gray-400 dark:text-slate-500 mt-0.5">Sesuai Jatuh Tempo</span>
                                 </label>
                                 <label 
                                     class="flex flex-col items-center justify-center p-3 rounded-2xl border-2 cursor-pointer transition text-center"
                                     :class="form.payment_method === 'transfer' ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 font-black' : 'border-gray-200 dark:border-slate-700 hover:border-gray-300 text-gray-600 dark:text-slate-400'"
                                 >
-                                    <input type="radio" v-model="form.payment_method" value="transfer" class="sr-only" />
+                                    <input type="radio" v-model="form.payment_method" @change="onPaymentMethodChange" value="transfer" class="sr-only" />
                                     <span class="text-base mb-1">🏦</span>
                                     <span class="text-xs">Transfer</span>
                                     <span class="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">Sudah Bayar</span>
@@ -722,18 +732,66 @@
                                     class="flex flex-col items-center justify-center p-3 rounded-2xl border-2 cursor-pointer transition text-center"
                                     :class="form.payment_method === 'cash' ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 font-black' : 'border-gray-200 dark:border-slate-700 hover:border-gray-300 text-gray-600 dark:text-slate-400'"
                                 >
-                                    <input type="radio" v-model="form.payment_method" value="cash" class="sr-only" />
+                                    <input type="radio" v-model="form.payment_method" @change="onPaymentMethodChange" value="cash" class="sr-only" />
                                     <span class="text-base mb-1">💵</span>
                                     <span class="text-xs">Tunai / Cash</span>
                                     <span class="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">Sudah Bayar</span>
                                 </label>
                             </div>
                             <p v-if="form.payment_method === 'kasbon'" class="text-[11px] text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 p-2.5 rounded-xl border border-purple-200/70 dark:border-purple-800 mt-2">
-                                ℹ️ <strong>Mode Kasbon:</strong> Saldo langsung bertambah dan otomatis diterbitkan Invoice Penagihan Kasbon di menu <em>Penagihan Kasbon</em>.
+                                ℹ️ <strong>Mode Kasbon:</strong> Saldo langsung bertambah dan otomatis diterbitkan Invoice Penagihan Kasbon (Order: <strong>{{ formatDate(form.order_date) }}</strong>, Jatuh Tempo: <strong>{{ formatDate(form.due_date) }}</strong>) di menu <em>Penagihan Kasbon</em>.
                             </p>
                             <p v-else-if="selectedReseller && !selectedReseller.has_customer" class="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 p-2 rounded-xl border border-amber-200/70 dark:border-amber-800 mt-2">
                                 💡 <em>Reseller tipe Mitra User hanya dapat diisi via Transfer atau Tunai (Kasbon khusus akun reseller bertipe pelanggan).</em>
                             </p>
+                        </div>
+
+                        <!-- Tanggal Order & Tanggal Jatuh Tempo -->
+                        <div class="space-y-2">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                                        Tanggal Order <span class="text-rose-500">*</span>
+                                    </label>
+                                    <input
+                                        type="date"
+                                        v-model="form.order_date"
+                                        @change="onOrderDateChange"
+                                        required
+                                        class="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-xl text-sm font-medium text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                    />
+                                    <p v-if="form.errors.order_date" class="text-[11px] text-rose-500 mt-1">{{ form.errors.order_date }}</p>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                                        Tanggal Jatuh Tempo <span v-if="form.payment_method === 'kasbon'" class="text-rose-500">*</span>
+                                    </label>
+                                    <input
+                                        type="date"
+                                        v-model="form.due_date"
+                                        :min="form.order_date || undefined"
+                                        :required="form.payment_method === 'kasbon'"
+                                        class="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-xl text-sm font-medium text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                    />
+                                    <p v-if="form.errors.due_date" class="text-[11px] text-rose-500 mt-1">{{ form.errors.due_date }}</p>
+                                </div>
+                            </div>
+
+                            <!-- Quick Due Date Presets untuk Kasbon -->
+                            <div v-if="form.payment_method === 'kasbon'" class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mr-1">Cepat JT:</span>
+                                <button
+                                    type="button"
+                                    v-for="days in [1, 3, 7, 14, 30]"
+                                    :key="days"
+                                    @click="setDueDateOffset(days)"
+                                    class="text-[11px] font-bold px-2.5 py-1 rounded-lg border transition cursor-pointer"
+                                    :class="form.due_date === addDaysToDate(form.order_date, days) ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-gray-100 dark:bg-slate-700 hover:bg-gray-200 dark:hover:bg-slate-600 text-gray-700 dark:text-slate-200 border-gray-200 dark:border-slate-600'"
+                                >
+                                    +{{ days }} Hari
+                                </button>
+                            </div>
                         </div>
 
                         <!-- Catatan Tambahan -->
@@ -1032,6 +1090,28 @@ const resetFilters = () => {
     applyFilters();
 };
 
+// Date helpers (local calendar YYYY-MM-DD, tanpa pergeseran UTC)
+const getLocalDateString = (offsetDays = 0) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+};
+
+const addDaysToDate = (dateStr, offsetDays = 0) => {
+    if (!dateStr) return getLocalDateString(offsetDays);
+    const parts = String(dateStr).split('-').map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return getLocalDateString(offsetDays);
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    d.setDate(d.getDate() + offsetDays);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+};
+
 // Modal & Add Form State
 const showAddModal = ref(false);
 
@@ -1039,6 +1119,8 @@ const form = useForm({
     reseller_id: '',
     amount: '',
     payment_method: 'kasbon',
+    order_date: getLocalDateString(0),
+    due_date: getLocalDateString(1),
     notes: 'Permintaan manual via Admin'
 });
 
@@ -1049,15 +1131,44 @@ const selectedReseller = computed(() => {
 
 const amountInputRef = ref(null);
 
+const onPaymentMethodChange = () => {
+    const baseOrder = form.order_date || getLocalDateString(0);
+    if (form.payment_method === 'kasbon') {
+        if (!form.due_date || form.due_date <= baseOrder) {
+            form.due_date = addDaysToDate(baseOrder, 1);
+        }
+    } else {
+        form.due_date = baseOrder;
+    }
+};
+
+const onOrderDateChange = () => {
+    const baseOrder = form.order_date || getLocalDateString(0);
+    if (!form.due_date || form.due_date < baseOrder) {
+        form.due_date = form.payment_method === 'kasbon'
+            ? addDaysToDate(baseOrder, 1)
+            : baseOrder;
+    }
+};
+
+const setDueDateOffset = (days) => {
+    const baseOrder = form.order_date || getLocalDateString(0);
+    form.due_date = addDaysToDate(baseOrder, days);
+};
+
 const onResellerChange = () => {
     if (selectedReseller.value && !selectedReseller.value.has_customer && form.payment_method === 'kasbon') {
         form.payment_method = 'transfer';
+        onPaymentMethodChange();
     }
 };
 
 const openAddModal = (resellerId = null) => {
     form.reset();
+    form.clearErrors();
     form.payment_method = 'kasbon';
+    form.order_date = getLocalDateString(0);
+    form.due_date = getLocalDateString(1);
     form.notes = 'Permintaan manual via Admin';
     
     if (resellerId) {
@@ -1068,6 +1179,7 @@ const openAddModal = (resellerId = null) => {
 
     if (selectedReseller.value && !selectedReseller.value.has_customer) {
         form.payment_method = 'transfer';
+        form.due_date = form.order_date;
     }
 
     showAddModal.value = true;
@@ -1083,6 +1195,18 @@ const submitTopup = () => {
     }
     if (!form.amount || form.amount < 1000) {
         Swal.fire('Perhatian', 'Nominal saldo minimal Rp 1.000.', 'warning');
+        return;
+    }
+    if (!form.order_date) {
+        Swal.fire('Perhatian', 'Tanggal order wajib diisi.', 'warning');
+        return;
+    }
+    if (form.payment_method === 'kasbon' && !form.due_date) {
+        Swal.fire('Perhatian', 'Tanggal jatuh tempo wajib diisi untuk metode Kasbon.', 'warning');
+        return;
+    }
+    if (form.due_date && form.due_date < form.order_date) {
+        Swal.fire('Perhatian', 'Tanggal jatuh tempo tidak boleh lebih awal dari tanggal order.', 'warning');
         return;
     }
 
@@ -1425,7 +1549,16 @@ const formatRupiah = (number) => {
 
 const formatDate = (dateStr) => {
     if (!dateStr) return '-';
-    return new Date(dateStr).toLocaleDateString('id-ID', {
+    const str = String(dateStr).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+        const [y, m, d] = str.split('-').map(Number);
+        return new Date(y, m - 1, d).toLocaleDateString('id-ID', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric'
+        });
+    }
+    return new Date(str).toLocaleDateString('id-ID', {
         day: '2-digit',
         month: 'short',
         year: 'numeric'
