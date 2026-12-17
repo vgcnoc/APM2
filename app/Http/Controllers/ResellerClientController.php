@@ -1130,4 +1130,19 @@ class ResellerClientController extends Controller
             ? "Nama Konter / Outlet berhasil disimpan: {$trimmed}"
             : 'Nama Konter / Outlet dikosongkan (menggunakan nama akun).');
     }
+
+    /**
+     * Download video tutorial generate voucher untuk akun Reseller / Biller.
+     */
+    public function downloadVoucherTutorial()
+    {
+        $path = public_path('tutorials/tutorial-generate-voucher-reseller-vizbill.mp4');
+        abort_unless(file_exists($path), 404, 'File video tutorial belum tersedia.');
+
+        return response()->download(
+            $path,
+            'Tutorial-Generate-Voucher-Reseller-VizBill.mp4',
+            ['Content-Type' => 'video/mp4']
+        );
+    }
 }

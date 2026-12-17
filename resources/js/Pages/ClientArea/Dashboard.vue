@@ -33,6 +33,15 @@
                 <div class="flex flex-wrap items-center gap-2.5">
                     <button
                         type="button"
+                        @click="openTutorialModal"
+                        class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl px-3.5 py-2 text-xs font-bold shadow-2xs flex items-center gap-2 transition-colors cursor-pointer"
+                        title="Tonton atau download video tutorial generate voucher"
+                    >
+                        <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        <span>Video Tutorial</span>
+                    </button>
+                    <button
+                        type="button"
                         @click="openOutletModal"
                         class="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 rounded-xl px-3.5 py-2 text-xs font-bold shadow-2xs flex items-center gap-2 transition-colors cursor-pointer"
                         title="Atur nama konter/outlet yang tampil pada kartu voucher"
@@ -474,9 +483,20 @@
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-center justify-between gap-2 flex-wrap">
                                     <h2 class="text-[15px] font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug">Generator Voucher Hotspot</h2>
-                                    <span class="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 rounded-full border border-indigo-200/80 dark:border-indigo-800 whitespace-nowrap shrink-0">
-                                        Mikrotik / RADIUS
-                                    </span>
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        <button
+                                            type="button"
+                                            @click="openTutorialModal"
+                                            class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 rounded-full border border-emerald-200/80 dark:border-emerald-800 whitespace-nowrap transition-colors cursor-pointer"
+                                            title="Tonton atau download video tutorial generate voucher"
+                                        >
+                                            <svg class="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                            <span>Video Panduan</span>
+                                        </button>
+                                        <span class="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 rounded-full border border-indigo-200/80 dark:border-indigo-800 whitespace-nowrap">
+                                            Mikrotik / RADIUS
+                                        </span>
+                                    </div>
                                 </div>
                                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">Buat voucher kustom satuan atau cetak massal otomatis</p>
                             </div>
@@ -2020,6 +2040,103 @@
                 </div>
             </div>
         </Teleport>
+
+        <!-- MODAL VIDEO TUTORIAL GENERATE VOUCHER -->
+        <Teleport to="body">
+            <div v-if="showTutorialModal" class="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+                <div class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm" @click="closeTutorialModal"></div>
+                <div class="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[94vh] flex flex-col overflow-hidden animate-fade-in-up my-auto z-10">
+                    <!-- Header -->
+                    <div class="px-5 sm:px-6 py-4 bg-gradient-to-r from-indigo-950 via-slate-900 to-emerald-950 text-white flex items-center justify-between gap-3 shrink-0">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 flex items-center justify-center shrink-0">
+                                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
+                                    Video Tutorial Generate Voucher Hotspot
+                                </h3>
+                                <p class="text-[11px] sm:text-xs text-slate-300 truncate">
+                                    Panduan lengkap Reseller &amp; Biller: Login, Cek Saldo, Single, Massal, Cetak &amp; Kirim WA (HD 720p • 01:20)
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="closeTutorialModal"
+                            class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white/80 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                            aria-label="Tutup modal tutorial"
+                        >
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+
+                    <!-- Video Player & Chapters -->
+                    <div class="p-4 sm:p-5 overflow-y-auto space-y-4 bg-slate-50 dark:bg-slate-950">
+                        <div class="rounded-2xl overflow-hidden bg-black shadow-lg border border-slate-200 dark:border-slate-800 aspect-video">
+                            <video
+                                ref="tutorialVideoRef"
+                                :src="tutorialVideoUrl"
+                                controls
+                                playsinline
+                                preload="metadata"
+                                class="w-full h-full object-contain bg-black"
+                            >
+                                Browser Anda tidak mendukung pemutar video HTML5. Silakan klik tombol Download Video di bawah.
+                            </video>
+                        </div>
+
+                        <!-- Quick Chapter Navigation -->
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3.5">
+                            <div class="flex items-center justify-between gap-2 mb-2.5">
+                                <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    Lompat Cepat ke Bagian Tutorial
+                                </span>
+                                <span class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                                    Klik untuk langsung memutar
+                                </span>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button
+                                    v-for="ch in tutorialChapters"
+                                    :key="ch.time"
+                                    type="button"
+                                    @click="seekTutorial(ch.time)"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 dark:bg-slate-800 dark:hover:bg-indigo-950 dark:text-slate-200 dark:hover:text-indigo-300 border border-slate-200/80 dark:border-slate-700 transition-colors cursor-pointer"
+                                >
+                                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300">{{ ch.stamp }}</span>
+                                    <span>{{ ch.label }}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Footer with Download Button -->
+                    <div class="px-5 sm:px-6 py-4 bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
+                            Video format <strong>MP4 HD (5 MB)</strong> — bisa disimpan di HP atau dibagikan ke loket binaan via WhatsApp.
+                        </p>
+                        <div class="flex items-center gap-2.5 shrink-0">
+                            <button
+                                type="button"
+                                @click="closeTutorialModal"
+                                class="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            >
+                                Tutup
+                            </button>
+                            <a
+                                :href="tutorialDownloadUrl"
+                                download="Tutorial-Generate-Voucher-Reseller-VizBill.mp4"
+                                class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-sm shadow-emerald-500/25 transition-all cursor-pointer"
+                            >
+                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                <span>Download Video (MP4)</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </ClientAreaLayout>
 </template>
 
@@ -2641,6 +2758,37 @@ const sendViaWhatsApp = () => {
             window.open(waUrl, '_blank');
         }
     });
+};
+
+// Video Tutorial Modal
+const showTutorialModal = ref(false);
+const tutorialVideoRef = ref(null);
+const tutorialVideoUrl = '/tutorials/tutorial-generate-voucher-reseller-vizbill.mp4';
+const tutorialDownloadUrl = '/client-area/tutorial-voucher/download';
+const tutorialChapters = [
+    { stamp: '00:05', time: 5.5, label: '1. Login Portal' },
+    { stamp: '00:16', time: 16.5, label: '2. Cek Saldo & Konter' },
+    { stamp: '00:26', time: 26.5, label: '3. Generate Satuan' },
+    { stamp: '00:43', time: 43.5, label: '4. Generate Massal' },
+    { stamp: '00:59', time: 59.5, label: '5. Cetak & Kirim WA' },
+];
+
+const openTutorialModal = () => {
+    showTutorialModal.value = true;
+};
+
+const closeTutorialModal = () => {
+    if (tutorialVideoRef.value) {
+        tutorialVideoRef.value.pause();
+    }
+    showTutorialModal.value = false;
+};
+
+const seekTutorial = (seconds) => {
+    const vid = tutorialVideoRef.value;
+    if (!vid) return;
+    vid.currentTime = seconds;
+    vid.play().catch(() => {});
 };
 </script>
 

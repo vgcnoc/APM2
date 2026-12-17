@@ -103,6 +103,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/update-outlet', [\App\Http\Controllers\ResellerClientController::class, 'updateOutlet'])->name('update-outlet');
         Route::post('/top-up-balance', [\App\Http\Controllers\PaymentGatewayController::class, 'topUpReseller'])->name('top-up-balance');
         Route::post('/transfer-balance', [\App\Http\Controllers\ResellerClientController::class, 'transferBalance'])->name('transfer-balance');
+        Route::get('/tutorial-voucher/download', [\App\Http\Controllers\ResellerClientController::class, 'downloadVoucherTutorial'])->name('tutorial-voucher.download');
     });
 
     // Customer Area (Pelanggan)
