@@ -13,10 +13,24 @@ class IncomeController extends Controller
      */
     public function store(Request $request)
     {
-        // 1. Sanitasi input amount (menghapus titik ribuan, koma, spasi, simbol Rp)
+        // 1. Sanitasi input amount (tangani format ribuan 150.000 maupun desimal 10000.00 tanpa inflasi 100x)
         if ($request->has('amount')) {
-            $rawAmount = preg_replace('/[^0-9]/', '', (string)$request->amount);
-            $request->merge(['amount' => $rawAmount !== '' ? (int)$rawAmount : null]);
+            $rawInput = $request->input('amount');
+            if (is_numeric($rawInput)) {
+                $request->merge(['amount' => (int) round((float) $rawInput)]);
+            } elseif (is_scalar($rawInput)) {
+                $str = trim((string) $rawInput);
+                // Hapus simbol mata uang & spasi
+                $str = preg_replace('/[^0-9.,]/', '', $str);
+                // Jika berakhir dengan .dd atau ,dd (2 digit desimal), potong bagian desimalnya
+                if (preg_match('/[.,](\d{1,2})$/', $str)) {
+                    $str = preg_replace('/[.,]\d{1,2}$/', '', $str);
+                }
+                $rawAmount = preg_replace('/[^0-9]/', '', $str);
+                $request->merge(['amount' => $rawAmount !== '' ? (int) $rawAmount : null]);
+            } else {
+                $request->merge(['amount' => null]);
+            }
         }
 
         // 2. Normalisasi income_category_id jika kosong / string 'null'

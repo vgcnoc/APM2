@@ -397,7 +397,7 @@ class OntController extends Controller
                 $oldOdp = \App\Models\Odp::find($oldOdpId);
                 if ($oldOdp && $oldOdp->used_ports > 0) {
                     $oldOdp->decrement('used_ports');
-                    if ($oldOdp->used_ports - 1 < $oldOdp->total_ports && $oldOdp->status === 'full') {
+                    if ($oldOdp->used_ports < $oldOdp->total_ports && $oldOdp->status === 'full') {
                         $oldOdp->update(['status' => 'active']);
                     }
                 }

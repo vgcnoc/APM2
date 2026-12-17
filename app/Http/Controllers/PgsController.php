@@ -1853,6 +1853,10 @@ class PgsController extends Controller
      */
     public function approveMaterialRequest(Request $request, PgsTicket $pgs, PgsMaterialRequest $materialRequest)
     {
+        if ((int) $materialRequest->pgs_ticket_id !== (int) $pgs->id) {
+            abort(403, 'Permintaan material tidak cocok dengan tiket PGS ini.');
+        }
+
         $validated = $request->validate([
             'material_id' => 'required|exists:materials,id',
             'quantity' => 'nullable|numeric|min:0.01',
@@ -1958,16 +1962,31 @@ class PgsController extends Controller
      */
     public function rejectMaterialRequest(Request $request, PgsTicket $pgs, PgsMaterialRequest $materialRequest)
     {
+        if ((int) $materialRequest->pgs_ticket_id !== (int) $pgs->id) {
+            abort(403, 'Permintaan material tidak cocok dengan tiket PGS ini.');
+        }
+
         $validated = $request->validate([
             'rejection_reason' => 'required|string',
         ]);
 
-        $materialRequest->update([
-            'status' => 'rejected',
-            'reviewed_by' => auth()->id(),
-            'reviewed_at' => now(),
-            'rejection_reason' => $validated['rejection_reason'],
-        ]);
+        $updated = DB::transaction(function () use ($materialRequest, $validated) {
+            $locked = PgsMaterialRequest::where('id', $materialRequest->id)->lockForUpdate()->first();
+            if (!$locked || $locked->status !== 'pending') {
+                return false;
+            }
+            $locked->update([
+                'status' => 'rejected',
+                'reviewed_by' => auth()->id(),
+                'reviewed_at' => now(),
+                'rejection_reason' => $validated['rejection_reason'],
+            ]);
+            return true;
+        });
+
+        if (!$updated) {
+            return redirect()->back()->with('error', 'Permintaan material ini sudah diproses sebelumnya.');
+        }
 
         AuditLog::createLog(
             'Tolak Permintaan Material PGS',
@@ -2552,6 +2571,10 @@ class PgsController extends Controller
      */
     public function confirmDismantleHandover(Request $request, PgsTicket $pgs, \App\Models\CustomerMaterialDismantle $dismantle)
     {
+        if ($dismantle->ticket_id && (int) $dismantle->ticket_id !== (int) $pgs->id) {
+            abort(403, 'Material bongkaran tidak cocok dengan tiket PGS ini.');
+        }
+
         $user = $request->user();
         $isLead = $user->hasRole('kepala teknisi') || $user->can('pgs_manage');
         

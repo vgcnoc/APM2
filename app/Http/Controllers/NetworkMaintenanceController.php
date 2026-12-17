@@ -850,19 +850,22 @@ class NetworkMaintenanceController extends Controller
         try {
             DB::beginTransaction();
 
-            // Kembalikan seluruh pengeluaran material (OUT) & balikkan retur (IN) secara simetris
+            // Kembalikan seluruh pengeluaran material (OUT) & balikkan retur (IN) secara simetris (gabungkan hasil keduanya agar tidak double-restore)
             $restoredByMat = \App\Services\MaterialHandoverService::restoreDispatchedMaterials(
                 'network_maintenance',
                 $maintenance->id,
                 $maintenance->area_id,
                 $maintenance->maintenance_number
             );
-            \App\Services\MaterialHandoverService::restoreDispatchedMaterials(
+            $restoredLegacy = \App\Services\MaterialHandoverService::restoreDispatchedMaterials(
                 'maintenance',
                 $maintenance->id,
                 $maintenance->area_id,
                 $maintenance->maintenance_number
             );
+            foreach ($restoredLegacy as $mId => $qtyRestored) {
+                $restoredByMat[$mId] = ($restoredByMat[$mId] ?? 0) + $qtyRestored;
+            }
 
             // Fallback hanya jika ada baris lama tanpa transaksi OUT
             foreach ($maintenance->materials as $mat) {

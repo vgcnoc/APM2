@@ -295,7 +295,7 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(['company_module:network'])->group(function () {
         // Data OLT
         Route::post('olts/bulk-destroy', [OltController::class, 'bulkDestroy'])->name('olts.bulk-destroy');
-        Route::resource('olts', OltController::class);
+        Route::resource('olts', OltController::class)->except(['create', 'edit']);
         Route::post('olts/{olt}/update', [OltController::class, 'update'])->name('olts.update.post');
         Route::post('olts/{olt}/delete', [OltController::class, 'destroy'])->name('olts.destroy.post');
 
@@ -312,12 +312,12 @@ Route::middleware(['auth'])->group(function () {
         Route::post('network-radar/route', [\App\Http\Controllers\NetworkRadarController::class, 'calculateRoute'])->name('network-radar.route');
 
         Route::post('odcs/bulk-destroy', [OdcController::class, 'bulkDestroy'])->name('odcs.bulk-destroy');
-        Route::resource('odcs', OdcController::class);
+        Route::resource('odcs', OdcController::class)->except(['create', 'edit']);
         Route::post('odcs/{odc}/update', [OdcController::class, 'update'])->name('odcs.update.post');
         Route::post('odcs/{odc}/delete', [OdcController::class, 'destroy'])->name('odcs.destroy.post');
 
         Route::post('odps/bulk-destroy', [OdpController::class, 'bulkDestroy'])->name('odps.bulk-destroy');
-        Route::resource('odps', OdpController::class);
+        Route::resource('odps', OdpController::class)->except(['create', 'edit']);
         Route::post('odps/{odp}/update', [OdpController::class, 'update'])->name('odps.update.post');
         Route::post('odps/{odp}/delete', [OdpController::class, 'destroy'])->name('odps.destroy.post');
 
@@ -360,7 +360,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('onts/check-hotspot-user', [OntController::class, 'checkHotspotUser'])->name('onts.check-hotspot-user');
         Route::post('onts/update-pppoe-settings', [OntController::class, 'updatePppoeSettings'])->name('onts.update-pppoe-settings');
         Route::post('onts/bulk-destroy', [OntController::class, 'bulkDestroy'])->name('onts.bulk-destroy');
-        Route::resource('onts', OntController::class);
+        Route::resource('onts', OntController::class)->except(['create', 'edit']);
         Route::post('onts/{ont}/update', [OntController::class, 'update'])->name('onts.update.post');
         Route::post('onts/{ont}/delete', [OntController::class, 'destroy'])->name('onts.destroy.post');
         Route::get('find-onu', [OntController::class, 'findOnu'])->name('find-onu.index');
@@ -370,11 +370,11 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/network-data/terminated', [\App\Http\Controllers\NetworkDataController::class, 'terminated'])->name('network-data.terminated');
     });
 
-    Route::resource('materials', MaterialController::class);
+    Route::resource('materials', MaterialController::class)->except(['create', 'show', 'edit']);
     Route::post('employees/bulk-destroy', [\App\Http\Controllers\EmployeeController::class, 'bulkDestroy'])->name('employees.bulk-destroy');
     Route::post('employees/{employee}/resign', [\App\Http\Controllers\EmployeeController::class, 'resign'])->name('employees.resign');
     Route::post('employees/{employee}/reactivate', [\App\Http\Controllers\EmployeeController::class, 'reactivate'])->name('employees.reactivate');
-    Route::resource('employees', \App\Http\Controllers\EmployeeController::class);
+    Route::resource('employees', \App\Http\Controllers\EmployeeController::class)->except(['create', 'edit']);
     Route::post('employees/{employee}/update', [\App\Http\Controllers\EmployeeController::class, 'update'])->name('employees.update.post');
     Route::post('employees/{employee}/delete', [\App\Http\Controllers\EmployeeController::class, 'destroy'])->name('employees.destroy.post');
 
@@ -495,11 +495,11 @@ Route::middleware(['auth'])->group(function () {
 
     // ── INVENTORY & LOGISTIK (NEW SYSTEM) ─────────────────────
     Route::get('produk/check-duplicate', [\App\Http\Controllers\ProductController::class, 'checkDuplicate'])->name('produk.check-duplicate');
-    Route::resource('produk', \App\Http\Controllers\ProductController::class);
+    Route::resource('produk', \App\Http\Controllers\ProductController::class)->except(['create', 'edit']);
     Route::get('order-toko/{id}/print', [\App\Http\Controllers\PurchaseOrderController::class, 'print'])->name('order-toko.print');
-    Route::resource('order-toko', \App\Http\Controllers\PurchaseOrderController::class);
+    Route::resource('order-toko', \App\Http\Controllers\PurchaseOrderController::class)->except(['create', 'show', 'edit']);
     Route::post('order-toko/{id}/send-ont', [\App\Http\Controllers\PurchaseOrderController::class, 'sendOnt'])->name('order-toko.send-ont');
-    Route::resource('stok-in-out', \App\Http\Controllers\StockInOutController::class);
+    Route::resource('stok-in-out', \App\Http\Controllers\StockInOutController::class)->only(['index', 'store', 'destroy']);
     Route::get('warehouse-stocks/print', [\App\Http\Controllers\WarehouseStockController::class, 'print'])->name('warehouse-stocks.print');
     Route::get('warehouse-stocks', [\App\Http\Controllers\WarehouseStockController::class, 'index'])->name('warehouse-stocks.index');
     Route::delete('warehouse-stocks/{id}', [\App\Http\Controllers\WarehouseStockController::class, 'destroy'])->name('warehouse-stocks.destroy');
@@ -634,7 +634,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('invoices/{invoice}/print', [\App\Http\Controllers\InvoiceController::class, 'print'])->name('invoices.print');
         Route::get('invoices/{invoice}/print-promise', [\App\Http\Controllers\InvoiceController::class, 'printPromise'])->name('invoices.print-promise');
         Route::post('invoices/{invoice}/promise-signature', [\App\Http\Controllers\InvoiceController::class, 'savePromiseSignature'])->name('invoices.promise-signature');
-        Route::resource('invoices', \App\Http\Controllers\InvoiceController::class);
+        Route::resource('invoices', \App\Http\Controllers\InvoiceController::class)->only(['index', 'update', 'destroy']);
     });
 
     // ── Invoice Proyek & Kerjasama B2B (Khusus HRD, Finance & Admin) ───
@@ -736,7 +736,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Ticketing & Gangguan ───────────────────────────────────
-    Route::resource('tickets', TicketController::class);
+    Route::resource('tickets', TicketController::class)->only(['index', 'store', 'update', 'destroy']);
 
     // ── Penanganan Sigap (PGS) ──────────────────────────────────
     Route::get('pgs', [\App\Http\Controllers\PgsController::class, 'index'])->name('pgs.index');
@@ -889,20 +889,20 @@ Route::middleware(['auth'])->group(function () {
 
     // ── Master Area ──────────────────────────────
     Route::middleware(['permission:menu_settings_areas'])->group(function () {
-        Route::resource('settings/areas', \App\Http\Controllers\AreaController::class);
+        Route::resource('settings/areas', \App\Http\Controllers\AreaController::class)->except(['create', 'show', 'edit']);
         Route::post('settings/areas/{area}/update', [\App\Http\Controllers\AreaController::class, 'update'])->name('areas.update.post');
         Route::post('settings/areas/{area}/delete', [\App\Http\Controllers\AreaController::class, 'destroy'])->name('areas.destroy.post');
     });
 
     // ── Master Kategori Pengeluaran & Pemasukan ──────────────────
     Route::middleware(['permission:menu_settings_areas|menu_financial_reports|menu_reseller_reports'])->group(function () {
-        Route::resource('settings/expense-categories', \App\Http\Controllers\ExpenseCategoryController::class);
+        Route::resource('settings/expense-categories', \App\Http\Controllers\ExpenseCategoryController::class)->except(['create', 'show', 'edit']);
         Route::post('settings/expense-categories/{expenseCategory}/update', [\App\Http\Controllers\ExpenseCategoryController::class, 'update'])->name('expense-categories.update.post');
         Route::post('settings/expense-categories/{expenseCategory}/delete', [\App\Http\Controllers\ExpenseCategoryController::class, 'destroy'])->name('expense-categories.destroy.post');
         Route::post('settings/expense-categories/{expenseCategory}/toggle', [\App\Http\Controllers\ExpenseCategoryController::class, 'toggleStatus'])->name('expense-categories.toggle');
         Route::get('api/expense-categories/active', [\App\Http\Controllers\ExpenseCategoryController::class, 'getActiveCategories'])->name('expense-categories.active');
 
-        Route::resource('settings/income-categories', \App\Http\Controllers\IncomeCategoryController::class);
+        Route::resource('settings/income-categories', \App\Http\Controllers\IncomeCategoryController::class)->except(['create', 'show', 'edit']);
         Route::post('settings/income-categories/{incomeCategory}/update', [\App\Http\Controllers\IncomeCategoryController::class, 'update'])->name('income-categories.update.post');
         Route::post('settings/income-categories/{incomeCategory}/delete', [\App\Http\Controllers\IncomeCategoryController::class, 'destroy'])->name('income-categories.destroy.post');
         Route::post('settings/income-categories/{incomeCategory}/toggle', [\App\Http\Controllers\IncomeCategoryController::class, 'toggleStatus'])->name('income-categories.toggle');

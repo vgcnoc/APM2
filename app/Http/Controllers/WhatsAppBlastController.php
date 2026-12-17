@@ -34,14 +34,22 @@ class WhatsAppBlastController extends Controller
         $packages = InternetPackage::select('id', 'name')->orderBy('name')->get();
 
         // 2. Statistik target penerima
+        $technicianRoles = [
+            'teknisi', 'teknisi-2', 'kepala teknisi', 'maintenance', 'maintenance-1',
+            'teknisi tim serbu', 'tim serbu', 'technician', 'lead_technician',
+        ];
         $stats = [
             'total_customers' => Customer::count(),
             'active_customers' => Customer::where('status', 'active')->count(),
-            'isolir_customers' => Customer::where('status', 'isolir')->count(),
+            'isolir_customers' => Customer::where(function ($q) {
+                $q->where(function ($sub) {
+                    $sub->where('status', 'suspended')->whereNull('suspend_end');
+                })->orWhere('status', 'isolir');
+            })->count(),
             'booking_customers' => Customer::where('status', 'booking')->count(),
             'terminated_customers' => Customer::where('status', 'terminated')->count(),
             'total_resellers' => User::where('role', 'reseller')->where('is_active', true)->count(),
-            'total_technicians' => User::whereIn('role', ['technician', 'lead_technician'])->where('is_active', true)->count(),
+            'total_technicians' => User::whereIn('role', $technicianRoles)->where('is_active', true)->count(),
         ];
 
         // 3. Riwayat Kampanye Blast Terakhir
@@ -114,7 +122,13 @@ class WhatsAppBlastController extends Controller
                 ->whereNotNull('phone')
                 ->where('phone', '!=', '');
 
-            if ($targetType !== 'all_customers') {
+            if ($targetType === 'isolir') {
+                $query->where(function ($q) {
+                    $q->where(function ($sub) {
+                        $sub->where('status', 'suspended')->whereNull('suspend_end');
+                    })->orWhere('status', 'isolir');
+                });
+            } elseif ($targetType !== 'all_customers') {
                 $query->where('status', $targetType);
             }
 
@@ -128,10 +142,11 @@ class WhatsAppBlastController extends Controller
 
             $customers = $query->get();
 
-            // Ambil data invoice unpaid jika ada
+            // Ambil data invoice unpaid/partial/overdue (kecuali kasbon reseller)
             $customerIds = $customers->pluck('id');
             $unpaidInvoices = Invoice::whereIn('customer_id', $customerIds)
-                ->where('status', 'unpaid')
+                ->where('is_reseller_balance', false)
+                ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                 ->latest()
                 ->get()
                 ->groupBy('customer_id');
@@ -149,7 +164,7 @@ class WhatsAppBlastController extends Controller
                 $recipients->push([
                     'type' => 'customer',
                     'id' => $c->id,
-                    'customer_id' => $c->customer_id ?? $c->id,
+                    'customer_id' => $c->customer_code ?: $c->id,
                     'name' => $c->name,
                     'phone' => $c->phone,
                     'package_name' => $c->package->name ?? '-',
@@ -182,7 +197,11 @@ class WhatsAppBlastController extends Controller
                 ]);
             }
         } elseif ($targetType === 'technicians') {
-            $techs = User::whereIn('role', ['technician', 'lead_technician'])
+            $technicianRoles = [
+                'teknisi', 'teknisi-2', 'kepala teknisi', 'maintenance', 'maintenance-1',
+                'teknisi tim serbu', 'tim serbu', 'technician', 'lead_technician',
+            ];
+            $techs = User::whereIn('role', $technicianRoles)
                 ->where('is_active', true)
                 ->whereNotNull('phone')
                 ->get();
@@ -309,8 +328,12 @@ class WhatsAppBlastController extends Controller
      */
     public function completeCampaign(Request $request, WaCampaign $campaign)
     {
+        $validated = $request->validate([
+            'status' => 'nullable|string|in:completed,cancelled,failed,paused,sending',
+        ]);
+
         $campaign->update([
-            'status' => $request->input('status', 'completed'),
+            'status' => $validated['status'] ?? 'completed',
         ]);
 
         return response()->json([
@@ -359,7 +382,23 @@ class WhatsAppBlastController extends Controller
     public function updateSettings(Request $request)
     {
         $request->validate([
-            'wa_gateway_url' => 'required|url',
+            'wa_gateway_url' => [
+                'required',
+                'url',
+                function ($attribute, $value, $fail) {
+                    $parsed = parse_url((string) $value);
+                    $scheme = strtolower((string) ($parsed['scheme'] ?? ''));
+                    $host = strtolower((string) ($parsed['host'] ?? ''));
+                    if (!in_array($scheme, ['http', 'https'], true) || $host === '') {
+                        $fail('URL WA Gateway harus menggunakan protokol http atau https yang valid.');
+                        return;
+                    }
+                    // Blokir metadata cloud SSRF (169.254.169.254 / metadata.google.internal)
+                    if (in_array($host, ['169.254.169.254', 'metadata.google.internal', 'metadata'], true)) {
+                        $fail('Host WA Gateway tersebut tidak diizinkan.');
+                    }
+                },
+            ],
             'wa_anti_ban_delay_min' => 'required|integer|min:2|max:30',
             'wa_anti_ban_delay_max' => 'required|integer|min:3|max:60',
             'wa_batch_size' => 'required|integer|min:5|max:100',

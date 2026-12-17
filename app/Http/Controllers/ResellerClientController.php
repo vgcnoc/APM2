@@ -36,7 +36,7 @@ class ResellerClientController extends Controller
                     ['user_id' => $user->id],
                     [
                         'customer_id' => $user->customer?->id ?? null,
-                        'balance' => $isAdmin ? 5000000 : 0,
+                        'balance' => 0,
                         'tier' => $isAdmin ? 'master' : 'regular',
                         'is_active' => true,
                     ]
@@ -691,7 +691,8 @@ class ResellerClientController extends Controller
             ], 403);
         }
 
-        $query = trim($request->input('q', ''));
+        $rawQ = $request->input('q', '');
+        $query = is_scalar($rawQ) ? trim((string) $rawQ) : '';
         if (strlen($query) < 2) {
             return response()->json(['success' => true, 'customers' => []]);
         }
@@ -738,14 +739,6 @@ class ResellerClientController extends Controller
                 ->filter(fn($inv) => $inv['remaining'] > 0)
                 ->values();
 
-            $identityPhotoUrl = null;
-            if ($cust->identity_photo) {
-                $cleanPhoto = ltrim($cust->identity_photo, '/');
-                $identityPhotoUrl = \Illuminate\Support\Str::startsWith($cleanPhoto, ['http://', 'https://'])
-                    ? $cleanPhoto
-                    : asset('storage/' . $cleanPhoto);
-            }
-
             return [
                 'id' => $cust->id,
                 'customer_code' => $cust->customer_code,
@@ -753,8 +746,6 @@ class ResellerClientController extends Controller
                 'phone' => $cust->phone,
                 'address' => $cust->address,
                 'area' => $cust->areaModel?->name ?? $cust->area ?? '-',
-                'identity_photo' => $cust->identity_photo,
-                'identity_photo_url' => $identityPhotoUrl,
                 'status' => $cust->status,
                 'package_name' => $cust->package?->name ?? 'Internet Rumah',
                 'package_price' => (float) ($cust->package?->price ?? $cust->base_amount ?? 0),
@@ -917,10 +908,12 @@ class ResellerClientController extends Controller
                 || $customer->service_status === 'isolir';
 
             $serviceReactivated = false;
-            if ($wasIsolated && !$hasOtherUnpaid) {
+            $hasScheduledLeave = !empty($customer->suspend_end) && Carbon::parse($customer->suspend_end)->endOfDay()->isFuture();
+            if ($wasIsolated && !$hasOtherUnpaid && !$customer->connection_disabled && !$hasScheduledLeave) {
                 $restoreData = [
                     'status' => 'active',
                     'billing_isolated_at' => null,
+                    'billing_isolation_pending' => false,
                 ];
                 if ($customer->service_status === 'isolir') {
                     $restoreData['service_status'] = 'berbayar';

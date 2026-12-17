@@ -2168,8 +2168,9 @@ class CustomerController extends Controller
                     $updateData['billing_isolated_at'] = null;
                     $updateData['billing_isolation_pending'] = false;
                 }
-                // Bersihkan tagihan berjalan yang belum lunas jika diubah ke gratis
+                // Bersihkan tagihan berjalan yang belum lunas jika diubah ke gratis (jangan hapus kasbon reseller)
                 \App\Models\Invoice::where('customer_id', $customer->id)
+                    ->where('is_reseller_balance', false)
                     ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                     ->delete();
             } elseif ($newStatus === 'free_home') {
@@ -2181,8 +2182,9 @@ class CustomerController extends Controller
                     $updateData['billing_isolated_at'] = null;
                     $updateData['billing_isolation_pending'] = false;
                 }
-                // Bersihkan tagihan berjalan yang belum lunas jika diubah ke free home
+                // Bersihkan tagihan berjalan yang belum lunas jika diubah ke free home (jangan hapus kasbon reseller)
                 \App\Models\Invoice::where('customer_id', $customer->id)
+                    ->where('is_reseller_balance', false)
                     ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                     ->delete();
             } else {
@@ -3802,74 +3804,75 @@ class CustomerController extends Controller
         }
 
         $resellerUser = null;
-        DB::transaction(function () use ($validated, $request, $isPureReseller, &$customer, &$resellerUser) {
-            $maxRetries = 5;
-            for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
-                try {
+        $maxRetries = 5;
+        for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
+            try {
+                DB::transaction(function () use ($validated, $request, $isPureReseller, &$customer, &$resellerUser) {
                     $customer = Customer::create($validated);
-                    break;
-                } catch (\Illuminate\Database\UniqueConstraintViolationException | \Illuminate\Database\QueryException $e) {
-                    if (str_contains($e->getMessage(), 'customers_customer_code_unique') && $attempt < $maxRetries) {
-                        $validated['customer_code'] = Customer::generateNextCustomerCode();
-                        continue;
+
+                    if (!empty($validated['is_reseller']) && $validated['is_reseller']) {
+                        $tier = $request->input('reseller_tier', 'regular');
+                        $initialBalance = (float) ($request->input('reseller_balance', 0));
+                        $email = !empty($validated['email']) ? strtolower(trim($validated['email'])) : null;
+                        $password = $request->input('reseller_password');
+
+                        // Jika ada email & password, buatkan akun login User secara otomatis
+                        if ($email && $password) {
+                            $resellerUser = \App\Models\User::firstOrCreate(
+                                ['email' => $email],
+                                [
+                                    'name' => $customer->name,
+                                    'phone' => $customer->phone,
+                                    'password' => \Illuminate\Support\Facades\Hash::make($password),
+                                    'role' => 'reseller',
+                                    'area_id' => $customer->area_id,
+                                    'address' => $customer->address,
+                                    'is_active' => true,
+                                ]
+                            );
+
+                            try {
+                                $role = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'reseller', 'guard_name' => 'web']);
+                                $resellerUser->syncRoles([$role]);
+                            } catch (\Throwable $e) {}
+
+                            $customer->update(['user_id' => $resellerUser->id]);
+                        }
+
+                        $reseller = $customer->reseller()->create([
+                            'user_id' => $resellerUser?->id,
+                            'balance' => $initialBalance,
+                            'is_active' => false,
+                            'status' => 'pending_installation',
+                            'tier' => $tier,
+                            'can_sell_vouchers' => true,
+                            'can_pay_bills' => true,
+                            'referral_code' => $tier === 'master' ? \App\Models\Reseller::generateReferralCode() : null,
+                        ]);
+
+                        if ($initialBalance > 0) {
+                            \App\Models\ResellerTransaction::create([
+                                'reseller_id' => $reseller->id,
+                                'type' => 'credit',
+                                'amount' => $initialBalance,
+                                'description' => 'Saldo Modal Awal Registrasi Kemitraan',
+                                'reference_id' => 'INIT-' . time(),
+                            ]);
+                        }
                     }
-                    throw $e;
+                    
+                    \App\Models\AuditLog::createLog('Create Booking', $customer, null, $validated['status'], 'Pendaftaran ' . ($isPureReseller ? 'Mitra Reseller' : 'Booking Pelanggan'));
+                });
+                break;
+            } catch (\Illuminate\Database\UniqueConstraintViolationException | \Illuminate\Database\QueryException $e) {
+                if (str_contains($e->getMessage(), 'customers_customer_code_unique') && $attempt < $maxRetries) {
+                    // Retry di luar transaksi agar snapshot REPEATABLE READ diperbarui dan membaca MAX customer_code terbaru
+                    $validated['customer_code'] = Customer::generateNextCustomerCode();
+                    continue;
                 }
+                throw $e;
             }
-
-            if (!empty($validated['is_reseller']) && $validated['is_reseller']) {
-                $tier = $request->input('reseller_tier', 'regular');
-                $initialBalance = (float) ($request->input('reseller_balance', 0));
-                $email = !empty($validated['email']) ? strtolower(trim($validated['email'])) : null;
-                $password = $request->input('reseller_password');
-
-                // Jika ada email & password, buatkan akun login User secara otomatis
-                if ($email && $password) {
-                    $resellerUser = \App\Models\User::firstOrCreate(
-                        ['email' => $email],
-                        [
-                            'name' => $customer->name,
-                            'phone' => $customer->phone,
-                            'password' => \Illuminate\Support\Facades\Hash::make($password),
-                            'role' => 'reseller',
-                            'area_id' => $customer->area_id,
-                            'address' => $customer->address,
-                            'is_active' => true,
-                        ]
-                    );
-
-                    try {
-                        $role = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'reseller', 'guard_name' => 'web']);
-                        $resellerUser->syncRoles([$role]);
-                    } catch (\Throwable $e) {}
-
-                    $customer->update(['user_id' => $resellerUser->id]);
-                }
-
-                $reseller = $customer->reseller()->create([
-                    'user_id' => $resellerUser?->id,
-                    'balance' => $initialBalance,
-                    'is_active' => false,
-                    'status' => 'pending_installation',
-                    'tier' => $tier,
-                    'can_sell_vouchers' => true,
-                    'can_pay_bills' => true,
-                    'referral_code' => $tier === 'master' ? \App\Models\Reseller::generateReferralCode() : null,
-                ]);
-
-                if ($initialBalance > 0) {
-                    \App\Models\ResellerTransaction::create([
-                        'reseller_id' => $reseller->id,
-                        'type' => 'credit',
-                        'amount' => $initialBalance,
-                        'description' => 'Saldo Modal Awal Registrasi Kemitraan',
-                        'reference_id' => 'INIT-' . time(),
-                    ]);
-                }
-            }
-            
-            \App\Models\AuditLog::createLog('Create Booking', $customer, null, $validated['status'], 'Pendaftaran ' . ($isPureReseller ? 'Mitra Reseller' : 'Booking Pelanggan'));
-        });
+        }
 
         if ($isPureReseller) {
             return redirect()->route('customers.booking')
@@ -5105,6 +5108,7 @@ class CustomerController extends Controller
                 $validated['package_id'] = null;
             }
             \App\Models\Invoice::where('customer_id', $customer->id)
+                ->where('is_reseller_balance', false)
                 ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                 ->delete();
         } else {
@@ -7648,6 +7652,7 @@ class CustomerController extends Controller
             $custUpdates['tax_bhp'] = 0;
             $custUpdates['tax_uso'] = 0;
             \App\Models\Invoice::where('customer_id', $customer->id)
+                ->where('is_reseller_balance', false)
                 ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                 ->delete();
         } elseif (in_array($validated['service_status'], ['gratis', 'free_home'])) {
@@ -7657,6 +7662,7 @@ class CustomerController extends Controller
             }
             // Pelanggan gratis tidak memiliki tagihan berjalan
             \App\Models\Invoice::where('customer_id', $customer->id)
+                ->where('is_reseller_balance', false)
                 ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                 ->delete();
         } elseif (!empty($validated['package_id'])) {

@@ -229,25 +229,25 @@ class TaxReportController extends Controller
             $uso_percent = 0.0;
         }
 
-        // Ambil invoice lunas untuk periode yang sedang dilihat
-        $invoice = $customer->invoices->first();
-
-        $isProrata = $invoice ? ($invoice->is_prorata || $invoice->billing_type === 'prorata') : false;
+        // Ambil seluruh invoice lunas untuk periode yang sedang dilihat (termasuk jika ada lebih dari 1 invoice/prorata di bulan sama)
+        $paidInvoices = $customer->invoices;
+        $totalInvoiceAmount = (float) $paidInvoices->sum('amount');
+        $isProrata = $paidInvoices->contains(fn ($inv) => (bool) ($inv->is_prorata || $inv->billing_type === 'prorata'));
 
         if ($customer->service_status === 'gratis') {
             $basePrice = 0;
             $ppn_amount = 0;
             $total_price = 0;
-        } elseif ($invoice && $invoice->amount > 0) {
-            // DPP dihitung dari nominal invoice yang sudah lunas
+        } elseif ($paidInvoices->isNotEmpty() && $totalInvoiceAmount > 0) {
+            // DPP dihitung dari total nominal seluruh invoice yang sudah lunas pada periode ini
             if ($ppn_percent > 0) {
-                $basePrice = (int) round((float) $invoice->amount / (1 + ($ppn_percent / 100)));
-                $ppn_amount = (int) ($invoice->amount - $basePrice);
+                $basePrice = (int) round($totalInvoiceAmount / (1 + ($ppn_percent / 100)));
+                $ppn_amount = (int) (round($totalInvoiceAmount) - $basePrice);
             } else {
-                $basePrice = (int) round((float) $invoice->amount);
+                $basePrice = (int) round($totalInvoiceAmount);
                 $ppn_amount = 0;
             }
-            $total_price = (int) $invoice->amount;
+            $total_price = (int) round($totalInvoiceAmount);
         } else {
             // Fallback jika tidak ada invoice
             $basePrice = (int) round(CustomerBillingPrice::monthly($customer));

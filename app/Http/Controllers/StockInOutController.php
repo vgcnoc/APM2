@@ -306,6 +306,10 @@ class StockInOutController extends Controller
     {
         $transaction = MaterialTransaction::with('items.material')->findOrFail($id);
 
+        if (str_starts_with((string) $transaction->transaction_number, 'PO-') || $transaction->purpose === 'Pembelian Toko / Supplier') {
+            return redirect()->back()->with('error', 'Transaksi Order Toko (PO) harus dibatalkan melalui menu Order Toko agar pencatatan keuangan & stok tetap sinkron.');
+        }
+
         $user = auth()->user();
         $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('material_transactions_view_all') || $user->can('materials_view_all');
         $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);

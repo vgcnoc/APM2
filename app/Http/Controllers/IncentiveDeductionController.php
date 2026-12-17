@@ -30,7 +30,7 @@ class IncentiveDeductionController extends Controller
         $endDate = $request->query('end_date', '');
         
         $authUser = auth()->user();
-        $isSuperAdmin = $authUser && ($authUser->is_admin || $authUser->hasRole('admin'));
+        $isSuperAdmin = $authUser && ($authUser->isAdmin() || $authUser->hasRole('admin'));
 
         $incentivesQuery = Incentive::with(['user.area'])
             ->whereHas('user', fn($q) => $q->excludeTokoAndDemo());
@@ -320,7 +320,7 @@ class IncentiveDeductionController extends Controller
     public function destroyRecord(Request $request)
     {
         $authUser = auth()->user();
-        $isSuperAdmin = $authUser && ($authUser->is_admin || $authUser->hasRole('admin'));
+        $isSuperAdmin = $authUser && ($authUser->isAdmin() || $authUser->hasRole('admin'));
         if (!$isSuperAdmin && !$authUser->can('payroll_incentives') && !$authUser->can('payroll_incentives_delete') && !$authUser->can('payroll_manage')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menghapus data insentif/potongan.');
         }
@@ -354,7 +354,7 @@ class IncentiveDeductionController extends Controller
     public function disburseIncentive(Request $request)
     {
         $authUser = auth()->user();
-        $isSuperAdmin = $authUser && ($authUser->is_admin || $authUser->hasRole('admin'));
+        $isSuperAdmin = $authUser && ($authUser->isAdmin() || $authUser->hasRole('admin'));
         $userRole = strtolower(trim($authUser->role ?? ''));
         $hasAllowedRole = in_array($userRole, ['admin', 'superadmin', 'super admin', 'hrd', 'finance']) 
             || ($authUser->hasAnyRole(['admin', 'superadmin', 'hrd', 'finance']));

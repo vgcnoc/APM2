@@ -25,7 +25,7 @@ class TargetMarketController extends Controller
             abort(401, 'Silakan login terlebih dahulu.');
         }
 
-        $isSuperAdmin = $user->is_admin || $user->hasRole('super-admin') || $user->hasRole('admin');
+        $isSuperAdmin = $user->isAdmin() || $user->hasRole('super-admin') || $user->hasRole('admin');
         if (!$isSuperAdmin && !$user->can($permission) && !$user->can('target_market_manage')) {
             abort(403, 'Anda tidak memiliki hak akses untuk fitur Target Market ini.');
         }

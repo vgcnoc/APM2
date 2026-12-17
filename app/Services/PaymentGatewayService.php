@@ -462,6 +462,10 @@ class PaymentGatewayService
             Log::error('[PaymentGateway] Tripay Exception: ' . $e->getMessage());
         }
 
+        if (($config['environment'] ?? 'sandbox') === 'production') {
+            return ['success' => false, 'provider' => 'tripay', 'environment' => 'production', 'error' => 'Gagal membuat transaksi Tripay. Silakan coba beberapa saat lagi atau gunakan transfer bank manual.'];
+        }
+
         return $this->createSimulatedTransaction($invoice, $channel, $referenceId);
     }
 
@@ -520,6 +524,10 @@ class PaymentGatewayService
             Log::warning('[PaymentGateway] Midtrans create failed: ' . $response->body());
         } catch (\Exception $e) {
             Log::error('[PaymentGateway] Midtrans Exception: ' . $e->getMessage());
+        }
+
+        if (($config['environment'] ?? 'sandbox') === 'production') {
+            return ['success' => false, 'provider' => 'midtrans', 'environment' => 'production', 'error' => 'Gagal membuat transaksi Midtrans. Silakan coba beberapa saat lagi atau gunakan transfer bank manual.'];
         }
 
         return $this->createSimulatedTransaction($invoice, $channel, $referenceId);
@@ -581,6 +589,10 @@ class PaymentGatewayService
             Log::warning('[PaymentGateway] Xendit create failed: ' . $response->body());
         } catch (\Exception $e) {
             Log::error('[PaymentGateway] Xendit Exception: ' . $e->getMessage());
+        }
+
+        if (($config['environment'] ?? 'sandbox') === 'production') {
+            return ['success' => false, 'provider' => 'xendit', 'environment' => 'production', 'error' => 'Gagal membuat transaksi Xendit. Silakan coba beberapa saat lagi atau gunakan transfer bank manual.'];
         }
 
         return $this->createSimulatedTransaction($invoice, $channel, $referenceId);
@@ -988,6 +1000,10 @@ class PaymentGatewayService
             Log::error('[PaymentGateway] iPaymu Exception: ' . $e->getMessage());
         }
 
+        if (($config['environment'] ?? 'sandbox') === 'production') {
+            return ['success' => false, 'provider' => 'ipaymu', 'environment' => 'production', 'error' => 'Gagal membuat transaksi iPaymu. Silakan coba beberapa saat lagi atau gunakan transfer bank manual.'];
+        }
+
         return $this->createSimulatedTransaction($invoice, $channel, $referenceId);
     }
 
@@ -1058,6 +1074,10 @@ class PaymentGatewayService
             Log::error('[PaymentGateway] Paydisini Exception: ' . $e->getMessage());
         }
 
+        if (($config['environment'] ?? 'sandbox') === 'production') {
+            return ['success' => false, 'provider' => 'paydisini', 'environment' => 'production', 'error' => 'Gagal membuat transaksi Paydisini. Silakan coba beberapa saat lagi atau gunakan transfer bank manual.'];
+        }
+
         return $this->createSimulatedTransaction($invoice, $channel, $referenceId);
     }
 
@@ -1113,6 +1133,10 @@ class PaymentGatewayService
             Log::warning('[PaymentGateway] Mayar create failed: ' . $response->body());
         } catch (\Exception $e) {
             Log::error('[PaymentGateway] Mayar Exception: ' . $e->getMessage());
+        }
+
+        if (($config['environment'] ?? 'sandbox') === 'production') {
+            return ['success' => false, 'provider' => 'mayar', 'environment' => 'production', 'error' => 'Gagal membuat transaksi Mayar. Silakan coba beberapa saat lagi atau gunakan transfer bank manual.'];
         }
 
         return $this->createSimulatedTransaction($invoice, $channel, $referenceId);

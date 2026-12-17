@@ -42,7 +42,8 @@ class ResellerReportController extends Controller
         $totalSaldoBeredar = (float) $saldoQuery->sum('balance');
 
         // 2. Data Invoices Saldo & Kasbon Reseller (mendukung customer_id maupun reseller_id mandiri)
-        $invoicesQuery = Invoice::where('is_reseller_balance', true);
+        $invoicesQuery = Invoice::where('is_reseller_balance', true)
+            ->where('status', '!=', 'cancelled');
         if ($areaId) {
             $invoicesQuery->where(function ($iq) use ($areaId) {
                 $iq->whereHas('customer', fn($c) => $c->where('area_id', $areaId))
@@ -179,6 +180,7 @@ class ResellerReportController extends Controller
 
                 // Hitung kasbon & pembayaran per reseller (mendukung reseller_id mandiri maupun customer_id)
                 $resellerInvoicesQuery = Invoice::where('is_reseller_balance', true)
+                    ->where('status', '!=', 'cancelled')
                     ->where(function ($iq) use ($reseller, $hasCustomer) {
                         $iq->where('reseller_id', $reseller->id);
                         if ($hasCustomer) {

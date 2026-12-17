@@ -763,33 +763,49 @@ class CustomerBillingController extends Controller
             'is_direct_payment' => 'nullable|boolean'
         ]);
 
-        $verifiedPaid = (float) $invoice->payments()->where('status', 'verified')->sum('amount');
-        $pendingPaid = (float) $invoice->payments()->where('status', 'pending')->sum('amount');
-        $effectiveRemaining = max(0, (float) $invoice->amount - $verifiedPaid - $pendingPaid);
-        $totalRemaining = max(0, (float) $invoice->amount - $verifiedPaid);
-
         $user = auth()->user();
         $isAdmin = $this->canValidateSettlements($user);
 
         // Pelunasan langsung tanpa validasi (is_direct_payment) hanya diizinkan untuk Admin/Finance/Kasir
         $isDirect = !empty($validated['is_direct_payment']) && $isAdmin;
 
-        if ($isDirect) {
-            if ($validated['amount'] > $totalRemaining) {
-                return back()->with('error', 'Nominal melebihi sisa tagihan (Rp ' . number_format($totalRemaining, 0, ',', '.') . ').');
-            }
-        } else {
-            if ($validated['amount'] > $effectiveRemaining) {
-                $msg = 'Nominal melebihi sisa tagihan yang dapat diterima (Rp ' . number_format($effectiveRemaining, 0, ',', '.') . ').';
-                if ($pendingPaid > 0) {
-                    $msg .= ' Ada setoran pending sebesar Rp ' . number_format($pendingPaid, 0, ',', '.') . ' yang menunggu validasi.';
-                }
-                return back()->with('error', $msg);
-            }
-        }
-
         DB::beginTransaction();
         try {
+            $lockedInvoice = Invoice::where('id', $invoice->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedInvoice->is_reseller_balance) {
+                DB::rollBack();
+                return back()->with('error', 'Tagihan saldo/kasbon reseller tidak dapat ditagih melalui menu penagihan pelanggan internet.');
+            }
+
+            if ($lockedInvoice->status === 'cancelled') {
+                DB::rollBack();
+                return back()->with('error', 'Tagihan ini sudah dibatalkan dan tidak dapat menerima pembayaran.');
+            }
+
+            $verifiedPaid = (float) $lockedInvoice->payments()->where('status', 'verified')->sum('amount');
+            $pendingPaid = (float) $lockedInvoice->payments()->where('status', 'pending')->sum('amount');
+            $effectiveRemaining = max(0, (float) $lockedInvoice->amount - $verifiedPaid - $pendingPaid);
+            $totalRemaining = max(0, (float) $lockedInvoice->amount - $verifiedPaid);
+
+            if ($isDirect) {
+                if ($validated['amount'] > $totalRemaining) {
+                    DB::rollBack();
+                    return back()->with('error', 'Nominal melebihi sisa tagihan (Rp ' . number_format($totalRemaining, 0, ',', '.') . ').');
+                }
+            } else {
+                if ($validated['amount'] > $effectiveRemaining) {
+                    DB::rollBack();
+                    $msg = 'Nominal melebihi sisa tagihan yang dapat diterima (Rp ' . number_format($effectiveRemaining, 0, ',', '.') . ').';
+                    if ($pendingPaid > 0) {
+                        $msg .= ' Ada setoran pending sebesar Rp ' . number_format($pendingPaid, 0, ',', '.') . ' yang menunggu validasi.';
+                    }
+                    return back()->with('error', $msg);
+                }
+            }
+
+            $invoice = $lockedInvoice;
+
             $payment = Payment::create([
                 'invoice_id' => $invoice->id,
                 'customer_id' => $invoice->customer_id,

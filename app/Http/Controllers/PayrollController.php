@@ -134,7 +134,7 @@ class PayrollController extends Controller
         ];
 
         $authUser = auth()->user();
-        $isSuperAdmin = $authUser && ($authUser->is_admin || $authUser->hasRole('admin'));
+        $isSuperAdmin = $authUser && ($authUser->isAdmin() || $authUser->hasRole('admin'));
 
         $excludedRoles = ['customer', 'pelanggan', 'reseller', 'superadmin', 'super admin', 'toko', 'demo', 'affiliate', 'mitra', 'affiliator'];
 
@@ -416,7 +416,7 @@ class PayrollController extends Controller
     public function updateSettings(Request $request)
     {
         $authUser = auth()->user();
-        if (!$authUser->is_admin && !$authUser->hasRole('admin') && !$authUser->can('payroll_btn_settings_bpjs')) {
+        if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_btn_settings_bpjs')) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengubah pengaturan payroll & BPJS.');
         }
 
@@ -498,7 +498,7 @@ class PayrollController extends Controller
     public function updateBpjsBank(Request $request, User $user)
     {
         $authUser = auth()->user();
-        if (!$authUser->is_admin && !$authUser->hasRole('admin') && !$authUser->can('payroll_btn_settings_bpjs') && !$authUser->can('payroll_manage') && !$authUser->can('payroll_btn_update_bpjs_bank')) {
+        if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_btn_settings_bpjs') && !$authUser->can('payroll_manage') && !$authUser->can('payroll_btn_update_bpjs_bank')) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengubah data Gaji, BPJS & Bank.');
         }
 
@@ -564,7 +564,7 @@ class PayrollController extends Controller
     public function storeIncentive(Request $request, User $user)
     {
         $authUser = auth()->user();
-        if (!$authUser->is_admin && !$authUser->hasRole('admin') && !$authUser->can('payroll_incentives')) {
+        if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_incentives')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menambah insentif.');
         }
 
@@ -599,7 +599,7 @@ class PayrollController extends Controller
     public function destroyIncentive(Incentive $incentive)
     {
         $authUser = auth()->user();
-        if (!$authUser->is_admin && !$authUser->hasRole('admin') && !$authUser->can('payroll_incentives') && !$authUser->can('payroll_incentives_delete') && !$authUser->can('payroll_manage')) {
+        if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_incentives') && !$authUser->can('payroll_incentives_delete') && !$authUser->can('payroll_manage')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menghapus insentif.');
         }
 
@@ -621,7 +621,7 @@ class PayrollController extends Controller
     public function storeDeduction(Request $request, User $user)
     {
         $authUser = auth()->user();
-        if (!$authUser->is_admin && !$authUser->hasRole('admin') && !$authUser->can('payroll_incentives') && !$authUser->can('payroll_deductions') && !$authUser->can('payroll_manage')) {
+        if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_incentives') && !$authUser->can('payroll_deductions') && !$authUser->can('payroll_manage')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menambah potongan.');
         }
 
@@ -656,7 +656,7 @@ class PayrollController extends Controller
     public function destroyDeduction(\App\Models\Deduction $deduction)
     {
         $authUser = auth()->user();
-        if (!$authUser->is_admin && !$authUser->hasRole('admin') && !$authUser->can('payroll_incentives') && !$authUser->can('payroll_incentives_delete') && !$authUser->can('payroll_deductions') && !$authUser->can('payroll_manage')) {
+        if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_incentives') && !$authUser->can('payroll_incentives_delete') && !$authUser->can('payroll_deductions') && !$authUser->can('payroll_manage')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menghapus potongan.');
         }
 
@@ -673,7 +673,7 @@ class PayrollController extends Controller
     public function disburse(Request $request, User $user)
     {
         $authUser = auth()->user();
-        if (!$authUser->is_admin && !$authUser->hasRole('admin') && !$authUser->can('payroll_disburse')) {
+        if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_disburse')) {
             abort(403, 'Anda tidak memiliki hak akses untuk mencairkan gaji.');
         }
 
@@ -902,7 +902,7 @@ class PayrollController extends Controller
     public function disburseAll(Request $request)
     {
         $authUser = auth()->user();
-        $isSuperAdmin = $authUser && ($authUser->is_admin || $authUser->hasRole('admin'));
+        $isSuperAdmin = $authUser && ($authUser->isAdmin() || $authUser->hasRole('admin'));
         if (!$isSuperAdmin && !$authUser->can('payroll_disburse')) {
             abort(403, 'Anda tidak memiliki hak akses untuk mencairkan gaji massal.');
         }
@@ -1363,7 +1363,7 @@ class PayrollController extends Controller
     public function cleanOrphanedIncentives(Request $request)
     {
         $authUser = auth()->user();
-        $isSuperAdmin = $authUser && ($authUser->is_admin || $authUser->hasRole('admin'));
+        $isSuperAdmin = $authUser && ($authUser->isAdmin() || $authUser->hasRole('admin'));
         if (!$isSuperAdmin && !$authUser->can('payroll_manage') && !$authUser->can('payroll_incentives') && !$authUser->can('payroll_incentives_delete')) {
             abort(403, 'Anda tidak memiliki hak akses untuk membersihkan data insentif.');
         }

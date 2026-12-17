@@ -162,8 +162,12 @@ class FieldDutyController extends Controller
             'destination_location' => $request->destination_location,
             'purpose' => $request->purpose ?: 'Tugas Luar / Lapangan',
             'attendance_mode' => $request->attendance_mode,
-            'scheduled_start_time' => $request->scheduled_start_time ? ($request->scheduled_start_time . ':00') : null,
-            'scheduled_end_time' => $request->scheduled_end_time ? ($request->scheduled_end_time . ':00') : null,
+            'scheduled_start_time' => $request->scheduled_start_time
+                ? (strlen($request->scheduled_start_time) === 5 ? $request->scheduled_start_time . ':00' : $request->scheduled_start_time)
+                : null,
+            'scheduled_end_time' => $request->scheduled_end_time
+                ? (strlen($request->scheduled_end_time) === 5 ? $request->scheduled_end_time . ':00' : $request->scheduled_end_time)
+                : null,
             'scheduled_duration_minutes' => $durationMinutes,
             'status' => 'active',
             'approval_status' => Setting::get('duty_auto_approval', '1') === '1' ? 'auto' : 'pending',

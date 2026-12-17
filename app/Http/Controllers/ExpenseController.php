@@ -10,10 +10,22 @@ class ExpenseController extends Controller
 {
     public function store(Request $request)
     {
-        // 1. Sanitasi input amount (menghapus titik ribuan, koma, spasi, simbol Rp)
+        // 1. Sanitasi input amount (tangani format ribuan 150.000 maupun desimal 10000.00 tanpa inflasi 100x)
         if ($request->has('amount')) {
-            $rawAmount = preg_replace('/[^0-9]/', '', (string)$request->amount);
-            $request->merge(['amount' => $rawAmount !== '' ? (int)$rawAmount : null]);
+            $rawInput = $request->input('amount');
+            if (is_numeric($rawInput)) {
+                $request->merge(['amount' => (int) round((float) $rawInput)]);
+            } elseif (is_scalar($rawInput)) {
+                $str = trim((string) $rawInput);
+                $str = preg_replace('/[^0-9.,]/', '', $str);
+                if (preg_match('/[.,](\d{1,2})$/', $str)) {
+                    $str = preg_replace('/[.,]\d{1,2}$/', '', $str);
+                }
+                $rawAmount = preg_replace('/[^0-9]/', '', $str);
+                $request->merge(['amount' => $rawAmount !== '' ? (int) $rawAmount : null]);
+            } else {
+                $request->merge(['amount' => null]);
+            }
         }
 
         // 2. Normalisasi expense_category_id jika kosong / string 'null'
@@ -78,14 +90,16 @@ class ExpenseController extends Controller
         $amountFormatted = number_format($expense->amount, 0, ',', '.');
         $desc = $expense->description;
         $expenseId = $expense->id;
-        $expense->delete();
+        \Illuminate\Support\Facades\DB::transaction(function () use ($expense, $expenseId) {
+            $expense->delete();
 
-        // Kembalikan status insentif ke 'pending' jika pengeluaran ini berasal dari pencairan insentif
-        \App\Models\Incentive::where('reference_id', 'exp_' . $expenseId)->update([
-            'status' => 'pending',
-            'disbursed_at' => null,
-            'reference_id' => null,
-        ]);
+            // Kembalikan status insentif ke 'pending' jika pengeluaran ini berasal dari pencairan insentif
+            \App\Models\Incentive::where('reference_id', 'exp_' . $expenseId)->update([
+                'status' => 'pending',
+                'disbursed_at' => null,
+                'reference_id' => null,
+            ]);
+        });
 
         return back()->with('success', "Catatan pengeluaran '{$desc}' (Rp {$amountFormatted}) berhasil dihapus.");
     }

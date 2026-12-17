@@ -20,23 +20,30 @@ class FinancialReportController extends Controller
 {
     public function index(Request $request)
     {
-        $month = (int) $request->get('month', now()->month);
-        $year = (int) $request->get('year', now()->year);
+        $month = max(1, min(12, (int) $request->get('month', now()->month)));
+        $year = max(2000, min(2100, (int) $request->get('year', now()->year)));
         
-        $dateFrom = $request->get('date_from');
-        $dateTo = $request->get('date_to');
+        $rawFrom = $request->get('date_from');
+        $rawTo = $request->get('date_to');
+        $dateFrom = is_scalar($rawFrom) ? trim((string) $rawFrom) : '';
+        $dateTo = is_scalar($rawTo) ? trim((string) $rawTo) : '';
 
-        // Check if custom date range is provided
-        if (!empty($dateFrom) && !empty($dateTo)) {
-            $startDate = Carbon::parse($dateFrom)->startOfDay();
-            $endDate = Carbon::parse($dateTo)->endOfDay();
-        } elseif (!empty($dateFrom)) {
-            $startDate = Carbon::parse($dateFrom)->startOfDay();
-            $endDate = Carbon::create($year, $month, 1)->endOfMonth();
-        } elseif (!empty($dateTo)) {
-            $startDate = Carbon::create($year, $month, 1)->startOfMonth();
-            $endDate = Carbon::parse($dateTo)->endOfDay();
-        } else {
+        // Check if custom date range is provided (safe parse)
+        try {
+            if ($dateFrom !== '' && $dateTo !== '') {
+                $startDate = Carbon::parse($dateFrom)->startOfDay();
+                $endDate = Carbon::parse($dateTo)->endOfDay();
+            } elseif ($dateFrom !== '') {
+                $startDate = Carbon::parse($dateFrom)->startOfDay();
+                $endDate = Carbon::create($year, $month, 1)->endOfMonth();
+            } elseif ($dateTo !== '') {
+                $startDate = Carbon::create($year, $month, 1)->startOfMonth();
+                $endDate = Carbon::parse($dateTo)->endOfDay();
+            } else {
+                $startDate = Carbon::create($year, $month, 1)->startOfMonth();
+                $endDate = Carbon::create($year, $month, 1)->endOfMonth();
+            }
+        } catch (\Throwable $e) {
             $startDate = Carbon::create($year, $month, 1)->startOfMonth();
             $endDate = Carbon::create($year, $month, 1)->endOfMonth();
         }
@@ -97,7 +104,7 @@ class FinancialReportController extends Controller
         $piutangCustomer = (float) Invoice::with(['payments' => fn($q) => $q->where('status', 'verified')])
             ->where('is_reseller_balance', false)
             ->where('invoice_number', 'not like', 'INV-MIG-%')
-            ->whereIn('status', ['unpaid', 'partial'])
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
             ->where(function($q) use ($endDate) {
                 $q->whereNull('issued_date')
                   ->orWhereDate('issued_date', '<=', $endDate);
@@ -114,7 +121,7 @@ class FinancialReportController extends Controller
             
         $piutangReseller = (float) Invoice::with(['payments' => fn($q) => $q->where('status', 'verified')])
             ->where('is_reseller_balance', true)
-            ->whereIn('status', ['unpaid', 'partial'])
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
             ->where(function ($q) {
                 $q->whereHas('reseller')
                   ->orWhereHas('customer', fn($c) => $c->where('is_reseller', true));
@@ -129,7 +136,7 @@ class FinancialReportController extends Controller
         $piutangTerminated = (float) Invoice::with(['payments' => fn($q) => $q->where('status', 'verified')])
             ->where('is_reseller_balance', false)
             ->where('invoice_number', 'not like', 'INV-MIG-%')
-            ->whereIn('status', ['unpaid', 'partial'])
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
             ->where(function($q) use ($endDate) {
                 $q->whereNull('issued_date')
                   ->orWhereDate('issued_date', '<=', $endDate);
@@ -146,10 +153,10 @@ class FinancialReportController extends Controller
             
         $totalPiutang = $piutangCustomer + $piutangReseller;
 
-        // 2. Grafik Pertumbuhan Bulanan (6 Bulan Terakhir)
+        // 2. Grafik Pertumbuhan Bulanan (6 Bulan Terakhir - gunakan startOfMonth agar tidak loncat bulan di tgl 29-31)
         $chartData = [];
         for ($i = 5; $i >= 0; $i--) {
-            $mDate = now()->subMonths($i);
+            $mDate = now()->startOfMonth()->subMonths($i);
             $mStart = $mDate->copy()->startOfMonth();
             $mEnd = $mDate->copy()->endOfMonth();
             
@@ -263,12 +270,9 @@ class FinancialReportController extends Controller
             $catColor = $e->category ? $e->category->color : 'rose';
 
             $po = $e->materialTransaction;
-            // Fallback cari berdasarkan No PO di deskripsi jika relasi belum terpasang
+            // Fallback cari berdasarkan No PO di deskripsi jika relasi belum terpasang (read-only pada GET)
             if (!$po && preg_match('/\[(PO-[^\]]+)\]/', $e->description, $matches)) {
                 $po = MaterialTransaction::with('items.material')->where('transaction_number', $matches[1])->first();
-                if ($po && !$po->expense_id) {
-                    $po->update(['expense_id' => $e->id]);
-                }
             }
 
             $materialDetails = null;
@@ -481,22 +485,29 @@ class FinancialReportController extends Controller
      */
     public function print(Request $request)
     {
-        $month = (int) $request->get('month', now()->month);
-        $year = (int) $request->get('year', now()->year);
+        $month = max(1, min(12, (int) $request->get('month', now()->month)));
+        $year = max(2000, min(2100, (int) $request->get('year', now()->year)));
         
-        $dateFrom = $request->get('date_from');
-        $dateTo = $request->get('date_to');
+        $rawFrom = $request->get('date_from');
+        $rawTo = $request->get('date_to');
+        $dateFrom = is_scalar($rawFrom) ? trim((string) $rawFrom) : '';
+        $dateTo = is_scalar($rawTo) ? trim((string) $rawTo) : '';
 
-        if (!empty($dateFrom) && !empty($dateTo)) {
-            $startDate = Carbon::parse($dateFrom)->startOfDay();
-            $endDate = Carbon::parse($dateTo)->endOfDay();
-        } elseif (!empty($dateFrom)) {
-            $startDate = Carbon::parse($dateFrom)->startOfDay();
-            $endDate = Carbon::create($year, $month, 1)->endOfMonth();
-        } elseif (!empty($dateTo)) {
-            $startDate = Carbon::create($year, $month, 1)->startOfMonth();
-            $endDate = Carbon::parse($dateTo)->endOfDay();
-        } else {
+        try {
+            if ($dateFrom !== '' && $dateTo !== '') {
+                $startDate = Carbon::parse($dateFrom)->startOfDay();
+                $endDate = Carbon::parse($dateTo)->endOfDay();
+            } elseif ($dateFrom !== '') {
+                $startDate = Carbon::parse($dateFrom)->startOfDay();
+                $endDate = Carbon::create($year, $month, 1)->endOfMonth();
+            } elseif ($dateTo !== '') {
+                $startDate = Carbon::create($year, $month, 1)->startOfMonth();
+                $endDate = Carbon::parse($dateTo)->endOfDay();
+            } else {
+                $startDate = Carbon::create($year, $month, 1)->startOfMonth();
+                $endDate = Carbon::create($year, $month, 1)->endOfMonth();
+            }
+        } catch (\Throwable $e) {
             $startDate = Carbon::create($year, $month, 1)->startOfMonth();
             $endDate = Carbon::create($year, $month, 1)->endOfMonth();
         }
@@ -528,12 +539,17 @@ class FinancialReportController extends Controller
         $pengeluaranOperasional = max(0, $totalPengeluaran - $pengeluaranMaterial);
         $labaBersih = $totalOmzet - $totalPengeluaran;
 
-        // Piutang
+        // Piutang (sinkron 100% dengan index(): termasuk status overdue & filter INV-MIG / issued_date / canceled)
         $piutangCustomer = (float) Invoice::with(['payments' => fn($q) => $q->where('status', 'verified')])
             ->where('is_reseller_balance', false)
-            ->whereIn('status', ['unpaid', 'partial'])
+            ->where('invoice_number', 'not like', 'INV-MIG-%')
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+            ->where(function($q) use ($endDate) {
+                $q->whereNull('issued_date')
+                  ->orWhereDate('issued_date', '<=', $endDate);
+            })
             ->whereHas('customer', function($q) {
-                $q->where('status', '!=', 'terminated')
+                $q->whereNotIn('status', ['terminated', 'canceled'])
                   ->whereNotIn('service_status', ['gratis', 'free_home']);
             })
             ->get()
@@ -544,7 +560,7 @@ class FinancialReportController extends Controller
             
         $piutangReseller = (float) Invoice::with(['payments' => fn($q) => $q->where('status', 'verified')])
             ->where('is_reseller_balance', true)
-            ->whereIn('status', ['unpaid', 'partial'])
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
             ->where(function ($q) {
                 $q->whereHas('reseller')
                   ->orWhereHas('customer', fn($c) => $c->where('is_reseller', true));

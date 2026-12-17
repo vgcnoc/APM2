@@ -369,7 +369,15 @@ class OnlineUserController extends Controller
         $isAdmin = $user && (in_array(strtolower((string) $user->role), ['admin', 'super admin', 'superadmin', 'super-admin'], true)
             || $user->hasAnyRole(['admin', 'super admin', 'superadmin']));
         abort_unless(
-            $user && ($isAdmin || $user->can('customers_active_suspend') || $user->can('menu_routers') || $user->can('menu_radius_nas')),
+            $user && (
+                $isAdmin
+                || $user->can('customers_active_suspend')
+                || $user->can('menu_routers')
+                || $user->can('menu_radius_nas')
+                || $user->can('menu_customers_online')
+                || $user->can('menu_vouchers_monitoring')
+                || $user->can('voucher_monitoring_btn_kick')
+            ),
             403,
             'Anda tidak memiliki izin untuk melakukan kick massal.'
         );

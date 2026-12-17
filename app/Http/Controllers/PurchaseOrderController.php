@@ -175,6 +175,7 @@ class PurchaseOrderController extends Controller
 
             if (!$isGlobal && !empty($accessibleAreas)) {
                 if ($area && !in_array($area->id, $accessibleAreas)) {
+                    DB::rollBack();
                     return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk wilayah ' . $validated['area_name'] . '.');
                 }
             }
@@ -307,6 +308,13 @@ class PurchaseOrderController extends Controller
         try {
             $transaction = MaterialTransaction::whereKey($id)->lockForUpdate()->with('items')->firstOrFail();
 
+            $isPurchaseOrder = str_starts_with((string) $transaction->transaction_number, 'PO-')
+                || $transaction->purpose === 'Pembelian Toko / Supplier';
+            if (!$isPurchaseOrder) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Transaksi ini bukan merupakan Order Toko (PO) sehingga tidak dapat diubah dari menu Order Toko.');
+            }
+
             $user = auth()->user();
             $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('purchase_orders_view_all');
             $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
@@ -315,9 +323,11 @@ class PurchaseOrderController extends Controller
 
             if (!$isGlobal && !empty($accessibleAreas)) {
                 if ($area && !in_array($area->id, $accessibleAreas)) {
+                    DB::rollBack();
                     return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk wilayah ' . $validated['area_name'] . '.');
                 }
                 if ($transaction->area_id && !in_array($transaction->area_id, $accessibleAreas)) {
+                    DB::rollBack();
                     return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk mengubah order dari wilayah ini.');
                 }
             }
