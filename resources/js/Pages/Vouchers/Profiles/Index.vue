@@ -359,6 +359,17 @@
                             </label>
                         </div>
 
+                        <!-- Switch Voucher Gratis Tanpa Durasi (Unlimited) -->
+                        <div v-if="!form.is_customer_free" class="p-3.5 bg-emerald-50/80 dark:bg-emerald-950/40 rounded-xl border border-emerald-200 dark:border-emerald-800/60">
+                            <label class="flex items-start gap-3 cursor-pointer">
+                                <input type="checkbox" :checked="isUnlimitedSelected" @change="onToggleUnlimitedFree($event.target.checked)" class="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-500 w-4 h-4">
+                                <div>
+                                    <span class="text-xs font-bold text-emerald-950 dark:text-emerald-300">♾️ Voucher Gratis Tanpa Batas Durasi (Unlimited / Selamanya)</span>
+                                    <p class="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">Voucher gratis aktif selamanya tanpa timeout durasi. Harga &amp; fee otomatis dikunci Rp 0 (khusus menu Voucher Gratis, tidak tampil di akun reseller).</p>
+                                </div>
+                            </label>
+                        </div>
+
                         <!-- SECTION 1: NAMA & DESKRIPSI -->
                         <div class="space-y-3">
                             <div>
@@ -994,6 +1005,19 @@ const onToggleCustomerFree = () => {
         form.fee_partner = 0;
     } else {
         if (form.duration === 'Mengikuti Pelanggan') form.duration = '1d';
+    }
+};
+
+const onToggleUnlimitedFree = (checked) => {
+    customDuration.value = false;
+    if (checked) {
+        form.duration = 'Unlimited';
+        form.price = 0;
+        form.fee_reseller = 0;
+        form.fee_admin = 0;
+        form.fee_partner = 0;
+    } else if (isUnlimitedDuration(form.duration)) {
+        form.duration = '1d';
     }
 };
 
