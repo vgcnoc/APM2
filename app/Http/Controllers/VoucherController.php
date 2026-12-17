@@ -556,6 +556,21 @@ class VoucherController extends Controller
         }
     }
 
+    private function applyPaidVoucherFilter($query): void
+    {
+        $query->where('vouchers.is_free', false)
+            ->where(function ($q) {
+                $q->whereNull('vouchers.payment_method')
+                  ->orWhere('vouchers.payment_method', '!=', 'free');
+            })
+            ->whereDoesntHave('profile', function ($pq) {
+                $pq->where('is_customer_free', true)
+                   ->orWhere('duration', 'Mengikuti Pelanggan')
+                   ->orWhere('name', 'Hotspot Gratis Pelanggan')
+                   ->orWhere('price', 0);
+            });
+    }
+
     public function index(Request $request)
     {
         // Jalankan pengecekan voucher expired terlebih dahulu
@@ -570,18 +585,8 @@ class VoucherController extends Controller
             }
         })();
 
-        $query = Voucher::with(['profile', 'reseller.customer.areaModel', 'customer.areaModel'])
-            ->where('is_free', false)
-            ->where(function($q) {
-                $q->whereNull('payment_method')
-                  ->orWhere('payment_method', '!=', 'free');
-            })
-            ->whereDoesntHave('profile', function($pq) {
-                $pq->where('is_customer_free', true)
-                   ->orWhere('duration', 'Mengikuti Pelanggan')
-                   ->orWhere('name', 'Hotspot Gratis Pelanggan')
-                   ->orWhere('price', 0);
-            });
+        $query = Voucher::with(['profile', 'reseller.customer.areaModel', 'customer.areaModel']);
+        $this->applyPaidVoucherFilter($query);
 
         if ($request->filled('profile_id')) {
             $query->where('vouchers.voucher_profile_id', $request->profile_id);
@@ -685,13 +690,9 @@ class VoucherController extends Controller
         $resellers = \App\Models\Reseller::with('customer.areaModel')->get();
         $areas = \App\Models\Area::orderBy('name')->get(['id', 'name']);
 
-        // Query Dasar Statistik (mengikuti batasan user / reseller / area yang dipilih)
-        $statsBase = Voucher::query()
-            ->whereDoesntHave('profile', function($pq) {
-                $pq->where('is_customer_free', true)
-                   ->orWhere('duration', 'Mengikuti Pelanggan')
-                   ->orWhere('name', 'Hotspot Gratis Pelanggan');
-            });
+        // Query Dasar Statistik (sinkron dengan tabel Data Voucher + batasan user / reseller / area yang dipilih)
+        $statsBase = Voucher::query();
+        $this->applyPaidVoucherFilter($statsBase);
         $this->applyResellerFilter($statsBase);
 
         if ($request->filled('reseller_id')) {
