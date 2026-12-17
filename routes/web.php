@@ -946,6 +946,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/settings/billing', [\App\Http\Controllers\SettingController::class, 'billing'])->name('settings.billing');
         Route::post('/settings/billing', [\App\Http\Controllers\SettingController::class, 'updateBilling'])->name('settings.billing.update');
         Route::get('/settings/invoice-template/preview', [\App\Http\Controllers\SettingController::class, 'previewInvoiceTemplate'])->name('settings.invoice-template.preview');
+        Route::get('/settings/hotspot-template/preview', [\App\Http\Controllers\SettingController::class, 'previewHotspotTemplate'])->name('settings.hotspot-template.preview');
+        Route::get('/settings/hotspot-template/download', [\App\Http\Controllers\SettingController::class, 'downloadHotspotTemplate'])->name('settings.hotspot-template.download');
     });
 
     Route::middleware(['permission:menu_settings_attendance'])->group(function () {

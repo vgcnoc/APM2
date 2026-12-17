@@ -623,9 +623,26 @@
 
                                 <!-- Integration Snippet Box -->
                                 <div class="p-3.5 bg-white rounded-xl border border-indigo-100 space-y-3">
+                                    <div class="p-3 rounded-xl bg-gradient-to-r from-indigo-50 to-emerald-50 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div>
+                                            <div class="text-xs font-extrabold text-indigo-950">Template Login Page MikroTik Lengkap (Siap Upload)</div>
+                                            <div class="text-[11px] text-slate-600 mt-0.5">Sudah termasuk <span class="font-mono">login.html, alogin.html, status.html, logout.html, error.html, md5.js</span> dengan mode Kode Voucher, Member, daftar paket harga, dan tombol Beli Online.</div>
+                                        </div>
+                                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                            <a href="/settings/hotspot-template/preview" target="_blank" class="px-3 py-1.5 text-xs font-bold bg-white text-indigo-700 hover:bg-indigo-50 border border-indigo-200 rounded-lg transition-colors">
+                                                Pratinjau
+                                            </a>
+                                            <a href="/settings/hotspot-template/download?file=login" class="px-3 py-1.5 text-xs font-bold bg-slate-800 text-white hover:bg-slate-700 rounded-lg transition-colors">
+                                                Unduh login.html
+                                            </a>
+                                            <a href="/settings/hotspot-template/download" class="px-3 py-1.5 text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg shadow-sm transition-colors">
+                                                Download Paket ZIP
+                                            </a>
+                                        </div>
+                                    </div>
                                     <div>
                                         <div class="flex items-center justify-between gap-2 mb-1">
-                                            <span class="text-[11px] font-bold text-indigo-900">1. Tombol untuk MikroTik login.html</span>
+                                            <span class="text-[11px] font-bold text-indigo-900">1. Tombol untuk MikroTik login.html (jika pakai template lama)</span>
                                             <button type="button" @click="copyHotspotSnippet(hotspotLoginSnippet, 'Kode tombol login.html')" class="px-2.5 py-1 text-[10px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-md cursor-pointer">
                                                 Salin HTML
                                             </button>
@@ -1222,7 +1239,7 @@ const portalOrigin = typeof window !== 'undefined' ? window.location.origin : 'h
 const portalHost = typeof window !== 'undefined' ? window.location.hostname : 'vizbill.viruzs.net';
 const hotspotPortalUrl = `${portalOrigin}/hotspot/beli`;
 const hotspotLoginSnippet = `<a href="${portalOrigin}/hotspot/beli?link_login=$(link-login-only-esc)&link_orig=$(link-orig-esc)&mac=$(mac-esc)&ip=$(ip-esc)" style="display:block;padding:12px 16px;background:#4f46e5;color:#fff;text-align:center;border-radius:10px;font-weight:bold;text-decoration:none;">Beli Voucher WiFi Online</a>`;
-const mikrotikWalledGarden = `/ip hotspot walled-garden\nadd dst-host=${portalHost} comment="Portal Beli Voucher"\nadd dst-host=*.duitku.com comment="Duitku Payment"\nadd dst-host=passport.duitku.com comment="Duitku Payment"`;
+const mikrotikWalledGarden = `/ip hotspot walled-garden\nadd dst-host=${portalHost} comment="Portal Beli Voucher"\nadd dst-host=*.duitku.com comment="Duitku Payment"\nadd dst-host=passport.duitku.com comment="Duitku Payment"\nadd dst-host=images.duitku.com comment="Icon Duitku"`;
 
 const copyHotspotSnippet = async (text, label) => {
     try {

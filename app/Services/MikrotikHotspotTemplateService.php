@@ -1,0 +1,716 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Company;
+use App\Models\Setting;
+use App\Models\VoucherProfile;
+
+class MikrotikHotspotTemplateService
+{
+    /**
+     * Kumpulkan seluruh file template MikroTik Hotspot (folder hotspot/) siap upload.
+     */
+    public function buildPackageFiles(?int $companyId = null, bool $forPreview = false, ?string $baseOrigin = null): array
+    {
+        $brand = $this->resolveBranding($companyId);
+        $origin = rtrim($baseOrigin ?: url('/'), '/');
+        $portalUrl = $origin . '/hotspot/beli';
+        $profiles = VoucherProfile::query()
+            ->publicHotspotSellable()
+            ->orderBy('price')
+            ->orderBy('name')
+            ->get(['id', 'name', 'price', 'duration', 'limit_rate', 'shared_users']);
+
+        $loginHtml = $this->buildLoginHtml($brand, $portalUrl, $profiles, $forPreview);
+        $aloginHtml = $this->buildAloginHtml($brand, $portalUrl);
+        $statusHtml = $this->buildStatusHtml($brand, $portalUrl);
+        $logoutHtml = $this->buildLogoutHtml($brand, $portalUrl);
+        $errorHtml = $this->buildErrorHtml($brand);
+        $md5Js = $this->buildMd5Js();
+        $guideTxt = $this->buildUploadGuide($brand['name'], $origin, $portalUrl);
+
+        return [
+            'hotspot/login.html' => $loginHtml,
+            'hotspot/alogin.html' => $aloginHtml,
+            'hotspot/status.html' => $statusHtml,
+            'hotspot/logout.html' => $logoutHtml,
+            'hotspot/error.html' => $errorHtml,
+            'hotspot/md5.js' => $md5Js,
+            'hotspot/PANDUAN_UPLOAD.txt' => $guideTxt,
+        ];
+    }
+
+    /**
+     * Render khusus file login.html (untuk download satuan maupun live preview di browser).
+     */
+    public function renderLoginHtml(?int $companyId = null, bool $forPreview = false, ?string $baseOrigin = null): string
+    {
+        $files = $this->buildPackageFiles($companyId, $forPreview, $baseOrigin);
+        return $files['hotspot/login.html'];
+    }
+
+    /**
+     * Bangun file binary ZIP dari array ['path/in/zip' => 'content'].
+     * Otomatis memakai ZipArchive bila tersedia, atau pure-PHP PKZIP builder sebagai fallback.
+     */
+    public function buildZipArchive(array $files): string
+    {
+        if (class_exists(\ZipArchive::class)) {
+            $tmpFile = tempnam(sys_get_temp_dir(), 'mikrotik_hs_');
+            if ($tmpFile !== false) {
+                $zip = new \ZipArchive();
+                if ($zip->open($tmpFile, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === true) {
+                    foreach ($files as $path => $content) {
+                        $zip->addFromString($path, $content);
+                    }
+                    $zip->close();
+                    $binary = file_get_contents($tmpFile);
+                    @unlink($tmpFile);
+                    if ($binary !== false) {
+                        return $binary;
+                    }
+                }
+                @unlink($tmpFile);
+            }
+        }
+
+        // Pure-PHP PKZIP (DEFLATE) builder agar bekerja bahkan tanpa php-zip
+        $centralDir = '';
+        $body = '';
+        $offset = 0;
+        $entries = 0;
+
+        foreach ($files as $name => $data) {
+            $nameBytes = str_replace('\\', '/', $name);
+            $uncompressedLen = strlen($data);
+            $crc = crc32($data);
+            $compressed = function_exists('gzdeflate') ? gzdeflate($data, 6) : false;
+
+            if ($compressed !== false) {
+                $method = 8;
+                $payload = $compressed;
+            } else {
+                $method = 0;
+                $payload = $data;
+            }
+            $compressedLen = strlen($payload);
+            $nameLen = strlen($nameBytes);
+
+            $localHeader = "\x50\x4b\x03\x04"
+                . pack('v', 20)
+                . pack('v', 0)
+                . pack('v', $method)
+                . pack('v', 0)
+                . pack('v', 0x5421)
+                . pack('V', $crc)
+                . pack('V', $compressedLen)
+                . pack('V', $uncompressedLen)
+                . pack('v', $nameLen)
+                . pack('v', 0)
+                . $nameBytes;
+
+            $centralHeader = "\x50\x4b\x01\x02"
+                . pack('v', 20)
+                . pack('v', 20)
+                . pack('v', 0)
+                . pack('v', $method)
+                . pack('v', 0)
+                . pack('v', 0x5421)
+                . pack('V', $crc)
+                . pack('V', $compressedLen)
+                . pack('V', $uncompressedLen)
+                . pack('v', $nameLen)
+                . pack('v', 0)
+                . pack('v', 0)
+                . pack('v', 0)
+                . pack('v', 0)
+                . pack('V', 32)
+                . pack('V', $offset)
+                . $nameBytes;
+
+            $body .= $localHeader . $payload;
+            $centralDir .= $centralHeader;
+            $offset = strlen($body);
+            $entries++;
+        }
+
+        $eocd = "\x50\x4b\x05\x06"
+            . pack('v', 0)
+            . pack('v', 0)
+            . pack('v', $entries)
+            . pack('v', $entries)
+            . pack('V', strlen($centralDir))
+            . pack('V', strlen($body))
+            . pack('v', 0);
+
+        return $body . $centralDir . $eocd;
+    }
+
+    protected function resolveBranding(?int $companyId): array
+    {
+        $company = $companyId ? Company::find($companyId) : Company::orderBy('id')->first();
+        $name = (string) ($company?->brand_name ?: $company?->name ?: Setting::get('company_name', 'WiFi Hotspot'));
+        $tagline = (string) ($company?->tagline ?: 'Internet Cepat, Stabil & Terjangkau');
+        $phone = preg_replace('/[^0-9]/', '', (string) ($company?->phone ?: Setting::get('company_phone', '')));
+        if (str_starts_with($phone, '0')) {
+            $phone = '62' . substr($phone, 1);
+        } elseif (str_starts_with($phone, '8')) {
+            $phone = '62' . $phone;
+        }
+
+        return [
+            'name' => $name,
+            'tagline' => $tagline,
+            'phone' => $phone,
+            'title' => (string) Setting::get('hotspot_portal_title', 'Beli Voucher WiFi Hotspot'),
+        ];
+    }
+
+    protected function sharedStyles(): string
+    {
+        return <<<'CSS'
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  min-height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: #020617;
+  color: #e2e8f0;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.page {
+  min-height: 100vh;
+  background: radial-gradient(circle at top center, rgba(79,70,229,0.22), transparent 55%), #020617;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 14px 28px;
+}
+.wrap { width: 100%; max-width: 440px; }
+.card {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 20px;
+  padding: 20px;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+}
+.brand { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.brand-badge {
+  width: 44px; height: 44px; border-radius: 14px;
+  background: linear-gradient(135deg, #4f46e5, #059669);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 20px; color: #fff; flex-shrink: 0;
+}
+.brand h1 { font-size: 17px; font-weight: 800; color: #fff; }
+.brand p { font-size: 12px; color: #94a3b8; }
+.pill-online {
+  margin-left: auto; font-size: 10px; font-weight: 700;
+  padding: 4px 9px; border-radius: 999px;
+  background: rgba(16,185,129,0.14); color: #34d399;
+  border: 1px solid rgba(16,185,129,0.3); white-space: nowrap;
+}
+.alert {
+  background: rgba(244,63,94,0.14); border: 1px solid rgba(244,63,94,0.35);
+  color: #fecdd3; font-size: 12px; font-weight: 600;
+  padding: 10px 12px; border-radius: 12px; margin-bottom: 14px;
+}
+.tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  background: #020617; padding: 4px; border-radius: 12px;
+  border: 1px solid #1e293b; margin-bottom: 14px;
+}
+.tab-btn {
+  border: 0; background: transparent; color: #94a3b8;
+  font-size: 12px; font-weight: 700; padding: 8px 10px;
+  border-radius: 9px; cursor: pointer; transition: 0.15s ease;
+}
+.tab-btn.active { background: #4f46e5; color: #fff; }
+.field { margin-bottom: 12px; }
+.label { display: block; font-size: 11px; font-weight: 700; color: #cbd5e1; margin-bottom: 5px; }
+.input {
+  width: 100%; background: #020617; color: #fff;
+  border: 1px solid #334155; border-radius: 12px;
+  padding: 11px 13px; font-size: 15px; font-weight: 600;
+  outline: none;
+}
+.input.code-mode { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 1px; text-transform: uppercase; }
+.input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.2); }
+.btn {
+  display: block; width: 100%; border: 0; border-radius: 12px;
+  padding: 12px 16px; font-size: 14px; font-weight: 800;
+  text-align: center; text-decoration: none; cursor: pointer; transition: 0.15s ease;
+}
+.btn-primary { background: #4f46e5; color: #fff; }
+.btn-primary:hover { background: #4338ca; }
+.btn-buy {
+  background: linear-gradient(135deg, #059669, #10b981);
+  color: #fff; box-shadow: 0 10px 25px rgba(16,185,129,0.22);
+}
+.btn-ghost { background: #1e293b; color: #e2e8f0; margin-top: 8px; font-size: 12px; }
+.divider { height: 1px; background: #1e293b; margin: 16px 0; }
+.buy-box {
+  background: rgba(16,185,129,0.08);
+  border: 1px solid rgba(16,185,129,0.28);
+  border-radius: 16px; padding: 14px; margin-top: 14px;
+}
+.buy-box-title { font-size: 13px; font-weight: 800; color: #fff; margin-bottom: 4px; }
+.buy-box-sub { font-size: 11px; color: #cbd5e1; margin-bottom: 10px; }
+.pkg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 10px; }
+.pkg-item {
+  background: #0f172a; border: 1px solid #1e293b; border-radius: 10px;
+  padding: 8px 10px; text-decoration: none; color: inherit; display: block;
+}
+.pkg-name { font-size: 11px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pkg-meta { font-size: 10px; color: #94a3b8; margin-top: 2px; }
+.pkg-price { font-size: 12px; font-weight: 800; color: #34d399; margin-top: 3px; }
+.meta-bar {
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid #1e293b;
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  font-size: 11px; color: #64748b; flex-wrap: wrap;
+}
+.wa-link { color: #34d399; text-decoration: none; font-weight: 700; }
+.stat-row {
+  display: flex; justify-content: space-between; padding: 9px 0;
+  border-bottom: 1px solid #1e293b; font-size: 13px;
+}
+.stat-row span:first-child { color: #94a3b8; }
+.stat-row span:last-child { font-weight: 700; color: #fff; font-family: ui-monospace, monospace; }
+.hidden { display: none; }
+CSS;
+    }
+
+    protected function buildLoginHtml(array $brand, string $portalUrl, $profiles, bool $forPreview): string
+    {
+        $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+        $css = $this->sharedStyles();
+
+        $actionUrl = $forPreview ? '#' : '$(link-login-only)';
+        $dstUrl = $forPreview ? '' : '$(link-orig)';
+        $macVal = $forPreview ? 'AA:BB:CC:DD:EE:FF' : '$(mac)';
+        $ipVal = $forPreview ? '10.10.10.25' : '$(ip)';
+        $userVal = $forPreview ? '' : '$(username)';
+
+        $buyHref = $forPreview
+            ? $portalUrl . '?mac=AA:BB:CC:DD:EE:FF&ip=10.10.10.25'
+            : $portalUrl . '?link_login=$(link-login-only-esc)&link_orig=$(link-orig-esc)&mac=$(mac-esc)&ip=$(ip-esc)';
+
+        $errorBlock = $forPreview
+            ? ''
+            : "\$(if error)<div class=\"alert\">\$(error)</div>\$(endif)";
+
+        $chapInit = $forPreview
+            ? ''
+            : "\$(if chap-id)\n<form name=\"sendin\" action=\"\$(link-login-only)\" method=\"post\" style=\"display:none\">\n  <input type=\"hidden\" name=\"username\" />\n  <input type=\"hidden\" name=\"password\" />\n  <input type=\"hidden\" name=\"dst\" value=\"\$(link-orig)\" />\n  <input type=\"hidden\" name=\"popup\" value=\"true\" />\n</form>\n<script src=\"md5.js\"></script>\n<script>\nfunction submitChap(u, p) {\n  if (!document.sendin || typeof routerMd5Hex !== 'function') return false;\n  document.sendin.username.value = u;\n  document.sendin.password.value = routerMd5Hex('\$(chap-id)' + p + '\$(chap-challenge)');\n  document.sendin.submit();\n  return true;\n}\n</script>\n\$(endif)";
+
+        $trialBlock = $forPreview
+            ? ''
+            : "\$(if trial == 'yes')<a href=\"\$(link-login-only)?dst=\$(link-orig-esc)&username=T-\$(mac-esc)\" class=\"btn btn-ghost\">Coba Internet Gratis (Trial)</a>\$(endif)";
+
+        $pkgCardsHtml = '';
+        foreach ($profiles->take(6) as $p) {
+            $priceText = 'Rp ' . number_format((int) round((float) $p->price), 0, ',', '.');
+            $durText = $this->humanizeDuration((string) $p->duration);
+            $rateText = $p->limit_rate ?: 'Unlimited';
+            $pkgCardsHtml .= "<a href=\"{$esc($buyHref)}\" class=\"pkg-item\">"
+                . "<div class=\"pkg-name\">{$esc((string) $p->name)}</div>"
+                . "<div class=\"pkg-meta\">{$esc($durText)} &bull; {$esc($rateText)}</div>"
+                . "<div class=\"pkg-price\">{$esc($priceText)}</div>"
+                . '</a>';
+        }
+
+        $waLink = $brand['phone'] !== ''
+            ? "<a class=\"wa-link\" href=\"https://wa.me/{$esc($brand['phone'])}\" target=\"_blank\" rel=\"noopener\">Bantuan CS WhatsApp</a>"
+            : '<span>Hotspot 24 Jam</span>';
+
+        $pkgSection = $pkgCardsHtml !== ''
+            ? "<div class=\"pkg-grid\">{$pkgCardsHtml}</div>"
+            : '';
+
+        return <<<HTML
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta http-equiv="pragma" content="no-cache">
+<meta http-equiv="expires" content="-1">
+<title>Login WiFi - {$esc($brand['name'])}</title>
+<style>{$css}</style>
+</head>
+<body>
+{$chapInit}
+<div class="page">
+  <div class="wrap">
+    <div class="card">
+      <div class="brand">
+        <div class="brand-badge">W</div>
+        <div>
+          <h1>{$esc($brand['name'])}</h1>
+          <p>{$esc($brand['tagline'])}</p>
+        </div>
+        <span class="pill-online">Hotspot</span>
+      </div>
+
+      {$errorBlock}
+
+      <div class="tabs">
+        <button type="button" id="tab-voucher" class="tab-btn active" onclick="setMode('voucher')">Kode Voucher</button>
+        <button type="button" id="tab-member" class="tab-btn" onclick="setMode('member')">Member (User/Pass)</button>
+      </div>
+
+      <form name="login" action="{$esc($actionUrl)}" method="post" onsubmit="return handleHotspotSubmit();">
+        <input type="hidden" name="dst" value="{$esc($dstUrl)}" />
+        <input type="hidden" name="popup" value="true" />
+
+        <div class="field">
+          <label id="lbl-user" class="label" for="inp-user">Kode Voucher</label>
+          <input id="inp-user" class="input code-mode" name="username" type="text" value="{$esc($userVal)}" placeholder="Contoh: V-ABC123 / HS8K2M" autocomplete="off" autocapitalize="characters" required />
+        </div>
+
+        <div id="wrap-pass" class="field hidden">
+          <label class="label" for="inp-pass">Password</label>
+          <input id="inp-pass" class="input" name="password" type="password" placeholder="Masukkan password" autocomplete="off" />
+        </div>
+
+        <button type="submit" class="btn btn-primary">Sambungkan WiFi &rarr;</button>
+      </form>
+
+      {$trialBlock}
+
+      <div class="buy-box">
+        <div class="buy-box-title">Belum Punya Voucher WiFi?</div>
+        <div class="buy-box-sub">Beli voucher langsung 24 jam via Payment Gateway (biaya admin ditanggung pembeli). Kode langsung muncul &amp; otomatis konek!</div>
+        <a href="{$esc($buyHref)}" class="btn btn-buy">Beli Voucher WiFi Online</a>
+        {$pkgSection}
+      </div>
+
+      <div class="meta-bar">
+        <span>MAC: {$esc($macVal)} &bull; IP: {$esc($ipVal)}</span>
+        {$waLink}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var loginMode = 'voucher';
+function setMode(mode) {
+  loginMode = mode;
+  var tabV = document.getElementById('tab-voucher');
+  var tabM = document.getElementById('tab-member');
+  var lbl = document.getElementById('lbl-user');
+  var inpU = document.getElementById('inp-user');
+  var wrapP = document.getElementById('wrap-pass');
+  var inpP = document.getElementById('inp-pass');
+  if (mode === 'voucher') {
+    tabV.className = 'tab-btn active';
+    tabM.className = 'tab-btn';
+    lbl.textContent = 'Kode Voucher';
+    inpU.className = 'input code-mode';
+    inpU.placeholder = 'Contoh: V-ABC123 / HS8K2M';
+    wrapP.className = 'field hidden';
+    inpP.required = false;
+  } else {
+    tabV.className = 'tab-btn';
+    tabM.className = 'tab-btn active';
+    lbl.textContent = 'Username';
+    inpU.className = 'input';
+    inpU.placeholder = 'Masukkan username';
+    wrapP.className = 'field';
+    inpP.required = true;
+  }
+}
+function handleHotspotSubmit() {
+  var inpU = document.getElementById('inp-user');
+  var inpP = document.getElementById('inp-pass');
+  var u = (inpU.value || '').trim();
+  if (loginMode === 'voucher') {
+    u = u.toUpperCase();
+    inpU.value = u;
+    inpP.value = u;
+  }
+  var p = inpP.value || '';
+  if (typeof submitChap === 'function') {
+    if (submitChap(u, p)) return false;
+  }
+  return true;
+}
+</script>
+</body>
+</html>
+HTML;
+    }
+
+    protected function buildAloginHtml(array $brand, string $portalUrl): string
+    {
+        $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+        $css = $this->sharedStyles();
+
+        return <<<HTML
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="refresh" content="2; url=\$(link-redirect)">
+<title>Terhubung - {$esc($brand['name'])}</title>
+<style>{$css}</style>
+</head>
+<body>
+<div class="page">
+  <div class="wrap">
+    <div class="card" style="text-align:center;">
+      <div class="brand-badge" style="margin:0 auto 14px;">&#10003;</div>
+      <h1 style="font-size:18px;font-weight:800;color:#fff;margin-bottom:6px;">Internet WiFi Terhubung!</h1>
+      <p style="font-size:12px;color:#94a3b8;margin-bottom:16px;">Halo <strong>\$(username)</strong>, Anda akan dialihkan otomatis dalam beberapa detik.</p>
+      <a href="\$(link-redirect)" class="btn btn-buy">Mulai Browsing Sekarang &rarr;</a>
+      <a href="\$(link-status)" class="btn btn-ghost">Lihat Status &amp; Sisa Waktu</a>
+      <a href="{$esc($portalUrl)}?mac=\$(mac-esc)&ip=\$(ip-esc)" class="btn btn-ghost">Beli Voucher Lainnya</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>
+HTML;
+    }
+
+    protected function buildStatusHtml(array $brand, string $portalUrl): string
+    {
+        $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+        $css = $this->sharedStyles();
+
+        return <<<HTML
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+\$(if refresh-timeout)<meta http-equiv="refresh" content="\$(refresh-timeout-secs)">\$(endif)
+<title>Status WiFi - {$esc($brand['name'])}</title>
+<style>{$css}</style>
+</head>
+<body>
+<div class="page">
+  <div class="wrap">
+    <div class="card">
+      <div class="brand">
+        <div class="brand-badge">W</div>
+        <div>
+          <h1>{$esc($brand['name'])}</h1>
+          <p>Status Koneksi Aktif</p>
+        </div>
+        <span class="pill-online">Online</span>
+      </div>
+
+      <div class="stat-row"><span>Username / Kode</span><span>\$(username)</span></div>
+      <div class="stat-row"><span>Alamat IP</span><span>\$(ip)</span></div>
+      <div class="stat-row"><span>MAC Perangkat</span><span>\$(mac)</span></div>
+      <div class="stat-row"><span>Durasi Terpakai</span><span>\$(uptime)</span></div>
+      \$(if session-time-left)<div class="stat-row"><span>Sisa Waktu</span><span style="color:#34d399;">\$(session-time-left)</span></div>\$(endif)
+      <div class="stat-row"><span>Upload / Download</span><span>\$(bytes-in-nice) / \$(bytes-out-nice)</span></div>
+      \$(if remain-bytes-total-nice)<div class="stat-row"><span>Sisa Kuota</span><span>\$(remain-bytes-total-nice)</span></div>\$(endif)
+
+      <form action="\$(link-logout)" name="logout" method="post" style="margin-top:16px;">
+        <input type="hidden" name="erase-cookie" value="on" />
+        <button type="submit" class="btn btn-primary" style="background:#e11d48;">Putuskan Koneksi (Logout)</button>
+      </form>
+      <a href="{$esc($portalUrl)}?mac=\$(mac-esc)&ip=\$(ip-esc)" class="btn btn-buy" style="margin-top:10px;">Beli Voucher Baru</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>
+HTML;
+    }
+
+    protected function buildLogoutHtml(array $brand, string $portalUrl): string
+    {
+        $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+        $css = $this->sharedStyles();
+
+        return <<<HTML
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Logout - {$esc($brand['name'])}</title>
+<style>{$css}</style>
+</head>
+<body>
+<div class="page">
+  <div class="wrap">
+    <div class="card">
+      <div class="brand">
+        <div class="brand-badge">W</div>
+        <div>
+          <h1>Sesi WiFi Berakhir</h1>
+          <p>{$esc($brand['name'])}</p>
+        </div>
+      </div>
+
+      <div class="stat-row"><span>Username</span><span>\$(username)</span></div>
+      <div class="stat-row"><span>Total Durasi</span><span>\$(uptime)</span></div>
+      <div class="stat-row"><span>Upload / Download</span><span>\$(bytes-in-nice) / \$(bytes-out-nice)</span></div>
+
+      <a href="\$(link-login)" class="btn btn-primary" style="margin-top:16px;">Login Kembali</a>
+      <a href="{$esc($portalUrl)}?mac=\$(mac-esc)&ip=\$(ip-esc)" class="btn btn-buy" style="margin-top:10px;">Beli Voucher Baru</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>
+HTML;
+    }
+
+    protected function buildErrorHtml(array $brand): string
+    {
+        $esc = static fn (string $v) => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+        $css = $this->sharedStyles();
+
+        return <<<HTML
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kesalahan Hotspot - {$esc($brand['name'])}</title>
+<style>{$css}</style>
+</head>
+<body>
+<div class="page">
+  <div class="wrap">
+    <div class="card">
+      <h1 style="font-size:17px;font-weight:800;color:#fff;margin-bottom:10px;">Terjadi Kendala Koneksi</h1>
+      <div class="alert">\$(error)</div>
+      <a href="\$(link-login)" class="btn btn-primary">Kembali ke Halaman Login</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>
+HTML;
+    }
+
+    protected function buildMd5Js(): string
+    {
+        return <<<'JS'
+/* Clean compact RFC 1321 MD5 helper for RouterOS CHAP login */
+(function (global) {
+  function rotl(x, n) { return (x << n) | (x >>> (32 - n)); }
+  function add(a, b) { return (a + b) | 0; }
+  function parseOctalString(str) {
+    var out = [];
+    for (var i = 0; i < str.length; i++) {
+      if (str.charCodeAt(i) === 92 && i + 3 < str.length && /^[0-7]{3}$/.test(str.substr(i + 1, 3))) {
+        out.push(parseInt(str.substr(i + 1, 3), 8));
+        i += 3;
+      } else {
+        out.push(str.charCodeAt(i) & 0xff);
+      }
+    }
+    return out;
+  }
+  var K = [];
+  for (var idx = 0; idx < 64; idx++) {
+    K[idx] = Math.floor(Math.abs(Math.sin(idx + 1)) * 4294967296) >>> 0;
+  }
+  var S = [
+    7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,
+    5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+    4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,
+    6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21
+  ];
+  global.routerMd5Hex = function (rawInput) {
+    var bytes = parseOctalString(String(rawInput || ''));
+    var origBits = bytes.length * 8;
+    bytes.push(0x80);
+    while ((bytes.length % 64) !== 56) bytes.push(0);
+    for (var b = 0; b < 4; b++) bytes.push((origBits >>> (b * 8)) & 0xff);
+    for (var z = 0; z < 4; z++) bytes.push(0);
+
+    var a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+    for (var offset = 0; offset < bytes.length; offset += 64) {
+      var M = [];
+      for (var j = 0; j < 16; j++) {
+        var base = offset + j * 4;
+        M[j] = bytes[base] | (bytes[base + 1] << 8) | (bytes[base + 2] << 16) | (bytes[base + 3] << 24);
+      }
+      var A = a0, B = b0, C = c0, D = d0;
+      for (var i = 0; i < 64; i++) {
+        var F, g;
+        if (i < 16) { F = (B & C) | ((~B) & D); g = i; }
+        else if (i < 32) { F = (D & B) | ((~D) & C); g = (5 * i + 1) % 16; }
+        else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+        else { F = C ^ (B | (~D)); g = (7 * i) % 16; }
+        var temp = D;
+        D = C;
+        C = B;
+        B = add(B, rotl(add(add(A, F), add(K[i], M[g])), S[i]));
+        A = temp;
+      }
+      a0 = add(a0, A); b0 = add(b0, B); c0 = add(c0, C); d0 = add(d0, D);
+    }
+    function toHex(w) {
+      var hex = '';
+      for (var k = 0; k < 4; k++) hex += ('0' + ((w >>> (k * 8)) & 0xff).toString(16)).slice(-2);
+      return hex;
+    }
+    return toHex(a0) + toHex(b0) + toHex(c0) + toHex(d0);
+  };
+})(window);
+JS;
+    }
+
+    protected function buildUploadGuide(string $brandName, string $origin, string $portalUrl): string
+    {
+        $host = parse_url($origin, PHP_URL_HOST) ?: 'vizbill.viruzs.net';
+
+        return <<<TXT
+PANDUAN PEMASANGAN LOGIN PAGE MIKROTIK HOTSPOT ({$brandName})
+================================================================
+
+1. UPLOAD TEMPLATE KE MIKROTIK
+   - Ekstrak file ZIP ini hingga terdapat folder bernama "hotspot".
+   - Buka Winbox -> menu Files.
+   - Upload seluruh isi folder "hotspot" (login.html, alogin.html, status.html, logout.html, error.html, md5.js)
+     ke direktori hotspot/ pada MikroTik (menggantikan file lama).
+   - Pastikan di IP -> Hotspot -> Server Profiles -> profil aktif Anda, kolom "HTML Directory" berisi "hotspot".
+
+2. AKTIFKAN HTTP PAP & RADIUS
+   - Pada Winbox -> IP -> Hotspot -> Server Profiles -> tab Login:
+     Centang "HTTP PAP" (dan boleh tetap centang "HTTP CHAP").
+     HTTP PAP diperlukan agar tombol auto-login 1 klik setelah pembeli selesai bayar di {$portalUrl} langsung masuk otomatis.
+   - Pada tab RADIUS: Pastikan "Use RADIUS" tercentang.
+
+3. PASANG WALLED GARDEN (WAJIB)
+   Buka New Terminal di Winbox dan jalankan perintah berikut agar pembeli bisa mengakses portal pembayaran sebelum login:
+
+   /ip hotspot walled-garden
+   add dst-host={$host} comment="Portal Beli Voucher"
+   add dst-host=*.duitku.com comment="Duitku Payment"
+   add dst-host=passport.duitku.com comment="Duitku Payment"
+   add dst-host=images.duitku.com comment="Icon Duitku"
+
+4. SELESAI!
+   Saat user terhubung ke WiFi Hotspot, halaman login.html otomatis tampil dengan mode Kode Voucher, Member, daftar harga paket,
+   dan tombol "Beli Voucher WiFi Online".
+TXT;
+    }
+
+    protected function humanizeDuration(string $d): string
+    {
+        if (preg_match('/^(\d+)\s*([mhdw])$/i', trim($d), $m)) {
+            $unit = [
+                'm' => 'Menit',
+                'h' => 'Jam',
+                'd' => 'Hari',
+                'w' => 'Minggu',
+            ][strtolower($m[2])] ?? $m[2];
+            return $m[1] . ' ' . $unit;
+        }
+        return $d;
+    }
+}

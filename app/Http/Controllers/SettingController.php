@@ -817,6 +817,43 @@ class SettingController extends Controller
         return redirect()->back()->with('success', $message);
     }
 
+    public function previewHotspotTemplate(Request $request, \App\Services\MikrotikHotspotTemplateService $tplService)
+    {
+        $html = $tplService->renderLoginHtml(
+            auth()->user()?->company_id,
+            true,
+            $request->getSchemeAndHttpHost()
+        );
+
+        return response($html, 200, [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'X-Frame-Options' => 'SAMEORIGIN',
+        ]);
+    }
+
+    public function downloadHotspotTemplate(Request $request, \App\Services\MikrotikHotspotTemplateService $tplService)
+    {
+        $companyId = auth()->user()?->company_id;
+        $origin = $request->getSchemeAndHttpHost();
+
+        if ($request->query('file') === 'login') {
+            $html = $tplService->renderLoginHtml($companyId, false, $origin);
+            return response($html, 200, [
+                'Content-Type' => 'text/html; charset=utf-8',
+                'Content-Disposition' => 'attachment; filename="login.html"',
+            ]);
+        }
+
+        $files = $tplService->buildPackageFiles($companyId, false, $origin);
+        $zipBinary = $tplService->buildZipArchive($files);
+
+        return response($zipBinary, 200, [
+            'Content-Type' => 'application/zip',
+            'Content-Disposition' => 'attachment; filename="mikrotik-hotspot-loginpage.zip"',
+            'Content-Length' => (string) strlen($zipBinary),
+        ]);
+    }
+
     public function previewInvoiceTemplate(Request $request)
     {
         $template = self::resolveInvoiceTemplate($request->query('template'));
