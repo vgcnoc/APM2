@@ -95,7 +95,7 @@ class ResellerClientController extends Controller
         });
     }
 
-    private function isStaffTargetUser(?User $targetUser): bool
+    private function isStaffTargetUser(?\App\Models\User $targetUser): bool
     {
         if (!$targetUser) {
             return false;

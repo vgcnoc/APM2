@@ -21,14 +21,6 @@ class VoucherController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk membuka Menu Voucher Gratis.');
         }
 
-        $user = auth()->user();
-        $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo']));
-        $isResellerPortal = $this->isResellerPortalActor($user, $isAdminLike);
-
-        if ($resp = $this->authorizeVoucherAccess($user, $isResellerPortal, $isAdminLike)) {
-            return $resp;
-        }
-
         // Jalankan pengecekan voucher expired terlebih dahulu
         self::checkAndExpireVouchers();
 
