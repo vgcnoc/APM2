@@ -100,7 +100,7 @@ class Reseller extends Model
      * Hapus cerdas seluruh data yang terhubung dengan Reseller:
      * 1. Hapus semua riwayat transaksi mutasi saldo reseller (ResellerTransaction)
      * 2. Hapus semua riwayat permohonan saldo reseller (ResellerBalanceRequest)
-     * 3. Hapus semua tagihan kasbon deposit reseller (Invoice is_reseller_balance), beserta seluruh pembayaran dan insentif terkait
+     * 3. Hapus tagihan kasbon deposit reseller yang BELUM lunas (Invoice is_reseller_balance); tagihan lunas diarsipkan
      * 4. Hapus seluruh voucher yang dibuat / dimiliki oleh reseller (Voucher)
      * 5. Sinkronkan status is_reseller pada Customer terkait menjadi false
      * 6. Hapus / cabut role reseller pada User terkait
@@ -115,6 +115,12 @@ class Reseller extends Model
             \Illuminate\Support\Facades\Log::warning('[Reseller::purgeConnectedData] Error deleting transactions: ' . $e->getMessage());
         }
 
+        // Kumpulkan ID permintaan saldo SEBELUM dihapus agar invoice kasbon dapat dicocokkan secara exact (REQ-<id permintaan>)
+        $requestIds = [];
+        try {
+            $requestIds = ResellerBalanceRequest::where('reseller_id', $this->id)->pluck('id')->map(fn ($v) => (int) $v)->all();
+        } catch (\Throwable $e) {}
+
         // 2. Permohonan / Top Up Saldo
         try {
             $this->balanceRequests()->delete();
@@ -124,19 +130,53 @@ class Reseller extends Model
         }
 
         // 3. Tagihan Kasbon Reseller & Pembayaran Terkait
+        //    - Invoice BELUM lunas: dihapus bersih beserta pembayarannya.
+        //    - Invoice LUNAS / sudah ada pembayaran: DIPERTAHANKAN (arsip) agar laporan keuangan periode lalu tidak berubah.
+        //    Pencocokan hanya berdasarkan reseller_id, customer_id reseller ini, atau token REQ-<id> permintaan milik reseller ini (exact).
         try {
             $kasbonInvoices = Invoice::where('is_reseller_balance', true)
-                ->where(function($q) {
+                ->where(function($q) use ($requestIds) {
                     $q->where('reseller_id', $this->id);
                     if ($this->customer_id) {
-                        $q->orWhere('customer_id', $this->customer_id);
+                        $q->orWhere(function ($cq) {
+                            $cq->where('customer_id', $this->customer_id)->whereNull('reseller_id');
+                        });
                     }
-                    $q->orWhere('notes', 'like', "%Ref: REQ-{$this->id}%")
-                      ->orWhere('notes', 'like', "%Reseller #{$this->id}%")
-                      ->orWhere('notes', 'like', "%reseller_{$this->id}%");
-                })->get();
+                    foreach ($requestIds as $reqId) {
+                        $q->orWhere('notes', 'like', "%REQ-{$reqId}%");
+                    }
+                })->get()
+                ->filter(function (Invoice $inv) use ($requestIds) {
+                    // Milik reseller ini jika reseller_id cocok, atau token REQ cocok exact, atau (customer reseller ini & belum dimiliki reseller lain)
+                    if ((int) $inv->reseller_id === (int) $this->id) {
+                        return true;
+                    }
+                    if (!empty($inv->reseller_id) && (int) $inv->reseller_id !== (int) $this->id) {
+                        return false;
+                    }
+                    if ($this->customer_id && (int) $inv->customer_id === (int) $this->customer_id) {
+                        return true;
+                    }
+                    foreach ($requestIds as $reqId) {
+                        if (preg_match('/\bREQ-' . preg_quote((string) $reqId, '/') . '\b/', (string) ($inv->notes ?? ''))) {
+                            return true;
+                        }
+                    }
+                    return false;
+                })->values();
 
             foreach ($kasbonInvoices as $inv) {
+                $isSettled = $inv->status === 'paid' || (int) $inv->total_paid > 0;
+
+                if ($isSettled) {
+                    $marker = '[Reseller dihapus - arsip]';
+                    if (!str_contains((string) $inv->notes, $marker)) {
+                        $inv->notes = trim(((string) $inv->notes) . ' ' . $marker);
+                        $inv->save();
+                    }
+                    continue;
+                }
+
                 foreach ($inv->payments as $payment) {
                     \App\Models\Incentive::where('reference_id', 'payment_' . $payment->id)->delete();
                     try {

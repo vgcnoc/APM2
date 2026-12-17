@@ -164,6 +164,15 @@ class ResellerController extends Controller
             ]);
         }
 
+        if (!empty($validated['parent_id'])) {
+            $parentIsMaster = Reseller::where('id', $validated['parent_id'])->where('tier', 'master')->exists();
+            if (!$parentIsMaster) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'parent_id' => 'Sponsor yang dipilih harus berstatus Master Biller.'
+                ]);
+            }
+        }
+
         if (isset($validated['tier']) && $validated['tier'] === 'master') {
             $validated['parent_id'] = null;
             if (empty($reseller->referral_code)) {
@@ -188,7 +197,7 @@ class ResellerController extends Controller
                     'type' => $diff > 0 ? 'credit' : 'debit',
                     'amount' => abs($diff),
                     'description' => 'Penyesuaian Saldo via Admin (' . ($diff > 0 ? '+' : '-') . 'Rp ' . number_format(abs($diff), 0, ',', '.') . ')' . $notes,
-                    'reference_id' => 'ADJ-' . time(),
+                    'reference_id' => 'ADJ-' . time() . '-' . $lockedReseller->id . '-' . \Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(4)),
                 ]);
             }
         });
@@ -206,8 +215,12 @@ class ResellerController extends Controller
             ?: ($reseller->customer?->name ?: ($reseller->user?->name ?: ('Reseller #' . $reseller->id)));
 
         if ($reseller->tier === 'master') {
+            $downlineCount = Reseller::where('parent_id', $reseller->id)->count();
+            // Lepaskan loket binaan agar tidak menunjuk ke sponsor yang bukan Master lagi
+            Reseller::where('parent_id', $reseller->id)->update(['parent_id' => null]);
             $reseller->update(['tier' => 'regular']);
-            return redirect()->back()->with('success', "Status mitra {$displayName} diubah menjadi Reseller Biasa.");
+            $extra = $downlineCount > 0 ? " {$downlineCount} loket binaan dilepas menjadi Mandiri (Tanpa Sponsor)." : '';
+            return redirect()->back()->with('success', "Status mitra {$displayName} diubah menjadi Reseller Biasa.{$extra}");
         } else {
             $reseller->update([
                 'tier' => 'master',
@@ -229,7 +242,7 @@ class ResellerController extends Controller
             $reseller->delete(); // Otomatis memicu Reseller::deleting -> purgeConnectedData()
 
             DB::commit();
-            return redirect()->back()->with('success', "Akses dan seluruh data keuangan/billing Reseller {$name} berhasil dihapus bersih.");
+            return redirect()->back()->with('success', "Akses Reseller {$name} berhasil dicabut. Tagihan belum lunas dibersihkan; tagihan lunas tetap diarsipkan untuk laporan keuangan.");
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal menghapus data reseller: ' . $e->getMessage());
@@ -299,6 +312,7 @@ class ResellerController extends Controller
                     }
                 } else {
                     $user = User::create([
+                        'company_id' => (int) ($reseller->company_id ?: ($customer?->company_id ?: (auth()->user()?->company_id ?: 1))),
                         'name' => $name,
                         'email' => $email,
                         'password' => Hash::make($password),
@@ -621,6 +635,7 @@ class ResellerController extends Controller
                             }
                         } else {
                             $user = User::create([
+                                'company_id' => (int) ($reseller->company_id ?: ($customer?->company_id ?: (auth()->user()?->company_id ?: 1))),
                                 'name' => $resellerName,
                                 'email' => $email,
                                 'password' => Hash::make($password),

@@ -636,7 +636,7 @@
                             >
                                 <option value="">-- Pilih Reseller --</option>
                                 <option v-for="res in resellers" :key="res.id" :value="res.id">
-                                    {{ res.name }} &middot; Saldo Saat Ini: Rp {{ formatRupiah(res.balance) }}
+                                    {{ res.name }}{{ res.is_active ? '' : ' [Nonaktif]' }} &middot; Saldo Saat Ini: Rp {{ formatRupiah(res.balance) }}
                                 </option>
                             </select>
                         </div>
@@ -1584,6 +1584,6 @@ const formatWa = (phone) => {
 
 const getResellerName = (reseller) => {
     if (!reseller) return 'Unknown Reseller';
-    return reseller.customer?.name || reseller.user?.name || ('Reseller #' + reseller.id);
+    return reseller.customer?.name || reseller.user?.name || reseller.outlet_name || ('Reseller #' + reseller.id);
 };
 </script>

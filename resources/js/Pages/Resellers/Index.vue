@@ -217,6 +217,35 @@ const copyUrl = async (url, label = 'Tautan') => {
     }
 };
 
+const copyToClipboard = async (text, label = 'Teks') => {
+    if (!text) return;
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+        } else {
+            throw new Error('clipboard unavailable');
+        }
+    } catch (e) {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try { document.execCommand('copy'); } catch (err) {}
+        document.body.removeChild(textarea);
+    }
+    Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'success',
+        title: `${label} berhasil disalin!`,
+        showConfirmButton: false,
+        timer: 2000,
+        timerProgressBar: true
+    });
+};
+
 const shareWaMessage = (url, type = 'loket') => {
     let msg = '';
     if (type === 'master') {
@@ -363,7 +392,7 @@ const deleteReseller = (reseller) => {
     const name = reseller.customer?.name || reseller.user?.name || ('Reseller #' + reseller.id);
     Swal.fire({
         title: `Cabut Akses Reseller ${name}?`,
-        text: 'Akses portal, dompet saldo, dan data billing reseller akan dihapus bersih. Data pelanggan master tidak akan dihapus.',
+        text: 'Akses portal, dompet saldo, mutasi, dan tagihan kasbon yang belum lunas akan dihapus. Tagihan yang sudah lunas tetap diarsipkan agar laporan keuangan tidak berubah. Data pelanggan master tidak akan dihapus.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',
@@ -375,7 +404,7 @@ const deleteReseller = (reseller) => {
             router.delete(route('resellers.destroy', reseller.id), {
                 preserveScroll: true,
                 onSuccess: () => {
-                    Swal.fire('Berhasil!', 'Akses kemitraan Reseller berhasil dicabut bersih.', 'success');
+                    Swal.fire('Berhasil!', 'Akses kemitraan Reseller berhasil dicabut.', 'success');
                 }
             });
         }
@@ -1313,7 +1342,7 @@ onUnmounted(() => {
 
                         <!-- Riwayat Mutasi Saldo -->
                         <Link 
-                            :href="`/reseller-requests?search=${encodeURIComponent(activeDropdownRow.customer?.name || activeDropdownRow.user?.name || '')}`"
+                            :href="`/reseller-requests?reseller_id=${activeDropdownRow.id}`"
                             @click="closeDropdown"
                             class="w-full px-3.5 py-2 text-left flex items-center gap-2.5 text-slate-700 dark:text-slate-200 hover:bg-teal-50/80 dark:hover:bg-teal-950/40 hover:text-teal-700 transition-colors font-medium group cursor-pointer"
                         >
@@ -1424,7 +1453,7 @@ onUnmounted(() => {
                             </div>
                             <div class="min-w-0 flex-1">
                                 <span class="font-bold text-xs block text-rose-600 group-hover:text-rose-700">Cabut Akses Reseller</span>
-                                <p class="text-[10px] text-slate-400 group-hover:text-rose-500 font-normal leading-tight">Hapus kemitraan & seluruh data kasbon</p>
+                                <p class="text-[10px] text-slate-400 group-hover:text-rose-500 font-normal leading-tight">Hapus kemitraan, saldo & kasbon belum lunas</p>
                             </div>
                         </button>
                     </div>

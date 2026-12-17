@@ -114,7 +114,10 @@ class ResellerBalanceRequestController extends Controller
 
         // 3. Resellers List (for filter & modal)
         $resellers = Reseller::with(['customer', 'user'])->get()->map(function($res) {
-            $name = $res->customer?->name ?? $res->user?->name ?? ('Reseller #' . $res->id);
+            $name = $res->customer?->name ?? $res->user?->name ?? ($res->outlet_name ?: ('Reseller #' . $res->id));
+            if (!empty($res->outlet_name) && $res->outlet_name !== $name) {
+                $name .= ' (' . $res->outlet_name . ')';
+            }
             $code = $res->customer?->customer_code ?? $res->user?->email ?? ('ID:' . $res->id);
             $phone = $res->customer?->phone ?? $res->user?->phone ?? '-';
             return [
@@ -124,6 +127,7 @@ class ResellerBalanceRequestController extends Controller
                 'phone' => $phone,
                 'balance' => (float)$res->balance,
                 'is_active' => (bool)$res->is_active,
+                'status' => $res->status,
                 'has_customer' => !empty($res->customer_id),
             ];
         });
@@ -169,8 +173,13 @@ class ResellerBalanceRequestController extends Controller
 
         DB::beginTransaction();
         try {
-            $reseller = Reseller::with(['customer', 'user'])->findOrFail($validated['reseller_id']);
+            $reseller = Reseller::with(['customer', 'user'])->whereKey($validated['reseller_id'])->lockForUpdate()->firstOrFail();
             $customer = $reseller->customer;
+
+            if ($validated['payment_method'] === 'kasbon' && !$customer) {
+                DB::rollBack();
+                return back()->with('error', 'Metode Kasbon hanya tersedia untuk reseller bertipe Pelanggan. Mitra User hanya dapat diisi via Transfer atau Tunai.');
+            }
 
             $tz = config('app.timezone', 'Asia/Jakarta');
             $now = Carbon::now($tz);
@@ -374,12 +383,8 @@ class ResellerBalanceRequestController extends Controller
 
                 // Update invoice terkait secara exact (tanpa salah cocok REQ-1 vs REQ-10)
                 $this->findLinkedInvoices($balanceRequest->id)
-                    ->each(function($inv) use ($newAmount, $validated, $balanceRequest) {
+                    ->each(function($inv) use ($newAmount, $balanceRequest) {
                         $inv->amount = $newAmount;
-                        if (!empty($validated['payment_method'])) {
-                            $isKasbon = $validated['payment_method'] === 'kasbon';
-                            $inv->status = $isKasbon ? 'unpaid' : 'paid';
-                        }
                         $inv->save();
 
                         if ($balanceRequest->payment_method !== 'kasbon') {
@@ -389,7 +394,9 @@ class ResellerBalanceRequestController extends Controller
             }
 
             $updateData = ['amount' => $newAmount];
-            if (!empty($validated['payment_method'])) {
+            // Metode pembayaran hanya boleh diubah pada permintaan yang masih pending.
+            // Untuk yang sudah disetujui, perubahan metode akan membuat status invoice/pembayaran tidak konsisten.
+            if (!empty($validated['payment_method']) && $balanceRequest->status === 'pending') {
                 $updateData['payment_method'] = $validated['payment_method'];
             }
             if (isset($validated['notes'])) {
