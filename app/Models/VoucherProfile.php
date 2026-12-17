@@ -16,11 +16,13 @@ class VoucherProfile extends Model
         'limit_rate',
         'shared_users',
         'is_customer_free',
+        'is_public_hotspot',
         'description',
     ];
 
     protected $casts = [
         'is_customer_free' => 'boolean',
+        'is_public_hotspot' => 'boolean',
         'shared_users' => 'integer',
     ];
 
@@ -70,6 +72,15 @@ class VoucherProfile extends Model
             ->where('voucher_profiles.duration', '!=', 'Mengikuti Pelanggan')
             ->where('voucher_profiles.name', '!=', 'Hotspot Gratis Pelanggan')
             ->where('voucher_profiles.price', '>', 0);
+    }
+
+    /**
+     * Scope profil berbayar yang diizinkan tampil di portal pembelian mandiri (/hotspot/beli).
+     */
+    public function scopePublicHotspotSellable($query)
+    {
+        return $query->resellerSellable()
+            ->where('voucher_profiles.is_public_hotspot', true);
     }
 
     /**

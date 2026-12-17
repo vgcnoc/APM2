@@ -69,6 +69,14 @@ Route::prefix('payment-gateway')->name('payment-gateway.')->middleware(['signed'
     Route::post('/public-check-status/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'publicCheckStatus'])->name('public-check-status');
 });
 
+// Portal Beli Voucher Hotspot Mandiri (Tanpa Login, terhubung ke Captive Portal MikroTik)
+Route::prefix('hotspot')->name('hotspot.')->middleware('throttle:45,1')->group(function () {
+    Route::get('/beli', [\App\Http\Controllers\HotspotPortalController::class, 'index'])->name('buy');
+    Route::post('/beli/checkout', [\App\Http\Controllers\HotspotPortalController::class, 'checkout'])->name('buy.checkout');
+    Route::get('/beli/status/{orderNumber}', [\App\Http\Controllers\HotspotPortalController::class, 'status'])->name('buy.status');
+    Route::post('/beli/simulate/{orderNumber}', [\App\Http\Controllers\HotspotPortalController::class, 'simulatePay'])->name('buy.simulate');
+});
+
 // ── Auth Routes (dari Laravel Breeze) ──────────────────────────
 require __DIR__ . '/auth.php';
 

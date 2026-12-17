@@ -2,17 +2,21 @@
 
 namespace App\Services;
 
+use App\Models\HotspotVoucherOrder;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Setting;
 use App\Models\Reseller;
 use App\Models\ResellerTransaction;
 use App\Models\ResellerBalanceRequest;
+use App\Models\Voucher;
+use App\Models\VoucherProfile;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class PaymentGatewayService
 {
@@ -1343,5 +1347,779 @@ class PaymentGatewayService
         $result = $this->createPaymentTransaction($invoice, $channel);
         $result['invoice_id'] = $invoice->id;
         return $result;
+    }
+
+    /**
+     * Ambil kebijakan biaya layanan Payment Gateway untuk pembelian voucher hotspot mandiri (ditanggung pembeli).
+     */
+    public function getHotspotFeePolicy(?int $companyId = null): array
+    {
+        $readSetting = function (string $key, $default) use ($companyId) {
+            if ($companyId) {
+                $company = \App\Models\Company::find($companyId);
+                if ($company) {
+                    $val = $company->getSetting($key);
+                    if ($val !== null && $val !== '') {
+                        return $val;
+                    }
+                }
+            }
+            return Setting::get($key, $default);
+        };
+
+        return [
+            'qris_percent' => max(0.0, (float) $readSetting('hotspot_fee_qris_percent', '0.7')),
+            'va_fixed' => max(0, (int) round((float) $readSetting('hotspot_fee_va_fixed', '3500'))),
+            'retail_fixed' => max(0, (int) round((float) $readSetting('hotspot_fee_retail_fixed', '5000'))),
+        ];
+    }
+
+    /**
+     * Hitung biaya layanan Payment Gateway yang dibebankan ke pembeli (ditanggung pembeli).
+     */
+    public function calculateHotspotGatewayFee(array $channelMeta, int $subtotal, ?int $companyId = null): int
+    {
+        if ($subtotal <= 0) {
+            return 0;
+        }
+
+        $apiFee = (int) round((float) ($channelMeta['fee'] ?? 0));
+        $policy = $this->getHotspotFeePolicy($companyId);
+        $code = strtoupper((string) ($channelMeta['code'] ?? ''));
+        $group = (string) ($channelMeta['group'] ?? '');
+
+        if ($group === 'E-Wallet & QR' || $code === 'QRIS') {
+            $configuredFee = $policy['qris_percent'] > 0
+                ? (int) ceil($subtotal * ($policy['qris_percent'] / 100))
+                : 0;
+        } elseif ($group === 'Convenience Store' || in_array($code, ['ALFAMART', 'INDOMARET'], true)) {
+            $configuredFee = $policy['retail_fixed'];
+        } else {
+            $configuredFee = $policy['va_fixed'];
+        }
+
+        return max($apiFee, $configuredFee);
+    }
+
+    /**
+     * Ambil daftar saluran pembayaran beserta estimasi biaya admin yang ditanggung pembeli.
+     */
+    public function getHotspotChannelsWithFees(?int $companyId = null, int $subtotal = 10000): array
+    {
+        $channels = $this->getAvailableChannels($companyId, max(10000, $subtotal));
+
+        return array_map(function (array $ch) use ($subtotal, $companyId) {
+            $buyerFee = $this->calculateHotspotGatewayFee($ch, $subtotal, $companyId);
+            $ch['buyer_fee'] = $buyerFee;
+            $ch['total_amount'] = $subtotal + $buyerFee;
+            return $ch;
+        }, $channels);
+    }
+
+    /**
+     * Buat transaksi Payment Gateway untuk pembelian Voucher Hotspot Mandiri (HotspotVoucherOrder).
+     * Seluruh nominal (harga voucher + biaya gateway) ditanggung pembeli; voucher terbit HANYA setelah PAID.
+     */
+    public function createHotspotVoucherTransaction(HotspotVoucherOrder $order, string $channel = 'QRIS'): array
+    {
+        $order->loadMissing('profile');
+        $config = $this->getConfig($order->company_id);
+        $provider = $config['provider'] ?? 'none';
+        $isProduction = ($config['environment'] ?? 'sandbox') === 'production';
+        $amount = (int) round((float) $order->total_amount);
+        $requestedChannel = strtoupper(trim($channel ?: 'QRIS'));
+        $merchantOrderId = $order->order_number . '-' . time();
+        $returnUrl = url('/hotspot/beli?order=' . urlencode($order->order_number));
+        $callbackUrl = url('/api/payment-gateway/callback');
+
+        $productTitle = mb_substr(
+            'Voucher Hotspot ' . ($order->profile?->name ?? 'WiFi') . ($order->quantity > 1 ? " x{$order->quantity}" : ''),
+            0,
+            100
+        );
+        $buyerName = trim((string) ($order->buyer_name ?: 'Pembeli Hotspot'));
+        $buyerEmail = 'hotspot-' . $order->id . '@vizbill.viruzs.net';
+        $rawPhone = preg_replace('/[^0-9]/', '', (string) ($order->buyer_phone ?? ''));
+        if (str_starts_with($rawPhone, '62')) {
+            $rawPhone = '0' . substr($rawPhone, 2);
+        } elseif (str_starts_with($rawPhone, '8')) {
+            $rawPhone = '0' . $rawPhone;
+        }
+        $buyerPhone = strlen($rawPhone) >= 9 ? substr($rawPhone, 0, 15) : '081234567890';
+
+        // 1. DUITKU
+        if ($provider === 'duitku' && !empty($config['api_key']) && !empty($config['merchant_id'])) {
+            if ($amount < 10000) {
+                return [
+                    'success' => false,
+                    'provider' => 'duitku',
+                    'channel_code' => $requestedChannel,
+                    'error' => 'Minimal transaksi online melalui Duitku adalah Rp 10.000 (total saat ini Rp ' . number_format($amount, 0, ',', '.') . '). Naikkan jumlah voucher atau pilih paket >= Rp 10.000.',
+                ];
+            }
+
+            $activeChannels = $this->getDuitkuActiveChannels($config, $amount);
+            $duitkuMethod = null;
+            $resolvedCode = $requestedChannel;
+            $resolvedName = $requestedChannel;
+            $resolvedGroup = 'Virtual Account';
+
+            foreach ($activeChannels as $ch) {
+                if (strtoupper($ch['code']) === $requestedChannel || strtoupper($ch['duitku_code'] ?? '') === $requestedChannel) {
+                    $duitkuMethod = $ch['duitku_code'];
+                    $resolvedCode = $ch['code'];
+                    $resolvedName = $ch['name'];
+                    $resolvedGroup = $ch['group'];
+                    break;
+                }
+            }
+
+            if (!$duitkuMethod && empty($activeChannels)) {
+                foreach ($this->getDuitkuChannelCatalog() as $dCode => $meta) {
+                    if ($meta['code'] === $requestedChannel || $dCode === $requestedChannel) {
+                        $duitkuMethod = $dCode;
+                        $resolvedCode = $meta['code'];
+                        $resolvedName = $meta['name'];
+                        $resolvedGroup = $meta['group'];
+                        break;
+                    }
+                }
+            }
+
+            if (!$duitkuMethod) {
+                if (!empty($activeChannels) && $requestedChannel === 'QRIS') {
+                    $first = $activeChannels[0];
+                    $duitkuMethod = $first['duitku_code'];
+                    $resolvedCode = $first['code'];
+                    $resolvedName = $first['name'];
+                    $resolvedGroup = $first['group'];
+                } else {
+                    return [
+                        'success' => false,
+                        'provider' => 'duitku',
+                        'channel_code' => $requestedChannel,
+                        'error' => "Metode pembayaran {$requestedChannel} belum aktif pada akun Duitku. Silakan pilih saluran pembayaran lain yang tersedia.",
+                    ];
+                }
+            }
+
+            $endpoint = $isProduction
+                ? 'https://passport.duitku.com/webapi/api/merchant/v2/inquiry'
+                : 'https://sandbox.duitku.com/webapi/api/merchant/v2/inquiry';
+
+            $vaName = preg_replace('/[^A-Za-z0-9 ]/', '', $buyerName);
+            $vaName = trim(substr($vaName ?: 'Pelanggan', 0, 20)) ?: 'Pelanggan';
+            $signature = md5($config['merchant_id'] . $merchantOrderId . $amount . $config['api_key']);
+
+            $payload = [
+                'merchantCode' => $config['merchant_id'],
+                'paymentAmount' => $amount,
+                'paymentMethod' => $duitkuMethod,
+                'merchantOrderId' => $merchantOrderId,
+                'productDetails' => $productTitle,
+                'customerVaName' => $vaName,
+                'email' => $buyerEmail,
+                'phoneNumber' => $buyerPhone,
+                'itemDetails' => [[
+                    'name' => $productTitle,
+                    'price' => $amount,
+                    'quantity' => 1,
+                ]],
+                'callbackUrl' => $callbackUrl,
+                'returnUrl' => $returnUrl,
+                'signature' => $signature,
+                'expiryPeriod' => 60,
+            ];
+
+            try {
+                $response = Http::timeout(15)->post($endpoint, $payload);
+                $data = $response->json();
+
+                if ($response->successful() && is_array($data) && (($data['statusCode'] ?? '') === '00')) {
+                    $vaOrCode = $data['vaNumber'] ?? null;
+                    $qrString = $data['qrString'] ?? null;
+                    $paymentUrl = $data['paymentUrl'] ?? null;
+                    $reference = $data['reference'] ?? $merchantOrderId;
+                    $finalAmount = (int) round((float) ($data['amount'] ?? $amount));
+
+                    $instructions = match ($resolvedGroup) {
+                        'E-Wallet & QR' => [
+                            'Buka aplikasi m-Banking atau E-Wallet (GoPay, OVO, DANA, ShopeePay, LinkAja, QRIS Bank).',
+                            'Scan kode QR di atas (atau buka tautan pembayaran Duitku).',
+                            'Pastikan nominal sesuai: Rp ' . number_format($finalAmount, 0, ',', '.') . '.',
+                            'Voucher akan otomatis muncul di halaman ini beberapa detik setelah pembayaran sukses.',
+                        ],
+                        'Convenience Store' => [
+                            'Kunjungi gerai ' . $resolvedName . ' terdekat.',
+                            'Berikan Kode Pembayaran kepada kasir: ' . ($vaOrCode ?: '-'),
+                            'Bayar sesuai nominal Rp ' . number_format($finalAmount, 0, ',', '.') . ' dan simpan struk.',
+                        ],
+                        default => [
+                            'Buka aplikasi m-Banking / Internet Banking / ATM untuk ' . $resolvedName . '.',
+                            'Pilih menu Virtual Account dan masukkan nomor VA: ' . ($vaOrCode ?: '-'),
+                            'Pastikan nama (' . $vaName . ') & nominal Rp ' . number_format($finalAmount, 0, ',', '.') . ' sudah sesuai.',
+                            'Setelah bayar, klik Cek Status Pembayaran (atau tunggu beberapa detik). Voucher tampil otomatis.',
+                        ],
+                    };
+
+                    $normalized = [
+                        'success' => true,
+                        'provider' => 'duitku',
+                        'environment' => $isProduction ? 'production' : 'sandbox',
+                        'reference' => $reference,
+                        'merchant_ref' => $merchantOrderId,
+                        'payment_method' => $resolvedName,
+                        'channel_code' => $resolvedCode,
+                        'group' => $resolvedGroup,
+                        'pay_code' => $vaOrCode,
+                        'qr_string' => $qrString,
+                        'checkout_url' => $paymentUrl,
+                        'amount' => $finalAmount,
+                        'expired_time' => now()->addMinutes(60)->timestamp,
+                        'instructions' => $instructions,
+                    ];
+
+                    $order->update([
+                        'payment_provider' => 'duitku',
+                        'payment_channel' => $resolvedCode,
+                        'payment_ref' => $reference,
+                        'payment_url' => $paymentUrl,
+                        'pay_code' => $vaOrCode,
+                        'qr_string' => $qrString,
+                        'payment_payload' => json_encode($normalized),
+                        'expires_at' => now()->addMinutes(60),
+                    ]);
+
+                    return $normalized;
+                }
+
+                $apiMsg = is_array($data)
+                    ? ($data['Message'] ?? $data['statusMessage'] ?? $data['message'] ?? $response->body())
+                    : $response->body();
+                Log::warning('[HotspotGateway] Duitku create failed: ' . $response->body());
+                if ($isProduction) {
+                    return [
+                        'success' => false,
+                        'provider' => 'duitku',
+                        'channel_code' => $resolvedCode,
+                        'error' => 'Duitku menolak permintaan pembayaran: ' . mb_substr((string) $apiMsg, 0, 180),
+                    ];
+                }
+            } catch (\Throwable $e) {
+                Log::error('[HotspotGateway] Duitku Exception: ' . $e->getMessage());
+                if ($isProduction) {
+                    return [
+                        'success' => false,
+                        'provider' => 'duitku',
+                        'channel_code' => $resolvedCode,
+                        'error' => 'Koneksi ke server Duitku bermasalah. Silakan coba kembali.',
+                    ];
+                }
+            }
+        }
+
+        // 2. TRIPAY
+        if ($provider === 'tripay' && !empty($config['api_key']) && !empty($config['private_key'])) {
+            $endpoint = $isProduction
+                ? 'https://tripay.co.id/api/transaction/create'
+                : 'https://tripay.co.id/api-sandbox/transaction/create';
+            $signature = hash_hmac('sha256', $config['merchant_id'] . $merchantOrderId . $amount, $config['private_key']);
+
+            try {
+                $response = Http::withHeaders([
+                    'Authorization' => 'Bearer ' . $config['api_key'],
+                ])->timeout(15)->post($endpoint, [
+                    'method' => $requestedChannel === 'QRIS' ? 'QRISC' : $requestedChannel,
+                    'merchant_ref' => $merchantOrderId,
+                    'amount' => $amount,
+                    'customer_name' => $buyerName,
+                    'customer_email' => $buyerEmail,
+                    'customer_phone' => $buyerPhone,
+                    'order_items' => [[
+                        'sku' => $order->order_number,
+                        'name' => $productTitle,
+                        'price' => $amount,
+                        'quantity' => 1,
+                    ]],
+                    'callback_url' => $callbackUrl,
+                    'return_url' => $returnUrl,
+                    'expired_time' => time() + 3600,
+                    'signature' => $signature,
+                ]);
+
+                if ($response->successful()) {
+                    $data = $response->json('data') ?? [];
+                    $normalized = [
+                        'success' => true,
+                        'provider' => 'tripay',
+                        'reference' => $data['reference'] ?? $merchantOrderId,
+                        'merchant_ref' => $data['merchant_ref'] ?? $merchantOrderId,
+                        'payment_method' => $data['payment_name'] ?? $requestedChannel,
+                        'channel_code' => $requestedChannel,
+                        'checkout_url' => $data['checkout_url'] ?? null,
+                        'qr_string' => $data['qr_string'] ?? null,
+                        'pay_code' => $data['pay_code'] ?? null,
+                        'amount' => (int) ($data['amount'] ?? $amount),
+                        'expired_time' => $data['expired_time'] ?? (time() + 3600),
+                        'instructions' => $data['instructions'] ?? [],
+                    ];
+
+                    $order->update([
+                        'payment_provider' => 'tripay',
+                        'payment_channel' => $requestedChannel,
+                        'payment_ref' => $normalized['reference'],
+                        'payment_url' => $normalized['checkout_url'],
+                        'pay_code' => $normalized['pay_code'],
+                        'qr_string' => $normalized['qr_string'],
+                        'payment_payload' => json_encode($normalized),
+                        'expires_at' => now()->addMinutes(60),
+                    ]);
+
+                    return $normalized;
+                }
+                Log::warning('[HotspotGateway] Tripay create failed: ' . $response->body());
+                if ($isProduction) {
+                    return ['success' => false, 'provider' => 'tripay', 'error' => 'Gagal membuat transaksi Tripay.'];
+                }
+            } catch (\Throwable $e) {
+                Log::error('[HotspotGateway] Tripay Exception: ' . $e->getMessage());
+                if ($isProduction) {
+                    return ['success' => false, 'provider' => 'tripay', 'error' => 'Koneksi Tripay bermasalah.'];
+                }
+            }
+        }
+
+        // 3. MIDTRANS
+        if ($provider === 'midtrans' && !empty($config['api_key'])) {
+            $endpoint = $isProduction
+                ? 'https://app.midtrans.com/snap/v1/transactions'
+                : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
+            try {
+                $response = Http::withHeaders([
+                    'Authorization' => 'Basic ' . base64_encode($config['api_key'] . ':'),
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
+                ])->timeout(15)->post($endpoint, [
+                    'transaction_details' => [
+                        'order_id' => $merchantOrderId,
+                        'gross_amount' => $amount,
+                    ],
+                    'customer_details' => [
+                        'first_name' => $buyerName,
+                        'email' => $buyerEmail,
+                        'phone' => $buyerPhone,
+                    ],
+                    'callbacks' => [
+                        'finish' => $returnUrl,
+                    ],
+                ]);
+                if ($response->successful()) {
+                    $data = $response->json();
+                    $normalized = [
+                        'success' => true,
+                        'provider' => 'midtrans',
+                        'reference' => $merchantOrderId,
+                        'merchant_ref' => $merchantOrderId,
+                        'payment_method' => $requestedChannel,
+                        'channel_code' => $requestedChannel,
+                        'checkout_url' => $data['redirect_url'] ?? null,
+                        'amount' => $amount,
+                        'expired_time' => time() + 3600,
+                        'instructions' => ['Klik tombol Buka Halaman Pembayaran Midtrans lalu selesaikan pembayaran.'],
+                    ];
+                    $order->update([
+                        'payment_provider' => 'midtrans',
+                        'payment_channel' => $requestedChannel,
+                        'payment_ref' => $merchantOrderId,
+                        'payment_url' => $normalized['checkout_url'],
+                        'payment_payload' => json_encode($normalized),
+                        'expires_at' => now()->addMinutes(60),
+                    ]);
+                    return $normalized;
+                }
+                if ($isProduction) {
+                    return ['success' => false, 'provider' => 'midtrans', 'error' => 'Gagal membuat transaksi Midtrans.'];
+                }
+            } catch (\Throwable $e) {
+                if ($isProduction) {
+                    return ['success' => false, 'provider' => 'midtrans', 'error' => 'Koneksi Midtrans bermasalah.'];
+                }
+            }
+        }
+
+        // 4. XENDIT
+        if ($provider === 'xendit' && !empty($config['api_key'])) {
+            try {
+                $response = Http::withHeaders([
+                    'Authorization' => 'Basic ' . base64_encode($config['api_key'] . ':'),
+                    'Content-Type' => 'application/json',
+                ])->timeout(15)->post('https://api.xendit.co/v2/invoices', [
+                    'external_id' => $merchantOrderId,
+                    'amount' => $amount,
+                    'payer_email' => $buyerEmail,
+                    'description' => $productTitle,
+                    'invoice_duration' => 3600,
+                    'customer' => [
+                        'given_names' => $buyerName,
+                        'mobile_number' => $buyerPhone,
+                    ],
+                    'success_redirect_url' => $returnUrl,
+                    'failure_redirect_url' => $returnUrl,
+                ]);
+                if ($response->successful()) {
+                    $data = $response->json();
+                    $normalized = [
+                        'success' => true,
+                        'provider' => 'xendit',
+                        'reference' => $data['id'] ?? $merchantOrderId,
+                        'merchant_ref' => $merchantOrderId,
+                        'payment_method' => $requestedChannel,
+                        'channel_code' => $requestedChannel,
+                        'checkout_url' => $data['invoice_url'] ?? null,
+                        'amount' => $amount,
+                        'expired_time' => time() + 3600,
+                        'instructions' => ['Klik tombol Buka Halaman Pembayaran Xendit lalu selesaikan pembayaran.'],
+                    ];
+                    $order->update([
+                        'payment_provider' => 'xendit',
+                        'payment_channel' => $requestedChannel,
+                        'payment_ref' => $normalized['reference'],
+                        'payment_url' => $normalized['checkout_url'],
+                        'payment_payload' => json_encode($normalized),
+                        'expires_at' => now()->addMinutes(60),
+                    ]);
+                    return $normalized;
+                }
+                if ($isProduction) {
+                    return ['success' => false, 'provider' => 'xendit', 'error' => 'Gagal membuat transaksi Xendit.'];
+                }
+            } catch (\Throwable $e) {
+                if ($isProduction) {
+                    return ['success' => false, 'provider' => 'xendit', 'error' => 'Koneksi Xendit bermasalah.'];
+                }
+            }
+        }
+
+        if ($provider === 'none') {
+            return [
+                'success' => false,
+                'provider' => 'none',
+                'error' => 'Payment Gateway belum diaktifkan oleh Admin ISP.',
+            ];
+        }
+
+        if ($isProduction && $provider !== 'simulator') {
+            return [
+                'success' => false,
+                'provider' => $provider,
+                'error' => 'Konfigurasi Payment Gateway (' . strtoupper($provider) . ') belum lengkap untuk transaksi production.',
+            ];
+        }
+
+        // Sandbox Simulator fallback
+        $codePrefix = match ($requestedChannel) {
+            'BCAVA' => '7000',
+            'BRIVA' => '1280',
+            'BNIVA' => '8808',
+            'MANDIRIVA' => '8950',
+            'PERMATAVA' => '8528',
+            'CIMBVA' => '2020',
+            'BSIVA' => '9000',
+            'ALFAMART' => '1100',
+            'INDOMARET' => '2200',
+            default => '9901',
+        };
+        $payCode = $codePrefix . str_pad((string) $order->id, 8, '0', STR_PAD_LEFT);
+        $qrString = '00020101021226580014ID.VIZBILL.HS0118936009110022000' . str_pad((string) $order->id, 4, '0', STR_PAD_LEFT);
+        $simData = [
+            'success' => true,
+            'provider' => 'simulator',
+            'environment' => 'sandbox',
+            'reference' => $merchantOrderId,
+            'merchant_ref' => $merchantOrderId,
+            'payment_method' => $requestedChannel,
+            'channel_code' => $requestedChannel,
+            'pay_code' => $payCode,
+            'qr_string' => $qrString,
+            'checkout_url' => $returnUrl,
+            'amount' => $amount,
+            'expired_time' => time() + 3600,
+            'instructions' => [
+                'Mode Simulator Sandbox aktif (bukan transaksi uang asli).',
+                'Kode pembayaran / QR dummy siap diuji menggunakan tombol Simulasi Bayar Sukses.',
+            ],
+        ];
+
+        $order->update([
+            'payment_provider' => 'simulator',
+            'payment_channel' => $requestedChannel,
+            'payment_ref' => $merchantOrderId,
+            'payment_url' => $returnUrl,
+            'pay_code' => $payCode,
+            'qr_string' => $qrString,
+            'payment_payload' => json_encode($simData),
+            'expires_at' => now()->addMinutes(60),
+        ]);
+
+        return $simData;
+    }
+
+    /**
+     * Cek status transaksi Duitku untuk order pembelian voucher hotspot.
+     */
+    public function checkHotspotOrderDuitkuStatus(HotspotVoucherOrder $order): array
+    {
+        if ($order->status === 'paid') {
+            return [
+                'paid' => true,
+                'status' => '00',
+                'message' => 'Pembayaran lunas dan voucher sudah diterbitkan.',
+            ];
+        }
+
+        $config = $this->getConfig($order->company_id);
+        if (($config['provider'] ?? 'none') !== 'duitku' || empty($config['merchant_id']) || empty($config['api_key'])) {
+            return [
+                'paid' => false,
+                'status' => 'PENDING',
+                'message' => 'Menunggu konfirmasi otomatis dari Payment Gateway.',
+            ];
+        }
+
+        $stored = json_decode((string) ($order->payment_payload ?? '{}'), true);
+        $merchantOrderId = $stored['merchant_ref'] ?? $stored['merchantOrderId'] ?? $order->payment_ref ?? null;
+        if (!$merchantOrderId) {
+            return [
+                'paid' => false,
+                'status' => 'NO_ORDER',
+                'message' => 'Transaksi pembayaran belum dibuat.',
+            ];
+        }
+
+        $isProduction = ($config['environment'] ?? 'sandbox') === 'production';
+        $endpoint = $isProduction
+            ? 'https://passport.duitku.com/webapi/api/merchant/transactionStatus'
+            : 'https://sandbox.duitku.com/webapi/api/merchant/transactionStatus';
+
+        $signature = md5($config['merchant_id'] . $merchantOrderId . $config['api_key']);
+
+        try {
+            $response = Http::timeout(12)->post($endpoint, [
+                'merchantCode' => $config['merchant_id'],
+                'merchantOrderId' => $merchantOrderId,
+                'signature' => $signature,
+            ]);
+            $data = $response->json();
+
+            if ($response->successful() && is_array($data)) {
+                $statusCode = (string) ($data['statusCode'] ?? '');
+
+                if ($statusCode === '00') {
+                    $settled = $this->settleHotspotOrder($order, [
+                        'channel' => $order->payment_channel ?? ($stored['channel_code'] ?? 'DUITKU'),
+                        'reference' => $data['reference'] ?? $order->payment_ref ?? $merchantOrderId,
+                        'paid_amount' => $data['amount'] ?? null,
+                    ]);
+
+                    return [
+                        'paid' => $settled,
+                        'status' => '00',
+                        'message' => $settled
+                            ? 'Pembayaran diterima! Voucher WiFi siap digunakan.'
+                            : 'Pembayaran diterima, tetapi penerbitan voucher gagal. Hubungi admin.',
+                    ];
+                }
+
+                if ($statusCode === '01') {
+                    return [
+                        'paid' => false,
+                        'status' => '01',
+                        'message' => 'Menunggu pembayaran masuk dari Duitku.',
+                    ];
+                }
+
+                if ($statusCode === '02') {
+                    $order->update(['status' => 'expired']);
+                    return [
+                        'paid' => false,
+                        'status' => '02',
+                        'expired' => true,
+                        'message' => 'Waktu pembayaran sudah habis (kadaluarsa). Silakan buat pesanan baru.',
+                    ];
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[HotspotGateway] Duitku status check error: ' . $e->getMessage());
+        }
+
+        return [
+            'paid' => false,
+            'status' => 'PENDING',
+            'message' => 'Menunggu konfirmasi pembayaran.',
+        ];
+    }
+
+    /**
+     * Terbitkan voucher hotspot secara idempotent dan atomic setelah pembayaran terverifikasi LUNAS.
+     */
+    public function settleHotspotOrder(HotspotVoucherOrder $order, array $payload = []): bool
+    {
+        $channel = strtoupper((string) ($payload['channel'] ?? $order->payment_channel ?? 'PAYMENT_GATEWAY'));
+        $refId = (string) ($payload['reference'] ?? $order->payment_ref ?? ('HS-' . time()));
+
+        $radiusSvc = app(RadiusService::class);
+        $createdVouchers = [];
+        $profile = null;
+        $lockedOrder = null;
+
+        DB::beginTransaction();
+        try {
+            $lockedOrder = HotspotVoucherOrder::where('id', $order->id)->lockForUpdate()->first();
+            if (!$lockedOrder) {
+                DB::rollBack();
+                return false;
+            }
+
+            if ($lockedOrder->status === 'paid') {
+                DB::commit();
+                return true;
+            }
+
+            $expectedTotal = (int) round((float) $lockedOrder->total_amount);
+            if (isset($payload['paid_amount']) && is_numeric($payload['paid_amount'])) {
+                $paidAmount = (int) round((float) $payload['paid_amount']);
+                if ($paidAmount > 0 && $paidAmount + 1 < $expectedTotal) {
+                    DB::rollBack();
+                    Log::warning('[HotspotGateway] Rejected underpaid hotspot order', [
+                        'order_number' => $lockedOrder->order_number,
+                        'expected' => $expectedTotal,
+                        'paid' => $paidAmount,
+                    ]);
+                    return false;
+                }
+            }
+
+            $profile = VoucherProfile::find($lockedOrder->voucher_profile_id);
+            if (!$profile) {
+                DB::rollBack();
+                Log::error('[HotspotGateway] Missing VoucherProfile on order ' . $lockedOrder->order_number);
+                return false;
+            }
+
+            $qty = max(1, (int) $lockedOrder->quantity);
+            $generatedIds = [];
+            for ($i = 0; $i < $qty; $i++) {
+                $code = $this->generateUniqueHotspotVoucherCode($radiusSvc);
+                $voucher = Voucher::create([
+                    'company_id' => $lockedOrder->company_id ?: 1,
+                    'voucher_profile_id' => $profile->id,
+                    'sell_price' => (float) $profile->price,
+                    'fee_reseller' => 0,
+                    'reseller_id' => null,
+                    'customer_id' => null,
+                    'code' => $code,
+                    'username' => $code,
+                    'password' => $code,
+                    'buyer_name' => $lockedOrder->buyer_name,
+                    'buyer_phone' => $lockedOrder->buyer_phone,
+                    'status' => 'available',
+                    'is_active' => true,
+                    'is_free' => false,
+                    'payment_method' => 'payment_gateway',
+                ]);
+                $createdVouchers[] = $voucher;
+                $generatedIds[] = $voucher->id;
+            }
+
+            $lockedOrder->update([
+                'status' => 'paid',
+                'paid_at' => Carbon::now(),
+                'payment_channel' => $channel,
+                'payment_ref' => $refId,
+                'voucher_ids' => $generatedIds,
+            ]);
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('[HotspotGateway] Settle HotspotOrder failed: ' . $e->getMessage());
+            return false;
+        }
+
+        if ($profile && !empty($createdVouchers)) {
+            try {
+                $radiusSvc->ensureVoucherProfileGroupSynced($profile);
+                $radiusSvc->syncVouchers(collect($createdVouchers));
+            } catch (\Throwable $e) {
+                Log::warning('[HotspotGateway] RADIUS sync warning on order ' . $lockedOrder->order_number . ': ' . $e->getMessage());
+            }
+        }
+
+        if ($lockedOrder && !empty($lockedOrder->buyer_phone) && !$lockedOrder->wa_sent_at && !empty($createdVouchers)) {
+            $this->sendHotspotOrderWhatsappReceipt($lockedOrder, $profile, $createdVouchers);
+        }
+
+        Log::info("[HotspotGateway] Order {$lockedOrder->order_number} settled ({$channel} / {$refId}) -> " . count($createdVouchers) . " voucher(s).");
+
+        return true;
+    }
+
+    protected function generateUniqueHotspotVoucherCode(RadiusService $radiusSvc): string
+    {
+        for ($attempt = 0; $attempt < 25; $attempt++) {
+            $candidate = 'HS' . strtoupper(Str::random(6));
+            $exists = Voucher::withoutGlobalScopes()
+                ->where(function ($q) use ($candidate) {
+                    $q->where('code', $candidate)->orWhere('username', $candidate);
+                })
+                ->exists();
+            if ($exists) {
+                continue;
+            }
+            if ($radiusSvc->isUsernameTakenAcrossSystem($candidate)) {
+                continue;
+            }
+            return $candidate;
+        }
+
+        return 'HS' . strtoupper(Str::random(8));
+    }
+
+    protected function sendHotspotOrderWhatsappReceipt(HotspotVoucherOrder $order, ?VoucherProfile $profile, array $vouchers): void
+    {
+        try {
+            if (Setting::get('wa_enabled', '0') !== '1') {
+                return;
+            }
+
+            $wa = app(WhatsAppGatewayService::class);
+            $status = $wa->getStatus();
+            if (empty($status['connected'])) {
+                return;
+            }
+
+            $companyName = Setting::get('company_name', 'WiFi Hotspot');
+            $lines = [
+                "*VOUCHER WIFI {$companyName}*",
+                "Pesanan: {$order->order_number}",
+                'Paket: ' . ($profile?->name ?? 'Hotspot') . ' (' . ($profile?->duration ?? '-') . ')',
+                'Total Bayar: Rp ' . number_format((float) $order->total_amount, 0, ',', '.'),
+                '',
+                '*Kode Voucher / Login Anda:*',
+            ];
+            foreach ($vouchers as $idx => $v) {
+                $num = count($vouchers) > 1 ? ($idx + 1) . '. ' : '';
+                $lines[] = "{$num}`{$v->username}`";
+            }
+            $lines[] = '';
+            $lines[] = 'Masukkan kode di atas pada halaman login WiFi Hotspot Anda. Terima kasih!';
+
+            $res = $wa->sendMessage((string) $order->buyer_phone, implode("\n", $lines));
+            if (!empty($res['success'])) {
+                $order->update(['wa_sent_at' => Carbon::now()]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[HotspotGateway] WA receipt failed: ' . $e->getMessage());
+        }
     }
 }

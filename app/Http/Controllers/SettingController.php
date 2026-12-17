@@ -158,6 +158,11 @@ class SettingController extends Controller
             'pg_api_key' => Setting::get('pg_api_key', ''),
             'pg_private_key' => Setting::get('pg_private_key', ''),
             'pg_callback_token' => Setting::get('pg_callback_token', ''),
+            'hotspot_portal_enabled' => Setting::get('hotspot_portal_enabled', '1') === '1',
+            'hotspot_portal_title' => Setting::get('hotspot_portal_title', 'Beli Voucher WiFi Hotspot'),
+            'hotspot_fee_qris_percent' => Setting::get('hotspot_fee_qris_percent', '0.7'),
+            'hotspot_fee_va_fixed' => Setting::get('hotspot_fee_va_fixed', '3500'),
+            'hotspot_fee_retail_fixed' => Setting::get('hotspot_fee_retail_fixed', '5000'),
             'tax_ppn' => Setting::get('tax_ppn', '0'),
             'tax_bhp' => Setting::get('tax_bhp', '0'),
             'tax_uso' => Setting::get('tax_uso', '0'),
@@ -715,6 +720,11 @@ class SettingController extends Controller
             'pg_api_key' => 'nullable|string',
             'pg_private_key' => 'nullable|string',
             'pg_callback_token' => 'nullable|string',
+            'hotspot_portal_enabled' => 'nullable|boolean',
+            'hotspot_portal_title' => 'nullable|string|max:120',
+            'hotspot_fee_qris_percent' => 'nullable|numeric|min:0|max:20',
+            'hotspot_fee_va_fixed' => 'nullable|numeric|min:0|max:100000',
+            'hotspot_fee_retail_fixed' => 'nullable|numeric|min:0|max:100000',
             'tax_ppn' => 'nullable|numeric|min:0|max:100',
             'tax_bhp' => 'nullable|numeric|min:0|max:100',
             'tax_uso' => 'nullable|numeric|min:0|max:100',
@@ -784,6 +794,21 @@ class SettingController extends Controller
         }
         if ($request->has('pg_callback_token')) {
             Setting::set('pg_callback_token', $request->pg_callback_token ?? '');
+        }
+        if ($request->has('hotspot_portal_enabled')) {
+            Setting::set('hotspot_portal_enabled', $request->boolean('hotspot_portal_enabled') ? '1' : '0');
+        }
+        if ($request->has('hotspot_portal_title')) {
+            Setting::set('hotspot_portal_title', trim((string) ($request->hotspot_portal_title ?: 'Beli Voucher WiFi Hotspot')));
+        }
+        if ($request->has('hotspot_fee_qris_percent')) {
+            Setting::set('hotspot_fee_qris_percent', (string) ($request->hotspot_fee_qris_percent ?? '0.7'));
+        }
+        if ($request->has('hotspot_fee_va_fixed')) {
+            Setting::set('hotspot_fee_va_fixed', (string) ($request->hotspot_fee_va_fixed ?? '3500'));
+        }
+        if ($request->has('hotspot_fee_retail_fixed')) {
+            Setting::set('hotspot_fee_retail_fixed', (string) ($request->hotspot_fee_retail_fixed ?? '5000'));
         }
 
         $section = $request->input('_section');

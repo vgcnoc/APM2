@@ -569,6 +569,98 @@
 
                         <hr class="border-gray-100 border-dashed">
 
+                        <!-- 5B. Portal Beli Voucher Hotspot Mandiri (Login Page MikroTik) -->
+                        <div class="space-y-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
+                                    </div>
+                                    <div>
+                                        <h3 class="text-lg font-bold text-gray-900">Portal Beli Voucher Login Page (Self-Service)</h3>
+                                        <p class="text-[11px] text-gray-500 mt-0.5">Pembeli di halaman login WiFi Hotspot membeli voucher langsung via Payment Gateway dengan biaya layanan <strong>ditanggung pembeli</strong>.</p>
+                                    </div>
+                                </div>
+                                <a :href="hotspotPortalUrl" target="_blank" class="px-3 py-1.5 text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-colors inline-flex items-center gap-1.5 self-start sm:self-auto">
+                                    Buka Portal /hotspot/beli &nearr;
+                                </a>
+                            </div>
+
+                            <div class="p-4 bg-slate-50/70 rounded-xl border border-slate-200 space-y-4">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div>
+                                        <div class="text-xs font-bold text-gray-800">Status Portal Pembelian Mandiri</div>
+                                        <div class="text-[11px] text-gray-500">Aktifkan agar halaman <span class="font-mono">/hotspot/beli</span> dapat menerima pesanan otomatis 24 jam.</div>
+                                    </div>
+                                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" v-model="form.hotspot_portal_enabled" class="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4">
+                                        <span class="text-xs font-bold" :class="form.hotspot_portal_enabled ? 'text-emerald-700' : 'text-gray-500'">
+                                            {{ form.hotspot_portal_enabled ? 'Aktif' : 'Nonaktif' }}
+                                        </span>
+                                    </label>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div class="md:col-span-2">
+                                        <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Judul Halaman Portal</label>
+                                        <input type="text" v-model="form.hotspot_portal_title" class="form-input block w-full rounded-lg border-gray-300 focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm" placeholder="Beli Voucher WiFi Hotspot">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Biaya Gateway QRIS / E-Wallet (%)</label>
+                                        <input type="number" step="0.1" min="0" max="20" v-model.number="form.hotspot_fee_qris_percent" class="form-input block w-full rounded-lg border-gray-300 focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm font-mono">
+                                        <p class="text-[10px] text-gray-400 mt-1">Persentase biaya yang dibebankan ke pembeli (default 0.7%).</p>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Biaya Gateway Virtual Account (Rp)</label>
+                                        <input type="number" step="100" min="0" v-model.number="form.hotspot_fee_va_fixed" class="form-input block w-full rounded-lg border-gray-300 focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm font-mono">
+                                        <p class="text-[10px] text-gray-400 mt-1">Dipakai jika API gateway tidak mengembalikan fee channel (default Rp 3.500).</p>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Biaya Gerai Alfamart / Indomaret (Rp)</label>
+                                        <input type="number" step="100" min="0" v-model.number="form.hotspot_fee_retail_fixed" class="form-input block w-full rounded-lg border-gray-300 focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm font-mono">
+                                    </div>
+                                </div>
+
+                                <!-- Integration Snippet Box -->
+                                <div class="p-3.5 bg-white rounded-xl border border-indigo-100 space-y-3">
+                                    <div>
+                                        <div class="flex items-center justify-between gap-2 mb-1">
+                                            <span class="text-[11px] font-bold text-indigo-900">1. Tombol untuk MikroTik login.html</span>
+                                            <button type="button" @click="copyHotspotSnippet(hotspotLoginSnippet, 'Kode tombol login.html')" class="px-2.5 py-1 text-[10px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-md cursor-pointer">
+                                                Salin HTML
+                                            </button>
+                                        </div>
+                                        <pre class="text-[10px] font-mono bg-slate-900 text-emerald-300 p-2.5 rounded-lg overflow-x-auto select-all">{{ hotspotLoginSnippet }}</pre>
+                                    </div>
+                                    <div>
+                                        <div class="flex items-center justify-between gap-2 mb-1">
+                                            <span class="text-[11px] font-bold text-indigo-900">2. Script Walled Garden MikroTik (Terminal)</span>
+                                            <button type="button" @click="copyHotspotSnippet(mikrotikWalledGarden, 'Script Walled Garden')" class="px-2.5 py-1 text-[10px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-md cursor-pointer">
+                                                Salin Script
+                                            </button>
+                                        </div>
+                                        <pre class="text-[10px] font-mono bg-slate-900 text-sky-300 p-2.5 rounded-lg overflow-x-auto select-all">{{ mikrotikWalledGarden }}</pre>
+                                        <p class="text-[10px] text-amber-700 mt-1">
+                                            Catatan: Untuk Duitku saat ini minimal transaksi adalah <strong>Rp 10.000</strong>. Pembeli paket di bawah Rp 10.000 akan diarahkan menaikkan jumlah voucher hingga total &ge; Rp 10.000.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center justify-between pt-1">
+                                <Transition name="fade">
+                                    <span v-if="savedSection === 'hotspot_portal'" class="text-xs font-semibold text-emerald-600 flex items-center gap-1.5 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200">
+                                        Portal hotspot tersimpan!
+                                    </span>
+                                </Transition>
+                                <button type="button" @click="saveSection('hotspot_portal', 'Portal Beli Voucher Hotspot')" :disabled="savingSection !== null" class="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 disabled:opacity-50 text-white text-xs font-semibold rounded-xl shadow-sm transition-all cursor-pointer">
+                                    {{ savingSection === 'hotspot_portal' ? 'Menyimpan...' : 'Simpan Portal Hotspot' }}
+                                </button>
+                            </div>
+                        </div>
+
+                        <hr class="border-gray-100 border-dashed">
+
                         <!-- 6. Template & Desain Invoice -->
                         <div class="space-y-4">
                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
@@ -1068,6 +1160,11 @@ const props = defineProps({
     pg_api_key: String,
     pg_private_key: String,
     pg_callback_token: String,
+    hotspot_portal_enabled: Boolean,
+    hotspot_portal_title: String,
+    hotspot_fee_qris_percent: [String, Number],
+    hotspot_fee_va_fixed: [String, Number],
+    hotspot_fee_retail_fixed: [String, Number],
     tax_ppn: [String, Number],
     tax_bhp: [String, Number],
     tax_uso: [String, Number],
@@ -1090,6 +1187,11 @@ const form = useForm({
     pg_api_key: props.pg_api_key || '',
     pg_private_key: props.pg_private_key || '',
     pg_callback_token: props.pg_callback_token || '',
+    hotspot_portal_enabled: props.hotspot_portal_enabled !== undefined ? props.hotspot_portal_enabled : true,
+    hotspot_portal_title: props.hotspot_portal_title || 'Beli Voucher WiFi Hotspot',
+    hotspot_fee_qris_percent: props.hotspot_fee_qris_percent ?? 0.7,
+    hotspot_fee_va_fixed: props.hotspot_fee_va_fixed ?? 3500,
+    hotspot_fee_retail_fixed: props.hotspot_fee_retail_fixed ?? 5000,
     tax_ppn: props.tax_ppn !== undefined ? props.tax_ppn : 0,
     tax_bhp: props.tax_bhp !== undefined ? props.tax_bhp : 0,
     tax_uso: props.tax_uso !== undefined ? props.tax_uso : 0,
@@ -1110,6 +1212,26 @@ watch(() => props.pg_merchant_id, (val) => { form.pg_merchant_id = val || ''; })
 watch(() => props.pg_api_key, (val) => { form.pg_api_key = val || ''; });
 watch(() => props.pg_private_key, (val) => { form.pg_private_key = val || ''; });
 watch(() => props.pg_callback_token, (val) => { form.pg_callback_token = val || ''; });
+watch(() => props.hotspot_portal_enabled, (val) => { if (val !== undefined) form.hotspot_portal_enabled = val; });
+watch(() => props.hotspot_portal_title, (val) => { if (val) form.hotspot_portal_title = val; });
+watch(() => props.hotspot_fee_qris_percent, (val) => { if (val !== undefined) form.hotspot_fee_qris_percent = val; });
+watch(() => props.hotspot_fee_va_fixed, (val) => { if (val !== undefined) form.hotspot_fee_va_fixed = val; });
+watch(() => props.hotspot_fee_retail_fixed, (val) => { if (val !== undefined) form.hotspot_fee_retail_fixed = val; });
+
+const portalOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://vizbill.viruzs.net';
+const portalHost = typeof window !== 'undefined' ? window.location.hostname : 'vizbill.viruzs.net';
+const hotspotPortalUrl = `${portalOrigin}/hotspot/beli`;
+const hotspotLoginSnippet = `<a href="${portalOrigin}/hotspot/beli?link_login=$(link-login-only-esc)&link_orig=$(link-orig-esc)&mac=$(mac-esc)&ip=$(ip-esc)" style="display:block;padding:12px 16px;background:#4f46e5;color:#fff;text-align:center;border-radius:10px;font-weight:bold;text-decoration:none;">Beli Voucher WiFi Online</a>`;
+const mikrotikWalledGarden = `/ip hotspot walled-garden\nadd dst-host=${portalHost} comment="Portal Beli Voucher"\nadd dst-host=*.duitku.com comment="Duitku Payment"\nadd dst-host=passport.duitku.com comment="Duitku Payment"`;
+
+const copyHotspotSnippet = async (text, label) => {
+    try {
+        await navigator.clipboard.writeText(text);
+        Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `${label} disalin!`, showConfirmButton: false, timer: 2000 });
+    } catch {
+        Swal.fire({ icon: 'info', title: label, text: 'Silakan salin kode secara manual dari kotak hitam.' });
+    }
+};
 watch(() => props.tax_ppn, (val) => { form.tax_ppn = val !== undefined ? val : 0; });
 watch(() => props.tax_bhp, (val) => { form.tax_bhp = val !== undefined ? val : 0; });
 watch(() => props.invoice_template, (val) => { if (val) form.invoice_template = val; });
@@ -1373,6 +1495,12 @@ function saveSection(sectionKey, sectionLabel) {
         payload.pg_api_key = form.pg_api_key;
         payload.pg_private_key = form.pg_private_key;
         payload.pg_callback_token = form.pg_callback_token;
+    } else if (sectionKey === 'hotspot_portal') {
+        payload.hotspot_portal_enabled = form.hotspot_portal_enabled;
+        payload.hotspot_portal_title = form.hotspot_portal_title;
+        payload.hotspot_fee_qris_percent = form.hotspot_fee_qris_percent;
+        payload.hotspot_fee_va_fixed = form.hotspot_fee_va_fixed;
+        payload.hotspot_fee_retail_fixed = form.hotspot_fee_retail_fixed;
     } else if (sectionKey === 'template') {
         payload.invoice_template = form.invoice_template;
     } else {

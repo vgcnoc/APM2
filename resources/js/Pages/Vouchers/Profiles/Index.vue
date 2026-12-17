@@ -523,6 +523,21 @@
                             </div>
                             <p v-if="form.errors.shared_users" class="text-xs text-red-500 mt-1">{{ form.errors.shared_users }}</p>
                         </div>
+
+                        <!-- SECTION 6: VISIBILITAS PORTAL BELI MANDIRI -->
+                        <div v-if="!form.is_customer_free && !isUnlimitedSelected" class="p-4 bg-emerald-50/70 dark:bg-emerald-950/30 rounded-2xl border border-emerald-200 dark:border-emerald-800/60">
+                            <label class="flex items-start gap-3 cursor-pointer">
+                                <input type="checkbox" v-model="form.is_public_hotspot" class="mt-0.5 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4">
+                                <div>
+                                    <div class="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                                        Tampilkan di Portal Beli Voucher Login Page (/hotspot/beli)
+                                    </div>
+                                    <p class="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
+                                        Jika dicentang, pembeli yang terhubung ke WiFi Hotspot dapat membeli paket ini secara mandiri melalui halaman portal login MikroTik.
+                                    </p>
+                                </div>
+                            </label>
+                        </div>
                     </form>
                 </div>
 
@@ -967,6 +982,7 @@ const form = useForm({
     limit_rate: '',
     shared_users: 1,
     is_customer_free: false,
+    is_public_hotspot: true,
     description: '',
 });
 
@@ -1032,6 +1048,7 @@ const openCreateModal = () => {
     form.fee_reseller = 0;
     form.fee_admin = 0;
     form.fee_partner = 0;
+    form.is_public_hotspot = true;
     showModal.value = true;
     nextTick(() => {
         if (modalBodyRef.value) {
@@ -1054,6 +1071,7 @@ const openEditModal = (profile) => {
     form.limit_rate = profile.limit_rate;
     form.shared_users = profile.shared_users || 1;
     form.is_customer_free = !!profile.is_customer_free;
+    form.is_public_hotspot = profile.is_public_hotspot !== undefined ? !!profile.is_public_hotspot : true;
     form.description = profile.description;
     showModal.value = true;
     nextTick(() => {

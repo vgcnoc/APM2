@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\HotspotVoucherOrder;
 use App\Models\Invoice;
 use App\Models\Reseller;
 use App\Services\PaymentGatewayService;
@@ -503,6 +504,61 @@ class PaymentGatewayController extends Controller
     }
 
     /**
+     * Cari Order Pembelian Voucher Hotspot berdasarkan reference / merchantOrderId / order_number
+     */
+    protected function findHotspotOrderByGatewayRefs(?string $reference, ?string $orderId = null): ?HotspotVoucherOrder
+    {
+        $refs = array_values(array_filter(array_unique([
+            $reference ? trim($reference) : null,
+            $orderId ? trim($orderId) : null,
+        ])));
+
+        $orderNumber = $this->extractInvoiceNumber($orderId ?: $reference);
+        if (empty($refs) && !$orderNumber) {
+            return null;
+        }
+
+        return HotspotVoucherOrder::query()
+            ->where(function ($q) use ($refs, $orderNumber, $orderId) {
+                if (!empty($refs)) {
+                    $q->whereIn('payment_ref', $refs);
+                }
+                if ($orderNumber) {
+                    $q->orWhere('order_number', $orderNumber);
+                }
+                if ($orderId) {
+                    $q->orWhere('payment_payload', 'like', '%' . $orderId . '%');
+                }
+            })
+            ->first();
+    }
+
+    /**
+     * Terapkan pelunasan webhook untuk Invoice ataupun HotspotVoucherOrder.
+     */
+    protected function settleWebhookTarget(
+        ?Invoice $prematchedInvoice,
+        ?HotspotVoucherOrder $prematchedOrder,
+        ?string $reference,
+        ?string $orderId,
+        array $payload
+    ): bool {
+        $invoice = $prematchedInvoice ?: $this->findInvoiceByGatewayRefs($reference, $orderId);
+        if ($invoice) {
+            $this->pgService->settleInvoice($invoice, $payload);
+            return true;
+        }
+
+        $hotspotOrder = $prematchedOrder ?: $this->findHotspotOrderByGatewayRefs($reference, $orderId);
+        if ($hotspotOrder) {
+            $this->pgService->settleHotspotOrder($hotspotOrder, $payload);
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * Webhook Callback dari Payment Gateway (Tripay, Midtrans, Xendit, Duitku, iPaymu, Paydisini, Mayar, dll)
      */
     public function callback(Request $request)
@@ -518,8 +574,17 @@ class PaymentGatewayController extends Controller
             is_scalar($refCandidate) ? (string) $refCandidate : null,
             is_scalar($orderCandidate) ? (string) $orderCandidate : null
         );
+        $matchedOrder = null;
         if ($matchedInvoice) {
             $companyId = $matchedInvoice->company_id;
+        } else {
+            $matchedOrder = $this->findHotspotOrderByGatewayRefs(
+                is_scalar($refCandidate) ? (string) $refCandidate : null,
+                is_scalar($orderCandidate) ? (string) $orderCandidate : null
+            );
+            if ($matchedOrder) {
+                $companyId = $matchedOrder->company_id;
+            }
         }
 
         $config = $this->pgService->getConfig($companyId);
@@ -544,14 +609,11 @@ class PaymentGatewayController extends Controller
             $status = strtoupper($scalar($data['status'] ?? ''));
 
             if ($status === 'PAID') {
-                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs($reference, $merchantRef);
-
-                if ($invoice) {
-                    $this->pgService->settleInvoice($invoice, [
-                        'channel' => $scalar($data['payment_method'] ?? '', 'QRIS'),
-                        'reference' => $reference !== '' ? $reference : $merchantRef,
-                        'paid_amount' => $data['amount_received'] ?? $data['total_amount'] ?? null,
-                    ]);
+                if ($this->settleWebhookTarget($matchedInvoice, $matchedOrder, $reference, $merchantRef, [
+                    'channel' => $scalar($data['payment_method'] ?? '', 'QRIS'),
+                    'reference' => $reference !== '' ? $reference : $merchantRef,
+                    'paid_amount' => $data['amount_received'] ?? $data['total_amount'] ?? null,
+                ])) {
                     return response()->json(['success' => true]);
                 }
             }
@@ -575,13 +637,11 @@ class PaymentGatewayController extends Controller
 
             $transactionStatus = $scalar($request->input('transaction_status'));
             if ($transactionStatus === 'settlement' || $transactionStatus === 'capture') {
-                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs($orderId, $orderId);
-                if ($invoice) {
-                    $this->pgService->settleInvoice($invoice, [
-                        'channel' => $scalar($request->input('payment_type'), 'QRIS'),
-                        'reference' => $scalar($request->input('transaction_id'), $orderId),
-                        'paid_amount' => is_numeric($grossAmount) ? (float) $grossAmount : null,
-                    ]);
+                if ($this->settleWebhookTarget($matchedInvoice, $matchedOrder, $orderId, $orderId, [
+                    'channel' => $scalar($request->input('payment_type'), 'QRIS'),
+                    'reference' => $scalar($request->input('transaction_id'), $orderId),
+                    'paid_amount' => is_numeric($grossAmount) ? (float) $grossAmount : null,
+                ])) {
                     return response()->json(['success' => true]);
                 }
             }
@@ -603,14 +663,11 @@ class PaymentGatewayController extends Controller
             if ($status === 'PAID') {
                 $externalId = $scalar($request->input('external_id'));
                 $xenditId = $scalar($request->input('id'));
-                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs($xenditId, $externalId);
-
-                if ($invoice) {
-                    $this->pgService->settleInvoice($invoice, [
-                        'channel' => $scalar($request->input('payment_method'), 'XENDIT'),
-                        'reference' => $xenditId !== '' ? $xenditId : $externalId,
-                        'paid_amount' => $request->input('paid_amount') ?? $request->input('amount'),
-                    ]);
+                if ($this->settleWebhookTarget($matchedInvoice, $matchedOrder, $xenditId, $externalId, [
+                    'channel' => $scalar($request->input('payment_method'), 'XENDIT'),
+                    'reference' => $xenditId !== '' ? $xenditId : $externalId,
+                    'paid_amount' => $request->input('paid_amount') ?? $request->input('amount'),
+                ])) {
                     return response()->json(['success' => true]);
                 }
             }
@@ -644,22 +701,19 @@ class PaymentGatewayController extends Controller
 
             if ($resultCode === '00') {
                 $reference = $scalar($request->input('reference'));
-                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs($reference, $merchantOrderId);
+                $rawCode = strtoupper($scalar($request->input('paymentCode'), 'DUITKU'));
+                $catalog = $this->pgService->getDuitkuChannelCatalog();
+                $friendlyChannel = $catalog[$rawCode]['code'] ?? $rawCode;
 
-                if ($invoice) {
-                    $rawCode = strtoupper($scalar($request->input('paymentCode'), 'DUITKU'));
-                    $catalog = $this->pgService->getDuitkuChannelCatalog();
-                    $friendlyChannel = $catalog[$rawCode]['code'] ?? $rawCode;
-
-                    $this->pgService->settleInvoice($invoice, [
-                        'channel' => $friendlyChannel,
-                        'reference' => $reference !== '' ? $reference : $merchantOrderId,
-                        'paid_amount' => is_numeric($amountRaw) ? (float) $amountRaw : null,
-                    ]);
+                if ($this->settleWebhookTarget($matchedInvoice, $matchedOrder, $reference, $merchantOrderId, [
+                    'channel' => $friendlyChannel,
+                    'reference' => $reference !== '' ? $reference : $merchantOrderId,
+                    'paid_amount' => is_numeric($amountRaw) ? (float) $amountRaw : null,
+                ])) {
                     return response()->json(['success' => true]);
                 }
 
-                Log::warning('[PaymentGateway Webhook] Duitku paid callback but invoice not found', [
+                Log::warning('[PaymentGateway Webhook] Duitku paid callback but target not found', [
                     'merchantOrderId' => $merchantOrderId,
                     'reference' => $reference,
                 ]);
@@ -691,14 +745,11 @@ class PaymentGatewayController extends Controller
             if ($status === 'berhasil') {
                 $trxId = $scalar($request->input('trx_id') ?: $request->input('sid'));
                 $reference = $scalar($request->input('reference'));
-                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs($trxId, $reference);
-
-                if ($invoice) {
-                    $this->pgService->settleInvoice($invoice, [
-                        'channel' => $scalar($request->input('channel'), 'IPAYMU'),
-                        'reference' => $trxId !== '' ? $trxId : $reference,
-                        'paid_amount' => $request->input('total') ?? $request->input('amount'),
-                    ]);
+                if ($this->settleWebhookTarget($matchedInvoice, $matchedOrder, $trxId, $reference, [
+                    'channel' => $scalar($request->input('channel'), 'IPAYMU'),
+                    'reference' => $trxId !== '' ? $trxId : $reference,
+                    'paid_amount' => $request->input('total') ?? $request->input('amount'),
+                ])) {
                     return response()->json(['success' => true]);
                 }
             }
@@ -721,14 +772,11 @@ class PaymentGatewayController extends Controller
 
             if ($status === 'Success') {
                 $payId = $scalar($request->input('pay_id'));
-                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs($payId, $uniqueCode);
-
-                if ($invoice) {
-                    $this->pgService->settleInvoice($invoice, [
-                        'channel' => $scalar($request->input('service_name'), 'PAYDISINI'),
-                        'reference' => $payId !== '' ? $payId : $uniqueCode,
-                        'paid_amount' => $request->input('amount'),
-                    ]);
+                if ($this->settleWebhookTarget($matchedInvoice, $matchedOrder, $payId, $uniqueCode, [
+                    'channel' => $scalar($request->input('service_name'), 'PAYDISINI'),
+                    'reference' => $payId !== '' ? $payId : $uniqueCode,
+                    'paid_amount' => $request->input('amount'),
+                ])) {
                     return response()->json(['success' => true, 'message' => 'Payment settled']);
                 }
             }
@@ -759,14 +807,11 @@ class PaymentGatewayController extends Controller
             if (in_array($event, ['payment.received', 'payment.success'], true)) {
                 $payloadData = is_array($request->input('data')) ? $request->input('data') : [];
                 $id = $scalar($payloadData['id'] ?? '');
-                $invoice = $matchedInvoice ?: ($id !== '' ? $this->findInvoiceByGatewayRefs($id, null) : null);
-
-                if ($invoice) {
-                    $this->pgService->settleInvoice($invoice, [
-                        'channel' => 'MAYAR',
-                        'reference' => $id,
-                        'paid_amount' => $payloadData['amount'] ?? null,
-                    ]);
+                if ($this->settleWebhookTarget($matchedInvoice, $matchedOrder, $id, null, [
+                    'channel' => 'MAYAR',
+                    'reference' => $id,
+                    'paid_amount' => $payloadData['amount'] ?? null,
+                ])) {
                     return response()->json(['success' => true]);
                 }
             }
