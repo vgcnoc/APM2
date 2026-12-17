@@ -2515,6 +2515,91 @@ class VoucherController extends Controller
     }
 
     /**
+     * Kick / putus paksa sesi aktif voucher (mendukung akun Reseller untuk vouchernya sendiri, maupun Admin/Staf).
+     * Membersihkan sesi aktif MikroTik, CoA Disconnect, cookie/host hotspot, dan sesi menggantung di radacct
+     * agar voucher yang nyangkut di perangkat lain bisa langsung login ulang di perangkat baru.
+     */
+    public function kickSession(Voucher $voucher)
+    {
+        $user = auth()->user();
+        $hasStaffPermission = $user && (
+            $user->isAdmin()
+            || $user->can('voucher_monitoring_btn_kick')
+            || $user->can('menu_vouchers_monitoring')
+            || $user->can('menu_vouchers')
+        );
+
+        $actorLabel = 'Admin/Staf';
+        if (!$hasStaffPermission) {
+            $reseller = $this->getOrCreateReseller($user);
+            if (!$reseller || !$reseller->is_active || (int) $voucher->reseller_id !== (int) $reseller->id) {
+                abort(403, 'Anda hanya dapat melakukan kick pada voucher milik akun reseller Anda sendiri.');
+            }
+            $actorLabel = 'Reseller #' . $reseller->id;
+        }
+
+        $voucher->loadMissing('customer');
+        $targets = array_values(array_unique(array_filter([
+            trim((string) ($voucher->username ?? '')),
+            trim((string) ($voucher->code ?? '')),
+        ])));
+
+        if (empty($targets)) {
+            return redirect()->back()->with('error', 'Voucher tidak memiliki username/kode yang valid.');
+        }
+
+        $radius = app(RadiusService::class);
+        $summary = $radius->forceDisconnectUsernames(
+            $voucher->customer,
+            $targets,
+            true,
+            false,
+            'Admin-Reset'
+        );
+
+        $hostsRemoved = (int) ($summary['hosts_removed'] ?? 0);
+        try {
+            \App\Models\AuditLog::createLog(
+                'Kick Voucher',
+                'Voucher',
+                ['voucher_id' => $voucher->id, 'code' => $voucher->code, 'usernames' => $targets, 'actor' => $actorLabel],
+                $summary,
+                "Kick Voucher {$voucher->code} oleh {$actorLabel}: CoA={$summary['coa_kicked']}, API={$summary['api_kicked']}, Cookie={$summary['cookies_removed']}, Host={$hostsRemoved}, RadAcct={$summary['radacct_closed']}"
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('[VOUCHER KICK] AuditLog error: ' . $e->getMessage());
+        }
+
+        $cookieNote = $summary['cookies_removed'] > 0
+            ? " & {$summary['cookies_removed']} cookie hotspot dibersihkan"
+            : '';
+        $hostNote = $hostsRemoved > 0
+            ? " & {$hostsRemoved} host hotspot direset"
+            : '';
+
+        if ($summary['coa_kicked'] > 0 || $summary['api_kicked'] > 0) {
+            return redirect()->back()->with('success', "Voucher {$voucher->code} berhasil di-Kick dari perangkat aktif{$cookieNote}{$hostNote}. Sekarang bisa login ulang di perangkat baru.");
+        }
+
+        if ($summary['radacct_closed'] > 0) {
+            return redirect()->back()->with('success', "Sesi menggantung voucher {$voucher->code} ({$summary['radacct_closed']} sesi RADIUS) berhasil dibersihkan{$cookieNote}{$hostNote}. Sekarang bisa login ulang.");
+        }
+
+        if ($summary['cookies_removed'] > 0 || $hostsRemoved > 0) {
+            $cleanedParts = [];
+            if ($summary['cookies_removed'] > 0) {
+                $cleanedParts[] = "{$summary['cookies_removed']} cookie hotspot";
+            }
+            if ($hostsRemoved > 0) {
+                $cleanedParts[] = "{$hostsRemoved} host hotspot";
+            }
+            return redirect()->back()->with('success', "Voucher {$voucher->code} sudah offline; " . implode(' & ', $cleanedParts) . ' di router berhasil dibersihkan agar tidak nyangkut.');
+        }
+
+        return redirect()->back()->with('info', "Voucher {$voucher->code} saat ini tidak memiliki sesi aktif (sudah Offline) dan siap digunakan untuk login.");
+    }
+
+    /**
      * Reset binding MAC address pengguna voucher gratis di VizBillRadius.
      */
     public function resetFreeMac(Voucher $voucher)

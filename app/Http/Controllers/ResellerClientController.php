@@ -228,6 +228,35 @@ class ResellerClientController extends Controller
             ->latest()
             ->paginate(10);
 
+        // Tandai voucher yang sedang memiliki sesi aktif (online) di RADIUS agar reseller bisa langsung Kick jika nyangkut
+        $pageUsernames = $vouchers->getCollection()
+            ->flatMap(fn ($v) => array_filter([$v->username, $v->code]))
+            ->unique()
+            ->values()
+            ->all();
+
+        $onlineSet = [];
+        if (!empty($pageUsernames)) {
+            try {
+                $activeRows = \App\Models\Radius\RadAcct::whereIn('username', $pageUsernames)
+                    ->whereNull('acctstoptime')
+                    ->pluck('username')
+                    ->all();
+                foreach ($activeRows as $u) {
+                    $onlineSet[strtolower(trim((string) $u))] = true;
+                }
+            } catch (\Throwable $e) {
+                $onlineSet = [];
+            }
+        }
+
+        $vouchers->getCollection()->transform(function ($v) use ($onlineSet) {
+            $uKey = strtolower(trim((string) ($v->username ?? '')));
+            $cKey = strtolower(trim((string) ($v->code ?? '')));
+            $v->is_online = isset($onlineSet[$uKey]) || isset($onlineSet[$cKey]);
+            return $v;
+        });
+
         $profiles = $user->voucherProfiles()->where('voucher_profiles.is_customer_free', false)->select('voucher_profiles.*')->get();
         if ($profiles->isEmpty()) {
             $profiles = VoucherProfile::where('is_customer_free', false)->get();

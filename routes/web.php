@@ -545,6 +545,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/vouchers/print', [\App\Http\Controllers\VoucherController::class, 'print'])->name('vouchers.print');
     Route::post('/vouchers', [\App\Http\Controllers\VoucherController::class, 'store'])->name('vouchers.store');
     Route::post('/vouchers/{voucher}/toggle-status', [\App\Http\Controllers\VoucherController::class, 'toggleStatus'])->name('vouchers.toggle-status');
+    Route::post('/vouchers/{voucher}/kick', [\App\Http\Controllers\VoucherController::class, 'kickSession'])->middleware('throttle:30,1')->name('vouchers.kick');
     Route::post('/vouchers/{voucher}/expire', [\App\Http\Controllers\VoucherController::class, 'forceExpire'])->name('vouchers.force-expire');
     Route::post('/vouchers/bulk-destroy', [\App\Http\Controllers\VoucherController::class, 'bulkDestroy'])->name('vouchers.bulk-destroy');
     Route::post('/vouchers/{voucher}/assign-buyer', [\App\Http\Controllers\VoucherController::class, 'assignBuyer'])->name('vouchers.assign-buyer');

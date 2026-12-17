@@ -355,17 +355,17 @@
                                 <div class="inline-flex items-center justify-center gap-1.5">
                                     <!-- Kick Button -->
                                     <button
-                                        v-if="can('voucher_monitoring_btn_kick')"
+                                        v-if="canKickSession"
                                         :id="`btn-kick-${row.id}`"
                                         @click="kickSession(row)"
-                                        :disabled="kicking === row.username || !row.is_active"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-300 transition-colors disabled:opacity-50 shadow-2xs"
-                                        title="Putus / Disconnect sesi aktif dari MikroTik & RADIUS"
+                                        :disabled="kicking === (row.voucher_id || row.username) || !row.is_active"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-300 transition-colors disabled:opacity-50 shadow-2xs cursor-pointer"
+                                        title="Putus / Kick sesi aktif dari MikroTik & RADIUS agar bisa login di perangkat lain"
                                     >
-                                        <svg class="w-3.5 h-3.5" :class="{'animate-spin': kicking === row.username}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg class="w-3.5 h-3.5" :class="{'animate-spin': kicking === (row.voucher_id || row.username)}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
                                         </svg>
-                                        <span>{{ kicking === row.username ? '...' : 'Kick' }}</span>
+                                        <span>{{ kicking === (row.voucher_id || row.username) ? '...' : 'Kick' }}</span>
                                     </button>
 
                                     <!-- Detail / View Button -->
@@ -771,9 +771,9 @@
                         </button>
 
                         <button 
-                            v-if="selectedDetailRow.status === 'online' && can('voucher_monitoring_btn_kick')"
+                            v-if="selectedDetailRow.status === 'online' && canKickSession"
                             @click="kickSession(selectedDetailRow); showDetailModal = false"
-                            class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-2xs"
+                            class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
                         >
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                             <span>Kick Sesi</span>
@@ -960,6 +960,13 @@ const can = (permission) => {
     const perms = Array.isArray(user.permissions) ? user.permissions : Object.values(user.permissions || {});
     return perms.includes(permission);
 };
+
+const canKickSession = computed(() => {
+    return isClientArea.value
+        || can('voucher_monitoring_btn_kick')
+        || can('menu_vouchers_monitoring')
+        || can('menu_vouchers');
+});
 
 const activeTab = ref(props.tab || props.filters?.tab || 'online');
 const search = ref(props.filters?.search || '');
@@ -1247,30 +1254,38 @@ function toggleStatus(row) {
 }
 
 function kickSession(row) {
-    if (!row.username && !row.code) return;
+    if (!row.voucher_id && !row.username && !row.code) return;
     Swal.fire({
         title: 'Kick Sesi Online?',
-        text: `Putus koneksi aktif untuk voucher ${row.code} (${row.username})?`,
+        text: `Putus paksa sesi aktif & bersihkan cookie/host MikroTik untuk voucher ${row.code} (${row.username}) agar bisa login ulang di perangkat lain?`,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#e11d48',
-        confirmButtonText: 'Ya, Putus Sesi!',
+        confirmButtonText: 'Ya, Kick Sekarang!',
         cancelButtonText: 'Batal',
     }).then((res) => {
         if (res.isConfirmed) {
-            kicking.value = row.username;
-            router.post('/radius/online-users/disconnect', { 
-                username: row.username,
-                code: row.code 
-            }, {
+            const kickKey = row.voucher_id || row.username;
+            kicking.value = kickKey;
+            const endpoint = row.voucher_id
+                ? `/vouchers/${row.voucher_id}/kick`
+                : '/radius/online-users/disconnect';
+            const payload = row.voucher_id
+                ? {}
+                : { username: row.username, code: row.code };
+
+            router.post(endpoint, payload, {
                 preserveScroll: true,
                 onFinish: () => (kicking.value = null),
                 onSuccess: (page) => {
                     const flash = page.props?.flash;
                     if (flash?.error) {
                         Swal.fire('Gagal', flash.error, 'error');
+                    } else if (flash?.info) {
+                        Swal.fire('Informasi', flash.info, 'info');
+                        refresh();
                     } else {
-                        Swal.fire('Selesai', flash?.success || `Sesi ${row.code} berhasil diputus.`, 'success');
+                        Swal.fire('Berhasil di-Kick', flash?.success || `Sesi ${row.code} berhasil diputus.`, 'success');
                         refresh();
                     }
                 }

@@ -387,6 +387,23 @@
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                 <div class="flex items-center justify-end gap-2">
+                                    <!-- Tombol Kick Sesi Aktif / Nyangkut -->
+                                    <button
+                                        v-if="voucher.is_active && (onlineUsernames.includes(voucher.username) || voucher.status === 'used')"
+                                        type="button"
+                                        @click="kickVoucher(voucher)"
+                                        :disabled="kickingId === voucher.id"
+                                        :class="onlineUsernames.includes(voucher.username)
+                                            ? 'text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white border-rose-300'
+                                            : 'text-amber-700 bg-amber-50 hover:bg-amber-500 hover:text-white border-amber-300'"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border shadow-2xs transition-all disabled:opacity-50 cursor-pointer"
+                                        title="Kick / putus sesi aktif atau nyangkut di perangkat lain agar bisa login ulang"
+                                    >
+                                        <svg class="w-3.5 h-3.5" :class="{'animate-spin': kickingId === voucher.id}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                        </svg>
+                                        <span>{{ kickingId === voucher.id ? '...' : 'Kick' }}</span>
+                                    </button>
                                     <!-- Tombol Kirim WA & Beri Nama Pembeli -->
                                     <button 
                                         type="button"
@@ -1168,6 +1185,36 @@ const switchTab = (tab) => {
 const showSinglePassword = ref(false);
 const selectedVouchers = ref([]);
 const toggling = ref(null);
+const kickingId = ref(null);
+
+const kickVoucher = (voucher) => {
+    Swal.fire({
+        title: 'Kick Sesi Voucher?',
+        text: `Putus paksa koneksi aktif & bersihkan cookie/host MikroTik untuk voucher ${voucher.code} agar bisa login ulang di perangkat baru?`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        confirmButtonText: 'Ya, Kick Sekarang!',
+        cancelButtonText: 'Batal',
+    }).then((res) => {
+        if (!res.isConfirmed) return;
+        kickingId.value = voucher.id;
+        router.post(`/vouchers/${voucher.id}/kick`, {}, {
+            preserveScroll: true,
+            onFinish: () => { kickingId.value = null; },
+            onSuccess: (pageRes) => {
+                const flash = pageRes.props?.flash;
+                if (flash?.error) {
+                    Swal.fire('Gagal', flash.error, 'error');
+                } else if (flash?.info) {
+                    Swal.fire('Informasi', flash.info, 'info');
+                } else {
+                    Swal.fire('Berhasil di-Kick', flash?.success || `Sesi voucher ${voucher.code} berhasil diputuskan.`, 'success');
+                }
+            },
+        });
+    });
+};
 
 const toggleStatus = (voucher) => {
     const action = voucher.is_active ? 'Nonaktifkan' : 'Aktifkan';

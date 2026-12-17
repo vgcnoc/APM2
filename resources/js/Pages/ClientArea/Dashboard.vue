@@ -941,32 +941,54 @@
                                             Rp {{ Number(voucher.profile ? voucher.profile.price : 0).toLocaleString('id-ID') }}
                                         </td>
                                         <td class="whitespace-nowrap px-3 py-3">
-                                            <span v-if="voucher.status === 'available'" class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/60">
-                                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                                Tersedia
-                                            </span>
-                                            <span v-else-if="voucher.status === 'used'" class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-lg bg-amber-50 text-amber-700 border border-amber-200/60">
-                                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                                                Terpakai
-                                            </span>
-                                            <span v-else class="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-lg bg-gray-100 text-gray-700 border border-gray-200">
-                                                {{ voucher.status }}
-                                            </span>
+                                            <div class="flex items-center gap-1.5 flex-wrap">
+                                                <span v-if="voucher.status === 'available'" class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                                    Tersedia
+                                                </span>
+                                                <span v-else-if="voucher.status === 'used'" class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-lg bg-amber-50 text-amber-700 border border-amber-200/60">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                                    Terpakai
+                                                </span>
+                                                <span v-else class="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-lg bg-gray-100 text-gray-700 border border-gray-200">
+                                                    {{ voucher.status }}
+                                                </span>
+                                                <span v-if="voucher.is_online" class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                                    Online
+                                                </span>
+                                            </div>
                                         </td>
                                         <td class="whitespace-nowrap px-3 py-3 text-xs font-medium text-gray-500">
                                             {{ new Date(voucher.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) }}
                                         </td>
                                         <td class="whitespace-nowrap py-3.5 pl-3 pr-4 sm:pr-6 text-right text-xs font-medium">
-                                            <button 
-                                                type="button"
-                                                @click="openBuyerModal(voucher)" 
-                                                :class="voucher.buyer_name ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-300' : 'text-gray-700 bg-gray-50 hover:bg-gray-100 border-gray-300'"
-                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border shadow-2xs transition-all cursor-pointer"
-                                                title="Kirim ke WhatsApp & Beri Nama Pembeli"
-                                            >
-                                                <svg class="w-3.5 h-3.5 text-emerald-600" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981z"/></svg>
-                                                <span>{{ voucher.buyer_name ? 'Kirim WA' : '+ Nama/WA' }}</span>
-                                            </button>
+                                            <div class="inline-flex items-center justify-end gap-1.5">
+                                                <button
+                                                    v-if="voucher.is_active !== false && (voucher.is_online || voucher.status === 'used')"
+                                                    type="button"
+                                                    @click="kickVoucher(voucher)"
+                                                    :disabled="kickingVoucherId === voucher.id"
+                                                    :class="voucher.is_online ? 'text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white border-rose-300' : 'text-amber-700 bg-amber-50 hover:bg-amber-500 hover:text-white border-amber-300'"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border shadow-2xs transition-all disabled:opacity-50 cursor-pointer"
+                                                    title="Kick / putus sesi aktif di perangkat lain agar bisa login ulang"
+                                                >
+                                                    <svg class="w-3.5 h-3.5" :class="{'animate-spin': kickingVoucherId === voucher.id}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                                    </svg>
+                                                    <span>{{ kickingVoucherId === voucher.id ? '...' : 'Kick' }}</span>
+                                                </button>
+                                                <button 
+                                                    type="button"
+                                                    @click="openBuyerModal(voucher)" 
+                                                    :class="voucher.buyer_name ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-300' : 'text-gray-700 bg-gray-50 hover:bg-gray-100 border-gray-300'"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border shadow-2xs transition-all cursor-pointer"
+                                                    title="Kirim ke WhatsApp & Beri Nama Pembeli"
+                                                >
+                                                    <svg class="w-3.5 h-3.5 text-emerald-600" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981z"/></svg>
+                                                    <span>{{ voucher.buyer_name ? 'Kirim WA' : '+ Nama/WA' }}</span>
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                     <tr v-if="(vouchers?.data?.length ?? 0) === 0">
@@ -2792,6 +2814,37 @@ const seekTutorial = (seconds) => {
     if (!vid) return;
     vid.currentTime = seconds;
     vid.play().catch(() => {});
+};
+
+// Kick Voucher Session (untuk voucher yang nyangkut di perangkat lain)
+const kickingVoucherId = ref(null);
+const kickVoucher = (voucher) => {
+    Swal.fire({
+        title: 'Kick Sesi Voucher?',
+        text: `Putus paksa koneksi aktif & bersihkan sesi nyangkut untuk voucher ${voucher.code} agar bisa login ulang di perangkat baru?`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        confirmButtonText: 'Ya, Kick Sekarang!',
+        cancelButtonText: 'Batal',
+    }).then((res) => {
+        if (!res.isConfirmed) return;
+        kickingVoucherId.value = voucher.id;
+        router.post(`/vouchers/${voucher.id}/kick`, {}, {
+            preserveScroll: true,
+            onFinish: () => { kickingVoucherId.value = null; },
+            onSuccess: (pageRes) => {
+                const flash = pageRes.props?.flash;
+                if (flash?.error) {
+                    Swal.fire('Gagal', flash.error, 'error');
+                } else if (flash?.info) {
+                    Swal.fire('Informasi', flash.info, 'info');
+                } else {
+                    Swal.fire('Berhasil di-Kick', flash?.success || `Sesi voucher ${voucher.code} berhasil diputuskan.`, 'success');
+                }
+            },
+        });
+    });
 };
 </script>
 
