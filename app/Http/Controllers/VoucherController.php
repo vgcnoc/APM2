@@ -617,6 +617,9 @@ class VoucherController extends Controller
                         $q->whereNotIn('vouchers.username', $onlineUsernames)
                           ->orWhereNull('vouchers.username');
                     });
+            } elseif ($request->status === 'kasbon') {
+                $query->where('vouchers.payment_method', 'kasbon')
+                    ->whereNull('vouchers.kasbon_paid_at');
             } else {
                 $query->where('vouchers.status', $request->status);
             }
@@ -1373,6 +1376,10 @@ class VoucherController extends Controller
                 'area_id' => $v->reseller?->customer?->area_id ?? $v->customer?->area_id,
                 'is_free' => (bool) $v->is_free,
                 'payment_method' => $v->payment_method,
+                'kasbon_due_date' => $v->kasbon_due_date ? $v->kasbon_due_date->toDateString() : null,
+                'kasbon_paid_at' => $v->kasbon_paid_at ? $v->kasbon_paid_at->toIso8601String() : null,
+                'kasbon_invoice_id' => $v->kasbon_invoice_id,
+                'kasbon_notes' => $v->kasbon_notes,
                 'sell_price' => $v->sell_price !== null ? (float) $v->sell_price : (float) ($v->profile?->price ?? 0),
                 'fee_reseller' => $v->fee_reseller !== null ? (float) $v->fee_reseller : (float) ($v->profile?->fee_reseller ?? 0),
                 'is_renewal_archive' => (bool) $v->is_renewal_archive,
@@ -2739,12 +2746,17 @@ class VoucherController extends Controller
 
         $validated = $request->validate([
             'voucher_profile_id' => 'required|exists:voucher_profiles,id',
-            'payment_mode' => 'nullable|in:balance,cash,free',
+            'payment_mode' => 'nullable|in:balance,cash,free,kasbon',
             'custom_price' => 'nullable|numeric|min:0',
             'reseller_id' => 'nullable|exists:resellers,id',
+            'order_date' => 'nullable|date',
+            'due_date' => 'nullable|date|after_or_equal:order_date',
+            'kasbon_notes' => 'nullable|string|max:255',
             'password' => 'nullable|string|min:1|max:50',
             'buyer_name' => 'nullable|string|max:100',
             'buyer_phone' => 'nullable|string|max:30',
+        ], [
+            'due_date.after_or_equal' => 'Tanggal jatuh tempo tidak boleh lebih awal dari tanggal order.',
         ]);
 
         $voucher->loadMissing(['profile', 'customer']);
@@ -2819,6 +2831,23 @@ class VoucherController extends Controller
         }
 
         $costToReseller = max(0.0, $sellPrice - $feeReseller);
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $orderDate = !empty($validated['order_date'])
+            ? \Carbon\Carbon::parse($validated['order_date'], $tz)
+            : \Carbon\Carbon::now($tz);
+        $dueDate = !empty($validated['due_date'])
+            ? \Carbon\Carbon::parse($validated['due_date'], $tz)
+            : $orderDate->copy()->addDay();
+        $kasbonNotes = !empty($validated['kasbon_notes']) ? trim((string) $validated['kasbon_notes']) : null;
+
+        if ($paymentMode === 'kasbon') {
+            $kasbonNominal = $targetResellerId ? $costToReseller : $sellPrice;
+            if ($kasbonNominal <= 0) {
+                return redirect()->back()->withErrors([
+                    'voucher_profile_id' => 'Nominal kasbon tidak boleh Rp 0. Gunakan metode Gratis Kantor untuk Rp 0.'
+                ]);
+            }
+        }
         $buyerPhone = array_key_exists('buyer_phone', $validated) && $validated['buyer_phone'] !== null
             ? trim((string) $validated['buyer_phone'])
             : $voucher->buyer_phone;
@@ -2855,6 +2884,9 @@ class VoucherController extends Controller
                 $sellPrice,
                 $feeReseller,
                 $costToReseller,
+                $orderDate,
+                $dueDate,
+                $kasbonNotes,
                 $activeCompanyId,
                 $origCode,
                 $origUsername,
@@ -2869,8 +2901,13 @@ class VoucherController extends Controller
                     throw new \Exception('Voucher ini sudah diperpanjang atau tidak lagi berstatus expired.');
                 }
 
+                $targetReseller = null;
+                if ($targetResellerId) {
+                    $targetReseller = Reseller::withoutGlobalScopes()->lockForUpdate()->find($targetResellerId);
+                }
+
                 if ($paymentMode === 'balance' && $targetResellerId && $costToReseller > 0) {
-                    $reseller = Reseller::lockForUpdate()->find($targetResellerId);
+                    $reseller = $targetReseller;
                     if (!$reseller) {
                         throw new \Exception('Data akun reseller tidak ditemukan.');
                     }
@@ -2903,13 +2940,23 @@ class VoucherController extends Controller
                 });
 
                 // Buat baris voucher aktif baru dengan kode & username asli
+                $resolvedPaymentMethod = match ($paymentMode) {
+                    'free' => 'free',
+                    'kasbon' => 'kasbon',
+                    'cash' => 'cash',
+                    default => $targetResellerId ? 'balance' : 'system',
+                };
+
                 Voucher::withoutEvents(function () use (
                     $lockedOld,
                     $profile,
                     $targetResellerId,
                     $paymentMode,
+                    $resolvedPaymentMethod,
                     $sellPrice,
                     $feeReseller,
+                    $dueDate,
+                    $kasbonNotes,
                     $activeCompanyId,
                     $origCode,
                     $origUsername,
@@ -2935,9 +2982,33 @@ class VoucherController extends Controller
                         'is_active' => true,
                         'is_renewal_archive' => false,
                         'is_free' => $paymentMode === 'free' || $sellPrice <= 0,
-                        'payment_method' => $paymentMode === 'free' ? 'free' : ($targetResellerId ? ($paymentMode === 'cash' ? 'cash' : 'balance') : 'system'),
+                        'payment_method' => $resolvedPaymentMethod,
+                        'kasbon_due_date' => $paymentMode === 'kasbon' ? $dueDate->toDateString() : null,
+                        'kasbon_paid_at' => null,
+                        'kasbon_notes' => $paymentMode === 'kasbon' ? $kasbonNotes : null,
                     ]);
                 });
+
+                // Jika kasbon untuk Reseller, terbitkan Invoice Tagihan Kasbon resmi agar muncul di Penagihan Kasbon & Tagihan Reseller
+                if ($paymentMode === 'kasbon' && $targetReseller && $costToReseller > 0) {
+                    $kasbonInvoice = \App\Models\Invoice::create([
+                        'company_id' => $targetReseller->company_id ?: $activeCompanyId,
+                        'customer_id' => $targetReseller->customer_id,
+                        'reseller_id' => $targetReseller->id,
+                        'amount' => $costToReseller,
+                        'status' => 'unpaid',
+                        'issued_date' => $orderDate->toDateString(),
+                        'due_date' => $dueDate->toDateString(),
+                        'period_month' => (int) $orderDate->format('n'),
+                        'period_year' => (int) $orderDate->format('Y'),
+                        'is_reseller_balance' => true,
+                        'notes' => "Kasbon Perpanjang Voucher {$origCode} ({$profile->name})" . ($kasbonNotes ? " - {$kasbonNotes}" : ''),
+                    ]);
+                    Voucher::withoutEvents(function () use ($newVoucher, $kasbonInvoice) {
+                        $newVoucher->kasbon_invoice_id = $kasbonInvoice->id;
+                        $newVoucher->save();
+                    });
+                }
             });
         } catch (\Throwable $e) {
             return redirect()->back()->withErrors(['voucher_profile_id' => $e->getMessage()]);
@@ -2963,23 +3034,99 @@ class VoucherController extends Controller
             \Illuminate\Support\Facades\Log::warning('[VOUCHER RENEW] Radius sync warning: ' . $e->getMessage());
         }
 
+        $payInfo = match ($paymentMode) {
+            'free' => 'Gratis Kantor',
+            'cash' => 'Tunai Kantor Rp ' . number_format($sellPrice, 0, ',', '.'),
+            'kasbon' => 'Kasbon / Belum Bayar Rp ' . number_format($targetResellerId ? $costToReseller : $sellPrice, 0, ',', '.') . ' (Jatuh Tempo: ' . $dueDate->format('d/m/Y') . ')',
+            default => 'Potong Saldo Rp ' . number_format($costToReseller, 0, ',', '.'),
+        };
+
         try {
             \App\Models\AuditLog::createLog(
                 'Perpanjang Voucher',
                 $newVoucher,
                 ['old_voucher_id' => $voucher->id, 'archive_key' => $archiveKey],
-                ['new_voucher_id' => $newVoucher?->id, 'profile' => $profile->name, 'payment_mode' => $paymentMode, 'sell_price' => $sellPrice, 'cost' => $costToReseller],
-                "Perpanjang Voucher {$origCode} dengan paket {$profile->name} (" . ($paymentMode === 'free' ? 'Gratis' : ($paymentMode === 'cash' ? 'Tunai Rp ' . number_format($sellPrice, 0, ',', '.') : 'Potong Saldo Rp ' . number_format($costToReseller, 0, ',', '.'))) . ')'
+                ['new_voucher_id' => $newVoucher?->id, 'profile' => $profile->name, 'payment_mode' => $paymentMode, 'sell_price' => $sellPrice, 'cost' => $costToReseller, 'due_date' => $paymentMode === 'kasbon' ? $dueDate->toDateString() : null],
+                "Perpanjang Voucher {$origCode} dengan paket {$profile->name} ({$payInfo})"
             );
         } catch (\Throwable $e) {}
 
-        $payInfo = $paymentMode === 'free'
-            ? 'Gratis Kantor'
-            : ($paymentMode === 'cash'
-                ? 'Tunai Kantor Rp ' . number_format($sellPrice, 0, ',', '.')
-                : 'Potong Saldo Rp ' . number_format($costToReseller, 0, ',', '.'));
-
         return redirect()->back()->with('success', "Voucher {$origCode} berhasil diperpanjang ke paket {$profile->name} ({$payInfo}). Kode & password tetap sama dan siap langsung dipakai login ulang!");
+    }
+
+    /**
+     * Lunasi voucher yang sebelumnya diperpanjang/dibuat secara Kasbon (Belum Bayar).
+     */
+    public function settleKasbon(Request $request, Voucher $voucher)
+    {
+        $user = auth()->user();
+        $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo']));
+        if (!$user || (!$isAdminLike && !$user->can('vouchers_create') && !$user->can('menu_vouchers'))) {
+            abort(403, 'Hanya Admin/Staf berwenang yang dapat melunasi kasbon voucher.');
+        }
+
+        $validated = $request->validate([
+            'payment_channel' => 'required|in:cash,transfer',
+            'notes' => 'nullable|string|max:255',
+        ]);
+
+        try {
+            DB::transaction(function () use ($voucher, $validated, $user) {
+                $locked = Voucher::withoutGlobalScopes()->lockForUpdate()->findOrFail($voucher->id);
+                if ($locked->payment_method !== 'kasbon' || $locked->kasbon_paid_at !== null) {
+                    throw new \Exception("Voucher {$locked->code} sudah lunas atau bukan transaksi kasbon.");
+                }
+
+                $channel = $validated['payment_channel'] === 'transfer' ? 'transfer' : 'cash';
+                $now = now();
+
+                if ($locked->kasbon_invoice_id) {
+                    $invoice = \App\Models\Invoice::withoutGlobalScopes()->lockForUpdate()->find($locked->kasbon_invoice_id);
+                    if ($invoice && $invoice->status !== 'paid' && $invoice->status !== 'cancelled') {
+                        $verifiedPaid = (float) $invoice->payments()->where('status', 'verified')->sum('amount');
+                        $remaining = max(0.0, (float) $invoice->amount - $verifiedPaid);
+                        if ($remaining > 0) {
+                            $invoice->payments()->create([
+                                'company_id' => $invoice->company_id ?: ($locked->company_id ?: 1),
+                                'customer_id' => $invoice->customer_id,
+                                'payment_date' => $now,
+                                'amount' => $remaining,
+                                'payment_method' => $channel,
+                                'notes' => 'Pelunasan Kasbon Voucher ' . $locked->code . (!empty($validated['notes']) ? ' - ' . trim($validated['notes']) : ''),
+                                'status' => 'verified',
+                                'collected_by' => $user->id,
+                            ]);
+                        }
+                        $invoice->status = 'paid';
+                        $invoice->save();
+                    }
+                }
+
+                Voucher::withoutEvents(function () use ($locked, $channel, $now, $validated) {
+                    $locked->kasbon_paid_at = $now;
+                    $locked->payment_method = $channel;
+                    if (!empty($validated['notes'])) {
+                        $locked->kasbon_notes = trim(($locked->kasbon_notes ? $locked->kasbon_notes . ' | ' : '') . 'Lunas: ' . trim($validated['notes']));
+                    }
+                    $locked->save();
+                });
+
+                try {
+                    \App\Models\AuditLog::createLog(
+                        'Pelunasan Kasbon Voucher',
+                        $locked,
+                        ['payment_method' => 'kasbon'],
+                        ['payment_method' => $channel, 'paid_at' => $now->toIso8601String()],
+                        "Pelunasan Kasbon Voucher {$locked->code} via " . ($channel === 'transfer' ? 'Transfer Bank' : 'Tunai / Cash')
+                    );
+                } catch (\Throwable $e) {}
+            });
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+
+        $methodLabel = $validated['payment_channel'] === 'transfer' ? 'Transfer Bank' : 'Tunai (Cash)';
+        return redirect()->back()->with('success', "Kasbon voucher {$voucher->code} berhasil dilunasi via {$methodLabel}.");
     }
 
     /**

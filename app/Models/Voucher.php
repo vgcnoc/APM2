@@ -25,6 +25,10 @@ class Voucher extends Model
         'status',
         'is_free',
         'payment_method',
+        'kasbon_due_date',
+        'kasbon_paid_at',
+        'kasbon_invoice_id',
+        'kasbon_notes',
         'is_active',
         'is_renewal_archive',
         'used_at',
@@ -32,12 +36,19 @@ class Voucher extends Model
 
     protected $casts = [
         'used_at' => 'datetime',
+        'kasbon_due_date' => 'date',
+        'kasbon_paid_at' => 'datetime',
         'is_active' => 'boolean',
         'is_renewal_archive' => 'boolean',
         'is_free' => 'boolean',
         'sell_price' => 'decimal:2',
         'fee_reseller' => 'decimal:2',
     ];
+
+    public function kasbonInvoice()
+    {
+        return $this->belongsTo(Invoice::class, 'kasbon_invoice_id');
+    }
 
     public function profile()
     {

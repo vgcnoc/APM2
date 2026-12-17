@@ -77,6 +77,16 @@ class Payment extends Model
             $invoice->saveQuietly();
         }
 
+        if ($newStatus === 'paid' && $invoice->is_reseller_balance) {
+            \App\Models\Voucher::withoutGlobalScopes()
+                ->where('kasbon_invoice_id', $invoice->id)
+                ->whereNull('kasbon_paid_at')
+                ->update([
+                    'kasbon_paid_at' => now(),
+                    'payment_method' => $this->payment_method === 'transfer' ? 'transfer' : 'cash',
+                ]);
+        }
+
         if ($newStatus === 'paid' && !$invoice->is_reseller_balance && $invoice->customer) {
             if (!(\App\Models\Customer::$isMigrating && \App\Models\Customer::$migrationBypassRadius)) {
                 app(\App\Services\BillingIsolationService::class)->releaseAfterPayment($invoice->customer, deferSync: true);

@@ -279,6 +279,9 @@
                                             <span v-else-if="row.renewed_from_id" class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
                                                 Perpanjangan
                                             </span>
+                                            <span v-if="row.payment_method === 'kasbon' && !row.kasbon_paid_at" class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                                                ⏳ Kasbon (Belum Lunas)
+                                            </span>
                                             <span v-if="row.buyer_name" class="text-[10px] text-gray-500 dark:text-slate-400">
                                                 👤 {{ row.buyer_name }}
                                             </span>

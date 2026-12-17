@@ -166,6 +166,7 @@
                     <option value="">Semua Status</option>
                     <option value="available">Tersedia</option>
                     <option value="used">Digunakan</option>
+                    <option v-if="!isReseller" value="kasbon">⏳ Kasbon / Belum Lunas</option>
                     <option v-if="can('voucher_free_filter_connection')" value="online">🟢 Sesi Online</option>
                     <option v-if="can('voucher_free_filter_connection')" value="offline">🔴 Sesi Offline</option>
                     <option value="expired">Expired</option>
@@ -296,8 +297,14 @@
                                     <span v-else class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
                                         💰 Berbayar
                                     </span>
-                                    <span v-if="voucher.payment_method === 'cash'" class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200" title="Bayar tunai di kantor / non-saldo">
+                                    <span v-if="voucher.payment_method === 'kasbon'" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200" :title="voucher.kasbon_notes || 'Pembayaran Kasbon / Belum Lunas'">
+                                        ⏳ Kasbon{{ voucher.kasbon_due_date ? ' • Tempo ' + new Date(voucher.kasbon_due_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) : '' }}
+                                    </span>
+                                    <span v-else-if="voucher.payment_method === 'cash'" class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200" title="Bayar tunai di kantor / non-saldo">
                                         💵 Tunai/Kantor
+                                    </span>
+                                    <span v-else-if="voucher.payment_method === 'transfer'" class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-cyan-50 text-cyan-700 border border-cyan-200" title="Bayar transfer bank">
+                                        🏦 Transfer
                                     </span>
                                     <span v-else-if="voucher.payment_method === 'balance'" class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-50 text-purple-700 border border-purple-200" title="Potong saldo reseller">
                                         💳 Saldo
@@ -323,8 +330,14 @@
                                         <span v-if="voucher.reseller?.customer?.area_model?.name || voucher.reseller?.customer?.areaModel?.name || voucher.reseller?.customer?.area" class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                                             📍 {{ voucher.reseller?.customer?.area_model?.name || voucher.reseller?.customer?.areaModel?.name || voucher.reseller?.customer?.area }}
                                         </span>
-                                        <span v-if="voucher.payment_method === 'cash'" class="text-[10px] font-medium text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200" title="Bayar Tunai di Kantor">
+                                        <span v-if="voucher.payment_method === 'kasbon'" class="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200" title="Kasbon / Belum Lunas">
+                                            ⏳ Kasbon
+                                        </span>
+                                        <span v-else-if="voucher.payment_method === 'cash'" class="text-[10px] font-medium text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200" title="Bayar Tunai di Kantor">
                                             💵 Tunai (Kantor)
+                                        </span>
+                                        <span v-else-if="voucher.payment_method === 'transfer'" class="text-[10px] font-medium text-cyan-700 bg-cyan-50 px-1.5 py-0.5 rounded border border-cyan-200" title="Bayar Transfer Bank">
+                                            🏦 Transfer
                                         </span>
                                         <span v-else-if="voucher.payment_method === 'balance'" class="text-[10px] font-medium text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200" title="Potong Saldo Reseller">
                                             💳 Saldo Reseller
@@ -398,6 +411,17 @@
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                 <div class="flex items-center justify-end gap-2">
+                                    <!-- Tombol Lunasi Kasbon Voucher (Khusus Admin) -->
+                                    <button
+                                        v-if="!isReseller && voucher.payment_method === 'kasbon' && !voucher.kasbon_paid_at"
+                                        type="button"
+                                        @click="settleKasbon(voucher)"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 hover:bg-emerald-600 hover:text-white border border-rose-300 hover:border-emerald-600 shadow-2xs transition-all cursor-pointer"
+                                        title="Terima pembayaran & lunasi kasbon voucher ini"
+                                    >
+                                        <span>✅</span>
+                                        <span>Lunasi</span>
+                                    </button>
                                     <!-- Tombol Perpanjang Masa Aktif Voucher Expired (Kode Tetap Sama) -->
                                     <button
                                         v-if="voucher.status === 'expired' && !voucher.is_renewal_archive"
@@ -1243,6 +1267,48 @@ const openRenewModal = (voucher) => {
 const closeRenewModal = () => {
     showRenewModal.value = false;
     selectedRenewVoucher.value = null;
+};
+
+const settleKasbon = (voucher) => {
+    Swal.fire({
+        title: `Lunasi Kasbon ${voucher.code}?`,
+        html: `
+            <p class="text-xs text-slate-600 mb-3">Nominal tagihan: <b>Rp ${Number(voucher.sell_price ?? voucher.profile?.price ?? 0).toLocaleString('id-ID')}</b></p>
+            <select id="swal-settle-channel" class="swal2-input" style="width:85%;font-size:13px;">
+                <option value="cash">💵 Tunai (Cash ke Kantor)</option>
+                <option value="transfer">🏦 Transfer Bank</option>
+            </select>
+            <input id="swal-settle-notes" class="swal2-input" placeholder="Catatan pelunasan (opsional)" style="width:85%;font-size:13px;" />
+        `,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#059669',
+        confirmButtonText: 'Ya, Tandai Lunas',
+        cancelButtonText: 'Batal',
+        preConfirm: () => ({
+            payment_channel: document.getElementById('swal-settle-channel')?.value || 'cash',
+            notes: document.getElementById('swal-settle-notes')?.value || '',
+        }),
+    }).then((res) => {
+        if (!res.isConfirmed) return;
+        router.post(route('vouchers.settle-kasbon', voucher.id), res.value, {
+            preserveScroll: true,
+            onSuccess: (pageRes) => {
+                const errMsg = pageRes.props?.flash?.error;
+                if (errMsg) {
+                    Swal.fire('Gagal', errMsg, 'error');
+                    return;
+                }
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Kasbon Lunas!',
+                    text: pageRes.props?.flash?.success || `Kasbon voucher ${voucher.code} berhasil dilunasi.`,
+                    timer: 2200,
+                    showConfirmButton: false,
+                });
+            },
+        });
+    });
 };
 
 const kickVoucher = (voucher) => {
