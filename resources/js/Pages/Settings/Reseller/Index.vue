@@ -782,14 +782,18 @@
                                                 {{ getUserInitial(user.name) }}
                                             </div>
                                             <div>
-                                                <div class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                                                <div class="text-sm font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
                                                     <span>{{ user.name }}</span>
                                                     <span v-if="user.reseller" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
-                                                        Mitra Reseller
+                                                        {{ user.reseller.tier === 'master' ? 'Master Biller' : 'Mitra Reseller' }}
+                                                    </span>
+                                                    <span v-if="user.is_unlinked_reseller" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200" title="Data reseller aktif dari pelanggan/sistem lama yang belum ditautkan ke akun login User. Klik Edit untuk membuatkan akun login.">
+                                                        Belum Ada Akun Login
                                                     </span>
                                                 </div>
-                                                <div class="text-xs text-slate-500 mt-0.5 flex items-center gap-2">
-                                                    <span>{{ user.email }}</span>
+                                                <div class="text-xs text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
+                                                    <span v-if="user.email">{{ user.email }}</span>
+                                                    <span v-else class="italic text-amber-600">Belum ada email login</span>
                                                     <span v-if="user.phone" class="text-slate-400">• {{ user.phone }}</span>
                                                 </div>
                                                 <div v-if="user.customer" class="text-[11px] text-indigo-600 font-semibold mt-0.5 flex items-center gap-1">
@@ -963,8 +967,13 @@
                     
                     <div class="px-6 py-3.5 bg-indigo-50/70 border-b border-indigo-100/60 flex items-center justify-between">
                         <div>
-                            <div class="text-sm font-extrabold text-indigo-950">{{ selectedUser?.name }}</div>
-                            <div class="text-xs text-indigo-700 mt-0.5">{{ selectedUser?.email }}</div>
+                            <div class="text-sm font-extrabold text-indigo-950 flex items-center gap-2 flex-wrap">
+                                <span>{{ selectedUser?.name }}</span>
+                                <span v-if="selectedUser?.is_unlinked_reseller" class="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-rose-100 text-rose-700 border border-rose-200">
+                                    Belum Ada Akun Login
+                                </span>
+                            </div>
+                            <div class="text-xs text-indigo-700 mt-0.5">{{ selectedUser?.email || 'Belum memiliki email login' }}</div>
                         </div>
                         <span class="px-2.5 py-1 text-[10px] font-black uppercase rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
                             {{ selectedUser?.role }}
@@ -1074,6 +1083,12 @@
                         </div>
 
                         <div v-else class="space-y-3.5 pt-2 border-t border-slate-100 animate-fade-in">
+                            <div v-if="selectedUser?.is_unlinked_reseller" class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+                                <strong class="font-extrabold text-amber-950 block mb-0.5">ℹ️ Mitra Belum Memiliki Akun Login Portal</strong>
+                                Pengaturan izin <strong>Bayar Tagihan</strong> &amp; <strong>Jual Voucher</strong> di atas tetap dapat langsung disimpan. Untuk membatasi paket voucher per-profil, silakan buatkan akun login terlebih dahulu melalui tombol <strong>Edit</strong>.
+                            </div>
+
+                            <template v-else>
                             <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                                 <div class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                                     <span>🎫</span>
@@ -1139,6 +1154,7 @@
                                     Belum ada profil voucher yang tersedia di sistem.
                                 </div>
                             </div>
+                            </template>
                         </div>
                     </div>
 
@@ -1356,7 +1372,7 @@
                                             {{ selectedUserForView.reseller.tier === 'master' ? '👑 Master Biller' : '🏪 Mitra Reseller' }}
                                         </span>
                                     </h3>
-                                    <p class="text-slate-500 mt-0.5">{{ selectedUserForView.email }}</p>
+                                    <p class="text-slate-500 mt-0.5">{{ selectedUserForView.email || 'Belum ada email login' }}</p>
                                     <div class="flex items-center gap-2 mt-1">
                                         <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border shadow-2xs" :class="getRoleBadgeClass(selectedUserForView.role)">
                                             Role: {{ selectedUserForView.role }}
@@ -1391,12 +1407,14 @@
                                 </h4>
                                 <div class="space-y-1.5">
                                     <div class="flex justify-between py-1 border-b border-slate-50">
-                                        <span class="text-slate-400">ID Pengguna:</span>
-                                        <span class="font-mono font-bold text-slate-800">#{{ selectedUserForView.id }}</span>
+                                        <span class="text-slate-400">{{ selectedUserForView.is_unlinked_reseller ? 'ID Mitra Reseller:' : 'ID Pengguna:' }}</span>
+                                        <span class="font-mono font-bold text-slate-800">
+                                            {{ selectedUserForView.is_unlinked_reseller ? ('#' + selectedUserForView.reseller_record_id) : ('#' + selectedUserForView.id) }}
+                                        </span>
                                     </div>
                                     <div class="flex justify-between py-1 border-b border-slate-50">
                                         <span class="text-slate-400">Email:</span>
-                                        <span class="font-bold text-slate-800 select-all">{{ selectedUserForView.email }}</span>
+                                        <span class="font-bold text-slate-800 select-all">{{ selectedUserForView.email || 'Belum ada akun login' }}</span>
                                     </div>
                                     <div class="flex justify-between py-1 border-b border-slate-50">
                                         <span class="text-slate-400">No. WhatsApp / HP:</span>
@@ -1461,7 +1479,7 @@
                                 </div>
                                 <div>
                                     <span class="text-slate-400 block">Wilayah / Area:</span>
-                                    <strong class="text-slate-900">{{ selectedUserForView.customer.areaModel?.name || selectedUserForView.customer.area || '-' }}</strong>
+                                    <strong class="text-slate-900">{{ selectedUserForView.customer.area_model?.name || selectedUserForView.customer.areaModel?.name || selectedUserForView.customer.area || '-' }}</strong>
                                 </div>
                                 <div>
                                     <span class="text-slate-400 block">Paket Langganan:</span>
@@ -1580,6 +1598,12 @@
                     <form @submit.prevent="submitEditUser" class="flex flex-col flex-1 overflow-hidden">
                         <!-- Body -->
                         <div class="p-6 overflow-y-auto flex-1 space-y-4">
+                            <!-- Banner Khusus Mitra Tanpa Akun Login -->
+                            <div v-if="selectedUserForEdit?.is_unlinked_reseller" class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 leading-relaxed">
+                                <strong class="font-extrabold block mb-0.5">💡 Mitra Belum Memiliki Akun Login Portal</strong>
+                                Anda dapat langsung memperbarui nama, tipe kemitraan, saldo, dan izin layanan. Jika ingin membuatkan akun login portal reseller sekaligus, cukup isi <strong>Email</strong> dan <strong>Password Login</strong> di bawah ini.
+                            </div>
+
                             <!-- Bagian 1: Data Pengguna -->
                             <div class="space-y-3">
                                 <h4 class="text-xs font-black uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1">
@@ -1604,13 +1628,14 @@
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
                                         <label for="edit_user_email" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                                            Email <span class="text-rose-500">*</span>
+                                            Email <span v-if="!selectedUserForEdit?.is_unlinked_reseller || editUserForm.password" class="text-rose-500">*</span>
+                                            <span v-else class="text-[10px] font-normal normal-case text-slate-400">(Opsional)</span>
                                         </label>
                                         <input
                                             id="edit_user_email"
                                             v-model="editUserForm.email"
                                             type="email"
-                                            required
+                                            :required="!selectedUserForEdit?.is_unlinked_reseller || Boolean(editUserForm.password)"
                                             placeholder="email@contoh.com"
                                             class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
                                         />
@@ -1639,7 +1664,8 @@
                                         <select
                                             id="edit_user_role"
                                             v-model="editUserForm.role"
-                                            class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                                            :disabled="Boolean(selectedUserForEdit?.is_unlinked_reseller)"
+                                            class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 disabled:opacity-60"
                                         >
                                             <option value="reseller">Reseller (Mitra)</option>
                                             <option value="customer">Customer (Pelanggan)</option>
@@ -1652,15 +1678,16 @@
 
                                     <div>
                                         <label for="edit_user_password" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                                            Ganti Password (Opsional)
+                                            {{ selectedUserForEdit?.is_unlinked_reseller ? 'Buat Password Login (Opsional)' : 'Ganti Password (Opsional)' }}
                                         </label>
                                         <input
                                             id="edit_user_password"
                                             v-model="editUserForm.password"
                                             type="password"
-                                            placeholder="Kosongkan jika tidak diubah"
+                                            :placeholder="selectedUserForEdit?.is_unlinked_reseller ? 'Isi min. 6 karakter untuk buat login' : 'Kosongkan jika tidak diubah'"
                                             class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
                                         />
+                                        <p v-if="editUserForm.errors.password" class="text-rose-500 text-[11px] mt-1">{{ editUserForm.errors.password }}</p>
                                     </div>
                                 </div>
 
@@ -2172,6 +2199,7 @@ const switchTab = (tab) => {
 };
 
 const goToTab = (tab, role = null, focusInputId = null) => {
+    const roleChanged = Boolean(role && currentRole.value !== role);
     activeTab.value = tab;
     const url = new URL(window.location.href);
     url.searchParams.set('tab', tab);
@@ -2180,6 +2208,10 @@ const goToTab = (tab, role = null, focusInputId = null) => {
         url.searchParams.set('role', role);
     }
     window.history.replaceState({}, '', url);
+
+    if (roleChanged) {
+        applyFilters();
+    }
 
     if (focusInputId) {
         setTimeout(() => {
@@ -2413,8 +2445,12 @@ const clearAllProfiles = () => {
 
 const saveSettings = () => {
     if (!selectedUser.value) return;
-    
-    form.post(route('settings.resellers.update.post', selectedUser.value.id), {
+
+    const targetUrl = selectedUser.value.is_unlinked_reseller
+        ? route('settings.resellers.record.access', selectedUser.value.reseller_record_id)
+        : route('settings.resellers.update.post', selectedUser.value.id);
+
+    form.post(targetUrl, {
         preserveScroll: true,
         onSuccess: () => {
             showModal.value = false;
@@ -2519,7 +2555,11 @@ const openEditModal = (user) => {
 const submitEditUser = () => {
     if (!selectedUserForEdit.value) return;
 
-    editUserForm.post(route('settings.resellers.user.update', selectedUserForEdit.value.id), {
+    const targetUrl = selectedUserForEdit.value.is_unlinked_reseller
+        ? route('settings.resellers.record.update', selectedUserForEdit.value.reseller_record_id)
+        : route('settings.resellers.user.update', selectedUserForEdit.value.id);
+
+    editUserForm.post(targetUrl, {
         preserveScroll: true,
         onSuccess: () => {
             showEditModal.value = false;
@@ -2528,7 +2568,7 @@ const submitEditUser = () => {
                 position: 'top-end',
                 icon: 'success',
                 title: 'Data Diperbarui!',
-                text: `Data pengguna ${editUserForm.name} berhasil disimpan.`,
+                text: `Data kemitraan ${editUserForm.name} berhasil disimpan.`,
                 timer: 3000,
                 showConfirmButton: false,
                 timerProgressBar: true
@@ -2557,9 +2597,19 @@ const confirmDeleteUser = (user) => {
         return;
     }
 
+    const isUnlinked = Boolean(user.is_unlinked_reseller);
+    const deleteUrl = isUnlinked
+        ? route('settings.resellers.record.destroy', user.reseller_record_id)
+        : route('settings.resellers.user.destroy', user.id);
+
     Swal.fire({
-        title: 'Hapus Akun & Kemitraan?',
-        html: `Apakah Anda yakin ingin menghapus akun <b>${user.name}</b> (${user.email})?<br><br>` +
+        title: isUnlinked ? 'Hapus Data Kemitraan Reseller?' : 'Hapus Akun & Kemitraan?',
+        html: isUnlinked
+            ? `Apakah Anda yakin ingin menghapus data kemitraan reseller <b>${user.name}</b>?<br><br>` +
+              `<div class="text-xs text-left p-3 bg-rose-50 text-rose-800 rounded-xl border border-rose-200 leading-relaxed">` +
+              `⚠️ <b>Perhatian:</b> Data kemitraan reseller ini akan dihapus dari daftar mitra aktif, namun data pelanggan internet terkait tetap aman.` +
+              `</div>`
+            : `Apakah Anda yakin ingin menghapus akun <b>${user.name}</b> (${user.email})?<br><br>` +
               `<div class="text-xs text-left p-3 bg-rose-50 text-rose-800 rounded-xl border border-rose-200 leading-relaxed">` +
               `⚠️ <b>Perhatian:</b> Hak akses login, profil voucher, dan seluruh data kemitraan reseller terkait akan dibersihkan secara aman dari database.` +
               `</div>`,
@@ -2572,22 +2622,24 @@ const confirmDeleteUser = (user) => {
         reverseButtons: true,
     }).then((result) => {
         if (result.isConfirmed) {
-            router.delete(route('settings.resellers.user.destroy', user.id), {
+            router.delete(deleteUrl, {
                 preserveScroll: true,
                 onSuccess: () => {
                     Swal.fire({
                         toast: true,
                         position: 'top-end',
                         icon: 'success',
-                        title: 'Akun Dihapus',
-                        text: `Akun ${user.name} berhasil dihapus dari sistem.`,
+                        title: isUnlinked ? 'Kemitraan Dihapus' : 'Akun Dihapus',
+                        text: isUnlinked
+                            ? `Data kemitraan ${user.name} berhasil dihapus dari sistem.`
+                            : `Akun ${user.name} berhasil dihapus dari sistem.`,
                         timer: 3000,
                         showConfirmButton: false,
                         timerProgressBar: true
                     });
                 },
                 onError: (errors) => {
-                    const msg = Object.values(errors || {})[0] || 'Gagal menghapus pengguna.';
+                    const msg = Object.values(errors || {})[0] || 'Gagal menghapus data.';
                     Swal.fire({ icon: 'error', title: 'Gagal Menghapus', text: msg });
                 }
             });

@@ -962,6 +962,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/settings/resellers/users/store', [\App\Http\Controllers\ResellerSettingController::class, 'storeUser'])->name('settings.resellers.user.store');
         Route::post('/settings/resellers/users/{user}/update', [\App\Http\Controllers\ResellerSettingController::class, 'updateUser'])->name('settings.resellers.user.update');
         Route::delete('/settings/resellers/users/{user}', [\App\Http\Controllers\ResellerSettingController::class, 'destroyUser'])->name('settings.resellers.user.destroy');
+        Route::post('/settings/resellers/record/{reseller}/access', [\App\Http\Controllers\ResellerSettingController::class, 'updateResellerAccess'])->name('settings.resellers.record.access');
+        Route::post('/settings/resellers/record/{reseller}/update', [\App\Http\Controllers\ResellerSettingController::class, 'updateResellerRecord'])->name('settings.resellers.record.update');
+        Route::delete('/settings/resellers/record/{reseller}', [\App\Http\Controllers\ResellerSettingController::class, 'destroyResellerRecord'])->name('settings.resellers.record.destroy');
 
         // Data Migration Center
         Route::get('/settings/data-migration', [\App\Http\Controllers\DataMigrationController::class, 'index'])->name('settings.data-migration.index');

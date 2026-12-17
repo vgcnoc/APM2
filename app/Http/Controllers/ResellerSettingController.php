@@ -11,6 +11,7 @@ use App\Models\ResellerTransaction;
 use App\Models\Area;
 use App\Models\Customer;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -32,75 +33,188 @@ class ResellerSettingController extends Controller
             . "6. Mitra wajib menjaga kerahasiaan kredensial akun dan mematuhi etika operasional serta tarif resmi yang berlaku.";
     }
 
+    /**
+     * Bangun daftar gabungan seluruh Mitra Reseller aktif (baik yang sudah punya akun login User maupun yang belum memiliki user_id).
+     */
+    private function buildUnifiedActiveResellers()
+    {
+        $activeResellers = Reseller::with([
+            'user.voucherProfiles',
+            'user.roles',
+            'user.customer.areaModel',
+            'user.customer.package',
+            'customer.areaModel',
+            'customer.package',
+            'customer.user.voucherProfiles',
+            'customer.user.roles',
+            'customer.user.customer.areaModel',
+            'customer.user.customer.package',
+        ])
+        ->where('is_active', true)
+        ->where('status', 'active')
+        ->get();
+
+        $rows = collect();
+        $seenUserIds = [];
+
+        foreach ($activeResellers as $r) {
+            $linkedUser = $r->user ?: $r->customer?->user;
+
+            if ($linkedUser && !in_array($linkedUser->id, $seenUserIds, true)) {
+                $seenUserIds[] = $linkedUser->id;
+                $row = $linkedUser->toArray();
+                $row['reseller'] = $r->toArray();
+                if (empty($row['customer']) && $r->customer) {
+                    $row['customer'] = $r->customer->toArray();
+                }
+                if (empty($row['phone']) && $r->customer?->phone) {
+                    $row['phone'] = $r->customer->phone;
+                }
+                $row['is_unlinked_reseller'] = false;
+                $row['reseller_record_id'] = $r->id;
+                $rows->push($row);
+            } else {
+                $displayName = $r->outlet_name
+                    ?: ($r->customer?->name ?: ('Mitra #' . $r->id));
+                $rows->push([
+                    'id' => 'reseller-' . $r->id,
+                    'is_unlinked_reseller' => true,
+                    'reseller_record_id' => $r->id,
+                    'name' => $displayName,
+                    'email' => $r->customer?->email ?: '',
+                    'phone' => $r->customer?->phone ?: '',
+                    'role' => 'reseller',
+                    'is_active' => (bool) $r->is_active,
+                    'created_at' => $r->created_at?->toISOString(),
+                    'reseller' => $r->toArray(),
+                    'customer' => $r->customer ? $r->customer->toArray() : null,
+                    'voucher_profiles' => [],
+                    'roles' => [],
+                ]);
+            }
+        }
+
+        // Sertakan pula akun User aktif yang berperan sebagai reseller / punya pembatasan voucher meski belum punya record Reseller
+        $extraResellerUsers = User::with([
+            'voucherProfiles',
+            'reseller.customer.areaModel',
+            'customer.areaModel',
+            'customer.package',
+            'roles',
+        ])
+        ->when(!empty($seenUserIds), fn ($q) => $q->whereNotIn('id', $seenUserIds))
+        ->where('is_active', true)
+        ->where(function ($q) {
+            $q->where('role', 'reseller')
+              ->orWhereHas('roles', fn ($rq) => $rq->where('name', 'reseller'))
+              ->orHas('voucherProfiles');
+        })
+        ->whereDoesntHave('reseller', function ($rq) {
+            $rq->whereIn('status', ['pending', 'rejected', 'suspended'])
+               ->orWhere('is_active', false);
+        })
+        ->whereDoesntHave('customer', function ($cq) {
+            $cq->whereIn('status', ['booking', 'survey', 'installing']);
+        })
+        ->get();
+
+        foreach ($extraResellerUsers as $u) {
+            $row = $u->toArray();
+            $row['is_unlinked_reseller'] = false;
+            $row['reseller_record_id'] = $u->reseller?->id;
+            $rows->push($row);
+        }
+
+        return $rows
+            ->sortBy(fn ($item) => mb_strtolower((string) ($item['name'] ?? '')))
+            ->values();
+    }
+
     public function index(Request $request)
     {
         $roleFilter = $request->input('role', 'reseller');
         $search = trim($request->input('search', ''));
         $tab = $request->input('tab', 'settings'); // 'settings', 'pending', 'vouchers'
 
-        $query = User::with([
-            'voucherProfiles',
-            'reseller.customer.areaModel',
-            'customer.areaModel',
-            'customer.package',
-            'roles'
-        ]);
-
-        // Filter berdasarkan peran pengguna
-        if ($roleFilter === 'reseller') {
-            $query->where(function ($q) {
-                $q->where('role', 'reseller')
-                  ->orWhereHas('roles', function ($rq) {
-                      $rq->where('name', 'reseller');
-                  })
-                  ->orWhereHas('reseller', function ($rq) {
-                      $rq->where('is_active', true);
-                  })
-                  ->orHas('voucherProfiles');
-            })->where(function ($q) {
-                // Pastikan jika reseller terikat pelanggan, hanya muncul setelah aktivasi (bukan masih booking/survey/instalasi)
-                $q->whereDoesntHave('customer', function ($cq) {
-                    $cq->whereIn('status', ['booking', 'survey', 'installing']);
-                });
-            });
-        } elseif ($roleFilter === 'customer') {
-            $query->where(function ($q) {
-                $q->where('role', 'customer')
-                  ->orWhereHas('customer');
-            })->where('role', '!=', 'reseller');
-        } elseif ($roleFilter === 'staff') {
-            $query->whereIn('role', ['admin', 'superadmin', 'cs', 'teknisi', 'teknisi-2', 'noc', 'karyawan', 'finance']);
-        }
-
-        // Pencarian nama, email, phone, atau customer code
-        if (!empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhere('phone', 'like', "%{$search}%")
-                  ->orWhereHas('customer', function ($cq) use ($search) {
-                      $cq->where('customer_code', 'like', "%{$search}%")
-                        ->orWhere('name', 'like', "%{$search}%");
-                  });
-            });
-        }
-
-        $users = $query->orderBy('name', 'asc')->paginate(15)->withQueryString();
-        $voucherProfiles = VoucherProfile::where('is_customer_free', false)->orderBy('price', 'asc')->get();
-
-        // Hitung statistik untuk header cards
-        $totalResellers = Reseller::where('is_active', true)->where('status', 'active')->count();
-
-        $customAccessCount = User::where(function ($q) {
-            $q->where('role', 'reseller')
-              ->orWhereHas('roles', function ($rq) {
-                  $rq->where('name', 'reseller');
-              })
-              ->orWhereHas('reseller')
-              ->orHas('voucherProfiles');
-        })->has('voucherProfiles')->count();
-
+        $allActiveResellerRows = $this->buildUnifiedActiveResellers();
+        $totalResellers = $allActiveResellerRows->count();
+        $customAccessCount = $allActiveResellerRows->filter(fn ($row) => !empty($row['voucher_profiles']))->count();
         $fullAccessCount = max(0, $totalResellers - $customAccessCount);
+
+        if ($roleFilter === 'reseller') {
+            $filteredRows = $allActiveResellerRows;
+
+            if (!empty($search)) {
+                $needle = mb_strtolower($search);
+                $filteredRows = $filteredRows->filter(function ($row) use ($needle) {
+                    $haystacks = [
+                        $row['name'] ?? '',
+                        $row['email'] ?? '',
+                        $row['phone'] ?? '',
+                        $row['customer']['name'] ?? '',
+                        $row['customer']['customer_code'] ?? '',
+                        $row['reseller']['outlet_name'] ?? '',
+                    ];
+
+                    foreach ($haystacks as $value) {
+                        if ($value !== '' && str_contains(mb_strtolower((string) $value), $needle)) {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                })->values();
+            }
+
+            $perPage = 15;
+            $currentPage = max(1, (int) LengthAwarePaginator::resolveCurrentPage());
+            $pageItems = $filteredRows->slice(($currentPage - 1) * $perPage, $perPage)->values();
+
+            $users = new LengthAwarePaginator(
+                $pageItems,
+                $filteredRows->count(),
+                $perPage,
+                $currentPage,
+                [
+                    'path' => $request->url(),
+                    'query' => $request->query(),
+                ]
+            );
+        } else {
+            $query = User::with([
+                'voucherProfiles',
+                'reseller.customer.areaModel',
+                'customer.areaModel',
+                'customer.package',
+                'roles'
+            ]);
+
+            if ($roleFilter === 'customer') {
+                $query->where(function ($q) {
+                    $q->where('role', 'customer')
+                      ->orWhereHas('customer');
+                })->where('role', '!=', 'reseller');
+            } elseif ($roleFilter === 'staff') {
+                $query->whereIn('role', ['admin', 'superadmin', 'cs', 'teknisi', 'teknisi-2', 'noc', 'karyawan', 'finance']);
+            }
+
+            // Pencarian nama, email, phone, atau customer code
+            if (!empty($search)) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('name', 'like', "%{$search}%")
+                      ->orWhere('email', 'like', "%{$search}%")
+                      ->orWhere('phone', 'like', "%{$search}%")
+                      ->orWhereHas('customer', function ($cq) use ($search) {
+                          $cq->where('customer_code', 'like', "%{$search}%")
+                            ->orWhere('name', 'like', "%{$search}%");
+                      });
+                });
+            }
+
+            $users = $query->orderBy('name', 'asc')->paginate(15)->withQueryString();
+        }
+
+        $voucherProfiles = VoucherProfile::where('is_customer_free', false)->orderBy('price', 'asc')->get();
 
         // Ambil data calon mitra yang mendaftar mandiri & berstatus pending approval
         $pendingResellers = Reseller::with(['customer.areaModel', 'user.area', 'master.customer', 'master.user'])
@@ -718,5 +832,203 @@ class ResellerSettingController extends Controller
         });
 
         return redirect()->back()->with('success', "Akun '{$userName}' dan seluruh data kemitraan terkait berhasil dihapus bersih.");
+    }
+
+    /**
+     * Atur hak akses layanan untuk data Reseller yang belum memiliki akun login (user_id = null).
+     */
+    public function updateResellerAccess(Request $request, Reseller $reseller)
+    {
+        $actor = auth()->user();
+        $isHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
+
+        if (!$isHoldingSuperAdmin && (int) ($reseller->company_id ?: 1) !== (int) ($actor?->company_id ?: 1)) {
+            abort(403, 'Anda tidak memiliki akses untuk mengubah data mitra perusahaan lain.');
+        }
+
+        $validated = $request->validate([
+            'can_sell_vouchers' => 'nullable|boolean',
+            'can_pay_bills' => 'nullable|boolean',
+            'voucher_profile_ids' => 'nullable|array',
+            'voucher_profile_ids.*' => 'exists:voucher_profiles,id',
+        ]);
+
+        $canSellVouchers = $request->has('can_sell_vouchers') ? $request->boolean('can_sell_vouchers') : (bool) $reseller->can_sell_vouchers;
+        $canPayBills = $request->has('can_pay_bills') ? $request->boolean('can_pay_bills') : (bool) $reseller->can_pay_bills;
+
+        $reseller->update([
+            'can_sell_vouchers' => $canSellVouchers,
+            'can_pay_bills' => $canPayBills,
+        ]);
+
+        if ($reseller->user) {
+            $reseller->user->voucherProfiles()->sync($validated['voucher_profile_ids'] ?? []);
+        }
+
+        $partnerName = $reseller->outlet_name ?: ($reseller->customer?->name ?: ('Mitra #' . $reseller->id));
+
+        return redirect()->back()->with('success', "Hak akses layanan untuk mitra {$partnerName} berhasil diperbarui.");
+    }
+
+    /**
+     * Perbarui data kemitraan Reseller yang belum memiliki akun login (user_id = null),
+     * dan otomatis buatkan akun login User jika Admin mengisi Email & Password.
+     */
+    public function updateResellerRecord(Request $request, Reseller $reseller)
+    {
+        $actor = auth()->user();
+        $isHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
+
+        if (!$isHoldingSuperAdmin && (int) ($reseller->company_id ?: 1) !== (int) ($actor?->company_id ?: 1)) {
+            abort(403, 'Anda tidak memiliki akses untuk mengubah data mitra perusahaan lain.');
+        }
+
+        $wantsLoginCreation = $request->filled('password');
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => $wantsLoginCreation
+                ? ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')]
+                : ['nullable', 'string', 'email', 'max:255'],
+            'phone' => 'nullable|string|max:30',
+            'password' => 'nullable|string|min:6',
+            'is_active' => 'boolean',
+            'tier' => 'nullable|in:regular,master',
+            'override_fee' => 'nullable|numeric|min:0',
+            'can_sell_vouchers' => 'nullable|boolean',
+            'can_pay_bills' => 'nullable|boolean',
+            'balance' => 'nullable|numeric|min:0',
+            'reseller_status' => 'nullable|in:active,pending,suspended',
+        ]);
+
+        $createdLoginEmail = null;
+
+        DB::transaction(function () use ($reseller, $validated, $request, $wantsLoginCreation, &$createdLoginEmail) {
+            $oldBalance = (float) $reseller->balance;
+            $newBalance = isset($validated['balance']) ? (float) $validated['balance'] : $oldBalance;
+            $diff = $newBalance - $oldBalance;
+
+            $tier = $validated['tier'] ?? $reseller->tier;
+            if ($tier === 'master' && empty($reseller->referral_code)) {
+                $reseller->referral_code = Reseller::generateReferralCode();
+            }
+
+            $reseller->outlet_name = trim($validated['name']);
+            $reseller->tier = $tier;
+            $reseller->balance = $newBalance;
+            $reseller->status = $validated['reseller_status'] ?? ($reseller->status ?: 'active');
+            $reseller->is_active = $request->boolean('is_active', true);
+
+            if ($request->has('override_fee')) {
+                $reseller->override_fee = ($validated['override_fee'] !== null && $validated['override_fee'] !== '') ? (float) $validated['override_fee'] : null;
+            }
+            if ($request->has('can_sell_vouchers')) {
+                $reseller->can_sell_vouchers = $request->boolean('can_sell_vouchers');
+            }
+            if ($request->has('can_pay_bills')) {
+                $reseller->can_pay_bills = $request->boolean('can_pay_bills');
+            }
+
+            // Jika Admin mengisi password + email, buatkan akun login User dan tautkan langsung ke Reseller ini
+            if ($wantsLoginCreation && !$reseller->user_id) {
+                $user = User::create([
+                    'company_id' => (int) ($reseller->company_id ?: (auth()->user()?->company_id ?: 1)),
+                    'name' => trim($validated['name']),
+                    'email' => strtolower(trim($validated['email'])),
+                    'phone' => $validated['phone'] ?? ($reseller->customer?->phone ?: null),
+                    'password' => Hash::make($validated['password']),
+                    'role' => 'reseller',
+                    'area_id' => $reseller->customer?->area_id,
+                    'address' => $reseller->customer?->address ?: 'Loket / Konter Mitra',
+                    'is_active' => $reseller->is_active,
+                ]);
+
+                try {
+                    $role = Role::firstOrCreate(['name' => 'reseller', 'guard_name' => 'web']);
+                    $user->syncRoles([$role]);
+                } catch (\Throwable $e) {}
+
+                $reseller->user_id = $user->id;
+                $createdLoginEmail = $user->email;
+
+                if ($reseller->customer && !$reseller->customer->user_id) {
+                    $reseller->customer->user_id = $user->id;
+                }
+            }
+
+            $reseller->save();
+
+            // Sinkronkan kontak dasar pelanggan terkait bila ada
+            if ($reseller->customer) {
+                $reseller->customer->name = trim($validated['name']);
+                if (!empty($validated['email'])) {
+                    $reseller->customer->email = strtolower(trim($validated['email']));
+                }
+                if (array_key_exists('phone', $validated) && $validated['phone'] !== null && $validated['phone'] !== '') {
+                    $reseller->customer->phone = $validated['phone'];
+                }
+                $reseller->customer->save();
+            }
+
+            if (abs($diff) > 0) {
+                ResellerTransaction::create([
+                    'reseller_id' => $reseller->id,
+                    'type' => $diff > 0 ? 'credit' : 'debit',
+                    'amount' => abs($diff),
+                    'description' => 'Penyesuaian Saldo via Pengaturan Reseller (' . ($diff > 0 ? '+' : '-') . 'Rp ' . number_format(abs($diff), 0, ',', '.') . ')',
+                    'reference_id' => 'ADJ-' . time(),
+                ]);
+            }
+
+            try {
+                AuditLog::createLog(
+                    'Update Reseller Record',
+                    $reseller,
+                    null,
+                    'updated',
+                    "Admin memperbarui data mitra {$reseller->outlet_name} (Reseller #{$reseller->id})"
+                        . ($createdLoginEmail ? " sekaligus membuat akun login {$createdLoginEmail}" : '')
+                );
+            } catch (\Throwable $e) {}
+        });
+
+        $partnerName = trim($validated['name']);
+        $msg = $createdLoginEmail
+            ? "Data mitra '{$partnerName}' berhasil diperbarui dan akun login ({$createdLoginEmail}) telah dibuat."
+            : "Data kemitraan '{$partnerName}' berhasil diperbarui.";
+
+        return redirect()->back()->with('success', $msg);
+    }
+
+    /**
+     * Hapus data kemitraan Reseller yang belum memiliki akun login (tanpa menghapus data Customer).
+     */
+    public function destroyResellerRecord(Reseller $reseller)
+    {
+        $actor = auth()->user();
+        $isHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
+
+        if (!$isHoldingSuperAdmin && (int) ($reseller->company_id ?: 1) !== (int) ($actor?->company_id ?: 1)) {
+            abort(403, 'Anda tidak memiliki akses untuk menghapus data mitra perusahaan lain.');
+        }
+
+        $partnerName = $reseller->outlet_name ?: ($reseller->customer?->name ?: ('Mitra #' . $reseller->id));
+
+        DB::transaction(function () use ($reseller, $partnerName) {
+            try {
+                AuditLog::createLog(
+                    'Delete Reseller Record',
+                    null,
+                    null,
+                    'deleted',
+                    "Admin menghapus data kemitraan reseller {$partnerName} (Reseller ID: {$reseller->id})"
+                );
+            } catch (\Throwable $e) {}
+
+            $reseller->purgeConnectedData();
+            $reseller->delete();
+        });
+
+        return redirect()->back()->with('success', "Data kemitraan '{$partnerName}' berhasil dihapus (data pelanggan internet tetap aman).");
     }
 }
