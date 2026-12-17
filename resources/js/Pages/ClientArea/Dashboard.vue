@@ -2054,10 +2054,10 @@
                             </div>
                             <div class="min-w-0">
                                 <h3 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
-                                    Video Tutorial Generate Voucher Hotspot
+                                    Video Tutorial Lengkap Layanan Hotspot Voucher
                                 </h3>
                                 <p class="text-[11px] sm:text-xs text-slate-300 truncate">
-                                    Panduan lengkap Reseller &amp; Biller dengan suara narasi &amp; teks subtitle (HD 720p • 03:04)
+                                    Panduan 8 Bab Lengkap (Generate, Cetak, WA, Semua Voucher, Monitoring Live &amp; Expired • 04:36)
                                 </p>
                             </div>
                         </div>
@@ -2763,14 +2763,17 @@ const sendViaWhatsApp = () => {
 // Video Tutorial Modal
 const showTutorialModal = ref(false);
 const tutorialVideoRef = ref(null);
-const tutorialVideoUrl = '/tutorials/tutorial-generate-voucher-reseller-vizbill.mp4?v=2';
+const tutorialVideoUrl = '/tutorials/tutorial-generate-voucher-reseller-vizbill.mp4?v=3';
 const tutorialDownloadUrl = '/client-area/tutorial-voucher/download';
 const tutorialChapters = [
-    { stamp: '00:12', time: 12.3, label: '1. Login Portal' },
-    { stamp: '00:29', time: 29.0, label: '2. Cek Saldo & Konter' },
-    { stamp: '00:55', time: 55.2, label: '3. Generate Satuan' },
-    { stamp: '01:37', time: 97.7, label: '4. Generate Massal' },
-    { stamp: '02:16', time: 136.1, label: '5. Cetak & Kirim WA' },
+    { stamp: '00:19', time: 19.2, label: '1. Login Portal' },
+    { stamp: '00:36', time: 36.0, label: '2. Saldo & Konter' },
+    { stamp: '01:02', time: 62.2, label: '3. Generate Satuan' },
+    { stamp: '01:44', time: 104.7, label: '4. Generate Massal' },
+    { stamp: '02:23', time: 143.0, label: '5. Cetak & WA' },
+    { stamp: '02:56', time: 176.2, label: '6. Semua Voucher' },
+    { stamp: '03:27', time: 207.3, label: '7. Monitoring Live' },
+    { stamp: '03:55', time: 235.2, label: '8. Voucher Expired' },
 ];
 
 const openTutorialModal = () => {

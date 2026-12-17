@@ -157,6 +157,28 @@
                                         <p class="text-[11px] text-gray-500 dark:text-gray-400 truncate">Riwayat voucher kedaluwarsa</p>
                                     </div>
                                 </Link>
+
+                                <div class="my-1 border-t border-gray-100 dark:border-gray-800/80"></div>
+
+                                <!-- Video Tutorial Lengkap -->
+                                <button
+                                    type="button"
+                                    @click="openLayoutTutorialModal"
+                                    class="w-full text-left flex items-center gap-3 px-3.5 py-2.5 hover:bg-emerald-50/70 dark:hover:bg-gray-800/80 transition-colors group cursor-pointer"
+                                >
+                                    <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
+                                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                                            <path d="M8 5v14l11-7z"/>
+                                        </svg>
+                                    </div>
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex items-center gap-1.5">
+                                            <p class="text-xs font-semibold text-gray-900 dark:text-gray-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400">Video Tutorial Lengkap</p>
+                                            <span class="text-[9px] font-bold px-1.5 py-0.2 bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300 rounded-md">HD</span>
+                                        </div>
+                                        <p class="text-[11px] text-gray-500 dark:text-gray-400 truncate">Panduan suara &amp; teks (bisa download)</p>
+                                    </div>
+                                </button>
                             </div>
                         </div>
 
@@ -363,6 +385,16 @@
                         <span>Tagihan & Kasbon</span>
                     </Link>
 
+                    <!-- Video Tutorial Lengkap (Mobile) -->
+                    <button
+                        type="button"
+                        @click="openLayoutTutorialModal"
+                        class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100/70 transition-colors cursor-pointer"
+                    >
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        <span>Video Tutorial Lengkap (MP4)</span>
+                    </button>
+
                     <!-- Ganti Password -->
                     <button
                         type="button"
@@ -429,6 +461,99 @@
         </footer>
 
         <ChangePasswordModal :show="showChangePassword" @close="showChangePassword = false" />
+
+        <!-- Global Video Tutorial Lengkap Modal (Accessible from any Reseller/Biller page) -->
+        <Teleport to="body">
+            <div v-if="showLayoutTutorialModal" class="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+                <div class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm" @click="closeLayoutTutorialModal"></div>
+                <div class="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[94vh] flex flex-col overflow-hidden animate-fade-in-up my-auto z-10">
+                    <div class="px-5 sm:px-6 py-4 bg-gradient-to-r from-indigo-950 via-slate-900 to-emerald-950 text-white flex items-center justify-between gap-3 shrink-0">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 flex items-center justify-center shrink-0">
+                                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
+                                    Video Tutorial Lengkap Layanan Hotspot Voucher
+                                </h3>
+                                <p class="text-[11px] sm:text-xs text-slate-300 truncate">
+                                    Panduan 8 Bab Lengkap dengan Suara Narasi &amp; Teks (Generate, Cetak, WA, Semua Voucher, Monitoring Live &amp; Expired • 04:36)
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="closeLayoutTutorialModal"
+                            class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white/80 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                            aria-label="Tutup modal tutorial"
+                        >
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+
+                    <div class="p-4 sm:p-5 overflow-y-auto space-y-4 bg-slate-50 dark:bg-slate-950">
+                        <div class="rounded-2xl overflow-hidden bg-black shadow-lg border border-slate-200 dark:border-slate-800 aspect-video">
+                            <video
+                                ref="layoutTutorialVideoRef"
+                                src="/tutorials/tutorial-generate-voucher-reseller-vizbill.mp4?v=3"
+                                controls
+                                playsinline
+                                preload="metadata"
+                                class="w-full h-full object-contain bg-black"
+                            >
+                                Browser Anda tidak mendukung pemutar video HTML5. Silakan klik tombol Download Video di bawah.
+                            </video>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3.5">
+                            <div class="flex items-center justify-between gap-2 mb-2.5">
+                                <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    Lompat Cepat ke Bagian Tutorial
+                                </span>
+                                <span class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                                    Klik untuk langsung memutar
+                                </span>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button
+                                    v-for="ch in layoutTutorialChapters"
+                                    :key="ch.time"
+                                    type="button"
+                                    @click="seekLayoutTutorial(ch.time)"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 dark:bg-slate-800 dark:hover:bg-indigo-950 dark:text-slate-200 dark:hover:text-indigo-300 border border-slate-200/80 dark:border-slate-700 transition-colors cursor-pointer"
+                                >
+                                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300">{{ ch.stamp }}</span>
+                                    <span>{{ ch.label }}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-5 sm:px-6 py-4 bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
+                            Video format <strong>MP4 HD (suara narasi Indonesia + teks)</strong> — bisa disimpan di HP atau dibagikan via WhatsApp.
+                        </p>
+                        <div class="flex items-center gap-2.5 shrink-0">
+                            <button
+                                type="button"
+                                @click="closeLayoutTutorialModal"
+                                class="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            >
+                                Tutup
+                            </button>
+                            <a
+                                href="/client-area/tutorial-voucher/download"
+                                download="Tutorial-Lengkap-Voucher-Reseller-VizBill.mp4"
+                                class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-sm shadow-emerald-500/25 transition-all cursor-pointer"
+                            >
+                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                <span>Download Video (MP4)</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
     </div>
 </template>
 
@@ -477,6 +602,39 @@ const showMobileMenu = ref(false);
 const showVoucherDropdown = ref(false);
 const mobileVoucherOpen = ref(true);
 const showChangePassword = ref(false);
+const showLayoutTutorialModal = ref(false);
+const layoutTutorialVideoRef = ref(null);
+const layoutTutorialChapters = [
+    { stamp: '00:19', time: 19.2, label: '1. Login Portal' },
+    { stamp: '00:36', time: 36.0, label: '2. Saldo & Konter' },
+    { stamp: '01:02', time: 62.2, label: '3. Generate Satuan' },
+    { stamp: '01:44', time: 104.7, label: '4. Generate Massal' },
+    { stamp: '02:23', time: 143.0, label: '5. Cetak & WA' },
+    { stamp: '02:56', time: 176.2, label: '6. Semua Voucher' },
+    { stamp: '03:27', time: 207.3, label: '7. Monitoring Live' },
+    { stamp: '03:55', time: 235.2, label: '8. Voucher Expired' },
+];
+
+const openLayoutTutorialModal = () => {
+    showUserMenu.value = false;
+    showMobileMenu.value = false;
+    showVoucherDropdown.value = false;
+    showLayoutTutorialModal.value = true;
+};
+
+const closeLayoutTutorialModal = () => {
+    if (layoutTutorialVideoRef.value) {
+        layoutTutorialVideoRef.value.pause();
+    }
+    showLayoutTutorialModal.value = false;
+};
+
+const seekLayoutTutorial = (seconds) => {
+    const vid = layoutTutorialVideoRef.value;
+    if (!vid) return;
+    vid.currentTime = seconds;
+    vid.play().catch(() => {});
+};
 
 const openChangePassword = () => {
     showUserMenu.value = false;
