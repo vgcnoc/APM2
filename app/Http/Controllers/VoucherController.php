@@ -1504,8 +1504,16 @@ class VoucherController extends Controller
             }
         }
 
-        if ($isFree && $user && !$user->isAdmin() && !$user->can('vouchers_free_create') && !$user->can('vouchers_create')) {
-            return redirect()->back()->withErrors(['voucher_profile_id' => 'Anda tidak memiliki hak akses untuk mengenerate voucher gratis.'])->withInput();
+        if (!$user) {
+            abort(403, 'Anda tidak memiliki hak akses untuk membuat voucher.');
+        }
+
+        if ($isFree) {
+            if (!$isAdminLike && !$user->can('vouchers_free_create') && !$user->can('vouchers_create')) {
+                abort(403, 'Anda tidak memiliki hak akses untuk mengenerate voucher gratis.');
+            }
+        } elseif (!$isAdminLike && !$isResellerUser && !$user->can('vouchers_create')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengenerate voucher berbayar.');
         }
 
         // â”€â”€ Single Voucher â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -1542,6 +1550,9 @@ class VoucherController extends Controller
             }
             if ($profile->price <= 0) {
                 $isFree = true;
+                if (!$isAdminLike && !$user->can('vouchers_free_create') && !$user->can('vouchers_create')) {
+                    abort(403, 'Anda tidak memiliki hak akses untuk mengenerate voucher gratis.');
+                }
             }
 
             // Generate or use custom username
@@ -1697,6 +1708,9 @@ class VoucherController extends Controller
         }
         if ($profile->price <= 0) {
             $isFree = true;
+            if (!$isAdminLike && !$user->can('vouchers_free_create') && !$user->can('vouchers_create')) {
+                abort(403, 'Anda tidak memiliki hak akses untuk mengenerate voucher gratis.');
+            }
         }
 
         // Keamanan: Reseller WAJIB memakai ID reseller miliknya sendiri dan WAJIB potong saldo (cegah IDOR & bypass reseller_payment=cash)

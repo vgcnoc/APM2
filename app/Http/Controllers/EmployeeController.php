@@ -223,9 +223,17 @@ class EmployeeController extends Controller
             ]);
         }
 
-        // Auto-create user
+        // Auto-create user dengan company_id yang benar & cegah eskalasi role Admin/Super Admin oleh non-SuperAdmin
+        $actor = auth()->user();
+        $isHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
         $roleName = !empty($validated['position']) ? self::mapPositionToRole($validated['position']) : 'cs';
+        if (!$isHoldingSuperAdmin && in_array(strtolower(trim($roleName)), ['admin', 'superadmin', 'super admin', 'super-admin'], true)) {
+            $roleName = 'staff administrasi';
+        }
+
+        $targetCompanyId = (int) ($employee->company_id ?: ($actor?->company_id ?: 1));
         $user = \App\Models\User::create([
+            'company_id' => $targetCompanyId,
             'name' => $validated['name'],
             'email' => $validated['email'],
             'role' => $roleName,
@@ -239,9 +247,12 @@ class EmployeeController extends Controller
         ]);
 
         if (!empty($validated['position'])) {
-            $targetRole = self::mapPositionToRole($validated['position']);
-            \Spatie\Permission\Models\Role::firstOrCreate(['name' => $targetRole, 'guard_name' => 'web']);
-            $user->syncRoles([$targetRole]);
+            $roleModel = \App\Models\Role::firstOrCreate([
+                'company_id' => $targetCompanyId,
+                'name' => $roleName,
+                'guard_name' => 'web',
+            ]);
+            $user->syncRoles([$roleModel]);
         }
 
         return redirect()->route('employees.index')->with('success', 'Data karyawan berhasil ditambahkan.');

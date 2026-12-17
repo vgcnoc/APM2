@@ -32,8 +32,11 @@ const isAdminOrStaff = computed(() => {
         'admin', 'superadmin', 'super admin', 'super-admin', 
         'noc', 'teknisi', 'cs', 'finance', 'manager', 'dispatcher', 'hrd', 'operator'
     ];
-    const hasRole = page.props.auth?.user?.roles?.some(r => staffRoles.includes(String(r.name || '').toLowerCase()));
-    return staffRoles.includes(role) || Boolean(hasRole) || Boolean(page.props.auth?.user?.is_admin);
+    const hasRole = page.props.auth?.user?.roles?.some(r => {
+        const name = typeof r === 'string' ? r : (r?.name || '');
+        return staffRoles.includes(String(name).toLowerCase());
+    });
+    return staffRoles.includes(role) || Boolean(hasRole);
 });
 const icons = { 
     overview: ChartBarSquareIcon, 

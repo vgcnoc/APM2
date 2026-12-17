@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class PayrollController extends Controller
 {
@@ -1161,32 +1162,47 @@ class PayrollController extends Controller
     }
 
     /**
+     * Ekstrak input skalar secara aman dari payload webhook agar input array tidak memicu TypeError / Array to string conversion.
+     */
+    private function webhookScalar(mixed $value, string $default = ''): string
+    {
+        return is_scalar($value) ? trim((string) $value) : $default;
+    }
+
+    /**
      * Webhook Callback dari Xendit untuk status disbursement
      */
     public function handleXenditWebhook(Request $request)
     {
         $xenditService = new \App\Services\XenditDisbursementService();
-        $expectedToken = $xenditService->getWebhookToken();
-        if ($expectedToken) {
-            $receivedToken = $request->header('x-callback-token');
-            if ($receivedToken !== $expectedToken) {
-                return response()->json(['error' => 'Invalid callback token'], 403);
-            }
+        $expectedToken = (string) ($xenditService->getWebhookToken() ?? '');
+        $receivedToken = (string) ($request->header('x-callback-token') ?? '');
+
+        if ($expectedToken === '' || $receivedToken === '' || !hash_equals($expectedToken, $receivedToken)) {
+            return response()->json(['error' => 'Invalid callback token'], 403);
         }
 
-        $id = $request->input('id');
-        $externalId = $request->input('external_id');
-        $status = strtoupper($request->input('status', ''));
+        $id = $this->webhookScalar($request->input('id'));
+        $externalId = $this->webhookScalar($request->input('external_id'));
+        $status = strtoupper($this->webhookScalar($request->input('status')));
+        $failureCode = $this->webhookScalar($request->input('failure_code'));
 
-        if ($id || $externalId) {
-            $payroll = Payroll::where('disbursement_id', $id)
-                ->orWhere('disbursement_reference', $externalId)
+        if ($id !== '' || $externalId !== '') {
+            $payroll = Payroll::query()
+                ->where(function ($q) use ($id, $externalId) {
+                    if ($id !== '') {
+                        $q->orWhere('disbursement_id', $id);
+                    }
+                    if ($externalId !== '') {
+                        $q->orWhere('disbursement_reference', $externalId);
+                    }
+                })
                 ->first();
 
             if ($payroll) {
                 $payroll->update([
                     'disbursement_status' => $status,
-                    'disbursement_error' => $request->input('failure_code') ? ('Failure: ' . $request->input('failure_code')) : null,
+                    'disbursement_error' => $failureCode !== '' ? ('Failure: ' . $failureCode) : null,
                 ]);
             }
         }
@@ -1200,46 +1216,52 @@ class PayrollController extends Controller
     public function handleFlipWebhook(Request $request)
     {
         $flipService = new \App\Services\FlipDisbursementService();
-        $expectedToken = $flipService->getValidationToken();
+        $expectedToken = (string) ($flipService->getValidationToken() ?? '');
+        $receivedToken = $this->webhookScalar(
+            $request->header('x-callback-token')
+                ?: $request->input('token')
+                ?: $request->header('token')
+        );
 
-        if ($expectedToken) {
-            $receivedToken = $request->header('x-callback-token') 
-                ?: $request->input('token') 
-                ?: $request->header('token');
-
-            if ($receivedToken && $receivedToken !== $expectedToken) {
-                return response()->json(['error' => 'Invalid validation token'], 403);
-            }
+        if ($expectedToken === '' || $receivedToken === '' || !hash_equals($expectedToken, $receivedToken)) {
+            return response()->json(['error' => 'Invalid validation token'], 403);
         }
 
         // Flip data payload can come as JSON or form string 'data'
         $payload = $request->input('data');
         if (is_string($payload)) {
-            $data = json_decode($payload, true) ?: [];
+            $decoded = json_decode($payload, true);
+            $data = is_array($decoded) ? $decoded : [];
+        } elseif (is_array($payload)) {
+            $data = $payload;
         } else {
             $data = $request->all();
         }
 
-        $id = $data['id'] ?? null;
-        $rawStatus = strtoupper($data['status'] ?? '');
+        $id = $this->webhookScalar($data['id'] ?? null);
+        $rawStatus = strtoupper($this->webhookScalar($data['status'] ?? ''));
         $mappedStatus = ($rawStatus === 'DONE') ? 'COMPLETED' : $rawStatus;
+        $rawError = $this->webhookScalar($data['error'] ?? null);
 
-        if ($id) {
-            $payroll = Payroll::where('disbursement_id', (string) $id)
-                ->first();
+        if ($id !== '') {
+            $payroll = Payroll::where('disbursement_id', $id)->first();
 
             if ($payroll) {
                 $payroll->update([
                     'disbursement_status' => $mappedStatus,
-                    'disbursement_error' => in_array($mappedStatus, ['FAILED', 'CANCELLED']) ? ($data['error'] ?? 'Transfer dibatalkan / gagal di Flip') : null,
+                    'disbursement_error' => in_array($mappedStatus, ['FAILED', 'CANCELLED'], true)
+                        ? ($rawError !== '' ? $rawError : 'Transfer dibatalkan / gagal di Flip')
+                        : null,
                     'disbursement_payload' => json_encode($data),
                 ]);
             } else {
-                $wd = \App\Models\AffiliateWithdrawal::where('disbursement_id', (string) $id)->first();
+                $wd = \App\Models\AffiliateWithdrawal::where('disbursement_id', $id)->first();
                 if ($wd) {
                     $wd->update([
                         'disbursement_status' => $mappedStatus,
-                        'disbursement_error' => in_array($mappedStatus, ['FAILED', 'CANCELLED']) ? ($data['error'] ?? 'Transfer dibatalkan / gagal di Flip') : null,
+                        'disbursement_error' => in_array($mappedStatus, ['FAILED', 'CANCELLED'], true)
+                            ? ($rawError !== '' ? $rawError : 'Transfer dibatalkan / gagal di Flip')
+                            : null,
                         'disbursement_payload' => json_encode($data),
                     ]);
                 }
@@ -1254,12 +1276,52 @@ class PayrollController extends Controller
      */
     public function handleDuitkuWebhook(Request $request)
     {
-        Log::info('[DuitkuDisbursement Webhook] Received:', $request->all());
+        $duitkuService = new \App\Services\DuitkuDisbursementService();
+        $apiKey = (string) ($duitkuService->getApiKey() ?? '');
+        $merchantCode = (string) ($duitkuService->getMerchantCode() ?? '');
+        $receivedSig = strtolower($this->webhookScalar($request->input('signature') ?: $request->header('x-callback-signature')));
 
-        $disburseId = $request->input('disburseId') ?: $request->input('id');
-        $custRefId = $request->input('custRefId') ?: $request->input('orderId');
-        $status = strtoupper($request->input('status', ''));
-        $respCode = (string) $request->input('responseCode', '');
+        if ($apiKey === '' || $receivedSig === '') {
+            Log::warning('[DuitkuDisbursement Webhook] Rejected: missing API key or signature');
+            return response()->json(['error' => 'Invalid signature'], 403);
+        }
+
+        $disburseId = $this->webhookScalar($request->input('disburseId') ?: $request->input('id'));
+        $custRefId = $this->webhookScalar($request->input('custRefId') ?: $request->input('orderId'));
+        $amountTransfer = $this->webhookScalar($request->input('amountTransfer') ?: $request->input('amount'));
+        $email = $this->webhookScalar($request->input('email'));
+        $timestamp = $this->webhookScalar($request->input('timestamp'));
+
+        $candidateHashes = array_filter([
+            $merchantCode !== '' && $disburseId !== '' ? strtolower(hash('sha256', $merchantCode . $disburseId . $apiKey)) : null,
+            $email !== '' && $timestamp !== '' && $amountTransfer !== '' ? strtolower(hash('sha256', $email . $timestamp . $amountTransfer . $apiKey)) : null,
+            $merchantCode !== '' && $custRefId !== '' && $amountTransfer !== '' ? strtolower(md5($merchantCode . $amountTransfer . $custRefId . $apiKey)) : null,
+        ]);
+
+        $sigValid = false;
+        foreach ($candidateHashes as $expected) {
+            if (hash_equals($expected, $receivedSig)) {
+                $sigValid = true;
+                break;
+            }
+        }
+
+        if (!$sigValid) {
+            Log::warning('[DuitkuDisbursement Webhook] Rejected: invalid signature', [
+                'disburseId' => $disburseId,
+                'custRefId' => $custRefId,
+            ]);
+            return response()->json(['error' => 'Invalid signature'], 403);
+        }
+
+        Log::info('[DuitkuDisbursement Webhook] Verified callback received', [
+            'disburseId' => $disburseId,
+            'custRefId' => $custRefId,
+        ]);
+
+        $status = strtoupper($this->webhookScalar($request->input('status')));
+        $respCode = $this->webhookScalar($request->input('responseCode'));
+        $respDesc = $this->webhookScalar($request->input('responseDesc'));
 
         // Map status
         $mappedStatus = 'PENDING';
@@ -1269,15 +1331,24 @@ class PayrollController extends Controller
             $mappedStatus = 'FAILED';
         }
 
-        if ($disburseId || $custRefId) {
-            $payroll = Payroll::where('disbursement_id', (string) $disburseId)
-                ->orWhere('disbursement_reference', (string) $custRefId)
+        if ($disburseId !== '' || $custRefId !== '') {
+            $payroll = Payroll::query()
+                ->where(function ($q) use ($disburseId, $custRefId) {
+                    if ($disburseId !== '') {
+                        $q->orWhere('disbursement_id', $disburseId);
+                    }
+                    if ($custRefId !== '') {
+                        $q->orWhere('disbursement_reference', $custRefId);
+                    }
+                })
                 ->first();
 
             if ($payroll) {
                 $payroll->update([
                     'disbursement_status' => $mappedStatus,
-                    'disbursement_error' => $mappedStatus === 'FAILED' ? ($request->input('responseDesc') ?? 'Transfer ditolak oleh Duitku') : null,
+                    'disbursement_error' => $mappedStatus === 'FAILED'
+                        ? ($respDesc !== '' ? $respDesc : 'Transfer ditolak oleh Duitku')
+                        : null,
                     'disbursement_payload' => json_encode($request->all()),
                 ]);
             }

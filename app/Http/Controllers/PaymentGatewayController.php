@@ -524,30 +524,32 @@ class PaymentGatewayController extends Controller
         $config = $this->pgService->getConfig($companyId);
         $provider = $config['provider'];
 
+        $scalar = static fn (mixed $v, string $default = ''): string => is_scalar($v) ? trim((string) $v) : $default;
+
         // 1. Validasi Tripay Callback
         if ($provider === 'tripay') {
-            $callbackSignature = $request->header('X-Callback-Signature');
+            $callbackSignature = $scalar($request->header('X-Callback-Signature'));
+            $privateKey = $scalar($config['private_key'] ?? '');
             $json = $request->getContent();
-            $signature = hash_hmac('sha256', $json, $config['private_key']);
+            $signature = hash_hmac('sha256', $json, $privateKey);
 
-            if ($callbackSignature !== $signature) {
+            if ($privateKey === '' || $callbackSignature === '' || !hash_equals($signature, $callbackSignature)) {
                 Log::warning('[PaymentGateway Webhook] Tripay invalid signature');
                 return response()->json(['success' => false, 'message' => 'Invalid signature'], 403);
             }
 
-            $merchantRef = $data['merchant_ref'] ?? null;
-            $status = strtoupper($data['status'] ?? '');
+            $merchantRef = $scalar($data['merchant_ref'] ?? '');
+            $reference = $scalar($data['reference'] ?? '');
+            $status = strtoupper($scalar($data['status'] ?? ''));
 
             if ($status === 'PAID') {
-                $invoice = Invoice::withoutGlobalScopes()
-                    ->where('payment_ref', $data['reference'] ?? '')
-                    ->orWhere('invoice_number', explode('-', $merchantRef)[0])
-                    ->first();
+                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs($reference, $merchantRef);
 
                 if ($invoice) {
                     $this->pgService->settleInvoice($invoice, [
-                        'channel' => $data['payment_method'] ?? 'QRIS',
-                        'reference' => $data['reference'] ?? $merchantRef,
+                        'channel' => $scalar($data['payment_method'] ?? '', 'QRIS'),
+                        'reference' => $reference !== '' ? $reference : $merchantRef,
+                        'paid_amount' => $data['amount_received'] ?? $data['total_amount'] ?? null,
                     ]);
                     return response()->json(['success' => true]);
                 }
@@ -558,28 +560,26 @@ class PaymentGatewayController extends Controller
 
         // 2. Validasi Midtrans Callback
         if ($provider === 'midtrans') {
-            $orderId = $request->order_id;
-            $statusCode = $request->status_code;
-            $grossAmount = $request->gross_amount;
-            $serverKey = $config['api_key'];
-            $inputSignature = $request->signature_key;
+            $orderId = $scalar($request->input('order_id'));
+            $statusCode = $scalar($request->input('status_code'));
+            $grossAmount = $scalar($request->input('gross_amount'));
+            $serverKey = $scalar($config['api_key'] ?? '');
+            $inputSignature = $scalar($request->input('signature_key'));
 
             $signature = hash('sha512', $orderId . $statusCode . $grossAmount . $serverKey);
-            if ($inputSignature !== $signature) {
+            if ($serverKey === '' || $inputSignature === '' || !hash_equals($signature, $inputSignature)) {
                 Log::warning('[PaymentGateway Webhook] Midtrans invalid signature');
                 return response()->json(['success' => false, 'message' => 'Invalid signature'], 403);
             }
 
-            $transactionStatus = $request->transaction_status;
+            $transactionStatus = $scalar($request->input('transaction_status'));
             if ($transactionStatus === 'settlement' || $transactionStatus === 'capture') {
-                $invoice = Invoice::withoutGlobalScopes()
-                    ->where('payment_ref', $orderId)
-                    ->orWhere('invoice_number', explode('-', $orderId)[0])
-                    ->first();
+                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs($orderId, $orderId);
                 if ($invoice) {
                     $this->pgService->settleInvoice($invoice, [
-                        'channel' => $request->payment_type ?? 'QRIS',
-                        'reference' => $request->transaction_id ?? $orderId,
+                        'channel' => $scalar($request->input('payment_type'), 'QRIS'),
+                        'reference' => $scalar($request->input('transaction_id'), $orderId),
+                        'paid_amount' => is_numeric($grossAmount) ? (float) $grossAmount : null,
                     ]);
                     return response()->json(['success' => true]);
                 }
@@ -590,27 +590,25 @@ class PaymentGatewayController extends Controller
 
         // 3. Validasi Xendit Callback
         if ($provider === 'xendit') {
-            $xenditToken = $request->header('x-callback-token');
-            $expectedToken = $config['callback_token'] ?: $config['private_key'];
+            $xenditToken = $scalar($request->header('x-callback-token'));
+            $expectedToken = $scalar($config['callback_token'] ?: ($config['private_key'] ?? ''));
 
-            if (!empty($expectedToken) && $xenditToken !== $expectedToken) {
+            if ($expectedToken === '' || $xenditToken === '' || !hash_equals($expectedToken, $xenditToken)) {
                 Log::warning('[PaymentGateway Webhook] Xendit invalid token');
                 return response()->json(['success' => false, 'message' => 'Invalid callback token'], 403);
             }
 
-            $status = strtoupper($request->status ?? '');
+            $status = strtoupper($scalar($request->input('status')));
             if ($status === 'PAID') {
-                $externalId = $request->external_id;
-                $invoice = Invoice::withoutGlobalScopes()
-                    ->where('payment_ref', $request->id)
-                    ->orWhere('payment_ref', $externalId)
-                    ->orWhere('invoice_number', explode('-', $externalId)[0])
-                    ->first();
+                $externalId = $scalar($request->input('external_id'));
+                $xenditId = $scalar($request->input('id'));
+                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs($xenditId, $externalId);
 
                 if ($invoice) {
                     $this->pgService->settleInvoice($invoice, [
-                        'channel' => $request->payment_method ?? 'XENDIT',
-                        'reference' => $request->id ?? $externalId,
+                        'channel' => $scalar($request->input('payment_method'), 'XENDIT'),
+                        'reference' => $xenditId !== '' ? $xenditId : $externalId,
+                        'paid_amount' => $request->input('paid_amount') ?? $request->input('amount'),
                     ]);
                     return response()->json(['success' => true]);
                 }
@@ -621,12 +619,12 @@ class PaymentGatewayController extends Controller
 
         // 4. Validasi Duitku Callback
         if ($provider === 'duitku') {
-            $merchantOrderId = (string) ($request->input('merchantOrderId') ?? '');
-            $amountRaw = (string) ($request->input('amount') ?? '');
-            $resultCode = (string) ($request->input('resultCode') ?? '');
-            $signature = strtolower((string) ($request->input('signature') ?? ''));
+            $merchantOrderId = $scalar($request->input('merchantOrderId'));
+            $amountRaw = $scalar($request->input('amount'));
+            $resultCode = $scalar($request->input('resultCode'));
+            $signature = strtolower($scalar($request->input('signature')));
 
-            if ($merchantOrderId === '' || $amountRaw === '' || $signature === '') {
+            if ($merchantOrderId === '' || $amountRaw === '' || $signature === '' || empty($config['api_key'])) {
                 Log::warning('[PaymentGateway Webhook] Duitku incomplete payload');
                 return response()->json(['success' => false, 'message' => 'Incomplete payload'], 400);
             }
@@ -644,46 +642,61 @@ class PaymentGatewayController extends Controller
             }
 
             if ($resultCode === '00') {
-                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs(
-                    (string) ($request->input('reference') ?? ''),
-                    $merchantOrderId
-                );
+                $reference = $scalar($request->input('reference'));
+                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs($reference, $merchantOrderId);
 
                 if ($invoice) {
-                    $rawCode = strtoupper((string) ($request->input('paymentCode') ?? 'DUITKU'));
+                    $rawCode = strtoupper($scalar($request->input('paymentCode'), 'DUITKU'));
                     $catalog = $this->pgService->getDuitkuChannelCatalog();
                     $friendlyChannel = $catalog[$rawCode]['code'] ?? $rawCode;
 
                     $this->pgService->settleInvoice($invoice, [
                         'channel' => $friendlyChannel,
-                        'reference' => (string) ($request->input('reference') ?: $merchantOrderId),
+                        'reference' => $reference !== '' ? $reference : $merchantOrderId,
+                        'paid_amount' => is_numeric($amountRaw) ? (float) $amountRaw : null,
                     ]);
                     return response()->json(['success' => true]);
                 }
 
                 Log::warning('[PaymentGateway Webhook] Duitku paid callback but invoice not found', [
                     'merchantOrderId' => $merchantOrderId,
-                    'reference' => $request->input('reference'),
+                    'reference' => $reference,
                 ]);
             }
 
             return response()->json(['success' => true]);
         }
 
-        // 5. Validasi iPaymu Callback
+        // 5. Validasi iPaymu Callback (Wajib verifikasi callback token / signature)
         if ($provider === 'ipaymu') {
-            $status = strtolower($request->status ?? '');
+            $expectedToken = $scalar($config['callback_token'] ?: ($config['api_key'] ?? ''));
+            $receivedToken = $scalar(
+                $request->header('x-callback-token')
+                    ?: $request->header('signature')
+                    ?: $request->input('signature')
+            );
+            $rawBodySig = $expectedToken !== '' ? hash_hmac('sha256', $request->getContent(), $expectedToken) : '';
+
+            $isValid = $expectedToken !== '' && $receivedToken !== '' && (
+                hash_equals($expectedToken, $receivedToken)
+                || hash_equals($rawBodySig, $receivedToken)
+            );
+            if (!$isValid) {
+                Log::warning('[PaymentGateway Webhook] iPaymu invalid/missing signature');
+                return response()->json(['success' => false, 'message' => 'Invalid signature'], 403);
+            }
+
+            $status = strtolower($scalar($request->input('status')));
             if ($status === 'berhasil') {
-                $trxId = $request->trx_id ?? $request->sid;
-                $invoice = Invoice::withoutGlobalScopes()
-                    ->where('payment_ref', $trxId)
-                    ->orWhere('payment_ref', $request->reference)
-                    ->first();
+                $trxId = $scalar($request->input('trx_id') ?: $request->input('sid'));
+                $reference = $scalar($request->input('reference'));
+                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs($trxId, $reference);
 
                 if ($invoice) {
                     $this->pgService->settleInvoice($invoice, [
-                        'channel' => $request->channel ?? 'IPAYMU',
-                        'reference' => $trxId,
+                        'channel' => $scalar($request->input('channel'), 'IPAYMU'),
+                        'reference' => $trxId !== '' ? $trxId : $reference,
+                        'paid_amount' => $request->input('total') ?? $request->input('amount'),
                     ]);
                     return response()->json(['success' => true]);
                 }
@@ -694,27 +707,26 @@ class PaymentGatewayController extends Controller
 
         // 6. Validasi Paydisini Callback
         if ($provider === 'paydisini') {
-            $uniqueCode = $request->unique_code;
-            $status = $request->status;
-            $signature = $request->signature;
+            $uniqueCode = $scalar($request->input('unique_code'));
+            $status = $scalar($request->input('status'));
+            $signature = $scalar($request->input('signature'));
+            $apiKey = $scalar($config['api_key'] ?? '');
 
-            $expectedSignature = md5($config['api_key'] . $uniqueCode . 'Callback');
-            if ($signature !== $expectedSignature) {
+            $expectedSignature = md5($apiKey . $uniqueCode . 'Callback');
+            if ($apiKey === '' || $signature === '' || !hash_equals($expectedSignature, $signature)) {
                 Log::warning('[PaymentGateway Webhook] Paydisini invalid signature');
                 return response()->json(['success' => false, 'message' => 'Invalid signature'], 403);
             }
 
             if ($status === 'Success') {
-                $invoice = Invoice::withoutGlobalScopes()
-                    ->where('payment_ref', $request->pay_id ?? '')
-                    ->orWhere('payment_ref', $uniqueCode)
-                    ->orWhere('invoice_number', explode('-', $uniqueCode)[0])
-                    ->first();
+                $payId = $scalar($request->input('pay_id'));
+                $invoice = $matchedInvoice ?: $this->findInvoiceByGatewayRefs($payId, $uniqueCode);
 
                 if ($invoice) {
                     $this->pgService->settleInvoice($invoice, [
-                        'channel' => $request->service_name ?? 'PAYDISINI',
-                        'reference' => $request->pay_id ?? $uniqueCode,
+                        'channel' => $scalar($request->input('service_name'), 'PAYDISINI'),
+                        'reference' => $payId !== '' ? $payId : $uniqueCode,
+                        'paid_amount' => $request->input('amount'),
                     ]);
                     return response()->json(['success' => true, 'message' => 'Payment settled']);
                 }
@@ -723,18 +735,36 @@ class PaymentGatewayController extends Controller
             return response()->json(['success' => true]);
         }
 
-        // 7. Validasi Mayar Callback
+        // 7. Validasi Mayar Callback (Wajib verifikasi webhook token / signature)
         if ($provider === 'mayar') {
-            $event = $request->event ?? '';
-            if (in_array($event, ['payment.received', 'payment.success'])) {
-                $data = $request->data ?? [];
-                $id = $data['id'] ?? null;
-                $invoice = Invoice::withoutGlobalScopes()->where('payment_ref', $id)->first();
+            $expectedToken = $scalar($config['callback_token'] ?: ($config['private_key'] ?? ''));
+            $receivedToken = $scalar(
+                $request->header('x-callback-token')
+                    ?: $request->header('x-mayar-signature')
+                    ?: $request->header('x-webhook-token')
+            );
+            $rawBodySig = $expectedToken !== '' ? hash_hmac('sha256', $request->getContent(), $expectedToken) : '';
+
+            $isValid = $expectedToken !== '' && $receivedToken !== '' && (
+                hash_equals($expectedToken, $receivedToken)
+                || hash_equals($rawBodySig, $receivedToken)
+            );
+            if (!$isValid) {
+                Log::warning('[PaymentGateway Webhook] Mayar invalid/missing webhook token');
+                return response()->json(['success' => false, 'message' => 'Invalid webhook token'], 403);
+            }
+
+            $event = $scalar($request->input('event'));
+            if (in_array($event, ['payment.received', 'payment.success'], true)) {
+                $payloadData = is_array($request->input('data')) ? $request->input('data') : [];
+                $id = $scalar($payloadData['id'] ?? '');
+                $invoice = $matchedInvoice ?: ($id !== '' ? $this->findInvoiceByGatewayRefs($id, null) : null);
 
                 if ($invoice) {
                     $this->pgService->settleInvoice($invoice, [
                         'channel' => 'MAYAR',
                         'reference' => $id,
+                        'paid_amount' => $payloadData['amount'] ?? null,
                     ]);
                     return response()->json(['success' => true]);
                 }
@@ -743,22 +773,12 @@ class PaymentGatewayController extends Controller
             return response()->json(['success' => true]);
         }
 
-        // 8. Fallback Generic Callback
-        $ref = $request->reference ?? $request->order_id ?? $request->merchant_ref ?? $request->external_id ?? $request->unique_code;
-        if ($ref) {
-            $invoice = Invoice::withoutGlobalScopes()
-                ->where('payment_ref', $ref)
-                ->orWhere('invoice_number', explode('-', $ref)[0])
-                ->first();
-            if ($invoice) {
-                $this->pgService->settleInvoice($invoice, [
-                    'channel' => $request->channel ?? $request->payment_method ?? 'PAYMENT_GATEWAY',
-                    'reference' => $ref,
-                ]);
-            }
-        }
+        // 8. Tolak webhook bila provider tidak aktif / tidak dikenal (cegah pelunasan palsu tanpa verifikasi)
+        Log::warning('[PaymentGateway Webhook] Rejected callback for unsupported/inactive provider', [
+            'provider' => $provider,
+        ]);
 
-        return response()->json(['success' => true]);
+        return response()->json(['success' => false, 'message' => 'Unsupported or unconfigured payment gateway provider'], 403);
     }
 
     /**

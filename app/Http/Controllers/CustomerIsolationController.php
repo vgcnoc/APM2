@@ -208,7 +208,8 @@ class CustomerIsolationController extends Controller
      */
     public function index(Request $request)
     {
-        $q = trim((string) ($request->input('q') ?? $request->input('id') ?? $request->input('phone') ?? ''));
+        $rawQuery = $request->input('q') ?? $request->input('id') ?? $request->input('phone') ?? '';
+        $q = is_scalar($rawQuery) ? trim((string) $rawQuery) : '';
         $customer = null;
 
         if ($q !== '') {

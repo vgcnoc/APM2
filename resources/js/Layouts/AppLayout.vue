@@ -1579,8 +1579,18 @@ const isChildVisible = (c) => {
     // Data Migration Center & Privasi Target Omset khusus Holding Pusat Super Admin (tidak tampil di mitra)
     if (['/settings/data-migration', '/settings/data-masking'].includes(c.href) && !isHoldingSuperAdmin()) return false;
     if (isPathHiddenByMasking(c.href)) return false;
-    // Menu Progress Rollout ODC & ODP khusus manajemen / infrastruktur / NOC / maintenance, tidak tampil di akun teknisi tim serbu
-    if ((c.href === '/infrastructure/rollout-progress' || c.href === '/operational/rollout-progress') && hasRole(['teknisi tim serbu', 'tim serbu', 'teknisi'])) {
+    // Menu Progress Rollout ODC & ODP khusus manajemen / infrastruktur / NOC / maintenance, tidak tampil di akun teknisi tim serbu (tetap tampil untuk Admin / Super Admin)
+    const rawRole = String(page.props?.auth?.user?.role || '').toLowerCase();
+    const rawRoles = Array.isArray(page.props?.auth?.user?.roles)
+        ? page.props.auth.user.roles.map(r => String(typeof r === 'string' ? r : (r?.name || '')).toLowerCase())
+        : [];
+    const isAdminUser = ['admin', 'super admin', 'superadmin', 'super-admin'].includes(rawRole)
+        || rawRoles.some(r => ['admin', 'super admin', 'superadmin', 'super-admin'].includes(r));
+    const isTeknisiSerbu = !isAdminUser && (
+        ['teknisi tim serbu', 'tim serbu', 'teknisi'].includes(rawRole)
+        || rawRoles.some(r => ['teknisi tim serbu', 'tim serbu', 'teknisi'].includes(r))
+    );
+    if ((c.href === '/infrastructure/rollout-progress' || c.href === '/operational/rollout-progress') && isTeknisiSerbu) {
         return false;
     }
     return !c.permission || hasPermission(c.permission);

@@ -9,7 +9,6 @@ use App\Http\Controllers\OltController;
 use App\Http\Controllers\OntController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\MaterialTransactionController;
-use App\Http\Controllers\MaterialReturnController;
 use App\Http\Controllers\TicketController;
 use Illuminate\Support\Facades\Route;
 
@@ -31,7 +30,8 @@ Route::post('/customer/isolated-continue-login', [\App\Http\Controllers\Customer
     ->name('customer.isolated.continue');
 
 Route::get('/public/check-bill', function (\Illuminate\Http\Request $request) {
-    $q = trim((string) $request->input('q', ''));
+    $rawQ = $request->input('q', '');
+    $q = is_scalar($rawQ) ? trim((string) $rawQ) : '';
     if (mb_strlen($q) < 4) {
         return response()->json([
             'success' => false,
@@ -84,8 +84,12 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard/realtime', [DashboardController::class, 'realtime'])->name('dashboard.realtime');
     Route::get('/dashboard/realtime-api', [DashboardController::class, 'realtimeApi'])->name('dashboard.realtime-api');
     Route::get('/dashboard/search-customer', [DashboardController::class, 'searchCustomer'])->name('dashboard.search-customer');
-    Route::post('/dashboard/vouchers/delete-expired', [DashboardController::class, 'deleteExpiredVouchers'])->name('dashboard.vouchers.delete-expired');
-    Route::post('/dashboard/vouchers/{voucher}/delete', [DashboardController::class, 'deleteSingleVoucher'])->name('dashboard.vouchers.delete-single');
+    Route::post('/dashboard/vouchers/delete-expired', [DashboardController::class, 'deleteExpiredVouchers'])
+        ->middleware(['permission:vouchers_delete|vouchers_free_delete'])
+        ->name('dashboard.vouchers.delete-expired');
+    Route::post('/dashboard/vouchers/{voucher}/delete', [DashboardController::class, 'deleteSingleVoucher'])
+        ->middleware(['permission:vouchers_delete|vouchers_free_delete'])
+        ->name('dashboard.vouchers.delete-single');
 
 
     // Client Area (Reseller)
@@ -145,7 +149,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/gratis', [CustomerController::class, 'gratis'])->name('gratis');
         Route::get('/free-home', [CustomerController::class, 'freeHome'])->name('free-home');
         Route::post('/{customer}/toggle-service-status', [CustomerController::class, 'toggleServiceStatus'])->name('toggle-service-status');
-        Route::get('/isolir', [CustomerController::class, 'isolir'])->middleware('permission:menu_customers_all')->name('isolir');
+        Route::get('/isolir', [CustomerController::class, 'isolir'])->middleware('permission:menu_customers_all|menu_customers_isolir')->name('isolir');
         Route::get('/connections', [CustomerController::class, 'connections'])->name('connections');
         Route::get('/connections/bulk-kick-targets', [CustomerController::class, 'bulkKickTargets'])->name('connections.bulk-kick-targets');
         Route::get('/online', [CustomerController::class, 'connections'])->name('online');
@@ -268,7 +272,7 @@ Route::middleware(['auth'])->group(function () {
             
         // Hapus Semua Data Booking POST
         Route::post('/bulk-destroy', [CustomerController::class, 'bulkDestroy'])
-            ->name('customers.bulk-destroy');
+            ->name('bulk-destroy');
     });
     // ── Dokumen Perjanjian Syarat & Ketentuan Berlangganan (Cetak) ────────
     Route::get('/agreements/{agreement}/print', [\App\Http\Controllers\SubscriptionTermsController::class, 'printAgreement'])->name('agreements.print');
@@ -383,9 +387,11 @@ Route::middleware(['auth'])->group(function () {
         Route::get('employee-mutations/{employeeMutation}/print', [\App\Http\Controllers\EmployeeMutationController::class, 'print'])->name('employee-mutations.print');
         Route::post('employee-mutations/{employeeMutation}/signature', [\App\Http\Controllers\EmployeeMutationController::class, 'saveSignature'])->name('employee-mutations.signature');
     });
-    Route::resource('positions', \App\Http\Controllers\PositionController::class);
-    Route::post('positions/{position}/update', [\App\Http\Controllers\PositionController::class, 'update'])->name('positions.update.post');
-    Route::post('positions/{position}/delete', [\App\Http\Controllers\PositionController::class, 'destroy'])->name('positions.destroy.post');
+    Route::middleware(['permission:menu_hr_positions|hr_positions_create|hr_positions_edit|hr_positions_delete'])->group(function () {
+        Route::resource('positions', \App\Http\Controllers\PositionController::class)->only(['index', 'store', 'update', 'destroy']);
+        Route::post('positions/{position}/update', [\App\Http\Controllers\PositionController::class, 'update'])->name('positions.update.post');
+        Route::post('positions/{position}/delete', [\App\Http\Controllers\PositionController::class, 'destroy'])->name('positions.destroy.post');
+    });
     Route::resource('shifts', \App\Http\Controllers\ShiftController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::post('shifts/{shift}/update', [\App\Http\Controllers\ShiftController::class, 'update'])->name('shifts.update.post');
     Route::post('shifts/{shift}/delete', [\App\Http\Controllers\ShiftController::class, 'destroy'])->name('shifts.destroy.post');
@@ -808,9 +814,9 @@ Route::middleware(['auth'])->group(function () {
     // Route::resource('schedules', TechnicianScheduleController::class);
 
     // ── Penggajian & Insentif (Payroll) ────────────────────────
-    Route::middleware(['permission:menu_payroll|payroll_view_own|payroll_tab_slip|payroll_tab_incentives|menu_target_market|menu_incentives_deductions|menu_settings_payroll|menu_payroll_categories|menu_master_fees'])->group(function () {
+    Route::middleware(['permission:menu_payroll|payroll_view_own|payroll_tab_slip|payroll_tab_incentives|payroll_tab_target|menu_target_market|menu_incentives_deductions|menu_settings_payroll|menu_payroll_categories|menu_master_fees'])->group(function () {
         Route::get('/payroll', [\App\Http\Controllers\PayrollController::class, 'index'])->name('payroll.index');
-        Route::post('/payroll/settings', [\App\Http\Controllers\PayrollController::class, 'updateSettings'])->name('payroll.settings.update');
+        Route::post('/payroll/settings', [\App\Http\Controllers\PayrollController::class, 'updateSettings'])->middleware(['permission:menu_payroll|menu_settings_payroll'])->name('payroll.settings.update');
         Route::post('/payroll/{user}/incentives', [\App\Http\Controllers\PayrollController::class, 'storeIncentive'])->name('payroll.incentive.store');
         Route::delete('/payroll/incentives/{incentive}', [\App\Http\Controllers\PayrollController::class, 'destroyIncentive'])->name('payroll.incentive.destroy');
         Route::post('/payroll/{user}/deductions', [\App\Http\Controllers\PayrollController::class, 'storeDeduction'])->name('payroll.deduction.store');
@@ -826,7 +832,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/insentif-potongan/disburse', [\App\Http\Controllers\IncentiveDeductionController::class, 'disburseIncentive'])->name('insentif-potongan.disburse');
 
         // Bonus Target Market
-        Route::middleware(['permission:menu_target_market|target_market_manage'])->group(function () {
+        Route::middleware(['permission:menu_target_market|payroll_tab_target|target_market_manage'])->group(function () {
             Route::get('/bonus-target-market', [\App\Http\Controllers\TargetMarketController::class, 'index'])->name('bonus-target-market.index');
             Route::post('/bonus-target-market/programs', [\App\Http\Controllers\TargetMarketController::class, 'storeProgram'])->name('bonus-target-market.programs.store');
             Route::post('/bonus-target-market/programs/{program}/update', [\App\Http\Controllers\TargetMarketController::class, 'updateProgram'])->name('bonus-target-market.programs.update');
@@ -838,23 +844,33 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/bonus-target-market/sync-payroll', [\App\Http\Controllers\TargetMarketController::class, 'syncToPayroll'])->name('bonus-target-market.sync-payroll');
         });
         
-        // Master Insentif & Potongan
-        Route::resource('settings/payroll-categories', \App\Http\Controllers\PayrollCategoryController::class);
-        Route::post('settings/payroll-categories/{payroll_category}/update', [\App\Http\Controllers\PayrollCategoryController::class, 'update'])->name('payroll-categories.update.post');
-        Route::post('settings/payroll-categories/{payroll_category}/delete', [\App\Http\Controllers\PayrollCategoryController::class, 'destroy'])->name('payroll-categories.destroy.post');
-        Route::post('settings/payroll-categories/{payroll_category}/toggle', [\App\Http\Controllers\PayrollCategoryController::class, 'toggleActive'])->name('payroll-categories.toggle');
-        Route::get('api/payroll-categories/active', [\App\Http\Controllers\PayrollCategoryController::class, 'getActiveCategories'])->name('payroll-categories.active');
+        // Master Insentif & Potongan (khusus pemegang izin master payroll categories / menu_payroll)
+        Route::get('api/payroll-categories/active', [\App\Http\Controllers\PayrollCategoryController::class, 'getActiveCategories'])
+            ->middleware(['permission:menu_payroll|menu_payroll_categories|menu_incentives_deductions'])
+            ->name('payroll-categories.active');
+        Route::middleware(['permission:menu_payroll_categories|menu_settings_payroll'])->group(function () {
+            Route::resource('settings/payroll-categories', \App\Http\Controllers\PayrollCategoryController::class)->only(['index', 'store', 'update', 'destroy']);
+            Route::post('settings/payroll-categories/{payroll_category}/update', [\App\Http\Controllers\PayrollCategoryController::class, 'update'])->name('payroll-categories.update.post');
+            Route::post('settings/payroll-categories/{payroll_category}/delete', [\App\Http\Controllers\PayrollCategoryController::class, 'destroy'])->name('payroll-categories.destroy.post');
+            Route::post('settings/payroll-categories/{payroll_category}/toggle', [\App\Http\Controllers\PayrollCategoryController::class, 'toggleActive'])->name('payroll-categories.toggle');
+        });
 
-        // Master Fee
-        Route::resource('settings/master-fees', \App\Http\Controllers\MasterFeeController::class);
-        Route::post('settings/master-fees/{master_fee}/update', [\App\Http\Controllers\MasterFeeController::class, 'update'])->name('master-fees.update.post');
-        Route::post('settings/master-fees/{master_fee}/delete', [\App\Http\Controllers\MasterFeeController::class, 'destroy'])->name('master-fees.destroy.post');
-        Route::post('settings/master-fees/{master_fee}/toggle', [\App\Http\Controllers\MasterFeeController::class, 'toggleActive'])->name('master-fees.toggle');
-        Route::get('/settings/payroll', [\App\Http\Controllers\SettingController::class, 'payroll'])->name('settings.payroll');
-        Route::post('/settings/payroll', [\App\Http\Controllers\SettingController::class, 'updatePayroll'])->name('settings.payroll.update');
-        Route::post('/settings/payroll/test-xendit', [\App\Http\Controllers\SettingController::class, 'testXendit'])->name('settings.payroll.test-xendit');
-        Route::post('/settings/payroll/test-flip', [\App\Http\Controllers\SettingController::class, 'testFlip'])->name('settings.payroll.test-flip');
-        Route::post('/settings/payroll/test-duitku', [\App\Http\Controllers\SettingController::class, 'testDuitku'])->name('settings.payroll.test-duitku');
+        // Master Fee (khusus pemegang izin master fees)
+        Route::middleware(['permission:menu_master_fees|menu_settings_payroll'])->group(function () {
+            Route::resource('settings/master-fees', \App\Http\Controllers\MasterFeeController::class)->only(['index', 'store', 'update', 'destroy']);
+            Route::post('settings/master-fees/{master_fee}/update', [\App\Http\Controllers\MasterFeeController::class, 'update'])->name('master-fees.update.post');
+            Route::post('settings/master-fees/{master_fee}/delete', [\App\Http\Controllers\MasterFeeController::class, 'destroy'])->name('master-fees.destroy.post');
+            Route::post('settings/master-fees/{master_fee}/toggle', [\App\Http\Controllers\MasterFeeController::class, 'toggleActive'])->name('master-fees.toggle');
+        });
+
+        // Pengaturan Disbursement Payroll (Flip/Xendit/Duitku keys — DIBATASI ketat ke menu_settings_payroll!)
+        Route::middleware(['permission:menu_settings_payroll'])->group(function () {
+            Route::get('/settings/payroll', [\App\Http\Controllers\SettingController::class, 'payroll'])->name('settings.payroll');
+            Route::post('/settings/payroll', [\App\Http\Controllers\SettingController::class, 'updatePayroll'])->name('settings.payroll.update');
+            Route::post('/settings/payroll/test-xendit', [\App\Http\Controllers\SettingController::class, 'testXendit'])->name('settings.payroll.test-xendit');
+            Route::post('/settings/payroll/test-flip', [\App\Http\Controllers\SettingController::class, 'testFlip'])->name('settings.payroll.test-flip');
+            Route::post('/settings/payroll/test-duitku', [\App\Http\Controllers\SettingController::class, 'testDuitku'])->name('settings.payroll.test-duitku');
+        });
     });
 
     // ── WhatsApp Gateway & Blast Cerdas ───────────────────────
@@ -893,29 +909,29 @@ Route::middleware(['auth'])->group(function () {
         Route::get('api/income-categories/active', [\App\Http\Controllers\IncomeCategoryController::class, 'getActiveCategories'])->name('income-categories.active');
     });
     
-    // ── Pengaturan Branding, Billing & API ─────────────────────
-    Route::middleware(['permission:menu_settings_branding|menu_settings_billing|menu_settings_api|menu_settings_roles'])->group(function () {
+    // ── Pengaturan Branding, Billing, Absensi & API ────────────
+    Route::middleware(['permission:menu_settings_branding'])->group(function () {
         Route::get('/settings/branding', [\App\Http\Controllers\SettingController::class, 'branding'])->name('settings.branding');
         Route::post('/settings/branding', [\App\Http\Controllers\SettingController::class, 'updateBranding'])->name('settings.branding.update');
-        
+
         // Template Syarat & Ketentuan Berlangganan
         Route::get('/settings/terms-conditions', [\App\Http\Controllers\SubscriptionTermsController::class, 'index'])->name('settings.terms-conditions');
         Route::post('/settings/terms-conditions', [\App\Http\Controllers\SubscriptionTermsController::class, 'update'])->name('settings.terms-conditions.update');
         Route::post('/settings/terms-conditions/reset', [\App\Http\Controllers\SubscriptionTermsController::class, 'resetToDefault'])->name('settings.terms-conditions.reset');
+    });
 
+    Route::middleware(['permission:menu_settings_billing'])->group(function () {
         Route::get('/settings/billing', [\App\Http\Controllers\SettingController::class, 'billing'])->name('settings.billing');
         Route::post('/settings/billing', [\App\Http\Controllers\SettingController::class, 'updateBilling'])->name('settings.billing.update');
         Route::get('/settings/invoice-template/preview', [\App\Http\Controllers\SettingController::class, 'previewInvoiceTemplate'])->name('settings.invoice-template.preview');
+    });
 
-        // Privasi Data & Masking Omset
-        Route::get('/settings/data-masking', [\App\Http\Controllers\DataMaskingController::class, 'index'])->name('settings.data-masking.index');
-        Route::post('/settings/data-masking', [\App\Http\Controllers\DataMaskingController::class, 'update'])->name('settings.data-masking.update');
-        Route::post('/settings/data-masking/simulate', [\App\Http\Controllers\DataMaskingController::class, 'simulate'])->name('settings.data-masking.simulate');
-        Route::post('/settings/data-masking/toggle-preview', [\App\Http\Controllers\DataMaskingController::class, 'togglePreview'])->name('settings.data-masking.toggle-preview');
-
+    Route::middleware(['permission:menu_settings_attendance'])->group(function () {
         Route::get('/settings/attendance', [\App\Http\Controllers\SettingController::class, 'attendance'])->name('settings.attendance');
         Route::post('/settings/attendance', [\App\Http\Controllers\SettingController::class, 'updateAttendance'])->name('settings.attendance.update');
+    });
 
+    Route::middleware(['permission:menu_settings_api'])->group(function () {
         Route::get('/settings/api', function () {
             return inertia('Settings/Api');
         })->name('settings.api');
@@ -927,6 +943,14 @@ Route::middleware(['auth'])->group(function () {
             $token = $user->createToken('Integrasi-app-LK')->plainTextToken;
             return response()->json(['token' => $token]);
         })->name('settings.api.token');
+    });
+
+    Route::middleware(['role_or_permission:admin|super admin|superadmin|menu_settings_roles'])->group(function () {
+        // Privasi Data & Masking Omset (juga dicek isHoldingSuperAdmin di controller)
+        Route::get('/settings/data-masking', [\App\Http\Controllers\DataMaskingController::class, 'index'])->name('settings.data-masking.index');
+        Route::post('/settings/data-masking', [\App\Http\Controllers\DataMaskingController::class, 'update'])->name('settings.data-masking.update');
+        Route::post('/settings/data-masking/simulate', [\App\Http\Controllers\DataMaskingController::class, 'simulate'])->name('settings.data-masking.simulate');
+        Route::post('/settings/data-masking/toggle-preview', [\App\Http\Controllers\DataMaskingController::class, 'togglePreview'])->name('settings.data-masking.toggle-preview');
 
         Route::get('/settings/resellers', [\App\Http\Controllers\ResellerSettingController::class, 'index'])->name('settings.resellers.index');
         Route::post('/settings/resellers/save-registration-settings', [\App\Http\Controllers\ResellerSettingController::class, 'saveRegistrationSettings'])->name('settings.resellers.save-registration-settings');
@@ -984,7 +1008,10 @@ Route::middleware(['auth'])->group(function () {
             Route::post('nas/{nas}/regenerate', [\App\Http\Controllers\Radius\NasController::class, 'regenerate'])->name('nas.regenerate');
             Route::get('nas/{nas}/ping', [\App\Http\Controllers\Radius\NasController::class, 'ping'])->name('nas.ping');
 
-            Route::get('online-users', [\App\Http\Controllers\Radius\OnlineUserController::class, 'index'])->name('online-users.index');
+            Route::get('online-users', [\App\Http\Controllers\Radius\OnlineUserController::class, 'index'])
+                ->withoutMiddleware(['permission:menu_routers|menu_radius_nas'])
+                ->middleware(['permission:menu_routers|menu_radius_nas|menu_radius_online_users'])
+                ->name('online-users.index');
             Route::post('online-users/disconnect', [\App\Http\Controllers\Radius\OnlineUserController::class, 'disconnect'])
                 ->withoutMiddleware(['permission:menu_routers|menu_radius_nas', 'company_module:network'])
                 ->middleware(['permission:menu_routers|menu_radius_nas|menu_customers_online|customers_active_suspend|menu_vouchers_monitoring|voucher_monitoring_btn_kick'])
@@ -1004,15 +1031,15 @@ Route::middleware(['auth'])->group(function () {
                 ->name('auth-logs.export');
             Route::delete('auth-logs/{id}', [\App\Http\Controllers\Radius\AuthLogController::class, 'destroy'])
                 ->withoutMiddleware(['permission:menu_routers|menu_radius_nas'])
-                ->middleware(['permission:menu_routers|menu_radius_nas|menu_radius_auth_logs|radius_auth_logs_delete'])
+                ->middleware(['permission:radius_auth_logs_delete'])
                 ->name('auth-logs.destroy');
             Route::post('auth-logs/{id}/delete', [\App\Http\Controllers\Radius\AuthLogController::class, 'destroy'])
                 ->withoutMiddleware(['permission:menu_routers|menu_radius_nas'])
-                ->middleware(['permission:menu_routers|menu_radius_nas|menu_radius_auth_logs|radius_auth_logs_delete'])
+                ->middleware(['permission:radius_auth_logs_delete'])
                 ->name('auth-logs.destroy.post');
             Route::post('auth-logs/bulk-delete', [\App\Http\Controllers\Radius\AuthLogController::class, 'bulkDestroy'])
                 ->withoutMiddleware(['permission:menu_routers|menu_radius_nas'])
-                ->middleware(['permission:menu_routers|menu_radius_nas|menu_radius_auth_logs|radius_auth_logs_delete'])
+                ->middleware(['permission:radius_auth_logs_delete'])
                 ->name('auth-logs.bulk-destroy');
         });
     });

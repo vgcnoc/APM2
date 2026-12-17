@@ -192,7 +192,7 @@
                                             <span>{{ area.customers_count || 0 }} Pelanggan</span>
                                         </Link>
                                         <Link 
-                                            :href="`/data-jaringan?search=${encodeURIComponent(area.name)}`"
+                                            :href="`/network-data?search=${encodeURIComponent(area.name)}`"
                                             class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 transition-all shadow-2xs hover:scale-105"
                                             title="Klik untuk melihat ODP di area ini"
                                         >

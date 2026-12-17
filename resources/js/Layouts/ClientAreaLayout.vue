@@ -455,7 +455,10 @@ const activeFlashInfo = computed(() => (!dismissedFlash.value.info ? page.props.
 
 const isAdmin = computed(() => {
     const role = String(page.props.auth?.user?.role || '').toLowerCase();
-    const hasRole = page.props.auth?.user?.roles?.some(r => ['admin', 'superadmin', 'super admin', 'super-admin'].includes(String(r.name || '').toLowerCase()));
+    const hasRole = page.props.auth?.user?.roles?.some(r => {
+        const name = typeof r === 'string' ? r : (r?.name || '');
+        return ['admin', 'superadmin', 'super admin', 'super-admin'].includes(String(name).toLowerCase());
+    });
     return ['admin', 'superadmin', 'super admin', 'super-admin'].includes(role) || Boolean(hasRole);
 });
 

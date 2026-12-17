@@ -211,7 +211,7 @@ class AffiliateManagementController extends Controller
         // 3. Riwayat Komisi
         $commissionsQuery = AffiliateCommission::with(['affiliate', 'customer', 'sourceUser']);
         if (!$isGlobal && !empty($accessibleAreas)) {
-            $commissionsQuery->whereHas('affiliate.user', function ($uq) use ($accessibleAreas) {
+            $commissionsQuery->whereHas('affiliate', function ($uq) use ($accessibleAreas) {
                 $uq->whereIn('area_id', $accessibleAreas);
             });
         }
@@ -237,7 +237,7 @@ class AffiliateManagementController extends Controller
         // 4. Permintaan Penarikan (Withdrawals)
         $withdrawalsQuery = AffiliateWithdrawal::with(['affiliate', 'processor']);
         if (!$isGlobal && !empty($accessibleAreas)) {
-            $withdrawalsQuery->whereHas('affiliate.user', function ($uq) use ($accessibleAreas) {
+            $withdrawalsQuery->whereHas('affiliate', function ($uq) use ($accessibleAreas) {
                 $uq->whereIn('area_id', $accessibleAreas);
             });
         }
@@ -427,9 +427,9 @@ class AffiliateManagementController extends Controller
             $kpi = [
                 'total_affiliates' => AffiliateProfile::whereHas('user', fn($uq) => $uq->whereIn('area_id', $accessibleAreas))->count(),
                 'total_customers' => Customer::whereNotNull('sales_id')->whereIn('area_id', $accessibleAreas)->activeOct2026()->tap($applyCustomerDateFilter)->count(),
-                'total_commissions_paid' => (float) AffiliateCommission::whereHas('affiliate.user', fn($uq) => $uq->whereIn('area_id', $accessibleAreas))->where('status', 'paid')->tap($applyTimestampFilter)->sum('amount'),
-                'pending_withdrawals_count' => AffiliateWithdrawal::whereHas('affiliate.user', fn($uq) => $uq->whereIn('area_id', $accessibleAreas))->where('status', 'pending')->tap($applyTimestampFilter)->count(),
-                'pending_withdrawals_amount' => (float) AffiliateWithdrawal::whereHas('affiliate.user', fn($uq) => $uq->whereIn('area_id', $accessibleAreas))->where('status', 'pending')->tap($applyTimestampFilter)->sum('amount'),
+                'total_commissions_paid' => (float) AffiliateCommission::whereHas('affiliate', fn($uq) => $uq->whereIn('area_id', $accessibleAreas))->where('status', 'paid')->tap($applyTimestampFilter)->sum('amount'),
+                'pending_withdrawals_count' => AffiliateWithdrawal::whereHas('affiliate', fn($uq) => $uq->whereIn('area_id', $accessibleAreas))->where('status', 'pending')->tap($applyTimestampFilter)->count(),
+                'pending_withdrawals_amount' => (float) AffiliateWithdrawal::whereHas('affiliate', fn($uq) => $uq->whereIn('area_id', $accessibleAreas))->where('status', 'pending')->tap($applyTimestampFilter)->sum('amount'),
             ];
         } else {
             $kpi = [
@@ -554,8 +554,27 @@ class AffiliateManagementController extends Controller
             }
 
             if ($useFlip) {
+                // Klaim atomik di bawah lockForUpdate sebelum memanggil API Flip agar tidak terjadi double disbursement
+                $claimed = DB::transaction(function () use ($withdrawal) {
+                    $locked = AffiliateWithdrawal::where('id', $withdrawal->id)->lockForUpdate()->first();
+                    if (!$locked || $locked->status !== 'pending' || $locked->disbursement_status === 'PROCESSING') {
+                        return false;
+                    }
+                    $locked->update(['disbursement_status' => 'PROCESSING']);
+                    return true;
+                });
+
+                if (!$claimed) {
+                    $failCount++;
+                    $errors[] = "{$withdrawal->reference_no}: Sudah diproses atau sedang dalam antrean transfer.";
+                    continue;
+                }
+
                 $flipResult = $flipService->disburseWithdrawal($withdrawal);
                 if ($flipResult['status'] === 'error') {
+                    AffiliateWithdrawal::where('id', $withdrawal->id)
+                        ->where('status', 'pending')
+                        ->update(['disbursement_status' => 'FAILED']);
                     $failCount++;
                     $affName = $withdrawal->affiliate?->name ?? $withdrawal->bank_account_holder ?? 'Mitra';
                     $errors[] = "{$withdrawal->reference_no} ({$affName}): {$flipResult['message']}";
@@ -627,8 +646,25 @@ class AffiliateManagementController extends Controller
         $useFlip = $request->boolean('use_flip') && $flipService->isEnabled();
 
         if ($useFlip) {
+            // Klaim atomik di bawah lockForUpdate sebelum memanggil API Flip (cegah transfer ganda akibat klik ganda/paralel)
+            $claimed = DB::transaction(function () use ($withdrawal) {
+                $locked = AffiliateWithdrawal::where('id', $withdrawal->id)->lockForUpdate()->first();
+                if (!$locked || $locked->status !== 'pending' || $locked->disbursement_status === 'PROCESSING') {
+                    return false;
+                }
+                $locked->update(['disbursement_status' => 'PROCESSING']);
+                return true;
+            });
+
+            if (!$claimed) {
+                return back()->with('error', 'Permintaan penarikan ini sudah diproses atau sedang ditransfer.');
+            }
+
             $flipResult = $flipService->disburseWithdrawal($withdrawal);
             if ($flipResult['status'] === 'error') {
+                AffiliateWithdrawal::where('id', $withdrawal->id)
+                    ->where('status', 'pending')
+                    ->update(['disbursement_status' => 'FAILED']);
                 return back()->with('error', "Gagal Auto Transfer Flip: " . $flipResult['message']);
             }
 
@@ -725,11 +761,12 @@ class AffiliateManagementController extends Controller
             // 3. Hapus profil afiliasi
             $affiliate->delete();
 
-            // 4. Jika bukan karyawan, memiliki role 'affiliate' murni, dan tidak memiliki invoice
+            // 4. Jika bukan karyawan, memiliki role 'affiliate' murni, dan tidak memiliki profil pelanggan/reseller/transaksi
             if (!$isEmployee && $affiliateUser && $affiliateUser->role === 'affiliate' && $request->boolean('delete_user')) {
-                $hasInvoices = DB::table('invoices')->where('user_id', $affiliateUser->id)->exists();
-                $hasPayments = DB::table('payments')->where('user_id', $affiliateUser->id)->exists();
-                if (!$hasInvoices && !$hasPayments) {
+                $hasCustomer = Customer::withoutGlobalScopes()->where('user_id', $affiliateUser->id)->exists();
+                $hasReseller = \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $affiliateUser->id)->exists();
+                $hasCollectedPayments = DB::table('payments')->where('collected_by', $affiliateUser->id)->exists();
+                if (!$hasCustomer && !$hasReseller && !$hasCollectedPayments) {
                     $affiliateUser->delete();
                 }
             }

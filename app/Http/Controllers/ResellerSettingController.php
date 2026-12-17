@@ -421,9 +421,17 @@ class ResellerSettingController extends Controller
         $areaId = $validated['area_id'] ?? null;
         $area = $areaId ? Area::find($areaId) : null;
 
-        DB::transaction(function () use ($validated, $initialBalance, $area, $areaId) {
+        $actor = auth()->user();
+        $activeCompanyId = session('active_company_id');
+        if (!$activeCompanyId || $activeCompanyId === 'all') {
+            $activeCompanyId = $actor?->company_id ?: 1;
+        }
+        $activeCompanyId = (int) $activeCompanyId;
+
+        DB::transaction(function () use ($validated, $initialBalance, $area, $areaId, $activeCompanyId) {
             // 1. Buat User Login Reseller
             $user = User::create([
+                'company_id' => $activeCompanyId,
                 'name' => trim($validated['name']),
                 'email' => strtolower(trim($validated['email'])),
                 'phone' => $validated['phone'] ?? null,
@@ -496,6 +504,23 @@ class ResellerSettingController extends Controller
      */
     public function updateUser(Request $request, User $user)
     {
+        $actor = auth()->user();
+        $isHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
+
+        // Isolasi Multi-Tenant: Admin Mitra hanya boleh mengelola user di company sendiri
+        if (!$isHoldingSuperAdmin && (int) ($user->company_id ?: 1) !== (int) ($actor?->company_id ?: 1)) {
+            abort(403, 'Anda tidak memiliki akses untuk mengubah pengguna perusahaan lain.');
+        }
+
+        // Lindungi Super Admin utama & akun staf/admin dari pengambilalihan via menu Pengaturan Reseller
+        $targetRoleLower = strtolower(trim((string) $user->role));
+        $targetIsPrivileged = ($user->id === 1 || $user->email === 'admin@isp.local')
+            || in_array($targetRoleLower, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']));
+        if ($targetIsPrivileged && !$isHoldingSuperAdmin) {
+            abort(403, 'Akun Administrator utama dilindungi dan tidak dapat diubah dari halaman ini.');
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
@@ -510,6 +535,11 @@ class ResellerSettingController extends Controller
             'balance' => 'nullable|numeric|min:0',
             'reseller_status' => 'nullable|in:active,pending,suspended',
         ]);
+
+        $requestedRole = strtolower(trim($validated['role']));
+        if (!$isHoldingSuperAdmin && in_array($requestedRole, ['admin', 'superadmin', 'super admin', 'super-admin'], true)) {
+            abort(403, 'Anda tidak diizinkan menetapkan role Administrator dari menu ini.');
+        }
 
         DB::transaction(function () use ($user, $validated, $request) {
             $user->name = trim($validated['name']);
@@ -626,14 +656,27 @@ class ResellerSettingController extends Controller
      */
     public function destroyUser(User $user)
     {
+        $actor = auth()->user();
+        $isHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
+
         // 1. Guard akun sendiri
         if (auth()->id() === $user->id) {
             return redirect()->back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
         }
 
-        // 2. Guard akun super admin utama sistem
-        if ($user->id === 1 || $user->email === 'admin@isp.local') {
-            return redirect()->back()->with('error', 'Akun Super Administrator utama sistem dilindungi dan tidak boleh dihapus.');
+        // 2. Guard isolasi multi-tenant
+        if (!$isHoldingSuperAdmin && (int) ($user->company_id ?: 1) !== (int) ($actor?->company_id ?: 1)) {
+            abort(403, 'Anda tidak memiliki akses untuk menghapus pengguna perusahaan lain.');
+        }
+
+        // 3. Guard akun super admin / admin sistem
+        $targetRoleLower = strtolower(trim((string) $user->role));
+        if (
+            $user->id === 1
+            || $user->email === 'admin@isp.local'
+            || (!$isHoldingSuperAdmin && in_array($targetRoleLower, ['admin', 'superadmin', 'super admin', 'super-admin'], true))
+        ) {
+            return redirect()->back()->with('error', 'Akun Administrator sistem dilindungi dan tidak boleh dihapus.');
         }
 
         $userName = $user->name;

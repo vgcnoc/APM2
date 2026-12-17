@@ -335,7 +335,7 @@
                 </div>
                 <div class="mt-3 flex items-center justify-between pt-2 border-t border-gray-50 text-[11px]">
                     <span class="text-gray-400 font-medium">Topologi FTTH</span>
-                    <a href="/network-capacity" class="font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-0.5 transition-colors">
+                    <a href="/network/capacity-monitoring" class="font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-0.5 transition-colors">
                         Kapasitas Port →
                     </a>
                 </div>

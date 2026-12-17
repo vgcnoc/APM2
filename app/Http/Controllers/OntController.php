@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Area;
+use App\Models\Customer;
 use App\Models\Odp;
 use App\Models\Ont;
-use App\Models\Area;
 use App\Models\Setting;
 use App\Services\DataScopeService;
 use Illuminate\Http\RedirectResponse;

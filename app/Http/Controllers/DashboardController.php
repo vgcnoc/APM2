@@ -25,6 +25,7 @@ use App\Models\VoucherProfile;
 use App\Models\ResellerTransaction;
 use App\Models\Radius\RadAcct;
 use App\Models\Radius\Nas;
+use App\Models\Router;
 use App\Models\User;
 use App\Models\Setting;
 use App\Models\Deduction;
@@ -1239,7 +1240,19 @@ class DashboardController extends Controller
      */
     public function searchCustomer(Request $request)
     {
-        $query = trim((string) $request->input('q', ''));
+        $user = auth()->user();
+        $userRole = strtolower(trim((string) ($user?->role ?? '')));
+        $loginPortal = (string) $request->session()->get('login_portal', '');
+        if (
+            !$user
+            || in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true)
+            || in_array($userRole, ['customer', 'reseller', 'affiliate', 'biller'], true)
+        ) {
+            return response()->json(['success' => false, 'message' => 'Forbidden'], 403);
+        }
+
+        $rawQuery = $request->input('q', '');
+        $query = is_scalar($rawQuery) ? trim((string) $rawQuery) : '';
         if (mb_strlen($query) < 2) {
             return response()->json([
                 'success' => true,
@@ -1248,7 +1261,6 @@ class DashboardController extends Controller
             ]);
         }
 
-        $user = auth()->user();
         $areaId = $request->input('area_id', 'all');
 
         $customerQuery = Customer::query()
@@ -1268,8 +1280,12 @@ class DashboardController extends Controller
 
         $userAccessibleAreaIds = ($user && method_exists($user, 'getAccessibleAreaIds')) ? $user->getAccessibleAreaIds() : [];
 
-        if (!$canViewAllAreas && count($userAccessibleAreaIds) > 0) {
-            $customerQuery->whereIn('area_id', $userAccessibleAreaIds);
+        if (!$canViewAllAreas) {
+            if (count($userAccessibleAreaIds) > 0) {
+                $customerQuery->whereIn('area_id', $userAccessibleAreaIds);
+            } else {
+                $customerQuery->whereRaw('1 = 0');
+            }
         }
 
         if (is_numeric($areaId) && (int) $areaId > 0) {
@@ -2617,8 +2633,12 @@ class DashboardController extends Controller
     public function deleteSingleVoucher(Voucher $voucher)
     {
         $user = auth()->user();
-        if (!$user) {
-            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        if (!$user || (!$user->isAdmin() && !$user->can('vouchers_delete') && !$user->can('vouchers_free_delete'))) {
+            return response()->json(['success' => false, 'message' => 'Forbidden'], 403);
+        }
+
+        if ($voucher->status !== 'expired' && !$user->isAdmin()) {
+            return response()->json(['success' => false, 'message' => 'Hanya voucher berstatus expired yang dapat dihapus dari dashboard realtime.'], 422);
         }
 
         $code = $voucher->code;

@@ -469,9 +469,11 @@ class MaterialHandoverController extends Controller
         ]);
 
         DB::transaction(function () use ($transaction, $validated, $request) {
+            $transaction = MaterialTransaction::where('id', $transaction->id)->lockForUpdate()->firstOrFail();
             $isSettled = ($transaction->handover_status === 'received' || $transaction->status === 'approved');
             $wasRejected = ($transaction->handover_status === 'rejected' || $transaction->status === 'rejected');
-            $shouldResubmit = $request->boolean('resubmit') || $wasRejected;
+            // DILARANG keras me-resubmit transaksi yang sudah settled (received/approved) agar stok tidak digandakan!
+            $shouldResubmit = !$isSettled && ($request->boolean('resubmit') || $wasRejected);
 
             $isReturn = ($transaction->request_type === 'return_handover' 
                 || str_starts_with($transaction->transaction_number, 'RTR-') 

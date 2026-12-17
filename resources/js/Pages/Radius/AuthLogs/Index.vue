@@ -3,7 +3,7 @@
         <div class="max-w-[1600px] w-full mx-auto space-y-6 font-sans px-4 sm:px-6 lg:px-8 py-6">
             <!-- Breadcrumbs -->
             <nav class="flex items-center gap-2 text-xs text-slate-500">
-                <Link href="/dashboard" class="hover:text-indigo-600 transition-colors">Ruang Kerja</Link>
+                <Link href="/" class="hover:text-indigo-600 transition-colors">Ruang Kerja</Link>
                 <span>/</span>
                 <span class="text-slate-400">RADIUS</span>
                 <span>/</span>

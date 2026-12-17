@@ -1191,9 +1191,34 @@ class PaymentGatewayService
                 return false;
             }
 
+            if ($lockedInvoice->status === 'cancelled') {
+                DB::rollBack();
+                Log::warning('[PaymentGatewayService] Rejected settlement for cancelled invoice', [
+                    'invoice_id' => $lockedInvoice->id,
+                    'reference' => $refId,
+                ]);
+                return false;
+            }
+
             if ($lockedInvoice->status === 'paid') {
                 DB::commit();
                 return true; // Sudah lunas sebelumnya (idempotent)
+            }
+
+            // Validasi nominal pembayaran dari webhook jika tersedia (cegah pelunasan dengan nominal kurang)
+            $expectedRemaining = (int) round($lockedInvoice->remaining > 0 ? $lockedInvoice->remaining : $lockedInvoice->amount);
+            if (isset($payload['paid_amount']) && is_numeric($payload['paid_amount'])) {
+                $paidAmount = (int) round((float) $payload['paid_amount']);
+                if ($paidAmount > 0 && $paidAmount + 1 < $expectedRemaining) {
+                    DB::rollBack();
+                    Log::warning('[PaymentGatewayService] Rejected underpaid webhook settlement', [
+                        'invoice_id' => $lockedInvoice->id,
+                        'expected' => $expectedRemaining,
+                        'paid_amount' => $paidAmount,
+                        'reference' => $refId,
+                    ]);
+                    return false;
+                }
             }
 
             // Cegah duplikasi payment bila webhook terkirim dua kali dengan reference sama

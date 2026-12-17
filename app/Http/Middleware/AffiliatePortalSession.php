@@ -14,7 +14,7 @@ class AffiliatePortalSession
             return $next($request);
         }
 
-        if ($request->routeIs('affiliate.*', 'logout')) {
+        if ($request->routeIs('affiliate.*', 'logout', 'profile.password.update')) {
             return $next($request);
         }
 

@@ -457,8 +457,6 @@ class MaterialController extends Controller
                 if ($replacement) {
                     \App\Models\MaterialTransactionItem::where('material_id', $material->id)
                         ->update(['material_id' => $replacement->id]);
-                    \App\Models\Ont::where('material_id', $material->id)
-                        ->update(['material_id' => $replacement->id]);
                     \App\Models\MaterialStock::where('material_id', $material->id)->delete();
                     $material->delete();
                 } else {

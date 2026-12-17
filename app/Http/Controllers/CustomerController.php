@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -2103,10 +2104,46 @@ class CustomerController extends Controller
     }
 
     /**
+     * Pastikan pemanggil adalah staf internal yang berwenang (blokir pelanggan/reseller/afiliasi memanggil endpoint mutasi pelanggan).
+     */
+    private function authorizeCustomerStaffAction(Request $request, array $allowedPermissions = []): void
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(403, 'Anda tidak memiliki akses untuk aksi ini.');
+        }
+
+        $roleLower = strtolower(trim((string) $user->role));
+        $isAdmin = $user->isAdmin()
+            || in_array($roleLower, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']));
+        if ($isAdmin) {
+            return;
+        }
+
+        // Tolak portal non-staf (pelanggan, reseller, afiliasi) dan akun non-staf murni
+        $loginPortal = (string) $request->session()->get('login_portal', '');
+        if (in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true) || in_array($roleLower, ['customer', 'reseller', 'affiliate', 'biller'], true)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengubah data pelanggan.');
+        }
+
+        if (!empty($allowedPermissions) && method_exists($user, 'can')) {
+            foreach ($allowedPermissions as $perm) {
+                if ($user->can($perm)) {
+                    return;
+                }
+            }
+            abort(403, 'Anda tidak memiliki izin untuk melakukan tindakan ini pada data pelanggan.');
+        }
+    }
+
+    /**
      * Beralih Status Layanan (Berbayar <-> Gratis <-> Free Home)
      */
     public function toggleServiceStatus(Request $request, Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerStaffAction($request, ['customers_all_edit', 'customers_active_edit', 'menu_customers_all', 'menu_customers_active']);
+
         $validated = $request->validate([
             'service_status' => 'required|in:berbayar,gratis,free_home',
             'package_id' => 'nullable|exists:internet_packages,id',
@@ -3150,6 +3187,8 @@ class CustomerController extends Controller
      */
     public function terminate(Request $request, Customer $customer, RadiusService $radius)
     {
+        $this->authorizeCustomerStaffAction($request, ['customers_active_terminate', 'customers_all_edit', 'customers_active_edit', 'menu_customers_all']);
+
         $request->validate([
             'cancel_reason' => 'required|string',
             'cancel_date' => 'nullable|date',
@@ -3291,7 +3330,12 @@ class CustomerController extends Controller
      */
     public function writeOffInvoices(Request $request, Customer $customer)
     {
-        $invoices = $customer->invoices()->whereIn('status', ['unpaid', 'partial'])->get();
+        $this->authorizeCustomerStaffAction($request, ['customers_all_edit', 'customers_active_terminate', 'invoices_cancel', 'menu_invoices']);
+
+        $invoices = $customer->invoices()
+            ->where('is_reseller_balance', false)
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+            ->get();
         if ($invoices->isEmpty()) {
             return back()->with('info', 'Tidak ada tagihan tertunggak untuk pelanggan ini.');
         }
@@ -3963,6 +4007,8 @@ class CustomerController extends Controller
      */
     public function createAccount(Request $request, Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerStaffAction($request, ['customers_all_edit', 'customers_active_edit', 'menu_customers_all', 'menu_customers_active']);
+
         $validated = $request->validate([
             'email' => 'required|email',
             'password' => 'required|string|min:6',
@@ -4227,6 +4273,8 @@ class CustomerController extends Controller
      */
     public function resetPassword(Request $request, Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerStaffAction($request, ['customers_all_edit', 'customers_active_edit', 'menu_customers_all', 'menu_customers_active']);
+
         $validated = $request->validate([
             'email' => 'nullable|email|unique:users,email,' . $customer->user_id,
             'password' => 'nullable|string|min:6',
@@ -4234,6 +4282,26 @@ class CustomerController extends Controller
 
         if (!$customer->user_id || !$customer->user) {
             return back()->with('error', 'Pelanggan ini belum memiliki akun.');
+        }
+
+        // Lindungi akun Admin / Super Admin / Staf internal yang tertaut hybrid ke pelanggan agar password-nya tidak dapat direset dari halaman pelanggan
+        $targetUser = $customer->user;
+        $targetRoleLower = strtolower(trim((string) $targetUser->role));
+        $protectedStaffRoles = [
+            'admin', 'superadmin', 'super admin', 'super-admin',
+            'noc', 'teknisi', 'teknisi-2', 'maintenance', 'maintenance-1', 'teknisi tim serbu',
+            'cs', 'finance', 'manager', 'dispatcher', 'auditor', 'management', 'hrd', 'hrd & finance',
+        ];
+        $actor = $request->user();
+        $actorIsSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
+        if (
+            !$actorIsSuperAdmin && (
+                $targetUser->id === 1
+                || in_array($targetRoleLower, $protectedStaffRoles, true)
+                || (method_exists($targetUser, 'hasAnyRole') && $targetUser->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']))
+            )
+        ) {
+            abort(403, 'Akun login ini milik Staf/Administrator internal yang dilindungi dan hanya dapat diubah melalui Manajemen User.');
         }
 
         $userUpdates = [];
@@ -4891,6 +4959,8 @@ class CustomerController extends Controller
      */
     public function update(Request $request, Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerStaffAction($request, ['customers_all_edit', 'customers_active_edit', 'customers_booking_edit', 'customers_survey_edit', 'customers_installed_edit', 'menu_customers_all', 'menu_customers_active']);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'phone' => 'required|string|max:20',
@@ -8749,6 +8819,8 @@ class CustomerController extends Controller
      */
     public function suspend(Request $request, Customer $customer, RadiusService $radius): RedirectResponse
     {
+        $this->authorizeCustomerStaffAction($request, ['customers_active_suspend', 'customers_all_edit', 'menu_customers_all', 'menu_customers_isolir']);
+
         if ($customer->status === 'suspended') {
             return redirect()->back()->with('info', 'Pelanggan sudah dalam status isolir.');
         }
@@ -8781,6 +8853,8 @@ class CustomerController extends Controller
      */
     public function unsuspend(Request $request, Customer $customer, RadiusService $radius): RedirectResponse
     {
+        $this->authorizeCustomerStaffAction($request, ['customers_active_suspend', 'customers_all_edit', 'menu_customers_all', 'menu_customers_isolir', 'menu_customer_billing']);
+
         if ($customer->status !== 'suspended') {
             return redirect()->back()->with('info', 'Pelanggan tidak dalam status isolir.');
         }

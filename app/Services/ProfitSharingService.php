@@ -34,14 +34,24 @@ class ProfitSharingService
         $invoiceQuery = Invoice::with(['customer.package'])
             ->where('status', 'paid')
             ->where('is_reseller_balance', false)
+            ->where('invoice_number', 'not like', 'INV-MIG-%')
             ->where(function ($q) use ($month, $year) {
                 $q->where(function ($sub) use ($month, $year) {
                     $sub->where('period_month', $month)
                         ->where('period_year', $year);
                 })->orWhere(function ($sub) use ($month, $year) {
                     $sub->whereNull('period_month')
-                        ->whereMonth('paid_at', $month)
-                        ->whereYear('paid_at', $year);
+                        ->where(function ($paidSub) use ($month, $year) {
+                            $paidSub->whereHas('payments', function ($pq) use ($month, $year) {
+                                $pq->where('status', 'verified')
+                                    ->whereMonth('payment_date', $month)
+                                    ->whereYear('payment_date', $year);
+                            })->orWhere(function ($fallback) use ($month, $year) {
+                                $fallback->whereDoesntHave('payments')
+                                    ->whereMonth('updated_at', $month)
+                                    ->whereYear('updated_at', $year);
+                            });
+                        });
                 });
             });
 

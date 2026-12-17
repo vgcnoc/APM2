@@ -156,6 +156,12 @@ class UserController extends Controller
         }
 
         $validated['role'] = strtolower(trim($validated['role']));
+        $actor = auth()->user();
+        $actorIsAdmin = $actor && ($actor->isAdmin() || (method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin()));
+        if (!$actorIsAdmin && in_array($validated['role'], ['admin', 'superadmin', 'super admin', 'super-admin'], true)) {
+            abort(403, 'Hanya Administrator yang diizinkan membuat akun dengan role Administrator.');
+        }
+
         $validated['password'] = Hash::make($validated['password']);
         $validated['is_active'] = $request->boolean('is_active', true);
         $validated['accessible_areas'] = $request->input('accessible_areas', []);
@@ -235,6 +241,21 @@ class UserController extends Controller
         }
 
         $validated['role'] = strtolower(trim($validated['role']));
+        $actor = auth()->user();
+        $actorIsAdmin = $actor && ($actor->isAdmin() || (method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin()));
+        $actorIsHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
+
+        // Cegah non-Super Admin mengubah akun Super Admin utama (termasuk password & email)
+        if ($user->id === 1 && !$actorIsHoldingSuperAdmin) {
+            abort(403, 'Akun Super Admin utama hanya dapat diubah oleh Super Admin Holding.');
+        }
+
+        // Cegah non-admin mempromosikan diri sendiri/user lain menjadi Administrator atau mengubah akun Admin
+        $targetIsAdmin = in_array(strtolower(trim((string) $user->role)), ['admin', 'superadmin', 'super admin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']));
+        if (!$actorIsAdmin && ($targetIsAdmin || in_array($validated['role'], ['admin', 'superadmin', 'super admin', 'super-admin'], true))) {
+            abort(403, 'Anda tidak memiliki hak untuk menetapkan atau mengubah akun Administrator.');
+        }
 
         // Cegah admin menonaktifkan akun sendiri
         if (auth()->id() === $user->id && $request->has('is_active') && !$request->boolean('is_active')) {

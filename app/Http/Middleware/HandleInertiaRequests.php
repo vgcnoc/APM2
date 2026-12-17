@@ -125,13 +125,33 @@ class HandleInertiaRequests extends Middleware
                     ],
                 ];
             },
-            'officers' => fn () => \App\Services\AffiliateService::usesAffiliatePortal($request)
-                ? []
-                : Cache::remember('inertia_on_duty_officers', 45, function () {
+            'officers' => function () use ($request) {
+                $user = $request->user();
+                if (!$user || \App\Services\AffiliateService::usesAffiliatePortal($request)) {
+                    return [];
+                }
+                $loginPortal = (string) $request->session()->get('login_portal', '');
+                $roleLower = strtolower(trim((string) $user->role));
+                if (
+                    in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true)
+                    || in_array($roleLower, ['customer', 'reseller', 'affiliate', 'biller'], true)
+                ) {
+                    return [];
+                }
+                $switchId = session('active_company_id');
+                $companyScope = ($switchId && $switchId !== 'all') ? (int) $switchId : (int) ($user->company_id ?: 1);
+                return Cache::remember("inertia_on_duty_officers_c{$companyScope}", 45, function () use ($companyScope) {
                     return \App\Models\User::where('is_on_duty', true)
+                        ->where(function ($q) use ($companyScope) {
+                            $q->where('company_id', $companyScope);
+                            if ($companyScope === 1) {
+                                $q->orWhereNull('company_id');
+                            }
+                        })
                         ->get(['id', 'name', 'phone', 'role'])
                         ->toArray();
-                }),
+                });
+            },
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

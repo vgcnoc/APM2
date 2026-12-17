@@ -171,24 +171,27 @@ class ResellerController extends Controller
             }
         }
 
-        $oldBalance = (float)$reseller->balance;
-        $newBalance = (float)$validated['balance'];
-        $diff = $newBalance - $oldBalance;
-
         $notes = !empty($validated['notes']) ? ' (' . trim($validated['notes']) . ')' : '';
         unset($validated['notes']);
 
-        $reseller->update($validated);
+        DB::transaction(function () use ($reseller, $validated, $notes) {
+            $lockedReseller = Reseller::where('id', $reseller->id)->lockForUpdate()->firstOrFail();
+            $oldBalance = (float) $lockedReseller->balance;
+            $newBalance = array_key_exists('balance', $validated) ? (float) $validated['balance'] : $oldBalance;
+            $diff = $newBalance - $oldBalance;
 
-        if (abs($diff) > 0) {
-            \App\Models\ResellerTransaction::create([
-                'reseller_id' => $reseller->id,
-                'type' => $diff > 0 ? 'credit' : 'debit',
-                'amount' => abs($diff),
-                'description' => 'Penyesuaian Saldo via Admin (' . ($diff > 0 ? '+' : '-') . 'Rp ' . number_format(abs($diff), 0, ',', '.') . ')' . $notes,
-                'reference_id' => 'ADJ-' . time(),
-            ]);
-        }
+            $lockedReseller->update($validated);
+
+            if (abs($diff) > 0) {
+                \App\Models\ResellerTransaction::create([
+                    'reseller_id' => $lockedReseller->id,
+                    'type' => $diff > 0 ? 'credit' : 'debit',
+                    'amount' => abs($diff),
+                    'description' => 'Penyesuaian Saldo via Admin (' . ($diff > 0 ? '+' : '-') . 'Rp ' . number_format(abs($diff), 0, ',', '.') . ')' . $notes,
+                    'reference_id' => 'ADJ-' . time(),
+                ]);
+            }
+        });
 
         return redirect()->back()->with('success', 'Data kemitraan Reseller berhasil diperbarui.');
     }
@@ -261,6 +264,16 @@ class ResellerController extends Controller
                 $role = Role::firstOrCreate(['name' => 'reseller']);
 
                 if ($existingUser) {
+                    $protectedRoles = ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'finance', 'hrd', 'hrd & finance', 'manager', 'dispatcher', 'auditor', 'management'];
+                    $existingRoleLower = strtolower(trim((string) $existingUser->role));
+                    if (
+                        $existingUser->id === 1
+                        || in_array($existingRoleLower, $protectedRoles, true)
+                        || (method_exists($existingUser, 'hasAnyRole') && $existingUser->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']))
+                    ) {
+                        throw new \Exception('Email tersebut milik akun Administrator / Staf internal yang dilindungi dan tidak dapat ditimpa dari menu Reseller.');
+                    }
+
                     $otherReseller = Reseller::where('user_id', $existingUser->id)
                         ->where('id', '!=', $reseller->id)
                         ->first();
@@ -558,6 +571,16 @@ class ResellerController extends Controller
                         }
 
                         if ($existingUser) {
+                            $protectedRoles = ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'finance', 'hrd', 'hrd & finance', 'manager', 'dispatcher', 'auditor', 'management'];
+                            $existingRoleLower = strtolower(trim((string) $existingUser->role));
+                            if (
+                                $existingUser->id === 1
+                                || in_array($existingRoleLower, $protectedRoles, true)
+                                || (method_exists($existingUser, 'hasAnyRole') && $existingUser->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']))
+                            ) {
+                                throw new \InvalidArgumentException('Email tersebut milik akun Administrator / Staf internal yang dilindungi dan tidak dapat direset dari menu Reseller.');
+                            }
+
                             $otherReseller = Reseller::where('user_id', $existingUser->id)
                                 ->where('id', '!=', $reseller->id)
                                 ->first();

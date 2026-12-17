@@ -1041,14 +1041,19 @@ class AffiliateService
         }
 
         $profile = AffiliateProfile::where('user_id', $user->id)->firstOrFail();
+        if (($profile->status ?? 'active') !== 'active') {
+            throw new \Exception('Akun afiliasi Anda sedang tidak aktif atau ditangguhkan sehingga tidak dapat melakukan penarikan dana.');
+        }
+
         $settings = self::getSettings();
-        $payoutDay = (int) ($settings['affiliate_payout_day'] ?? 15);
+        $payoutDay = max(1, min(31, (int) ($settings['affiliate_payout_day'] ?? 15)));
         $minWithdraw = $settings['affiliate_min_withdraw'];
 
         // 1. Validasi Jadwal Pencairan (Khusus Mitra Luar per tanggal 15)
         $currentDay = (int) now()->format('j');
-        if ($currentDay < $payoutDay) {
-            $nextDate = now()->day($payoutDay)->format('d M Y');
+        $effectivePayoutDay = min($payoutDay, (int) now()->daysInMonth);
+        if ($currentDay < $effectivePayoutDay) {
+            $nextDate = now()->copy()->day($effectivePayoutDay)->format('d M Y');
             throw new \Exception("Khusus fee affiliate orang luar dicairkan per tanggal {$payoutDay} setiap bulannya. Pencairan dana berikutnya dibuka pada tanggal {$nextDate}.");
         }
 
@@ -1067,30 +1072,36 @@ class AffiliateService
             throw new \Exception("Minimal penarikan komisi adalah Rp " . number_format($minWithdraw, 0, ',', '.'));
         }
 
-        if ($amount > (float) $profile->balance) {
-            throw new \Exception("Saldo komisi Anda tidak mencukupi (Tersedia: Rp " . number_format((float) $profile->balance, 0, ',', '.') . ")");
-        }
-
         if (empty($profile->bank_name) || empty($profile->bank_account_number)) {
             throw new \Exception("Harap lengkapi informasi rekening bank / e-wallet di profil Anda terlebih dahulu.");
         }
 
-        return DB::transaction(function () use ($profile, $amount, $notes) {
+        return DB::transaction(function () use ($user, $amount, $notes) {
+            $lockedProfile = AffiliateProfile::where('user_id', $user->id)->lockForUpdate()->firstOrFail();
+
+            if (($lockedProfile->status ?? 'active') !== 'active') {
+                throw new \Exception('Akun afiliasi Anda sedang tidak aktif atau ditangguhkan.');
+            }
+
+            if ($amount > (float) $lockedProfile->balance) {
+                throw new \Exception("Saldo komisi Anda tidak mencukupi (Tersedia: Rp " . number_format((float) $lockedProfile->balance, 0, ',', '.') . ")");
+            }
+
             $withdrawal = AffiliateWithdrawal::create([
-                'affiliate_id' => $profile->user_id,
+                'affiliate_id' => $lockedProfile->user_id,
                 'amount' => $amount,
                 'fee' => 0,
                 'net_amount' => $amount,
-                'bank_name' => $profile->bank_name,
-                'bank_account_number' => $profile->bank_account_number,
-                'bank_account_holder' => $profile->bank_account_holder ?: $profile->user->name,
+                'bank_name' => $lockedProfile->bank_name,
+                'bank_account_number' => $lockedProfile->bank_account_number,
+                'bank_account_holder' => $lockedProfile->bank_account_holder ?: $lockedProfile->user->name,
                 'status' => 'pending',
                 'reference_no' => 'WD-' . strtoupper(Str::random(8)),
                 'notes' => $notes,
             ]);
 
-            // Potong saldo sementara
-            $profile->decrement('balance', $amount);
+            // Potong saldo sementara secara atomik di bawah lockForUpdate
+            $lockedProfile->decrement('balance', $amount);
 
             return $withdrawal;
         });
@@ -1101,10 +1112,6 @@ class AffiliateService
      */
     public static function approveWithdrawal(AffiliateWithdrawal $withdrawal, User $admin, ?string $receiptProof = null, ?string $referenceNo = null): void
     {
-        if ($withdrawal->status !== 'pending') {
-            throw new \Exception("Permintaan penarikan ini sudah diproses sebelumnya.");
-        }
-
         // Cek apakah mitra memiliki pelanggan bookingan yang belum bayar & sudah jatuh tempo
         $affiliateUser = User::find($withdrawal->affiliate_id);
         if ($affiliateUser) {
@@ -1117,42 +1124,48 @@ class AffiliateService
         }
 
         DB::transaction(function () use ($withdrawal, $admin, $receiptProof, $referenceNo) {
-            $withdrawal->update([
+            $locked = AffiliateWithdrawal::where('id', $withdrawal->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'pending') {
+                throw new \Exception("Permintaan penarikan ini sudah diproses sebelumnya.");
+            }
+
+            $locked->update([
                 'status' => 'approved',
-                'receipt_proof' => $receiptProof ?? $withdrawal->receipt_proof,
-                'reference_no' => $referenceNo ?? $withdrawal->reference_no,
+                'receipt_proof' => $receiptProof ?? $locked->receipt_proof,
+                'reference_no' => $referenceNo ?? $locked->reference_no,
                 'processed_by' => $admin->id,
                 'processed_at' => now(),
             ]);
 
-            $profile = AffiliateProfile::where('user_id', $withdrawal->affiliate_id)->first();
+            $profile = AffiliateProfile::where('user_id', $locked->affiliate_id)->lockForUpdate()->first();
             if ($profile) {
-                $profile->increment('total_withdrawn', $withdrawal->amount);
+                $profile->increment('total_withdrawn', $locked->amount);
             }
         });
     }
 
     /**
-     * Tolak pencairan dana oleh Admin (kembalikan saldo).
+     * Tolak pencairan dana oleh Admin (kembalikan saldo secara atomik tanpa duplikasi).
      */
     public static function rejectWithdrawal(AffiliateWithdrawal $withdrawal, User $admin, string $reason = ''): void
     {
-        if ($withdrawal->status !== 'pending') {
-            throw new \Exception("Permintaan penarikan ini sudah diproses sebelumnya.");
-        }
-
         DB::transaction(function () use ($withdrawal, $admin, $reason) {
-            $withdrawal->update([
+            $locked = AffiliateWithdrawal::where('id', $withdrawal->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'pending') {
+                throw new \Exception("Permintaan penarikan ini sudah diproses sebelumnya.");
+            }
+
+            $locked->update([
                 'status' => 'rejected',
-                'notes' => $withdrawal->notes ? $withdrawal->notes . "\nAlasan Penolakan: " . $reason : "Alasan Penolakan: " . $reason,
+                'notes' => $locked->notes ? $locked->notes . "\nAlasan Penolakan: " . $reason : "Alasan Penolakan: " . $reason,
                 'processed_by' => $admin->id,
                 'processed_at' => now(),
             ]);
 
-            // Kembalikan saldo ke affiliate
-            $profile = AffiliateProfile::where('user_id', $withdrawal->affiliate_id)->first();
+            // Kembalikan saldo ke affiliate di bawah lockForUpdate
+            $profile = AffiliateProfile::where('user_id', $locked->affiliate_id)->lockForUpdate()->first();
             if ($profile) {
-                $profile->increment('balance', $withdrawal->amount);
+                $profile->increment('balance', $locked->amount);
             }
         });
     }

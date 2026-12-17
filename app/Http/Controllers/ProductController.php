@@ -325,9 +325,6 @@ class ProductController extends Controller
                         \App\Models\MaterialTransactionItem::whereIn('id', $itemIds)->update([
                             'material_id' => $replacement->id,
                         ]);
-                        \App\Models\Ont::where('material_id', $product->id)->update([
-                            'material_id' => $replacement->id,
-                        ]);
                         $product->stocks()->delete();
                         $product->delete();
                     } else {

@@ -4675,7 +4675,7 @@ function removeRequestItem(index) {
 }
 
 function submitMaterialRequest() {
-    requestForm.post(route('material-request', props.customer.id), {
+    requestForm.post(route('customers.material-request', props.customer.id), {
         preserveScroll: true,
         onSuccess: () => {
             showRequestModal.value = false;
