@@ -266,12 +266,18 @@
                                         <div v-if="row.username && row.username !== row.code" class="text-[11px] text-gray-400 dark:text-slate-500 font-mono">
                                             User: {{ row.username }}
                                         </div>
-                                        <div class="flex items-center gap-1 mt-0.5">
+                                        <div class="flex items-center gap-1 mt-0.5 flex-wrap">
                                             <span v-if="row.is_free" class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                                                 🎁 Gratis
                                             </span>
                                             <span v-else class="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                                                 💰 Berbayar
+                                            </span>
+                                            <span v-if="row.is_renewal_archive" class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                                🔄 Arsip Diperpanjang
+                                            </span>
+                                            <span v-else-if="row.renewed_from_id" class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
+                                                Perpanjangan
                                             </span>
                                             <span v-if="row.buyer_name" class="text-[10px] text-gray-500 dark:text-slate-400">
                                                 👤 {{ row.buyer_name }}
@@ -326,6 +332,25 @@
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-center text-xs">
                                 <div class="inline-flex items-center justify-center gap-1.5">
+                                    <!-- Perpanjang Masa Aktif (Kode Tetap Sama) -->
+                                    <button
+                                        v-if="!row.is_renewal_archive"
+                                        type="button"
+                                        @click="openRenewModal(row)"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-300 transition-colors shadow-2xs cursor-pointer"
+                                        title="Perpanjang masa aktif tanpa mengubah kode voucher & password"
+                                    >
+                                        <span>🔄</span>
+                                        <span>Perpanjang</span>
+                                    </button>
+                                    <span
+                                        v-else
+                                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"
+                                        title="Sudah diperpanjang ke voucher aktif dengan kode asli"
+                                    >
+                                        ✓ Sudah Diperpanjang
+                                    </span>
+
                                     <!-- Detail / View Button -->
                                     <button 
                                         @click="openDetailModal(row)" 
@@ -691,6 +716,18 @@
             </div>
         </div>
 
+        <!-- Modal Perpanjang Voucher -->
+        <VoucherRenewModal
+            :show="showRenewModal"
+            :voucher="selectedRenewVoucher"
+            :profiles="profiles"
+            :resellers="resellers"
+            :is-reseller-portal="isClientArea"
+            :current-reseller="currentReseller"
+            @close="closeRenewModal"
+            @renewed="refresh"
+        />
+
     </component>
 </template>
 
@@ -699,6 +736,7 @@ import { ref, computed } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
+import VoucherRenewModal from '@/Components/VoucherRenewModal.vue';
 import Swal from 'sweetalert2';
 
 const page = usePage();
@@ -708,6 +746,7 @@ const props = defineProps({
     stats: { type: Object, default: () => ({ total_expired: 0, total_time: 0, total_download: 0, total_upload: 0, total_value: 0 }) },
     profiles: { type: Array, default: () => [] },
     resellers: { type: Array, default: () => [] },
+    currentReseller: { type: Object, default: null },
     areas: { type: Array, default: () => [] },
     isResellerPortal: { type: Boolean, default: false },
 });
@@ -734,6 +773,18 @@ const perPage = 15;
 const showDetailModal = ref(false);
 const selectedDetailRow = ref(null);
 const showPrintModal = ref(false);
+const showRenewModal = ref(false);
+const selectedRenewVoucher = ref(null);
+
+function openRenewModal(row) {
+    selectedRenewVoucher.value = row;
+    showRenewModal.value = true;
+}
+
+function closeRenewModal() {
+    showRenewModal.value = false;
+    selectedRenewVoucher.value = null;
+}
 
 const hasActiveFilter = computed(() => {
     return Boolean(search.value || profileFilter.value || resellerFilter.value || areaFilter.value);

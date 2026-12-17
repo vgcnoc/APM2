@@ -348,6 +348,17 @@
                                 <span v-else-if="voucher.status === 'used'" class="px-2 py-1 bg-emerald-100 text-emerald-700 text-xs font-bold rounded">DIGUNAKAN</span>
                                 <span v-else class="px-2 py-1 bg-red-100 text-red-700 text-xs font-bold rounded">EXPIRED</span>
 
+                                <div v-if="voucher.is_renewal_archive" class="mt-1">
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                        🔄 Arsip Diperpanjang
+                                    </span>
+                                </div>
+                                <div v-else-if="voucher.renewed_from_id" class="mt-1">
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
+                                        🔄 Perpanjangan
+                                    </span>
+                                </div>
+
                                 <div class="mt-2 flex flex-col gap-1 items-start">
                                     <span v-if="!voucher.is_active" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-bold bg-rose-100 text-rose-700 uppercase tracking-widest">
                                         Nonaktif
@@ -387,6 +398,17 @@
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                 <div class="flex items-center justify-end gap-2">
+                                    <!-- Tombol Perpanjang Masa Aktif Voucher Expired (Kode Tetap Sama) -->
+                                    <button
+                                        v-if="voucher.status === 'expired' && !voucher.is_renewal_archive"
+                                        type="button"
+                                        @click="openRenewModal(voucher)"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-300 shadow-2xs transition-all cursor-pointer"
+                                        title="Perpanjang masa aktif tanpa mengubah kode voucher & password"
+                                    >
+                                        <span>🔄</span>
+                                        <span>Perpanjang</span>
+                                    </button>
                                     <!-- Tombol Kick Sesi Aktif / Nyangkut -->
                                     <button
                                         v-if="voucher.is_active && (onlineUsernames.includes(voucher.username) || voucher.status === 'used')"
@@ -1056,6 +1078,17 @@
             </div>
         </Teleport>
 
+        <!-- Modal Perpanjang Voucher -->
+        <VoucherRenewModal
+            :show="showRenewModal"
+            :voucher="selectedRenewVoucher"
+            :profiles="profiles"
+            :resellers="resellers"
+            :is-reseller-portal="isReseller"
+            :current-reseller="currentReseller"
+            @close="closeRenewModal"
+        />
+
     </component>
 </template>
 
@@ -1064,6 +1097,7 @@ import { ref, computed, nextTick } from 'vue';
 import { useForm, router, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
+import VoucherRenewModal from '@/Components/VoucherRenewModal.vue';
 import Swal from 'sweetalert2';
 import { usePermission } from '@/Composables/usePermission';
 
@@ -1186,6 +1220,18 @@ const showSinglePassword = ref(false);
 const selectedVouchers = ref([]);
 const toggling = ref(null);
 const kickingId = ref(null);
+const showRenewModal = ref(false);
+const selectedRenewVoucher = ref(null);
+
+const openRenewModal = (voucher) => {
+    selectedRenewVoucher.value = voucher;
+    showRenewModal.value = true;
+};
+
+const closeRenewModal = () => {
+    showRenewModal.value = false;
+    selectedRenewVoucher.value = null;
+};
 
 const kickVoucher = (voucher) => {
     Swal.fire({

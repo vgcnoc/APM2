@@ -1352,6 +1352,11 @@ class VoucherController extends Controller
                 'area' => $resInfo['area'],
                 'area_id' => $v->reseller?->customer?->area_id ?? $v->customer?->area_id,
                 'is_free' => (bool) $v->is_free,
+                'payment_method' => $v->payment_method,
+                'sell_price' => $v->sell_price !== null ? (float) $v->sell_price : (float) ($v->profile?->price ?? 0),
+                'fee_reseller' => $v->fee_reseller !== null ? (float) $v->fee_reseller : (float) ($v->profile?->fee_reseller ?? 0),
+                'is_renewal_archive' => (bool) $v->is_renewal_archive,
+                'renewed_from_id' => $v->renewed_from_id,
                 'first_login' => $firstLogin ? \Carbon\Carbon::parse($firstLogin)->toIso8601String() : null,
                 'expired_at' => $expiredAt ? \Carbon\Carbon::parse($expiredAt)->toIso8601String() : null,
                 'used_at' => $v->used_at ? $v->used_at->toIso8601String() : null,
@@ -1368,31 +1373,56 @@ class VoucherController extends Controller
             ];
         });
 
+        $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo']));
+        $isResellerPortal = $user && (
+            strtolower($user->role ?? '') === 'reseller'
+            || strtolower($user->role ?? '') === 'biller'
+            || session('login_portal') === 'reseller'
+            || ($user->reseller && !$isAdminLike)
+        );
+
         if ($isResellerPortal && $user) {
-            $profiles = $user->voucherProfiles()->where('voucher_profiles.is_customer_free', false)
+            $profiles = $user->voucherProfiles()
+                ->where('voucher_profiles.is_customer_free', false)
                 ->where('voucher_profiles.duration', '!=', 'Mengikuti Pelanggan')
                 ->where('voucher_profiles.name', '!=', 'Hotspot Gratis Pelanggan')
-                ->select('voucher_profiles.id', 'voucher_profiles.name', 'voucher_profiles.duration', 'voucher_profiles.price')
+                ->where('voucher_profiles.price', '>', 0)
+                ->select('voucher_profiles.*')
+                ->orderBy('voucher_profiles.price')
                 ->get();
             if ($profiles->isEmpty()) {
                 $profiles = VoucherProfile::where('is_customer_free', false)
                     ->where('duration', '!=', 'Mengikuti Pelanggan')
                     ->where('name', '!=', 'Hotspot Gratis Pelanggan')
-                    ->orderBy('name')->get(['id', 'name', 'duration', 'price']);
+                    ->where('price', '>', 0)
+                    ->orderBy('price')
+                    ->get();
             }
         } else {
             $profiles = VoucherProfile::where('is_customer_free', false)
                 ->where('duration', '!=', 'Mengikuti Pelanggan')
                 ->where('name', '!=', 'Hotspot Gratis Pelanggan')
-                ->orderBy('name')->get(['id', 'name', 'duration', 'price']);
+                ->orderBy('price')
+                ->get();
+        }
+
+        $currentReseller = null;
+        if ($isResellerPortal && $user) {
+            $currentReseller = $this->getOrCreateReseller($user);
+            if ($currentReseller) {
+                $currentReseller->load(['customer', 'user']);
+            }
         }
 
         $resellers = \App\Models\Reseller::with(['customer.areaModel', 'user'])->get()->map(function($r) {
-            $name = $r->customer?->name ?? ($r->user?->name ?? ('Reseller #' . $r->id));
+            $name = $r->customer?->name ?? ($r->user?->name ?? ($r->outlet_name ?: ('Reseller #' . $r->id)));
             $area = $r->customer?->areaModel?->name ?? ($r->customer?->area ?? null);
             return [
                 'id' => $r->id,
                 'name' => $name,
+                'outlet_name' => $r->outlet_name,
+                'balance' => (float) $r->balance,
+                'is_active' => (bool) $r->is_active,
                 'area' => $area,
                 'is_mitra_user' => !empty($r->user_id),
             ];
@@ -1413,6 +1443,7 @@ class VoucherController extends Controller
             'stats' => $stats,
             'profiles' => $profiles,
             'resellers' => $resellers,
+            'currentReseller' => $currentReseller,
             'areas' => $areas,
             'isResellerPortal' => $isResellerPortal,
         ]);
@@ -2597,6 +2628,293 @@ class VoucherController extends Controller
         }
 
         return redirect()->back()->with('info', "Voucher {$voucher->code} saat ini tidak memiliki sesi aktif (sudah Offline) dan siap digunakan untuk login.");
+    }
+
+    /**
+     * Perpanjang voucher yang sudah habis masa aktifnya (expired) tanpa mengubah kode & username login.
+     * Histori periode lama diarsipkan pada baris lama (code/username diberi akhiran #R{id} dan radacct lama ikut dipindahkan
+     * ke key arsip), sementara baris voucher baru aktif kembali dengan kode asli & durasi RADIUS mulai bersih dari nol.
+     */
+    public function renew(Request $request, Voucher $voucher)
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(403, 'Anda tidak memiliki hak akses untuk memperpanjang voucher.');
+        }
+
+        $isAdminLike = $user->isAdmin() || in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo']);
+        $isResellerUser = strtolower($user->role ?? '') === 'reseller'
+            || strtolower($user->role ?? '') === 'biller'
+            || session('login_portal') === 'reseller'
+            || ($user->reseller && !$isAdminLike);
+
+        $actorReseller = null;
+        if ($isResellerUser && (!$isAdminLike || session('login_portal') === 'reseller')) {
+            $actorReseller = $this->getOrCreateReseller($user);
+            if (!$actorReseller || !$actorReseller->is_active || $actorReseller->status === 'pending') {
+                return redirect()->back()->withErrors([
+                    'voucher_profile_id' => 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.'
+                ]);
+            }
+            if (!$actorReseller->canSellVouchers()) {
+                return redirect()->back()->withErrors([
+                    'voucher_profile_id' => 'Layanan penjualan voucher hotspot belum dibuka untuk akun Anda.'
+                ]);
+            }
+            if ((int) $voucher->reseller_id !== (int) $actorReseller->id) {
+                abort(403, 'Anda hanya dapat memperpanjang voucher milik akun reseller Anda sendiri.');
+            }
+            $isAdminMode = false;
+        } else {
+            if (!$isAdminLike && !$user->can('vouchers_create') && !$user->can('menu_vouchers')) {
+                abort(403, 'Anda tidak memiliki hak akses untuk memperpanjang voucher.');
+            }
+            $isAdminMode = true;
+        }
+
+        $validated = $request->validate([
+            'voucher_profile_id' => 'required|exists:voucher_profiles,id',
+            'payment_mode' => 'nullable|in:balance,cash,free',
+            'custom_price' => 'nullable|numeric|min:0',
+            'reseller_id' => 'nullable|exists:resellers,id',
+            'password' => 'nullable|string|min:1|max:50',
+            'buyer_name' => 'nullable|string|max:100',
+            'buyer_phone' => 'nullable|string|max:30',
+        ]);
+
+        $voucher->loadMissing(['profile', 'customer']);
+        if ($voucher->is_renewal_archive) {
+            return redirect()->back()->withErrors([
+                'voucher_profile_id' => 'Baris ini adalah arsip riwayat perpanjangan lama. Silakan perpanjang voucher dengan kode aktif terbaru.'
+            ]);
+        }
+
+        if ($voucher->profile && ($voucher->profile->is_customer_free || $voucher->profile->duration === 'Mengikuti Pelanggan' || $voucher->profile->name === 'Hotspot Gratis Pelanggan')) {
+            return redirect()->back()->withErrors([
+                'voucher_profile_id' => 'Voucher gratis bawaan pelanggan ONT mengikuti status tagihan pelanggan dan tidak dapat diperpanjang dari menu ini.'
+            ]);
+        }
+
+        if ($voucher->status !== 'expired') {
+            return redirect()->back()->withErrors([
+                'voucher_profile_id' => "Voucher {$voucher->code} belum berstatus expired (status saat ini: {$voucher->status}). Hanya voucher yang sudah habis masa aktifnya yang dapat diperpanjang."
+            ]);
+        }
+
+        $profile = VoucherProfile::findOrFail($validated['voucher_profile_id']);
+        if ($profile->is_customer_free || $profile->duration === 'Mengikuti Pelanggan' || $profile->name === 'Hotspot Gratis Pelanggan') {
+            return redirect()->back()->withErrors([
+                'voucher_profile_id' => 'Profil khusus Hotspot Pelanggan ONT tidak dapat digunakan untuk perpanjangan voucher.'
+            ]);
+        }
+
+        if (!$isAdminMode) {
+            if ($profile->price <= 0) {
+                return redirect()->back()->withErrors([
+                    'voucher_profile_id' => 'Paket voucher gratis tidak dapat dijual/diperpanjang oleh reseller.'
+                ]);
+            }
+            if ($user->voucherProfiles()->exists() && !$user->voucherProfiles()->where('voucher_profiles.id', $profile->id)->exists()) {
+                return redirect()->back()->withErrors([
+                    'voucher_profile_id' => "Akun Anda tidak memiliki hak akses untuk paket voucher '{$profile->name}'."
+                ]);
+            }
+        }
+
+        $activeCompanyId = session('active_company_id');
+        if (!$activeCompanyId || $activeCompanyId === 'all') {
+            $activeCompanyId = $voucher->company_id ?: ($user->company_id ?: 1);
+        }
+        $activeCompanyId = (int) $activeCompanyId;
+
+        $targetResellerId = $isAdminMode
+            ? (array_key_exists('reseller_id', $validated) && $validated['reseller_id'] ? (int) $validated['reseller_id'] : $voucher->reseller_id)
+            : $actorReseller->id;
+
+        $paymentMode = $isAdminMode
+            ? ($validated['payment_mode'] ?? ($targetResellerId ? 'balance' : 'cash'))
+            : 'balance';
+
+        if ($paymentMode === 'balance' && !$targetResellerId) {
+            $paymentMode = 'cash';
+        }
+
+        $hasCustomPrice = $isAdminMode && array_key_exists('custom_price', $validated) && $validated['custom_price'] !== null && $validated['custom_price'] !== '';
+        if ($paymentMode === 'free' || (!$hasCustomPrice && (float) $profile->price <= 0)) {
+            $paymentMode = 'free';
+            $sellPrice = 0.0;
+            $feeReseller = 0.0;
+        } elseif ($hasCustomPrice) {
+            // Harga khusus kantor untuk reseller / pemakaian pribadi (netto tanpa fee tambahan)
+            $sellPrice = (float) $validated['custom_price'];
+            $feeReseller = 0.0;
+        } else {
+            $sellPrice = (float) $profile->price;
+            $feeReseller = (float) ($profile->fee_reseller ?? 0);
+        }
+
+        $costToReseller = max(0.0, $sellPrice - $feeReseller);
+        $buyerPhone = array_key_exists('buyer_phone', $validated) && $validated['buyer_phone'] !== null
+            ? trim((string) $validated['buyer_phone'])
+            : $voucher->buyer_phone;
+        if ($buyerPhone) {
+            $buyerPhone = preg_replace('/[^0-9]/', '', $buyerPhone);
+            if (str_starts_with($buyerPhone, '0')) {
+                $buyerPhone = '62' . substr($buyerPhone, 1);
+            } elseif (str_starts_with($buyerPhone, '8')) {
+                $buyerPhone = '62' . $buyerPhone;
+            }
+        } else {
+            $buyerPhone = null;
+        }
+
+        $buyerName = array_key_exists('buyer_name', $validated)
+            ? (trim((string) $validated['buyer_name']) !== '' ? trim((string) $validated['buyer_name']) : null)
+            : $voucher->buyer_name;
+
+        $origCode = trim((string) $voucher->code);
+        $origUsername = trim((string) ($voucher->username ?: $origCode));
+        $newPassword = !empty($validated['password'])
+            ? trim((string) $validated['password'])
+            : (string) ($voucher->password ?: $origUsername);
+        $archiveKey = Str::limit($origCode, 200, '') . '#R' . $voucher->id;
+
+        $newVoucher = null;
+
+        try {
+            DB::transaction(function () use (
+                $voucher,
+                $profile,
+                $targetResellerId,
+                $paymentMode,
+                $sellPrice,
+                $feeReseller,
+                $costToReseller,
+                $activeCompanyId,
+                $origCode,
+                $origUsername,
+                $newPassword,
+                $buyerName,
+                $buyerPhone,
+                $archiveKey,
+                &$newVoucher
+            ) {
+                $lockedOld = Voucher::lockForUpdate()->findOrFail($voucher->id);
+                if ($lockedOld->is_renewal_archive || $lockedOld->status !== 'expired') {
+                    throw new \Exception('Voucher ini sudah diperpanjang atau tidak lagi berstatus expired.');
+                }
+
+                if ($paymentMode === 'balance' && $targetResellerId && $costToReseller > 0) {
+                    $reseller = Reseller::lockForUpdate()->find($targetResellerId);
+                    if (!$reseller) {
+                        throw new \Exception('Data akun reseller tidak ditemukan.');
+                    }
+                    if (!$reseller->is_active || $reseller->status === 'pending') {
+                        throw new \Exception('Akun kemitraan reseller sedang nonaktif.');
+                    }
+                    if ((float) $reseller->balance < $costToReseller) {
+                        throw new \Exception('Saldo reseller tidak mencukupi (Butuh Rp ' . number_format($costToReseller, 0, ',', '.') . ', Saldo: Rp ' . number_format($reseller->balance, 0, ',', '.') . ').');
+                    }
+
+                    $reseller->balance -= $costToReseller;
+                    $reseller->save();
+
+                    \App\Models\ResellerTransaction::create([
+                        'reseller_id' => $reseller->id,
+                        'type' => 'debit',
+                        'amount' => $costToReseller,
+                        'description' => "Perpanjang Voucher {$origCode} ({$profile->name})",
+                        'reference_id' => 'VOUCHER-RENEW-' . $lockedOld->id,
+                    ]);
+                }
+
+                // Arsipkan baris lama agar constraint unique code tetap terpenuhi & laporan lama tidak berubah
+                Voucher::withoutEvents(function () use ($lockedOld, $archiveKey) {
+                    $lockedOld->code = $archiveKey;
+                    $lockedOld->username = $archiveKey;
+                    $lockedOld->is_active = false;
+                    $lockedOld->is_renewal_archive = true;
+                    $lockedOld->save();
+                });
+
+                // Buat baris voucher aktif baru dengan kode & username asli
+                Voucher::withoutEvents(function () use (
+                    $lockedOld,
+                    $profile,
+                    $targetResellerId,
+                    $paymentMode,
+                    $sellPrice,
+                    $feeReseller,
+                    $activeCompanyId,
+                    $origCode,
+                    $origUsername,
+                    $newPassword,
+                    $buyerName,
+                    $buyerPhone,
+                    &$newVoucher
+                ) {
+                    $newVoucher = Voucher::create([
+                        'company_id' => $activeCompanyId,
+                        'voucher_profile_id' => $profile->id,
+                        'sell_price' => $sellPrice,
+                        'fee_reseller' => $feeReseller,
+                        'reseller_id' => $targetResellerId ?: null,
+                        'renewed_from_id' => $lockedOld->id,
+                        'customer_id' => $lockedOld->customer_id,
+                        'code' => $origCode,
+                        'username' => $origUsername,
+                        'password' => $newPassword,
+                        'buyer_name' => $buyerName,
+                        'buyer_phone' => $buyerPhone,
+                        'status' => 'available',
+                        'is_active' => true,
+                        'is_renewal_archive' => false,
+                        'is_free' => $paymentMode === 'free' || $sellPrice <= 0,
+                        'payment_method' => $paymentMode === 'free' ? 'free' : ($targetResellerId ? ($paymentMode === 'cash' ? 'cash' : 'balance') : 'system'),
+                    ]);
+                });
+            });
+        } catch (\Throwable $e) {
+            return redirect()->back()->withErrors(['voucher_profile_id' => $e->getMessage()]);
+        }
+
+        // Putuskan sisa sesi nyangkut, arsipkan radacct lama agar timer reset dari 0, lalu sinkronkan voucher baru ke RADIUS
+        try {
+            $radius = app(RadiusService::class);
+            $targets = array_values(array_unique(array_filter([$origUsername, $origCode])));
+            $radius->forceDisconnectUsernames($voucher->customer, $targets, true, false, 'Admin-Reset');
+
+            try {
+                \App\Models\Radius\RadAcct::whereIn('username', $targets)->update(['username' => $archiveKey]);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[VOUCHER RENEW] RadAcct archive warning: ' . $e->getMessage());
+            }
+
+            if ($newVoucher) {
+                $radius->ensureVoucherProfileGroupSynced($profile);
+                $radius->syncVouchers(collect([$newVoucher]));
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('[VOUCHER RENEW] Radius sync warning: ' . $e->getMessage());
+        }
+
+        try {
+            \App\Models\AuditLog::createLog(
+                'Perpanjang Voucher',
+                $newVoucher,
+                ['old_voucher_id' => $voucher->id, 'archive_key' => $archiveKey],
+                ['new_voucher_id' => $newVoucher?->id, 'profile' => $profile->name, 'payment_mode' => $paymentMode, 'sell_price' => $sellPrice, 'cost' => $costToReseller],
+                "Perpanjang Voucher {$origCode} dengan paket {$profile->name} (" . ($paymentMode === 'free' ? 'Gratis' : ($paymentMode === 'cash' ? 'Tunai Rp ' . number_format($sellPrice, 0, ',', '.') : 'Potong Saldo Rp ' . number_format($costToReseller, 0, ',', '.'))) . ')'
+            );
+        } catch (\Throwable $e) {}
+
+        $payInfo = $paymentMode === 'free'
+            ? 'Gratis Kantor'
+            : ($paymentMode === 'cash'
+                ? 'Tunai Kantor Rp ' . number_format($sellPrice, 0, ',', '.')
+                : 'Potong Saldo Rp ' . number_format($costToReseller, 0, ',', '.'));
+
+        return redirect()->back()->with('success', "Voucher {$origCode} berhasil diperpanjang ke paket {$profile->name} ({$payInfo}). Kode & password tetap sama dan siap langsung dipakai login ulang!");
     }
 
     /**

@@ -15,6 +15,7 @@ class Voucher extends Model
         'sell_price',
         'fee_reseller',
         'reseller_id',
+        'renewed_from_id',
         'customer_id',
         'code',
         'username',
@@ -25,12 +26,14 @@ class Voucher extends Model
         'is_free',
         'payment_method',
         'is_active',
+        'is_renewal_archive',
         'used_at',
     ];
 
     protected $casts = [
         'used_at' => 'datetime',
         'is_active' => 'boolean',
+        'is_renewal_archive' => 'boolean',
         'is_free' => 'boolean',
         'sell_price' => 'decimal:2',
         'fee_reseller' => 'decimal:2',
@@ -49,5 +52,10 @@ class Voucher extends Model
     public function customer()
     {
         return $this->belongsTo(Customer::class, 'customer_id');
+    }
+
+    public function renewedFrom()
+    {
+        return $this->belongsTo(Voucher::class, 'renewed_from_id');
     }
 }

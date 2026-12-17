@@ -223,6 +223,9 @@ class ResellerClientController extends Controller
             ]);
         }
 
+        // Sinkronkan status voucher yang masa aktifnya sudah habis agar tombol Perpanjang langsung tersedia
+        VoucherController::checkAndExpireVouchers();
+
         $vouchers = Voucher::where('reseller_id', $reseller->id)
             ->with('profile')
             ->latest()

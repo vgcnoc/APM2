@@ -950,8 +950,18 @@
                                                     <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                                                     Terpakai
                                                 </span>
+                                                <span v-else-if="voucher.status === 'expired'" class="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200/70">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                                    Expired
+                                                </span>
                                                 <span v-else class="inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-lg bg-gray-100 text-gray-700 border border-gray-200">
                                                     {{ voucher.status }}
+                                                </span>
+                                                <span v-if="voucher.is_renewal_archive" class="inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                    Diperpanjang
+                                                </span>
+                                                <span v-else-if="voucher.renewed_from_id" class="inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold rounded bg-teal-50 text-teal-700 border border-teal-200">
+                                                    Perpanjangan
                                                 </span>
                                                 <span v-if="voucher.is_online" class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
                                                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -964,6 +974,16 @@
                                         </td>
                                         <td class="whitespace-nowrap py-3.5 pl-3 pr-4 sm:pr-6 text-right text-xs font-medium">
                                             <div class="inline-flex items-center justify-end gap-1.5">
+                                                <button
+                                                    v-if="voucher.status === 'expired' && !voucher.is_renewal_archive"
+                                                    type="button"
+                                                    @click="openRenewModal(voucher)"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-300 shadow-2xs transition-all cursor-pointer"
+                                                    title="Perpanjang masa aktif tanpa mengubah kode voucher & password"
+                                                >
+                                                    <span>🔄</span>
+                                                    <span>Perpanjang</span>
+                                                </button>
                                                 <button
                                                     v-if="voucher.is_active !== false && (voucher.is_online || voucher.status === 'used')"
                                                     type="button"
@@ -2159,6 +2179,15 @@
                 </div>
             </div>
         </Teleport>
+        <!-- Modal Perpanjang Voucher -->
+        <VoucherRenewModal
+            :show="showRenewModal"
+            :voucher="selectedRenewVoucher"
+            :profiles="profiles"
+            :is-reseller-portal="true"
+            :current-reseller="reseller"
+            @close="closeRenewModal"
+        />
     </ClientAreaLayout>
 </template>
 
@@ -2166,6 +2195,7 @@
 import { ref, computed } from 'vue';
 import { Head, useForm, Link, router, usePage } from '@inertiajs/vue3';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
+import VoucherRenewModal from '@/Components/VoucherRenewModal.vue';
 import Swal from 'sweetalert2';
 
 const page = usePage();
@@ -2818,6 +2848,18 @@ const seekTutorial = (seconds) => {
 
 // Kick Voucher Session (untuk voucher yang nyangkut di perangkat lain)
 const kickingVoucherId = ref(null);
+
+// Perpanjang Voucher Modal (untuk kode tetap sama setelah expired)
+const showRenewModal = ref(false);
+const selectedRenewVoucher = ref(null);
+const openRenewModal = (voucher) => {
+    selectedRenewVoucher.value = voucher;
+    showRenewModal.value = true;
+};
+const closeRenewModal = () => {
+    showRenewModal.value = false;
+    selectedRenewVoucher.value = null;
+};
 const kickVoucher = (voucher) => {
     Swal.fire({
         title: 'Kick Sesi Voucher?',
