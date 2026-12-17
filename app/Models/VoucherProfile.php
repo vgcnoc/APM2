@@ -61,6 +61,43 @@ class VoucherProfile extends Model
         return self::isUnlimitedDuration($this->duration);
     }
 
+    /**
+     * Scope profil hotspot berbayar yang boleh dijual oleh reseller (mengecualikan gratis & unlimited).
+     */
+    public function scopeResellerSellable($query)
+    {
+        return $query->where('voucher_profiles.is_customer_free', false)
+            ->where('voucher_profiles.duration', '!=', 'Mengikuti Pelanggan')
+            ->where('voucher_profiles.name', '!=', 'Hotspot Gratis Pelanggan')
+            ->where('voucher_profiles.price', '>', 0);
+    }
+
+    /**
+     * Ambil daftar profil voucher yang boleh dijual oleh akun reseller:
+     * - Mode Akses Dibatasi: jika reseller punya daftar profil terpilih di pivot reseller_voucher_profiles
+     * - Mode Akses Penuh (Default): semua profil berbayar aktif
+     */
+    public static function allowedForResellerUser(?User $user)
+    {
+        if (!$user) {
+            return collect();
+        }
+
+        if ($user->voucherProfiles()->exists()) {
+            return $user->voucherProfiles()
+                ->resellerSellable()
+                ->orderBy('voucher_profiles.price')
+                ->orderBy('voucher_profiles.name')
+                ->get();
+        }
+
+        return static::query()
+            ->resellerSellable()
+            ->orderBy('price')
+            ->orderBy('name')
+            ->get();
+    }
+
     protected $appends = [
         'reseller_buy_price',
         'reseller_margin',

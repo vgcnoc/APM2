@@ -214,7 +214,7 @@ class ResellerSettingController extends Controller
             $users = $query->orderBy('name', 'asc')->paginate(15)->withQueryString();
         }
 
-        $voucherProfiles = VoucherProfile::where('is_customer_free', false)->orderBy('price', 'asc')->get();
+        $voucherProfiles = VoucherProfile::resellerSellable()->orderBy('price', 'asc')->get();
 
         // Ambil data calon mitra yang mendaftar mandiri & berstatus pending approval
         $pendingResellers = Reseller::with(['customer.areaModel', 'user.area', 'master.customer', 'master.user'])
@@ -861,8 +861,9 @@ class ResellerSettingController extends Controller
             'can_pay_bills' => $canPayBills,
         ]);
 
-        if ($reseller->user) {
-            $reseller->user->voucherProfiles()->sync($validated['voucher_profile_ids'] ?? []);
+        $targetUser = $reseller->user ?: $reseller->customer?->user;
+        if ($targetUser) {
+            $targetUser->voucherProfiles()->sync($validated['voucher_profile_ids'] ?? []);
         }
 
         $partnerName = $reseller->outlet_name ?: ($reseller->customer?->name ?: ('Mitra #' . $reseller->id));

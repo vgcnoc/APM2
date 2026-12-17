@@ -260,10 +260,7 @@ class ResellerClientController extends Controller
             return $v;
         });
 
-        $profiles = $user->voucherProfiles()->where('voucher_profiles.is_customer_free', false)->select('voucher_profiles.*')->get();
-        if ($profiles->isEmpty()) {
-            $profiles = VoucherProfile::where('is_customer_free', false)->get();
-        }
+        $profiles = VoucherProfile::allowedForResellerUser($user);
 
         // Hitung Total Pemasukan & Margin hanya dari voucher yang BENAR-BENAR TERPAKAI/TERJUAL (status=used atau used_at terisi)
         // Gunakan snapshot sell_price & fee_reseller di tabel vouchers jika ada agar histori tidak berubah saat tarif profil diedit

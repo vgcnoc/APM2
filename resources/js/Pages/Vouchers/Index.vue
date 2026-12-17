@@ -1156,7 +1156,15 @@ const isReseller = computed(() => {
 });
 
 const sellableProfiles = computed(() => {
-    return (props.profiles || []).filter(p => !p.is_customer_free);
+    return (props.profiles || []).filter(p => {
+        if (p.is_customer_free) return false;
+        if (isReseller.value) {
+            return Number(p.price || 0) > 0
+                && p.duration !== 'Mengikuti Pelanggan'
+                && p.name !== 'Hotspot Gratis Pelanggan';
+        }
+        return true;
+    });
 });
 
 const getProfileResellerCost = (prof) => {

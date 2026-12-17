@@ -671,17 +671,7 @@ class VoucherController extends Controller
                 ->orderBy('name')
                 ->get();
         } else {
-            $profiles = $user ? $user->voucherProfiles()->where('voucher_profiles.is_customer_free', false)
-                ->where('voucher_profiles.duration', '!=', 'Mengikuti Pelanggan')
-                ->where('voucher_profiles.name', '!=', 'Hotspot Gratis Pelanggan')
-                ->select('voucher_profiles.*')->get() : collect();
-            if ($profiles->isEmpty()) {
-                $profiles = VoucherProfile::where('is_customer_free', false)
-                    ->where('duration', '!=', 'Mengikuti Pelanggan')
-                    ->where('name', '!=', 'Hotspot Gratis Pelanggan')
-                    ->orderBy('name')
-                    ->get();
-            }
+            $profiles = VoucherProfile::allowedForResellerUser($user);
         }
         
         $currentReseller = null;
@@ -845,17 +835,9 @@ class VoucherController extends Controller
 
         // Master dropdown filters
         if ($isResellerPortal && $user) {
-            $profiles = $user->voucherProfiles()->where('voucher_profiles.is_customer_free', false)
-                ->where('voucher_profiles.duration', '!=', 'Mengikuti Pelanggan')
-                ->where('voucher_profiles.name', '!=', 'Hotspot Gratis Pelanggan')
-                ->select('voucher_profiles.id', 'voucher_profiles.name', 'voucher_profiles.duration', 'voucher_profiles.price')
-                ->get();
-            if ($profiles->isEmpty()) {
-                $profiles = VoucherProfile::where('is_customer_free', false)
-                    ->where('duration', '!=', 'Mengikuti Pelanggan')
-                    ->where('name', '!=', 'Hotspot Gratis Pelanggan')
-                    ->orderBy('name')->get(['id', 'name', 'duration', 'price']);
-            }
+            $profiles = VoucherProfile::allowedForResellerUser($user)
+                ->map(fn ($p) => $p->only(['id', 'name', 'duration', 'price']))
+                ->values();
         } else {
             $profiles = VoucherProfile::where('is_customer_free', false)
                 ->where('duration', '!=', 'Mengikuti Pelanggan')
@@ -1385,22 +1367,7 @@ class VoucherController extends Controller
         );
 
         if ($isResellerPortal && $user) {
-            $profiles = $user->voucherProfiles()
-                ->where('voucher_profiles.is_customer_free', false)
-                ->where('voucher_profiles.duration', '!=', 'Mengikuti Pelanggan')
-                ->where('voucher_profiles.name', '!=', 'Hotspot Gratis Pelanggan')
-                ->where('voucher_profiles.price', '>', 0)
-                ->select('voucher_profiles.*')
-                ->orderBy('voucher_profiles.price')
-                ->get();
-            if ($profiles->isEmpty()) {
-                $profiles = VoucherProfile::where('is_customer_free', false)
-                    ->where('duration', '!=', 'Mengikuti Pelanggan')
-                    ->where('name', '!=', 'Hotspot Gratis Pelanggan')
-                    ->where('price', '>', 0)
-                    ->orderBy('price')
-                    ->get();
-            }
+            $profiles = VoucherProfile::allowedForResellerUser($user);
         } else {
             $profiles = VoucherProfile::where('is_customer_free', false)
                 ->where('duration', '!=', 'Mengikuti Pelanggan')

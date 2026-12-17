@@ -2377,7 +2377,12 @@ const submitReject = () => {
 // Hak Akses Voucher Hotspot
 // =========================================================================
 const sellableProfiles = computed(() => {
-    return (props.voucherProfiles || []).filter(p => !p.is_customer_free);
+    return (props.voucherProfiles || []).filter(p => (
+        !p.is_customer_free
+        && Number(p.price || 0) > 0
+        && p.duration !== 'Mengikuti Pelanggan'
+        && p.name !== 'Hotspot Gratis Pelanggan'
+    ));
 });
 
 const currentRole = ref(props.filters?.role || 'reseller');

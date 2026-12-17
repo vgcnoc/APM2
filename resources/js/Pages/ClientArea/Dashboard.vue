@@ -2537,12 +2537,17 @@ const showGenerateModal = ref(false);
 const showSinglePassword = ref(false);
 
 const sellableProfiles = computed(() => {
-    return (props.profiles || []).filter(p => !p.is_customer_free);
+    return (props.profiles || []).filter(p => (
+        !p.is_customer_free
+        && Number(p.price || 0) > 0
+        && p.duration !== 'Mengikuti Pelanggan'
+        && p.name !== 'Hotspot Gratis Pelanggan'
+    ));
 });
 
 const singleForm = useForm({
     mode: 'single',
-    voucher_profile_id: props.profiles?.[0]?.id || '',
+    voucher_profile_id: sellableProfiles.value[0]?.id || '',
     login_type: 'username_only',
     username: '',
     password: '',
@@ -2553,7 +2558,7 @@ const singleForm = useForm({
 
 const bulkForm = useForm({
     mode: 'bulk',
-    voucher_profile_id: props.profiles?.[0]?.id || '',
+    voucher_profile_id: sellableProfiles.value[0]?.id || '',
     amount: 10,
     length: 6,
     prefix: '',
