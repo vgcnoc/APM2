@@ -357,6 +357,7 @@ class ResellerSettingController extends Controller
         }
         Setting::set('reseller_registration_require_approval', $validated['reseller_registration_require_approval'] ? '1' : '0');
         Setting::set('reseller_registration_terms', $validated['reseller_registration_terms'] ?: self::getDefaultTerms());
+        \Illuminate\Support\Facades\Cache::put('inertia_rbac_ver', time(), 86400);
 
         // Catat Audit Log
         try {

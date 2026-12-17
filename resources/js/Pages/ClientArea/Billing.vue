@@ -278,7 +278,7 @@
 
                                 <!-- Jenis Tagihan -->
                                 <td class="px-4 py-4 whitespace-nowrap">
-                                    <span v-if="(inv.notes || '').toLowerCase().includes('top up') || (inv.notes || '').toLowerCase().includes('isi saldo')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                                    <span v-if="(inv.notes || '').toLowerCase().includes('top up') || (inv.notes || '').toLowerCase().includes('isi saldo') || (inv.notes || '').toLowerCase().includes('pembelian saldo')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                                         Top Up Mandiri
                                     </span>
@@ -313,6 +313,10 @@
                                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                                         Lunas
                                     </span>
+                                    <span v-else-if="inv.status === 'cancelled'" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                                        Dibatalkan
+                                    </span>
                                     <span v-else-if="inv.status === 'partial'" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200/70">
                                         <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                                         Sebagian
@@ -326,13 +330,16 @@
                                 <!-- Aksi -->
                                 <td class="px-5 py-4 whitespace-nowrap text-center">
                                     <Link 
-                                        v-if="inv.status !== 'paid'" 
+                                        v-if="inv.status !== 'paid' && inv.status !== 'cancelled'" 
                                         :href="route('payment-gateway.pay', inv.id)" 
                                         class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white rounded-xl font-bold text-xs shadow-xs transition hover:shadow-indigo-200 cursor-pointer"
                                     >
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
                                         <span>Bayar Online</span>
                                     </Link>
+                                    <span v-else-if="inv.status === 'cancelled'" class="text-xs font-semibold text-slate-400">
+                                        Dibatalkan
+                                    </span>
                                     <span v-else class="text-xs font-bold text-emerald-600 inline-flex items-center gap-1">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                                         Lunas
@@ -584,7 +591,9 @@ const filterTxType = (txType) => {
 const showTopUpModal = ref(false);
 
 const effectiveMinDeposit = computed(() => {
-    if (props.min_deposit && Number(props.min_deposit) > 0) return Number(props.min_deposit);
+    if (props.min_deposit !== undefined && props.min_deposit !== null) {
+        return Math.max(1000, Number(props.min_deposit));
+    }
     return props.is_master ? 2000000 : 20000;
 });
 
@@ -681,6 +690,9 @@ const submitTopUp = () => {
 };
 
 const getRemaining = (inv) => {
+    if (inv?.status === 'cancelled') {
+        return 0;
+    }
     if (inv.remaining_calc !== undefined) {
         return inv.remaining_calc;
     }

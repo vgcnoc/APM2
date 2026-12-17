@@ -24,17 +24,19 @@ class ResellerClientController extends Controller
     {
         if (!$user) return null;
 
-        $reseller = \App\Models\Reseller::where('user_id', $user->id)->first();
+        $reseller = \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
         if (!$reseller && $user->customer) {
-            $reseller = \App\Models\Reseller::where('customer_id', $user->customer->id)->first();
+            $reseller = \App\Models\Reseller::withoutGlobalScopes()->where('customer_id', $user->customer->id)->first();
         }
         if (!$reseller) {
             $userRole = strtolower(trim((string) $user->role));
-            $isAdmin = in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin']) || (method_exists($user, 'hasRole') && ($user->hasRole('admin') || $user->hasRole('super admin')));
-            if ($isAdmin || $userRole === 'reseller' || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))) {
-                $reseller = \App\Models\Reseller::firstOrCreate(
+            $isAdmin = in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin'])
+                || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']));
+            if ($isAdmin || $userRole === 'reseller' || $userRole === 'biller' || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller']))) {
+                $reseller = \App\Models\Reseller::withoutGlobalScopes()->firstOrCreate(
                     ['user_id' => $user->id],
                     [
+                        'company_id' => $user->company_id ?: 1,
                         'customer_id' => $user->customer?->id ?? null,
                         'balance' => 0,
                         'tier' => $isAdmin ? 'master' : 'regular',
@@ -47,6 +49,62 @@ class ResellerClientController extends Controller
             $reseller->update(['referral_code' => Reseller::generateReferralCode()]);
         }
         return $reseller;
+    }
+
+    private function logoutInactiveReseller(Request $request)
+    {
+        \Illuminate\Support\Facades\Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login', ['portal' => 'reseller'])->withErrors([
+            'email' => 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.',
+        ]);
+    }
+
+    private function resolveOverrideFee(Reseller $reseller): float
+    {
+        return $reseller->override_fee !== null
+            ? (float) $reseller->override_fee
+            : (float) Setting::get('master_reseller_override_fee', 500);
+    }
+
+    private function applyTopUpInvoiceFilter($query): void
+    {
+        $query->where(function ($q) {
+            $q->where('notes', 'like', '%top up%')
+              ->orWhere('notes', 'like', '%isi saldo%')
+              ->orWhere('notes', 'like', '%pembelian saldo%');
+        });
+    }
+
+    private function applyKasbonInvoiceFilter($query): void
+    {
+        $query->where(function ($q) {
+            $q->where('notes', 'like', '%kasbon%')
+              ->orWhere(function ($sub) {
+                  $sub->where(function ($inner) {
+                      $inner->whereNull('notes')
+                            ->orWhere(function ($nonTopUp) {
+                                $nonTopUp->where('notes', 'not like', '%top up%')
+                                    ->where('notes', 'not like', '%isi saldo%')
+                                    ->where('notes', 'not like', '%pembelian saldo%');
+                            });
+                  });
+              });
+        });
+    }
+
+    private function isStaffTargetUser(?User $targetUser): bool
+    {
+        if (!$targetUser) {
+            return false;
+        }
+        $staffRoles = ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'teknisi', 'teknisi-2', 'cs', 'finance', 'manager', 'dispatcher', 'auditor', 'management', 'hrd', 'hrd & finance', 'keuangan'];
+        $role = strtolower(trim((string) ($targetUser->role ?? '')));
+        return $targetUser->email === 'admin@isp.local'
+            || in_array($role, $staffRoles, true)
+            || (method_exists($targetUser, 'hasAnyRole') && $targetUser->hasAnyRole($staffRoles));
     }
 
     /**
@@ -72,15 +130,21 @@ class ResellerClientController extends Controller
      */
     private function getActiveDownlinesQuery(Reseller $reseller)
     {
+        $staffRoles = ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'teknisi', 'teknisi-2', 'cs', 'finance', 'manager', 'dispatcher', 'auditor', 'management', 'hrd', 'hrd & finance', 'keuangan'];
         return $reseller->downlines()
             ->where('is_active', true)
             ->where(function ($q) {
                 $q->whereNull('status')->orWhere('status', '!=', 'pending');
             })
-            ->whereHas('user', function ($u) {
-                $u->where('is_active', true)
-                  ->whereNotIn('email', ['admin@isp.local'])
-                  ->whereNotIn('role', ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'teknisi', 'cs', 'finance', 'manager']);
+            ->where(function ($q) use ($staffRoles) {
+                $q->whereDoesntHave('user')
+                  ->orWhereHas('user', function ($u) use ($staffRoles) {
+                      $u->where('is_active', true)
+                        ->whereNotIn('email', ['admin@isp.local'])
+                        ->where(function ($rq) use ($staffRoles) {
+                            $rq->whereNull('role')->orWhereNotIn('role', $staffRoles);
+                        });
+                  });
             });
     }
 
@@ -174,27 +238,38 @@ class ResellerClientController extends Controller
             return [];
         }
 
+        $staffRoles = ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'teknisi', 'teknisi-2', 'cs', 'finance', 'manager', 'dispatcher', 'auditor', 'management', 'hrd', 'hrd & finance', 'keuangan'];
+
         return Reseller::with(['customer', 'user'])
             ->where('id', '!=', $reseller->id)
             ->where('is_active', true)
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'pending');
+            })
             ->where('tier', '!=', 'master')
-            ->whereHas('user', function ($u) {
-                $u->where('is_active', true)
-                  ->whereNotIn('email', ['admin@isp.local'])
-                  ->whereNotIn('role', ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'teknisi', 'cs', 'finance', 'manager']);
+            ->where(function ($q) use ($staffRoles) {
+                $q->whereDoesntHave('user')
+                  ->orWhereHas('user', function ($u) use ($staffRoles) {
+                      $u->where('is_active', true)
+                        ->whereNotIn('email', ['admin@isp.local'])
+                        ->where(function ($rq) use ($staffRoles) {
+                            $rq->whereNull('role')->orWhereNotIn('role', $staffRoles);
+                        });
+                  });
             })
             ->where(function ($q) use ($reseller) {
                 $q->where('parent_id', $reseller->id)->orWhereNull('parent_id');
             })
             ->get()
+            ->reject(fn ($r) => $this->isStaffTargetUser($r->user))
             ->map(function ($r) use ($reseller) {
                 return [
                     'id' => $r->id,
-                    'name' => $r->customer?->name ?: $r->user?->name,
+                    'name' => $this->resolveResellerDisplayName($r),
                     'phone' => $r->customer?->phone ?: $r->user?->phone,
                     'balance' => (float) $r->balance,
                     'parent_id' => $r->parent_id,
-                    'is_downline' => $r->parent_id === $reseller->id,
+                    'is_downline' => (int) $r->parent_id === (int) $reseller->id,
                 ];
             })
             ->values()
@@ -218,9 +293,7 @@ class ResellerClientController extends Controller
         }
 
         if (!$this->isResellerActive($reseller)) {
-            return redirect()->route('login', ['portal' => 'reseller'])->withErrors([
-                'email' => 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.',
-            ]);
+            return $this->logoutInactiveReseller($request);
         }
 
         // Sinkronkan status voucher yang masa aktifnya sudah habis agar tombol Perpanjang langsung tersedia
@@ -285,16 +358,10 @@ class ResellerClientController extends Controller
             ->where('status', 'available')
             ->count();
 
-        // Hitung Tagihan Kasbon Saldo Belum Lunas (mendukung reseller mandiri tanpa customer_id maupun reseller pelanggan)
-        $kasbonInvoices = $this->getResellerOwnInvoicesQuery($reseller)
-            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
-            ->where(function ($q) {
-                $q->whereNull('notes')
-                  ->orWhere('notes', 'like', '%kasbon%')
-                  ->orWhere('notes', 'not like', '%top up%');
-            })
-            ->latest('due_date')
-            ->get();
+        $kasbonQuery = $this->getResellerOwnInvoicesQuery($reseller)
+            ->whereIn('status', ['unpaid', 'partial', 'overdue']);
+        $this->applyKasbonInvoiceFilter($kasbonQuery);
+        $kasbonInvoices = $kasbonQuery->latest('due_date')->get();
 
         $totalUnpaidKasbon = (float) $kasbonInvoices->sum(function ($inv) {
             $verifiedPaid = $inv->payments->where('status', 'verified')->sum('amount');
@@ -324,7 +391,7 @@ class ResellerClientController extends Controller
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
             'min_deposit' => $reseller->isMaster() ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000)) : (int) Setting::get('reseller_min_deposit', 20000),
-            'override_fee_amount' => (float) ($reseller->override_fee ?: Setting::get('master_reseller_override_fee', 500)),
+            'override_fee_amount' => $this->resolveOverrideFee($reseller),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
             'payment_channels' => $this->getTopUpPaymentChannels($user),
             'vouchers' => $vouchers,
@@ -352,22 +419,16 @@ class ResellerClientController extends Controller
         }
 
         if (!$this->isResellerActive($reseller)) {
-            return redirect()->route('login', ['portal' => 'reseller'])->withErrors([
-                'email' => 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.',
-            ]);
+            return $this->logoutInactiveReseller($request);
         }
 
         $invoicesQuery = $this->getResellerOwnInvoicesQuery($reseller);
 
         if ($request->filled('type')) {
             if ($request->type === 'kasbon') {
-                $invoicesQuery->where(function ($q) {
-                    $q->whereNull('notes')
-                      ->orWhere('notes', 'like', '%kasbon%')
-                      ->orWhere('notes', 'not like', '%top up%');
-                });
+                $this->applyKasbonInvoiceFilter($invoicesQuery);
             } elseif ($request->type === 'topup') {
-                $invoicesQuery->where('notes', 'like', '%top up%');
+                $this->applyTopUpInvoiceFilter($invoicesQuery);
             }
         }
 
@@ -382,14 +443,10 @@ class ResellerClientController extends Controller
         $invoices = $invoicesQuery->latest('id')->paginate(10, ['*'], 'page')->withQueryString();
 
         // Hitung total kasbon belum lunas (termasuk untuk mitra mandiri tanpa customer_id)
-        $kasbonInvoices = $this->getResellerOwnInvoicesQuery($reseller)
-            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
-            ->where(function ($q) {
-                $q->whereNull('notes')
-                  ->orWhere('notes', 'like', '%kasbon%')
-                  ->orWhere('notes', 'not like', '%top up%');
-            })
-            ->get();
+        $kasbonInvoicesQuery = $this->getResellerOwnInvoicesQuery($reseller)
+            ->whereIn('status', ['unpaid', 'partial', 'overdue']);
+        $this->applyKasbonInvoiceFilter($kasbonInvoicesQuery);
+        $kasbonInvoices = $kasbonInvoicesQuery->get();
 
         $totalUnpaidKasbon = (float) $kasbonInvoices->sum(function ($inv) {
             $verifiedPaid = $inv->payments->where('status', 'verified')->sum('amount');
@@ -426,7 +483,7 @@ class ResellerClientController extends Controller
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? $txSummary['total_royalty'] : 0,
             'min_deposit' => $reseller->isMaster() ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000)) : (int) Setting::get('reseller_min_deposit', 20000),
-            'override_fee_amount' => (float) ($reseller->override_fee ?: Setting::get('master_reseller_override_fee', 500)),
+            'override_fee_amount' => $this->resolveOverrideFee($reseller),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
             'payment_channels' => $this->getTopUpPaymentChannels($user),
             'invoices' => $invoices,
@@ -551,11 +608,13 @@ class ResellerClientController extends Controller
             }
         };
 
-        $activeCompanyId = $reseller->company_id
+        $sessionCompanyId = session('active_company_id');
+        $activeCompanyId = (int) (
+            $reseller->company_id
             ?? $profile->company_id
             ?? $user->company_id
-            ?? app(\App\Services\CompanyContext::class)->id()
-            ?? 1;
+            ?? (($sessionCompanyId && $sessionCompanyId !== 'all') ? (int) $sessionCompanyId : 1)
+        );
         $radiusService = app(\App\Services\RadiusService::class);
 
         $vouchers = [];
@@ -574,6 +633,9 @@ class ResellerClientController extends Controller
                     $code = strtoupper($code);
                 }
                 $attempts++;
+            }
+            if (isset($batchCodes[$code]) || $radiusService->isUsernameTakenAcrossSystem($code)) {
+                return redirect()->back()->withErrors(['error' => 'Gagal menghasilkan kode voucher unik. Silakan coba lagi.']);
             }
             $batchCodes[$code] = true;
 
@@ -648,9 +710,7 @@ class ResellerClientController extends Controller
         }
 
         if (!$this->isResellerActive($reseller)) {
-            return redirect()->route('login', ['portal' => 'reseller'])->withErrors([
-                'email' => 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.',
-            ]);
+            return $this->logoutInactiveReseller($request);
         }
 
         if (!$reseller->canPayBills()) {
@@ -662,6 +722,7 @@ class ResellerClientController extends Controller
             ->where('payment_method', 'reseller_balance')
             ->where('collected_by', $user->id)
             ->latest('payment_date')
+            ->latest('id')
             ->paginate(10);
 
         // Hitung total transaksi loket yang sudah diproses oleh reseller ini
@@ -695,7 +756,7 @@ class ResellerClientController extends Controller
             'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
             'min_deposit' => $reseller->isMaster() ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000)) : (int) Setting::get('reseller_min_deposit', 20000),
             'biller_admin_fee' => (int) Setting::get('biller_admin_fee', 2500),
-            'override_fee_amount' => (float) ($reseller->override_fee ?: Setting::get('master_reseller_override_fee', 500)),
+            'override_fee_amount' => $this->resolveOverrideFee($reseller),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
             'payment_channels' => $this->getTopUpPaymentChannels($user),
             'recentPayments' => $recentPayments,
@@ -738,10 +799,11 @@ class ResellerClientController extends Controller
         $result = $customers->map(function ($cust) {
             $packageFee = (float) ($cust->package?->fee_reseller ?? 0);
 
-            // Ambil invoice internet bulanan yang belum lunas
+            // Ambil invoice internet bulanan yang belum lunas (kecuali invoice migrasi)
             $unpaidInvoices = \App\Models\Invoice::with('payments')
                 ->where('customer_id', $cust->id)
                 ->where('is_reseller_balance', false)
+                ->where('invoice_number', 'not like', 'INV-MIG-%')
                 ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                 ->latest('due_date')
                 ->get()
@@ -768,6 +830,14 @@ class ResellerClientController extends Controller
                 ->filter(fn($inv) => $inv['remaining'] > 0)
                 ->values();
 
+            $identityPhotoUrl = null;
+            if ($cust->identity_photo) {
+                $cleanPhoto = ltrim($cust->identity_photo, '/');
+                $identityPhotoUrl = \Illuminate\Support\Str::startsWith($cleanPhoto, ['http://', 'https://'])
+                    ? $cleanPhoto
+                    : asset('storage/' . $cleanPhoto);
+            }
+
             return [
                 'id' => $cust->id,
                 'customer_code' => $cust->customer_code,
@@ -776,6 +846,7 @@ class ResellerClientController extends Controller
                 'address' => $cust->address,
                 'area' => $cust->areaModel?->name ?? $cust->area ?? '-',
                 'status' => $cust->status,
+                'identity_photo_url' => $identityPhotoUrl,
                 'package_name' => $cust->package?->name ?? 'Internet Rumah',
                 'package_price' => (float) ($cust->package?->price ?? $cust->base_amount ?? 0),
                 'package_fee_reseller' => $packageFee,
@@ -832,11 +903,15 @@ class ResellerClientController extends Controller
 
         \Illuminate\Support\Facades\DB::beginTransaction();
         try {
-            // Lock invoice & reseller secara atomik untuk mencegah race condition / double-payment / overdraft
+            // Lock invoice, customer & reseller secara atomik untuk mencegah race condition / double-payment / overdraft
             $lockedInvoice = Invoice::lockForUpdate()->findOrFail($invoice->id);
             if ($lockedInvoice->is_reseller_balance) {
                 \Illuminate\Support\Facades\DB::rollBack();
                 return back()->with('error', 'Invoice kasbon saldo tidak dapat dibayar melalui loket ini.');
+            }
+            if (str_starts_with((string) $lockedInvoice->invoice_number, 'INV-MIG-')) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Invoice histori migrasi tidak dapat dibayar melalui loket.');
             }
             if ($lockedInvoice->status === 'cancelled') {
                 \Illuminate\Support\Facades\DB::rollBack();
@@ -846,6 +921,11 @@ class ResellerClientController extends Controller
                 \Illuminate\Support\Facades\DB::rollBack();
                 return back()->with('info', 'Tagihan ini sudah lunas sebelumnya.');
             }
+
+            $customer = \App\Models\Customer::whereKey($lockedInvoice->customer_id)->lockForUpdate()->firstOrFail();
+            $customer->loadMissing(['areaModel', 'package']);
+            $wasIsolatedBefore = $customer->status === 'suspended'
+                || !empty($customer->billing_isolated_at);
 
             $verifiedPaid = $lockedInvoice->payments()->where('status', 'verified')->sum('amount');
             $invoiceRemaining = max(0, (float) ($lockedInvoice->amount - $verifiedPaid));
@@ -910,7 +990,7 @@ class ResellerClientController extends Controller
             if ($lockedReseller->parent_id) {
                 $lockedMaster = Reseller::lockForUpdate()->find($lockedReseller->parent_id);
                 if ($lockedMaster && $lockedMaster->isMaster() && $this->isResellerActive($lockedMaster)) {
-                    $overrideFee = (float) ($lockedMaster->override_fee ?: Setting::get('master_reseller_override_fee', 500));
+                    $overrideFee = $this->resolveOverrideFee($lockedMaster);
                     if ($overrideFee > 0) {
                         $lockedMaster->increment('balance', $overrideFee);
                         ResellerTransaction::create([
@@ -924,7 +1004,9 @@ class ResellerClientController extends Controller
                 }
             }
 
-            // 5. Buka isolir pelanggan HANYA jika sudah tidak ada tagihan internet lain yang menunggak
+            // Payment::saved() sudah memanggil Payment::syncInvoiceStatus() -> BillingIsolationService::releaseAfterPayment($customer, deferSync: true).
+            $freshCustomerState = $customer->fresh();
+            $serviceReactivated = $wasIsolatedBefore && $freshCustomerState && $freshCustomerState->status === 'active';
             $hasOtherUnpaid = Invoice::where('customer_id', $customer->id)
                 ->where('id', '!=', $lockedInvoice->id)
                 ->where('is_reseller_balance', false)
@@ -932,33 +1014,14 @@ class ResellerClientController extends Controller
                 ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                 ->exists();
 
-            $wasIsolated = $customer->status === 'suspended'
-                || !empty($customer->billing_isolated_at)
-                || $customer->service_status === 'isolir';
-
-            $serviceReactivated = false;
-            $hasScheduledLeave = !empty($customer->suspend_end) && Carbon::parse($customer->suspend_end)->endOfDay()->isFuture();
-            if ($wasIsolated && !$hasOtherUnpaid && !$customer->connection_disabled && !$hasScheduledLeave) {
-                $restoreData = [
-                    'status' => 'active',
-                    'billing_isolated_at' => null,
-                    'billing_isolation_pending' => false,
-                ];
-                if ($customer->service_status === 'isolir') {
-                    $restoreData['service_status'] = 'berbayar';
-                }
-                $customer->forceFill($restoreData)->save();
-                $serviceReactivated = true;
-            }
-
             \Illuminate\Support\Facades\DB::commit();
 
-            // Sync RADIUS setelah commit transaksi DB agar tidak menahan row lock saat komunikasi ke RADIUS/MikroTik
-            if ($serviceReactivated && class_exists(\App\Services\RadiusService::class)) {
+            // Reconcile koneksi & putus sesi isolir aktif di MikroTik setelah commit DB agar tidak menahan row lock
+            if (class_exists(\App\Services\BillingIsolationService::class)) {
                 try {
-                    app(\App\Services\RadiusService::class)->syncCustomer($customer->fresh());
-                } catch (\Exception $re) {
-                    \Illuminate\Support\Facades\Log::warning('[Biller] Radius sync failed: ' . $re->getMessage());
+                    app(\App\Services\BillingIsolationService::class)->reconcile($customer->fresh());
+                } catch (\Throwable $re) {
+                    \Illuminate\Support\Facades\Log::warning('[Biller] BillingIsolation reconcile failed: ' . $re->getMessage());
                 }
             }
 
@@ -972,7 +1035,7 @@ class ResellerClientController extends Controller
 
             $statusSuffix = $serviceReactivated
                 ? ' Layanan internet langsung aktif kembali.'
-                : ($wasIsolated && $hasOtherUnpaid
+                : ($wasIsolatedBefore && $hasOtherUnpaid
                     ? ' Catatan: Pelanggan masih memiliki tagihan lain yang belum lunas sehingga isolir dibuka otomatis setelah seluruh tunggakan lunas.'
                     : '');
 
@@ -1079,8 +1142,7 @@ class ResellerClientController extends Controller
             }
 
             $targetUser = $lockedTarget->user;
-            $targetUserRole = strtolower(trim((string) ($targetUser?->role ?? '')));
-            if (in_array($targetUserRole, ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'teknisi', 'cs', 'finance', 'manager'], true) || $targetUser?->email === 'admin@isp.local') {
+            if ($this->isStaffTargetUser($targetUser)) {
                 \Illuminate\Support\Facades\DB::rollBack();
                 return back()->with('error', 'Tidak dapat mentransfer saldo ke akun Administrator atau Staf.');
             }

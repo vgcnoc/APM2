@@ -185,9 +185,21 @@ class CustomerAreaController extends Controller
         $customer = $ownCustomer;
 
         // OPSI A: Jika user adalah Mitra Reseller murni (tanpa paket langganan internet rumah), alihkan ke portal reseller
+        $hasActiveResellerRecord = Reseller::withoutGlobalScopes()
+            ->where(function ($q) use ($user, $customer) {
+                $q->where('user_id', $user->id);
+                if ($customer) {
+                    $q->orWhere('customer_id', $customer->id);
+                }
+            })
+            ->where('is_active', true)
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'pending');
+            })
+            ->exists();
         $isReseller = ($user->role === 'reseller'
             || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
-            || Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists());
+            || $hasActiveResellerRecord);
         if (!$this->isStaffUser($user) && $isReseller && (!$customer || !$customer->package_id)) {
             return redirect()->route('client-area.dashboard');
         }
@@ -236,7 +248,7 @@ class CustomerAreaController extends Controller
 
         $isReseller = ($user->role === 'reseller')
             || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
-            || Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists();
+            || $hasActiveResellerRecord;
 
         $isIsolated = $customer->isCurrentlyIsolated();
         $isolationData = $isIsolated ? \App\Http\Controllers\CustomerIsolationController::getCustomerIsolationData($customer, $user->id) : null;
@@ -855,7 +867,7 @@ class CustomerAreaController extends Controller
 
         $isReseller = ($user->role === 'reseller')
             || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
-            || Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists();
+            || $hasActiveResellerRecord;
 
         $isIsolated = $customer->isCurrentlyIsolated();
         $isolationData = $isIsolated ? \App\Http\Controllers\CustomerIsolationController::getCustomerIsolationData($customer, $user->id) : null;

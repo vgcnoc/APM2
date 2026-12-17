@@ -279,6 +279,7 @@ const submit = () => {
                                 placeholder="Contoh: MSTR-A1B2C"
                                 class="w-full text-xs sm:text-sm rounded-xl border-gray-300 bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 px-3.5 py-2 uppercase font-mono transition"
                             />
+                            <p v-if="form.errors.master_referral_code" class="text-xs text-rose-500 mt-1 font-medium">{{ form.errors.master_referral_code }}</p>
                             <p class="text-[10.5px] text-gray-500 mt-1">
                                 Masukkan kode ini jika Anda diajak bergabung oleh Master Biller wilayah Anda.
                             </p>

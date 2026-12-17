@@ -92,8 +92,18 @@ Route::middleware(['auth'])->group(function () {
         ->name('dashboard.vouchers.delete-single');
 
 
+    // Switch kembali ke panel Admin / Staf untuk admin yang sedang login sebagai reseller
+    Route::get('/switch-portal/staff', function (\Illuminate\Http\Request $request) {
+        $user = auth()->user();
+        if (!$user || !($user->isAdmin() || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin'])))) {
+            abort(403);
+        }
+        $request->session()->forget('login_portal');
+        return redirect()->route('dashboard');
+    })->name('switch-portal.staff');
+
     // Client Area (Reseller)
-    Route::middleware(['role:reseller|customer|admin|super admin|superadmin'])->prefix('client-area')->name('client-area.')->group(function () {
+    Route::middleware(['role:reseller|biller|customer|admin|super admin|superadmin'])->prefix('client-area')->name('client-area.')->group(function () {
         Route::get('/dashboard', [\App\Http\Controllers\ResellerClientController::class, 'dashboard'])->name('dashboard');
         Route::get('/billing', [\App\Http\Controllers\ResellerClientController::class, 'billing'])->name('billing');
         Route::get('/biller', [\App\Http\Controllers\ResellerClientController::class, 'biller'])->name('biller');

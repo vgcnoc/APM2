@@ -75,8 +75,8 @@ class HandleInertiaRequests extends Middleware
 
                     $resellerFeatures = null;
                     $resellerObj = \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
-                    if (!$resellerObj && ($user->role === 'customer' || $loginPortal === 'customer')) {
-                        $cust = \App\Models\Customer::withoutGlobalScopes()->where('user_id', $user->id)->first();
+                    if (!$resellerObj) {
+                        $cust = \App\Models\Customer::withoutGlobalScopes()->where('user_id', $user->id)->first(['id']);
                         if ($cust) {
                             $resellerObj = \App\Models\Reseller::withoutGlobalScopes()->where('customer_id', $cust->id)->first();
                         }

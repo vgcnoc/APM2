@@ -90,7 +90,7 @@
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <h2 class="text-base sm:text-lg font-black tracking-tight text-white">Pusat Distributor &amp; Master Biller</h2>
                                     <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                                        Royalti +Rp {{ Number(override_fee_amount || 500).toLocaleString('id-ID') }}/Tagihan
+                                        Royalti +Rp {{ Number(override_fee_amount ?? 500).toLocaleString('id-ID') }}/Tagihan
                                     </span>
                                 </div>
                                 <p class="text-xs sm:text-sm text-slate-300 mt-1">
@@ -411,8 +411,8 @@
                 </div>
             </div>
 
-            <!-- HUB LOKET PEMBAYARAN TAGIHAN BULANAN (Tampil ketika Penjualan Voucher Belum Dibuka atau sebagai Layanan Utama) -->
-            <div v-if="!canSellVouchers" class="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-indigo-900/50 animate-fade-in">
+            <!-- HUB LOKET PEMBAYARAN TAGIHAN BULANAN (Tampil ketika Penjualan Voucher Belum Dibuka & Loket Bayar Aktif) -->
+            <div v-if="!canSellVouchers && canPayBills" class="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-indigo-900/50 animate-fade-in">
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 pb-6 border-b border-white/10">
                     <div class="flex items-start gap-4">
                         <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 flex items-center justify-center text-3xl font-black shadow-lg shadow-emerald-500/20 shrink-0">
@@ -468,6 +468,19 @@
                     >
                         <span>🔍 Cek Tagihan</span>
                     </button>
+                </div>
+            </div>
+
+            <!-- INFO JIKA KEDUA LAYANAN (VOUCHER & LOKET BAYAR) MASIH DITUTUP -->
+            <div v-if="!canSellVouchers && !canPayBills" class="rounded-3xl border border-amber-200 bg-amber-50/90 p-6 sm:p-7 text-amber-950 shadow-xs">
+                <div class="flex items-start gap-3.5">
+                    <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl shrink-0">🔒</div>
+                    <div>
+                        <h3 class="text-sm sm:text-base font-black text-amber-950">Layanan Mitra Belum Diaktifkan</h3>
+                        <p class="text-xs text-amber-800 mt-1 leading-relaxed">
+                            Saat ini akses layanan <strong>Jual Voucher Hotspot</strong> maupun <strong>Loket Bayar Tagihan</strong> belum dibuka untuk akun Anda. Silakan hubungi Admin ISP untuk mengaktifkan hak akses layanan yang Anda butuhkan.
+                        </p>
+                    </div>
                 </div>
             </div>
 
@@ -938,7 +951,7 @@
                                             {{ voucher.profile ? voucher.profile.name : '-' }}
                                         </td>
                                         <td class="whitespace-nowrap px-3 py-3 text-[13px] font-bold text-gray-900 tabular-nums">
-                                            Rp {{ Number(voucher.profile ? voucher.profile.price : 0).toLocaleString('id-ID') }}
+                                            Rp {{ Number(voucher.sell_price ?? voucher.profile?.price ?? 0).toLocaleString('id-ID') }}
                                         </td>
                                         <td class="whitespace-nowrap px-3 py-3">
                                             <div class="flex items-center gap-1.5 flex-wrap">
@@ -1509,9 +1522,9 @@
                             </button>
                             <button 
                                 type="submit" 
-                                :disabled="topUpForm.processing || !topUpForm.amount || isAmountBelowMin" 
+                                :disabled="topUpForm.processing || !topUpForm.amount || isAmountBelowMin || isAmountAboveMax" 
                                 class="px-6 py-2.5 rounded-xl text-xs font-black transition shadow-sm flex items-center gap-2 cursor-pointer"
-                                :class="(!topUpForm.amount || isAmountBelowMin) 
+                                :class="(!topUpForm.amount || isAmountBelowMin || isAmountAboveMax) 
                                     ? 'bg-gray-300 text-gray-500 cursor-not-allowed opacity-60' 
                                     : 'bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white shadow-blue-500/25'"
                             >
@@ -2294,29 +2307,48 @@ const openOutletModal = () => {
 const saveOutletName = () => {
     outletForm.post(route('client-area.update-outlet'), {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (respPage) => {
+            const flashError = respPage?.props?.flash?.error;
+            if (flashError) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal Menyimpan Outlet',
+                    text: flashError,
+                });
+                return;
+            }
             showOutletModal.value = false;
             Swal.fire({
                 toast: true,
                 position: 'top-end',
                 icon: 'success',
-                title: 'Nama Konter / Outlet berhasil disimpan!',
+                title: respPage?.props?.flash?.success || 'Nama Konter / Outlet berhasil disimpan!',
                 showConfirmButton: false,
                 timer: 2500,
                 timerProgressBar: true,
             });
         },
+        onError: (errors) => {
+            const firstErr = Object.values(errors || {}).flat()[0];
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal Menyimpan Outlet',
+                text: firstErr || 'Periksa kembali nama konter / outlet yang Anda masukkan.',
+            });
+        },
     });
 };
 
-const topUpForm = useForm({
-    amount: props.is_master ? Math.max(2000000, Number(props.min_deposit || 2000000)) : Math.max(20000, Number(props.min_deposit || 20000)),
-    channel: 'QRIS',
+const effectiveMinDeposit = computed(() => {
+    if (props.min_deposit !== undefined && props.min_deposit !== null) {
+        return Math.max(1000, Number(props.min_deposit));
+    }
+    return props.is_master ? 2000000 : 20000;
 });
 
-const effectiveMinDeposit = computed(() => {
-    if (props.min_deposit && Number(props.min_deposit) > 0) return Number(props.min_deposit);
-    return props.is_master ? 2000000 : 20000;
+const topUpForm = useForm({
+    amount: effectiveMinDeposit.value,
+    channel: 'QRIS',
 });
 
 const effectiveMaxDeposit = computed(() => props.is_master ? 50000000 : 10000000);
@@ -2523,10 +2555,11 @@ const submitTopUp = () => {
             }
         },
         onError: (errors) => {
+            const firstErr = Object.values(errors || {}).flat()[0];
             Swal.fire({
                 icon: 'error',
                 title: 'Gagal',
-                text: errors.amount || errors.error || 'Terjadi kesalahan saat memproses top up.',
+                text: errors.amount || errors.channel || errors.error || firstErr || 'Terjadi kesalahan saat memproses top up.',
             });
         }
     });
@@ -2639,6 +2672,9 @@ const submitSingleForm = () => {
             const createdCode = singleForm.username;
             singleForm.reset('buyer_name', 'buyer_phone');
             generateRandomUsername();
+            if (singleForm.login_type === 'username_password') {
+                generateRandomPassword();
+            }
             Swal.fire({
                 icon: 'success',
                 title: 'Berhasil',
@@ -2648,10 +2684,11 @@ const submitSingleForm = () => {
             });
         },
         onError: (errs) => {
+            const firstErr = Object.values(errs || {}).flat()[0];
             Swal.fire({
                 icon: 'error',
                 title: 'Gagal',
-                text: errs.voucher_profile_id || errs.reseller_id || errs.username || errs.error || 'Terjadi kesalahan saat membuat voucher.',
+                text: errs.voucher_profile_id || errs.reseller_id || errs.username || errs.password || errs.buyer_name || errs.buyer_phone || errs.error || firstErr || 'Terjadi kesalahan saat membuat voucher.',
             });
         }
     });
@@ -2671,10 +2708,11 @@ const submitBulkForm = () => {
             });
         },
         onError: (errs) => {
+            const firstErr = Object.values(errs || {}).flat()[0];
             Swal.fire({
                 icon: 'error',
                 title: 'Gagal',
-                text: errs.voucher_profile_id || errs.reseller_id || errs.amount || errs.error || 'Terjadi kesalahan saat generate massal.',
+                text: errs.voucher_profile_id || errs.reseller_id || errs.amount || errs.length || errs.prefix || errs.type || errs.combination || errs.error || firstErr || 'Terjadi kesalahan saat generate massal.',
             });
         }
     });

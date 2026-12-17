@@ -342,10 +342,11 @@ class ResellerBalanceRequestController extends Controller
 
         DB::beginTransaction();
         try {
-            $newAmount = (float)$validated['amount'];
-            $oldAmount = (float)$balanceRequest->amount;
+            $balanceRequest = ResellerBalanceRequest::lockForUpdate()->findOrFail($balanceRequest->id);
+            $newAmount = (float) $validated['amount'];
+            $oldAmount = (float) $balanceRequest->amount;
             $diff = $newAmount - $oldAmount;
-            $reseller = $balanceRequest->reseller;
+            $reseller = Reseller::withoutGlobalScopes()->lockForUpdate()->findOrFail($balanceRequest->reseller_id);
 
             if ($balanceRequest->status === 'approved') {
                 if ($diff < 0 && ($reseller->balance + $diff) < 0) {
@@ -381,15 +382,16 @@ class ResellerBalanceRequestController extends Controller
                     ]);
                 }
 
-                // Update invoice terkait secara exact (tanpa salah cocok REQ-1 vs REQ-10)
+                // Update invoice & payment terkait secara exact; simpan payment via model terlebih dulu agar status invoice tidak macet di partial
                 $this->findLinkedInvoices($balanceRequest->id)
-                    ->each(function($inv) use ($newAmount, $balanceRequest) {
+                    ->each(function ($inv) use ($newAmount, $balanceRequest) {
+                        if ($balanceRequest->payment_method !== 'kasbon') {
+                            $inv->payments()->get()->each(function ($p) use ($newAmount) {
+                                $p->update(['amount' => $newAmount]);
+                            });
+                        }
                         $inv->amount = $newAmount;
                         $inv->save();
-
-                        if ($balanceRequest->payment_method !== 'kasbon') {
-                            $inv->payments()->update(['amount' => $newAmount]);
-                        }
                     });
             }
 
@@ -419,7 +421,8 @@ class ResellerBalanceRequestController extends Controller
     {
         DB::beginTransaction();
         try {
-            $reseller = $balanceRequest->reseller;
+            $balanceRequest = ResellerBalanceRequest::lockForUpdate()->findOrFail($balanceRequest->id);
+            $reseller = Reseller::withoutGlobalScopes()->lockForUpdate()->find($balanceRequest->reseller_id);
 
             // Jika statusnya sudah rejected, hapus record secara permanen
             if ($balanceRequest->status === 'rejected') {
@@ -494,10 +497,11 @@ class ResellerBalanceRequestController extends Controller
 
         DB::beginTransaction();
         try {
-            $newAmount = (float)$validated['amount'];
-            $oldAmount = (float)$transaction->amount;
+            $transaction = ResellerTransaction::lockForUpdate()->findOrFail($transaction->id);
+            $newAmount = (float) $validated['amount'];
+            $oldAmount = (float) $transaction->amount;
             $diff = $newAmount - $oldAmount;
-            $reseller = $transaction->reseller;
+            $reseller = Reseller::withoutGlobalScopes()->lockForUpdate()->findOrFail($transaction->reseller_id);
 
             if ($transaction->type === 'credit') {
                 if ($diff < 0 && ($reseller->balance + $diff) < 0) {
@@ -534,13 +538,15 @@ class ResellerBalanceRequestController extends Controller
                     ]);
                 }
 
-                // Sinkronkan invoice terkait secara exact
+                // Sinkronkan invoice & payment terkait secara exact
                 $this->findLinkedInvoices($reqId)
-                    ->each(function($inv) use ($newAmount, $balReq) {
-                        $inv->update(['amount' => $newAmount]);
+                    ->each(function ($inv) use ($newAmount, $balReq) {
                         if ($balReq && $balReq->payment_method !== 'kasbon') {
-                            $inv->payments()->update(['amount' => $newAmount]);
+                            $inv->payments()->get()->each(function ($p) use ($newAmount) {
+                                $p->update(['amount' => $newAmount]);
+                            });
                         }
+                        $inv->update(['amount' => $newAmount]);
                     });
             }
 
@@ -556,8 +562,9 @@ class ResellerBalanceRequestController extends Controller
     {
         DB::beginTransaction();
         try {
+            $transaction = ResellerTransaction::lockForUpdate()->findOrFail($transaction->id);
             $adjustBalance = filter_var($request->input('adjust_balance', true), FILTER_VALIDATE_BOOLEAN);
-            $reseller = $transaction->reseller;
+            $reseller = Reseller::withoutGlobalScopes()->lockForUpdate()->find($transaction->reseller_id);
 
             if ($adjustBalance && $reseller) {
                 if ($transaction->type === 'credit') {

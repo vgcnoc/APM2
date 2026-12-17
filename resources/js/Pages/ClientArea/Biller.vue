@@ -352,7 +352,7 @@
                                 <td class="px-5 py-4 whitespace-nowrap">
                                     <div class="font-bold text-gray-900 font-mono text-xs">{{ pay.reference_number || ('PAY-' + pay.id) }}</div>
                                     <div class="text-[11px] text-gray-400 mt-0.5">
-                                        {{ pay.payment_date ? new Date(pay.payment_date).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-' }}
+                                        {{ (pay.created_at || pay.payment_date) ? new Date(pay.created_at || pay.payment_date).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-' }}
                                     </div>
                                 </td>
 
@@ -1025,7 +1025,7 @@ const openReceiptFromPayment = (pay) => {
     activeReceipt.value = {
         payment_id: pay.id,
         reference_number: pay.reference_number || ('PAY-' + pay.id),
-        payment_date: pay.payment_date ? new Date(pay.payment_date).toLocaleString('id-ID') : '-',
+        payment_date: (pay.created_at || pay.payment_date) ? new Date(pay.created_at || pay.payment_date).toLocaleString('id-ID') : '-',
         reseller_name: props.reseller.outlet_name || props.reseller.customer?.name || props.reseller.user?.name || 'Mitra Reseller',
         customer_code: pay.customer?.customer_code || '-',
         customer_name: pay.customer?.name || '-',

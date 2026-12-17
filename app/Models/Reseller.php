@@ -56,6 +56,13 @@ class Reseller extends Model
                     }
                 }
             }
+
+            if (
+                $reseller->wasRecentlyCreated
+                || $reseller->wasChanged(['can_sell_vouchers', 'can_pay_bills', 'tier', 'is_active', 'status', 'user_id', 'customer_id'])
+            ) {
+                \Illuminate\Support\Facades\Cache::put('inertia_rbac_ver', time(), 86400);
+            }
         });
 
         static::deleting(function (Reseller $reseller) {

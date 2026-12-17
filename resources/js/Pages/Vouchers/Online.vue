@@ -944,10 +944,24 @@ const props = defineProps({
 });
 
 const isClientArea = computed(() => {
-    return page.props.auth?.user?.role === 'reseller' 
-        || page.props.auth?.user?.role === 'customer' 
-        || page.props.auth?.user?.login_portal === 'reseller'
-        || Boolean(props.isResellerPortal);
+    const u = page.props.auth?.user;
+    const role = String(u?.role || '').toLowerCase();
+    const portal = String(u?.login_portal || '').toLowerCase();
+    const url = typeof window !== 'undefined' ? window.location.pathname : '';
+    const spatieRoles = Array.isArray(u?.roles) ? u.roles : [];
+    const hasResellerRole = spatieRoles.some(r => ['reseller', 'biller'].includes(String(typeof r === 'string' ? r : (r?.name || '')).toLowerCase()));
+    const hasAdminRole = spatieRoles.some(r => ['admin', 'super admin', 'superadmin'].includes(String(typeof r === 'string' ? r : (r?.name || '')).toLowerCase()));
+    const isAdmin = ['admin', 'super admin', 'superadmin'].includes(role) || hasAdminRole;
+
+    if (isAdmin && portal !== 'reseller' && !url.startsWith('/client-area') && !props.isResellerPortal) {
+        return false;
+    }
+
+    return ['reseller', 'biller', 'customer'].includes(role)
+        || hasResellerRole
+        || portal === 'reseller'
+        || Boolean(props.isResellerPortal)
+        || url.startsWith('/client-area');
 });
 
 const layoutComponent = computed(() => isClientArea.value ? ClientAreaLayout : AppLayout);

@@ -118,9 +118,11 @@ class RegisterResellerController extends Controller
 
         // Cek Master Referral Code jika diisi (wajib valid & aktif agar calon binaan tidak diam-diam lepas jadi mandiri)
         $parentId = null;
+        $targetCompanyId = 1;
         if ($validated['tier'] === 'regular' && !empty(trim((string) ($validated['master_referral_code'] ?? '')))) {
             $cleanedCode = trim(strtoupper($validated['master_referral_code']));
-            $masterReseller = Reseller::where('tier', 'master')
+            $masterReseller = Reseller::withoutGlobalScopes()
+                ->where('tier', 'master')
                 ->where('referral_code', $cleanedCode)
                 ->where('is_active', true)
                 ->where(function ($q) {
@@ -135,18 +137,20 @@ class RegisterResellerController extends Controller
             }
 
             $parentId = $masterReseller->id;
+            $targetCompanyId = (int) ($masterReseller->company_id ?: 1);
         }
 
         $user = null;
         $reseller = null;
 
-        DB::transaction(function () use ($validated, $parentId, $requireApproval, &$user, &$reseller) {
+        DB::transaction(function () use ($validated, $parentId, $targetCompanyId, $requireApproval, &$user, &$reseller) {
             $displayName = !empty($validated['store_name']) 
                 ? "{$validated['name']} ({$validated['store_name']})" 
                 : $validated['name'];
 
             // 1. Buat User Reseller
             $user = User::create([
+                'company_id' => $targetCompanyId,
                 'name' => $displayName,
                 'email' => strtolower(trim($validated['email'])),
                 'phone' => $validated['phone'],
@@ -169,6 +173,7 @@ class RegisterResellerController extends Controller
             // 2. Buat Dompet Saldo Reseller (Murni Mitra, Tanpa Record Pelanggan / Customer)
             $storeName = trim((string) ($validated['store_name'] ?? ''));
             $reseller = Reseller::create([
+                'company_id' => $targetCompanyId,
                 'customer_id' => null, // Bebas dari tabel customers agar tidak masuk siklus booking s/d aktivasi
                 'user_id' => $user->id,
                 'outlet_name' => $storeName !== '' ? $storeName : null,

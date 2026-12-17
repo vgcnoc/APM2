@@ -65,7 +65,7 @@ class RoleMiddleware
             return $next($request);
         }
 
-        if (in_array('reseller', $allowedRolesLower, true) && $this->hasLinkedReseller($user)) {
+        if ((in_array('reseller', $allowedRolesLower, true) || in_array('biller', $allowedRolesLower, true)) && $this->hasLinkedReseller($user)) {
             return $next($request);
         }
 
@@ -133,7 +133,19 @@ class RoleMiddleware
             return false;
         }
 
-        $query = Reseller::withoutGlobalScopes()->where('user_id', $user->id);
+        $linkedCustomerId = null;
+        if (Schema::hasTable('customers') && Schema::hasColumn('customers', 'user_id')) {
+            $linkedCustomerId = Customer::withoutGlobalScopes()
+                ->where('user_id', $user->id)
+                ->value('id');
+        }
+
+        $query = Reseller::withoutGlobalScopes()->where(function ($q) use ($user, $linkedCustomerId) {
+            $q->where('user_id', $user->id);
+            if ($linkedCustomerId && Schema::hasColumn('resellers', 'customer_id')) {
+                $q->orWhere('customer_id', $linkedCustomerId);
+            }
+        });
 
         if (Schema::hasColumn('resellers', 'is_active')) {
             $query->where('is_active', true);

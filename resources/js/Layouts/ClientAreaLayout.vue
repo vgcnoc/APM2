@@ -265,7 +265,7 @@
                                 </button>
                                 <Link 
                                     v-if="isAdmin"
-                                    href="/" 
+                                    href="/switch-portal/staff" 
                                     class="w-full text-left flex items-center gap-2 px-4 py-2 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
                                 >
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -387,6 +387,7 @@
 
                     <!-- Video Tutorial Lengkap (Mobile) -->
                     <button
+                        v-if="canSellVouchers"
                         type="button"
                         @click="openLayoutTutorialModal"
                         class="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100/70 transition-colors cursor-pointer"
@@ -410,7 +411,7 @@
                     <!-- Link to Admin Panel for Admin / Superadmin -->
                     <Link 
                         v-if="isAdmin"
-                        href="/" 
+                        href="/switch-portal/staff" 
                         @click="showMobileMenu = false"
                         class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-blue-600 dark:text-blue-400 bg-blue-50/70 dark:bg-blue-950/40"
                     >
@@ -594,7 +595,7 @@ const canSellVouchers = computed(() => {
 
 const canPayBills = computed(() => {
     if (page.props.can_pay_bills !== undefined) return Boolean(page.props.can_pay_bills);
-    return Boolean(page.props.auth?.user?.reseller_features?.can_pay_bills ?? true);
+    return Boolean(page.props.auth?.user?.reseller_features?.can_pay_bills ?? false);
 });
 
 const showUserMenu = ref(false);
