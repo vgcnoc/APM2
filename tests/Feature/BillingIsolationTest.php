@@ -29,7 +29,8 @@ class BillingIsolationTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-10-13 13:43:59', 'UTC'));
         Schema::create('settings', function (Blueprint $t) { $t->id(); $t->string('key')->unique(); $t->text('value')->nullable(); $t->timestamps(); });
         Schema::create('customers', function (Blueprint $t) {
-            $t->id(); $t->string('name')->default('Test'); $t->string('customer_code')->default('TEST');
+            $t->id(); $t->integer('company_id')->default(1); $t->boolean('is_reseller')->default(false);
+            $t->string('name')->default('Test'); $t->string('customer_code')->default('TEST');
             $t->string('status')->default('active'); $t->string('service_status')->default('berbayar');
             $t->integer('package_id')->nullable(); $t->boolean('connection_disabled')->default(false);
             $t->string('billing_cycle')->nullable(); $t->string('billing_type')->nullable(); $t->integer('billing_day')->nullable();
@@ -37,12 +38,12 @@ class BillingIsolationTest extends TestCase
             $t->date('suspend_start')->nullable(); $t->date('suspend_end')->nullable(); $t->timestamps();
         });
         Schema::create('invoices', function (Blueprint $t) {
-            $t->id(); $t->integer('customer_id'); $t->string('invoice_number')->nullable();
+            $t->id(); $t->integer('company_id')->default(1); $t->integer('customer_id'); $t->string('invoice_number')->nullable();
             $t->integer('amount')->default(150000); $t->date('issued_date'); $t->date('due_date');
             $t->string('status')->default('unpaid'); $t->boolean('is_reseller_balance')->default(false); $t->date('promise_date')->nullable(); $t->timestamps();
             $t->integer('period_month')->nullable(); $t->integer('period_year')->nullable(); $t->string('billing_cycle')->nullable(); $t->string('billing_type')->nullable();
         });
-        Schema::create('payments', function (Blueprint $t) { $t->id(); $t->integer('invoice_id'); $t->integer('customer_id'); $t->integer('amount'); $t->string('status'); $t->timestamps(); });
+        Schema::create('payments', function (Blueprint $t) { $t->id(); $t->integer('company_id')->nullable(); $t->integer('invoice_id'); $t->integer('customer_id'); $t->integer('amount'); $t->string('status'); $t->timestamps(); });
         Schema::create('onts', function (Blueprint $t) { $t->id(); $t->integer('customer_id'); $t->string('pppoe_user')->nullable(); $t->string('hotspot_user')->nullable(); });
         Schema::create('internet_packages', function (Blueprint $t) { $t->id(); $t->string('name'); $t->integer('price')->default(150000); });
         (require base_path('database/migrations/2026_10_26_210000_add_scheduled_billing_isolation.php'))->up();
@@ -68,7 +69,7 @@ class BillingIsolationTest extends TestCase
         $radius->shouldReceive('syncIsolirGroup')->andReturnNull();
         if ($available) {
             $radius->shouldReceive('syncCustomer')->andReturnNull();
-            $radius->shouldReceive('disconnect')->andReturn(1);
+            $radius->shouldReceive('disconnectKnownSessions')->andReturn(1);
         } else {
             $radius->shouldReceive('syncCustomer')->andThrow(new \RuntimeException('Unavailable'));
         }

@@ -68,6 +68,7 @@ class BillingConnectionRetryTest extends TestCase
             $t->id('radacctid'); $t->string('username'); $t->dateTime('acctupdatetime'); $t->dateTime('acctstoptime')->nullable();
         });
         (require base_path('database/migrations/2026_10_26_210000_add_scheduled_billing_isolation.php'))->up();
+        (require base_path('database/migrations/2026_12_17_193000_create_invoice_payment_requests_table.php'))->up();
         Setting::set('isolate_day', '13'); Setting::set('isolate_time', '20:44');
         $this->radius = new BillingRetryRadius;
         $this->app->instance(RadiusService::class, $this->radius);
@@ -100,10 +101,11 @@ class BillingConnectionRetryTest extends TestCase
         return app(InvoiceController::class)->promise($request, $invoice, $this->radius)->getData(true);
     }
 
-    private function pay(Invoice $invoice, int $amount, string $action): string
+    private function pay(Invoice $invoice, int $amount, string $action, ?string $key = null): string
     {
         $request = Request::create('/invoices/'.$invoice->id.'/pay', 'POST', [
             'amount' => $amount, 'method' => 'cash', 'internet_action' => $action,
+            'request_key' => $key,
         ]);
         app(InvoiceController::class)->pay($request, $invoice, $this->radius);
         return session('success');
@@ -203,6 +205,7 @@ class BillingConnectionRetryTest extends TestCase
     {
         $invoice = $this->invoice();
         $this->pay($invoice, 50000, 'off');
+        $this->assertSame(0, $this->radius->attempts);
         $this->assertSame('partial', $invoice->fresh()->status);
         $this->assertSame('suspended', $invoice->customer->fresh()->status);
         $this->radius->fail = true;
@@ -211,6 +214,7 @@ class BillingConnectionRetryTest extends TestCase
         $this->assertSame('active', $invoice->customer->fresh()->status);
         $this->assertTrue($invoice->customer->fresh()->billing_isolation_pending);
         $this->assertStringContainsString('dicoba ulang otomatis', $message);
+        $this->assertSame(0, $this->radius->attempts);
         $this->radius->fail = false;
         app(BillingIsolationService::class)->reconcile($invoice->customer);
         $this->assertSame('pkg_1', $this->radius->group);
@@ -308,5 +312,5 @@ class BillingRetryRadius extends RadiusService
             : ($customer->status === 'suspended' || $customer->service_status === 'isolir' ? 'isolir' : 'pkg_1');
     }
     public function customerAccounts(Customer $customer): array { return ['fixture user' => 'fixture password']; }
-    public function disconnect(string $username): int { return $this->disconnectResult; }
+    public function disconnectKnownSessions(string $username): int { return $this->disconnectResult; }
 }

@@ -73,11 +73,12 @@ class BillingIsolationService
         }) ?: false;
     }
 
-    public function releaseAfterPayment(Customer $customer): void
+    public function releaseAfterPayment(Customer $customer, bool $deferSync = false): void
     {
-        DB::transaction(function () use ($customer) {
+        DB::transaction(function () use ($customer, $deferSync) {
             $customer = Customer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
             if ($customer->status !== 'suspended') return;
+            if ($customer->connection_disabled || $customer->service_status === 'isolir') return;
             // Suspensi otomatis atau isolir manual tanpa batas akhir diaktifkan kembali jika seluruh tunggakan sudah lunas.
             // Jika ada tanggal batas akhir cuti/stop sementara (suspend_end) di masa depan, tetap ditangguhkan.
             $hasFutureEnd = $customer->suspend_end && \Carbon\Carbon::parse($customer->suspend_end)->isFuture();
@@ -85,13 +86,26 @@ class BillingIsolationService
             $customer->forceFill(['status' => 'active', 'suspend_start' => null, 'suspend_end' => null,
                 'billing_isolated_at' => null, 'billing_isolation_pending' => true])->saveQuietly();
             // Never reopen access for a payment transaction that may still roll back.
-            DB::afterCommit(fn () => $this->reconcile($customer));
+            if (!$deferSync) DB::afterCommit(fn () => $this->reconcile($customer));
         });
     }
 
     /** Persist the requested billing state before networking; failed syncs remain retryable. */
-    public function setConnectionForBilling(Customer $customer, bool $enabled): array
+    public function setConnectionForBilling(Customer $customer, bool $enabled, bool $deferSync = false): array
     {
+        if ($deferSync) {
+            // The pending flag is the durable outbox. A background worker performs network I/O.
+            // Do not wait on the network worker's cache lock while recording a payment.
+            DB::transaction(function () use ($customer, $enabled) {
+                $target = Customer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
+                if (!in_array($target->status, ['active', 'suspended'], true)) return;
+                $changes = ['status' => $enabled ? 'active' : 'suspended',
+                    'suspend_start' => $enabled ? null : now()->toDateString(), 'billing_isolation_pending' => true];
+                if ($enabled) $changes += ['suspend_end' => null, 'billing_isolated_at' => null];
+                $target->forceFill($changes)->saveQuietly();
+            });
+            return $this->connectionState($customer);
+        }
         try {
             return Cache::lock('customer:connection-access:'.$customer->id, 180)->block(3, function () use ($customer, $enabled) {
                 $target = DB::transaction(function () use ($customer, $enabled) {
@@ -144,6 +158,10 @@ class BillingIsolationService
         try {
             $customer->refresh();
             $customer->load('onts', 'ont', 'package');
+            $expected = [];
+            foreach (['status', 'service_status', 'connection_disabled', 'package_id', 'suspend_start', 'suspend_end', 'billing_isolated_at'] as $field) {
+                $expected[$field] = $customer->getRawOriginal($field);
+            }
             $usernames = $customer->onts->flatMap(fn ($ont) => array_filter([$ont->pppoe_user, $ont->hotspot_user]))->unique();
             if ($usernames->isNotEmpty() && !$this->radius->enabled()) throw new RuntimeException('RADIUS integration is disabled');
             if ($this->radius->enabled()) {
@@ -154,11 +172,15 @@ class BillingIsolationService
                     $this->radius->syncCustomer($copy);
                 }
                 foreach ($usernames as $username) {
-                    $disconnected = $this->radius->disconnect($username);
+                    $disconnected = $this->radius->disconnectKnownSessions($username);
                     if (!$disconnected && RadAcct::online()->fresh()->where('username', $username)->exists()) throw new RuntimeException('Active session disconnect not acknowledged');
                 }
             }
-            $customer->forceFill(['billing_isolation_pending' => false])->saveQuietly();
+            // A newer payment/manual action may change the desired state while networking runs.
+            // Never acknowledge that newer state using an older router result.
+            $ack = Customer::whereKey($customer->id);
+            foreach ($expected as $field => $value) $ack->where($field, $value);
+            $ack->update(['billing_isolation_pending' => false]);
         } catch (Throwable $e) {
             Log::warning('[BILLING] Connection sync pending; scheduler will retry', ['customer_id' => $customer->id]);
         }

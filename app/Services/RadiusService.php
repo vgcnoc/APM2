@@ -787,6 +787,21 @@ class RadiusService
      * Putuskan semua sesi aktif user (Disconnect-Request ke NAS, port CoA).
      * User akan reconnect dan mendapat atribut terbaru (paket baru / isolir).
      */
+    /** Billing only: contact actual fresh sessions, never broadcast to every NAS. */
+    public function disconnectKnownSessions(string $username): int
+    {
+        $count = 0;
+        foreach (RadAcct::online()->fresh()->where('username', $username)->get() as $session) {
+            if (!$this->disconnectSession($session)) continue;
+            // Do not close other/new sessions, or claim a disconnect without an ACK.
+            RadAcct::online()->whereKey($session->getKey())->update([
+                'acctstoptime' => now(), 'acctterminatecause' => 'Admin-Reset',
+            ]);
+            $count++;
+        }
+        return $count;
+    }
+
     public function disconnect(string $username): int
     {
         $sessions = RadAcct::online()->where('username', $username)->get();

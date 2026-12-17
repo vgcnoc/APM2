@@ -491,142 +491,17 @@ class InvoiceController extends Controller
             'notes' => 'nullable|string',
             'proof_image' => 'nullable|file|mimes:jpeg,png,jpg,webp,pdf|max:10240',
             'internet_action' => 'nullable|in:on,off',
+            'request_key' => 'nullable|uuid',
         ]);
 
-        $proofPath = null;
-        if ($request->hasFile('proof_image')) {
-            $proofPath = $request->file('proof_image')->store('payment_proofs', 'public');
+        $result = app(\App\Services\InvoicePaymentService::class)->record($request, $invoice);
+        if ($result['duplicate']) {
+            return back()->with('success', 'Pembayaran ini sudah tersimpan sebelumnya; tidak dicatat ulang.');
         }
-
-        $paymentDate = $request->filled('payment_date')
-            ? \Carbon\Carbon::parse($request->payment_date)->toDateString()
-            : now()->toDateString();
-
-        $paymentAmount = (int) round($request->amount);
-        $customerId = $invoice->customer_id;
-        
-        // Cari semua tagihan unpaid/partial milik pelanggan ini, urutkan dari yang tertua
-        $unpaidInvoices = Invoice::where('customer_id', $customerId)
-            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
-            ->where('invoice_number', 'not like', 'INV-MIG-%')
-            ->orderBy('due_date', 'asc')
-            ->get();
-            
-        // Pindahkan tagihan yang sedang diklik ke urutan pertama, agar diprioritaskan
-        $unpaidInvoices = $unpaidInvoices->sortByDesc(function ($inv) use ($invoice) {
-            return $inv->id == $invoice->id ? 1 : 0;
-        });
-
-        $remainingPayment = $paymentAmount;
-
-        foreach ($unpaidInvoices as $inv) {
-            if ($remainingPayment <= 0) break;
-
-            $invRemaining = (int) round($inv->amount - $inv->payments()->where('status', 'verified')->sum('amount'));
-            if ($invRemaining <= 0) continue;
-
-            $payForThis = (int) min($invRemaining, $remainingPayment);
-
-            $inv->payments()->create([
-                'customer_id' => $customerId,
-                'payment_date' => $paymentDate,
-                'amount' => $payForThis,
-                'payment_method' => $request->method,
-                'status' => 'verified',
-                'notes' => $request->notes,
-                'proof_image' => $proofPath,
-                'collected_by' => auth()->id(),
-            ]);
-
-            $totalPaid = (int) round($inv->payments()->where('status', 'verified')->sum('amount'));
-            $newInvStatus = $totalPaid >= (int) round($inv->amount) ? 'paid' : 'partial';
-            $oldInvStatus = $inv->status;
-            $inv->update(['status' => $newInvStatus]);
-
-            \App\Models\AuditLog::createLog(
-                'Pembayaran Tagihan (' . ($newInvStatus === 'paid' ? 'Lunas' : 'Sebagian') . ')',
-                $inv,
-                $oldInvStatus,
-                $newInvStatus,
-                "Pembayaran sebesar Rp " . number_format($payForThis, 0, ',', '.') . " melalui {$request->method} diproses oleh " . (auth()->user()?->name ?? 'Petugas') . ($request->notes ? " ({$request->notes})" : "")
-            );
-
-            $remainingPayment -= $payForThis;
-        }
-
-        // Jika masih ada sisa pembayaran yang tidak teralokasi, 
-        // kita bisa menaruhnya di tagihan yang sedang aktif/dipilih, menjadikannya overpaid.
-        if ($remainingPayment > 0) {
-            $invoice->payments()->create([
-                'customer_id' => $customerId,
-                'payment_date' => $paymentDate,
-                'amount' => $remainingPayment,
-                'payment_method' => $request->method,
-                'status' => 'verified',
-                'notes' => ($request->notes ? $request->notes . ' | ' : '') . 'Kelebihan Pembayaran (Overpaid)',
-                'proof_image' => $proofPath,
-                'collected_by' => auth()->id(),
-            ]);
-            $totalPaid = (int) round($invoice->payments()->where('status', 'verified')->sum('amount'));
-            $invoice->update(['status' => 'paid']);
-        }
-
-        // Update status internet pelanggan jika diminta (Nyalakan / Matikan)
-        $customer = $invoice->customer;
-        $internetAction = $request->input('internet_action');
-        $internetMessage = '';
-
-        if ($customer) {
-            $oldStatus = $customer->status;
-
-            if ($internetAction === 'on') {
-                $connectionResult = app(\App\Services\BillingIsolationService::class)->setConnectionForBilling($customer, true);
-                $customer->refresh();
-
-                if ($oldStatus !== $customer->status) {
-                    \App\Models\AuditLog::createLog(
-                        'Nyalakan Internet (Pembayaran)',
-                        $customer,
-                        $oldStatus,
-                        $customer->status,
-                        "Membuka isolir / mengaktifkan internet pelanggan saat pembayaran tagihan #{$invoice->invoice_number}"
-                    );
-                }
-                $internetMessage = $this->billingConnectionMessage($connectionResult);
-            } elseif ($internetAction === 'off') {
-                $connectionResult = app(\App\Services\BillingIsolationService::class)->setConnectionForBilling($customer, false);
-                $customer->refresh();
-
-                if ($oldStatus !== $customer->status) {
-                    \App\Models\AuditLog::createLog(
-                        'Matikan Internet (Pembayaran)',
-                        $customer,
-                        $oldStatus,
-                        $customer->status,
-                        "Mematikan / mengisolir internet pelanggan saat pembayaran tagihan #{$invoice->invoice_number}"
-                    );
-                }
-                $internetMessage = $this->billingConnectionMessage($connectionResult);
-            } else {
-                // Fallback default: jika tagihan pelanggan tidak ada lagi yang menunggak dan statusnya suspended, aktifkan
-                $customer->refresh();
-                if ($customer->status === 'suspended' && !$customer->suspend_start && !$customer->suspend_end
-                    && !app(\App\Services\BillingIsolationService::class)->hasDueBalance($customer)) {
-                    app(\App\Services\BillingIsolationService::class)->releaseAfterPayment($customer);
-
-                    \App\Models\AuditLog::createLog(
-                        'Buka Isolir Otomatis (Pembayaran)',
-                        $customer,
-                        'suspended',
-                        'active',
-                        "Otomatis membuka isolir saat pembayaran tagihan #{$invoice->invoice_number}"
-                    );
-                    $internetMessage = $this->billingConnectionMessage(app(\App\Services\BillingIsolationService::class)->connectionState($customer));
-                }
-            }
-        }
-
-        return back()->with('success', 'Pembayaran berhasil diproses dengan sistem alokasi cerdas.' . $internetMessage);
+        $message = $result['connection']['pending']
+            ? ' Perubahan koneksi tersimpan dan sedang diproses di latar belakang; jika belum berhasil akan dicoba ulang otomatis.'
+            : $this->billingConnectionMessage($result['connection']);
+        return back()->with('success', 'Pembayaran berhasil diproses dengan sistem alokasi cerdas.'.$message);
     }
 
     private function billingConnectionMessage(array $result): string
