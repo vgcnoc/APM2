@@ -1,0 +1,11 @@
+[Unit]
+Description=Retry pending VIZBILL billing connection changes
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=15s
+AccuracySec=2s
+Unit=vizbill-billing-sync.service
+
+[Install]
+WantedBy=timers.target

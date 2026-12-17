@@ -2948,6 +2948,7 @@ const proofFileSize = ref('');
 const paymentMode = ref('full'); // 'full' | 'partial'
 
 const paymentForm = useForm({
+    request_key: '',
     payment_date: toLocalDateString(new Date()),
     method: 'cash',
     amount: 0,
@@ -3016,7 +3017,9 @@ function removeProofFile() {
 }
 
 function openPaymentModal(invoice, mode = 'full') {
+    if (paymentForm.processing) return;
     selectedInvoice.value = invoice;
+    paymentForm.request_key = globalThis.crypto.randomUUID();
     paymentForm.clearErrors();
     paymentForm.payment_date = toLocalDateString(new Date());
     paymentForm.method = 'cash';
@@ -3029,6 +3032,7 @@ function openPaymentModal(invoice, mode = 'full') {
 }
 
 function closePaymentModal() {
+    if (paymentForm.processing) return;
     showPaymentModal.value = false;
     setTimeout(() => {
         selectedInvoice.value = null;
@@ -3039,6 +3043,7 @@ function closePaymentModal() {
 }
 
 function submitPayment() {
+    if (paymentForm.processing || !selectedInvoice.value) return;
     paymentForm.transform((data) => {
         let notes = data.notes;
         if (data.method === 'transfer' && data.selected_bank) {
@@ -3053,7 +3058,11 @@ function submitPayment() {
         preserveScroll: true,
         forceFormData: true,
         onSuccess: () => {
-            closePaymentModal();
+            // Inertia clears processing after this callback; allow the successful modal to close.
+            showPaymentModal.value = false;
+        },
+        onFinish: () => {
+            if (!showPaymentModal.value) closePaymentModal();
         },
     });
 }

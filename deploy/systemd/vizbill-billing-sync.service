@@ -1,0 +1,15 @@
+[Unit]
+Description=VIZBILL pending billing connection synchronization
+After=network.target mariadb.service
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/vizbill
+ExecStart=/usr/bin/php /var/www/vizbill/artisan billing:sync-pending --limit=20
+TimeoutStartSec=1500
+Nice=10
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
