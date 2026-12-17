@@ -438,8 +438,9 @@ class VoucherController extends Controller
             $radius = null;
 
             foreach ($vouchers as $voucher) {
-                $durationLimit = RadiusService::parseDuration($voucher->profile?->duration);
-                if (!$durationLimit) {
+                $isUnlimitedProfile = $voucher->profile?->isUnlimited() ?? false;
+                $durationLimit = $isUnlimitedProfile ? null : RadiusService::parseDuration($voucher->profile?->duration);
+                if (!$isUnlimitedProfile && (!$durationLimit || $durationLimit <= 0)) {
                     continue;
                 }
 
@@ -471,31 +472,33 @@ class VoucherController extends Controller
                 $isExpired = false;
                 $expiredAt = null;
 
-                // 1. Cek jika sesi di RADIUS dihentikan karena session-timeout / expired
-                if ($hasTimeoutCause) {
-                    $isExpired = true;
-                    $expiredAt = $lastLogout ?? now();
-                }
-                // 2. Cek akumulasi waktu pemakaian sesi di RADIUS
-                elseif ($totalTime >= $durationLimit) {
-                    $isExpired = true;
-                    $expiredAt = $lastLogout ?? now();
-                }
-                // 3. Cek selisih waktu sejak first login di RADIUS
-                elseif ($firstLogin) {
-                    $calcExpire = \Carbon\Carbon::parse($firstLogin)->addSeconds($durationLimit);
-                    if (now()->greaterThanOrEqualTo($calcExpire)) {
+                if (!$isUnlimitedProfile) {
+                    // 1. Cek jika sesi di RADIUS dihentikan karena session-timeout / expired
+                    if ($hasTimeoutCause) {
                         $isExpired = true;
-                        $expiredAt = $calcExpire;
+                        $expiredAt = $lastLogout ?? now();
                     }
-                }
-                // 4. Cek selisih waktu sejak voucher berstatus 'used' (used_at)
-                // Sangat penting jika log accounting RADIUS sudah ter-purge atau koneksi offline
-                elseif ($voucher->status === 'used' && $voucher->used_at) {
-                    $calcExpire = \Carbon\Carbon::parse($voucher->used_at)->addSeconds($durationLimit);
-                    if (now()->greaterThanOrEqualTo($calcExpire)) {
+                    // 2. Cek akumulasi waktu pemakaian sesi di RADIUS
+                    elseif ($totalTime >= $durationLimit) {
                         $isExpired = true;
-                        $expiredAt = $calcExpire;
+                        $expiredAt = $lastLogout ?? now();
+                    }
+                    // 3. Cek selisih waktu sejak first login di RADIUS
+                    elseif ($firstLogin) {
+                        $calcExpire = \Carbon\Carbon::parse($firstLogin)->addSeconds($durationLimit);
+                        if (now()->greaterThanOrEqualTo($calcExpire)) {
+                            $isExpired = true;
+                            $expiredAt = $calcExpire;
+                        }
+                    }
+                    // 4. Cek selisih waktu sejak voucher berstatus 'used' (used_at)
+                    // Sangat penting jika log accounting RADIUS sudah ter-purge atau koneksi offline
+                    elseif ($voucher->status === 'used' && $voucher->used_at) {
+                        $calcExpire = \Carbon\Carbon::parse($voucher->used_at)->addSeconds($durationLimit);
+                        if (now()->greaterThanOrEqualTo($calcExpire)) {
+                            $isExpired = true;
+                            $expiredAt = $calcExpire;
+                        }
                     }
                 }
 

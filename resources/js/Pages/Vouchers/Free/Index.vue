@@ -712,6 +712,9 @@
                                         <div v-if="getExpireEstimate(voucher)" class="text-[10px] font-bold text-amber-800 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
                                             Habis: {{ getExpireEstimate(voucher) }}
                                         </div>
+                                        <div v-else-if="isUnlimitedDuration(voucher.profile?.duration)" class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                            ♾️ Tanpa Batas Waktu
+                                        </div>
                                     </div>
                                     <div v-else class="flex flex-col items-start gap-0.5">
                                         <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
@@ -2100,10 +2103,16 @@ const formatDateTime = (dateStr) => {
     }
 };
 
+const isUnlimitedDuration = (duration) => {
+    if (!duration) return false;
+    const normalized = String(duration).trim().toLowerCase();
+    return ['unlimited', 'tanpa batas', 'tanpa limit', 'lifetime', 'selamanya'].includes(normalized);
+};
+
 const getExpireEstimate = (voucher) => {
     if (!voucher?.used_at || !voucher?.profile?.duration) return null;
     const durStr = voucher.profile.duration.toLowerCase();
-    if (durStr.includes('mengikuti') || durStr.includes('unlimited')) return null;
+    if (durStr.includes('mengikuti') || isUnlimitedDuration(durStr)) return null;
     
     let seconds = 0;
     const match = durStr.match(/(\d+)\s*(jam|hari|minggu|menit|h|d|w|m)?/);

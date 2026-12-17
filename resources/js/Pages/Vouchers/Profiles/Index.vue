@@ -218,11 +218,11 @@
 
                                 <!-- DURASI SESI -->
                                 <td class="px-5 py-4 whitespace-nowrap">
-                                    <div class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg" :class="profile.is_customer_free ? 'bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800' : 'bg-slate-100 dark:bg-slate-700/60 text-slate-700 dark:text-slate-200'">
-                                        <svg class="w-3.5 h-3.5 text-slate-400 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                        {{ profile.is_customer_free ? 'Masa Aktif Pelanggan' : profile.duration }}
+                                    <div class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg" :class="profile.is_customer_free ? 'bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800' : (isUnlimitedDuration(profile.duration) ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800' : 'bg-slate-100 dark:bg-slate-700/60 text-slate-700 dark:text-slate-200')">
+                                        <svg class="w-3.5 h-3.5 shrink-0" :class="isUnlimitedDuration(profile.duration) ? 'text-emerald-500' : 'text-slate-400 dark:text-slate-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                        {{ profile.is_customer_free ? 'Masa Aktif Pelanggan' : (isUnlimitedDuration(profile.duration) ? '♾️ Unlimited' : profile.duration) }}
                                     </div>
-                                    <div v-if="!profile.is_customer_free" class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                                    <div v-if="!profile.is_customer_free" class="text-[10px] mt-0.5" :class="isUnlimitedDuration(profile.duration) ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-slate-400 dark:text-slate-500'">
                                         {{ humanizeDuration(profile.duration) }}
                                     </div>
                                 </td>
@@ -387,9 +387,9 @@
                                     <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                                         Harga Jual ke Pelanggan <span class="text-red-500">*</span>
                                     </label>
-                                    <div class="flex shadow-sm rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500">
+                                    <div class="flex shadow-sm rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500" :class="{ 'opacity-65': isUnlimitedSelected }">
                                         <span class="inline-flex items-center px-3 bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 border-r border-slate-300 dark:border-slate-700">Rp</span>
-                                        <input v-model.number="form.price" type="number" min="0" step="500" class="w-full bg-white dark:bg-slate-900 border-0 focus:ring-0 text-sm font-bold text-slate-900 dark:text-white py-2 px-3" required placeholder="0">
+                                        <input v-model.number="form.price" :disabled="isUnlimitedSelected" type="number" min="0" step="500" class="w-full bg-white dark:bg-slate-900 border-0 focus:ring-0 text-sm font-bold text-slate-900 dark:text-white py-2 px-3 disabled:bg-slate-100 dark:disabled:bg-slate-800" required placeholder="0">
                                     </div>
                                     <p v-if="form.errors.price" class="text-xs text-red-500 mt-1">{{ form.errors.price }}</p>
                                 </div>
@@ -398,37 +398,43 @@
                                     <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
                                         <span>Fee Reseller / Margin Mitra <span class="text-red-500">*</span></span>
                                     </label>
-                                    <div class="flex shadow-sm rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500">
+                                    <div class="flex shadow-sm rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500" :class="{ 'opacity-65': isUnlimitedSelected }">
                                         <span class="inline-flex items-center px-3 bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 border-r border-slate-300 dark:border-slate-700">Rp</span>
-                                        <input v-model.number="form.fee_reseller" type="number" min="0" step="100" class="w-full bg-white dark:bg-slate-900 border-0 focus:ring-0 text-sm font-bold text-indigo-600 dark:text-indigo-400 py-2 px-3" required placeholder="0">
+                                        <input v-model.number="form.fee_reseller" :disabled="isUnlimitedSelected" type="number" min="0" step="100" class="w-full bg-white dark:bg-slate-900 border-0 focus:ring-0 text-sm font-bold text-indigo-600 dark:text-indigo-400 py-2 px-3 disabled:bg-slate-100 dark:disabled:bg-slate-800" required placeholder="0">
                                     </div>
                                     <p v-if="form.errors.fee_reseller" class="text-xs text-red-500 mt-1">{{ form.errors.fee_reseller }}</p>
                                 </div>
                             </div>
 
                             <!-- Live Breakdown Card -->
-                            <div class="p-3.5 rounded-xl border transition-all" :class="isFeeExceeded ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 shadow-sm'">
-                                <div v-if="isFeeExceeded" class="flex items-start gap-2 text-xs text-red-700 dark:text-red-400 font-bold">
+                            <div class="p-3.5 rounded-xl border transition-all" :class="isUnlimitedSelected ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800' : (isFeeExceeded ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 shadow-sm')">
+                                <div v-if="isUnlimitedSelected" class="flex items-start gap-2 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
+                                    <span class="text-base leading-none">♾️</span>
+                                    <span><strong>Mode Voucher Gratis Unlimited:</strong> Harga jual dan fee otomatis dikunci <strong>Rp 0</strong> agar khusus dipakai Admin di menu <em>Voucher Gratis</em> dan tidak dapat dijual oleh Reseller.</span>
+                                </div>
+                                <div v-else-if="isFeeExceeded" class="flex items-start gap-2 text-xs text-red-700 dark:text-red-400 font-bold">
                                     <svg class="w-4 h-4 text-red-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                                     <span>Peringatan: Fee Reseller (Rp {{ formatPrice(form.fee_reseller) }}) tidak boleh melebihi Harga Jual (Rp {{ formatPrice(form.price) }}). Harap sesuaikan kembali.</span>
                                 </div>
-                                <div v-else class="grid grid-cols-3 gap-2 text-center divide-x divide-slate-100 dark:divide-slate-700">
-                                    <div>
-                                        <div class="text-[10px] uppercase font-bold text-slate-400">Harga Jual</div>
-                                        <div class="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white mt-0.5">Rp {{ formatPrice(form.price) }}</div>
+                                <template v-else>
+                                    <div class="grid grid-cols-3 gap-2 text-center divide-x divide-slate-100 dark:divide-slate-700">
+                                        <div>
+                                            <div class="text-[10px] uppercase font-bold text-slate-400">Harga Jual</div>
+                                            <div class="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-white mt-0.5">Rp {{ formatPrice(form.price) }}</div>
+                                        </div>
+                                        <div>
+                                            <div class="text-[10px] uppercase font-bold text-indigo-500 dark:text-indigo-400">Margin Reseller</div>
+                                            <div class="text-xs sm:text-sm font-extrabold text-indigo-600 dark:text-indigo-400 mt-0.5">Rp {{ formatPrice(form.fee_reseller) }}</div>
+                                        </div>
+                                        <div>
+                                            <div class="text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-400">Modal Reseller</div>
+                                            <div class="text-xs sm:text-sm font-extrabold text-emerald-700 dark:text-emerald-300 mt-0.5">Rp {{ formatPrice(resellerCost) }}</div>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <div class="text-[10px] uppercase font-bold text-indigo-500 dark:text-indigo-400">Margin Reseller</div>
-                                        <div class="text-xs sm:text-sm font-extrabold text-indigo-600 dark:text-indigo-400 mt-0.5">Rp {{ formatPrice(form.fee_reseller) }}</div>
-                                    </div>
-                                    <div>
-                                        <div class="text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-400">Modal Reseller</div>
-                                        <div class="text-xs sm:text-sm font-extrabold text-emerald-700 dark:text-emerald-300 mt-0.5">Rp {{ formatPrice(resellerCost) }}</div>
-                                    </div>
-                                </div>
-                                <p v-if="!isFeeExceeded" class="text-[10px] text-slate-500 dark:text-slate-400 text-center mt-2 font-medium">
-                                    💡 Saat reseller generate voucher, saldo mereka dipotong <strong>Rp {{ formatPrice(resellerCost) }}</strong> (Modal) dan mendapat keuntungan <strong>Rp {{ formatPrice(form.fee_reseller) }}</strong> per voucher.
-                                </p>
+                                    <p class="text-[10px] text-slate-500 dark:text-slate-400 text-center mt-2 font-medium">
+                                        💡 Saat reseller generate voucher, saldo mereka dipotong <strong>Rp {{ formatPrice(resellerCost) }}</strong> (Modal) dan mendapat keuntungan <strong>Rp {{ formatPrice(form.fee_reseller) }}</strong> per voucher.
+                                    </p>
+                                </template>
                             </div>
                         </div>
 
@@ -441,9 +447,13 @@
                                     <option v-for="d in durationOptions" :key="d.value" :value="d.value">{{ d.label }} ({{ d.value }})</option>
                                     <option value="__custom">Kustom (Isi Sendiri)</option>
                                 </select>
-                                <input v-if="durationChoice === '__custom'" v-model="form.duration" type="text" class="w-full bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl shadow-sm focus:border-indigo-500 focus:ring-indigo-500 font-mono text-sm py-2 px-3" required placeholder="Contoh: 30m, 2h, 1d, 7d">
+                                <input v-if="durationChoice === '__custom'" v-model="form.duration" type="text" class="w-full bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl shadow-sm focus:border-indigo-500 focus:ring-indigo-500 font-mono text-sm py-2 px-3" required placeholder="Contoh: 30m, 2h, 1d, 7d, atau Unlimited">
                             </div>
-                            <div v-if="form.duration" class="p-2.5 bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800 rounded-xl text-xs text-blue-800 dark:text-blue-300 flex items-center gap-2">
+                            <div v-if="isUnlimitedSelected" class="p-2.5 bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                                <svg class="w-4 h-4 text-emerald-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span>Tanpa <strong>Session-Timeout</strong> &amp; <strong>Max-All-Session</strong>: Voucher aktif selamanya setelah login pertama dan tidak pernah expired otomatis (Shared Users tetap dibatasi).</span>
+                            </div>
+                            <div v-else-if="form.duration" class="p-2.5 bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800 rounded-xl text-xs text-blue-800 dark:text-blue-300 flex items-center gap-2">
                                 <svg class="w-4 h-4 text-blue-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                 <span>MikroTik Session-Timeout & Max-All-Session: <strong>{{ parsedDurationHuman }}</strong>. Router otomatis memutus koneksi saat waktu habis.</span>
                             </div>
@@ -609,7 +619,7 @@
                             <div class="p-3 flex justify-between items-center bg-slate-50/50 dark:bg-slate-800/50">
                                 <span class="text-slate-500">Session-Timeout & Max-All-Session</span>
                                 <span class="font-bold text-emerald-600 dark:text-emerald-400">
-                                    {{ selectedProfile.is_customer_free ? 'Mengikuti Pelanggan' : humanizeDuration(selectedProfile.duration) }}
+                                    {{ selectedProfile.is_customer_free ? 'Mengikuti Pelanggan' : (isUnlimitedDuration(selectedProfile.duration) ? 'Tidak Ada (Aktif Selamanya)' : humanizeDuration(selectedProfile.duration)) }}
                                 </span>
                             </div>
                             <div class="p-3 flex justify-between items-center bg-white dark:bg-slate-800">
@@ -748,7 +758,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, nextTick, watch } from 'vue';
 import { useForm, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import MasterDataTabs from '@/Components/MasterDataTabs.vue';
@@ -839,9 +849,16 @@ const parseRate = (rate) => {
 };
 
 // Humanize Duration
+const isUnlimitedDuration = (duration) => {
+    if (!duration) return false;
+    const raw = String(duration).trim().toLowerCase();
+    return ['unlimited', 'tanpa batas', 'tanpa limit', 'lifetime', 'selamanya'].includes(raw);
+};
+
 const humanizeDuration = (duration) => {
     if (!duration) return '-';
     if (duration === 'Mengikuti Pelanggan') return 'Masa Aktif Pelanggan';
+    if (isUnlimitedDuration(duration)) return 'Tanpa Batas Waktu (Selamanya)';
     const raw = String(duration).toLowerCase().trim();
     const match = raw.match(/^(\d+)\s*([wdhms])$/);
     if (!match) return raw;
@@ -859,6 +876,7 @@ const humanizeDuration = (duration) => {
 
 // Presets
 const durationOptions = [
+    { value: 'Unlimited', label: 'Tanpa Batas Waktu / Selamanya (Khusus Gratis)' },
     { value: '30m', label: '30 Menit' },
     { value: '1h', label: '1 Jam' },
     { value: '2h', label: '2 Jam' },
@@ -881,6 +899,7 @@ const durationChoice = computed({
     get: () => {
         if (customDuration.value) return '__custom';
         if (!form.duration) return '';
+        if (isUnlimitedDuration(form.duration)) return 'Unlimited';
         return durationOptions.some(d => d.value === form.duration) ? form.duration : '__custom';
     },
     set: (val) => {
@@ -896,6 +915,7 @@ const durationChoice = computed({
 
 const parsedDurationHuman = computed(() => {
     if (form.is_customer_free) return 'Mengikuti status aktif pelanggan';
+    if (isUnlimitedDuration(form.duration)) return 'Tanpa Batas Waktu (Aktif Selamanya)';
     if (!form.duration) return '-';
     const raw = String(form.duration).toLowerCase().trim();
     const match = raw.match(/^(\d+)\s*([wdhms])$/);
@@ -939,8 +959,19 @@ const form = useForm({
     description: '',
 });
 
+const isUnlimitedSelected = computed(() => !form.is_customer_free && isUnlimitedDuration(form.duration));
+
+watch(() => form.duration, (val) => {
+    if (!form.is_customer_free && isUnlimitedDuration(val)) {
+        form.price = 0;
+        form.fee_reseller = 0;
+        form.fee_admin = 0;
+        form.fee_partner = 0;
+    }
+});
+
 const resellerCost = computed(() => {
-    if (form.is_customer_free) return 0;
+    if (form.is_customer_free || isUnlimitedSelected.value) return 0;
     const price = parseFloat(form.price || 0);
     const fee = parseFloat(form.fee_reseller || 0);
     return Math.max(0, price - fee);

@@ -136,7 +136,11 @@ class RadiusService
             'Simultaneous-Use' => $sharedUsers,
         ];
 
-        if (!$profile->is_customer_free && $profile->duration !== 'Mengikuti Pelanggan' && $durationSeconds > 0) {
+        $isUnlimited = $profile->is_customer_free
+            || $profile->duration === 'Mengikuti Pelanggan'
+            || $profile->isUnlimited();
+
+        if (!$isUnlimited && $durationSeconds > 0) {
             $checks['Max-All-Session'] = $durationSeconds;
         }
 
@@ -153,7 +157,7 @@ class RadiusService
         }
 
         // Session Timeout (Countdown timer on MikroTik Hotspot session)
-        if (!$profile->is_customer_free && $profile->duration !== 'Mengikuti Pelanggan' && $durationSeconds > 0) {
+        if (!$isUnlimited && $durationSeconds > 0) {
             $replies['Session-Timeout'] = $durationSeconds;
         }
 
@@ -1831,7 +1835,7 @@ class RadiusService
      */
     public static function parseDuration(?string $duration): ?int
     {
-        if (!$duration) {
+        if (!$duration || VoucherProfile::isUnlimitedDuration($duration)) {
             return null;
         }
 

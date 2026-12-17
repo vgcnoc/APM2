@@ -40,6 +40,27 @@ class VoucherProfile extends Model
             ? 1 : max(1, (int) $this->shared_users);
     }
 
+    public static function isUnlimitedDuration(?string $duration): bool
+    {
+        if (!$duration) {
+            return false;
+        }
+
+        $normalized = strtolower(trim($duration));
+        return in_array($normalized, [
+            'unlimited',
+            'tanpa batas',
+            'tanpa limit',
+            'lifetime',
+            'selamanya',
+        ], true);
+    }
+
+    public function isUnlimited(): bool
+    {
+        return self::isUnlimitedDuration($this->duration);
+    }
+
     protected $appends = [
         'reseller_buy_price',
         'reseller_margin',

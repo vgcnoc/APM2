@@ -90,32 +90,8 @@ class VoucherProfileController extends Controller
         $validated['fee_reseller'] = (float) ($validated['fee_reseller'] ?? 0);
         $validated['price'] = (float) ($validated['price'] ?? 0);
 
-        if (!$isCustomerFree) {
-            $price = $validated['price'];
-            $feeReseller = $validated['fee_reseller'];
-
-            if ($feeReseller > $price) {
-                return redirect()->back()->withErrors([
-                    'fee_reseller' => 'Fee reseller (Rp ' . number_format($feeReseller, 0, ',', '.') . ') tidak boleh melebihi harga jual voucher (Rp ' . number_format($price, 0, ',', '.') . ').'
-                ])->withInput();
-            }
-
-            $durationSec = RadiusService::parseDuration($validated['duration']);
-            if (!$durationSec || $durationSec <= 0) {
-                return redirect()->back()->withErrors([
-                    'duration' => 'Format durasi tidak valid. Gunakan format MikroTik standar seperti: 30m, 1h, 3h, 1d, 7d, 30d.'
-                ])->withInput();
-            }
-        }
-
-        if ($isCustomerFree) {
-            $validated['price'] = 0;
-            $validated['fee_admin'] = 0;
-            $validated['fee_reseller'] = 0;
-            $validated['fee_partner'] = 0;
-            $validated['duration'] = 'Mengikuti Pelanggan';
-            $validated['shared_users'] = 1;
-            $validated['is_customer_free'] = true;
+        if ($errorResponse = $this->normalizeAndValidateProfilePayload($validated, $isCustomerFree)) {
+            return $errorResponse;
         }
 
         $profile = VoucherProfile::create($validated);
@@ -127,6 +103,61 @@ class VoucherProfileController extends Controller
         }
 
         return redirect()->back()->with('success', 'Profil Voucher berhasil ditambahkan dan disinkronkan ke RADIUS.');
+    }
+
+    private function normalizeAndValidateProfilePayload(array &$validated, bool $isCustomerFree): ?\Illuminate\Http\RedirectResponse
+    {
+        if ($isCustomerFree) {
+            $validated['price'] = 0;
+            $validated['fee_admin'] = 0;
+            $validated['fee_reseller'] = 0;
+            $validated['fee_partner'] = 0;
+            $validated['duration'] = 'Mengikuti Pelanggan';
+            $validated['shared_users'] = 1;
+            $validated['is_customer_free'] = true;
+
+            return null;
+        }
+
+        $price = $validated['price'];
+        $feeReseller = $validated['fee_reseller'];
+
+        if ($feeReseller > $price) {
+            return redirect()->back()->withErrors([
+                'fee_reseller' => 'Fee reseller (Rp ' . number_format($feeReseller, 0, ',', '.') . ') tidak boleh melebihi harga jual voucher (Rp ' . number_format($price, 0, ',', '.') . ').'
+            ])->withInput();
+        }
+
+        if (VoucherProfile::isUnlimitedDuration($validated['duration'] ?? null)) {
+            $hasNonZeroFeeOrPrice = $price > 0
+                || $feeReseller > 0
+                || ($validated['fee_admin'] ?? 0) > 0
+                || ($validated['fee_partner'] ?? 0) > 0;
+
+            if ($hasNonZeroFeeOrPrice) {
+                return redirect()->back()->withErrors([
+                    'price' => 'Profil dengan durasi Unlimited khusus untuk Voucher Gratis. Harga jual dan semua fee wajib Rp 0.'
+                ])->withInput();
+            }
+
+            $validated['price'] = 0;
+            $validated['fee_admin'] = 0;
+            $validated['fee_reseller'] = 0;
+            $validated['fee_partner'] = 0;
+            $validated['duration'] = 'Unlimited';
+            $validated['is_customer_free'] = false;
+
+            return null;
+        }
+
+        $durationSec = RadiusService::parseDuration($validated['duration']);
+        if (!$durationSec || $durationSec <= 0) {
+            return redirect()->back()->withErrors([
+                'duration' => 'Format durasi tidak valid. Gunakan format MikroTik standar (misal: 30m, 1h, 3h, 1d, 7d, 30d) atau Unlimited.'
+            ])->withInput();
+        }
+
+        return null;
     }
 
     public function update(Request $request, VoucherProfile $voucherProfile)
@@ -161,32 +192,8 @@ class VoucherProfileController extends Controller
         $validated['fee_reseller'] = (float) ($validated['fee_reseller'] ?? 0);
         $validated['price'] = (float) ($validated['price'] ?? 0);
 
-        if (!$isCustomerFree) {
-            $price = $validated['price'];
-            $feeReseller = $validated['fee_reseller'];
-
-            if ($feeReseller > $price) {
-                return redirect()->back()->withErrors([
-                    'fee_reseller' => 'Fee reseller (Rp ' . number_format($feeReseller, 0, ',', '.') . ') tidak boleh melebihi harga jual voucher (Rp ' . number_format($price, 0, ',', '.') . ').'
-                ])->withInput();
-            }
-
-            $durationSec = RadiusService::parseDuration($validated['duration']);
-            if (!$durationSec || $durationSec <= 0) {
-                return redirect()->back()->withErrors([
-                    'duration' => 'Format durasi tidak valid. Gunakan format MikroTik standar seperti: 30m, 1h, 3h, 1d, 7d, 30d.'
-                ])->withInput();
-            }
-        }
-
-        if ($isCustomerFree) {
-            $validated['price'] = 0;
-            $validated['fee_admin'] = 0;
-            $validated['fee_reseller'] = 0;
-            $validated['fee_partner'] = 0;
-            $validated['duration'] = 'Mengikuti Pelanggan';
-            $validated['shared_users'] = 1;
-            $validated['is_customer_free'] = true;
+        if ($errorResponse = $this->normalizeAndValidateProfilePayload($validated, $isCustomerFree)) {
+            return $errorResponse;
         }
 
         $voucherProfile->update($validated);

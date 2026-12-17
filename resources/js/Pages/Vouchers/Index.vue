@@ -1192,6 +1192,10 @@ const parseDurationToSeconds = (duration) => {
 
 const calculateExpiration = (firstLoginIso, durationStr) => {
     if (!firstLoginIso || !durationStr) return '-';
+    const normalized = String(durationStr).trim().toLowerCase();
+    if (['unlimited', 'tanpa batas', 'tanpa limit', 'lifetime', 'selamanya'].includes(normalized)) {
+        return 'Tanpa Batas Waktu';
+    }
     const seconds = parseDurationToSeconds(durationStr);
     if (!seconds) return '-';
     
