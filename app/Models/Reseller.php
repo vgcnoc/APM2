@@ -21,6 +21,7 @@ class Reseller extends Model
         'tier',
         'can_sell_vouchers',
         'can_pay_bills',
+        'allowed_voucher_profile_ids',
         'parent_id',
         'referral_code',
         'override_fee',
@@ -31,6 +32,7 @@ class Reseller extends Model
         'is_active' => 'boolean',
         'can_sell_vouchers' => 'boolean',
         'can_pay_bills' => 'boolean',
+        'allowed_voucher_profile_ids' => 'array',
         'balance' => 'decimal:2',
         'override_fee' => 'decimal:2',
     ];
@@ -40,6 +42,19 @@ class Reseller extends Model
         static::creating(function (Reseller $reseller) {
             if ($reseller->tier === 'master' && empty($reseller->referral_code)) {
                 $reseller->referral_code = static::generateReferralCode();
+            }
+        });
+
+        static::saved(function (Reseller $reseller) {
+            // Saat akun login User ditautkan belakangan, otomatis wariskan pembatasan profil reseller.
+            if ($reseller->wasChanged('user_id') && $reseller->user_id && !empty($reseller->allowed_voucher_profile_ids)) {
+                $user = User::find($reseller->user_id);
+                if ($user && !$user->voucherProfiles()->exists()) {
+                    $ids = array_values(array_unique(array_map('intval', (array) $reseller->allowed_voucher_profile_ids)));
+                    if (!empty($ids)) {
+                        $user->voucherProfiles()->sync($ids);
+                    }
+                }
             }
         });
 

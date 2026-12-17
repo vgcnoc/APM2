@@ -54,16 +54,37 @@ class ResellerSettingController extends Controller
         ->where('status', 'active')
         ->get();
 
+        $allAllowedIds = $activeResellers
+            ->flatMap(fn ($r) => (array) ($r->allowed_voucher_profile_ids ?? []))
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+        $profileMap = $allAllowedIds->isNotEmpty()
+            ? VoucherProfile::whereIn('id', $allAllowedIds)
+                ->get(['id', 'name', 'duration', 'price'])
+                ->keyBy('id')
+            : collect();
+
         $rows = collect();
         $seenUserIds = [];
 
         foreach ($activeResellers as $r) {
             $linkedUser = $r->user ?: $r->customer?->user;
+            $fallbackProfiles = collect((array) ($r->allowed_voucher_profile_ids ?? []))
+                ->map(fn ($pid) => $profileMap->get((int) $pid))
+                ->filter()
+                ->map(fn ($p) => $p->toArray())
+                ->values()
+                ->all();
 
             if ($linkedUser && !in_array($linkedUser->id, $seenUserIds, true)) {
                 $seenUserIds[] = $linkedUser->id;
                 $row = $linkedUser->toArray();
                 $row['reseller'] = $r->toArray();
+                if (empty($row['voucher_profiles']) && !empty($fallbackProfiles)) {
+                    $row['voucher_profiles'] = $fallbackProfiles;
+                }
                 if (empty($row['customer']) && $r->customer) {
                     $row['customer'] = $r->customer->toArray();
                 }
@@ -88,7 +109,7 @@ class ResellerSettingController extends Controller
                     'created_at' => $r->created_at?->toISOString(),
                     'reseller' => $r->toArray(),
                     'customer' => $r->customer ? $r->customer->toArray() : null,
-                    'voucher_profiles' => [],
+                    'voucher_profiles' => $fallbackProfiles,
                     'roles' => [],
                 ]);
             }
@@ -477,6 +498,8 @@ class ResellerSettingController extends Controller
             'voucher_profile_ids.*' => 'exists:voucher_profiles,id'
         ]);
 
+        $profileIds = array_values(array_unique(array_map('intval', $validated['voucher_profile_ids'] ?? [])));
+
         $reseller = $user->reseller ?: ($user->customer?->reseller);
         if ($reseller) {
             $canSellVouchers = $request->has('can_sell_vouchers') ? $request->boolean('can_sell_vouchers') : $reseller->can_sell_vouchers;
@@ -484,10 +507,10 @@ class ResellerSettingController extends Controller
             $reseller->update([
                 'can_sell_vouchers' => $canSellVouchers,
                 'can_pay_bills' => $canPayBills,
+                'allowed_voucher_profile_ids' => $profileIds,
             ]);
         }
 
-        $profileIds = $validated['voucher_profile_ids'] ?? [];
         $user->voucherProfiles()->sync($profileIds);
 
         $msgServices = [];
@@ -569,6 +592,8 @@ class ResellerSettingController extends Controller
                 ? (bool) $validated['can_pay_bills']
                 : (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1'));
 
+            $profileIds = array_values(array_unique(array_map('intval', $validated['voucher_profile_ids'] ?? [])));
+
             $reseller = Reseller::create([
                 'customer_id' => null, // Bebas dari tabel customers agar tidak masuk ke semua data pelanggan
                 'user_id' => $user->id,
@@ -578,6 +603,7 @@ class ResellerSettingController extends Controller
                 'override_fee' => (isset($validated['override_fee']) && $validated['override_fee'] !== '') ? (float) $validated['override_fee'] : null,
                 'can_sell_vouchers' => $canSellVouchers,
                 'can_pay_bills' => $canPayBills,
+                'allowed_voucher_profile_ids' => $profileIds,
                 'referral_code' => $validated['tier'] === 'master' ? Reseller::generateReferralCode() : null,
                 'status' => 'active',
             ]);
@@ -855,20 +881,25 @@ class ResellerSettingController extends Controller
 
         $canSellVouchers = $request->has('can_sell_vouchers') ? $request->boolean('can_sell_vouchers') : (bool) $reseller->can_sell_vouchers;
         $canPayBills = $request->has('can_pay_bills') ? $request->boolean('can_pay_bills') : (bool) $reseller->can_pay_bills;
+        $profileIds = array_values(array_unique(array_map('intval', $validated['voucher_profile_ids'] ?? [])));
 
         $reseller->update([
             'can_sell_vouchers' => $canSellVouchers,
             'can_pay_bills' => $canPayBills,
+            'allowed_voucher_profile_ids' => $profileIds,
         ]);
 
         $targetUser = $reseller->user ?: $reseller->customer?->user;
         if ($targetUser) {
-            $targetUser->voucherProfiles()->sync($validated['voucher_profile_ids'] ?? []);
+            $targetUser->voucherProfiles()->sync($profileIds);
         }
 
         $partnerName = $reseller->outlet_name ?: ($reseller->customer?->name ?: ('Mitra #' . $reseller->id));
+        $profileNote = empty($profileIds)
+            ? 'Semua Profil Voucher (Default)'
+            : count($profileIds) . ' profil voucher terpilih';
 
-        return redirect()->back()->with('success', "Hak akses layanan untuk mitra {$partnerName} berhasil diperbarui.");
+        return redirect()->back()->with('success', "Hak akses layanan untuk mitra {$partnerName} ({$profileNote}) berhasil diperbarui.");
     }
 
     /**

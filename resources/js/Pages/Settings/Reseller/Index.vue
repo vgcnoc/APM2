@@ -1083,12 +1083,11 @@
                         </div>
 
                         <div v-else class="space-y-3.5 pt-2 border-t border-slate-100 animate-fade-in">
-                            <div v-if="selectedUser?.is_unlinked_reseller" class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
-                                <strong class="font-extrabold text-amber-950 block mb-0.5">ℹ️ Mitra Belum Memiliki Akun Login Portal</strong>
-                                Pengaturan izin <strong>Bayar Tagihan</strong> &amp; <strong>Jual Voucher</strong> di atas tetap dapat langsung disimpan. Untuk membatasi paket voucher per-profil, silakan buatkan akun login terlebih dahulu melalui tombol <strong>Edit</strong>.
+                            <div v-if="selectedUser?.is_unlinked_reseller" class="p-3 rounded-2xl bg-amber-50/90 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                                <strong class="font-extrabold text-amber-950">ℹ️ Mitra Belum Memiliki Akun Login Portal:</strong>
+                                Pengaturan izin layanan &amp; pilihan profil voucher yang Anda centang di bawah tetap tersimpan langsung pada data mitra dan otomatis aktif saat akun loginnya dibuatkan via tombol <strong>Edit</strong>.
                             </div>
 
-                            <template v-else>
                             <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                                 <div class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                                     <span>🎫</span>
@@ -1154,7 +1153,6 @@
                                     Belum ada profil voucher yang tersedia di sistem.
                                 </div>
                             </div>
-                            </template>
                         </div>
                     </div>
 
@@ -2434,7 +2432,9 @@ const applyFilters = () => {
 const openSettingModal = (user) => {
     selectedUser.value = user;
     const r = user.reseller || (user.customer?.reseller);
-    form.voucher_profile_ids = user.voucher_profiles ? user.voucher_profiles.map(p => p.id) : [];
+    form.voucher_profile_ids = (user.voucher_profiles && user.voucher_profiles.length > 0)
+        ? user.voucher_profiles.map(p => p.id)
+        : (Array.isArray(r?.allowed_voucher_profile_ids) ? r.allowed_voucher_profile_ids.map(Number) : []);
     form.can_sell_vouchers = Boolean(r ? r.can_sell_vouchers : false);
     form.can_pay_bills = Boolean(r ? r.can_pay_bills : true);
     showModal.value = true;

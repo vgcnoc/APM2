@@ -91,6 +91,17 @@ class VoucherProfile extends Model
                 ->get();
         }
 
+        $reseller = $user->reseller ?: $user->customer?->reseller;
+        $fallbackIds = array_values(array_unique(array_map('intval', (array) ($reseller?->allowed_voucher_profile_ids ?? []))));
+        if (!empty($fallbackIds)) {
+            return static::query()
+                ->resellerSellable()
+                ->whereIn('voucher_profiles.id', $fallbackIds)
+                ->orderBy('price')
+                ->orderBy('name')
+                ->get();
+        }
+
         return static::query()
             ->resellerSellable()
             ->orderBy('price')
