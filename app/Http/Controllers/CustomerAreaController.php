@@ -1227,4 +1227,19 @@ class CustomerAreaController extends Controller
             $lock->release();
         }
     }
+
+    /**
+     * Download video tutorial lengkap Portal Pelanggan (Area Pelanggan).
+     */
+    public function downloadTutorial()
+    {
+        $path = public_path('tutorials/tutorial-portal-pelanggan-vizbill.mp4');
+        abort_unless(file_exists($path), 404, 'File video tutorial belum tersedia.');
+
+        return response()->download(
+            $path,
+            'Tutorial-Lengkap-Portal-Pelanggan-VizBill.mp4',
+            ['Content-Type' => 'video/mp4']
+        );
+    }
 }

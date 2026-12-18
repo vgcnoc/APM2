@@ -673,4 +673,13 @@ class CustomerPortalSecurityAndFixesTest extends TestCase
         $this->assertSame('085881366963', $user->fresh()->phone);
         $this->assertSame('085881366963, 085794782898', $customer->fresh()->phone);
     }
+
+    public function test_customer_portal_tutorial_video_download_serves_mp4(): void
+    {
+        $controller = new CustomerAreaController();
+        $res = $controller->downloadTutorial();
+        $this->assertSame(200, $res->getStatusCode());
+        $this->assertStringContainsString('video/mp4', (string) $res->headers->get('Content-Type'));
+        $this->assertStringContainsString('Tutorial-Lengkap-Portal-Pelanggan-VizBill.mp4', (string) $res->headers->get('Content-Disposition'));
+    }
 }
