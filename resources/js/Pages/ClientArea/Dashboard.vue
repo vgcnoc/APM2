@@ -2199,7 +2199,7 @@
                                     Video Tutorial Lengkap Akun Reseller &amp; Biller
                                 </h3>
                                 <p class="text-[11px] sm:text-xs text-slate-300 truncate">
-                                    Panduan 10 Bab Lengkap Menu, Fitur, Fungsi &amp; Strategi Keuntungan (Suara &amp; Teks • 04:43)
+                                    Panduan 10 Bab Lengkap Menu, Fitur, Fungsi &amp; Tim Affiliate (Suara &amp; Teks • 05:09)
                                 </p>
                             </div>
                         </div>
@@ -2966,7 +2966,7 @@ const sendViaWhatsApp = () => {
 // Video Tutorial Modal
 const showTutorialModal = ref(false);
 const tutorialVideoRef = ref(null);
-const tutorialVideoUrl = '/tutorials/tutorial-generate-voucher-reseller-vizbill.mp4?v=4';
+const tutorialVideoUrl = '/tutorials/tutorial-generate-voucher-reseller-vizbill.mp4?v=5';
 const tutorialDownloadUrl = '/client-area/tutorial-voucher/download';
 const tutorialChapters = [
     { stamp: '00:18', time: 18.28, label: '1. Login & Navigasi' },
@@ -2977,8 +2977,8 @@ const tutorialChapters = [
     { stamp: '02:28', time: 148.68, label: '6. Generate Voucher' },
     { stamp: '02:57', time: 177.78, label: '7. Cetak, WA & Kick' },
     { stamp: '03:22', time: 202.66, label: '8. Katalog & Live' },
-    { stamp: '03:49', time: 229.13, label: '9. Affiliate Booking' },
-    { stamp: '04:17', time: 257.41, label: '10. 4 Sumber Cuan' },
+    { stamp: '03:49', time: 229.13, label: '9. Affiliate & Tim Multi-Tier' },
+    { stamp: '04:43', time: 283.07, label: '10. 4 Sumber Cuan' },
 ];
 
 const openTutorialModal = () => {
