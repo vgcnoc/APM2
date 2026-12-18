@@ -34,6 +34,15 @@ const isResellerPartner = computed(() => {
     });
     return ['reseller', 'biller'].includes(role) || Boolean(hasRole) || Boolean(rf && (rf.is_active === undefined || rf.is_active));
 });
+const isCustomerPartner = computed(() => {
+    if (isAdminOrStaff.value || isResellerPartner.value) return false;
+    const role = String(page.props.auth?.user?.role || '').toLowerCase();
+    const hasRole = page.props.auth?.user?.roles?.some(r => {
+        const name = typeof r === 'string' ? r : (r?.name || '');
+        return ['customer', 'pelanggan'].includes(String(name).toLowerCase());
+    });
+    return ['customer', 'pelanggan'].includes(role) || Boolean(hasRole) || Boolean(page.props.auth?.user?.customer);
+});
 watch(() => page.url, () => { mobileMenu.value = false; });
 let desktopMedia;
 const closeMenuOnDesktop = event => { if (event.matches) mobileMenu.value = false; };
@@ -76,6 +85,17 @@ onUnmounted(() => desktopMedia?.removeEventListener('change', closeMenuOnDesktop
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
                         </svg>
                         <span>Portal Reseller</span>
+                    </Link>
+                    <Link
+                        v-else-if="isCustomerPartner"
+                        href="/my/dashboard"
+                        class="sales-admin-switch is-customer"
+                        title="Kembali ke Portal Pelanggan"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                        </svg>
+                        <span>Portal Pelanggan</span>
                     </Link>
                     <ThemeToggle />
                     <Link v-if="currentSection !== 'booking'" href="/affiliate/booking/create" class="sales-booking-button"><PlusIcon /><span>Booking Baru</span></Link>
@@ -185,6 +205,7 @@ html.dark .sales-mobile-dialog[role="dialog"], html.dark .sales-withdraw-dialog[
     .sales-admin-switch > span { display: none; }
     .sales-admin-switch::after { content: 'Admin'; font-size: 10px; }
     .sales-admin-switch.is-reseller::after { content: 'Reseller'; }
+    .sales-admin-switch.is-customer::after { content: 'Pelanggan'; }
     .sales-booking-button { padding: 10px; }
     .sales-booking-button > span { display: none; }
     .sales-booking-button::after { content: 'Booking'; font-size: 10px; }

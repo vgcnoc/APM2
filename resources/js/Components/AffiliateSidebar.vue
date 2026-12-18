@@ -48,6 +48,15 @@ const isResellerPartner = computed(() => {
     });
     return ['reseller', 'biller'].includes(role) || Boolean(hasRole) || Boolean(rf && (rf.is_active === undefined || rf.is_active));
 });
+const isCustomerPartner = computed(() => {
+    if (isAdminOrStaff.value || isResellerPartner.value) return false;
+    const role = String(page.props.auth?.user?.role || '').toLowerCase();
+    const hasRole = page.props.auth?.user?.roles?.some(r => {
+        const name = typeof r === 'string' ? r : (r?.name || '');
+        return ['customer', 'pelanggan'].includes(String(name).toLowerCase());
+    });
+    return ['customer', 'pelanggan'].includes(role) || Boolean(hasRole) || Boolean(page.props.auth?.user?.customer);
+});
 const icons = { 
     overview: ChartBarSquareIcon, 
     booking: PlusCircleIcon, 
@@ -100,8 +109,18 @@ const icons = {
                 <ArrowLeftIcon class="w-4 h-4 shrink-0" />
                 <span>Portal Reseller</span>
             </Link>
+            <Link
+                v-else-if="isCustomerPartner"
+                href="/my/dashboard"
+                class="sales-admin-return"
+                title="Kembali ke Portal Pelanggan"
+                @click="$emit('navigate')"
+            >
+                <ArrowLeftIcon class="w-4 h-4 shrink-0" />
+                <span>Portal Pelanggan</span>
+            </Link>
             <div class="sales-access-note"><ShieldCheckIcon /><p>Portal pribadi Anda<span>Data pelanggan dan jaringan sesuai akses akun.</span></p></div>
-            <div class="sales-user"><span class="sales-avatar">{{ initials }}</span><div><strong>{{ user.name }}</strong><span>{{ page.props.is_employee ? 'Karyawan internal' : (isResellerPartner ? 'Mitra Reseller & Afiliasi' : 'Sales & Afiliasi') }}</span></div></div>
+            <div class="sales-user"><span class="sales-avatar">{{ initials }}</span><div><strong>{{ user.name }}</strong><span>{{ page.props.is_employee ? 'Karyawan internal' : (isResellerPartner ? 'Mitra Reseller & Afiliasi' : (isCustomerPartner ? 'Pelanggan & Mitra Afiliasi' : 'Sales & Afiliasi')) }}</span></div></div>
             <Link href="/logout" method="post" as="button" class="sales-logout"><ArrowRightOnRectangleIcon /><span>Keluar dari akun</span></Link>
         </div>
     </div>

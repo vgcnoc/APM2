@@ -80,11 +80,57 @@ class AffiliateService
 
         return in_array(strtolower(trim((string) $user->role)), ['sales', 'affiliate', 'admin', 'super admin', 'superadmin', 'super-admin'], true)
             || self::isResellerPartner($user)
+            || self::isCustomerPartner($user)
             || self::isInternalEmployee($user)
             || $user->employee()->exists()
             || $user->hasAnyRole(['sales', 'affiliate', 'admin', 'super admin'])
             || $user->can('menu_affiliate_portal')
             || $user->can('menu_marketing_affiliates');
+    }
+
+    /**
+     * Cek apakah user merupakan Pelanggan aktif yang berhak melakukan booking affiliate dari Portal Pelanggan.
+     */
+    public static function isCustomerPartner(?User $user): bool
+    {
+        if (!$user || !$user->is_active) {
+            return false;
+        }
+
+        if (self::isInternalEmployee($user)) {
+            return false;
+        }
+
+        $hasActiveCustomer = Customer::withoutGlobalScopes()
+            ->where('user_id', $user->id)
+            ->whereNotIn(DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
+            ->exists();
+
+        if ($hasActiveCustomer) {
+            return true;
+        }
+
+        $role = strtolower(trim((string) $user->role));
+        $isCustomerRole = in_array($role, ['customer', 'pelanggan'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['customer', 'pelanggan']));
+
+        if (!$isCustomerRole) {
+            return false;
+        }
+
+        // Jika user terhubung ke record customer tetapi semuanya berstatus terminated/canceled, tolak akses
+        if (Customer::withoutGlobalScopes()->where('user_id', $user->id)->exists()) {
+            return false;
+        }
+
+        if (!empty($user->email)) {
+            return Customer::withoutGlobalScopes()
+                ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim((string) $user->email))])
+                ->whereNotIn(DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
+                ->exists();
+        }
+
+        return false;
     }
 
     /**
@@ -142,9 +188,10 @@ class AffiliateService
             return false;
         }
 
-        return in_array($userRole, ['affiliate', 'reseller', 'biller'], true)
-            || $user->hasAnyRole(['affiliate', 'reseller', 'biller'])
-            || self::isResellerPartner($user);
+        return in_array($userRole, ['affiliate', 'reseller', 'biller', 'customer', 'pelanggan'], true)
+            || $user->hasAnyRole(['affiliate', 'reseller', 'biller', 'customer', 'pelanggan'])
+            || self::isResellerPartner($user)
+            || self::isCustomerPartner($user);
     }
 
     public static function usesAffiliatePortal(Request $request): bool

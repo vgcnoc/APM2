@@ -915,12 +915,13 @@ const isAffiliateAccount = computed(() => {
 
     const hasPartnerRole = user.roles?.some(roleItem => {
         const name = typeof roleItem === 'string' ? roleItem : (roleItem?.name || '');
-        return ['affiliate', 'reseller', 'biller'].includes(String(name).toLowerCase());
+        return ['affiliate', 'reseller', 'biller', 'customer', 'pelanggan'].includes(String(name).toLowerCase());
     });
     const hasResellerFeatures = Boolean(user.reseller_features && (user.reseller_features.is_active === undefined || user.reseller_features.is_active));
+    const partnerRoles = ['affiliate', 'reseller', 'biller', 'customer', 'pelanggan'];
 
-    if (props.isAffiliate && (['affiliate', 'reseller', 'biller'].includes(r) || hasPartnerRole || hasResellerFeatures)) return true;
-    if (['affiliate', 'reseller', 'biller'].includes(r) || hasPartnerRole || hasResellerFeatures) return true;
+    if (props.isAffiliate && (partnerRoles.includes(r) || hasPartnerRole || hasResellerFeatures || Boolean(user.customer))) return true;
+    if (partnerRoles.includes(r) || hasPartnerRole || hasResellerFeatures) return true;
     return false;
 });
 
@@ -1622,3 +1623,36 @@ function submit() {
     });
 }
 </script>
+
+<style>
+html.dark .affiliate-workspace .bg-white {
+    background-color: var(--sales-surface, #0d172a) !important;
+    border-color: var(--sales-line, #1d3252) !important;
+}
+html.dark .affiliate-workspace .bg-gray-50,
+html.dark .affiliate-workspace .bg-gray-100,
+html.dark .affiliate-workspace .bg-slate-50 {
+    background-color: var(--sales-subtle, #091120) !important;
+    border-color: var(--sales-line, #1d3252) !important;
+}
+html.dark .affiliate-workspace :is(.text-gray-900, .text-gray-800, .text-slate-900, .text-slate-800, .text-indigo-950, .text-indigo-900) {
+    color: var(--sales-text, #f1f7ff) !important;
+}
+html.dark .affiliate-workspace :is(.text-gray-700, .text-gray-600, .text-slate-700, .text-slate-600) {
+    color: #cbd8eb !important;
+}
+html.dark .affiliate-workspace :is(.text-gray-500, .text-gray-400, .text-slate-500, .text-slate-400) {
+    color: #7c96b8 !important;
+}
+html.dark .affiliate-workspace :is(input, select, textarea) {
+    background-color: var(--sales-subtle, #091120) !important;
+    color: var(--sales-text, #f1f7ff) !important;
+    border-color: var(--sales-line, #1d3252) !important;
+}
+html.dark .affiliate-workspace .border-gray-100,
+html.dark .affiliate-workspace .border-gray-200,
+html.dark .affiliate-workspace .border-gray-300,
+html.dark .affiliate-workspace .border-slate-200 {
+    border-color: var(--sales-line, #1d3252) !important;
+}
+</style>

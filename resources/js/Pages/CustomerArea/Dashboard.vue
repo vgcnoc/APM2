@@ -29,6 +29,7 @@ const props = defineProps({
     isIsolated: Boolean,
     isolationData: Object,
     hotspotAccount: Object,
+    affiliateSummary: Object,
 });
 
 const invoiceStatusLabel = (status) => {
@@ -126,6 +127,22 @@ const copyCredential = async (value, key) => {
     } catch {
         // ignore clipboard failure
     }
+};
+
+const shareAffiliateWhatsappHref = computed(() => {
+    const code = props.affiliateSummary?.referral_code || '';
+    const link = props.affiliateSummary?.register_affiliate_url || '';
+    if (!code) return '';
+    const msg = `Halo! Yuk daftar jadi partner tim Affiliate WiFi kami dan dapatkan penghasilan pasif tiap bulan. Daftar pakai link saya: ${link} (Kode Referral: ${code})`;
+    return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+});
+
+const bookingStatusBadge = (status) => {
+    const s = (status || '').toLowerCase();
+    if (s === 'active') return 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
+    if (['booking', 'survey', 'approved_survey', 'installed'].includes(s)) return 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800';
+    if (s === 'suspended') return 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800';
+    return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700';
 };
 
 // Form edit kredensial
@@ -933,7 +950,157 @@ const submitHotspotCredentials = async () => {
             :invoice-number="latestInvoice?.invoice_number || ''"
             :amount="totalUnpaidAmount > 0 ? totalUnpaidAmount : (latestInvoice?.remaining ?? latestInvoice?.amount ?? 0)"
             :unpaid-invoices="unpaidInvoices"
-            class="mb-2"
+            class="mb-8"
         />
+
+        <!-- Program Mitra Affiliate & Booking Pelanggan Baru untuk Pelanggan -->
+        <div
+            v-if="affiliateSummary"
+            class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-violet-200/80 dark:border-violet-800/60 p-6 sm:p-7 mb-4 relative overflow-hidden"
+        >
+            <div class="absolute -right-14 -top-14 w-52 h-52 bg-violet-100/70 dark:bg-violet-950/40 rounded-full pointer-events-none"></div>
+
+            <!-- Header -->
+            <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
+                <div class="flex items-start gap-3.5">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white flex items-center justify-center text-xl shadow-md shadow-violet-600/25 shrink-0">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
+                                Program Affiliate &amp; Booking Pelanggan Baru
+                            </h3>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                Booking +{{ formatRupiah(affiliateSummary.booking_commission_rate) }}
+                            </span>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800">
+                                Pasif +{{ formatRupiah(affiliateSummary.monthly_commission_rate) }}/bln
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed max-w-2xl">
+                            Ajak tetangga, keluarga, atau teman berlangganan internet melalui booking akun Anda. Komisi otomatis masuk ke Dompet Affiliate setelah pemasangan aktif &amp; dapat dicairkan ke rekening Anda setiap tanggal <strong>{{ affiliateSummary.payout_day }}</strong>.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <Link
+                        v-if="affiliateSummary.is_profile_active"
+                        href="/affiliate/booking/create"
+                        class="px-4 py-2.5 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white rounded-xl text-xs font-extrabold shadow-md shadow-violet-600/25 transition-all inline-flex items-center gap-1.5"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        <span>Booking Pelanggan Baru</span>
+                    </Link>
+                    <span
+                        v-else
+                        class="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                    >
+                        Profil Affiliate Ditangguhkan
+                    </span>
+                    <Link
+                        href="/affiliate/dashboard"
+                        class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5"
+                    >
+                        <span>Portal &amp; Tarik Komisi</span>
+                        <span>&rarr;</span>
+                    </Link>
+                </div>
+            </div>
+
+            <!-- 3 KPI Cards -->
+            <div class="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
+                <!-- Saldo Dompet Komisi -->
+                <div class="p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 flex flex-col justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Saldo Dompet Komisi</span>
+                    <p class="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 my-1 tracking-tight">
+                        {{ formatRupiah(affiliateSummary.balance) }}
+                    </p>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                        Total komisi terkumpul: <strong class="text-slate-700 dark:text-slate-200">{{ formatRupiah(affiliateSummary.total_earned) }}</strong>
+                    </p>
+                </div>
+
+                <!-- Pelanggan Hasil Booking -->
+                <div class="p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 flex flex-col justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pelanggan Hasil Booking</span>
+                    <div class="flex items-baseline gap-2 my-1">
+                        <span class="text-2xl font-black text-slate-900 dark:text-white">{{ affiliateSummary.booked_count }}</span>
+                        <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400">({{ affiliateSummary.active_count }} Aktif)</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                        <template v-if="affiliateSummary.overdue_count > 0">
+                            <span class="text-rose-600 dark:text-rose-400 font-semibold">{{ affiliateSummary.overdue_count }} pelanggan menunggak jatuh tempo</span>
+                        </template>
+                        <template v-else>
+                            Terhubung otomatis ke akun referral Anda
+                        </template>
+                    </p>
+                </div>
+
+                <!-- Kode Referral & Share -->
+                <div class="p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 flex flex-col justify-between">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">Kode Referral Anda</span>
+                        <div class="flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                @click="copyCredential(affiliateSummary.referral_code, 'aff_code')"
+                                class="px-2 py-0.5 rounded-lg bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/70 dark:hover:bg-amber-900/80 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 text-[10px] font-bold transition-colors cursor-pointer"
+                            >
+                                {{ copiedField === 'aff_code' ? 'Tersalin!' : 'Salin Kode' }}
+                            </button>
+                            <a
+                                v-if="shareAffiliateWhatsappHref"
+                                :href="shareAffiliateWhatsappHref"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="px-2 py-0.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/80 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold transition-colors"
+                            >
+                                Share WA
+                            </a>
+                        </div>
+                    </div>
+                    <p class="font-mono text-lg font-black tracking-wider text-amber-600 dark:text-amber-300 my-1">
+                        {{ affiliateSummary.referral_code || '-' }}
+                    </p>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                        Bonus pasif tim: L1 {{ formatRupiah(affiliateSummary.upline_1_rate) }} &bull; L2 {{ formatRupiah(affiliateSummary.upline_2_rate) }}/bln
+                    </p>
+                </div>
+            </div>
+
+            <!-- Riwayat Booking Terbaru -->
+            <div v-if="affiliateSummary.recent_bookings && affiliateSummary.recent_bookings.length > 0" class="relative z-10 mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <div class="flex items-center justify-between mb-3">
+                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                        Riwayat Booking Terbaru Anda
+                    </h4>
+                    <Link href="/affiliate/dashboard?tab=customers" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+                        Lihat Semua &rarr;
+                    </Link>
+                </div>
+                <div class="divide-y divide-slate-100 dark:divide-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 overflow-hidden">
+                    <div
+                        v-for="item in affiliateSummary.recent_bookings"
+                        :key="item.id"
+                        class="px-4 py-3 flex items-center justify-between gap-3 flex-wrap"
+                    >
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">{{ item.name }}</p>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                                {{ item.package_name }} &bull; {{ item.date_label }}
+                            </p>
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wide shrink-0" :class="bookingStatusBadge(item.status)">
+                            {{ item.status_label }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
     </CustomerLayout>
 </template>

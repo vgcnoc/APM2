@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AffiliateCommission;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -11,6 +12,7 @@ use App\Models\Radius\RadAcct;
 use App\Models\Radius\RadCheck;
 use App\Models\Reseller;
 use App\Models\Voucher;
+use App\Services\AffiliateService;
 use App\Services\RadiusService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -290,6 +292,7 @@ class CustomerAreaController extends Controller
         $paymentBanks = \App\Http\Controllers\CustomerIsolationController::resolveOfficialBanks($custCompany);
 
         $hotspotAccount = $this->buildHotspotAccountProp($customer, $ownCustomer !== null, $isIsolated, $radius);
+        $affiliateSummary = $this->buildCustomerAffiliateSummary($user, $customer, $ownCustomer !== null);
 
         return Inertia::render('CustomerArea/Dashboard', [
             'customer' => $this->formatCustomerForPortal($customer, $ownCustomer !== null),
@@ -302,7 +305,95 @@ class CustomerAreaController extends Controller
             'isIsolated' => $isIsolated,
             'isolationData' => $isolationData,
             'hotspotAccount' => $hotspotAccount,
+            'affiliateSummary' => $affiliateSummary,
         ]);
+    }
+
+    /**
+     * Siapkan ringkasan Program Mitra Affiliate & Booking Pelanggan untuk akun pelanggan aktif.
+     */
+    private function buildCustomerAffiliateSummary($user, Customer $customer, bool $isOwnCustomer): ?array
+    {
+        if (!$user || !$isOwnCustomer || $this->isStaffUser($user) || $this->isTerminatedCustomer($customer)) {
+            return null;
+        }
+
+        if (!AffiliateService::isCustomerPartner($user)) {
+            return null;
+        }
+
+        $affiliateProfile = AffiliateService::ensureAffiliateProfile($user);
+        if ($affiliateProfile->wasRecentlyCreated) {
+            try {
+                Cache::increment('inertia_rbac_ver');
+            } catch (\Throwable $e) {}
+        }
+
+        $affiliateSettings = AffiliateService::getSettings();
+
+        $bookedCustomers = Customer::withoutGlobalScopes()
+            ->where('sales_id', $user->id)
+            ->with(['package' => fn ($q) => $q->withoutGlobalScopes()])
+            ->latest('registration_date')
+            ->latest('id')
+            ->get(['id', 'customer_code', 'name', 'status', 'package_id', 'registration_date', 'activation_date', 'is_reseller', 'created_at']);
+
+        $bookedCount = $bookedCustomers->count();
+        $activeCount = $bookedCustomers->filter(function ($c) {
+            return $c->status === 'active' && !$c->isPureReseller();
+        })->count();
+
+        $totalEarned = (float) AffiliateCommission::where('affiliate_id', $user->id)
+            ->whereIn('status', ['pending', 'approved', 'paid'])
+            ->selectRaw("COALESCE(SUM(CASE WHEN type IN ('clawback_booking', 'clawback_survey', 'clawback_monthly') THEN -ABS(amount) ELSE amount END), 0) AS total")
+            ->value('total');
+
+        $statusLabelMap = [
+            'booking' => 'Antrean Booking',
+            'survey' => 'Proses Survey',
+            'approved_survey' => 'Siap Pasang',
+            'installed' => 'Terpasang',
+            'active' => 'Aktif',
+            'suspended' => 'Terisolir',
+            'terminated' => 'Berhenti',
+            'canceled' => 'Dibatalkan',
+        ];
+
+        $recentBookings = $bookedCustomers->take(5)->map(function ($c) use ($statusLabelMap) {
+            $st = strtolower((string) ($c->status ?? 'booking'));
+            $regDate = $c->registration_date ?: $c->created_at;
+            return [
+                'id' => $c->id,
+                'customer_code' => $c->customer_code,
+                'name' => $c->name,
+                'package_name' => $c->package?->name ?? 'Paket Internet',
+                'status' => $st,
+                'status_label' => $statusLabelMap[$st] ?? ucfirst($st),
+                'date_label' => $regDate ? \Carbon\Carbon::parse($regDate)->translatedFormat('d M Y') : '-',
+            ];
+        })->values()->all();
+
+        $overdueCount = AffiliateService::getUnpaidCustomersForAffiliate($user, true)->count();
+
+        return [
+            'status' => $affiliateProfile->status ?? 'active',
+            'is_profile_active' => ($affiliateProfile->status ?? 'active') === 'active',
+            'referral_code' => $affiliateProfile->referral_code,
+            'register_affiliate_url' => url('/register-affiliate?ref=' . urlencode((string) $affiliateProfile->referral_code)),
+            'balance' => (float) $affiliateProfile->balance,
+            'total_earned' => $totalEarned,
+            'booked_count' => $bookedCount,
+            'active_count' => $activeCount,
+            'overdue_count' => $overdueCount,
+            'has_bank_info' => !empty($affiliateProfile->bank_name) && !empty($affiliateProfile->bank_account_number),
+            'booking_commission_rate' => (float) ($affiliateSettings['affiliate_commission_booking'] ?? 35000),
+            'monthly_commission_rate' => (float) ($affiliateSettings['affiliate_commission_monthly'] ?? 5000),
+            'upline_1_rate' => (float) ($affiliateSettings['affiliate_commission_upline_1'] ?? 2000),
+            'upline_2_rate' => (float) ($affiliateSettings['affiliate_commission_upline_2'] ?? 1000),
+            'min_withdraw' => (float) ($affiliateSettings['affiliate_min_withdraw'] ?? 50000),
+            'payout_day' => (int) ($affiliateSettings['affiliate_payout_day'] ?? 15),
+            'recent_bookings' => $recentBookings,
+        ];
     }
 
     /**

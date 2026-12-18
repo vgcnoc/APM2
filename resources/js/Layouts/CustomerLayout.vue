@@ -39,6 +39,14 @@
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                 Tagihan
                             </Link>
+                            <Link
+                                v-if="canAffiliateBook"
+                                href="/affiliate/booking/create"
+                                class="px-3.5 py-2 rounded-xl text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors flex items-center gap-1.5"
+                            >
+                                <svg class="w-4 h-4 text-violet-500 dark:text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                                Booking Affiliate
+                            </Link>
                             <a href="#kontak-support" class="px-3.5 py-2 rounded-xl text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white font-medium transition-colors">Kontak Support</a>
                         </div>
                     </div>
@@ -106,6 +114,22 @@
                                     Ganti Password
                                 </button>
                                 <Link
+                                    v-if="canAffiliateBook"
+                                    href="/affiliate/booking/create"
+                                    @click="showUserMenu = false"
+                                    class="block w-full text-left px-4 py-2 text-xs font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/50 transition-colors"
+                                >
+                                    + Booking Pelanggan Baru
+                                </Link>
+                                <Link
+                                    v-if="canAffiliateBook"
+                                    href="/affiliate/dashboard"
+                                    @click="showUserMenu = false"
+                                    class="block w-full text-left px-4 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors"
+                                >
+                                    Dompet &amp; Komisi Affiliate
+                                </Link>
+                                <Link
                                     v-if="isReseller"
                                     href="/client-area/dashboard"
                                     @click="showUserMenu = false"
@@ -139,6 +163,8 @@
             <div v-if="showMobileMenu" class="sm:hidden border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 pt-2 pb-4 space-y-1">
                 <Link href="/my/dashboard" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold" :class="route().current('customer-area.dashboard') ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'">Beranda</Link>
                 <Link href="/my/billing" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold" :class="route().current('customer-area.billing') ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'">Tagihan Saya</Link>
+                <Link v-if="canAffiliateBook" href="/affiliate/booking/create" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/40">+ Booking Pelanggan Baru</Link>
+                <Link v-if="canAffiliateBook" href="/affiliate/dashboard" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40">Dompet &amp; Komisi Affiliate</Link>
                 <a href="#kontak-support" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">Kontak Support</a>
                 <Link v-if="isReseller" href="/client-area/dashboard" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40">Portal Reseller</Link>
                 <button type="button" @click="openChangePassword" class="block w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer">Ganti Password</button>
@@ -336,5 +362,11 @@ const isReseller = computed(() => {
         || ['reseller', 'biller'].includes(role)
         || roles.some((r) => ['reseller', 'biller'].includes(r))
     );
+});
+
+const canAffiliateBook = computed(() => {
+    if (isStaff.value) return false;
+    return Boolean(page.props.auth?.user?.is_affiliate)
+        && (Boolean(page.props.auth?.user?.customer) || Boolean(page.props.affiliateSummary));
 });
 </script>
