@@ -1572,6 +1572,27 @@ class VoucherController extends Controller
             || in_array($role, $externalRoles, true)
             || $user->hasAnyRole($externalRoles);
         $route = request()->route()?->getName();
+        if (!$externalActor && request()->isMethod('GET') && $route === 'vouchers.print') {
+            $canPrintPaid = $user->can('vouchers_print');
+            $canPrintFree = $user->can('vouchers_free_print');
+            if ($canPrintPaid || $canPrintFree) {
+                // Keep CompanyScope. Print permission is independent of ownership
+                // and never grants access to the other voucher category.
+                if (!$canPrintPaid) {
+                    $query->where(function ($q) {
+                        $q->where('vouchers.is_free', true)
+                            ->orWhere('vouchers.payment_method', 'free')
+                            ->orWhereHas('profile', fn ($p) => $p->where('price', 0));
+                    });
+                }
+                if (!$canPrintFree) {
+                    $query->where(fn ($q) => $q->whereNull('vouchers.is_free')->orWhere('vouchers.is_free', false))
+                        ->where(fn ($q) => $q->whereNull('vouchers.payment_method')->orWhere('vouchers.payment_method', '!=', 'free'))
+                        ->whereDoesntHave('profile', fn ($p) => $p->where('price', 0));
+                }
+                return;
+            }
+        }
         $permission = match ($route) {
             'vouchers.index', 'vouchers.expired' => 'menu_vouchers',
             'vouchers.online', 'vouchers.offline' => 'menu_vouchers_monitoring',
@@ -2192,8 +2213,7 @@ class VoucherController extends Controller
         if (!empty($customerIds)) {
             $user = auth()->user();
             $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower(trim((string) ($user->role ?? ''))), ['admin', 'super admin', 'superadmin', 'super-admin'], true));
-            $canPrintCustomerFree = $isAdminLike
-                || ($user && ($user->can('menu_vouchers_free') || $user->can('vouchers_free_print') || $user->can('menu_customers_all') || $user->can('customers_active_view')));
+            $canPrintCustomerFree = $isAdminLike || ($user && $user->can('vouchers_free_print'));
             if (!$canPrintCustomerFree || session('login_portal') === 'reseller') {
                 abort(403, 'Anda tidak memiliki hak akses untuk mencetak kartu hotspot gratis pelanggan.');
             }
