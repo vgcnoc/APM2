@@ -374,6 +374,8 @@ class User extends Authenticatable
      */
     public function scopeActiveEmployeeOnly($query)
     {
+        $portalOnlyRoles = ['customer', 'pelanggan', 'reseller', 'affiliate', 'mitra'];
+
         return $query
             ->where(function ($uq) {
                 $uq->where('users.is_active', true)->orWhereNull('users.is_active');
@@ -420,13 +422,19 @@ class User extends Authenticatable
             })
             // Tolak akun Toko dan Demo
             ->excludeTokoAndDemo()
-            // Tolak akun bertipe Customer, Reseller, atau Afiliasi murni
-            ->where(function ($q) {
+            // Tolak akun bertipe Customer, Reseller, atau Afiliasi murni.
+            // Karyawan aktif yang merangkap role portal (mis. teknisi + customer) tetap diizinkan
+            // selama memiliki peran karyawan/operasional non-portal.
+            ->where(function ($q) use ($portalOnlyRoles) {
                 $q->whereNull('users.role')
-                  ->orWhereNotIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(users.role, '')))"), ['customer', 'pelanggan', 'reseller', 'affiliate', 'mitra']);
+                  ->orWhereNotIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(users.role, '')))"), $portalOnlyRoles);
             })
-            ->whereDoesntHave('roles', function ($rq) {
-                $rq->whereIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(name, '')))"), ['customer', 'pelanggan', 'reseller', 'affiliate', 'mitra']);
+            ->where(function ($q) use ($portalOnlyRoles) {
+                $q->whereDoesntHave('roles', function ($rq) use ($portalOnlyRoles) {
+                    $rq->whereIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(name, '')))"), $portalOnlyRoles);
+                })->orWhereHas('roles', function ($rq) use ($portalOnlyRoles) {
+                    $rq->whereNotIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(name, '')))"), $portalOnlyRoles);
+                });
             });
     }
 
