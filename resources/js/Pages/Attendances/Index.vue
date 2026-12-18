@@ -1105,6 +1105,15 @@
                             />
 
                             <button
+                                v-if="['admin', 'super admin', 'superadmin', 'hrd', 'finance'].includes(($page.props.auth?.user?.role || '').toLowerCase()) || can('attendances_manage')"
+                                type="button"
+                                @click="openManualAttendanceModal = true"
+                                class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-sm shadow-indigo-500/20 cursor-pointer"
+                            >
+                                <span>+ Input / Koreksi Absen</span>
+                            </button>
+
+                            <button
                                 v-if="can('attendances_sync_payroll')"
                                 type="button"
                                 @click="openSyncPayrollModal = true"
@@ -1372,6 +1381,70 @@
                 </div>
             </div>
 
+            <!-- MODAL INPUT / KOREKSI ABSEN MANUAL ADMIN -->
+            <div v-if="openManualAttendanceModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+                <div class="fixed inset-0 bg-black/60 backdrop-blur-xs" @click="openManualAttendanceModal = false"></div>
+                <div class="relative bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+                    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                        <div>
+                            <h3 class="text-sm font-black text-slate-900">Input / Koreksi Absen Manual</h3>
+                            <p class="text-[11px] text-slate-500">Buat absen susulan atau lengkapi jam pulang karyawan</p>
+                        </div>
+                        <button @click="openManualAttendanceModal = false" class="text-slate-400 hover:text-slate-600">✕</button>
+                    </div>
+
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="font-bold text-slate-700 block mb-1">Karyawan</label>
+                            <select v-model="manualAttForm.employee_id" class="w-full text-xs rounded-xl border-slate-200">
+                                <option v-for="emp in allEmployees" :key="emp.id" :value="emp.id">{{ emp.name }} ({{ emp.position || 'Staf' }})</option>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="font-bold text-slate-700 block mb-1">Tanggal</label>
+                                <input type="date" v-model="manualAttForm.date" class="w-full text-xs rounded-xl border-slate-200" />
+                            </div>
+                            <div>
+                                <label class="font-bold text-slate-700 block mb-1">Status</label>
+                                <select v-model="manualAttForm.status" class="w-full text-xs rounded-xl border-slate-200">
+                                    <option value="present">Hadir (Tepat Waktu)</option>
+                                    <option value="late">Terlambat</option>
+                                    <option value="early_leave">Pulang Cepat</option>
+                                    <option value="excused">Izin / Sakit</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-700 block mb-1">Shift (Opsional)</label>
+                            <select v-model="manualAttForm.shift_id" class="w-full text-xs rounded-xl border-slate-200">
+                                <option value="">Otomatis dari Jadwal Kerja</option>
+                                <option v-for="sh in allShifts" :key="sh.id" :value="sh.id">{{ sh.name }} ({{ sh.start_time }} - {{ sh.end_time }})</option>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="font-bold text-slate-700 block mb-1">Jam Masuk</label>
+                                <input type="time" v-model="manualAttForm.clock_in" class="w-full text-xs rounded-xl border-slate-200" />
+                            </div>
+                            <div>
+                                <label class="font-bold text-slate-700 block mb-1">Jam Pulang</label>
+                                <input type="time" v-model="manualAttForm.clock_out" class="w-full text-xs rounded-xl border-slate-200" />
+                            </div>
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-700 block mb-1">Catatan</label>
+                            <input type="text" v-model="manualAttForm.notes" placeholder="Contoh: Input Susulan Aplikasi Error" class="w-full text-xs rounded-xl border-slate-200" />
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button type="button" @click="openManualAttendanceModal = false" class="px-4 py-2 text-slate-500 text-xs font-bold hover:bg-slate-100 rounded-xl">Batal</button>
+                        <button type="button" @click="submitManualAttendance" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer">Simpan Absensi</button>
+                    </div>
+                </div>
+            </div>
+
             <!-- MODAL PREVIEW FOTO SELFIE -->
             <div v-if="viewPhotoModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
                 <div class="fixed inset-0 bg-black/60 backdrop-blur-xs" @click="viewPhotoModal = null"></div>
@@ -1456,6 +1529,7 @@ const activeTab = ref(getDefaultTab());
 const mediaView = ref('camera');
 const viewPhotoModal = ref(null);
 const openSyncPayrollModal = ref(false);
+const openManualAttendanceModal = ref(false);
 const editAreaModal = ref(null);
 
 const filterAreaMonitoring = ref(props.filters?.area_id || '');
@@ -2254,6 +2328,25 @@ const executeSyncPayroll = () => {
         onSuccess: () => {
             openSyncPayrollModal.value = false;
         }
+    });
+};
+
+const manualAttForm = ref({
+    employee_id: props.allEmployees?.[0]?.id || '',
+    date: props.todayIso || '',
+    shift_id: '',
+    status: 'present',
+    clock_in: '08:30',
+    clock_out: '17:10',
+    notes: 'Input / Koreksi Absen Manual Admin',
+});
+
+const submitManualAttendance = () => {
+    router.post(route('attendances.admin.store'), manualAttForm.value, {
+        preserveScroll: true,
+        onSuccess: () => {
+            openManualAttendanceModal.value = false;
+        },
     });
 };
 

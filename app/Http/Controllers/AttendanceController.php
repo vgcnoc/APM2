@@ -1395,6 +1395,95 @@ class AttendanceController extends Controller
     }
 
     /**
+     * Input atau koreksi manual absensi reguler karyawan oleh Admin / HRD (misal saat aplikasi gangguan).
+     */
+    public function adminStoreAttendance(Request $request)
+    {
+        $user = auth()->user();
+        if (!$user || (!AttendanceCalculatorService::isAttendanceHrdOrFinance($user) && !$user->can('attendances_manage'))) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengubah data absensi karyawan secara manual.');
+        }
+
+        $validated = $request->validate([
+            'employee_id' => 'required|exists:employees,id',
+            'date' => 'required|date',
+            'shift_id' => 'nullable|exists:shifts,id',
+            'clock_in' => 'nullable|string|max:12',
+            'clock_out' => 'nullable|string|max:12',
+            'status' => 'required|in:present,late,early_leave,absent,excused',
+            'late_minutes' => 'nullable|integer|min:0|max:600',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $cleanDate = Carbon::parse($validated['date'], 'Asia/Jakarta')->format('Y-m-d');
+        $emp = Employee::withoutGlobalScopes()->findOrFail($validated['employee_id']);
+        $ws = WorkSchedule::withoutGlobalScopes()
+            ->where('employee_id', $emp->id)
+            ->whereDate('date', $cleanDate)
+            ->first();
+
+        $shiftId = $validated['shift_id'] ?? $ws?->shift_id ?? $emp->shift_id;
+        $shift = $shiftId ? Shift::find($shiftId) : null;
+
+        $normTime = static function (?string $t): ?string {
+            $clean = trim((string) $t);
+            if ($clean === '') {
+                return null;
+            }
+            if (preg_match('/^\d{2}:\d{2}$/', $clean)) {
+                return $clean . ':00';
+            }
+            return $clean;
+        };
+
+        $clockIn = $normTime($validated['clock_in'] ?? null);
+        $clockOut = $normTime($validated['clock_out'] ?? null);
+        $lateMinutes = (int) ($validated['late_minutes'] ?? 0);
+        if ($validated['status'] === 'present') {
+            $lateMinutes = 0;
+        }
+
+        $attendance = Attendance::updateOrCreate(
+            [
+                'employee_id' => $emp->id,
+                'date' => $cleanDate,
+            ],
+            [
+                'company_id' => $emp->company_id ?: 1,
+                'work_schedule_id' => $ws?->id,
+                'shift_id' => $shift?->id,
+                'area_id' => $emp->area_id,
+                'attendance_type' => 'wfo',
+                'clock_in' => $clockIn,
+                'clock_out' => $clockOut,
+                'status' => $validated['status'],
+                'late_minutes' => $lateMinutes,
+                'is_verified' => true,
+                'notes' => !empty($validated['notes']) ? trim($validated['notes']) : 'Koreksi / Input Manual Admin',
+            ]
+        );
+
+        // Bersihkan potongan pending alpha / no-out jika sekarang tercatat hadir lengkap
+        if (in_array($validated['status'], ['present', 'late'], true) && !empty($clockIn)) {
+            \App\Models\Deduction::where('status', 'pending')
+                ->where('reference_id', "ATT_ALPHA_{$emp->id}_{$cleanDate}")
+                ->delete();
+        }
+        if (!empty($clockOut)) {
+            \App\Models\Deduction::where('status', 'pending')
+                ->where('reference_id', "ATT_NO_OUT_{$emp->id}_{$cleanDate}")
+                ->delete();
+        }
+        if ($validated['status'] === 'present') {
+            \App\Models\Deduction::where('status', 'pending')
+                ->where('reference_id', "ATT_LATE_{$emp->id}_{$cleanDate}")
+                ->delete();
+        }
+
+        return back()->with('success', "Absensi {$emp->name} tanggal {$cleanDate} berhasil disimpan/diperbarui.");
+    }
+
+    /**
      * Helper simpan base64 string ke file storage (dengan validasi keabsahan gambar & nama file unik)
      */
     private function saveBase64Photo(string $base64Data, string $folder, string $filename): string
