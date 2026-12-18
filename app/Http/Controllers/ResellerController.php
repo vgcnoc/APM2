@@ -355,6 +355,16 @@ class ResellerController extends Controller
             return redirect()->back()->with('error', 'Reseller ini belum memiliki akun.');
         }
 
+        $protectedRoles = ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'finance', 'hrd', 'hrd & finance', 'manager', 'dispatcher', 'auditor', 'management'];
+        $existingRoleLower = strtolower(trim((string) $reseller->user->role));
+        if (
+            $reseller->user->id === 1
+            || in_array($existingRoleLower, $protectedRoles, true)
+            || (method_exists($reseller->user, 'hasAnyRole') && $reseller->user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']))
+        ) {
+            abort(403, 'Akun Administrator / Staf internal yang dilindungi tidak dapat diubah dari menu Reseller.');
+        }
+
         $userUpdates = [];
         if (!empty($validated['password'])) {
             $userUpdates['password'] = Hash::make($validated['password']);
@@ -659,6 +669,16 @@ class ResellerController extends Controller
                 } elseif ($mode === 'reset_and_send') {
                     if (!$reseller->user) {
                         throw new \InvalidArgumentException('Reseller ini belum memiliki akun login. Gunakan opsi Buat Akun Otomatis & Kirim.');
+                    }
+
+                    $protectedRoles = ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'finance', 'hrd', 'hrd & finance', 'manager', 'dispatcher', 'auditor', 'management'];
+                    $existingRoleLower = strtolower(trim((string) $reseller->user->role));
+                    if (
+                        $reseller->user->id === 1
+                        || in_array($existingRoleLower, $protectedRoles, true)
+                        || (method_exists($reseller->user, 'hasAnyRole') && $reseller->user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']))
+                    ) {
+                        throw new \InvalidArgumentException('Akun Administrator / Staf internal yang dilindungi tidak dapat di-reset dari menu Reseller.');
                     }
 
                     $password = (string) ($validated['password'] ?? '');

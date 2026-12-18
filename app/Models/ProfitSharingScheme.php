@@ -8,11 +8,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ProfitSharingScheme extends Model
 {
-    use HasFactory;
+    use HasFactory, \App\Traits\BelongsToCompany;
 
     protected $table = 'profit_sharing_schemes';
 
+    protected $appends = ['model_label'];
+
     protected $fillable = [
+        'company_id',
         'name',
         'code',
         'model',
@@ -58,7 +61,7 @@ class ProfitSharingScheme extends Model
 
     public function getModelLabelAttribute(): string
     {
-        return static::modelLabels()[$this->model] ?? ucfirst(str_replace('_', ' ', $this->model));
+        return static::modelLabels()[$this->model] ?? ucfirst(str_replace('_', ' ', (string) ($this->model ?? '')));
     }
 }
 

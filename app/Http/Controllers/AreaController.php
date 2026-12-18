@@ -98,11 +98,8 @@ class AreaController extends Controller
         $this->authorizeAreaSettings();
         $this->sanitizeCoordinates($request);
 
-        $activeCompanyId = session('active_company_id');
-        $uniqueRule = \Illuminate\Validation\Rule::unique('areas', 'name');
-        if ($activeCompanyId && $activeCompanyId !== 'all') {
-            $uniqueRule->where('company_id', $activeCompanyId);
-        }
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        $uniqueRule = \Illuminate\Validation\Rule::unique('areas', 'name')->where('company_id', $activeCompanyId);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', $uniqueRule],
@@ -131,11 +128,8 @@ class AreaController extends Controller
         $this->authorizeAreaSettings();
         $this->sanitizeCoordinates($request);
 
-        $activeCompanyId = session('active_company_id');
-        $uniqueRule = \Illuminate\Validation\Rule::unique('areas', 'name')->ignore($area->id);
-        if ($activeCompanyId && $activeCompanyId !== 'all') {
-            $uniqueRule->where('company_id', $activeCompanyId);
-        }
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        $uniqueRule = \Illuminate\Validation\Rule::unique('areas', 'name')->ignore($area->id)->where('company_id', $activeCompanyId);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', $uniqueRule],

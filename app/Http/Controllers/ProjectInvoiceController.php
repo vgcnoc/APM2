@@ -307,7 +307,7 @@ class ProjectInvoiceController extends Controller
     {
         $this->checkAccess('project_invoices_pay');
 
-        $invoice = ProjectInvoice::findOrFail($id);
+        $invoice = ProjectInvoice::with('items')->findOrFail($id);
 
         $validated = $request->validate([
             'paid_amount' => 'required|numeric|min:1',
@@ -319,7 +319,13 @@ class ProjectInvoiceController extends Controller
 
         DB::beginTransaction();
         try {
+            $invoice = ProjectInvoice::with('items')->whereKey($id)->lockForUpdate()->firstOrFail();
+            $invoice->recalculateTotals();
             $newPaid = (float)$validated['paid_amount'];
+            if ($newPaid > (float)$invoice->total_amount) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Nominal pembayaran tidak boleh melebihi total tagihan proyek (Rp ' . number_format($invoice->total_amount, 0, ',', '.') . ').');
+            }
             $invoice->paid_amount = $newPaid;
             $invoice->paid_at = Carbon::parse($validated['paid_at']);
             $invoice->payment_method = $validated['payment_method'];

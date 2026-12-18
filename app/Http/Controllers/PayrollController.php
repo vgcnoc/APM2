@@ -461,32 +461,33 @@ class PayrollController extends Controller
             Setting::set('bpjs_tk_jkm_company_pct', $request->bpjs_tk_jkm_company_pct);
         }
 
-        // Xendit Auto Transfer Settings
-        if ($request->has('xendit_disbursement_enabled')) {
-            Setting::set('xendit_disbursement_enabled', $request->boolean('xendit_disbursement_enabled') ? '1' : '0');
-        }
-        if ($request->has('xendit_secret_key')) {
-            Setting::set('xendit_secret_key', $request->xendit_secret_key ?? '');
-        }
-        if ($request->has('xendit_webhook_token')) {
-            Setting::set('xendit_webhook_token', $request->xendit_webhook_token ?? '');
-        }
-        if ($request->has('xendit_auto_disburse_on_approve')) {
-            Setting::set('xendit_auto_disburse_on_approve', $request->boolean('xendit_auto_disburse_on_approve') ? '1' : '0');
-        }
+        // Xendit & Duitku Auto Transfer Settings (hanya Super Admin Holding)
+        if ($authUser->isSuperAdmin()) {
+            if ($request->has('xendit_disbursement_enabled')) {
+                Setting::set('xendit_disbursement_enabled', $request->boolean('xendit_disbursement_enabled') ? '1' : '0');
+            }
+            if ($request->has('xendit_secret_key')) {
+                Setting::set('xendit_secret_key', $request->xendit_secret_key ?? '');
+            }
+            if ($request->has('xendit_webhook_token')) {
+                Setting::set('xendit_webhook_token', $request->xendit_webhook_token ?? '');
+            }
+            if ($request->has('xendit_auto_disburse_on_approve')) {
+                Setting::set('xendit_auto_disburse_on_approve', $request->boolean('xendit_auto_disburse_on_approve') ? '1' : '0');
+            }
 
-        // Duitku Auto Transfer Settings
-        if ($request->has('duitku_disbursement_enabled')) {
-            Setting::set('duitku_disbursement_enabled', $request->boolean('duitku_disbursement_enabled') ? '1' : '0');
-        }
-        if ($request->has('duitku_merchant_code')) {
-            Setting::set('duitku_merchant_code', $request->duitku_merchant_code ?? '');
-        }
-        if ($request->has('duitku_api_key')) {
-            Setting::set('duitku_disbursement_api_key', $request->duitku_api_key ?? '');
-        }
-        if ($request->has('duitku_auto_disburse_on_approve')) {
-            Setting::set('duitku_auto_disburse_on_approve', $request->boolean('duitku_auto_disburse_on_approve') ? '1' : '0');
+            if ($request->has('duitku_disbursement_enabled')) {
+                Setting::set('duitku_disbursement_enabled', $request->boolean('duitku_disbursement_enabled') ? '1' : '0');
+            }
+            if ($request->has('duitku_merchant_code')) {
+                Setting::set('duitku_merchant_code', $request->duitku_merchant_code ?? '');
+            }
+            if ($request->has('duitku_api_key')) {
+                Setting::set('duitku_disbursement_api_key', $request->duitku_api_key ?? '');
+            }
+            if ($request->has('duitku_auto_disburse_on_approve')) {
+                Setting::set('duitku_auto_disburse_on_approve', $request->boolean('duitku_auto_disburse_on_approve') ? '1' : '0');
+            }
         }
 
         return back()->with('success', 'Pengaturan penggajian & tarif BPJS berhasil disimpan.');
@@ -693,19 +694,21 @@ class PayrollController extends Controller
             \Illuminate\Support\Facades\Log::warning("[Payroll Disburse Auto-Sync] " . $e->getMessage());
         }
 
-        // Pastikan belum dicairkan
-        $existing = Payroll::where('user_id', $user->id)->where('month', $month)->where('year', $year)->first();
-        if ($existing && $existing->status === 'paid') {
-            return back()->with('error', 'Gaji untuk periode ini sudah dicairkan sebelumnya.');
-        }
-
         DB::beginTransaction();
         try {
+            // Lock record payroll & item pending di dalam transaksi untuk cegah double-disburse
+            $existing = Payroll::where('user_id', $user->id)->where('month', $month)->where('year', $year)->lockForUpdate()->first();
+            if ($existing && $existing->status === 'paid') {
+                DB::rollBack();
+                return back()->with('error', 'Gaji untuk periode ini sudah dicairkan sebelumnya.');
+            }
+
             // Get all pending incentives for this month
             $pendingIncentivesQuery = Incentive::where('user_id', $user->id)
                 ->whereMonth('incentive_date', $month)
                 ->whereYear('incentive_date', $year)
-                ->where('status', 'pending');
+                ->where('status', 'pending')
+                ->lockForUpdate();
 
             // Komisi bulanan & upline affiliate karyawan mulai berlaku penuh sejak November 2026 (hanya Oktober 2026 yang dikecualikan)
             if ($month == 10 && $year == 2026) {
@@ -726,6 +729,7 @@ class PayrollController extends Controller
                 ->whereMonth('deduction_date', $month)
                 ->whereYear('deduction_date', $year)
                 ->where('status', 'pending')
+                ->lockForUpdate()
                 ->get();
 
             $totalIncentive = (float) $pendingIncentives->sum('amount');
@@ -733,11 +737,11 @@ class PayrollController extends Controller
 
             // Hitung Gaji Pokok & BPJS
             $rawBaseSalary = (float) $user->base_salary;
-            $emp = $user->employee ?: \App\Models\Employee::where('email', $user->email)
-                ->orWhere('name', $user->name)
-                ->orWhere(function($q) use ($user) {
+            $emp = $user->employee ?: \App\Models\Employee::where(function($q) use ($user) {
+                    $q->where('email', $user->email)
+                      ->orWhere('name', $user->name);
                     if (!empty($user->phone)) {
-                        $q->where('phone', $user->phone);
+                        $q->orWhere('phone', $user->phone);
                     }
                 })
                 ->first();
@@ -783,7 +787,7 @@ class PayrollController extends Controller
                     'year' => $year
                 ],
                 [
-                    'base_salary' => $rawBaseSalary,
+                    'base_salary' => $baseSalary,
                     'total_incentive' => $totalIncentive,
                     'total_deduction' => $totalDeduction,
                     'bpjs_kesehatan_employee' => $bpjs['kesehatan_employee'],
@@ -979,18 +983,23 @@ class PayrollController extends Controller
         $transferredCount = 0;
         $transferErrors = [];
 
-        DB::beginTransaction();
-        try {
-            foreach ($users as $user) {
-                $existing = Payroll::where('user_id', $user->id)->where('month', $month)->where('year', $year)->first();
+        $transferredCount = 0;
+        $transferErrors = [];
+
+        foreach ($users as $user) {
+            DB::beginTransaction();
+            try {
+                $existing = Payroll::where('user_id', $user->id)->where('month', $month)->where('year', $year)->lockForUpdate()->first();
                 if ($existing && $existing->status === 'paid') {
+                    DB::rollBack();
                     continue;
                 }
 
                 $pendingIncentivesQuery = Incentive::where('user_id', $user->id)
                     ->whereMonth('incentive_date', $month)
                     ->whereYear('incentive_date', $year)
-                    ->where('status', 'pending');
+                    ->where('status', 'pending')
+                    ->lockForUpdate();
 
                 // Komisi bulanan & upline affiliate karyawan mulai berlaku penuh sejak November 2026 (hanya Oktober 2026 yang dikecualikan)
                 if ($month == 10 && $year == 2026) {
@@ -1010,16 +1019,17 @@ class PayrollController extends Controller
                     ->whereMonth('deduction_date', $month)
                     ->whereYear('deduction_date', $year)
                     ->where('status', 'pending')
+                    ->lockForUpdate()
                     ->get();
 
                 $totalIncentive = (float) $pendingIncentives->sum('amount');
                 $totalDeduction = (float) $pendingDeductions->sum('amount');
                 $rawBaseSalary = (float) $user->base_salary;
-                $emp = $user->employee ?: \App\Models\Employee::where('email', $user->email)
-                    ->orWhere('name', $user->name)
-                    ->orWhere(function($q) use ($user) {
+                $emp = $user->employee ?: \App\Models\Employee::where(function($q) use ($user) {
+                        $q->where('email', $user->email)
+                          ->orWhere('name', $user->name);
                         if (!empty($user->phone)) {
-                            $q->where('phone', $user->phone);
+                            $q->orWhere('phone', $user->phone);
                         }
                     })
                     ->first();
@@ -1068,7 +1078,7 @@ class PayrollController extends Controller
                         'year' => $year
                     ],
                     [
-                        'base_salary' => $rawBaseSalary,
+                        'base_salary' => $baseSalary,
                         'total_incentive' => $totalIncentive,
                         'total_deduction' => $totalDeduction,
                         'bpjs_kesehatan_employee' => $bpjs['kesehatan_employee'],
@@ -1097,7 +1107,7 @@ class PayrollController extends Controller
                     $ded->update(['status' => 'applied', 'payroll_id' => $payroll->id]);
                 }
 
-                // Eksekusi transfer otomatis jika aktif
+                // Eksekusi transfer otomatis jika aktif — rollback per karyawan jika gateway gagal
                 if ($shouldUseFlip && $netSalary > 0) {
                     $flipResult = $flipService->disbursePayroll(
                         $payroll,
@@ -1107,10 +1117,11 @@ class PayrollController extends Controller
                     );
 
                     if ($flipResult['status'] === 'error') {
+                        DB::rollBack();
                         $transferErrors[] = "{$user->name}: " . $flipResult['message'];
-                    } else {
-                        $transferredCount++;
+                        continue;
                     }
+                    $transferredCount++;
                 } elseif ($shouldUseXendit && $netSalary > 0) {
                     $xenditResult = $xenditService->disbursePayroll(
                         $payroll,
@@ -1120,10 +1131,11 @@ class PayrollController extends Controller
                     );
 
                     if ($xenditResult['status'] === 'error') {
+                        DB::rollBack();
                         $transferErrors[] = "{$user->name}: " . $xenditResult['message'];
-                    } else {
-                        $transferredCount++;
+                        continue;
                     }
+                    $transferredCount++;
                 } elseif ($shouldUseDuitku && $netSalary > 0) {
                     $duitkuResult = $duitkuService->disbursePayroll(
                         $payroll,
@@ -1133,32 +1145,36 @@ class PayrollController extends Controller
                     );
 
                     if ($duitkuResult['status'] === 'error') {
+                        DB::rollBack();
                         $transferErrors[] = "{$user->name}: " . $duitkuResult['message'];
-                    } else {
-                        $transferredCount++;
+                        continue;
                     }
+                    $transferredCount++;
                 }
 
+                DB::commit();
                 $disbursedCount++;
                 $totalNetDisbursed += $netSalary;
+            } catch (\Throwable $empEx) {
+                DB::rollBack();
+                $transferErrors[] = "{$user->name}: " . $empEx->getMessage();
             }
-
-            DB::commit();
-
-            $extraMsg = "";
-            if ($shouldUseFlip || $shouldUseXendit || $shouldUseDuitku) {
-                $providerName = $shouldUseFlip ? 'Flip' : ($shouldUseXendit ? 'Xendit' : 'Duitku');
-                $extraMsg = ". Auto Transfer {$providerName}: {$transferredCount} staf berhasil dikirim.";
-                if (!empty($transferErrors)) {
-                    $extraMsg .= " Beberapa gagal: " . implode('; ', array_slice($transferErrors, 0, 2));
-                }
-            }
-
-            return back()->with('success', "Berhasil mencairkan gaji massal untuk {$disbursedCount} staf (Total Net: Rp " . number_format($totalNetDisbursed, 0, ',', '.') . "){$extraMsg}. Pengeluaran otomatis dicatat di Buku Kas.");
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return back()->with('error', 'Gagal mencairkan gaji massal: ' . $e->getMessage());
         }
+
+        $extraMsg = "";
+        if ($shouldUseFlip || $shouldUseXendit || $shouldUseDuitku) {
+            $providerName = $shouldUseFlip ? 'Flip' : ($shouldUseXendit ? 'Xendit' : 'Duitku');
+            $extraMsg = ". Auto Transfer {$providerName}: {$transferredCount} staf berhasil dikirim.";
+            if (!empty($transferErrors)) {
+                $extraMsg .= " Beberapa gagal: " . implode('; ', array_slice($transferErrors, 0, 2));
+            }
+        }
+
+        if ($disbursedCount === 0 && !empty($transferErrors)) {
+            return back()->with('error', 'Gagal mencairkan gaji massal: ' . implode('; ', array_slice($transferErrors, 0, 2)));
+        }
+
+        return back()->with('success', "Berhasil mencairkan gaji massal untuk {$disbursedCount} staf (Total Net: Rp " . number_format($totalNetDisbursed, 0, ',', '.') . "){$extraMsg}. Pengeluaran otomatis dicatat di Buku Kas.");
     }
 
     /**
@@ -1380,9 +1396,14 @@ class PayrollController extends Controller
         $totalNominal = 0;
 
         foreach ($pendingAuto as $inc) {
-            // PENGAMAN: Jangan pernah hapus insentif sistem Target Market atau Presensi
-            if (str_starts_with($inc->reference_id ?? '', 'target_market_') 
-                || str_starts_with($inc->reference_id ?? '', 'attendance_') 
+            // PENGAMAN: Jangan pernah hapus insentif sistem Target Market, Presensi, Tugas Luar, atau Komisi Affiliate
+            $ref = (string) ($inc->reference_id ?? '');
+            if (str_starts_with($ref, 'target_market_')
+                || str_starts_with($ref, 'attendance_')
+                || str_starts_with($ref, 'FIELD_DUTY_')
+                || str_starts_with($ref, 'ATT_')
+                || str_starts_with($ref, 'SPECIAL_')
+                || str_starts_with($ref, 'aff_')
                 || str_contains($inc->description ?? '', '[Bonus Target Market]')) {
                 continue;
             }
@@ -1434,6 +1455,14 @@ class PayrollController extends Controller
         $totalNominalDed = 0;
 
         foreach ($pendingDeductions as $ded) {
+            // PENGAMAN: Jangan pernah hapus potongan sistem Presensi (ATT_* / SPECIAL_DED*) atau Tugas/Reward
+            $dedRef = (string) ($ded->reference_id ?? '');
+            if (str_starts_with($dedRef, 'ATT_')
+                || str_starts_with($dedRef, 'SPECIAL_DED')
+                || str_starts_with($dedRef, 'attendance_')) {
+                continue;
+            }
+
             $matched = false;
 
             if (!empty($ded->reference_id)) {

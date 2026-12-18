@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
-use Spatie\Permission\Models\Role;
+use App\Models\Role;
 
 class RegisterAffiliateController extends Controller
 {
@@ -105,7 +105,7 @@ class RegisterAffiliateController extends Controller
         $user = null;
 
         DB::transaction(function () use ($validated, &$user) {
-            $uplineProfile = $this->eligibleSponsors()->where('referral_code', $validated['referral_code'])
+            $uplineProfile = $this->eligibleSponsors()->with('user')->where('referral_code', $validated['referral_code'])
                 ->lockForUpdate()->first();
 
             if (!$uplineProfile) {
@@ -114,19 +114,22 @@ class RegisterAffiliateController extends Controller
                 ]);
             }
 
+            $targetCompanyId = (int) ($uplineProfile->user?->company_id ?: 1);
+
             // 1. Buat Akun User
             $user = User::create([
+                'company_id' => $targetCompanyId,
                 'name' => $validated['name'],
                 'email' => strtolower(trim($validated['email'])),
                 'phone' => $validated['phone'],
-                'password' => Hash::make($validated['password']),
+                'password' => $validated['password'],
                 'role' => 'affiliate',
                 'is_active' => true,
             ]);
 
             // Assign role affiliate
             try {
-                $role = Role::firstOrCreate(['name' => 'affiliate', 'guard_name' => 'web']);
+                $role = Role::firstOrCreate(['company_id' => $targetCompanyId, 'name' => 'affiliate', 'guard_name' => 'web']);
                 $user->assignRole($role);
             } catch (\Exception $e) {
                 // Ignore fallback

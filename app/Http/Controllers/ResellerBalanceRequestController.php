@@ -13,6 +13,15 @@ use Carbon\Carbon;
 
 class ResellerBalanceRequestController extends Controller
 {
+    private function assertResellerInCurrentCompany(Reseller $reseller): void
+    {
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        $resellerCompanyId = (int) ($reseller->company_id ?: ($reseller->customer?->company_id ?: ($reseller->user?->company_id ?: 1)));
+        if ($resellerCompanyId !== $activeCompanyId) {
+            abort(403, 'Data reseller ini tidak termasuk dalam perusahaan yang sedang aktif.');
+        }
+    }
+
     /**
      * Ambil invoice kasbon/saldo reseller yang benar-benar cocok dengan ID request tertentu
      * (menghindari false-match substring seperti REQ-1 mengenai REQ-10/REQ-11).
@@ -174,6 +183,7 @@ class ResellerBalanceRequestController extends Controller
         DB::beginTransaction();
         try {
             $reseller = Reseller::with(['customer', 'user'])->whereKey($validated['reseller_id'])->lockForUpdate()->firstOrFail();
+            $this->assertResellerInCurrentCompany($reseller);
             $customer = $reseller->customer;
 
             if ($validated['payment_method'] === 'kasbon' && !$customer) {
@@ -191,6 +201,7 @@ class ResellerBalanceRequestController extends Controller
             $orderDateTime = $orderDate->copy()->setTimeFrom($now);
 
             $balanceRequest = new ResellerBalanceRequest([
+                'company_id' => $reseller->company_id ?: ($customer?->company_id ?: ($reseller->user?->company_id ?: 1)),
                 'reseller_id' => $reseller->id,
                 'amount' => $validated['amount'],
                 'payment_method' => $validated['payment_method'],
@@ -208,6 +219,7 @@ class ResellerBalanceRequestController extends Controller
             $reseller->save();
 
             $tx = new ResellerTransaction([
+                'company_id' => $reseller->company_id ?: ($customer?->company_id ?: ($reseller->user?->company_id ?: 1)),
                 'reseller_id' => $reseller->id,
                 'type' => 'credit',
                 'amount' => $validated['amount'],
@@ -270,6 +282,7 @@ class ResellerBalanceRequestController extends Controller
             }
 
             $reseller = Reseller::with(['customer', 'user'])->whereKey($lockedRequest->reseller_id)->lockForUpdate()->firstOrFail();
+            $this->assertResellerInCurrentCompany($reseller);
             $customer = $reseller->customer;
 
             $lockedRequest->update([
@@ -281,6 +294,7 @@ class ResellerBalanceRequestController extends Controller
             $reseller->save();
 
             ResellerTransaction::create([
+                'company_id' => $reseller->company_id ?: ($customer?->company_id ?: ($reseller->user?->company_id ?: 1)),
                 'reseller_id' => $reseller->id,
                 'type' => 'credit',
                 'amount' => $lockedRequest->amount,
@@ -346,7 +360,8 @@ class ResellerBalanceRequestController extends Controller
             $newAmount = (float) $validated['amount'];
             $oldAmount = (float) $balanceRequest->amount;
             $diff = $newAmount - $oldAmount;
-            $reseller = Reseller::withoutGlobalScopes()->lockForUpdate()->findOrFail($balanceRequest->reseller_id);
+            $reseller = Reseller::withoutGlobalScopes()->with(['customer', 'user'])->lockForUpdate()->findOrFail($balanceRequest->reseller_id);
+            $this->assertResellerInCurrentCompany($reseller);
 
             if ($balanceRequest->status === 'approved') {
                 if ($diff < 0 && ($reseller->balance + $diff) < 0) {
@@ -374,6 +389,7 @@ class ResellerBalanceRequestController extends Controller
                     $tx->save();
                 } else {
                     ResellerTransaction::create([
+                        'company_id' => $reseller->company_id ?: 1,
                         'reseller_id' => $reseller->id,
                         'type' => 'credit',
                         'amount' => $newAmount,
@@ -422,7 +438,10 @@ class ResellerBalanceRequestController extends Controller
         DB::beginTransaction();
         try {
             $balanceRequest = ResellerBalanceRequest::lockForUpdate()->findOrFail($balanceRequest->id);
-            $reseller = Reseller::withoutGlobalScopes()->lockForUpdate()->find($balanceRequest->reseller_id);
+            $reseller = Reseller::withoutGlobalScopes()->with(['customer', 'user'])->lockForUpdate()->find($balanceRequest->reseller_id);
+            if ($reseller) {
+                $this->assertResellerInCurrentCompany($reseller);
+            }
 
             // Jika statusnya sudah rejected, hapus record secara permanen
             if ($balanceRequest->status === 'rejected') {
@@ -476,6 +495,9 @@ class ResellerBalanceRequestController extends Controller
 
     public function reject(Request $request, ResellerBalanceRequest $balanceRequest)
     {
+        if ($balanceRequest->reseller) {
+            $this->assertResellerInCurrentCompany($balanceRequest->reseller);
+        }
         if ($balanceRequest->status !== 'pending') {
             return back()->with('error', 'Hanya permintaan berstatus pending yang bisa ditolak.');
         }
@@ -501,7 +523,8 @@ class ResellerBalanceRequestController extends Controller
             $newAmount = (float) $validated['amount'];
             $oldAmount = (float) $transaction->amount;
             $diff = $newAmount - $oldAmount;
-            $reseller = Reseller::withoutGlobalScopes()->lockForUpdate()->findOrFail($transaction->reseller_id);
+            $reseller = Reseller::withoutGlobalScopes()->with(['customer', 'user'])->lockForUpdate()->findOrFail($transaction->reseller_id);
+            $this->assertResellerInCurrentCompany($reseller);
 
             if ($transaction->type === 'credit') {
                 if ($diff < 0 && ($reseller->balance + $diff) < 0) {
@@ -564,7 +587,10 @@ class ResellerBalanceRequestController extends Controller
         try {
             $transaction = ResellerTransaction::lockForUpdate()->findOrFail($transaction->id);
             $adjustBalance = filter_var($request->input('adjust_balance', true), FILTER_VALIDATE_BOOLEAN);
-            $reseller = Reseller::withoutGlobalScopes()->lockForUpdate()->find($transaction->reseller_id);
+            $reseller = Reseller::withoutGlobalScopes()->with(['customer', 'user'])->lockForUpdate()->find($transaction->reseller_id);
+            if ($reseller) {
+                $this->assertResellerInCurrentCompany($reseller);
+            }
 
             if ($adjustBalance && $reseller) {
                 if ($transaction->type === 'credit') {

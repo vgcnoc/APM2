@@ -71,7 +71,8 @@ class FinancialReportController extends Controller
             return $p->invoice && $p->invoice->is_reseller_balance;
         })->sum('amount');
 
-        $totalRoyaltiOverride = (float) \App\Models\ResellerTransaction::where('reference_id', 'like', 'OVR-%')
+        $totalRoyaltiOverride = (float) \App\Models\ResellerTransaction::whereHas('reseller')
+            ->where('reference_id', 'like', 'OVR-%')
             ->whereBetween('created_at', [$startDate, $endDate])
             ->sum('amount');
 
@@ -863,11 +864,13 @@ class FinancialReportController extends Controller
         }
 
         $terbilang = \App\Support\NumberHelper::terbilangRupiah($amount);
-        $companyName = \App\Models\Setting::get('company_name', 'VIZBILL INTERNET & NETWORK');
-        $companyAddress = \App\Models\Setting::get('company_address', '');
-        $companyPhone = \App\Models\Setting::get('company_phone', '');
-        $companyEmail = \App\Models\Setting::get('company_email', '');
-        $companyLogo = \App\Models\Setting::get('company_logo', null);
+        $activeCompany = \App\Models\Company::find(\App\Models\Role::resolveActiveCompanyId());
+        $isBranch = $activeCompany && !$activeCompany->is_holding;
+        $companyName = $isBranch ? ($activeCompany->brand_name ?: $activeCompany->name) : \App\Models\Setting::get('company_name', 'VIZBILL INTERNET & NETWORK');
+        $companyAddress = $isBranch ? ($activeCompany->address ?? '') : \App\Models\Setting::get('company_address', '');
+        $companyPhone = $isBranch ? ($activeCompany->phone ?? '') : \App\Models\Setting::get('company_phone', '');
+        $companyEmail = $isBranch ? ($activeCompany->email ?? '') : \App\Models\Setting::get('company_email', '');
+        $companyLogo = $isBranch ? ($activeCompany->logo_url ?? null) : \App\Models\Setting::get('company_logo', null);
 
         return view('print.bukti-kas', compact(
             'type',

@@ -6492,8 +6492,35 @@ class CustomerController extends Controller
         return redirect()->back()->with('error', 'Pelanggan belum siap diaktivasi.');
     }
 
+    private function authorizeCustomerMutation(Request $request, Customer $customer, array $permissions, string $scopeModule = 'customers_all'): void
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(403, 'Akses tidak diizinkan.');
+        }
+
+        $roleStr = strtolower(trim((string) ($user->role ?? '')));
+        $isAdmin = in_array($roleStr, ['admin', 'super admin', 'superadmin', 'super-admin'], true)
+            || $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']);
+
+        if ($isAdmin) {
+            return;
+        }
+
+        $hasPerm = false;
+        foreach ($permissions as $perm) {
+            if ($user->can($perm)) {
+                $hasPerm = true;
+                break;
+            }
+        }
+        abort_unless($hasPerm, 403, 'Anda tidak memiliki izin untuk mengubah data pelanggan ini.');
+        abort_unless(DataScopeService::applyCustomerScope(Customer::query(), $user, $scopeModule)->whereKey($customer->id)->exists(), 403, 'Pelanggan ini berada di luar cakupan wilayah/tugas Anda.');
+    }
+
     public function updateOntInline(Request $request, Customer $customer)
     {
+        $this->authorizeCustomerMutation($request, $customer, ['menu_customers_installed', 'menu_customers_activation', 'menu_customers_all', 'customers_installed_ont_config', 'customers_activation_activate']);
         // Check if there are any pending material requests
         $pendingRequest = \App\Models\MaterialTransaction::where('customer_id', $customer->id)
             ->where('status', 'pending')
@@ -6597,6 +6624,7 @@ class CustomerController extends Controller
      */
     public function updateBookingInline(Request $request, Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerMutation($request, $customer, ['customers_booking_edit', 'menu_customers_booking', 'menu_customers_all'], 'customers_booking');
         $validated = $request->validate([
             'name' => 'nullable|string|max:255',
             'email' => [
@@ -6729,6 +6757,7 @@ class CustomerController extends Controller
      */
     public function quickUpdate(Request $request, Customer $customer)
     {
+        $this->authorizeCustomerMutation($request, $customer, ['menu_customers_all', 'customers_all_edit', 'menu_customers_booking', 'customers_booking_edit', 'menu_customers_survey', 'menu_customers_installed']);
         try {
             $request->validate([
                 'phone' => 'nullable|string|max:50',

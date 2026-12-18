@@ -13,12 +13,8 @@ export function usePermission() {
         const u = getUser();
         if (!u) return false;
 
-        // Superadmin bypass
-        const primaryRole = String(u.role || '').toLowerCase();
-        if (['admin', 'super admin', 'superadmin'].includes(primaryRole)) {
-            return true;
-        }
-
+        // Superadmin bypass (role utama maupun role Spatie)
+        const primaryRole = String(u.role || '').toLowerCase().trim();
         let roles = [];
         if (Array.isArray(u.roles)) roles = [...u.roles];
         else if (u.roles) roles = Object.values(u.roles);
@@ -26,7 +22,8 @@ export function usePermission() {
 
         const expandedRoles = [];
         roles.forEach(r => {
-            const str = String(r || '').toLowerCase().trim();
+            const rawName = typeof r === 'object' && r !== null ? (r.name || '') : r;
+            const str = String(rawName || '').toLowerCase().trim();
             if (str) {
                 expandedRoles.push(str);
                 if (str.includes('&')) {
@@ -39,6 +36,10 @@ export function usePermission() {
         });
 
         const normalizedRoles = Array.from(new Set(expandedRoles));
+        const adminNames = ['admin', 'super admin', 'superadmin', 'super-admin'];
+        if (adminNames.includes(primaryRole) || normalizedRoles.some(r => adminNames.includes(r))) {
+            return true;
+        }
 
         if (Array.isArray(role)) {
             return role.some(r => normalizedRoles.includes(String(r).toLowerCase().trim()));
@@ -52,7 +53,7 @@ export function usePermission() {
         if (!u) return false;
 
         // Superadmin / Admin bypass
-        if (hasRole('admin')) return true;
+        if (hasRole(['admin', 'super admin', 'superadmin', 'super-admin'])) return true;
 
         let perms = [];
         if (Array.isArray(u.permissions)) perms = u.permissions;

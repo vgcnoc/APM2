@@ -18,11 +18,31 @@ use Inertia\Inertia;
 
 class AttendanceLeaveController extends Controller
 {
+    private function authorizeLeaveAction(string $permission, ?Employee $targetEmployee = null): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(403, 'Silakan login terlebih dahulu.');
+        }
+
+        if (!AttendanceCalculatorService::isAttendanceHrdOrFinance($user) && !$user->can($permission)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengelola data Izin, Sakit & Alpha.');
+        }
+
+        if ($targetEmployee) {
+            $ownEmployee = AttendanceCalculatorService::resolveEmployeeForUser($user);
+            if ($ownEmployee && (int) $ownEmployee->id === (int) $targetEmployee->id && !AttendanceCalculatorService::isAttendanceAdmin($user)) {
+                abort(403, 'Anda tidak diperbolehkan menginput atau menghapus izin/sakit untuk diri sendiri.');
+            }
+        }
+    }
+
     /**
      * Tampilkan halaman daftar izin, sakit, dan alpha (Khusus HRD & Finance)
      */
     public function index(Request $request)
     {
+        $this->authorizeLeaveAction('menu_attendance_leaves');
         $nowJakarta = Carbon::now('Asia/Jakarta');
         $month = (int) $request->input('month', $nowJakarta->month);
         $year = (int) $request->input('year', $nowJakarta->year);
@@ -92,6 +112,8 @@ class AttendanceLeaveController extends Controller
      */
     public function store(Request $request)
     {
+        $this->authorizeLeaveAction('attendance_leaves_manage');
+
         $validated = $request->validate([
             'employee_id' => 'required|exists:employees,id',
             'start_date' => 'required|date',
@@ -111,6 +133,7 @@ class AttendanceLeaveController extends Controller
         ]);
 
         $employee = Employee::findOrFail($validated['employee_id']);
+        $this->authorizeLeaveAction('attendance_leaves_manage', $employee);
         if ($employee->status === 'resigned' || $employee->is_resigned) {
             return back()->with('error', "Karyawan {$employee->name} telah non-aktif/resigned.");
         }
@@ -244,6 +267,7 @@ class AttendanceLeaveController extends Controller
     public function destroy(AttendanceLeave $attendanceLeave)
     {
         $employee = $attendanceLeave->employee;
+        $this->authorizeLeaveAction('attendance_leaves_delete', $employee);
         $dateStr = $attendanceLeave->date->format('Y-m-d');
         $monthStr = $attendanceLeave->date->format('Y-m');
 
@@ -307,6 +331,7 @@ class AttendanceLeaveController extends Controller
      */
     public function syncPayroll(Request $request)
     {
+        $this->authorizeLeaveAction('attendance_leaves_manage');
         $nowJakarta = Carbon::now('Asia/Jakarta');
         $month = (int) $request->input('month', $nowJakarta->month);
         $year = (int) $request->input('year', $nowJakarta->year);

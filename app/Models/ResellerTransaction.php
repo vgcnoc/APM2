@@ -7,9 +7,10 @@ use Illuminate\Database\Eloquent\Model;
 
 class ResellerTransaction extends Model
 {
-    use HasFactory;
+    use HasFactory, \App\Traits\BelongsToCompany;
 
     protected $fillable = [
+        'company_id',
         'reseller_id',
         'type',
         'amount',

@@ -94,21 +94,33 @@ class SettingController extends Controller
         abort(403, 'Anda tidak memiliki akses ke menu Master Data.');
     }
 
+    protected function authorizeSuperAdmin(string $message = 'Hanya Super Admin Holding yang dapat mengakses pengaturan ini.'): void
+    {
+        $user = auth()->user();
+        if (!$user || !$user->isSuperAdmin()) {
+            abort(403, $message);
+        }
+    }
+
     public function branding()
     {
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        $activeCompany = \App\Models\Company::find($activeCompanyId);
+        $isBranch = $activeCompany && !$activeCompany->is_holding;
+
         $appLogo = Setting::get('app_logo');
         $appFavicon = Setting::get('app_favicon');
-        $companyLogo = Setting::get('company_logo');
+        $companyLogo = $isBranch ? ($activeCompany->logo_url ?? null) : Setting::get('company_logo');
         return Inertia::render('Settings/Branding', [
             'current_app_logo' => $appLogo ? asset('storage/' . $appLogo) : null,
             'current_app_favicon' => $appFavicon ? asset('storage/' . $appFavicon) : null,
             'current_company_logo' => $companyLogo ? asset('storage/' . $companyLogo) : null,
-            'current_app_name' => Setting::get('app_name', ''),
-            'company_name' => Setting::get('company_name', ''),
-            'company_address' => Setting::get('company_address', ''),
-            'company_phone' => Setting::get('company_phone', ''),
-            'company_email' => Setting::get('company_email', ''),
-            'company_website' => Setting::get('company_website', ''),
+            'current_app_name' => $isBranch ? ($activeCompany->brand_name ?: $activeCompany->name) : Setting::get('app_name', ''),
+            'company_name' => $isBranch ? ($activeCompany->brand_name ?: $activeCompany->name) : Setting::get('company_name', ''),
+            'company_address' => $isBranch ? ($activeCompany->address ?? '') : Setting::get('company_address', ''),
+            'company_phone' => $isBranch ? ($activeCompany->phone ?? '') : Setting::get('company_phone', ''),
+            'company_email' => $isBranch ? ($activeCompany->email ?? '') : Setting::get('company_email', ''),
+            'company_website' => $isBranch ? ($activeCompany->website ?? '') : Setting::get('company_website', ''),
             'hotspot_dns_name' => Setting::get('hotspot_dns_name', ''),
             'default_theme' => self::resolveAppTheme(),
         ]);
@@ -173,6 +185,7 @@ class SettingController extends Controller
 
     public function payroll()
     {
+        $this->authorizeSuperAdmin('Hanya Super Admin Holding yang dapat melihat pengaturan gaji & disbursement.');
         return Inertia::render('Settings/Payroll', [
             'payroll_cutoff_date' => Setting::get('payroll_cutoff_date', '1'),
             'payroll_payment_date' => Setting::get('payroll_payment_date', Setting::get('payroll_disbursement_date', '13')),
@@ -202,6 +215,7 @@ class SettingController extends Controller
 
     public function updatePayroll(Request $request)
     {
+        $this->authorizeSuperAdmin('Hanya Super Admin Holding yang dapat mengubah pengaturan gaji & disbursement.');
         $request->validate([
             'payroll_cutoff_date' => 'required|integer|min:1|max:28',
             'payroll_payment_date' => 'required|integer|min:1|max:28',
@@ -307,6 +321,7 @@ class SettingController extends Controller
 
     public function testXendit(Request $request)
     {
+        $this->authorizeSuperAdmin();
         $apiKey = $request->input('api_key') ?: Setting::get('xendit_secret_key');
         $service = new \App\Services\XenditDisbursementService();
         $result = $service->testConnection($apiKey);
@@ -315,6 +330,7 @@ class SettingController extends Controller
 
     public function testFlip(Request $request)
     {
+        $this->authorizeSuperAdmin();
         $secretKey = $request->input('secret_key') ?: Setting::get('flip_secret_key');
         $environment = $request->input('environment') ?: Setting::get('flip_environment', 'sandbox');
         $service = new \App\Services\FlipDisbursementService();
@@ -324,6 +340,7 @@ class SettingController extends Controller
 
     public function testDuitku(Request $request)
     {
+        $this->authorizeSuperAdmin();
         $merchantCode = $request->input('merchant_code') ?: Setting::get('duitku_merchant_code', Setting::get('duitku_merchant_id'));
         $apiKey = $request->input('api_key') ?: Setting::get('duitku_disbursement_api_key', Setting::get('duitku_api_key'));
         $environment = $request->input('environment') ?: Setting::get('duitku_disbursement_environment', Setting::get('duitku_environment', 'sandbox'));
@@ -334,6 +351,7 @@ class SettingController extends Controller
 
     public function attendance()
     {
+        $this->authorizeSuperAdmin('Hanya Super Admin Holding yang dapat melihat pengaturan absensi & penalti.');
         return Inertia::render('Settings/Attendance', [
             'settings' => [
                 'attendance_late_enabled' => Setting::get('attendance_late_enabled', '1') === '1',
@@ -439,6 +457,7 @@ class SettingController extends Controller
 
     public function updateAttendance(Request $request)
     {
+        $this->authorizeSuperAdmin('Hanya Super Admin Holding yang dapat mengubah pengaturan absensi & penalti.');
         $request->validate([
             'attendance_late_enabled' => 'nullable|boolean',
             'attendance_late_amount' => 'required|numeric|min:0',
@@ -733,6 +752,12 @@ class SettingController extends Controller
             'invoice_template' => ['nullable', 'string', 'in:' . implode(',', self::VALID_INVOICE_TEMPLATES)],
         ]);
 
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        $isSuperAdmin = auth()->user()?->isSuperAdmin() ?? false;
+        if ($activeCompanyId > 1 && !$isSuperAdmin) {
+            abort(403, 'Hanya Super Admin Holding yang dapat mengubah konfigurasi billing pusat.');
+        }
+
         if ($request->has('billing_cycle')) {
             Setting::set('billing_cycle', $request->billing_cycle);
         }
@@ -826,7 +851,7 @@ class SettingController extends Controller
     {
         $template = \App\Services\MikrotikHotspotTemplateService::resolveTemplateName($request->query('template'));
         $html = $tplService->renderLoginHtml(
-            auth()->user()?->company_id,
+            \App\Models\Role::resolveActiveCompanyId(),
             true,
             $request->getSchemeAndHttpHost(),
             $template
@@ -840,7 +865,7 @@ class SettingController extends Controller
 
     public function downloadHotspotTemplate(Request $request, \App\Services\MikrotikHotspotTemplateService $tplService)
     {
-        $companyId = auth()->user()?->company_id;
+        $companyId = \App\Models\Role::resolveActiveCompanyId();
         $origin = $request->getSchemeAndHttpHost();
         $template = \App\Services\MikrotikHotspotTemplateService::resolveTemplateName($request->query('template'));
 
@@ -954,78 +979,122 @@ class SettingController extends Controller
             'app_theme' => ['nullable', 'string', 'in:' . implode(',', self::VALID_THEMES)],
         ]);
 
-        if ($request->filled('app_theme')) {
-            Setting::set('app_theme', $request->input('app_theme'));
-        }
-        if ($request->has('app_name')) Setting::set('app_name', $request->app_name ?? '');
-        if ($request->has('company_name')) Setting::set('company_name', $request->company_name ?? '');
-        if ($request->has('company_address')) Setting::set('company_address', $request->company_address ?? '');
-        if ($request->has('company_phone')) Setting::set('company_phone', $request->company_phone ?? '');
-        if ($request->has('company_email')) Setting::set('company_email', $request->company_email ?? '');
-        if ($request->has('company_website')) Setting::set('company_website', $request->company_website ?? '');
-        if ($request->has('hotspot_dns_name')) Setting::set('hotspot_dns_name', trim((string) ($request->hotspot_dns_name ?? '')));
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        $activeCompany = \App\Models\Company::find($activeCompanyId);
+        $isBranch = $activeCompany && !$activeCompany->is_holding;
 
-        // Handle App Logo
-        if ($request->boolean('remove_app_logo')) {
-            $oldLogo = Setting::get('app_logo');
-            if ($oldLogo && Storage::disk('public')->exists($oldLogo)) {
-                Storage::disk('public')->delete($oldLogo);
+        if ($isBranch) {
+            if ($request->filled('app_theme')) {
+                Setting::set('app_theme', $request->input('app_theme'));
             }
-            Setting::set('app_logo', null);
-        } elseif ($request->hasFile('app_logo')) {
-            $oldLogo = Setting::get('app_logo');
-            if ($oldLogo && Storage::disk('public')->exists($oldLogo)) {
-                Storage::disk('public')->delete($oldLogo);
+            $branchUpdate = [];
+            if ($request->has('company_name')) {
+                $compName = trim((string) ($request->company_name ?? ''));
+                if ($compName !== '') {
+                    $branchUpdate['name'] = $compName;
+                    $branchUpdate['brand_name'] = $compName;
+                }
             }
-            $path = $request->file('app_logo')->store('logos', 'public');
-            Setting::set('app_logo', $path);
-        }
+            if ($request->has('company_address')) $branchUpdate['address'] = $request->company_address ?? '';
+            if ($request->has('company_phone')) $branchUpdate['phone'] = $request->company_phone ?? '';
+            if ($request->has('company_email')) $branchUpdate['email'] = $request->company_email ?? '';
+            if ($request->has('company_website')) $branchUpdate['website'] = $request->company_website ?? '';
+            if ($request->boolean('remove_company_logo')) {
+                $oldLogo = $activeCompany->logo_url;
+                if ($oldLogo && Storage::disk('public')->exists($oldLogo)) {
+                    Storage::disk('public')->delete($oldLogo);
+                }
+                $branchUpdate['logo_url'] = null;
+            } elseif ($request->hasFile('company_logo')) {
+                $oldLogo = $activeCompany->logo_url;
+                if ($oldLogo && Storage::disk('public')->exists($oldLogo)) {
+                    Storage::disk('public')->delete($oldLogo);
+                }
+                $branchUpdate['logo_url'] = $request->file('company_logo')->store('logos', 'public');
+            }
+            if (!empty($branchUpdate)) {
+                $activeCompany->update($branchUpdate);
+                \Illuminate\Support\Facades\Cache::forget("inertia_company_{$activeCompany->id}");
+                \Illuminate\Support\Facades\Cache::forget('inertia_all_active_companies');
+            }
+        } else {
+            if ($request->filled('app_theme')) {
+                Setting::set('app_theme', $request->input('app_theme'));
+            }
+            if ($request->has('app_name')) Setting::set('app_name', $request->app_name ?? '');
+            if ($request->has('company_name')) Setting::set('company_name', $request->company_name ?? '');
+            if ($request->has('company_address')) Setting::set('company_address', $request->company_address ?? '');
+            if ($request->has('company_phone')) Setting::set('company_phone', $request->company_phone ?? '');
+            if ($request->has('company_email')) Setting::set('company_email', $request->company_email ?? '');
+            if ($request->has('company_website')) Setting::set('company_website', $request->company_website ?? '');
+            if ($request->has('hotspot_dns_name')) Setting::set('hotspot_dns_name', trim((string) ($request->hotspot_dns_name ?? '')));
 
-        // Handle App Favicon
-        if ($request->boolean('remove_app_favicon')) {
-            $oldFavicon = Setting::get('app_favicon');
-            if ($oldFavicon && Storage::disk('public')->exists($oldFavicon)) {
-                Storage::disk('public')->delete($oldFavicon);
+            // Handle App Logo
+            if ($request->boolean('remove_app_logo')) {
+                $oldLogo = Setting::get('app_logo');
+                if ($oldLogo && Storage::disk('public')->exists($oldLogo)) {
+                    Storage::disk('public')->delete($oldLogo);
+                }
+                Setting::set('app_logo', null);
+            } elseif ($request->hasFile('app_logo')) {
+                $oldLogo = Setting::get('app_logo');
+                if ($oldLogo && Storage::disk('public')->exists($oldLogo)) {
+                    Storage::disk('public')->delete($oldLogo);
+                }
+                $path = $request->file('app_logo')->store('logos', 'public');
+                Setting::set('app_logo', $path);
             }
-            Setting::set('app_favicon', null);
-        } elseif ($request->hasFile('app_favicon')) {
-            $oldFavicon = Setting::get('app_favicon');
-            if ($oldFavicon && Storage::disk('public')->exists($oldFavicon)) {
-                Storage::disk('public')->delete($oldFavicon);
-            }
-            $favPath = $request->file('app_favicon')->store('logos', 'public');
-            Setting::set('app_favicon', $favPath);
-        }
 
-        // Handle Company Logo
-        if ($request->boolean('remove_company_logo')) {
-            $oldCompLogo = Setting::get('company_logo');
-            if ($oldCompLogo && Storage::disk('public')->exists($oldCompLogo)) {
-                Storage::disk('public')->delete($oldCompLogo);
+            // Handle App Favicon
+            if ($request->boolean('remove_app_favicon')) {
+                $oldFavicon = Setting::get('app_favicon');
+                if ($oldFavicon && Storage::disk('public')->exists($oldFavicon)) {
+                    Storage::disk('public')->delete($oldFavicon);
+                }
+                Setting::set('app_favicon', null);
+            } elseif ($request->hasFile('app_favicon')) {
+                $oldFavicon = Setting::get('app_favicon');
+                if ($oldFavicon && Storage::disk('public')->exists($oldFavicon)) {
+                    Storage::disk('public')->delete($oldFavicon);
+                }
+                $favPath = $request->file('app_favicon')->store('logos', 'public');
+                Setting::set('app_favicon', $favPath);
             }
-            Setting::set('company_logo', null);
-        } elseif ($request->hasFile('company_logo')) {
-            $oldCompLogo = Setting::get('company_logo');
-            if ($oldCompLogo && Storage::disk('public')->exists($oldCompLogo)) {
-                Storage::disk('public')->delete($oldCompLogo);
-            }
-            $compPath = $request->file('company_logo')->store('logos', 'public');
-            Setting::set('company_logo', $compPath);
-        }
 
-        // Sinkronkan identitas perusahaan pusat (Company ID 1) dengan company_name di Pengaturan Branding
-        $holding = \App\Models\Company::find(1);
-        if ($holding) {
-            $compName = trim((string) Setting::get('company_name', $holding->name));
-            $holding->update([
-                'name' => $compName ?: $holding->name,
-                'brand_name' => $compName ?: $holding->brand_name,
-                'address' => Setting::get('company_address', $holding->address),
-                'phone' => Setting::get('company_phone', $holding->phone),
-                'email' => Setting::get('company_email', $holding->email),
-                'website' => Setting::get('company_website', $holding->website),
-                'logo_url' => Setting::get('company_logo', $holding->logo_url),
-            ]);
+            // Handle Company Logo
+            if ($request->boolean('remove_company_logo')) {
+                $oldCompLogo = Setting::get('company_logo');
+                if ($oldCompLogo && Storage::disk('public')->exists($oldCompLogo)) {
+                    Storage::disk('public')->delete($oldCompLogo);
+                }
+                Setting::set('company_logo', null);
+            } elseif ($request->hasFile('company_logo')) {
+                $oldCompLogo = Setting::get('company_logo');
+                if ($oldCompLogo && Storage::disk('public')->exists($oldCompLogo)) {
+                    Storage::disk('public')->delete($oldCompLogo);
+                }
+                $compPath = $request->file('company_logo')->store('logos', 'public');
+                Setting::set('company_logo', $compPath);
+            }
+
+            // Sinkronkan identitas perusahaan pusat (Holding)
+            $holding = $activeCompany ?: \App\Models\Company::holding();
+            if ($holding) {
+                $compName = trim((string) Setting::get('company_name', $holding->name));
+                $holding->update([
+                    'name' => $compName ?: $holding->name,
+                    'brand_name' => $compName ?: $holding->brand_name,
+                    'address' => Setting::get('company_address', $holding->address),
+                    'phone' => Setting::get('company_phone', $holding->phone),
+                    'email' => Setting::get('company_email', $holding->email),
+                    'website' => Setting::get('company_website', $holding->website),
+                    'logo_url' => Setting::get('company_logo', $holding->logo_url),
+                ]);
+                \Illuminate\Support\Facades\Cache::forget("inertia_company_{$holding->id}");
+                \Illuminate\Support\Facades\Cache::forget('company_holding_record');
+                \Illuminate\Support\Facades\Cache::forget('inertia_company_holding');
+                \Illuminate\Support\Facades\Cache::forget('inertia_all_active_companies');
+            }
         }
 
         if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
@@ -1051,6 +1120,7 @@ class SettingController extends Controller
 
     public function apiTest(Request $request)
     {
+        $this->authorizeSuperAdmin('Hanya Super Admin Holding yang dapat menguji koneksi API eksternal.');
         $settings = json_decode(file_exists(storage_path('app/settings.json')) ? file_get_contents(storage_path('app/settings.json')) : '{}', true);
         if (empty($settings['app_lk_url'])) {
             return response()->json(['status' => 'error', 'message' => 'URL App-LK belum dikonfigurasi.']);
@@ -1070,6 +1140,7 @@ class SettingController extends Controller
 
     public function apiSync(Request $request)
     {
+        $this->authorizeSuperAdmin('Hanya Super Admin Holding yang dapat melakukan sinkronisasi API eksternal.');
         $settings = json_decode(file_exists(storage_path('app/settings.json')) ? file_get_contents(storage_path('app/settings.json')) : '{}', true);
         if (empty($settings['app_lk_url'])) {
             return response()->json(['status' => 'error', 'message' => 'URL App-LK belum dikonfigurasi.']);
@@ -1107,7 +1178,7 @@ class SettingController extends Controller
                         
                         $salesId = $cust['sales_id'] ?? null;
                         if ($salesId) {
-                            $user = \App\Models\User::find($salesId);
+                            $user = \App\Models\User::forCurrentCompany()->find($salesId);
                             if (!$user) $salesId = null;
                         }
 

@@ -9,6 +9,43 @@ use Inertia\Response;
 
 class InvoiceController extends Controller
 {
+    private function isInvoiceAdmin(?\App\Models\User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        $roleStr = strtolower(trim((string) ($user->role ?? '')));
+        if (in_array($roleStr, ['admin', 'super admin', 'superadmin', 'super-admin', 'finance', 'keuangan'], true)) {
+            return true;
+        }
+
+        return $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin', 'finance', 'keuangan']);
+    }
+
+    private function authorizeInvoiceAction(string $permission, ?Invoice $invoice = null): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(403, 'Akses tidak diizinkan.');
+        }
+
+        if (!$this->isInvoiceAdmin($user) && !$user->can($permission)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk tindakan invoice ini.');
+        }
+
+        if ($invoice && !$this->isInvoiceAdmin($user) && !$user->can('invoices_view_all') && !$user->can('customer_billing_view_all')) {
+            if ($invoice->customer_id) {
+                $allowed = \App\Services\DataScopeService::applyCustomerScope(\App\Models\Customer::query(), $user, 'invoices')
+                    ->whereKey($invoice->customer_id)
+                    ->exists();
+                if (!$allowed) {
+                    abort(403, 'Anda tidak memiliki akses wilayah untuk tagihan pelanggan ini.');
+                }
+            }
+        }
+    }
+
     public function index(Request $request): Response
     {
         $today = now()->startOfDay();
@@ -484,6 +521,7 @@ class InvoiceController extends Controller
 
     public function pay(Request $request, Invoice $invoice, \App\Services\RadiusService $radius)
     {
+        $this->authorizeInvoiceAction('invoices_pay', $invoice);
         $request->validate([
             'amount' => 'required|numeric|min:1',
             'method' => 'required|string',
@@ -519,36 +557,78 @@ class InvoiceController extends Controller
 
     public function rollback(Invoice $invoice)
     {
+        $this->authorizeInvoiceAction('invoices_rollback', $invoice);
+
+        if ($invoice->is_reseller_balance) {
+            return back()->with('error', 'Tagihan saldo/kasbon reseller harus di-rollback melalui menu Penagihan Reseller.');
+        }
+
         \Illuminate\Support\Facades\DB::beginTransaction();
         try {
-            $paymentIds = $invoice->payments()->pluck('id');
-            foreach ($paymentIds as $pid) {
-                \App\Models\Incentive::where('reference_id', 'payment_' . $pid)
-                    ->where('status', 'pending')
-                    ->delete();
+            $lockedInvoice = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            $payments = $lockedInvoice->payments()->lockForUpdate()->get();
+            if ($payments->isEmpty()) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('info', 'Tagihan ini tidak memiliki riwayat pembayaran untuk dibatalkan.');
             }
 
-            // Hapus semua record pembayaran terkait invoice ini
-            $invoice->payments()->delete();
+            $oldStatus = $lockedInvoice->status;
+            foreach ($payments as $payment) {
+                \App\Models\Incentive::where('reference_id', 'payment_' . $payment->id)
+                    ->where('status', 'pending')
+                    ->delete();
+
+                // Jika dibayar via saldo loket reseller, kembalikan saldo modal yang terpotong
+                if ($payment->status === 'verified' && $payment->payment_method === 'reseller_balance') {
+                    $debitTx = $lockedInvoice->invoice_number
+                        ? \App\Models\ResellerTransaction::where('type', 'debit')
+                            ->where('reference_id', $lockedInvoice->invoice_number)
+                            ->lockForUpdate()
+                            ->first()
+                        : null;
+                    $reseller = $debitTx
+                        ? \App\Models\Reseller::withoutGlobalScopes()->lockForUpdate()->find($debitTx->reseller_id)
+                        : ($payment->collected_by
+                            ? \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $payment->collected_by)->lockForUpdate()->first()
+                            : null);
+
+                    if ($reseller) {
+                        $refundAmount = $debitTx ? (float) $debitTx->amount : (float) $payment->amount;
+                        $reseller->balance = (float) $reseller->balance + $refundAmount;
+                        $reseller->save();
+
+                        \App\Models\ResellerTransaction::create([
+                            'company_id' => $reseller->company_id ?: ($lockedInvoice->company_id ?: 1),
+                            'reseller_id' => $reseller->id,
+                            'type' => 'credit',
+                            'amount' => $refundAmount,
+                            'description' => "Refund Rollback Tagihan #{$lockedInvoice->invoice_number}",
+                            'reference_id' => 'RBK-' . ($lockedInvoice->invoice_number ?: $lockedInvoice->id) . '-' . $payment->id,
+                        ]);
+                    }
+                }
+
+                $payment->delete();
+            }
 
             // Kembalikan status invoice menjadi belum lunas
-            $invoice->update([
+            $lockedInvoice->update([
                 'status' => 'unpaid',
             ]);
 
             \App\Models\AuditLog::createLog(
                 'Rollback Pembayaran Tagihan',
-                $invoice,
-                'paid',
+                $lockedInvoice,
+                $oldStatus,
                 'unpaid',
-                "Pembayaran tagihan #{$invoice->invoice_number} dibatalkan / di-rollback oleh " . (auth()->user()?->name ?? 'Petugas')
+                "Pembayaran tagihan #{$lockedInvoice->invoice_number} dibatalkan / di-rollback oleh " . (auth()->user()?->name ?? 'Petugas')
             );
 
             \Illuminate\Support\Facades\DB::commit();
 
-            if ($invoice->customer) {
+            if ($lockedInvoice->customer) {
                 try {
-                    app(\App\Services\BillingIsolationService::class)->reconcile($invoice->customer);
+                    app(\App\Services\BillingIsolationService::class)->reconcile($lockedInvoice->customer);
                 } catch (\Throwable $e) {
                     \Log::warning('[BILLING] Reconcile on rollback error: ' . $e->getMessage());
                 }
@@ -563,6 +643,7 @@ class InvoiceController extends Controller
 
     public function promise(Request $request, Invoice $invoice, \App\Services\RadiusService $radius)
     {
+        $this->authorizeInvoiceAction('invoices_promise', $invoice);
         $request->validate([
             'promise_date' => 'nullable|date',
             'notes' => 'nullable|string|max:500',
@@ -838,12 +919,14 @@ class InvoiceController extends Controller
 
     public function destroy(Invoice $invoice)
     {
+        $this->authorizeInvoiceAction('invoices_delete', $invoice);
         $invoice->delete();
         return back()->with('success', 'Tagihan berhasil dihapus.');
     }
 
     public function stopSementara(Request $request, Invoice $invoice, \App\Services\RadiusService $radius)
     {
+        $this->authorizeInvoiceAction('invoices_stop_sementara', $invoice);
         $request->validate([
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
@@ -1294,6 +1377,7 @@ class InvoiceController extends Controller
      */
     public function changePackage(Request $request, Invoice $invoice, \App\Services\RadiusService $radius)
     {
+        $this->authorizeInvoiceAction('invoices_change_package', $invoice);
         $request->validate([
             'new_package_id' => 'required|exists:internet_packages,id',
             'billing_action' => 'required|in:prorata_diff,replace_invoice,next_month_only',
@@ -1352,7 +1436,7 @@ class InvoiceController extends Controller
             }
 
             // Pemakaian ke depan (Paket Baru): Dari effectiveDate s/d cycleEndDate
-            $futureDays = max(1, $totalCycleDays - $pastDays);
+            $futureDays = max(0, $totalCycleDays - $pastDays);
 
             // Perhitungan Biaya Prorata
             $pastAmount = $pastDays > 0 ? (int) round(($oldPrice / $totalCycleDays) * $pastDays) : 0;
@@ -1444,10 +1528,14 @@ class InvoiceController extends Controller
                 }
             }
         } elseif ($request->billing_action === 'replace_invoice') {
+            if (in_array($invoice->status, ['paid', 'partial'], true) || $invoice->payments()->where('status', 'verified')->exists()) {
+                return back()->withErrors(['error' => 'Aksi Ubah Nominal Penuh tidak dapat digunakan pada tagihan yang sudah lunas atau memiliki pembayaran masuk. Gunakan Prorata atau Rollback pembayaran terlebih dahulu.']);
+            }
             $taxPpn = (float) ($customer->tax_ppn ?? \App\Models\Setting::get('tax_ppn', '0'));
             $effectiveNewPrice = (int) round($taxPpn > 0 ? $newPrice + ($newPrice * ($taxPpn / 100)) : $newPrice);
             if (in_array($invoice->status, ['unpaid', 'partial', 'overdue'])) {
                 $invoice->amount = $effectiveNewPrice;
+                $invoice->is_prorata = false;
                 $invoice->billing_type = $actionType;
                 $noteAppend = "{$actionLabel} ke {$newPackage->name} (Nominal tagihan diubah ke tarif penuh paket baru)";
                 $invoice->notes = $invoice->notes ? $invoice->notes . ' | ' . $noteAppend : $noteAppend;

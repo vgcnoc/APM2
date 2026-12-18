@@ -783,6 +783,26 @@ class InfrastructureWorkOrderController extends Controller
         return redirect()->back()->with('success', 'Permintaan tambahan material berhasil diajukan ke Gudang / Ka. Teknisi.');
     }
 
+    protected function assertWorkOrderScope(InfrastructureWorkOrder $workOrder): void
+    {
+        $user = Auth::user();
+        if (!$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->can('infrastructure_work_orders_view_all')) {
+            return;
+        }
+        if ($user->can('infrastructure_work_orders_view_area')) {
+            $areaIds = array_map('intval', $user->getAccessibleAreaIds());
+            if (!$workOrder->area_id || !in_array((int) $workOrder->area_id, $areaIds, true)) {
+                abort(403, 'Anda tidak memiliki akses ke penugasan di area ini.');
+            }
+            return;
+        }
+        $isAssigned = (int) $workOrder->technician_id === (int) $user->id
+            || $workOrder->technicians()->where('users.id', $user->id)->exists();
+        if (!$isAssigned) {
+            abort(403, 'Anda tidak memiliki akses ke penugasan ini.');
+        }
+    }
+
     /**
      * Ka. Teknisi / Gudang / Admin: Setujui Permintaan Tambahan Material.
      */
@@ -790,6 +810,10 @@ class InfrastructureWorkOrderController extends Controller
     {
         if (!Auth::user()->can('infrastructure_work_orders_review_material') && !Auth::user()->hasRole('admin')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menyetujui permintaan tambahan material.');
+        }
+        $this->assertWorkOrderScope($workOrder);
+        if ((int) $materialRequest->work_order_id !== (int) $workOrder->id) {
+            abort(404, 'Permintaan material tidak sesuai dengan penugasan kerja ini.');
         }
 
         $validated = $request->validate([
@@ -878,9 +902,9 @@ class InfrastructureWorkOrderController extends Controller
                 'reviewed_by' => Auth::id(),
                 'reviewed_at' => now(),
             ]);
-        });
 
-        return redirect()->back()->with('success', 'Permintaan tambahan material berhasil disetujui dan stok telah dialokasikan.');
+            return redirect()->back()->with('success', 'Permintaan tambahan material berhasil disetujui dan stok telah dialokasikan.');
+        });
     }
 
     /**
@@ -891,19 +915,30 @@ class InfrastructureWorkOrderController extends Controller
         if (!Auth::user()->can('infrastructure_work_orders_review_material') && !Auth::user()->hasRole('admin')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menolak permintaan tambahan material.');
         }
+        $this->assertWorkOrderScope($workOrder);
+        if ((int) $materialRequest->work_order_id !== (int) $workOrder->id) {
+            abort(404, 'Permintaan material tidak sesuai dengan penugasan kerja ini.');
+        }
 
         $validated = $request->validate([
             'reason' => 'required|string|max:500',
         ]);
 
-        $materialRequest->update([
-            'status' => 'rejected',
-            'reviewed_by' => Auth::id(),
-            'reviewed_at' => now(),
-            'rejection_reason' => $validated['reason'],
-        ]);
+        return DB::transaction(function () use ($materialRequest, $validated) {
+            $lockedReq = InfrastructureWorkOrderMaterialRequest::where('id', $materialRequest->id)->lockForUpdate()->first();
+            if (!$lockedReq || $lockedReq->status !== 'pending') {
+                return redirect()->back()->with('error', 'Permintaan material ini sudah diproses sebelumnya.');
+            }
 
-        return redirect()->back()->with('success', 'Permintaan tambahan material telah ditolak.');
+            $lockedReq->update([
+                'status' => 'rejected',
+                'reviewed_by' => Auth::id(),
+                'reviewed_at' => now(),
+                'rejection_reason' => $validated['reason'],
+            ]);
+
+            return redirect()->back()->with('success', 'Permintaan tambahan material telah ditolak.');
+        });
     }
 
     /**

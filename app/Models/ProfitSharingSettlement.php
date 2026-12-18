@@ -8,11 +8,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ProfitSharingSettlement extends Model
 {
-    use HasFactory;
+    use HasFactory, \App\Traits\BelongsToCompany;
 
     protected $table = 'profit_sharing_settlements';
 
+    protected $appends = ['period_label'];
+
     protected $fillable = [
+        'company_id',
         'settlement_number',
         'partnership_id',
         'period_month',

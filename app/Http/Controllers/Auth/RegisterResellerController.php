@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
-use Spatie\Permission\Models\Role;
+use App\Models\Role;
 
 class RegisterResellerController extends Controller
 {
@@ -148,22 +148,27 @@ class RegisterResellerController extends Controller
                 ? "{$validated['name']} ({$validated['store_name']})" 
                 : $validated['name'];
 
+            $areaId = !empty($validated['area_id']) ? (int) $validated['area_id'] : null;
+            if ($areaId && !Area::withoutGlobalScopes()->where('id', $areaId)->where('company_id', $targetCompanyId)->exists()) {
+                $areaId = null;
+            }
+
             // 1. Buat User Reseller
             $user = User::create([
                 'company_id' => $targetCompanyId,
                 'name' => $displayName,
                 'email' => strtolower(trim($validated['email'])),
                 'phone' => $validated['phone'],
-                'password' => Hash::make($validated['password']),
+                'password' => $validated['password'],
                 'role' => 'reseller',
-                'area_id' => $validated['area_id'] ?? null,
+                'area_id' => $areaId,
                 'address' => $validated['address'],
                 'is_active' => !$requireApproval, // Jika require_approval true, user nonaktif hingga disetujui admin
             ]);
 
             // Assign Spatie Role jika ada
             try {
-                $resellerRole = Role::firstOrCreate(['name' => 'reseller', 'guard_name' => 'web']);
+                $resellerRole = Role::firstOrCreate(['company_id' => $targetCompanyId, 'name' => 'reseller', 'guard_name' => 'web']);
                 $user->assignRole($resellerRole);
             } catch (\Exception $e) {}
 

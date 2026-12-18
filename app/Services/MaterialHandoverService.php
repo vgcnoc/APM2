@@ -234,6 +234,9 @@ class MaterialHandoverService
             if (!$lockedTrx) {
                 throw new \Exception("Transaksi tidak ditemukan.");
             }
+            if ($lockedTrx->type !== 'in') {
+                throw new \Exception("Tipe transaksi tidak valid untuk serah terima masuk.");
+            }
             if ($lockedTrx->handover_status === 'received' || $lockedTrx->status === 'approved') {
                 return $lockedTrx; // Sudah pernah diproses, hindari penambahan stok ganda
             }
@@ -385,6 +388,9 @@ class MaterialHandoverService
             if (!$lockedTrx) {
                 throw new \Exception("Transaksi tidak ditemukan.");
             }
+            if ($lockedTrx->type !== 'in') {
+                throw new \Exception("Tipe transaksi tidak valid untuk serah terima masuk.");
+            }
             if ($lockedTrx->handover_status === 'received' || $lockedTrx->status === 'approved') {
                 throw new \Exception("Transaksi sudah disetujui/diterima, tidak dapat ditolak secara langsung.");
             }
@@ -491,6 +497,9 @@ class MaterialHandoverService
             $lockedTrx = MaterialTransaction::where('id', $transaction->id)->lockForUpdate()->first();
             if (!$lockedTrx) {
                 throw new \Exception("Transaksi permintaan tidak ditemukan.");
+            }
+            if ($lockedTrx->type !== 'out') {
+                throw new \Exception("Tipe transaksi tidak valid untuk persetujuan permintaan keluar.");
             }
             if ($lockedTrx->status === 'approved') {
                 return $lockedTrx; // Sudah pernah disetujui, hindari pemotongan ganda
@@ -612,6 +621,9 @@ class MaterialHandoverService
             $lockedTrx = MaterialTransaction::where('id', $transaction->id)->lockForUpdate()->first();
             if (!$lockedTrx) {
                 throw new \Exception("Transaksi permintaan tidak ditemukan.");
+            }
+            if ($lockedTrx->type !== 'out') {
+                throw new \Exception("Tipe transaksi tidak valid untuk persetujuan permintaan keluar.");
             }
             if ($lockedTrx->status === 'approved') {
                 throw new \Exception("Permintaan sudah disetujui, tidak dapat ditolak.");

@@ -1147,11 +1147,29 @@ class ChronicMonitoringController extends Controller
             return back()->with('error', 'Pilih pelanggan yang akan dikunjungi terlebih dahulu.');
         }
 
+        $customers = Customer::with(['ont.odp'])->whereIn('id', $targetCustomerIds)->get();
+        $user = auth()->user();
+        $isGlobal = $user && (
+            $user->hasRole('admin') ||
+            $user->hasRole('super admin') ||
+            $user->role === 'admin' ||
+            $user->can('chronic_monitoring_view_all')
+        );
+        if ($user && !$isGlobal) {
+            $accessibleAreaIds = array_map('intval', $user->getAccessibleAreaIds());
+            $customers = $customers->filter(function ($cust) use ($accessibleAreaIds) {
+                $custAreaId = (int) ($cust->area_id ?: $cust->ont?->odp?->area_id ?: 0);
+                return $custAreaId > 0 && in_array($custAreaId, $accessibleAreaIds, true);
+            })->values();
+            if ($customers->isEmpty()) {
+                abort(403, 'Anda tidak memiliki hak akses area untuk menjadwalkan kunjungan pelanggan tersebut.');
+            }
+        }
+
         try {
             DB::beginTransaction();
 
             $createdVisits = [];
-            $customers = Customer::with(['ont.odp'])->whereIn('id', $targetCustomerIds)->get();
 
             foreach ($customers as $customer) {
                 $visit = CustomerSocializationVisit::create([
@@ -1199,11 +1217,27 @@ class ChronicMonitoringController extends Controller
         }
     }
 
+    protected function assertVisitScope(CustomerSocializationVisit $visit): void
+    {
+        $user = auth()->user();
+        if (!$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->can('chronic_monitoring_view_all')) {
+            return;
+        }
+        $accessibleAreaIds = array_map('intval', $user->getAccessibleAreaIds());
+        $isAssignedOfficer = $visit->officers()->where('users.id', $user->id)->exists();
+        $areaAllowed = $visit->area_id && in_array((int) $visit->area_id, $accessibleAreaIds, true);
+        if (!$areaAllowed && !$isAssignedOfficer) {
+            abort(403, 'Anda tidak memiliki hak akses area untuk kunjungan sosialisasi ini.');
+        }
+    }
+
     /**
      * Simpan / Update Laporan Hasil Kunjungan Sosialisasi dari Rumah Pelanggan
      */
     public function updateVisitReport(Request $request, CustomerSocializationVisit $visit)
     {
+        $this->assertVisitScope($visit);
+
         if ($request->has('socialization_points') && is_string($request->input('socialization_points'))) {
             $decoded = json_decode($request->input('socialization_points'), true);
             if (is_array($decoded)) {
@@ -1303,6 +1337,7 @@ class ChronicMonitoringController extends Controller
      */
     public function notifyOfficerWa(CustomerSocializationVisit $visit)
     {
+        $this->assertVisitScope($visit);
         $visit->load(['customer', 'officers', 'odp', 'area']);
         $sent = $this->sendOfficerWhatsAppBriefing($visit);
 
@@ -1318,6 +1353,7 @@ class ChronicMonitoringController extends Controller
      */
     public function destroyVisit(CustomerSocializationVisit $visit)
     {
+        $this->assertVisitScope($visit);
         $visit->delete();
         return back()->with('success', 'Data kunjungan sosialisasi berhasil dihapus.');
     }

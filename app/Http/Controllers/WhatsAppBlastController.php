@@ -48,8 +48,8 @@ class WhatsAppBlastController extends Controller
             })->count(),
             'booking_customers' => Customer::where('status', 'booking')->count(),
             'terminated_customers' => Customer::where('status', 'terminated')->count(),
-            'total_resellers' => User::where('role', 'reseller')->where('is_active', true)->count(),
-            'total_technicians' => User::whereIn('role', $technicianRoles)->where('is_active', true)->count(),
+            'total_resellers' => User::forCurrentCompany()->where('role', 'reseller')->where('is_active', true)->count(),
+            'total_technicians' => User::forCurrentCompany()->whereIn('role', $technicianRoles)->where('is_active', true)->count(),
         ];
 
         // 3. Riwayat Kampanye Blast Terakhir
@@ -176,7 +176,7 @@ class WhatsAppBlastController extends Controller
                 ]);
             }
         } elseif ($targetType === 'resellers') {
-            $resellers = User::where('role', 'reseller')
+            $resellers = User::forCurrentCompany()->where('role', 'reseller')
                 ->where('is_active', true)
                 ->whereNotNull('phone')
                 ->get();
@@ -201,7 +201,7 @@ class WhatsAppBlastController extends Controller
                 'teknisi', 'teknisi-2', 'kepala teknisi', 'maintenance', 'maintenance-1',
                 'teknisi tim serbu', 'tim serbu', 'technician', 'lead_technician',
             ];
-            $techs = User::whereIn('role', $technicianRoles)
+            $techs = User::forCurrentCompany()->whereIn('role', $technicianRoles)
                 ->where('is_active', true)
                 ->whereNotNull('phone')
                 ->get();
@@ -239,12 +239,13 @@ class WhatsAppBlastController extends Controller
             'target_type' => 'required|string',
             'target_area_id' => 'nullable|integer',
             'message' => 'required|string',
-            'media_url' => 'nullable|string',
+            'media_url' => 'nullable|url:http,https|max:2048',
             'total_recipients' => 'required|integer|min:1',
             'delay_seconds' => 'nullable|integer|min:2|max:60',
         ]);
 
         $campaign = WaCampaign::create([
+            'company_id' => \App\Models\Role::resolveActiveCompanyId(),
             'title' => $validated['title'],
             'target_type' => $validated['target_type'],
             'target_area_id' => $validated['target_area_id'] ?? null,
@@ -269,6 +270,11 @@ class WhatsAppBlastController extends Controller
      */
     public function dispatchRecipient(Request $request, WaCampaign $campaign)
     {
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        if ((int) ($campaign->company_id ?: 1) !== $activeCompanyId && !auth()->user()?->isSuperAdmin()) {
+            abort(403, 'Kampanye ini bukan milik perusahaan Anda.');
+        }
+
         $request->validate([
             'recipient' => 'required|array',
             'recipient.name' => 'required|string',
@@ -291,6 +297,7 @@ class WhatsAppBlastController extends Controller
 
         // 3. Catat di tabel wa_logs
         $log = WaLog::create([
+            'company_id' => $campaign->company_id ?: $activeCompanyId,
             'wa_campaign_id' => $campaign->id,
             'recipient_name' => $name,
             'recipient_phone' => $phone,
@@ -328,6 +335,11 @@ class WhatsAppBlastController extends Controller
      */
     public function completeCampaign(Request $request, WaCampaign $campaign)
     {
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        if ((int) ($campaign->company_id ?: 1) !== $activeCompanyId && !auth()->user()?->isSuperAdmin()) {
+            abort(403, 'Kampanye ini bukan milik perusahaan Anda.');
+        }
+
         $validated = $request->validate([
             'status' => 'nullable|string|in:completed,cancelled,failed,paused,sending',
         ]);
@@ -350,7 +362,7 @@ class WhatsAppBlastController extends Controller
         $request->validate([
             'phone' => 'required|string',
             'message' => 'required|string',
-            'media_url' => 'nullable|string',
+            'media_url' => 'nullable|url:http,https|max:2048',
         ]);
 
         $dummyRecipient = [
@@ -381,6 +393,10 @@ class WhatsAppBlastController extends Controller
      */
     public function updateSettings(Request $request)
     {
+        if (!auth()->user()?->isSuperAdmin()) {
+            abort(403, 'Hanya Super Admin Holding yang dapat mengubah pengaturan WA Gateway.');
+        }
+
         $request->validate([
             'wa_gateway_url' => [
                 'required',
@@ -393,9 +409,21 @@ class WhatsAppBlastController extends Controller
                         $fail('URL WA Gateway harus menggunakan protokol http atau https yang valid.');
                         return;
                     }
-                    // Blokir metadata cloud SSRF (169.254.169.254 / metadata.google.internal)
-                    if (in_array($host, ['169.254.169.254', 'metadata.google.internal', 'metadata'], true)) {
+                    // Izinkan host lokal resmi (localhost / 127.0.0.1 / ::1) untuk Baileys VPS lokal
+                    $isLocalGateway = in_array($host, ['localhost', '127.0.0.1', '::1'], true);
+                    // Blokir metadata cloud SSRF dan IP privat/reserved non-loopback
+                    if (in_array($host, ['169.254.169.254', '100.100.100.200', 'metadata.google.internal', 'metadata'], true)) {
                         $fail('Host WA Gateway tersebut tidak diizinkan.');
+                        return;
+                    }
+                    if (!$isLocalGateway) {
+                        $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (@gethostbynamel($host) ?: []);
+                        foreach ($ips as $ip) {
+                            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                                $fail('IP internal / private network tidak diizinkan untuk WA Gateway eksternal.');
+                                return;
+                            }
+                        }
                     }
                 },
             ],

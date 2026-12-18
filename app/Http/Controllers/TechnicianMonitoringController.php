@@ -660,6 +660,25 @@ class TechnicianMonitoringController extends Controller
      */
     public function technicianDetail(Request $request, User $technician)
     {
+        $user = auth()->user();
+        $technician = User::forCurrentCompany()->findOrFail($technician->id);
+
+        if ($user && !$user->hasRole('admin') && !$user->hasRole('super admin') && !$user->can('monitoring_teknisi_view_all')) {
+            $scopeLevel = \App\Services\DataScopeService::getScopeLevel($user, 'monitoring_teknisi');
+            if ($user->can('monitoring_teknisi_view_own') || $scopeLevel === 'own') {
+                if ((int) $technician->id !== (int) $user->id) {
+                    abort(403, 'Anda hanya dapat melihat rincian kinerja Anda sendiri.');
+                }
+            } elseif ($user->can('monitoring_teknisi_view_area') || $scopeLevel === 'area') {
+                $accessibleAreas = array_map('intval', $user->getAccessibleAreaIds());
+                if (!$technician->area_id || !in_array((int) $technician->area_id, $accessibleAreas, true)) {
+                    abort(403, 'Anda tidak memiliki akses ke rincian teknisi di area ini.');
+                }
+            } else {
+                abort(403, 'Anda tidak memiliki izin mengakses rincian teknisi.');
+            }
+        }
+
         $period = $request->input('period', 'this_month');
         $customStart = $request->input('start_date');
         $customEnd = $request->input('end_date');

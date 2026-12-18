@@ -1414,7 +1414,7 @@ class PermissionRegistry
                 'menu_customer_billing', 'customer_billing_collect',
                 'menu_whatsapp_blast', 'whatsapp_card_gateway_status', 'whatsapp_card_blast_summary',
                 'whatsapp_tab_device', 'whatsapp_tab_blast', 'whatsapp_tab_history', 'whatsapp_tab_settings',
-                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export', 'attendance_report_btn_delete',
+                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export',
                 'menu_payroll', 'payroll_view_own', 'payroll_btn_print_slip',
                 'menu_vouchers', 'menu_vouchers_monitoring', 'voucher_monitoring_card_stats', 'voucher_monitoring_tab_online', 'voucher_monitoring_tab_offline', 'voucher_monitoring_filter', 'voucher_monitoring_btn_kick', 'voucher_monitoring_btn_toggle',
                 'menu_vouchers_free', 'voucher_free_card_stats', 'voucher_free_tab_generated', 'voucher_free_tab_customers', 'vouchers_free_create', 'vouchers_free_print', 'vouchers_free_delete', 'vouchers_free_sync_customer', 'vouchers_free_toggle', 'voucher_free_filter_connection', 'voucher_free_color_indicator',
@@ -1445,7 +1445,7 @@ class PermissionRegistry
                 'menu_whatsapp_blast', 'whatsapp_card_gateway_status', 'whatsapp_card_blast_summary',
                 'whatsapp_tab_device', 'whatsapp_tab_blast', 'whatsapp_tab_history', 'whatsapp_tab_settings',
                 'whatsapp_filter_target', 'whatsapp_btn_scan_qr', 'whatsapp_btn_test_send', 'whatsapp_btn_start_blast', 'whatsapp_btn_pause_blast',
-                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export', 'attendance_report_btn_delete',
+                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export',
                 'menu_payroll', 'payroll_view_own', 'payroll_btn_print_slip',
                 'menu_vouchers', 'menu_vouchers_monitoring', 'voucher_monitoring_card_stats', 'voucher_monitoring_tab_online', 'voucher_monitoring_tab_offline', 'voucher_monitoring_filter', 'voucher_monitoring_btn_kick', 'voucher_monitoring_btn_toggle',
                 'menu_vouchers_free', 'voucher_free_card_stats', 'voucher_free_tab_generated', 'voucher_free_tab_customers', 'vouchers_free_create', 'vouchers_free_print', 'vouchers_free_delete', 'vouchers_free_sync_customer', 'vouchers_free_toggle', 'voucher_free_filter_connection', 'voucher_free_color_indicator',
@@ -1464,7 +1464,7 @@ class PermissionRegistry
                 'menu_customers_gratis', 'menu_customers_free_home',
                 'menu_marketing_affiliates',
                 'menu_vouchers_free', 'voucher_free_card_stats', 'voucher_free_tab_generated', 'voucher_free_tab_customers', 'vouchers_free_create', 'vouchers_free_print', 'voucher_free_filter_connection', 'voucher_free_color_indicator',
-                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export', 'attendance_report_btn_delete',
+                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export',
                 'menu_payroll', 'payroll_view_own', 'payroll_btn_print_slip',
             ],
             'affiliate' => [
@@ -1493,7 +1493,7 @@ class PermissionRegistry
                 'menu_customers_gratis', 'menu_customers_free_home', 'menu_customers_terminated',
                 'menu_monitoring_pelanggan', 'monitoring_pelanggan_card_stats', 'monitoring_pelanggan_tab_menunggak', 'monitoring_pelanggan_tab_janji_bayar', 'monitoring_pelanggan_tab_stop_sementara', 'monitoring_pelanggan_filter', 'monitoring_pelanggan_btn_whatsapp', 'monitoring_pelanggan_btn_action',
                 'menu_settings_areas', 'settings_areas_create', 'settings_areas_edit',
-                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export', 'attendance_report_btn_delete', 'menu_attendance_leaves', 'attendance_leaves_manage', 'attendance_leaves_delete',
+                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export', 'menu_attendance_leaves', 'attendance_leaves_manage', 'attendance_leaves_delete',
             ],
             'reseller' => [
                 'menu_dashboard',
@@ -1572,7 +1572,7 @@ class PermissionRegistry
                 'menu_customers_survey', 'customers_survey_card_stats', 'customers_survey_filter', 'customers_survey_view_all',
                 'menu_customers_all', 'customers_card_summary', 'customers_btn_whatsapp', 'customers_all_view_all',
                 'menu_vouchers_free', 'voucher_free_card_stats', 'voucher_free_tab_generated', 'voucher_free_tab_customers', 'vouchers_free_create', 'vouchers_free_print', 'voucher_free_filter_connection', 'voucher_free_color_indicator',
-                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export', 'attendance_report_btn_delete',
+                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export',
                 'menu_payroll', 'payroll_view_own', 'payroll_btn_print_slip',
             ],
             'gudang' => [
@@ -1595,7 +1595,7 @@ class PermissionRegistry
                 'material_handover_field_condition', 'material_handover_field_cost', 'material_handover_field_notes',
                 'material_handover_view_all',
                 'menu_material_mutations', 'material_mutations_filter', 'material_mutations_view_all',
-                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export', 'attendance_report_btn_delete',
+                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export',
                 'menu_payroll', 'payroll_view_own', 'payroll_btn_print_slip',
             ],
         ];

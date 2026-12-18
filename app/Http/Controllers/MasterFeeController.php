@@ -10,7 +10,7 @@ class MasterFeeController extends Controller
 {
     public function index(Request $request)
     {
-        $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
         if ($activeCompanyId !== 1 && MasterFee::count() === 0) {
             $holdingFees = MasterFee::withoutGlobalScopes()->where('company_id', 1)->get();
             foreach ($holdingFees as $hf) {

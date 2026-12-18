@@ -9,7 +9,7 @@ class Nas extends RadiusModel
 {
     protected $table = 'nas';
 
-    protected $hidden = [];
+    protected $hidden = ['secret', 'api_password', 'vpn_password'];
 
     public function accountingAddresses(): array
     {

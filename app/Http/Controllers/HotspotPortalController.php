@@ -23,10 +23,7 @@ class HotspotPortalController extends Controller
      */
     public function index(Request $request)
     {
-        $companyId = $request->integer('company_id') ?: null;
-        if ($companyId && !Company::where('id', $companyId)->exists()) {
-            $companyId = null;
-        }
+        $companyId = $this->resolveCompanyId($request->integer('company_id') ?: null);
 
         $portalEnabled = $this->readCompanyOrGlobalSetting($companyId, 'hotspot_portal_enabled', '1') === '1';
         $portalTitle = $this->readCompanyOrGlobalSetting($companyId, 'hotspot_portal_title', 'Beli Voucher WiFi Hotspot');
@@ -127,9 +124,7 @@ class HotspotPortalController extends Controller
             'company_id' => 'nullable|integer',
         ]);
 
-        $companyId = !empty($validated['company_id']) && Company::where('id', $validated['company_id'])->exists()
-            ? (int) $validated['company_id']
-            : null;
+        $companyId = $this->resolveCompanyId(!empty($validated['company_id']) ? (int) $validated['company_id'] : null);
 
         if ($this->readCompanyOrGlobalSetting($companyId, 'hotspot_portal_enabled', '1') !== '1') {
             return response()->json([
@@ -332,9 +327,19 @@ class HotspotPortalController extends Controller
         ];
     }
 
+    protected function resolveCompanyId(?int $companyId): ?int
+    {
+        if ($companyId && Company::where('id', $companyId)->exists()) {
+            return $companyId;
+        }
+
+        return Company::holding()?->id ?? Company::orderBy('id')->value('id');
+    }
+
     protected function resolveBranding(?int $companyId): array
     {
-        $company = $companyId ? Company::find($companyId) : Company::orderBy('id')->first();
+        $resolvedId = $this->resolveCompanyId($companyId);
+        $company = $resolvedId ? Company::find($resolvedId) : null;
 
         return [
             'name' => $company?->brand_name ?: $company?->name ?: Setting::get('company_name', 'WiFi Hotspot'),

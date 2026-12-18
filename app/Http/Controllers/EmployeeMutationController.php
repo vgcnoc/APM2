@@ -448,6 +448,22 @@ class EmployeeMutationController extends Controller
             : $oldUserIsActive;
         $newUserPassword = !empty($validated['new_user_password']) ? $validated['new_user_password'] : null;
 
+        $actor = auth()->user();
+        $canSyncUser = $actor && ($actor->isAdmin() || $actor->isSuperAdmin() || $actor->can('hr_mutations_sync_user'));
+        $isChangingUserAccount = ($newUserRole !== strtolower(trim((string) $oldUserRole)))
+            || ($newUserIsActive !== $oldUserIsActive)
+            || !empty($newUserPassword);
+        if ($isChangingUserAccount && !$canSyncUser) {
+            abort(403, 'Anda tidak memiliki izin hr_mutations_sync_user untuk mengubah akun/role/password login user.');
+        }
+        $privilegedRoles = ['admin', 'super admin', 'superadmin', 'super-admin'];
+        if (in_array($newUserRole, $privilegedRoles, true) && $newUserRole !== strtolower(trim((string) $oldUserRole)) && (!$actor || !$actor->isSuperAdmin())) {
+            abort(403, 'Hanya Super Admin Holding yang dapat menaikkan role menjadi Admin/Super Admin.');
+        }
+        if ($linkedUser && $actor && (int) $linkedUser->id === (int) $actor->id && $newUserRole !== strtolower(trim((string) $oldUserRole)) && !$actor->isSuperAdmin()) {
+            abort(403, 'Anda tidak dapat mengubah role akun login Anda sendiri.');
+        }
+
         // Shift & Pola Jadwal Kerja Baru
         $newShiftId = !empty($validated['new_shift_id']) ? (int) $validated['new_shift_id'] : $oldShiftId;
         $newShift = $newShiftId ? Shift::withoutGlobalScopes()->find($newShiftId) : null;
@@ -644,6 +660,24 @@ class EmployeeMutationController extends Controller
             ? $request->boolean('new_user_is_active', true)
             : ($employeeMutation->new_user_is_active ?? true);
         $newUserPassword = !empty($validated['new_user_password']) ? $validated['new_user_password'] : null;
+
+        $actor = auth()->user();
+        $canSyncUser = $actor && ($actor->isAdmin() || $actor->isSuperAdmin() || $actor->can('hr_mutations_sync_user'));
+        $isChangingUserAccount = ($newUserRole !== strtolower(trim((string) ($employeeMutation->new_user_role ?: $employeeMutation->old_user_role))))
+            || ($newUserIsActive !== (bool) ($employeeMutation->new_user_is_active ?? true))
+            || !empty($newUserPassword);
+        if ($isChangingUserAccount && !$canSyncUser) {
+            abort(403, 'Anda tidak memiliki izin hr_mutations_sync_user untuk mengubah akun/role/password login user.');
+        }
+        $privilegedRoles = ['admin', 'super admin', 'superadmin', 'super-admin'];
+        if (in_array($newUserRole, $privilegedRoles, true)
+            && $newUserRole !== strtolower(trim((string) $employeeMutation->old_user_role))
+            && (!$actor || !$actor->isSuperAdmin())) {
+            abort(403, 'Hanya Super Admin Holding yang dapat menaikkan role menjadi Admin/Super Admin.');
+        }
+        if ($employeeMutation->user_id && $actor && (int) $employeeMutation->user_id === (int) $actor->id && $newUserRole !== strtolower(trim((string) $employeeMutation->old_user_role)) && !$actor->isSuperAdmin()) {
+            abort(403, 'Anda tidak dapat mengubah role akun login Anda sendiri.');
+        }
 
         $newShiftId = !empty($validated['new_shift_id']) ? (int) $validated['new_shift_id'] : ($employeeMutation->new_shift_id ?: $employeeMutation->old_shift_id);
         $newShift = $newShiftId ? Shift::withoutGlobalScopes()->find($newShiftId) : null;
@@ -907,14 +941,18 @@ class EmployeeMutationController extends Controller
      */
     public function saveSignature(Request $request, EmployeeMutation $employeeMutation)
     {
-        $this->authorizeAccess(['menu_hr_mutations', 'hr_mutations_sign', 'hr_mutations_print']);
-
         $validated = $request->validate([
             'role' => 'required|in:approver,employee',
             'signature' => 'nullable|string',
             'signer_name' => 'nullable|string|max:150',
             'signer_title' => 'nullable|string|max:150',
         ]);
+
+        if ($validated['role'] === 'approver') {
+            $this->authorizeAccess(['hr_mutations_sign']);
+        } else {
+            $this->authorizeAccess(['menu_hr_mutations', 'hr_mutations_sign', 'hr_mutations_print']);
+        }
 
         if ($validated['role'] === 'approver') {
             $updateData = [

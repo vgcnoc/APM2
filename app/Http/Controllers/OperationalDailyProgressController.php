@@ -387,6 +387,11 @@ class OperationalDailyProgressController extends Controller
      */
     public function sendWa(Request $request)
     {
+        $user = auth()->user();
+        if (!$user || (!$user->hasAnyRole(['admin', 'super admin']) && !$user->can('operational_progress_view') && !$user->can('menu_operational_progress'))) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengirim laporan progress operasional.');
+        }
+
         $validated = $request->validate([
             'phone' => 'required|string',
             'message' => 'required|string',

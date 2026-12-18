@@ -1057,7 +1057,7 @@ const hasPermission = (permission) => {
 
 const menuItems = [
     // 1. DASHBOARD & MENU UTAMA
-    { type: 'link', href: '/', icon: 'dashboard', label: 'Dashboard', active: (url) => (url || '').length > 0 && url === '/', permission: 'menu_dashboard' },
+    { type: 'link', href: '/', icon: 'dashboard', label: 'Dashboard', active: (url) => (url || '') === '/' || (url || '').startsWith('/?'), permission: 'menu_dashboard' },
     { type: 'link', href: '/dashboard/realtime', icon: 'zap', label: 'Dashboard Realtime', active: (url) => (url || '').startsWith('/dashboard/realtime'), permission: 'menu_dashboard_realtime' },
     { type: 'link', href: '/absen-terbaik', icon: 'trophy', label: 'Absen Terbaik', active: (url) => (url || '').startsWith('/absen-terbaik'), permission: 'attendance_tab_best' },
     { type: 'link', href: '/bonus-target-market', icon: 'target', label: 'Target Market', active: (url) => (url || '').startsWith('/bonus-target-market'), permission: ['menu_target_market', 'payroll_tab_target'] },
@@ -1133,7 +1133,7 @@ const menuItems = [
     },
     // 3. BILLING & KEUANGAN
     { type: 'group', label: 'BILLING & KEUANGAN', theme: 'green', module: 'billing' },
-    { type: 'link', href: '/invoices', icon: 'document-text', label: 'Invoice Pelanggan', theme: 'green', active: (url) => (url || '').length > 0 && url === '/invoices', permission: 'menu_invoices' },
+    { type: 'link', href: '/invoices', icon: 'document-text', label: 'Invoice Pelanggan', theme: 'green', active: (url) => (url || '') === '/invoices' || (url || '').startsWith('/invoices?'), permission: 'menu_invoices' },
     {
         type: 'link',
         href: '/project-invoices',
@@ -1218,7 +1218,7 @@ const menuItems = [
         active: (url) => (url || '').startsWith('/pgk'),
         permission: ['menu_pgk', 'menu_pgk_jadwal', 'menu_pgk_laporan'],
         children: [
-            { href: '/pgk', label: '1. Komplain Masuk', active: (url) => (url || '').length > 0 && url === '/pgk', permission: 'menu_pgk' },
+            { href: '/pgk', label: '1. Komplain Masuk', active: (url) => (url || '') === '/pgk' || (url || '').startsWith('/pgk?'), permission: 'menu_pgk' },
             { href: '/pgk/jadwal', label: '2. Jadwal Teknisi', active: (url) => (url || '').startsWith('/pgk/jadwal'), permission: 'menu_pgk_jadwal' },
             { href: '/pgk/laporan', label: '3. Laporan Penanganan', active: (url) => (url || '').startsWith('/pgk/laporan'), permission: 'menu_pgk_laporan' },
         ]
@@ -1231,7 +1231,7 @@ const menuItems = [
         active: (url) => (url || '').startsWith('/pgj'),
         permission: ['menu_pgj', 'menu_pgj_jadwal', 'menu_pgj_laporan'],
         children: [
-            { href: '/pgj', label: '1. Temuan Jalur', active: (url) => (url || '').length > 0 && url === '/pgj', permission: 'menu_pgj' },
+            { href: '/pgj', label: '1. Temuan Jalur', active: (url) => (url || '') === '/pgj' || (url || '').startsWith('/pgj?'), permission: 'menu_pgj' },
             { href: '/pgj/jadwal', label: '2. Jadwal & Material', active: (url) => (url || '').startsWith('/pgj/jadwal'), permission: 'menu_pgj_jadwal' },
             { href: '/pgj/laporan', label: '3. Laporan Restorasi', active: (url) => (url || '').startsWith('/pgj/laporan'), permission: 'menu_pgj_laporan' },
         ]
@@ -1244,7 +1244,7 @@ const menuItems = [
         active: (url) => (url || '').startsWith('/pgs'),
         permission: ['menu_pgs', 'menu_pgs_jadwal', 'menu_pgs_laporan'],
         children: [
-            { href: '/pgs', label: '1. Temuan & Tindakan', active: (url) => (url || '').length > 0 && url === '/pgs', permission: 'menu_pgs' },
+            { href: '/pgs', label: '1. Temuan & Tindakan', active: (url) => (url || '') === '/pgs' || (url || '').startsWith('/pgs?'), permission: 'menu_pgs' },
             { href: '/pgs/jadwal', label: '2. Jadwal & Material', active: (url) => (url || '').startsWith('/pgs/jadwal'), permission: 'menu_pgs_jadwal' },
             { href: '/pgs/laporan', label: '3. Laporan Penanganan', active: (url) => (url || '').startsWith('/pgs/laporan'), permission: 'menu_pgs_laporan' },
         ]
@@ -1257,7 +1257,7 @@ const menuItems = [
         active: (url) => (url || '').startsWith('/cbp'),
         permission: ['menu_cbp', 'menu_cbp_jadwal', 'menu_cbp_laporan'],
         children: [
-            { href: '/cbp', label: '1. Request Cabut', active: (url) => (url || '').length > 0 && url === '/cbp', permission: 'menu_cbp' },
+            { href: '/cbp', label: '1. Request Cabut', active: (url) => (url || '') === '/cbp' || (url || '').startsWith('/cbp?'), permission: 'menu_cbp' },
             { href: '/cbp/jadwal', label: '2. Jadwal CBP', active: (url) => (url || '').startsWith('/cbp/jadwal'), permission: 'menu_cbp_jadwal' },
             { href: '/cbp/laporan', label: '3. Laporan CBP', active: (url) => (url || '').startsWith('/cbp/laporan'), permission: 'menu_cbp_laporan' },
         ]
@@ -1467,7 +1467,7 @@ const menuItems = [
         active: (url) => ['/payroll', '/insentif-potongan'].some(path => (url || '').startsWith(path)),
         permission: ['menu_payroll', 'payroll_view_own', 'payroll_tab_slip', 'payroll_tab_incentives', 'menu_incentives_deductions'],
         children: [
-            { href: '/payroll', label: 'Gaji & Payroll', active: (url) => (url || '').length > 0 && url === '/payroll', permission: ['menu_payroll', 'payroll_view_own', 'payroll_tab_slip'] },
+            { href: '/payroll', label: 'Gaji & Payroll', active: (url) => (url || '') === '/payroll' || (url || '').startsWith('/payroll?'), permission: ['menu_payroll', 'payroll_view_own', 'payroll_tab_slip'] },
             { href: '/insentif-potongan', label: 'Histori Insentif', active: (url) => (url || '').startsWith('/insentif-potongan'), permission: 'menu_incentives_deductions' },
         ]
     },
@@ -1480,10 +1480,10 @@ const menuItems = [
         label: 'Konfigurasi Sistem',
         theme: 'violet',
         active: (url) => ['/settings/branding', '/settings/terms-conditions', '/settings/billing', '/settings/payroll', '/settings/resellers', '/settings/api', '/settings/data-migration', '/settings/data-masking'].some(path => (url || '').startsWith(path)),
-        permission: ['menu_settings_branding', 'menu_settings_billing', 'menu_settings_payroll', 'menu_settings_api', 'menu_settings_roles'],
+        permission: ['menu_settings_branding', 'menu_settings_billing', 'menu_settings_payroll', 'menu_settings_resellers', 'menu_settings_api', 'menu_settings_roles', 'menu_data_migration', 'menu_data_masking'],
         children: [
             { href: '/settings/branding', label: 'Branding & Tampilan', active: (url) => (url || '').startsWith('/settings/branding'), permission: 'menu_settings_branding' },
-            { href: '/settings/terms-conditions', label: 'Template S&K Berlangganan', active: (url) => (url || '').startsWith('/settings/terms-conditions'), permission: 'menu_settings_billing' },
+            { href: '/settings/terms-conditions', label: 'Template S&K Berlangganan', active: (url) => (url || '').startsWith('/settings/terms-conditions'), permission: 'menu_settings_branding' },
             { href: '/settings/billing', label: 'Billing / Invoice', active: (url) => (url || '').startsWith('/settings/billing'), permission: 'menu_settings_billing' },
             { href: '/settings/payroll', label: 'Sistem Gaji', active: (url) => (url || '').startsWith('/settings/payroll'), permission: 'menu_settings_payroll' },
             { href: '/settings/resellers', label: 'Pengaturan Reseller', active: (url) => (url || '').startsWith('/settings/resellers'), permission: 'menu_settings_resellers' },
@@ -1567,8 +1567,8 @@ const isModuleAllowed = (moduleKey) => {
 const isHoldingSuperAdmin = () => {
     const isHolding = Boolean(page.props?.current_company?.is_holding);
     const uRole = String(page.props?.auth?.user?.role || '').toLowerCase();
-    const userRoles = Array.isArray(page.props?.auth?.user?.roles) ? page.props.auth.user.roles.map(r => String(r).toLowerCase()) : [];
-    const hasAdminRole = ['admin', 'super admin', 'superadmin'].includes(uRole) || userRoles.some(r => ['admin', 'super admin', 'superadmin'].includes(r));
+    const userRoles = Array.isArray(page.props?.auth?.user?.roles) ? page.props.auth.user.roles.map(r => String(typeof r === 'object' && r !== null ? (r.name || '') : r).toLowerCase()) : [];
+    const hasAdminRole = ['admin', 'super admin', 'superadmin', 'super-admin'].includes(uRole) || userRoles.some(r => ['admin', 'super admin', 'superadmin', 'super-admin'].includes(r));
     return isHolding && hasAdminRole;
 };
 

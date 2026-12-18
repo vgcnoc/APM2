@@ -365,8 +365,12 @@ class EmployeeController extends Controller
                 // Hanya assign role awal jika user belum memiliki role sama sekali
                 if (empty($currentRole) && !empty($validated['position'])) {
                     $targetRole = self::mapPositionToRole($validated['position']);
-                    \Spatie\Permission\Models\Role::firstOrCreate(['name' => $targetRole, 'guard_name' => 'web']);
-                    $user->syncRoles([$targetRole]);
+                    $roleModel = \App\Models\Role::firstOrCreate([
+                        'company_id' => (int) ($user->company_id ?: 1),
+                        'name' => $targetRole,
+                        'guard_name' => 'web',
+                    ]);
+                    $user->syncRoles([$roleModel]);
                 }
             }
         }

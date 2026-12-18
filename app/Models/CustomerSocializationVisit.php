@@ -10,11 +10,12 @@ use Illuminate\Support\Facades\Storage;
 
 class CustomerSocializationVisit extends Model
 {
-    use HasFactory;
+    use HasFactory, \App\Traits\BelongsToCompany;
 
     protected $table = 'customer_socialization_visits';
 
     protected $fillable = [
+        'company_id',
         'visit_number',
         'customer_id',
         'area_id',

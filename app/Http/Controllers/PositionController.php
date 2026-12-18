@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Position;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Spatie\Permission\Models\Role;
+use App\Models\Role;
 
 class PositionController extends Controller
 {
@@ -17,7 +17,7 @@ class PositionController extends Controller
 
     public function index(Request $request)
     {
-        $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
+        $activeCompanyId = Role::resolveActiveCompanyId();
         if ($activeCompanyId !== 1 && Position::count() === 0) {
             $holdingPositions = Position::withoutGlobalScopes()->where('company_id', 1)->get();
             foreach ($holdingPositions as $hp) {
@@ -46,7 +46,7 @@ class PositionController extends Controller
 
     public function store(Request $request)
     {
-        $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
+        $activeCompanyId = Role::resolveActiveCompanyId();
 
         $validated = $request->validate([
             'name' => [
@@ -64,16 +64,16 @@ class PositionController extends Controller
 
         $position = Position::create($validated);
 
-        // Sync to Role aman (selalu lowercase)
+        // Sync to Role aman (selalu lowercase & terisolasi company)
         $roleName = strtolower(trim($position->name));
-        Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+        Role::firstOrCreate(['company_id' => $activeCompanyId, 'name' => $roleName, 'guard_name' => 'web']);
 
         return redirect()->route('positions.index')->with('success', 'Posisi/Jabatan berhasil ditambahkan.');
     }
 
     public function update(Request $request, Position $position)
     {
-        $activeCompanyId = (int) ($position->company_id ?: (session('active_company_id') ?: (auth()->user()?->company_id ?: 1)));
+        $activeCompanyId = (int) ($position->company_id ?: Role::resolveActiveCompanyId());
 
         $validated = $request->validate([
             'name' => [
@@ -94,18 +94,19 @@ class PositionController extends Controller
 
         // Sync to Role dengan aman
         if ($oldName !== $newName) {
-            // Pastikan role baru tersedia
-            $newRole = Role::firstOrCreate(['name' => $newName, 'guard_name' => 'web']);
+            // Pastikan role baru tersedia untuk company terkait
+            $newRole = Role::firstOrCreate(['company_id' => $activeCompanyId, 'name' => $newName, 'guard_name' => 'web']);
 
             // Jika role lama bukan sistem role inti
             if (!in_array($oldName, self::PROTECTED_SYSTEM_ROLES)) {
                 $otherPositionExists = Position::withoutGlobalScopes()
+                    ->where('company_id', $activeCompanyId)
                     ->where('id', '!=', $position->id)
                     ->whereRaw('LOWER(TRIM(name)) = ?', [$oldName])
                     ->exists();
 
                 if (!$otherPositionExists) {
-                    $oldRole = Role::where('name', $oldName)->where('guard_name', 'web')->first();
+                    $oldRole = Role::where('company_id', $activeCompanyId)->where('name', $oldName)->where('guard_name', 'web')->first();
                     if ($oldRole && $oldRole->id !== $newRole->id) {
                         // Salin permissions dari oldRole ke newRole jika newRole belum punya permissions
                         if ($newRole->permissions()->count() === 0 && $oldRole->permissions()->count() > 0) {
@@ -137,14 +138,18 @@ class PositionController extends Controller
 
     public function destroy(Position $position)
     {
+        $activeCompanyId = (int) ($position->company_id ?: Role::resolveActiveCompanyId());
         $oldName = strtolower(trim($position->name));
         $position->delete();
 
         // Jangan pernah hapus role sistem inti
         if (!in_array($oldName, self::PROTECTED_SYSTEM_ROLES)) {
-            $otherPositionExists = Position::withoutGlobalScopes()->whereRaw('LOWER(TRIM(name)) = ?', [$oldName])->exists();
+            $otherPositionExists = Position::withoutGlobalScopes()
+                ->where('company_id', $activeCompanyId)
+                ->whereRaw('LOWER(TRIM(name)) = ?', [$oldName])
+                ->exists();
             if (!$otherPositionExists) {
-                $role = Role::where('name', $oldName)->where('guard_name', 'web')->first();
+                $role = Role::where('company_id', $activeCompanyId)->where('name', $oldName)->where('guard_name', 'web')->first();
                 if ($role && $role->users()->count() === 0) {
                     $role->delete();
                 }

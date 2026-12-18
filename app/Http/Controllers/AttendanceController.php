@@ -1270,7 +1270,7 @@ class AttendanceController extends Controller
             $user,
             $targetEmployee,
             ['work_schedules_manage', 'attendances_manage', 'attendance_btn_set_shift_holiday'],
-            true
+            false
         );
         if (!$canManageOthersShift) {
             abort(403, 'Anda hanya dapat mengubah shift kerja untuk diri Anda sendiri.');

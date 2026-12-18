@@ -9,11 +9,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ProfitSharingPartnership extends Model
 {
-    use HasFactory;
+    use HasFactory, \App\Traits\BelongsToCompany;
 
     protected $table = 'profit_sharing_partnerships';
 
+    protected $appends = ['target_display_name'];
+
     protected $fillable = [
+        'company_id',
         'scheme_id',
         'partner_type',
         'area_id',

@@ -116,8 +116,8 @@ class AttendanceCalculatorService
     public static function canActForEmployee(
         ?User $user,
         Employee $employee,
-        array $elevatedPermissions = ['attendances_manage', 'attendances_view_all'],
-        bool $allowAreaScope = true
+        array $elevatedPermissions = ['attendances_manage'],
+        bool $allowAreaScope = false
     ): bool {
         if (!$user) {
             return false;
@@ -129,13 +129,6 @@ class AttendanceCalculatorService
 
         foreach ($elevatedPermissions as $perm) {
             if ($user->can($perm)) {
-                return true;
-            }
-        }
-
-        if ($allowAreaScope && $user->can('attendances_view_area')) {
-            $accessibleAreaIds = $user->getAccessibleAreaIds();
-            if (!empty($employee->area_id) && in_array((int) $employee->area_id, array_map('intval', $accessibleAreaIds), true)) {
                 return true;
             }
         }
@@ -2416,10 +2409,10 @@ class AttendanceCalculatorService
             });
             $totalMissingOut = $missingOutAtts->count() + $missingOutSpecials->count();
 
-            // 5. Pulang Cepat (Hanya untuk presensi reguler non-dinas luar yang melebihi toleransi pulang awal)
+            // 5. Pulang Cepat (Hanya untuk presensi reguler non-dinas luar / non-lembur yang melebihi toleransi pulang awal)
             $earlyTolerance = self::resolveEarlyLeaveTolerance();
             $earlyAtts = $empAtts->filter(function ($a) use ($earlyTolerance) {
-                if ($a->attendance_type === 'dinas_luar') {
+                if (in_array($a->attendance_type, ['dinas_luar', 'lembur'], true)) {
                     return false;
                 }
                 $earlyMins = (int) ($a->early_leave_minutes ?? 0);
@@ -2527,6 +2520,31 @@ class AttendanceCalculatorService
                             $manualAlphaDates[] = $sDate;
                         }
                     }
+                }
+            }
+
+            // Untuk karyawan non-roster / jadwal standar (Senin-Sabtu):
+            // Jika karyawan baru masuk (join_date) di tengah periode, jangan hitung hari sebelum join_date sebagai hari kerja/Alpha
+            if (!$hasCustomWorkSchedule && !empty($emp->join_date)) {
+                $joinCarbon = Carbon::parse($emp->join_date, 'Asia/Jakarta')->startOfDay();
+                $periodStartCarbon = Carbon::parse($periodDetails['start_date'], 'Asia/Jakarta')->startOfDay();
+                if ($joinCarbon->gt($periodStartCarbon)) {
+                    $preJoinWorkDays = 0;
+                    $preJoinElapsedDays = 0;
+                    $cutoffYmd = $periodDetails['effective_cutoff_date'] ?? $todayDate;
+                    $pCursor = $periodStartCarbon->copy();
+                    $endCarbon = Carbon::parse($periodDetails['end_date'], 'Asia/Jakarta')->startOfDay();
+                    while ($pCursor->lt($joinCarbon) && $pCursor->lte($endCarbon)) {
+                        if (!$pCursor->isSunday()) {
+                            $preJoinWorkDays++;
+                            if ($pCursor->format('Y-m-d') <= $cutoffYmd) {
+                                $preJoinElapsedDays++;
+                            }
+                        }
+                        $pCursor->addDay();
+                    }
+                    $empWorkDays = max(0, $empWorkDays - $preJoinWorkDays);
+                    $empElapsedWorkDays = max(0, $empElapsedWorkDays - $preJoinElapsedDays);
                 }
             }
 
@@ -2897,7 +2915,7 @@ class AttendanceCalculatorService
                 if ($row['penalties']['early_leave'] > 0) {
                     $earlyTolSync = self::resolveEarlyLeaveTolerance();
                     $earlyAtts = $empAtts->filter(function ($a) use ($earlyTolSync) {
-                        if ($a->attendance_type === 'dinas_luar') return false;
+                        if (in_array($a->attendance_type, ['dinas_luar', 'lembur'], true)) return false;
                         $earlyMins = (int) ($a->early_leave_minutes ?? 0);
                         if ($earlyMins > $earlyTolSync) return true;
                         return str_contains(strtolower($a->notes ?? ''), 'pulang lebih awal');
@@ -2987,6 +3005,12 @@ class AttendanceCalculatorService
                         $empSchedByDate = $empSchedules->keyBy(fn($s) => is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d'));
                         $cutoffYmd = $periodDetails['effective_cutoff_date'] ?? $nowYmd;
                         $cursor = Carbon::parse($periodDetails['start_date'], 'Asia/Jakarta')->startOfDay();
+                        if (!empty($emp->join_date)) {
+                            $joinStart = Carbon::parse($emp->join_date, 'Asia/Jakarta')->startOfDay();
+                            if ($joinStart->gt($cursor)) {
+                                $cursor = $joinStart;
+                            }
+                        }
                         $cutoffCarbon = Carbon::parse($cutoffYmd, 'Asia/Jakarta')->startOfDay();
 
                         while ($cursor->lte($cutoffCarbon)) {

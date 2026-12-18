@@ -117,7 +117,9 @@ class CustomerMonitoringController extends Controller
             ->whereHas('customer', fn($c) => $c->where('status', '!=', 'terminated'));
         $scopeInvoiceArea($nominalMenunggakQuery);
         $applyInvoiceCustomerFilter($nominalMenunggakQuery);
-        $totalNominalMenunggak = (float) $nominalMenunggakQuery->sum('amount');
+        $totalNominalMenunggak = (float) ($nominalMenunggakQuery
+            ->selectRaw("COALESCE(SUM(CASE WHEN (invoices.amount - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.invoice_id = invoices.id AND p.status = 'verified'), 0)) > 0 THEN (invoices.amount - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.invoice_id = invoices.id AND p.status = 'verified'), 0)) ELSE 0 END), 0) as total_remaining")
+            ->value('total_remaining') ?? 0);
 
         // Janji bayar (hanya pelanggan yang belum terminated)
         $janjiBayarQuery = Invoice::whereIn('status', ['unpaid', 'partial'])
@@ -129,7 +131,9 @@ class CustomerMonitoringController extends Controller
         $applyInvoiceCustomerFilter($janjiBayarQuery);
 
         $totalJanjiBayarCount = (clone $janjiBayarQuery)->count();
-        $totalNominalJanjiBayar = (float) (clone $janjiBayarQuery)->sum('amount');
+        $totalNominalJanjiBayar = (float) ((clone $janjiBayarQuery)
+            ->selectRaw("COALESCE(SUM(CASE WHEN (invoices.amount - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.invoice_id = invoices.id AND p.status = 'verified'), 0)) > 0 THEN (invoices.amount - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.invoice_id = invoices.id AND p.status = 'verified'), 0)) ELSE 0 END), 0) as total_remaining")
+            ->value('total_remaining') ?? 0);
         $janjiTerlewatCount = (clone $janjiBayarQuery)->where('promise_date', '<', $today)->count();
         $janjiHariIniCount = (clone $janjiBayarQuery)->where('promise_date', '=', $today)->count();
         $janjiMendatangCount = (clone $janjiBayarQuery)->where('promise_date', '>', $today)->count();

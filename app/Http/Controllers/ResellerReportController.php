@@ -107,7 +107,8 @@ class ResellerReportController extends Controller
         $cashTransferTopups = (float) $cashTransferQuery->sum('amount');
 
         // 4. Modal Awal & Kredit Saldo Masuk Langsung (INIT-*, ACT-*, ADJ-*)
-        $initialCreditQuery = ResellerTransaction::where('type', 'credit')
+        $initialCreditQuery = ResellerTransaction::whereHas('reseller')
+            ->where('type', 'credit')
             ->where(function($q) {
                 $q->where('reference_id', 'like', 'INIT-%')
                   ->orWhere('reference_id', 'like', 'ACT-%')
@@ -132,7 +133,8 @@ class ResellerReportController extends Controller
         $initialAndDirectCredit = (float) $initialCreditQuery->sum('amount');
 
         // Total Royalti Override Master Biller (OVR-*)
-        $royaltyQuery = ResellerTransaction::where('type', 'credit')
+        $royaltyQuery = ResellerTransaction::whereHas('reseller')
+            ->where('type', 'credit')
             ->where('reference_id', 'like', 'OVR-%');
         if ($areaId) {
             $royaltyQuery->whereHas('reseller', function ($rq) use ($applyResellerAreaFilter) {
@@ -239,6 +241,10 @@ class ResellerReportController extends Controller
                     });
                 if ($startDate && $endDate) {
                     $initialDirectCreditQuery->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
+                } elseif ($startDate) {
+                    $initialDirectCreditQuery->where('created_at', '>=', $startDate . ' 00:00:00');
+                } elseif ($endDate) {
+                    $initialDirectCreditQuery->where('created_at', '<=', $endDate . ' 23:59:59');
                 }
                 $initialDirectCredit = (float) $initialDirectCreditQuery->sum('amount');
 

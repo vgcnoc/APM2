@@ -10,7 +10,7 @@ use App\Services\DataPrivacyMaskingService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Spatie\Permission\Models\Role;
+use App\Models\Role;
 
 class TaxReportController extends Controller
 {
@@ -29,7 +29,8 @@ class TaxReportController extends Controller
                                     ->orWhereDate('issued_date', '<=', $selectedPeriodEnd);
                           });
                   })->orWhere(function($sub) use ($month, $year) {
-                      $sub->where('is_prorata', true)
+                      $sub->whereNull('period_month')
+                          ->where('is_prorata', true)
                           ->whereYear('issued_date', $year)
                           ->whereMonth('issued_date', $month);
                   });
@@ -126,8 +127,8 @@ class TaxReportController extends Controller
             'masking_info' => DataPrivacyMaskingService::getMaskingInfoForUser(),
             'masking_settings' => DataPrivacyMaskingService::getSettings(),
             'can_manage_masking' => $isSuperAdmin || ($user && $user->can('menu_settings_billing')),
-            'available_roles' => Role::orderBy('name')->pluck('name')->toArray(),
-            'available_users' => User::select('id', 'name', 'email', 'role')->orderBy('name')->get(),
+            'available_roles' => Role::forCurrentCompany()->orderBy('name')->pluck('name')->toArray(),
+            'available_users' => User::forCurrentCompany()->select('id', 'name', 'email', 'role')->orderBy('name')->get(),
         ]);
     }
 

@@ -105,7 +105,7 @@ const displayName = computed(() => {
 });
 
 // Reset image error state if logo URL changes
-watch([() => page.props.app_logo, () => page.props.company_logo], () => {
+watch([() => page.props.app_logo, () => page.props.company_logo, () => page.props.current_company?.logo_url], () => {
     imageError.value = false;
 });
 

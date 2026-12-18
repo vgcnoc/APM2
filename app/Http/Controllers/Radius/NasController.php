@@ -21,7 +21,13 @@ class NasController extends Controller
                 ->orWhere('vpn_ip', 'like', "%{$s}%")->orWhere('description', 'like', "%{$s}%")))
             ->orderByDesc('id')->paginate(15)->withQueryString();
         $ports = Router::withoutGlobalScopes()->whereIn('nas_id', $nas->pluck('id'))->pluck('api_port', 'nas_id');
-        $nas->getCollection()->each(fn ($n) => $n->setAttribute('api_port', (int) (($ports[$n->id] ?? null) ?: 8728)));
+        $canSeeSecrets = auth()->user()?->isSuperAdmin() || auth()->user()?->isAdmin() || auth()->user()?->can('menu_radius_nas');
+        $nas->getCollection()->each(function ($n) use ($ports, $canSeeSecrets) {
+            $n->setAttribute('api_port', (int) (($ports[$n->id] ?? null) ?: 8728));
+            if ($canSeeSecrets) {
+                $n->makeVisible(['secret', 'api_password', 'vpn_password']);
+            }
+        });
 
         $stats = [
             'total_nas' => Nas::forCurrentCompany()->count(),
@@ -127,6 +133,10 @@ class NasController extends Controller
 
     public function apply(NasConfigurationService $configuration)
     {
+        if (!auth()->user()?->isSuperAdmin()) {
+            abort(403, 'Hanya Super Admin Holding yang dapat menerapkan konfigurasi RADIUS global.');
+        }
+
         $state = $configuration->apply();
         return back()->with($state['success'] ? 'success' : 'error', $state['message']);
     }

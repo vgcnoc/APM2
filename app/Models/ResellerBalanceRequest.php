@@ -6,7 +6,10 @@ use Illuminate\Database\Eloquent\Model;
 
 class ResellerBalanceRequest extends Model
 {
+    use \App\Traits\BelongsToCompany;
+
     protected $fillable = [
+        'company_id',
         'reseller_id',
         'amount',
         'payment_method',

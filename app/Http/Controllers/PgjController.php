@@ -1305,6 +1305,13 @@ class PgjController extends Controller
      */
     public function print(PgjTicket $pgj)
     {
+        $user = request()->user();
+        $roleStr = strtolower(trim((string) ($user?->role ?? '')));
+        $isAdmin = $user && (in_array($roleStr, ['admin', 'super admin', 'superadmin', 'super-admin'], true) || $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']));
+        if (!$user || (!$isAdmin && !$user->can('menu_pgj') && !$user->can('menu_pgj_jadwal') && !$user->can('menu_pgj_laporan') && !$user->can('pgj_btn_print'))) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mencetak dokumen PGJ.');
+        }
+
         $pgj->load([
             'area',
             'odc',
@@ -1578,20 +1585,27 @@ class PgjController extends Controller
             abort(404, 'Permintaan material tidak ditemukan pada tiket PGJ ini.');
         }
 
-        if ($materialRequest->status !== 'pending') {
-            return redirect()->back()->with('error', 'Permintaan material ini sudah pernah diproses sebelumnya.');
-        }
-
         $validated = $request->validate([
             'rejection_reason' => 'required|string',
         ]);
 
-        $materialRequest->update([
-            'status' => 'rejected',
-            'reviewed_by' => auth()->id(),
-            'reviewed_at' => now(),
-            'rejection_reason' => $validated['rejection_reason'],
-        ]);
+        $updated = DB::transaction(function () use ($materialRequest, $validated) {
+            $locked = PgjMaterialRequest::where('id', $materialRequest->id)->lockForUpdate()->first();
+            if (!$locked || $locked->status !== 'pending') {
+                return false;
+            }
+            $locked->update([
+                'status' => 'rejected',
+                'reviewed_by' => auth()->id(),
+                'reviewed_at' => now(),
+                'rejection_reason' => $validated['rejection_reason'],
+            ]);
+            return true;
+        });
+
+        if (!$updated) {
+            return redirect()->back()->with('error', 'Permintaan material ini sudah pernah diproses sebelumnya.');
+        }
 
         $matName = $materialRequest->material?->name ?? $materialRequest->item_name ?? 'Material';
         AuditLog::createLog(

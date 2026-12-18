@@ -75,8 +75,8 @@ class ResellerBillingController extends Controller
 
         $scopedAreaIds = $this->scopedAreaIds($user);
         if (!empty($scopedAreaIds)) {
-            $invoice->loadMissing('customer');
-            $custAreaId = (int) ($invoice->customer?->area_id ?? 0);
+            $invoice->loadMissing(['customer', 'reseller.user']);
+            $custAreaId = (int) ($invoice->customer?->area_id ?? $invoice->reseller?->user?->area_id ?? 0);
             if ($custAreaId === 0 || !in_array($custAreaId, $scopedAreaIds, true)) {
                 abort(403, 'Anda tidak memiliki akses ke wilayah tagihan reseller ini.');
             }

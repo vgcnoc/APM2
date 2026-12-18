@@ -248,6 +248,7 @@ class ProfitSharingService
                 'bank_name' => $partnership->bank_name,
                 'bank_account_number' => $partnership->bank_account_number,
                 'bank_account_name' => $partnership->bank_account_name,
+                'phone' => $partnership->partner_phone ?? $partnership->user?->phone,
             ],
         ];
     }

@@ -15,10 +15,31 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
-use Spatie\Permission\Models\Role;
+use App\Models\Role;
 
 class AffiliateManagementController extends Controller
 {
+    private function isAdminUser(?User $user): bool
+    {
+        return (bool) ($user && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->hasRole('superadmin') || in_array(strtolower((string) $user->role), ['admin', 'super admin', 'superadmin'], true)));
+    }
+
+    private function authorizeAffiliatePermission(?string $permission = null, ?int $targetUserId = null): void
+    {
+        $user = Auth::user();
+        if (!$user) {
+            abort(403, 'Akses tidak diizinkan.');
+        }
+
+        if (!$this->isAdminUser($user) && $permission && !$user->can($permission)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk tindakan ini.');
+        }
+
+        if ($targetUserId !== null && !User::forCurrentCompany()->whereKey($targetUserId)->exists()) {
+            abort(403, 'Data mitra ini tidak termasuk dalam perusahaan yang sedang aktif.');
+        }
+    }
+
     /**
      * Dashboard Manajemen Afiliasi & Sales Admin.
      */
@@ -121,7 +142,7 @@ class AffiliateManagementController extends Controller
         // 1. Settings
         $settings = AffiliateService::getSettings();
 
-        $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('marketing_affiliates_view_all');
+        $isGlobal = !$user || $user->isSuperAdmin() || $user->can('marketing_affiliates_view_all');
         $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
 
         // 2. Daftar Agen Afiliasi
@@ -133,6 +154,7 @@ class AffiliateManagementController extends Controller
                     $q->with('invoices');
                 },
             ])
+            ->whereHas('user', fn ($uq) => $uq->forCurrentCompany())
             ->withCount([
                 'eligibleCustomers as eligible_customers_count' => function ($q) use ($applyCustomerDateFilter) {
                     $applyCustomerDateFilter($q);
@@ -209,7 +231,8 @@ class AffiliateManagementController extends Controller
             });
 
         // 3. Riwayat Komisi
-        $commissionsQuery = AffiliateCommission::with(['affiliate', 'customer', 'sourceUser']);
+        $commissionsQuery = AffiliateCommission::with(['affiliate', 'customer', 'sourceUser'])
+            ->whereHas('affiliate', fn ($uq) => $uq->forCurrentCompany());
         if (!$isGlobal && !empty($accessibleAreas)) {
             $commissionsQuery->whereHas('affiliate', function ($uq) use ($accessibleAreas) {
                 $uq->whereIn('area_id', $accessibleAreas);
@@ -235,7 +258,8 @@ class AffiliateManagementController extends Controller
             });
 
         // 4. Permintaan Penarikan (Withdrawals)
-        $withdrawalsQuery = AffiliateWithdrawal::with(['affiliate', 'processor']);
+        $withdrawalsQuery = AffiliateWithdrawal::with(['affiliate', 'processor'])
+            ->whereHas('affiliate', fn ($uq) => $uq->forCurrentCompany());
         if (!$isGlobal && !empty($accessibleAreas)) {
             $withdrawalsQuery->whereHas('affiliate', function ($uq) use ($accessibleAreas) {
                 $uq->whereIn('area_id', $accessibleAreas);
@@ -282,7 +306,7 @@ class AffiliateManagementController extends Controller
                 $q->select('id', 'sales_id', 'name', 'status', 'is_migrated', 'activation_date', 'registration_date', 'created_at');
                 $applyCustomerDateFilter($q);
             },
-        ]);
+        ])->whereHas('user', fn ($uq) => $uq->forCurrentCompany());
         if (!$isGlobal && !empty($accessibleAreas)) {
             $allProfilesQuery->whereHas('user', function ($uq) use ($accessibleAreas) {
                 $uq->whereIn('area_id', $accessibleAreas);
@@ -307,7 +331,7 @@ class AffiliateManagementController extends Controller
         foreach ($uplineUserIds as $uId) {
             $uProfile = $profilesByUser->get($uId);
             if (!$uProfile) {
-                $uUser = \App\Models\User::find($uId);
+                $uUser = User::forCurrentCompany()->find($uId);
                 if ($uUser) {
                     $uProfile = AffiliateService::ensureAffiliateProfile($uUser);
                 }
@@ -425,24 +449,25 @@ class AffiliateManagementController extends Controller
 
         if (!$isGlobal && !empty($accessibleAreas)) {
             $kpi = [
-                'total_affiliates' => AffiliateProfile::whereHas('user', fn($uq) => $uq->whereIn('area_id', $accessibleAreas))->count(),
+                'total_affiliates' => AffiliateProfile::whereHas('user', fn($uq) => $uq->forCurrentCompany()->whereIn('area_id', $accessibleAreas))->count(),
                 'total_customers' => Customer::whereNotNull('sales_id')->whereIn('area_id', $accessibleAreas)->activeOct2026()->tap($applyCustomerDateFilter)->count(),
-                'total_commissions_paid' => (float) AffiliateCommission::whereHas('affiliate', fn($uq) => $uq->whereIn('area_id', $accessibleAreas))->where('status', 'paid')->tap($applyTimestampFilter)->sum('amount'),
-                'pending_withdrawals_count' => AffiliateWithdrawal::whereHas('affiliate', fn($uq) => $uq->whereIn('area_id', $accessibleAreas))->where('status', 'pending')->tap($applyTimestampFilter)->count(),
-                'pending_withdrawals_amount' => (float) AffiliateWithdrawal::whereHas('affiliate', fn($uq) => $uq->whereIn('area_id', $accessibleAreas))->where('status', 'pending')->tap($applyTimestampFilter)->sum('amount'),
+                'total_commissions_paid' => (float) AffiliateCommission::whereHas('affiliate', fn($uq) => $uq->forCurrentCompany()->whereIn('area_id', $accessibleAreas))->where('status', 'paid')->tap($applyTimestampFilter)->sum('amount'),
+                'pending_withdrawals_count' => AffiliateWithdrawal::whereHas('affiliate', fn($uq) => $uq->forCurrentCompany()->whereIn('area_id', $accessibleAreas))->where('status', 'pending')->tap($applyTimestampFilter)->count(),
+                'pending_withdrawals_amount' => (float) AffiliateWithdrawal::whereHas('affiliate', fn($uq) => $uq->forCurrentCompany()->whereIn('area_id', $accessibleAreas))->where('status', 'pending')->tap($applyTimestampFilter)->sum('amount'),
             ];
         } else {
             $kpi = [
-                'total_affiliates' => AffiliateProfile::count(),
+                'total_affiliates' => AffiliateProfile::whereHas('user', fn($uq) => $uq->forCurrentCompany())->count(),
                 'total_customers' => Customer::whereNotNull('sales_id')->activeOct2026()->tap($applyCustomerDateFilter)->count(),
-                'total_commissions_paid' => (float) AffiliateCommission::where('status', 'paid')->tap($applyTimestampFilter)->sum('amount'),
-                'pending_withdrawals_count' => AffiliateWithdrawal::where('status', 'pending')->tap($applyTimestampFilter)->count(),
-                'pending_withdrawals_amount' => (float) AffiliateWithdrawal::where('status', 'pending')->tap($applyTimestampFilter)->sum('amount'),
+                'total_commissions_paid' => (float) AffiliateCommission::whereHas('affiliate', fn($uq) => $uq->forCurrentCompany())->where('status', 'paid')->tap($applyTimestampFilter)->sum('amount'),
+                'pending_withdrawals_count' => AffiliateWithdrawal::whereHas('affiliate', fn($uq) => $uq->forCurrentCompany())->where('status', 'pending')->tap($applyTimestampFilter)->count(),
+                'pending_withdrawals_amount' => (float) AffiliateWithdrawal::whereHas('affiliate', fn($uq) => $uq->forCurrentCompany())->where('status', 'pending')->tap($applyTimestampFilter)->sum('amount'),
             ];
         }
 
         $availableUplines = AffiliateProfile::with('user:id,name,email,role')
             ->where('status', 'active')
+            ->whereHas('user', fn($uq) => $uq->forCurrentCompany())
             ->get()
             ->map(fn($a) => [
                 'id' => $a->id,
@@ -452,7 +477,8 @@ class AffiliateManagementController extends Controller
                 'referral_code' => $a->referral_code,
             ]);
 
-        $candidateUsers = User::whereDoesntHave('affiliateProfile')
+        $candidateUsers = User::forCurrentCompany()
+            ->whereDoesntHave('affiliateProfile')
             ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'name', 'email', 'phone', 'role']);
@@ -487,6 +513,11 @@ class AffiliateManagementController extends Controller
      */
     public function saveSettings(Request $request)
     {
+        $this->authorizeAffiliatePermission('marketing_affiliates_manage');
+        if (!Auth::user()?->isSuperAdmin() && Role::resolveActiveCompanyId() > 1) {
+            abort(403, 'Hanya Super Admin Holding yang dapat mengubah pengaturan komisi afiliasi global.');
+        }
+
         $validated = $request->validate([
             'affiliate_commission_booking' => 'required|numeric|min:0',
             'affiliate_commission_monthly' => 'required|numeric|min:0',
@@ -514,6 +545,8 @@ class AffiliateManagementController extends Controller
      */
     public function batchApproveWithdrawals(Request $request)
     {
+        $this->authorizeAffiliatePermission('marketing_affiliates_withdraw_approve');
+
         $validated = $request->validate([
             'ids' => 'required|array|min:1',
             'ids.*' => 'integer|exists:affiliate_withdrawals,id',
@@ -523,6 +556,7 @@ class AffiliateManagementController extends Controller
 
         $withdrawals = AffiliateWithdrawal::whereIn('id', $validated['ids'])
             ->where('status', 'pending')
+            ->whereHas('affiliate', fn($uq) => $uq->forCurrentCompany())
             ->with(['affiliate'])
             ->get();
 
@@ -635,6 +669,8 @@ class AffiliateManagementController extends Controller
      */
     public function approveWithdrawal(Request $request, AffiliateWithdrawal $withdrawal)
     {
+        $this->authorizeAffiliatePermission('marketing_affiliates_withdraw_approve', (int) $withdrawal->affiliate_id);
+
         $validated = $request->validate([
             'reference_no' => 'nullable|string|max:100',
             'receipt' => 'nullable|file|image|max:3072',
@@ -699,6 +735,8 @@ class AffiliateManagementController extends Controller
      */
     public function rejectWithdrawal(Request $request, AffiliateWithdrawal $withdrawal)
     {
+        $this->authorizeAffiliatePermission('marketing_affiliates_withdraw_reject', (int) $withdrawal->affiliate_id);
+
         $validated = $request->validate([
             'reason' => 'required|string|max:255',
         ]);
@@ -716,6 +754,8 @@ class AffiliateManagementController extends Controller
      */
     public function toggleStatus(AffiliateProfile $affiliate)
     {
+        $this->authorizeAffiliatePermission('affiliate_btn_toggle_status', (int) $affiliate->user_id);
+
         $newStatus = $affiliate->status === 'active' ? 'suspended' : 'active';
         $affiliate->update(['status' => $newStatus]);
 
@@ -737,10 +777,11 @@ class AffiliateManagementController extends Controller
         }
 
         $user = Auth::user();
-        $isAdmin = $user && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin');
+        $isAdmin = $this->isAdminUser($user);
         if (!$isAdmin && !$user->can('affiliate_btn_delete')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menghapus akun afiliasi ini.');
         }
+        $this->authorizeAffiliatePermission('affiliate_btn_delete', (int) $affiliate->user_id);
 
         $affiliateUser = $affiliate->user;
         $userName = $affiliateUser?->name ?? 'Member';
@@ -784,6 +825,8 @@ class AffiliateManagementController extends Controller
      */
     public function storeAffiliate(Request $request)
     {
+        $this->authorizeAffiliatePermission('affiliate_btn_create');
+
         // Sanitize nullable fields
         if (!$request->filled('upline_id')) {
             $request->merge(['upline_id' => null]);
@@ -817,7 +860,10 @@ class AffiliateManagementController extends Controller
                 'referral_code.unique' => 'Kode referral tersebut sudah dipakai. Gunakan kode lain.',
             ]);
 
-            $targetUser = User::findOrFail($validated['user_id']);
+            $targetUser = User::forCurrentCompany()->findOrFail($validated['user_id']);
+            if (!empty($validated['upline_id']) && !User::forCurrentCompany()->whereKey((int) $validated['upline_id'])->exists()) {
+                return back()->with('error', 'Upline sponsor tidak ditemukan di perusahaan yang aktif.');
+            }
             if (AffiliateProfile::where('user_id', $targetUser->id)->exists()) {
                 return back()->with('error', "Pengguna {$targetUser->name} sudah terdaftar sebagai agen afiliasi.");
             }
@@ -871,8 +917,14 @@ class AffiliateManagementController extends Controller
             'referral_code.unique' => 'Kode referral tersebut sudah dipakai. Gunakan kode lain.',
         ]);
 
-        DB::transaction(function () use ($validated) {
+        $activeCompanyId = Role::resolveActiveCompanyId();
+        if (!empty($validated['upline_id']) && !User::forCurrentCompany()->whereKey((int) $validated['upline_id'])->exists()) {
+            return back()->with('error', 'Upline sponsor tidak ditemukan di perusahaan yang aktif.');
+        }
+
+        DB::transaction(function () use ($validated, $activeCompanyId) {
             $user = User::create([
+                'company_id' => $activeCompanyId,
                 'name' => trim($validated['name']),
                 'email' => strtolower(trim($validated['email'])),
                 'phone' => trim($validated['phone']),
@@ -886,7 +938,7 @@ class AffiliateManagementController extends Controller
             ]);
 
             try {
-                $role = Role::firstOrCreate(['name' => 'affiliate', 'guard_name' => 'web']);
+                $role = Role::firstOrCreate(['company_id' => $activeCompanyId, 'name' => 'affiliate', 'guard_name' => 'web']);
                 $user->assignRole($role);
             } catch (\Throwable $e) {
                 // Ignore fallback
@@ -919,14 +971,19 @@ class AffiliateManagementController extends Controller
      */
     public function updateUpline(Request $request, AffiliateProfile $affiliate)
     {
+        $this->authorizeAffiliatePermission('affiliate_btn_change_upline', (int) $affiliate->user_id);
+
         $validated = $request->validate([
             'upline_id' => 'nullable|exists:users,id',
         ]);
 
         $newUplineId = !empty($validated['upline_id']) ? (int) $validated['upline_id'] : null;
 
-        // Cegah circular / self-referral
+        // Cegah circular / self-referral serta lintas company
         if ($newUplineId) {
+            if (!User::forCurrentCompany()->whereKey($newUplineId)->exists()) {
+                return back()->with('error', 'Upline sponsor harus berada dalam perusahaan yang sama.');
+            }
             if ($newUplineId === $affiliate->user_id) {
                 return back()->with('error', 'Agen tidak dapat menjadi Upline bagi dirinya sendiri.');
             }
@@ -991,7 +1048,7 @@ class AffiliateManagementController extends Controller
 
         $type = $request->query('type', 'affiliates'); // 'affiliates' | 'commissions' | 'withdrawals'
         $format = $request->query('format', 'xlsx'); // 'xlsx' | 'csv'
-        $isGlobal = $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->can('marketing_affiliates_view_all');
+        $isGlobal = $user->isSuperAdmin() || $user->can('marketing_affiliates_view_all');
         $accessibleAreas = $isGlobal ? [] : $user->getAccessibleAreaIds();
 
         $startDateInput = trim((string) $request->query('start_date', ''));
@@ -1076,9 +1133,10 @@ class AffiliateManagementController extends Controller
                 'Status',
             ];
 
-            $query = AffiliateCommission::with(['affiliate.user', 'customer', 'sourceUser']);
+            $query = AffiliateCommission::with(['affiliate.affiliateProfile', 'customer', 'sourceUser'])
+                ->whereHas('affiliate', fn($uq) => $uq->forCurrentCompany());
             if (!$isGlobal && !empty($accessibleAreas)) {
-                $query->whereHas('affiliate.user', fn($uq) => $uq->whereIn('area_id', $accessibleAreas));
+                $query->whereHas('affiliate', fn($uq) => $uq->whereIn('area_id', $accessibleAreas));
             }
             $applyTimestampFilter($query);
 
@@ -1087,10 +1145,10 @@ class AffiliateManagementController extends Controller
                 $dataRows[] = [
                     $c->id,
                     $c->created_at ? $c->created_at->format('Y-m-d H:i:s') : '-',
-                    $c->affiliate?->user?->name ?? 'Unknown',
-                    $c->affiliate?->user?->email ?? '-',
-                    $c->affiliate?->whatsapp ?? $c->affiliate?->user?->phone ?? '-',
-                    $c->commission_type ?? 'referral',
+                    $c->affiliate?->name ?? 'Unknown',
+                    $c->affiliate?->email ?? '-',
+                    $c->affiliate?->affiliateProfile?->whatsapp ?? $c->affiliate?->phone ?? '-',
+                    $c->type ?? 'referral',
                     $c->tier_level ? 'Level ' . $c->tier_level : 'Direct',
                     $c->customer?->name ?? '-',
                     $c->description ?? '-',
@@ -1120,9 +1178,10 @@ class AffiliateManagementController extends Controller
                 'Tanggal Diproses',
             ];
 
-            $query = AffiliateWithdrawal::with(['affiliate.user', 'processor']);
+            $query = AffiliateWithdrawal::with(['affiliate.affiliateProfile', 'processor'])
+                ->whereHas('affiliate', fn($uq) => $uq->forCurrentCompany());
             if (!$isGlobal && !empty($accessibleAreas)) {
-                $query->whereHas('affiliate.user', fn($uq) => $uq->whereIn('area_id', $accessibleAreas));
+                $query->whereHas('affiliate', fn($uq) => $uq->whereIn('area_id', $accessibleAreas));
             }
             $applyTimestampFilter($query);
 
@@ -1132,9 +1191,9 @@ class AffiliateManagementController extends Controller
                     $w->id,
                     $w->reference_no ?? '-',
                     $w->created_at ? $w->created_at->format('Y-m-d H:i:s') : '-',
-                    $w->affiliate?->user?->name ?? '-',
-                    $w->affiliate?->user?->email ?? '-',
-                    $w->affiliate?->whatsapp ?? $w->affiliate?->user?->phone ?? '-',
+                    $w->affiliate?->name ?? '-',
+                    $w->affiliate?->email ?? '-',
+                    $w->affiliate?->affiliateProfile?->whatsapp ?? $w->affiliate?->phone ?? '-',
                     $w->bank_name ?? '-',
                     $w->bank_account_number ?? '-',
                     $w->bank_account_holder ?? '-',
@@ -1172,6 +1231,7 @@ class AffiliateManagementController extends Controller
         ];
 
         $query = AffiliateProfile::with(['user', 'upline.affiliateProfile'])
+            ->whereHas('user', fn($uq) => $uq->forCurrentCompany())
             ->withCount([
                 'eligibleCustomers as eligible_customers_count' => function ($q) use ($applyCustomerDateFilter) {
                     $applyCustomerDateFilter($q);
@@ -1297,9 +1357,10 @@ class AffiliateManagementController extends Controller
         }
 
         $request->validate([
-            'file' => 'required|file|max:10240',
+            'file' => 'required|file|mimes:xlsx,xls,csv,txt|max:10240',
         ], [
             'file.required' => 'Pilih file Excel (.xlsx / .xls / .csv) yang ingin diimpor.',
+            'file.mimes' => 'Format file harus berupa .xlsx, .xls, atau .csv.',
             'file.max' => 'Ukuran file maksimal 10 MB.',
         ]);
 
@@ -1339,7 +1400,8 @@ class AffiliateManagementController extends Controller
         $skippedCount = 0;
         $rowNum = 1;
 
-        $affiliateRole = Role::firstOrCreate(['name' => 'affiliate', 'guard_name' => 'web']);
+        $activeCompanyId = Role::resolveActiveCompanyId();
+        $affiliateRole = Role::firstOrCreate(['company_id' => $activeCompanyId, 'name' => 'affiliate', 'guard_name' => 'web']);
 
         DB::beginTransaction();
         try {
@@ -1366,11 +1428,13 @@ class AffiliateManagementController extends Controller
                 // Resolve Upline ID if provided
                 $uplineId = null;
                 if ($uplineQuery) {
-                    $uplineProfile = AffiliateProfile::where('referral_code', strtoupper($uplineQuery))->first();
+                    $uplineProfile = AffiliateProfile::where('referral_code', strtoupper($uplineQuery))
+                        ->whereHas('user', fn($uq) => $uq->forCurrentCompany())
+                        ->first();
                     if ($uplineProfile) {
                         $uplineId = $uplineProfile->user_id;
                     } else {
-                        $uplineUser = User::where('email', $uplineQuery)->orWhere('name', $uplineQuery)->first();
+                        $uplineUser = User::forCurrentCompany()->where('email', $uplineQuery)->orWhere('name', $uplineQuery)->first();
                         if ($uplineUser) {
                             $uplineId = $uplineUser->id;
                         }
@@ -1431,10 +1495,11 @@ class AffiliateManagementController extends Controller
                 } else {
                     // Create New User + Affiliate Profile
                     $newUser = User::create([
+                        'company_id' => $activeCompanyId,
                         'name' => $name,
                         'email' => $email,
                         'phone' => $phone,
-                        'password' => Hash::make($password),
+                        'password' => $password,
                         'role' => 'affiliate',
                         'is_active' => true,
                     ]);

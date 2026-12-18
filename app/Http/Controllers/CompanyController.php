@@ -101,53 +101,66 @@ class CompanyController extends Controller
             'midtrans_merchant_id' => 'nullable|string',
         ]);
 
-        $company = Company::create([
-            'name' => trim($validated['name']),
-            'code' => strtoupper(trim($validated['code'])),
-            'brand_name' => trim($validated['brand_name'] ?? $validated['name']),
-            'phone' => $validated['phone'] ?? null,
-            'email' => $validated['email'] ?? null,
-            'address' => $validated['address'] ?? null,
-            'max_customers' => $validated['max_customers'] ?? null,
-            'allowed_modules' => $validated['allowed_modules'] ?? ['billing', 'customers', 'tickets', 'attendance'],
-            'status' => 'active',
-            'is_holding' => false,
-        ]);
+        $result = \Illuminate\Support\Facades\DB::transaction(function () use ($validated) {
+            $company = Company::create([
+                'name' => trim($validated['name']),
+                'code' => strtoupper(trim($validated['code'])),
+                'brand_name' => trim($validated['brand_name'] ?? $validated['name']),
+                'phone' => $validated['phone'] ?? null,
+                'email' => $validated['email'] ?? null,
+                'address' => $validated['address'] ?? null,
+                'max_customers' => $validated['max_customers'] ?? null,
+                'allowed_modules' => $validated['allowed_modules'] ?? ['billing', 'customers', 'tickets', 'attendance'],
+                'status' => 'active',
+                'is_holding' => false,
+            ]);
 
-        // Simpan setting khusus mitra
-        if (!empty($validated['payment_banks'])) {
-            $company->setSetting('payment_banks', json_encode($validated['payment_banks']));
-        }
-        if (isset($validated['invoice_issue_date'])) {
-            $company->setSetting('invoice_issue_date', (string) $validated['invoice_issue_date']);
-        }
-        if (isset($validated['billing_cycle'])) {
-            $company->setSetting('billing_cycle', $validated['billing_cycle']);
-        }
-        if (isset($validated['tax_ppn'])) {
-            $company->setSetting('tax_ppn', (string) $validated['tax_ppn']);
-        }
-        if (!empty($validated['midtrans_server_key'])) {
-            $company->setSetting('midtrans_server_key', $validated['midtrans_server_key']);
-        }
-        if (!empty($validated['midtrans_merchant_id'])) {
-            $company->setSetting('midtrans_merchant_id', $validated['midtrans_merchant_id']);
-        }
+            // Simpan setting khusus mitra
+            if (!empty($validated['payment_banks'])) {
+                $company->setSetting('payment_banks', json_encode($validated['payment_banks']));
+            }
+            if (isset($validated['invoice_issue_date'])) {
+                $company->setSetting('invoice_issue_date', (string) $validated['invoice_issue_date']);
+            }
+            if (isset($validated['billing_cycle'])) {
+                $company->setSetting('billing_cycle', $validated['billing_cycle']);
+            }
+            if (isset($validated['tax_ppn'])) {
+                $company->setSetting('tax_ppn', (string) $validated['tax_ppn']);
+            }
+            if (!empty($validated['midtrans_server_key'])) {
+                $company->setSetting('midtrans_server_key', $validated['midtrans_server_key']);
+            }
+            if (!empty($validated['midtrans_merchant_id'])) {
+                $company->setSetting('midtrans_merchant_id', $validated['midtrans_merchant_id']);
+            }
 
-        // Buat Akun Admin Utama untuk Mitra tersebut
-        $adminUser = User::create([
-            'company_id' => $company->id,
-            'name' => trim($validated['admin_name']),
-            'email' => strtolower(trim($validated['admin_email'])),
-            'password' => Hash::make($validated['admin_password']),
-            'role' => 'admin',
-            'is_active' => true,
-        ]);
+            // Buat Akun Admin Utama untuk Mitra tersebut
+            $adminUser = User::create([
+                'company_id' => $company->id,
+                'name' => trim($validated['admin_name']),
+                'email' => strtolower(trim($validated['admin_email'])),
+                'password' => Hash::make($validated['admin_password']),
+                'role' => 'admin',
+                'is_active' => true,
+            ]);
 
-        // Assign role admin
-        if (method_exists($adminUser, 'assignRole')) {
-            $adminUser->assignRole('admin');
-        }
+            // Assign role admin ber-scope company mitra
+            $adminRole = \App\Models\Role::firstOrCreate([
+                'company_id' => $company->id,
+                'name' => 'admin',
+                'guard_name' => 'web',
+            ]);
+            if (method_exists($adminUser, 'assignRole')) {
+                $adminUser->assignRole($adminRole);
+            }
+
+            return [$company, $adminUser];
+        });
+
+        [$company, $adminUser] = $result;
+        \Illuminate\Support\Facades\Cache::forget('inertia_all_active_companies');
+        \Illuminate\Support\Facades\Cache::forget("inertia_company_{$company->id}");
 
         return redirect()->back()->with('success', "Mitra '{$company->name}' berhasil didaftarkan bersama akun Admin: {$adminUser->email}");
     }
@@ -212,6 +225,13 @@ class CompanyController extends Controller
             $company->setSetting('midtrans_merchant_id', $validated['midtrans_merchant_id'] ?? '');
         }
 
+        \Illuminate\Support\Facades\Cache::forget('inertia_all_active_companies');
+        \Illuminate\Support\Facades\Cache::forget("inertia_company_{$company->id}");
+        if ($company->is_holding || $company->id === 1) {
+            \Illuminate\Support\Facades\Cache::forget('company_holding_record');
+            \Illuminate\Support\Facades\Cache::forget('inertia_company_holding');
+        }
+
         return redirect()->back()->with('success', "Data Mitra '{$company->name}' berhasil diperbarui.");
     }
 
@@ -251,7 +271,11 @@ class CompanyController extends Controller
         }
 
         $name = $company->name;
+        $companyId = $company->id;
         $company->delete();
+
+        \Illuminate\Support\Facades\Cache::forget('inertia_all_active_companies');
+        \Illuminate\Support\Facades\Cache::forget("inertia_company_{$companyId}");
 
         return redirect()->back()->with('success', "Mitra '{$name}' berhasil dinonaktifkan.");
     }

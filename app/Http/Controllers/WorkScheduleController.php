@@ -41,6 +41,7 @@ class WorkScheduleController extends Controller
         ]);
 
         $technicians = \App\Models\User::query()
+            ->forCurrentCompany()
             ->with('employee:id,email')
             ->whereIn('id', $validated['technician_ids'])
             ->get(['id', 'email']);

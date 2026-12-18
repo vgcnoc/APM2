@@ -892,7 +892,16 @@ class RadiusService
 
     public function disconnect(string $username): int
     {
-        $sessions = RadAcct::online()->where('username', $username)->get();
+        $scopedNases = Nas::forCurrentCompany()->get();
+        $scopedNasIps = $scopedNases->flatMap->accountingAddresses()->filter()->values()->all();
+
+        $sessionsQuery = RadAcct::online()->where('username', $username);
+        if ((auth()->check() || app()->has('forced_company_id')) && !empty($scopedNasIps)) {
+            $sessionsQuery->whereIn('nasipaddress', $scopedNasIps);
+        } elseif (auth()->check() || app()->has('forced_company_id')) {
+            return 0;
+        }
+        $sessions = $sessionsQuery->get();
         $count = 0;
 
         foreach ($sessions as $session) {
@@ -906,7 +915,11 @@ class RadiusService
 
         // Jika berhasil disconnect, bersihkan sisa sesi stale/ghost untuk user ini di RadAcct
         if ($count > 0) {
-            RadAcct::online()->where('username', $username)->update([
+            $cleanup = RadAcct::online()->where('username', $username);
+            if (!empty($scopedNasIps)) {
+                $cleanup->whereIn('nasipaddress', $scopedNasIps);
+            }
+            $cleanup->update([
                 'acctstoptime' => now(),
                 'acctterminatecause' => 'Admin-Reset',
             ]);
@@ -914,9 +927,9 @@ class RadiusService
 
         // Jika tidak ada sesi di RadAcct atau belum berhasil, coba kirim ke NAS router terdaftar secara paralel
         if ($count === 0) {
-            $nases = Nas::whereNotNull('vpn_ip')
-                ->orWhere('nasname', '!=', '0.0.0.0/0')
-                ->get();
+            $nases = $scopedNases->filter(function ($n) {
+                return !empty($n->vpn_ip) || $n->nasname !== '0.0.0.0/0';
+            });
 
             $targets = [];
             foreach ($nases as $nas) {
@@ -953,7 +966,11 @@ class RadiusService
                     }
 
                     if ($count > 0) {
-                        RadAcct::online()->where('username', $username)->update([
+                        $cleanupPool = RadAcct::online()->where('username', $username);
+                        if (!empty($scopedNasIps)) {
+                            $cleanupPool->whereIn('nasipaddress', $scopedNasIps);
+                        }
+                        $cleanupPool->update([
                             'acctstoptime' => now(),
                             'acctterminatecause' => 'Admin-Reset',
                         ]);
@@ -962,7 +979,11 @@ class RadiusService
                     foreach ($targets as $t) {
                         if ($this->sendDisconnectToNas($t['nas'], $username, null, $t['ip'])) {
                             $count++;
-                            RadAcct::online()->where('username', $username)->update([
+                            $cleanupFallback = RadAcct::online()->where('username', $username);
+                            if (!empty($scopedNasIps)) {
+                                $cleanupFallback->whereIn('nasipaddress', $scopedNasIps);
+                            }
+                            $cleanupFallback->update([
                                 'acctstoptime' => now(),
                                 'acctterminatecause' => 'Admin-Reset',
                             ]);
@@ -973,7 +994,11 @@ class RadiusService
                 $t = $targets[0];
                 if ($this->sendDisconnectToNas($t['nas'], $username, null, $t['ip'])) {
                     $count++;
-                    RadAcct::online()->where('username', $username)->update([
+                    $cleanupSingle = RadAcct::online()->where('username', $username);
+                    if (!empty($scopedNasIps)) {
+                        $cleanupSingle->whereIn('nasipaddress', $scopedNasIps);
+                    }
+                    $cleanupSingle->update([
                         'acctstoptime' => now(),
                         'acctterminatecause' => 'Admin-Reset',
                     ]);

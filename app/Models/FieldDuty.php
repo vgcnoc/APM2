@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class FieldDuty extends Model
 {
+    use \App\Traits\BelongsToCompany;
+
     protected $guarded = ['id'];
 
     protected $casts = [

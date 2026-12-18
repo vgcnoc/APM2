@@ -70,7 +70,7 @@ class ProfitSharingController extends Controller
             ->get();
 
         $areas = Area::select('id', 'name')->orderBy('name')->get();
-        $users = User::select('id', 'name', 'email', 'role')->orderBy('name')->get();
+        $users = User::forCurrentCompany()->select('id', 'name', 'email', 'role')->orderBy('name')->get();
         $packages = InternetPackage::select('id', 'name', 'price')->orderBy('name')->get();
 
         // Agregasi Ringkasan Bulan Ini
@@ -130,17 +130,23 @@ class ProfitSharingController extends Controller
         $validated['partner_percentage'] = $partnerPct;
         $validated['isp_percentage'] = max(0, 100 - $partnerPct);
         $validated['is_active'] = $validated['is_active'] ?? true;
+        if (($validated['partner_type'] ?? '') === 'user' && !empty($validated['user_id'])) {
+            User::forCurrentCompany()->findOrFail($validated['user_id']);
+        }
+        if (($validated['partner_type'] ?? '') === 'area' && !empty($validated['area_id'])) {
+            Area::findOrFail($validated['area_id']);
+        }
 
         if (!empty($validated['id'])) {
             $scheme = ProfitSharingScheme::findOrFail($validated['id']);
             $scheme->update($validated);
             $msg = "Skema kerjasama '{$scheme->name}' berhasil diperbarui!";
         } else {
-            // Cek kode unik
+            // Cek kode unik (lintas tenant karena kolom code unique di DB)
             $baseCode = strtoupper(trim($validated['code']));
             $code = $baseCode;
             $counter = 1;
-            while (ProfitSharingScheme::where('code', $code)->exists()) {
+            while (ProfitSharingScheme::withoutGlobalScopes()->where('code', $code)->exists()) {
                 $code = "{$baseCode}-{$counter}";
                 $counter++;
             }
@@ -190,6 +196,12 @@ class ProfitSharingController extends Controller
         ]);
 
         $validated['is_active'] = $validated['is_active'] ?? true;
+        if (($validated['partner_type'] ?? '') === 'user' && !empty($validated['user_id'])) {
+            User::forCurrentCompany()->findOrFail($validated['user_id']);
+        }
+        if (($validated['partner_type'] ?? '') === 'area' && !empty($validated['area_id'])) {
+            Area::findOrFail($validated['area_id']);
+        }
 
         if (!empty($validated['id'])) {
             $partnership = ProfitSharingPartnership::findOrFail($validated['id']);
@@ -278,15 +290,19 @@ class ProfitSharingController extends Controller
             $settlement->period_year
         );
 
+        $activeCompany = \App\Models\Company::find(\App\Models\Role::resolveActiveCompanyId());
+        $isBranch = $activeCompany && !$activeCompany->is_holding;
+        $companyLogoPath = $isBranch ? ($activeCompany->logo_url ?? null) : Setting::get('company_logo');
+
         return Inertia::render('ProfitSharing/Print', [
             'settlement' => $settlement,
             'calculation' => $calc,
             'company' => [
-                'name' => Setting::get('company_name', Setting::get('app_name', 'ISP Provider')),
-                'address' => Setting::get('company_address', 'Jl. Jaringan Telekomunikasi Indonesia'),
-                'phone' => Setting::get('company_phone', '0812-XXXX-XXXX'),
-                'email' => Setting::get('company_email', 'billing@ispprovider.net'),
-                'logo' => Setting::get('company_logo') ? asset('storage/' . Setting::get('company_logo')) : null,
+                'name' => $isBranch ? ($activeCompany->brand_name ?: $activeCompany->name) : Setting::get('company_name', Setting::get('app_name', 'ISP Provider')),
+                'address' => $isBranch ? ($activeCompany->address ?? 'Jl. Jaringan Telekomunikasi Indonesia') : Setting::get('company_address', 'Jl. Jaringan Telekomunikasi Indonesia'),
+                'phone' => $isBranch ? ($activeCompany->phone ?? '0812-XXXX-XXXX') : Setting::get('company_phone', '0812-XXXX-XXXX'),
+                'email' => $isBranch ? ($activeCompany->email ?? 'billing@ispprovider.net') : Setting::get('company_email', 'billing@ispprovider.net'),
+                'logo' => $companyLogoPath ? asset('storage/' . $companyLogoPath) : null,
             ]
         ]);
     }

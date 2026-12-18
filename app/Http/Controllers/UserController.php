@@ -139,15 +139,26 @@ class UserController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $targetCompanyId = (int) (session('active_company_id') && session('active_company_id') !== 'all'
+            ? session('active_company_id')
+            : (auth()->user()?->company_id ?: 1));
+        $areaExistsRule = Rule::exists('areas', 'id')->where(function ($q) use ($targetCompanyId) {
+            if ($targetCompanyId === 1) {
+                $q->where(fn ($sub) => $sub->where('company_id', 1)->orWhereNull('company_id'));
+            } else {
+                $q->where('company_id', $targetCompanyId);
+            }
+        });
+
         $validated = $request->validate([
             'name' => 'required|string|min:2|max:255',
             'email' => 'required|string|email|max:255|unique:users,email',
             'password' => 'required|string|min:8',
             'role' => 'required|string|max:50',
-            'area_id' => 'nullable|exists:areas,id',
+            'area_id' => ['nullable', $areaExistsRule],
             'is_active' => 'boolean',
             'accessible_areas' => 'nullable|array',
-            'accessible_areas.*' => 'exists:areas,id',
+            'accessible_areas.*' => [$areaExistsRule],
         ]);
 
         $validated['name'] = trim($validated['name']);
@@ -220,16 +231,25 @@ class UserController extends Controller
     {
         $user = $id instanceof User ? $id : User::forCurrentCompany()->findOrFail($id);
 
+        $userCompanyScopeId = (int) ($user->company_id ?: 1);
+        $areaExistsRule = Rule::exists('areas', 'id')->where(function ($q) use ($userCompanyScopeId) {
+            if ($userCompanyScopeId === 1) {
+                $q->where(fn ($sub) => $sub->where('company_id', 1)->orWhereNull('company_id'));
+            } else {
+                $q->where('company_id', $userCompanyScopeId);
+            }
+        });
+
         $validated = $request->validate([
             'name' => 'required|string|min:2|max:255',
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
             'password' => 'nullable|string|min:8',
             'role' => 'required|string|max:50',
-            'area_id' => 'nullable|exists:areas,id',
+            'area_id' => ['nullable', $areaExistsRule],
             'base_salary' => 'nullable|numeric|min:0',
             'is_active' => 'boolean',
             'accessible_areas' => 'nullable|array',
-            'accessible_areas.*' => 'exists:areas,id',
+            'accessible_areas.*' => [$areaExistsRule],
         ]);
 
         $oldEmail = $user->email;
@@ -347,6 +367,14 @@ class UserController extends Controller
     {
         $user = $id instanceof User ? $id : User::forCurrentCompany()->findOrFail($id);
 
+        $actor = auth()->user();
+        $actorIsAdmin = $actor && ($actor->isAdmin() || (method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin()));
+        $targetIsAdmin = in_array(strtolower(trim((string) $user->role)), ['admin', 'superadmin', 'super admin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']));
+        if (!$actorIsAdmin && $targetIsAdmin) {
+            abort(403, 'Anda tidak memiliki hak untuk mengubah status akun Administrator.');
+        }
+
         // Prevent deactivating own account
         if (auth()->id() === $user->id) {
             return back()->with('error', 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
@@ -386,6 +414,14 @@ class UserController extends Controller
     {
         $user = $id instanceof User ? $id : User::forCurrentCompany()->findOrFail($id);
 
+        $actor = auth()->user();
+        $actorIsAdmin = $actor && ($actor->isAdmin() || (method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin()));
+        $targetIsAdmin = in_array(strtolower(trim((string) $user->role)), ['admin', 'superadmin', 'super admin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']));
+        if (!$actorIsAdmin && $targetIsAdmin) {
+            abort(403, 'Anda tidak memiliki hak untuk menghapus akun Administrator.');
+        }
+
         // 1. Cegah menghapus user sendiri
         if (auth()->id() === $user->id) {
             return back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
@@ -396,8 +432,8 @@ class UserController extends Controller
             return back()->with('error', 'Akun Super Admin utama tidak dapat dihapus.');
         }
 
-        // 3. Cegah menghapus admin terakhir jika hanya tersisa 1 admin aktif
-        if ($user->hasRole('admin') && User::role('admin')->count() <= 1) {
+        // 3. Cegah menghapus admin terakhir di perusahaan aktif jika hanya tersisa 1 admin aktif
+        if ($user->hasRole('admin') && User::forCurrentCompany()->role('admin')->count() <= 1) {
             return back()->with('error', 'Tidak dapat menghapus satu-satunya Administrator yang tersisa.');
         }
 

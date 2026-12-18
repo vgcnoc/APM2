@@ -142,6 +142,20 @@ class FieldDutyController extends Controller
             'notes' => 'nullable|string',
         ]);
 
+        $targetEmployee = Employee::findOrFail($request->employee_id);
+        $ownEmployee = AttendanceCalculatorService::resolveEmployeeForUser($user);
+        if (!AttendanceCalculatorService::isAttendanceAdmin($user)) {
+            if ($ownEmployee && (int) $ownEmployee->id === (int) $targetEmployee->id) {
+                abort(403, 'Tidak dapat membuat penugasan tugas luar untuk diri sendiri tanpa persetujuan atasan/admin.');
+            }
+            if (!$user->can('attendances_manage') && !$user->can('attendances_view_all')) {
+                $areas = array_map('intval', $user->getAccessibleAreaIds());
+                if (!empty($targetEmployee->area_id) && !empty($areas) && !in_array((int) $targetEmployee->area_id, $areas, true)) {
+                    abort(403, 'Karyawan ini berada di luar cakupan wilayah tugas Anda.');
+                }
+            }
+        }
+
         $durationMinutes = 60;
         if ($request->scheduled_start_time && $request->scheduled_end_time) {
             $start = Carbon::parse($request->date . ' ' . $request->scheduled_start_time);
@@ -184,7 +198,7 @@ class FieldDutyController extends Controller
     public function checkIn(Request $request, FieldDuty $fieldDuty)
     {
         $fieldDuty->loadMissing('employee');
-        if (!$fieldDuty->employee || !AttendanceCalculatorService::canActForEmployee($request->user(), $fieldDuty->employee, ['attendances_field_create', 'attendances_manage', 'attendances_view_all'])) {
+        if (!$fieldDuty->employee || !AttendanceCalculatorService::canActForEmployee($request->user(), $fieldDuty->employee, ['attendances_field_create', 'attendances_manage'], false)) {
             abort(403, 'Anda tidak memiliki hak akses untuk absen masuk penugasan luar milik karyawan lain.');
         }
 
@@ -225,7 +239,9 @@ class FieldDutyController extends Controller
         ]);
 
         // SINKRONISASI CERDAS KE PRESENSI REGULER (PENGGANTI ABSEN MASUK)
-        $shouldReplaceIn = in_array($fieldDuty->attendance_mode, ['replace_both', 'replace_in']) 
+        $isApprovedDuty = in_array($fieldDuty->approval_status ?? 'auto', ['auto', 'approved'], true);
+        $shouldReplaceIn = $isApprovedDuty
+            && in_array($fieldDuty->attendance_mode, ['replace_both', 'replace_in'])
             && Setting::get('duty_replace_regular_in', '1') === '1';
 
         if ($shouldReplaceIn) {
@@ -271,7 +287,7 @@ class FieldDutyController extends Controller
     public function checkOut(Request $request, FieldDuty $fieldDuty)
     {
         $fieldDuty->loadMissing('employee');
-        if (!$fieldDuty->employee || !AttendanceCalculatorService::canActForEmployee($request->user(), $fieldDuty->employee, ['attendances_field_create', 'attendances_manage', 'attendances_view_all'])) {
+        if (!$fieldDuty->employee || !AttendanceCalculatorService::canActForEmployee($request->user(), $fieldDuty->employee, ['attendances_field_create', 'attendances_manage'], false)) {
             abort(403, 'Anda tidak memiliki hak akses untuk absen pulang penugasan luar milik karyawan lain.');
         }
 
@@ -316,7 +332,9 @@ class FieldDutyController extends Controller
         ]);
 
         // SINKRONISASI CERDAS KE PRESENSI REGULER (PENGGANTI ABSEN PULANG)
-        $shouldReplaceOut = in_array($fieldDuty->attendance_mode, ['replace_both', 'replace_out']) 
+        $isApprovedDuty = in_array($fieldDuty->approval_status ?? 'auto', ['auto', 'approved'], true);
+        $shouldReplaceOut = $isApprovedDuty
+            && in_array($fieldDuty->attendance_mode, ['replace_both', 'replace_out'])
             && Setting::get('duty_replace_regular_out', '1') === '1';
 
         if ($shouldReplaceOut) {
@@ -342,7 +360,8 @@ class FieldDutyController extends Controller
             if ($shiftId && empty($regularAtt->shift_id)) {
                 $regularAtt->shift_id = $shiftId;
             }
-            if (empty($regularAtt->clock_in) && !empty($fieldDuty->check_in_time)) {
+            // replace_out hanya mengganti absen pulang, TIDAK menimpa/mengisi clock_in reguler
+            if ($fieldDuty->attendance_mode === 'replace_both' && empty($regularAtt->clock_in) && !empty($fieldDuty->check_in_time)) {
                 $regularAtt->clock_in = $fieldDuty->check_in_time;
                 $regularAtt->photo_in = $fieldDuty->check_in_photo;
                 $regularAtt->status = 'present';
@@ -356,20 +375,22 @@ class FieldDutyController extends Controller
             $fieldDuty->update(['is_regular_attendance_synced' => true]);
         }
 
-        // SINKRONISASI UANG TUGAS KE PAYROLL JIKA AKTIF (Anti-dobel & lindungi payroll yang sudah paid)
-        if (Setting::get('duty_allowance_enabled', '0') === '1' && $fieldDuty->duty_allowance_amount > 0 && !$fieldDuty->is_allowance_synced) {
+        // SINKRONISASI UANG TUGAS KE PAYROLL JIKA AKTIF (Anti-dobel, wajib approval, & lindungi payroll yang sudah paid)
+        if ($isApprovedDuty && Setting::get('duty_allowance_enabled', '0') === '1' && $fieldDuty->duty_allowance_amount > 0 && !$fieldDuty->is_allowance_synced) {
             $emp = $fieldDuty->employee;
             if ($emp && !$emp->isExemptFromAttendanceAndPayroll()) {
-                $user = null;
-                if (!empty($emp->email)) {
-                    $user = User::where('email', $emp->email)->first();
-                }
-                if (!$user && !empty($emp->phone)) {
-                    $user = User::where('phone', $emp->phone)->first();
-                }
-                if (!$user && !empty($emp->name)) {
-                    $user = User::where('name', $emp->name)->first();
-                }
+                $user = User::forCurrentCompany()
+                    ->where(function ($q) use ($emp) {
+                        if (!empty($emp->email)) {
+                            $q->orWhere('email', $emp->email);
+                        }
+                        if (!empty($emp->phone)) {
+                            $q->orWhere('phone', $emp->phone);
+                        }
+                        if (!empty($emp->name)) {
+                            $q->orWhere('name', $emp->name);
+                        }
+                    })->first();
 
                 if ($user && !$user->isExemptFromAttendanceAndPayroll()) {
                     $dutyCarbon = Carbon::parse($dateStr, 'Asia/Jakarta');

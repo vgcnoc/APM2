@@ -17,6 +17,53 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class AuthLogController extends Controller
 {
     /**
+     * Kumpulkan daftar username pelanggan & voucher milik company yang sedang aktif.
+     *
+     * @return array<int, string>|null  null berarti akses global Holding Super Admin
+     */
+    private function resolveScopedUsernames(): ?array
+    {
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        $user = auth()->user();
+        if ($activeCompanyId === 1 && $user && $user->isSuperAdmin()) {
+            return null;
+        }
+
+        $ontUsers = Ont::query()
+            ->where(function ($q) {
+                $q->whereNotNull('pppoe_user')->orWhereNotNull('hotspot_user');
+            })
+            ->get(['pppoe_user', 'hotspot_user'])
+            ->flatMap(fn ($o) => [$o->pppoe_user, $o->hotspot_user]);
+
+        $customerCodes = Customer::whereNotNull('customer_code')->pluck('customer_code');
+        $voucherUsers = Voucher::query()
+            ->get(['code', 'username'])
+            ->flatMap(fn ($v) => [$v->code, $v->username]);
+
+        return $ontUsers
+            ->merge($customerCodes)
+            ->merge($voucherUsers)
+            ->map(fn ($u) => trim((string) $u))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    private function maskAuthPassword(?string $pass): string
+    {
+        if ($pass === null || $pass === '') {
+            return '-';
+        }
+        $len = strlen($pass);
+        if ($len <= 2) {
+            return str_repeat('*', $len);
+        }
+        return str_repeat('*', max(4, min(8, $len - 2))) . substr($pass, -2);
+    }
+
+    /**
      * Display a listing of RADIUS authentication logs.
      */
     public function index(Request $request): Response
@@ -31,8 +78,14 @@ class AuthLogController extends Controller
             $perPage = 15;
         }
 
-        // Hitung statistik ringkas secara efisien dalam 1 query
-        $statsRaw = RadPostAuth::selectRaw("
+        $scopedUsernames = $this->resolveScopedUsernames();
+
+        // Hitung statistik ringkas secara efisien dalam 1 query (terisolasi tenant)
+        $statsQuery = RadPostAuth::query();
+        if ($scopedUsernames !== null) {
+            $statsQuery->whereIn('username', !empty($scopedUsernames) ? $scopedUsernames : ['__none__']);
+        }
+        $statsRaw = $statsQuery->selectRaw("
             COUNT(*) as total_logs,
             SUM(CASE WHEN reply = 'Access-Accept' THEN 1 ELSE 0 END) as total_success,
             SUM(CASE WHEN reply != 'Access-Accept' THEN 1 ELSE 0 END) as total_failed,
@@ -57,6 +110,9 @@ class AuthLogController extends Controller
 
         // Query tabel radpostauth
         $query = RadPostAuth::query();
+        if ($scopedUsernames !== null) {
+            $query->whereIn('username', !empty($scopedUsernames) ? $scopedUsernames : ['__none__']);
+        }
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -214,7 +270,7 @@ class AuthLogController extends Controller
             return [
                 'id' => $item->id,
                 'username' => $item->username,
-                'pass' => $item->pass,
+                'pass' => $this->maskAuthPassword($item->pass),
                 'reply' => $item->reply,
                 'authdate' => $item->authdate ? $item->authdate->toIso8601String() : null,
                 'class' => $item->class,
@@ -271,7 +327,11 @@ class AuthLogController extends Controller
         $status = $request->input('status');
         $period = $request->input('period');
 
+        $scopedUsernames = $this->resolveScopedUsernames();
         $query = RadPostAuth::query();
+        if ($scopedUsernames !== null) {
+            $query->whereIn('username', !empty($scopedUsernames) ? $scopedUsernames : ['__none__']);
+        }
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -320,7 +380,7 @@ class AuthLogController extends Controller
                         $row->id,
                         $row->authdate ? $row->authdate->format('Y-m-d H:i:s') : '-',
                         $row->username,
-                        $row->pass ?: '-',
+                        $this->maskAuthPassword($row->pass),
                         $row->reply === 'Access-Accept' ? 'Sukses' : 'Gagal',
                         $row->reply,
                         $row->class ?: '-',
@@ -340,7 +400,12 @@ class AuthLogController extends Controller
      */
     public function destroy($id): RedirectResponse
     {
-        $log = RadPostAuth::find($id);
+        $scopedUsernames = $this->resolveScopedUsernames();
+        $logQuery = RadPostAuth::query();
+        if ($scopedUsernames !== null) {
+            $logQuery->whereIn('username', !empty($scopedUsernames) ? $scopedUsernames : ['__none__']);
+        }
+        $log = $logQuery->find($id);
 
         if (!$log) {
             return redirect()->back()->with('error', 'Log autentikasi tidak ditemukan.');
@@ -356,8 +421,12 @@ class AuthLogController extends Controller
      */
     public function bulkDestroy(Request $request): RedirectResponse
     {
+        $scopedUsernames = $this->resolveScopedUsernames();
         if ($request->boolean('all')) {
             $query = RadPostAuth::query();
+            if ($scopedUsernames !== null) {
+                $query->whereIn('username', !empty($scopedUsernames) ? $scopedUsernames : ['__none__']);
+            }
             $mode = $request->input('mode', 'all');
 
             if ($mode === 'failed') {
@@ -405,7 +474,11 @@ class AuthLogController extends Controller
             return redirect()->back()->with('error', 'Pilih minimal satu baris log untuk dihapus.');
         }
 
-        $count = RadPostAuth::whereIn('id', $ids)->delete();
+        $delQuery = RadPostAuth::whereIn('id', $ids);
+        if ($scopedUsernames !== null) {
+            $delQuery->whereIn('username', !empty($scopedUsernames) ? $scopedUsernames : ['__none__']);
+        }
+        $count = $delQuery->delete();
 
         return redirect()->back()->with('success', "Sebanyak {$count} log autentikasi berhasil dihapus.");
     }

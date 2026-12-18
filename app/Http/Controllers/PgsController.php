@@ -1757,11 +1757,43 @@ class PgsController extends Controller
         return redirect()->back()->with('success', $msg);
     }
 
+    private function authorizePgsTicketAction(Request $request, PgsTicket $pgs, array $permissions, bool $skipTicketScope = false): void
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(403, 'Silakan login terlebih dahulu.');
+        }
+
+        $roleStr = strtolower(trim((string) ($user->role ?? '')));
+        $isAdmin = in_array($roleStr, ['admin', 'super admin', 'superadmin', 'super-admin'], true)
+            || $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']);
+
+        if (!$isAdmin) {
+            $hasPerm = false;
+            foreach ($permissions as $perm) {
+                if ($user->can($perm)) {
+                    $hasPerm = true;
+                    break;
+                }
+            }
+            if (!$hasPerm) {
+                abort(403, 'Anda tidak memiliki hak akses untuk tindakan tiket PGS ini.');
+            }
+            if (!$skipTicketScope) {
+                $allowed = DataScopeService::applyPgsScope(PgsTicket::query(), $user)->whereKey($pgs->id)->exists();
+                if (!$allowed) {
+                    abort(403, 'Tiket PGS ini berada di luar cakupan tugas/wilayah Anda.');
+                }
+            }
+        }
+    }
+
     /**
      * Teknisi Lapangan mengajukan permintaan tambahan material ke Kepala Teknisi
      */
     public function requestMaterial(Request $request, PgsTicket $pgs)
     {
+        $this->authorizePgsTicketAction($request, $pgs, ['pgs_btn_report', 'pgs_manage', 'menu_pgs_jadwal', 'menu_pgs']);
         // Mendukung multiple items dalam satu pengajuan pengadaan teknisi
         if ($request->has('items') && is_array($request->items)) {
             $validated = $request->validate([
@@ -1853,6 +1885,8 @@ class PgsController extends Controller
      */
     public function approveMaterialRequest(Request $request, PgsTicket $pgs, PgsMaterialRequest $materialRequest)
     {
+        $this->authorizePgsTicketAction($request, $pgs, ['pgs_btn_assign', 'pgs_manage'], true);
+
         if ((int) $materialRequest->pgs_ticket_id !== (int) $pgs->id) {
             abort(403, 'Permintaan material tidak cocok dengan tiket PGS ini.');
         }
@@ -1962,6 +1996,8 @@ class PgsController extends Controller
      */
     public function rejectMaterialRequest(Request $request, PgsTicket $pgs, PgsMaterialRequest $materialRequest)
     {
+        $this->authorizePgsTicketAction($request, $pgs, ['pgs_btn_assign', 'pgs_manage'], true);
+
         if ((int) $materialRequest->pgs_ticket_id !== (int) $pgs->id) {
             abort(403, 'Permintaan material tidak cocok dengan tiket PGS ini.');
         }
@@ -2004,6 +2040,7 @@ class PgsController extends Controller
      */
     public function print(PgsTicket $pgs)
     {
+        $this->authorizePgsTicketAction(request(), $pgs, ['menu_pgs', 'menu_pgs_jadwal', 'menu_pgs_laporan', 'pgs_btn_print', 'pgs_manage']);
         $pgs->load([
             'area',
             'customer.areaModel',
@@ -2232,6 +2269,7 @@ class PgsController extends Controller
      */
     public function requestOnt(Request $request, PgsTicket $pgs)
     {
+        $this->authorizePgsTicketAction($request, $pgs, ['pgs_btn_report', 'pgs_manage', 'menu_pgs_jadwal', 'menu_pgs']);
         $validated = $request->validate([
             'requested_ont_notes' => 'required|string|max:1000',
         ]);
@@ -2394,93 +2432,98 @@ class PgsController extends Controller
      */
     public function cancelOnt(Request $request, PgsTicket $pgs)
     {
+        $this->authorizePgsTicketAction($request, $pgs, ['pgs_btn_assign', 'pgs_manage', 'pgs_btn_report', 'menu_pgs_jadwal']);
         $notes = $request->input('notes', 'Pergantian ONT tidak jadi, unit dikembalikan ke Inventory Gudang.');
 
-        $this->restorePreparedOntStock($pgs);
+        return DB::transaction(function () use ($pgs, $notes) {
+            $pgs = PgsTicket::whereKey($pgs->id)->lockForUpdate()->firstOrFail();
+            $this->restorePreparedOntStock($pgs);
 
-        $preparedOnt = $pgs->prepared_ont_id ? Ont::find($pgs->prepared_ont_id) : null;
-        $oldOnt = $pgs->old_ont_id ? Ont::find($pgs->old_ont_id) : null;
+            $preparedOnt = $pgs->prepared_ont_id ? Ont::lockForUpdate()->find($pgs->prepared_ont_id) : null;
+            $oldOnt = $pgs->old_ont_id ? Ont::lockForUpdate()->find($pgs->old_ont_id) : null;
 
-        // Jika prepared_ont_id tidak terisi tapi status installed, cari unit ONT baru yang terpasang di customer
-        if (!$preparedOnt && $pgs->customer_id) {
-            $preparedOnt = Ont::where('customer_id', $pgs->customer_id)
-                ->where('description', 'like', "%{$pgs->ticket_number}%")
-                ->first();
-        }
-
-        $odpId = null;
-        $odpPortId = null;
-        $portNum = null;
-
-        // 1. Kembalikan unit ONT baru ke persediaan gudang
-        if ($preparedOnt) {
-            $odpId = $preparedOnt->odp_id;
-            $odpPortId = $preparedOnt->odp_port_id;
-            $portNum = $preparedOnt->port_number;
-
-            $preparedOnt->update([
-                'customer_id' => null,
-                'odp_id' => null,
-                'odp_port_id' => null,
-                'port_number' => null,
-                'status' => 'Sudah Set',
-                'description' => trim(($preparedOnt->description ? $preparedOnt->description . ' | ' : '') . 'Batal dipasang pada tiket ' . $pgs->ticket_number . ' (diretur ke gudang)'),
-            ]);
-
-            // Hapus rekaman CustomerInstalledMaterial untuk ONT baru
-            if ($pgs->customer_id) {
-                \App\Models\CustomerInstalledMaterial::where('customer_id', $pgs->customer_id)
-                    ->where('serial_number', $preparedOnt->serial_number)
-                    ->delete();
+            // Jika prepared_ont_id tidak terisi tapi status installed, cari unit ONT baru yang terpasang di customer
+            if (!$preparedOnt && $pgs->customer_id) {
+                $preparedOnt = Ont::where('customer_id', $pgs->customer_id)
+                    ->where('description', 'like', "%{$pgs->ticket_number}%")
+                    ->lockForUpdate()
+                    ->first();
             }
-        }
 
-        // 2. Pulihkan unit ONT lama pelanggan jika sebelumnya sempat diganti
-        if ($oldOnt && $pgs->customer_id) {
-            $oldOnt->update([
-                'customer_id' => $pgs->customer_id,
-                'status' => 'active',
-                'odp_id' => $oldOnt->odp_id ?: $odpId,
-                'odp_port_id' => $oldOnt->odp_port_id ?: $odpPortId,
-                'port_number' => $oldOnt->port_number ?: $portNum,
-                'description' => trim(($oldOnt->description ? $oldOnt->description . ' | ' : '') . 'Dipulihkan aktif kembali karena pergantian unit batal pada tiket ' . $pgs->ticket_number),
-            ]);
+            $odpId = null;
+            $odpPortId = null;
+            $portNum = null;
 
-            // Pulihkan status CustomerInstalledMaterial untuk ONT lama
-            \App\Models\CustomerInstalledMaterial::where('customer_id', $pgs->customer_id)
-                ->where('serial_number', $oldOnt->serial_number)
-                ->update([
-                    'status' => 'installed',
-                    'notes' => 'ONT aktif pelanggan (pembatalan retur pergantian unit)',
+            // 1. Kembalikan unit ONT baru ke persediaan gudang
+            if ($preparedOnt) {
+                $odpId = $preparedOnt->odp_id;
+                $odpPortId = $preparedOnt->odp_port_id;
+                $portNum = $preparedOnt->port_number;
+
+                $preparedOnt->update([
+                    'customer_id' => null,
+                    'odp_id' => null,
+                    'odp_port_id' => null,
+                    'port_number' => null,
+                    'status' => 'Sudah Set',
+                    'description' => trim(($preparedOnt->description ? $preparedOnt->description . ' | ' : '') . 'Batal dipasang pada tiket ' . $pgs->ticket_number . ' (diretur ke gudang)'),
                 ]);
 
-            if ($pgs->customer) {
-                $pgs->customer->touch();
-                try {
-                    app(\App\Services\RadiusService::class)->syncCustomer($pgs->customer);
-                } catch (\Throwable $e) {
-                    \Illuminate\Support\Facades\Log::warning('[RADIUS] cancelOnt PGS sync error: ' . $e->getMessage());
+                // Hapus rekaman CustomerInstalledMaterial untuk ONT baru
+                if ($pgs->customer_id) {
+                    \App\Models\CustomerInstalledMaterial::where('customer_id', $pgs->customer_id)
+                        ->where('serial_number', $preparedOnt->serial_number)
+                        ->delete();
                 }
             }
-        }
 
-        $oldStatus = $pgs->ont_replacement_status;
-        $pgs->update([
-            'prepared_ont_id' => null,
-            'ont_replacement_status' => 'cancelled',
-            'ont_replacement_action' => 'cancelled',
-            'ont_replacement_notes' => $notes,
-        ]);
+            // 2. Pulihkan unit ONT lama pelanggan jika sebelumnya sempat diganti
+            if ($oldOnt && $pgs->customer_id) {
+                $oldOnt->update([
+                    'customer_id' => $pgs->customer_id,
+                    'status' => 'active',
+                    'odp_id' => $oldOnt->odp_id ?: $odpId,
+                    'odp_port_id' => $oldOnt->odp_port_id ?: $odpPortId,
+                    'port_number' => $oldOnt->port_number ?: $portNum,
+                    'description' => trim(($oldOnt->description ? $oldOnt->description . ' | ' : '') . 'Dipulihkan aktif kembali karena pergantian unit batal pada tiket ' . $pgs->ticket_number),
+                ]);
 
-        AuditLog::createLog(
-            'Pergantian ONT PGS Dibatalkan & Retur Gudang',
-            $pgs,
-            $oldStatus,
-            'cancelled',
-            $notes
-        );
+                // Pulihkan status CustomerInstalledMaterial untuk ONT lama
+                \App\Models\CustomerInstalledMaterial::where('customer_id', $pgs->customer_id)
+                    ->where('serial_number', $oldOnt->serial_number)
+                    ->update([
+                        'status' => 'installed',
+                        'notes' => 'ONT aktif pelanggan (pembatalan retur pergantian unit)',
+                    ]);
 
-        return redirect()->back()->with('success', 'Pergantian ONT dibatalkan. Unit ONT baru telah dikembalikan ke Inventory Gudang dan unit ONT lama pelanggan telah dipulihkan aktif.');
+                if ($pgs->customer) {
+                    $pgs->customer->touch();
+                    try {
+                        app(\App\Services\RadiusService::class)->syncCustomer($pgs->customer);
+                    } catch (\Throwable $e) {
+                        \Illuminate\Support\Facades\Log::warning('[RADIUS] cancelOnt PGS sync error: ' . $e->getMessage());
+                    }
+                }
+            }
+
+            $oldStatus = $pgs->ont_replacement_status;
+            $pgs->update([
+                'prepared_ont_id' => null,
+                'ont_replacement_status' => 'cancelled',
+                'ont_replacement_action' => 'cancelled',
+                'ont_replacement_notes' => $notes,
+            ]);
+
+            AuditLog::createLog(
+                'Pergantian ONT PGS Dibatalkan & Retur Gudang',
+                $pgs,
+                $oldStatus,
+                'cancelled',
+                $notes
+            );
+
+            return redirect()->back()->with('success', 'Pergantian ONT dibatalkan. Unit ONT baru telah dikembalikan ke Inventory Gudang dan unit ONT lama pelanggan telah dipulihkan aktif.');
+        });
     }
 
     /**
@@ -2541,6 +2584,7 @@ class PgsController extends Controller
      */
     public function storeInstalledMaterial(Request $request, PgsTicket $pgs)
     {
+        $this->authorizePgsTicketAction($request, $pgs, ['pgs_btn_report', 'pgs_manage', 'menu_pgs_jadwal']);
         $validated = $request->validate([
             'item_name' => 'required|string|max:255',
             'material_id' => 'nullable|exists:materials,id',
@@ -2571,6 +2615,7 @@ class PgsController extends Controller
      */
     public function confirmDismantleHandover(Request $request, PgsTicket $pgs, \App\Models\CustomerMaterialDismantle $dismantle)
     {
+        $this->authorizePgsTicketAction($request, $pgs, ['pgs_btn_assign', 'pgs_manage', 'menu_materials', 'menu_warehouse_stocks'], true);
         if ($dismantle->ticket_id && (int) $dismantle->ticket_id !== (int) $pgs->id) {
             abort(403, 'Material bongkaran tidak cocok dengan tiket PGS ini.');
         }

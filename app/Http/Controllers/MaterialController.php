@@ -13,29 +13,38 @@ class MaterialController extends Controller
     {
         $user = auth()->user();
         $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('materials_view_all');
-        $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
+        $accessibleAreas = $isGlobal ? [] : ($user ? array_map('intval', $user->getAccessibleAreaIds()) : []);
 
         $query = Material::where(function ($q) {
             $q->where('is_active', true)->orWhereNull('is_active');
         })->visibleInMaterialsTable();
 
         // Scope relationship & filtering
-        if (!$isGlobal && !empty($accessibleAreas)) {
-            $query->with(['transactionItems:id,material_id,condition', 'stocks' => function ($sq) use ($accessibleAreas) {
-                $sq->whereIn('area_id', $accessibleAreas)->with('area');
+        if (!$isGlobal) {
+            if (empty($accessibleAreas)) {
+                $query->whereRaw('1 = 0');
+            }
+            $effectiveAreas = !empty($accessibleAreas) ? $accessibleAreas : [0];
+            $query->with(['transactionItems:id,material_id,condition', 'stocks' => function ($sq) use ($effectiveAreas) {
+                $sq->whereIn('area_id', $effectiveAreas)->with('area');
             }]);
 
             if ($request->filled('area_id')) {
-                $query->whereHas('stocks', function ($sq) use ($request) {
-                    $sq->where('area_id', $request->area_id);
-                    if ($request->stock_status === 'empty') {
-                        $sq->where('stock', '<=', 0);
-                    } elseif ($request->stock_status === 'low') {
-                        $sq->where('stock', '>', 0)->where('stock', '<=', 10);
-                    } elseif ($request->stock_status === 'available') {
-                        $sq->where('stock', '>', 10);
-                    }
-                });
+                $reqAreaId = (int) $request->area_id;
+                if (!in_array($reqAreaId, $accessibleAreas, true)) {
+                    $query->whereRaw('1 = 0');
+                } else {
+                    $query->whereHas('stocks', function ($sq) use ($request, $reqAreaId) {
+                        $sq->where('area_id', $reqAreaId);
+                        if ($request->stock_status === 'empty') {
+                            $sq->where('stock', '<=', 0);
+                        } elseif ($request->stock_status === 'low') {
+                            $sq->where('stock', '>', 0)->where('stock', '<=', 10);
+                        } elseif ($request->stock_status === 'available') {
+                            $sq->where('stock', '>', 10);
+                        }
+                    });
+                }
             }
         } else {
             $query->with(['transactionItems:id,material_id,condition', 'stocks.area']);
@@ -69,7 +78,9 @@ class MaterialController extends Controller
             $query->where('category', $request->category);
         }
 
-        $scopedAreaIds = $request->filled('area_id') ? [$request->area_id] : (!$isGlobal && !empty($accessibleAreas) ? $accessibleAreas : null);
+        $scopedAreaIds = $request->filled('area_id')
+            ? ((!$isGlobal && !in_array((int) $request->area_id, $accessibleAreas, true)) ? [0] : [(int) $request->area_id])
+            : (!$isGlobal ? (!empty($accessibleAreas) ? $accessibleAreas : [0]) : null);
 
         if ($request->stock_status && !$request->filled('area_id')) {
             if ($scopedAreaIds) {
@@ -292,6 +303,12 @@ class MaterialController extends Controller
 
     public function store(Request $request)
     {
+        $user = auth()->user();
+        $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('materials_view_all');
+        if ($user && !$isGlobal && !$user->can('materials_create')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menambah data material.');
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'supplier' => 'nullable|string|max:255',
@@ -387,6 +404,12 @@ class MaterialController extends Controller
 
     public function update(Request $request, Material $material)
     {
+        $user = auth()->user();
+        $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('materials_view_all');
+        if ($user && !$isGlobal && !$user->can('materials_edit')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengubah data material.');
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'supplier' => 'nullable|string|max:255',
@@ -413,9 +436,9 @@ class MaterialController extends Controller
 
         $user = auth()->user();
         $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('materials_view_all');
-        $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
+        $accessibleAreas = $isGlobal ? [] : ($user ? array_map('intval', $user->getAccessibleAreaIds()) : []);
 
-        if (!$isGlobal && !empty($accessibleAreas) && $areaId && !in_array($areaId, array_map('intval', $accessibleAreas), true)) {
+        if (!$isGlobal && $areaId && (empty($accessibleAreas) || !in_array($areaId, $accessibleAreas, true))) {
             return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk mengubah stok pada area ini.');
         }
 
@@ -480,6 +503,12 @@ class MaterialController extends Controller
 
     public function destroy(Material $material)
     {
+        $user = auth()->user();
+        $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('materials_view_all');
+        if ($user && !$isGlobal && !$user->can('materials_delete')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menghapus data material.');
+        }
+
         try {
             \Illuminate\Support\Facades\DB::beginTransaction();
             $hasTransactions = \App\Models\MaterialTransactionItem::where('material_id', $material->id)->exists();
@@ -531,6 +560,12 @@ class MaterialController extends Controller
 
     public function bulkDestroy(Request $request)
     {
+        $user = auth()->user();
+        $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('materials_view_all');
+        if ($user && !$isGlobal && !$user->can('materials_delete')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menghapus data material.');
+        }
+
         $request->validate([
             'ids' => 'required|array',
             'ids.*' => 'exists:materials,id'
@@ -669,9 +704,9 @@ class MaterialController extends Controller
 
         $user = auth()->user();
         $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('materials_view_all');
-        $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
+        $accessibleAreas = $isGlobal ? [] : ($user ? array_map('intval', $user->getAccessibleAreaIds()) : []);
 
-        if (!$isGlobal && !empty($accessibleAreas) && !in_array((int) $validated['area_id'], array_map('intval', $accessibleAreas), true)) {
+        if (!$isGlobal && (empty($accessibleAreas) || !in_array((int) $validated['area_id'], $accessibleAreas, true))) {
             return redirect()->back()->with('error', 'Anda tidak memiliki wewenang untuk menambah stok pada area ini.');
         }
 

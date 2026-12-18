@@ -246,7 +246,7 @@ class MaterialTransactionController extends Controller
         $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('material_transactions_view_all');
         $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
 
-        if (!$isGlobal && !empty($accessibleAreas) && $material_transaction->area_id && !in_array((int) $material_transaction->area_id, array_map('intval', $accessibleAreas), true)) {
+        if (!$isGlobal && (empty($accessibleAreas) || ($material_transaction->area_id && !in_array((int) $material_transaction->area_id, array_map('intval', $accessibleAreas), true)))) {
             return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk menyetujui pengembalian area ini.');
         }
 

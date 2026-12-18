@@ -361,15 +361,13 @@ class OdpController extends Controller
         $ids = $request->input('ids', []);
 
         $query = Odp::query();
-
-        // Scope check per role if not admin
-        if (auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('network_odp_view_all')) {
-            if (auth()->user()->can('network_odp_view_area')) {
-                $query->whereIn('area_id', auth()->user()->getAccessibleAreaIds());
-            } else {
-                return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk menghapus data ODP.');
-            }
+        $user = auth()->user();
+        if (!$user || (!$user->isSuperAdmin() && !$user->hasRole('admin') && !$user->can('network_odp_delete'))) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menghapus data ODP.');
         }
+
+        // Scope check per role if not admin or global viewer
+        DataScopeService::applyOdpScope($query, $user);
 
         if (!empty($ids) && is_array($ids)) {
             $query->whereIn('id', $ids);

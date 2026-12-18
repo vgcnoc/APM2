@@ -36,6 +36,12 @@ class InvoicePaymentService
                 $customer = Customer::whereKey($invoice->customer_id)->lockForUpdate()->firstOrFail();
                 $invoice = Invoice::whereKey($invoice->id)->where('customer_id', $customer->id)->lockForUpdate()->firstOrFail();
 
+                if ($invoice->is_reseller_balance) {
+                    throw ValidationException::withMessages([
+                        'amount' => 'Tagihan saldo/kasbon reseller harus diproses melalui menu Penagihan Reseller.',
+                    ]);
+                }
+
                 if ($request->filled('request_key')) {
                     $inserted = DB::table('invoice_payment_requests')->insertOrIgnore([
                         'request_key' => strtolower($request->input('request_key')),
@@ -63,6 +69,7 @@ class InvoicePaymentService
                 }
 
                 $invoices = Invoice::where('customer_id', $customer->id)
+                    ->where('is_reseller_balance', false)
                     ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                     ->where('invoice_number', 'not like', 'INV-MIG-%')
                     ->orderBy('due_date')->orderBy('id')->lockForUpdate()->get()

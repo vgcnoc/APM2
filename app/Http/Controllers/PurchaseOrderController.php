@@ -613,10 +613,8 @@ class PurchaseOrderController extends Controller
         $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('purchase_orders_view_all');
         $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
 
-        if (!$isGlobal && !empty($accessibleAreas)) {
-            if ($transaction->area_id && !in_array($transaction->area_id, $accessibleAreas)) {
-                return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk menghapus order wilayah ini.');
-            }
+        if (!$isGlobal && (empty($accessibleAreas) || ($transaction->area_id && !in_array((int) $transaction->area_id, array_map('intval', $accessibleAreas), true)))) {
+            return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk menghapus order wilayah ini.');
         }
 
         DB::beginTransaction();
@@ -751,7 +749,7 @@ class PurchaseOrderController extends Controller
         $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('purchase_orders_view_all');
         $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
 
-        if (!$isGlobal && !empty($accessibleAreas) && $transaction->area_id && !in_array($transaction->area_id, $accessibleAreas)) {
+        if (!$isGlobal && (empty($accessibleAreas) || ($transaction->area_id && !in_array((int) $transaction->area_id, array_map('intval', $accessibleAreas), true)))) {
             return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk order wilayah ini.');
         }
 
@@ -835,7 +833,7 @@ class PurchaseOrderController extends Controller
         $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('purchase_orders_view_all');
         $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
 
-        if (!$isGlobal && !empty($accessibleAreas) && $transaction->area_id && !in_array($transaction->area_id, $accessibleAreas)) {
+        if (!$isGlobal && (empty($accessibleAreas) || ($transaction->area_id && !in_array((int) $transaction->area_id, array_map('intval', $accessibleAreas), true)))) {
             abort(403, 'Anda tidak memiliki hak akses untuk mencetak order wilayah ini.');
         }
 

@@ -159,8 +159,26 @@ class OnlineUserController extends Controller
             $hotspotIps[] = $framedIp;
         }
 
+        $allowedNasIps = Nas::forCurrentCompany()->get()
+            ->flatMap(fn ($n) => $n->accountingAddresses())
+            ->filter()
+            ->values()
+            ->all();
+
+        if ($nasIp !== '') {
+            $cleanTargetNasIp = \App\Support\NasAddress::ip($nasIp) ?: $nasIp;
+            if (!in_array($cleanTargetNasIp, $allowedNasIps, true)) {
+                return back()->with('error', 'Router NAS target tidak termasuk dalam scope perusahaan aktif.');
+            }
+        }
+
         try {
             $onlineMatchQuery = RadAcct::online();
+            if (!empty($allowedNasIps)) {
+                $onlineMatchQuery->whereIn('nasipaddress', $allowedNasIps);
+            } else {
+                $onlineMatchQuery->whereRaw('1 = 0');
+            }
             if ($radacctId) {
                 $onlineMatchQuery->where('radacctid', $radacctId);
             } else {
@@ -1019,6 +1037,16 @@ class OnlineUserController extends Controller
         string $framedIp,
         string $callingStationId
     ): void {
+        $allowedNasIps = Nas::forCurrentCompany()->get()
+            ->flatMap(fn ($n) => $n->accountingAddresses())
+            ->filter()
+            ->values()
+            ->all();
+
+        if (empty($allowedNasIps)) {
+            return;
+        }
+
         $lowerNames = array_values(array_unique(array_filter(
             array_map(static fn ($u) => mb_strtolower(trim((string) $u)), $usernames),
             static fn ($u) => $u !== ''
@@ -1027,6 +1055,7 @@ class OnlineUserController extends Controller
         if (!$isDeviceTargeted) {
             if (!empty($lowerNames)) {
                 RadAcct::online()
+                    ->whereIn('nasipaddress', $allowedNasIps)
                     ->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(username))'), $lowerNames)
                     ->update([
                         'acctstoptime' => now(),
@@ -1037,17 +1066,22 @@ class OnlineUserController extends Controller
         }
 
         if ($radacctId) {
-            $updated = RadAcct::online()->where('radacctid', $radacctId)->update([
-                'acctstoptime' => now(),
-                'acctterminatecause' => 'Admin-Reset',
-            ]);
+            $updated = RadAcct::online()
+                ->whereIn('nasipaddress', $allowedNasIps)
+                ->where('radacctid', $radacctId)
+                ->update([
+                    'acctstoptime' => now(),
+                    'acctterminatecause' => 'Admin-Reset',
+                ]);
             if ($updated > 0) {
                 return;
             }
         }
 
         if (!empty($lowerNames) && ($framedIp !== '' || $callingStationId !== '')) {
-            $q = RadAcct::online()->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(username))'), $lowerNames);
+            $q = RadAcct::online()
+                ->whereIn('nasipaddress', $allowedNasIps)
+                ->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(username))'), $lowerNames);
             $q->where(function ($sub) use ($framedIp, $callingStationId) {
                 if ($framedIp !== '') {
                     $sub->orWhere('framedipaddress', $framedIp);

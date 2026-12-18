@@ -14,6 +14,20 @@ class BookingController extends Controller
      */
     public function store(Request $request)
     {
+        $actor = $request->user();
+        if (!$actor || (
+            !$actor->isSuperAdmin()
+            && !$actor->hasAnyRole(['admin', 'super admin', 'superadmin', 'sales', 'affiliate'])
+            && !in_array(strtolower((string) $actor->role), ['admin', 'super admin', 'superadmin', 'sales', 'affiliate'], true)
+        )) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Token ini tidak memiliki izin untuk membuat booking pelanggan.',
+            ], 403);
+        }
+
+        $companyId = (int) ($actor->company_id ?: 1);
+
         // Validasi data yang masuk
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
@@ -24,8 +38,14 @@ class BookingController extends Controller
             'longitude' => 'nullable|numeric',
             'area' => 'nullable|string|max:255',
             'registration_date' => 'nullable|date',
-            'sales_id' => 'nullable|exists:users,id',
-            'package_id' => 'nullable|exists:internet_packages,id',
+            'sales_id' => [
+                'nullable',
+                \Illuminate\Validation\Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', $companyId)),
+            ],
+            'package_id' => [
+                'nullable',
+                \Illuminate\Validation\Rule::exists('internet_packages', 'id')->where(fn ($q) => $q->where('company_id', $companyId)),
+            ],
         ]);
 
         if ($validator->fails()) {
@@ -42,6 +62,7 @@ class BookingController extends Controller
         for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
             try {
                 $customer = Customer::create([
+                    'company_id' => $companyId,
                     'name' => $request->name,
                     'email' => $request->email,
                     'phone' => $request->phone,

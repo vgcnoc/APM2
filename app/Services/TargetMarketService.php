@@ -32,7 +32,7 @@ class TargetMarketService
             return null;
         }
 
-        $employee = User::find($candidateId);
+        $employee = User::forCurrentCompany()->find($candidateId);
         if (!$employee || $employee->isExemptFromAttendanceAndPayroll()) {
             return null;
         }
@@ -271,6 +271,7 @@ class TargetMarketService
 
         TargetMarketLog::where('period_month', $month)
             ->where('period_year', $year)
+            ->where('status', '!=', 'paid')
             ->where(function ($q) use ($paidIncentiveIds) {
                 $q->where('status', '!=', 'synced_payroll')
                   ->orWhereNotIn('incentive_id', $paidIncentiveIds)
@@ -432,7 +433,11 @@ class TargetMarketService
 
                     if ($existingInc && $existingInc->status === 'paid') {
                         $incentive = $existingInc;
-                        $remaining = $sum - (float) $existingInc->amount;
+                        $alreadyPaidTotal = (float) Incentive::where('user_id', $user->id)
+                            ->where('status', 'paid')
+                            ->where('reference_id', 'like', $refId . '%')
+                            ->sum('amount');
+                        $remaining = $sum - $alreadyPaidTotal;
                         if ($remaining > 0) {
                             $adjRefId = "target_market_{$user->id}_{$year}_{$month}_extra";
                             $adjDescription = "[Bonus Target Market Tambahan] Periode {$monthName} (+ Rp " . number_format($remaining, 0, ',', '.') . ")";

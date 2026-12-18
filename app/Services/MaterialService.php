@@ -620,7 +620,8 @@ class MaterialService
         Material $material,
         float $quantity,
         ?int $areaId = null,
-        ?string $unit = null
+        ?string $unit = null,
+        bool $strict = false
     ): array {
         $baseQty = self::convertToBaseQuantity($material, $quantity, $unit);
         if ($baseQty <= 0) {
@@ -630,7 +631,7 @@ class MaterialService
             return ['stock_before' => $cur, 'stock_after' => $cur, 'base_qty' => 0.0];
         }
 
-        return DB::transaction(function () use ($material, $baseQty, $areaId) {
+        return DB::transaction(function () use ($material, $baseQty, $areaId, $strict) {
             $lockedMat = Material::whereKey($material->id)->lockForUpdate()->first() ?? $material;
             $effectiveAreaId = $areaId;
             if (!$effectiveAreaId && !self::shouldSyncMasterStockFromAreas($lockedMat)) {
@@ -640,7 +641,10 @@ class MaterialService
             if ($effectiveAreaId) {
                 $matStock = self::getOrCreateLockedAreaStock($lockedMat->id, $effectiveAreaId);
                 $stockBefore = (float) ($matStock->stock ?? 0);
-                $stockAfter = max(0.0, $stockBefore - $baseQty);
+                if ($strict && $stockBefore < $baseQty) {
+                    throw new \RuntimeException("Stok material {$lockedMat->name} tidak mencukupi (tersedia {$stockBefore}, dibutuhkan {$baseQty}).");
+                }
+                $stockAfter = $stockBefore <= 0 ? $stockBefore : max(0.0, $stockBefore - $baseQty);
                 $matStock->stock = $stockAfter;
                 self::recalcAreaStockUnits($matStock, $lockedMat)->save();
                 self::syncMasterStockIfAreaOnly($lockedMat);
@@ -654,7 +658,10 @@ class MaterialService
             }
 
             $stockBefore = (float) ($lockedMat->stock ?? 0);
-            $stockAfter = max(0.0, $stockBefore - $baseQty);
+            if ($strict && $stockBefore < $baseQty) {
+                throw new \RuntimeException("Stok material {$lockedMat->name} tidak mencukupi (tersedia {$stockBefore}, dibutuhkan {$baseQty}).");
+            }
+            $stockAfter = $stockBefore <= 0 ? $stockBefore : max(0.0, $stockBefore - $baseQty);
             $lockedMat->stock = $stockAfter;
             $lockedMat->recalcUnitTotals()->save();
             $material->stock = $lockedMat->stock;

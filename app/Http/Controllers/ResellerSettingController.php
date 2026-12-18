@@ -340,6 +340,11 @@ class ResellerSettingController extends Controller
      */
     public function saveRegistrationSettings(Request $request)
     {
+        $actor = $request->user();
+        if (!$actor || !method_exists($actor, 'isSuperAdmin') || !$actor->isSuperAdmin()) {
+            abort(403, 'Hanya Super Admin Holding yang dapat mengubah pengaturan global pendaftaran Reseller & Biller.');
+        }
+
         $validated = $request->validate([
             'reseller_registration_enabled' => 'required|boolean',
             'biller_registration_enabled' => 'required|boolean',
@@ -505,6 +510,16 @@ class ResellerSettingController extends Controller
 
     public function update(Request $request, User $user)
     {
+        $actor = $request->user();
+        $isHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
+        if (!$isHoldingSuperAdmin) {
+            $actorCompanyId = (int) ($actor?->company_id ?: 1);
+            $targetCompanyId = (int) ($user->company_id ?: 1);
+            if ($targetCompanyId !== $actorCompanyId) {
+                abort(403, 'Anda tidak memiliki akses untuk mengubah akun reseller perusahaan lain.');
+            }
+        }
+
         $validated = $request->validate([
             'can_sell_vouchers' => 'nullable|boolean',
             'can_pay_bills' => 'nullable|boolean',

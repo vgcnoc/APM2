@@ -68,7 +68,7 @@ class FlipDisbursementService
             'has_secret_key' => $isSet,
             'secret_key_masked' => $maskedKey,
             'environment' => $env,
-            'validation_token' => $this->getValidationToken() ?? '',
+            'has_validation_token' => !empty($this->getValidationToken()),
             'auto_disburse' => Setting::get('flip_auto_disburse_on_approve', '0') === '1',
         ];
     }

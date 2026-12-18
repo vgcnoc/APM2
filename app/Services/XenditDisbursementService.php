@@ -51,7 +51,7 @@ class XenditDisbursementService
             'has_api_key' => $isSet,
             'api_key_masked' => $maskedKey,
             'environment' => $isLive ? 'production' : 'sandbox',
-            'webhook_token' => $this->getWebhookToken() ?? '',
+            'has_webhook_token' => !empty($this->getWebhookToken()),
             'auto_disburse' => Setting::get('xendit_auto_disburse_on_approve', '0') === '1',
         ];
     }

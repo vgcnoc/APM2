@@ -98,6 +98,11 @@ class IncomeController extends Controller
      */
     public function destroy(Income $income)
     {
+        $linkedProject = \App\Models\ProjectInvoice::where('income_id', $income->id)->first();
+        if ($linkedProject) {
+            return back()->with('error', "Pemasukan kas ini terhubung dengan Invoice Proyek #{$linkedProject->invoice_number}. Kelola atau hapus melalui menu Invoice Proyek agar status tagihan tetap sinkron.");
+        }
+
         $amountFormatted = number_format($income->amount, 0, ',', '.');
         $desc = $income->description;
         $income->delete();

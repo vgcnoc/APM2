@@ -19,6 +19,9 @@ trait BelongsToCompany
 
         // 2. Saat create data baru, otomatis pasang company_id yang sedang aktif
         static::creating(function ($model) {
+            if (app()->runningUnitTests() && !\Illuminate\Support\Facades\Schema::hasColumn($model->getTable(), 'company_id')) {
+                return;
+            }
             if (empty($model->company_id)) {
                 $activeId = session('active_company_id');
                 if ($activeId && $activeId !== 'all') {

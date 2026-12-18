@@ -534,6 +534,14 @@ class DataScopeService
         $level = self::getScopeLevel($user, 'network_ont');
         if ($level === 'all') return $query;
 
+        if ($level === 'own') {
+            return $query->whereHas('customer', function ($cq) use ($user) {
+                $cq->where('sales_id', $user->id)
+                    ->orWhereHas('technicianSchedules', fn ($sq) => $sq->where('technician_id', $user->id))
+                    ->orWhereHas('surveys', fn ($sq) => $sq->where('surveyor_id', $user->id));
+            });
+        }
+
         $accessibleAreas = $user->getAccessibleAreaIds();
         if (empty($accessibleAreas)) return $query->whereRaw('1 = 0');
         return $query->where(function ($q) use ($accessibleAreas) {

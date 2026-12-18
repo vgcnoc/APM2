@@ -31,6 +31,11 @@ class AutoEvaluateAttendance extends Command
      */
     public function handle()
     {
+        if (Setting::get('attendance_cron_enabled', '1') !== '1') {
+            $this->info('Auto-evaluasi absensi dinonaktifkan di pengaturan.');
+            return Command::SUCCESS;
+        }
+
         $today = Carbon::today('Asia/Jakarta');
         $month = $this->option('month') ?: $today->format('Y-m');
         $periodDetails = AttendanceCalculatorService::getMonthPeriodDetails($month);

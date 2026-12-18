@@ -46,6 +46,14 @@ class RouterController extends Controller
         }
 
         $routers = $query->latest('id')->paginate(10)->withQueryString();
+        $canSeeSecrets = auth()->user()?->isSuperAdmin() || auth()->user()?->isAdmin() || auth()->user()?->can('menu_routers');
+        if ($canSeeSecrets) {
+            $routers->getCollection()->each(function ($router) {
+                if ($router->nas) {
+                    $router->nas->makeVisible(['secret', 'api_password', 'vpn_password']);
+                }
+            });
+        }
         
         $users = User::forCurrentCompany()->select('id', 'name', 'role')->orderBy('name')->get();
         $areas = Area::select('id', 'name')->withCount(['customers', 'odps'])->orderBy('name')->get();

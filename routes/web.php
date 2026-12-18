@@ -309,32 +309,44 @@ Route::middleware(['auth'])->group(function () {
     // ── Infrastruktur Jaringan & OSP (Module: network) ────────
     Route::middleware(['company_module:network'])->group(function () {
         // Data OLT
-        Route::post('olts/bulk-destroy', [OltController::class, 'bulkDestroy'])->name('olts.bulk-destroy');
-        Route::resource('olts', OltController::class)->except(['create', 'edit']);
-        Route::post('olts/{olt}/update', [OltController::class, 'update'])->name('olts.update.post');
-        Route::post('olts/{olt}/delete', [OltController::class, 'destroy'])->name('olts.destroy.post');
+        Route::middleware(['permission:menu_network_olt'])->group(function () {
+            Route::post('olts/bulk-destroy', [OltController::class, 'bulkDestroy'])->name('olts.bulk-destroy');
+            Route::resource('olts', OltController::class)->except(['create', 'edit']);
+            Route::post('olts/{olt}/update', [OltController::class, 'update'])->name('olts.update.post');
+            Route::post('olts/{olt}/delete', [OltController::class, 'destroy'])->name('olts.destroy.post');
+        });
 
         // Smart GIS Network & Customer Map with Routing
-        Route::get('network-map', [\App\Http\Controllers\NetworkMapController::class, 'index'])->name('network-map.index');
-        Route::get('network-map/connections', [\App\Http\Controllers\NetworkMapController::class, 'connections'])->name('network-map.connections');
-        Route::post('network-map/route', [\App\Http\Controllers\NetworkMapController::class, 'calculateRoute'])->name('network-map.route');
-        Route::post('network-map/nearby-odps', [\App\Http\Controllers\NetworkMapController::class, 'findNearbyOdps'])->name('network-map.nearby-odps');
+        Route::middleware(['permission:menu_network_map|menu_customers_booking|menu_customers_survey'])->group(function () {
+            Route::get('network-map', [\App\Http\Controllers\NetworkMapController::class, 'index'])->name('network-map.index');
+            Route::get('network-map/connections', [\App\Http\Controllers\NetworkMapController::class, 'connections'])->name('network-map.connections');
+            Route::post('network-map/route', [\App\Http\Controllers\NetworkMapController::class, 'calculateRoute'])->name('network-map.route');
+            Route::post('network-map/nearby-odps', [\App\Http\Controllers\NetworkMapController::class, 'findNearbyOdps'])->name('network-map.nearby-odps');
+        });
 
         // Network Topology & Radar
-        Route::get('network-topology', [NetworkTopologyController::class, 'index'])->name('network-topology.index');
-        Route::get('network-radar', [\App\Http\Controllers\NetworkRadarController::class, 'index'])->name('network-radar.index');
-        Route::post('network-radar/nearby', [\App\Http\Controllers\NetworkRadarController::class, 'nearby'])->name('network-radar.nearby');
-        Route::post('network-radar/route', [\App\Http\Controllers\NetworkRadarController::class, 'calculateRoute'])->name('network-radar.route');
+        Route::middleware(['permission:menu_network_topology'])->group(function () {
+            Route::get('network-topology', [NetworkTopologyController::class, 'index'])->name('network-topology.index');
+        });
+        Route::middleware(['permission:menu_network_radar|menu_network_map'])->group(function () {
+            Route::get('network-radar', [\App\Http\Controllers\NetworkRadarController::class, 'index'])->name('network-radar.index');
+            Route::post('network-radar/nearby', [\App\Http\Controllers\NetworkRadarController::class, 'nearby'])->name('network-radar.nearby');
+            Route::post('network-radar/route', [\App\Http\Controllers\NetworkRadarController::class, 'calculateRoute'])->name('network-radar.route');
+        });
 
-        Route::post('odcs/bulk-destroy', [OdcController::class, 'bulkDestroy'])->name('odcs.bulk-destroy');
-        Route::resource('odcs', OdcController::class)->except(['create', 'edit']);
-        Route::post('odcs/{odc}/update', [OdcController::class, 'update'])->name('odcs.update.post');
-        Route::post('odcs/{odc}/delete', [OdcController::class, 'destroy'])->name('odcs.destroy.post');
+        Route::middleware(['permission:menu_network_odc'])->group(function () {
+            Route::post('odcs/bulk-destroy', [OdcController::class, 'bulkDestroy'])->name('odcs.bulk-destroy');
+            Route::resource('odcs', OdcController::class)->except(['create', 'edit']);
+            Route::post('odcs/{odc}/update', [OdcController::class, 'update'])->name('odcs.update.post');
+            Route::post('odcs/{odc}/delete', [OdcController::class, 'destroy'])->name('odcs.destroy.post');
+        });
 
-        Route::post('odps/bulk-destroy', [OdpController::class, 'bulkDestroy'])->name('odps.bulk-destroy');
-        Route::resource('odps', OdpController::class)->except(['create', 'edit']);
-        Route::post('odps/{odp}/update', [OdpController::class, 'update'])->name('odps.update.post');
-        Route::post('odps/{odp}/delete', [OdpController::class, 'destroy'])->name('odps.destroy.post');
+        Route::middleware(['permission:menu_network_odp|menu_network_map|menu_network_capacity|menu_customers_survey'])->group(function () {
+            Route::post('odps/bulk-destroy', [OdpController::class, 'bulkDestroy'])->name('odps.bulk-destroy');
+            Route::resource('odps', OdpController::class)->except(['create', 'edit']);
+            Route::post('odps/{odp}/update', [OdpController::class, 'update'])->name('odps.update.post');
+            Route::post('odps/{odp}/delete', [OdpController::class, 'destroy'])->name('odps.destroy.post');
+        });
 
         // Monitoring Kapasitas ODC & ODP
         Route::middleware(['permission:menu_network_capacity|menu_network_odc|menu_network_odp|menu_customers_booking'])->get('network/capacity-monitoring', [\App\Http\Controllers\CapacityMonitoringController::class, 'index'])->name('network.capacity-monitoring');
@@ -370,19 +382,23 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/operational/rollout-progress/send-wa', [\App\Http\Controllers\RolloutProgressController::class, 'sendWa'])->name('operational.rollout-progress.send-wa');
         });
 
-        Route::get('onts/generate-pppoe', [OntController::class, 'generatePppoe'])->name('onts.generate-pppoe');
-        Route::get('onts/check-pppoe-user', [OntController::class, 'checkPppoeUser'])->name('onts.check-pppoe-user');
-    Route::get('onts/check-hotspot-user', [OntController::class, 'checkHotspotUser'])->name('onts.check-hotspot-user');
-        Route::post('onts/update-pppoe-settings', [OntController::class, 'updatePppoeSettings'])->name('onts.update-pppoe-settings');
-        Route::post('onts/bulk-destroy', [OntController::class, 'bulkDestroy'])->name('onts.bulk-destroy');
-        Route::resource('onts', OntController::class)->except(['create', 'edit']);
-        Route::post('onts/{ont}/update', [OntController::class, 'update'])->name('onts.update.post');
-        Route::post('onts/{ont}/delete', [OntController::class, 'destroy'])->name('onts.destroy.post');
-        Route::get('find-onu', [OntController::class, 'findOnu'])->name('find-onu.index');
+        Route::middleware(['permission:menu_network_ont|menu_customers_installed|menu_customers_activation'])->group(function () {
+            Route::get('onts/generate-pppoe', [OntController::class, 'generatePppoe'])->name('onts.generate-pppoe');
+            Route::get('onts/check-pppoe-user', [OntController::class, 'checkPppoeUser'])->name('onts.check-pppoe-user');
+            Route::get('onts/check-hotspot-user', [OntController::class, 'checkHotspotUser'])->name('onts.check-hotspot-user');
+            Route::post('onts/update-pppoe-settings', [OntController::class, 'updatePppoeSettings'])->name('onts.update-pppoe-settings');
+            Route::post('onts/bulk-destroy', [OntController::class, 'bulkDestroy'])->name('onts.bulk-destroy');
+            Route::resource('onts', OntController::class)->except(['create', 'edit']);
+            Route::post('onts/{ont}/update', [OntController::class, 'update'])->name('onts.update.post');
+            Route::post('onts/{ont}/delete', [OntController::class, 'destroy'])->name('onts.destroy.post');
+        });
+        Route::middleware(['permission:menu_network_find_onu'])->get('find-onu', [OntController::class, 'findOnu'])->name('find-onu.index');
 
         // Data Jaringan (Dashboard Topology)
-        Route::get('/network-data', [\App\Http\Controllers\NetworkDataController::class, 'index'])->name('network-data.index');
-        Route::get('/network-data/terminated', [\App\Http\Controllers\NetworkDataController::class, 'terminated'])->name('network-data.terminated');
+        Route::middleware(['permission:menu_network_data|menu_network_data_terminated'])->group(function () {
+            Route::get('/network-data', [\App\Http\Controllers\NetworkDataController::class, 'index'])->name('network-data.index');
+            Route::get('/network-data/terminated', [\App\Http\Controllers\NetworkDataController::class, 'terminated'])->name('network-data.terminated');
+        });
     });
 
     Route::resource('materials', MaterialController::class)->except(['create', 'show', 'edit']);
@@ -759,64 +775,70 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('tickets', TicketController::class)->only(['index', 'store', 'update', 'destroy']);
 
     // ── Penanganan Sigap (PGS) ──────────────────────────────────
-    Route::get('pgs', [\App\Http\Controllers\PgsController::class, 'index'])->name('pgs.index');
-    Route::get('pgs/jadwal', [\App\Http\Controllers\PgsController::class, 'jadwal'])->name('pgs.jadwal');
-    Route::get('pgs/laporan', [\App\Http\Controllers\PgsController::class, 'laporan'])->name('pgs.laporan');
-    Route::get('pgs/{pgs}/print', [\App\Http\Controllers\PgsController::class, 'print'])->name('pgs.print');
-    Route::post('pgs', [\App\Http\Controllers\PgsController::class, 'store'])->name('pgs.store');
-    Route::post('pgs/{pgs}/resolve-admin', [\App\Http\Controllers\PgsController::class, 'resolveByAdmin'])->name('pgs.resolve-admin');
-    Route::post('pgs/{pgs}/escalate', [\App\Http\Controllers\PgsController::class, 'escalateToLead'])->name('pgs.escalate');
-    Route::post('pgs/{pgs}/schedule', [\App\Http\Controllers\PgsController::class, 'schedule'])->name('pgs.schedule');
-    Route::post('pgs/{pgs}/report', [\App\Http\Controllers\PgsController::class, 'submitReport'])->name('pgs.report');
-    Route::post('pgs/{pgs}/request-material', [\App\Http\Controllers\PgsController::class, 'requestMaterial'])->name('pgs.request-material');
-    Route::post('pgs/{pgs}/material-requests/{materialRequest}/approve', [\App\Http\Controllers\PgsController::class, 'approveMaterialRequest'])->name('pgs.material-requests.approve');
-    Route::post('pgs/{pgs}/material-requests/{materialRequest}/reject', [\App\Http\Controllers\PgsController::class, 'rejectMaterialRequest'])->name('pgs.material-requests.reject');
-    Route::post('pgs/{pgs}/request-ont', [\App\Http\Controllers\PgsController::class, 'requestOnt'])->name('pgs.request-ont');
-    Route::post('pgs/{pgs}/prepare-ont', [\App\Http\Controllers\PgsController::class, 'prepareOnt'])->name('pgs.prepare-ont');
-    Route::post('pgs/{pgs}/cancel-ont', [\App\Http\Controllers\PgsController::class, 'cancelOnt'])->name('pgs.cancel-ont');
-    Route::post('pgs/{pgs}/reject-ont', [\App\Http\Controllers\PgsController::class, 'rejectOnt'])->name('pgs.reject-ont');
-    Route::post('pgs/{pgs}/installed-materials', [\App\Http\Controllers\PgsController::class, 'storeInstalledMaterial'])->name('pgs.installed-materials.store');
-    Route::post('pgs/{pgs}/dismantles/{dismantle}/handover', [\App\Http\Controllers\PgsController::class, 'confirmDismantleHandover'])->name('pgs.dismantles.handover');
-    Route::delete('pgs/{pgs}', [\App\Http\Controllers\PgsController::class, 'destroy'])->name('pgs.destroy');
-    Route::post('pgs/bulk-destroy', [\App\Http\Controllers\PgsController::class, 'bulkDestroy'])->name('pgs.bulk-destroy');
+    Route::middleware(['permission:menu_pgs|menu_pgs_jadwal|menu_pgs_laporan'])->group(function () {
+        Route::get('pgs', [\App\Http\Controllers\PgsController::class, 'index'])->name('pgs.index');
+        Route::get('pgs/jadwal', [\App\Http\Controllers\PgsController::class, 'jadwal'])->name('pgs.jadwal');
+        Route::get('pgs/laporan', [\App\Http\Controllers\PgsController::class, 'laporan'])->name('pgs.laporan');
+        Route::get('pgs/{pgs}/print', [\App\Http\Controllers\PgsController::class, 'print'])->name('pgs.print');
+        Route::post('pgs', [\App\Http\Controllers\PgsController::class, 'store'])->name('pgs.store');
+        Route::post('pgs/{pgs}/resolve-admin', [\App\Http\Controllers\PgsController::class, 'resolveByAdmin'])->name('pgs.resolve-admin');
+        Route::post('pgs/{pgs}/escalate', [\App\Http\Controllers\PgsController::class, 'escalateToLead'])->name('pgs.escalate');
+        Route::post('pgs/{pgs}/schedule', [\App\Http\Controllers\PgsController::class, 'schedule'])->name('pgs.schedule');
+        Route::post('pgs/{pgs}/report', [\App\Http\Controllers\PgsController::class, 'submitReport'])->name('pgs.report');
+        Route::post('pgs/{pgs}/request-material', [\App\Http\Controllers\PgsController::class, 'requestMaterial'])->name('pgs.request-material');
+        Route::post('pgs/{pgs}/material-requests/{materialRequest}/approve', [\App\Http\Controllers\PgsController::class, 'approveMaterialRequest'])->name('pgs.material-requests.approve');
+        Route::post('pgs/{pgs}/material-requests/{materialRequest}/reject', [\App\Http\Controllers\PgsController::class, 'rejectMaterialRequest'])->name('pgs.material-requests.reject');
+        Route::post('pgs/{pgs}/request-ont', [\App\Http\Controllers\PgsController::class, 'requestOnt'])->name('pgs.request-ont');
+        Route::post('pgs/{pgs}/prepare-ont', [\App\Http\Controllers\PgsController::class, 'prepareOnt'])->name('pgs.prepare-ont');
+        Route::post('pgs/{pgs}/cancel-ont', [\App\Http\Controllers\PgsController::class, 'cancelOnt'])->name('pgs.cancel-ont');
+        Route::post('pgs/{pgs}/reject-ont', [\App\Http\Controllers\PgsController::class, 'rejectOnt'])->name('pgs.reject-ont');
+        Route::post('pgs/{pgs}/installed-materials', [\App\Http\Controllers\PgsController::class, 'storeInstalledMaterial'])->name('pgs.installed-materials.store');
+        Route::post('pgs/{pgs}/dismantles/{dismantle}/handover', [\App\Http\Controllers\PgsController::class, 'confirmDismantleHandover'])->name('pgs.dismantles.handover');
+        Route::delete('pgs/{pgs}', [\App\Http\Controllers\PgsController::class, 'destroy'])->name('pgs.destroy');
+        Route::post('pgs/bulk-destroy', [\App\Http\Controllers\PgsController::class, 'bulkDestroy'])->name('pgs.bulk-destroy');
+    });
 
     // ── Penanganan Gangguan Komplain (PGK) ───────────────────────
-    Route::get('pgk', [\App\Http\Controllers\PgkController::class, 'index'])->name('pgk.index');
-    Route::get('pgk/jadwal', [\App\Http\Controllers\PgkController::class, 'jadwal'])->name('pgk.jadwal');
-    Route::get('pgk/laporan', [\App\Http\Controllers\PgkController::class, 'laporan'])->name('pgk.laporan');
-    Route::get('pgk/{pgk}/print', [\App\Http\Controllers\PgkController::class, 'print'])->name('pgk.print');
-    Route::post('pgk', [\App\Http\Controllers\PgkController::class, 'store'])->name('pgk.store');
-    Route::post('pgk/{pgk}/resolve-admin', [\App\Http\Controllers\PgkController::class, 'resolveByAdmin'])->name('pgk.resolve-admin');
-    Route::post('pgk/{pgk}/escalate', [\App\Http\Controllers\PgkController::class, 'escalateToLead'])->name('pgk.escalate');
-    Route::post('pgk/{pgk}/schedule', [\App\Http\Controllers\PgkController::class, 'schedule'])->name('pgk.schedule');
-    Route::post('pgk/{pgk}/report', [\App\Http\Controllers\PgkController::class, 'submitReport'])->name('pgk.report');
-    Route::post('pgk/{pgk}/request-material', [\App\Http\Controllers\PgkController::class, 'requestMaterial'])->name('pgk.request-material');
-    Route::post('pgk/{pgk}/material-requests/{materialRequest}/approve', [\App\Http\Controllers\PgkController::class, 'approveMaterialRequest'])->name('pgk.material-requests.approve');
-    Route::post('pgk/{pgk}/material-requests/{materialRequest}/reject', [\App\Http\Controllers\PgkController::class, 'rejectMaterialRequest'])->name('pgk.material-requests.reject');
-    Route::post('pgk/{pgk}/request-ont', [\App\Http\Controllers\PgkController::class, 'requestOnt'])->name('pgk.request-ont');
-    Route::post('pgk/{pgk}/prepare-ont', [\App\Http\Controllers\PgkController::class, 'prepareOnt'])->name('pgk.prepare-ont');
-    Route::post('pgk/{pgk}/cancel-ont', [\App\Http\Controllers\PgkController::class, 'cancelOnt'])->name('pgk.cancel-ont');
-    Route::post('pgk/{pgk}/reject-ont', [\App\Http\Controllers\PgkController::class, 'rejectOnt'])->name('pgk.reject-ont');
-    Route::post('pgk/{pgk}/installed-materials', [\App\Http\Controllers\PgkController::class, 'storeInstalledMaterial'])->name('pgk.installed-materials.store');
-    Route::post('pgk/{pgk}/dismantles/{dismantle}/handover', [\App\Http\Controllers\PgkController::class, 'confirmDismantleHandover'])->name('pgk.dismantles.handover');
-    Route::delete('pgk/{pgk}', [\App\Http\Controllers\PgkController::class, 'destroy'])->name('pgk.destroy');
-    Route::post('pgk/bulk-destroy', [\App\Http\Controllers\PgkController::class, 'bulkDestroy'])->name('pgk.bulk-destroy');
+    Route::middleware(['permission:menu_pgk|menu_pgk_jadwal|menu_pgk_laporan'])->group(function () {
+        Route::get('pgk', [\App\Http\Controllers\PgkController::class, 'index'])->name('pgk.index');
+        Route::get('pgk/jadwal', [\App\Http\Controllers\PgkController::class, 'jadwal'])->name('pgk.jadwal');
+        Route::get('pgk/laporan', [\App\Http\Controllers\PgkController::class, 'laporan'])->name('pgk.laporan');
+        Route::get('pgk/{pgk}/print', [\App\Http\Controllers\PgkController::class, 'print'])->name('pgk.print');
+        Route::post('pgk', [\App\Http\Controllers\PgkController::class, 'store'])->name('pgk.store');
+        Route::post('pgk/{pgk}/resolve-admin', [\App\Http\Controllers\PgkController::class, 'resolveByAdmin'])->name('pgk.resolve-admin');
+        Route::post('pgk/{pgk}/escalate', [\App\Http\Controllers\PgkController::class, 'escalateToLead'])->name('pgk.escalate');
+        Route::post('pgk/{pgk}/schedule', [\App\Http\Controllers\PgkController::class, 'schedule'])->name('pgk.schedule');
+        Route::post('pgk/{pgk}/report', [\App\Http\Controllers\PgkController::class, 'submitReport'])->name('pgk.report');
+        Route::post('pgk/{pgk}/request-material', [\App\Http\Controllers\PgkController::class, 'requestMaterial'])->name('pgk.request-material');
+        Route::post('pgk/{pgk}/material-requests/{materialRequest}/approve', [\App\Http\Controllers\PgkController::class, 'approveMaterialRequest'])->name('pgk.material-requests.approve');
+        Route::post('pgk/{pgk}/material-requests/{materialRequest}/reject', [\App\Http\Controllers\PgkController::class, 'rejectMaterialRequest'])->name('pgk.material-requests.reject');
+        Route::post('pgk/{pgk}/request-ont', [\App\Http\Controllers\PgkController::class, 'requestOnt'])->name('pgk.request-ont');
+        Route::post('pgk/{pgk}/prepare-ont', [\App\Http\Controllers\PgkController::class, 'prepareOnt'])->name('pgk.prepare-ont');
+        Route::post('pgk/{pgk}/cancel-ont', [\App\Http\Controllers\PgkController::class, 'cancelOnt'])->name('pgk.cancel-ont');
+        Route::post('pgk/{pgk}/reject-ont', [\App\Http\Controllers\PgkController::class, 'rejectOnt'])->name('pgk.reject-ont');
+        Route::post('pgk/{pgk}/installed-materials', [\App\Http\Controllers\PgkController::class, 'storeInstalledMaterial'])->name('pgk.installed-materials.store');
+        Route::post('pgk/{pgk}/dismantles/{dismantle}/handover', [\App\Http\Controllers\PgkController::class, 'confirmDismantleHandover'])->name('pgk.dismantles.handover');
+        Route::delete('pgk/{pgk}', [\App\Http\Controllers\PgkController::class, 'destroy'])->name('pgk.destroy');
+        Route::post('pgk/bulk-destroy', [\App\Http\Controllers\PgkController::class, 'bulkDestroy'])->name('pgk.bulk-destroy');
+    });
 
     // ── Penanganan Gangguan Jalur (PGJ) ──────────────────────────
-    Route::get('pgj', [\App\Http\Controllers\PgjController::class, 'index'])->name('pgj.index');
-    Route::get('pgj/jadwal', [\App\Http\Controllers\PgjController::class, 'jadwal'])->name('pgj.jadwal');
-    Route::get('pgj/laporan', [\App\Http\Controllers\PgjController::class, 'laporan'])->name('pgj.laporan');
-    Route::get('pgj/{pgj}/print', [\App\Http\Controllers\PgjController::class, 'print'])->name('pgj.print');
-    Route::post('pgj', [\App\Http\Controllers\PgjController::class, 'store'])->name('pgj.store');
-    Route::post('pgj/{pgj}/resolve-admin', [\App\Http\Controllers\PgjController::class, 'resolveByAdmin'])->name('pgj.resolve-admin');
-    Route::post('pgj/{pgj}/escalate', [\App\Http\Controllers\PgjController::class, 'escalateToLead'])->name('pgj.escalate');
-    Route::post('pgj/{pgj}/schedule', [\App\Http\Controllers\PgjController::class, 'schedule'])->name('pgj.schedule');
-    Route::post('pgj/{pgj}/report', [\App\Http\Controllers\PgjController::class, 'submitReport'])->name('pgj.report');
-    Route::post('pgj/{pgj}/request-material', [\App\Http\Controllers\PgjController::class, 'requestMaterial'])->name('pgj.request-material');
-    Route::post('pgj/{pgj}/material-requests/{materialRequest}/approve', [\App\Http\Controllers\PgjController::class, 'approveMaterialRequest'])->name('pgj.material-requests.approve');
-    Route::post('pgj/{pgj}/material-requests/{materialRequest}/reject', [\App\Http\Controllers\PgjController::class, 'rejectMaterialRequest'])->name('pgj.material-requests.reject');
-    Route::post('pgj/bulk-delete', [\App\Http\Controllers\PgjController::class, 'bulkDestroy'])->name('pgj.bulk-delete');
-    Route::delete('pgj/{pgj}', [\App\Http\Controllers\PgjController::class, 'destroy'])->name('pgj.destroy');
+    Route::middleware(['permission:menu_pgj|menu_pgj_jadwal|menu_pgj_laporan'])->group(function () {
+        Route::get('pgj', [\App\Http\Controllers\PgjController::class, 'index'])->name('pgj.index');
+        Route::get('pgj/jadwal', [\App\Http\Controllers\PgjController::class, 'jadwal'])->name('pgj.jadwal');
+        Route::get('pgj/laporan', [\App\Http\Controllers\PgjController::class, 'laporan'])->name('pgj.laporan');
+        Route::get('pgj/{pgj}/print', [\App\Http\Controllers\PgjController::class, 'print'])->name('pgj.print');
+        Route::post('pgj', [\App\Http\Controllers\PgjController::class, 'store'])->name('pgj.store');
+        Route::post('pgj/{pgj}/resolve-admin', [\App\Http\Controllers\PgjController::class, 'resolveByAdmin'])->name('pgj.resolve-admin');
+        Route::post('pgj/{pgj}/escalate', [\App\Http\Controllers\PgjController::class, 'escalateToLead'])->name('pgj.escalate');
+        Route::post('pgj/{pgj}/schedule', [\App\Http\Controllers\PgjController::class, 'schedule'])->name('pgj.schedule');
+        Route::post('pgj/{pgj}/report', [\App\Http\Controllers\PgjController::class, 'submitReport'])->name('pgj.report');
+        Route::post('pgj/{pgj}/request-material', [\App\Http\Controllers\PgjController::class, 'requestMaterial'])->name('pgj.request-material');
+        Route::post('pgj/{pgj}/material-requests/{materialRequest}/approve', [\App\Http\Controllers\PgjController::class, 'approveMaterialRequest'])->name('pgj.material-requests.approve');
+        Route::post('pgj/{pgj}/material-requests/{materialRequest}/reject', [\App\Http\Controllers\PgjController::class, 'rejectMaterialRequest'])->name('pgj.material-requests.reject');
+        Route::post('pgj/bulk-delete', [\App\Http\Controllers\PgjController::class, 'bulkDestroy'])->name('pgj.bulk-delete');
+        Route::delete('pgj/{pgj}', [\App\Http\Controllers\PgjController::class, 'destroy'])->name('pgj.destroy');
+    });
     
     // CBP / Cabut Perangkat
     Route::get('cbp', [\App\Http\Controllers\CbpRequestController::class, 'index'])->name('cbp.index');
@@ -961,7 +983,10 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/settings/api/sync', [\App\Http\Controllers\SettingController::class, 'apiSync'])->name('settings.api.sync');
         Route::post('/settings/api/token', function (Illuminate\Http\Request $request) {
             $user = $request->user();
-            $user->tokens()->delete(); // Hapus token lama
+            if (!$user || !$user->isSuperAdmin()) {
+                abort(403, 'Hanya Super Admin Holding yang dapat membuat token integrasi API.');
+            }
+            $user->tokens()->where('name', 'Integrasi-app-LK')->delete();
             $token = $user->createToken('Integrasi-app-LK')->plainTextToken;
             return response()->json(['token' => $token]);
         })->name('settings.api.token');

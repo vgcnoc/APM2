@@ -25,10 +25,15 @@ class WarehouseStockController extends Controller
     {
         $user = auth()->user();
         $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('warehouse_stocks_view_all') || $user->can('materials_view_all');
-        $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
+        $accessibleAreas = $isGlobal ? [] : ($user ? array_map('intval', $user->getAccessibleAreaIds()) : []);
 
         $selectedAreaId = $request->filled('area_id') ? (int) $request->area_id : null;
-        $scopedAreaIds = $selectedAreaId ? [$selectedAreaId] : (!$isGlobal && !empty($accessibleAreas) ? $accessibleAreas : null);
+        if (!$isGlobal && $selectedAreaId && !in_array($selectedAreaId, $accessibleAreas, true)) {
+            $selectedAreaId = null;
+        }
+        $scopedAreaIds = $selectedAreaId
+            ? [$selectedAreaId]
+            : (!$isGlobal ? (!empty($accessibleAreas) ? $accessibleAreas : [0]) : null);
 
         $warehouseFilter = $this->getWarehouseFilter($scopedAreaIds);
 
@@ -39,11 +44,15 @@ class WarehouseStockController extends Controller
         ->visibleInMaterialsTable()
         ->where($warehouseFilter)
         ->with(['transactionItems:id,material_id,condition', 'stocks' => function ($sq) use ($accessibleAreas, $isGlobal) {
-            if (!$isGlobal && !empty($accessibleAreas)) {
-                $sq->whereIn('area_id', $accessibleAreas);
+            if (!$isGlobal) {
+                $sq->whereIn('area_id', !empty($accessibleAreas) ? $accessibleAreas : [0]);
             }
             $sq->with('area');
         }]);
+
+        if (!$isGlobal && empty($accessibleAreas)) {
+            $query->whereRaw('1 = 0');
+        }
 
         // 1. Scope restriction & Area list filter
         if ($selectedAreaId) {
@@ -72,8 +81,10 @@ class WarehouseStockController extends Controller
             });
         }
 
-        if (!$isGlobal && !empty($accessibleAreas)) {
-            $areas = Area::whereIn('id', $accessibleAreas)->orderBy('name')->get(['id', 'name']);
+        if (!$isGlobal) {
+            $areas = !empty($accessibleAreas)
+                ? Area::whereIn('id', $accessibleAreas)->orderBy('name')->get(['id', 'name'])
+                : collect();
         } else {
             $areas = Area::orderBy('name')->get(['id', 'name']);
         }
@@ -501,10 +512,15 @@ class WarehouseStockController extends Controller
     {
         $user = auth()->user();
         $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('warehouse_stocks_view_all') || $user->can('materials_view_all');
-        $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
+        $accessibleAreas = $isGlobal ? [] : ($user ? array_map('intval', $user->getAccessibleAreaIds()) : []);
 
         $selectedAreaId = $request->filled('area_id') ? (int) $request->area_id : null;
-        $scopedAreaIds = $selectedAreaId ? [$selectedAreaId] : (!$isGlobal && !empty($accessibleAreas) ? $accessibleAreas : null);
+        if (!$isGlobal && $selectedAreaId && !in_array($selectedAreaId, $accessibleAreas, true)) {
+            abort(403, 'Anda tidak memiliki hak akses mencetak stok area ini.');
+        }
+        $scopedAreaIds = $selectedAreaId
+            ? [$selectedAreaId]
+            : (!$isGlobal ? (!empty($accessibleAreas) ? $accessibleAreas : [0]) : null);
 
         $warehouseFilter = $this->getWarehouseFilter($scopedAreaIds);
 
@@ -516,11 +532,15 @@ class WarehouseStockController extends Controller
         ->with(['transactionItems:id,material_id,condition', 'stocks' => function ($sq) use ($accessibleAreas, $isGlobal, $selectedAreaId) {
             if ($selectedAreaId) {
                 $sq->where('area_id', $selectedAreaId);
-            } elseif (!$isGlobal && !empty($accessibleAreas)) {
-                $sq->whereIn('area_id', $accessibleAreas);
+            } elseif (!$isGlobal) {
+                $sq->whereIn('area_id', !empty($accessibleAreas) ? $accessibleAreas : [0]);
             }
             $sq->with('area');
         }]);
+
+        if (!$isGlobal && empty($accessibleAreas)) {
+            $query->whereRaw('1 = 0');
+        }
 
         // 1. Scope restriction & Area filter
         if ($selectedAreaId) {
@@ -544,8 +564,10 @@ class WarehouseStockController extends Controller
             });
         }
 
-        if (!$isGlobal && !empty($accessibleAreas)) {
-            $areas = Area::whereIn('id', $accessibleAreas)->orderBy('name')->get(['id', 'name']);
+        if (!$isGlobal) {
+            $areas = !empty($accessibleAreas)
+                ? Area::whereIn('id', $accessibleAreas)->orderBy('name')->get(['id', 'name'])
+                : collect();
         } else {
             $areas = Area::orderBy('name')->get(['id', 'name']);
         }

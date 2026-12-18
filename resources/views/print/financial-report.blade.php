@@ -6,8 +6,10 @@
     <title>Laporan Keuangan & Buku Kas Umum - {{ $periodLabel }}</title>
     @php
         $rp = fn($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
-        $companyName = \App\Models\Setting::get('company_name', 'VIZBILL INTERNET & NETWORK');
-        $companyLogo = \App\Models\Setting::get('company_logo', null);
+        $activeCompany = \App\Models\Company::find(\App\Models\Role::resolveActiveCompanyId());
+        $isBranch = $activeCompany && !$activeCompany->is_holding;
+        $companyName = $isBranch ? ($activeCompany->brand_name ?: $activeCompany->name) : \App\Models\Setting::get('company_name', 'VIZBILL INTERNET & NETWORK');
+        $companyLogo = $isBranch ? ($activeCompany->logo_url ?? null) : \App\Models\Setting::get('company_logo', null);
         $logoUrl = $companyLogo ? asset('storage/' . ltrim($companyLogo, '/')) : null;
     @endphp
     <style>

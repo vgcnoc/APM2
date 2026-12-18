@@ -21,9 +21,9 @@ class CapacityMonitoringController extends Controller
     public function index(Request $request): Response|StreamedResponse
     {
         $user = Auth::user();
-        $isRestricted = $user && !$user->hasRole('admin') && !$user->can('network_capacity_view_all');
-        $accessibleAreaIds = ($isRestricted && $user->can('network_capacity_view_area'))
-            ? $user->getAccessibleAreaIds()
+        $isRestricted = $user && !$user->isSuperAdmin() && !$user->hasRole('admin') && !$user->can('network_capacity_view_all');
+        $accessibleAreaIds = $isRestricted
+            ? (!empty($user->getAccessibleAreaIds()) ? $user->getAccessibleAreaIds() : [0])
             : null;
 
         $tab = $request->input('tab', 'odp'); // 'odp', 'odc', 'expansion'
