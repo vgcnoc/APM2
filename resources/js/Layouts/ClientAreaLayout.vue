@@ -195,6 +195,36 @@
                             </svg>
                             <span>Tagihan & Kasbon</span>
                         </Link>
+
+                        <!-- 5. Booking Pelanggan Baru (Affiliate) -->
+                        <Link
+                            v-if="canAccessAffiliate"
+                            href="/affiliate/booking/create"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] transition-all duration-200"
+                            :class="$page.url.startsWith('/affiliate/booking')
+                                ? 'text-violet-600 dark:text-violet-400 bg-violet-50/90 dark:bg-violet-900/40 font-semibold shadow-2xs border border-violet-100 dark:border-violet-800/60'
+                                : 'text-violet-700 dark:text-violet-300 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-50/70 dark:hover:bg-violet-950/40 font-semibold'"
+                        >
+                            <svg class="w-4 h-4 opacity-85" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
+                            </svg>
+                            <span>Booking Pelanggan</span>
+                        </Link>
+
+                        <!-- 6. Komisi Affiliate -->
+                        <Link
+                            v-if="canAccessAffiliate"
+                            href="/affiliate/dashboard"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] transition-all duration-200"
+                            :class="$page.url.startsWith('/affiliate') && !$page.url.startsWith('/affiliate/booking')
+                                ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50/90 dark:bg-emerald-900/40 font-semibold shadow-2xs border border-emerald-100 dark:border-emerald-800/60'
+                                : 'text-gray-600 dark:text-gray-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-gray-100/70 dark:hover:bg-gray-800/60 font-medium'"
+                        >
+                            <svg class="w-4 h-4 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                            <span>Komisi Affiliate</span>
+                        </Link>
                     </div>
 
                     <!-- Pattern & Theme Toggles & User Menu Profile -->
@@ -383,6 +413,38 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2zM10 8.5a.5.5 0 11-1 0 .5.5 0 011 0zm5 5a.5.5 0 11-1 0 .5.5 0 011 0z"/>
                         </svg>
                         <span>Tagihan & Kasbon</span>
+                    </Link>
+
+                    <!-- Booking Pelanggan (Affiliate Mobile) -->
+                    <Link
+                        v-if="canAccessAffiliate"
+                        href="/affiliate/booking/create"
+                        @click="showMobileMenu = false"
+                        class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors"
+                        :class="$page.url.startsWith('/affiliate/booking')
+                            ? 'text-violet-600 bg-violet-50 dark:bg-violet-950/60 font-bold'
+                            : 'text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/40'"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
+                        </svg>
+                        <span>Booking Pelanggan Baru</span>
+                    </Link>
+
+                    <!-- Portal & Komisi Affiliate (Mobile) -->
+                    <Link
+                        v-if="canAccessAffiliate"
+                        href="/affiliate/dashboard"
+                        @click="showMobileMenu = false"
+                        class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors"
+                        :class="$page.url.startsWith('/affiliate') && !$page.url.startsWith('/affiliate/booking')
+                            ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 font-bold'
+                            : 'text-gray-700 dark:text-gray-300 hover:text-emerald-600 hover:bg-gray-50 dark:hover:bg-gray-800'"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        <span>Portal &amp; Komisi Affiliate</span>
                     </Link>
 
                     <!-- Video Tutorial Lengkap (Mobile) -->
@@ -596,6 +658,14 @@ const canSellVouchers = computed(() => {
 const canPayBills = computed(() => {
     if (page.props.can_pay_bills !== undefined) return Boolean(page.props.can_pay_bills);
     return Boolean(page.props.auth?.user?.reseller_features?.can_pay_bills ?? false);
+});
+
+const canAccessAffiliate = computed(() => {
+    if (isAdmin.value) return true;
+    const role = String(page.props.auth?.user?.role || '').toLowerCase();
+    const rf = page.props.auth?.user?.reseller_features;
+    if (['affiliate', 'sales', 'reseller', 'biller'].includes(role)) return true;
+    return Boolean(rf && (rf.is_active === undefined || rf.is_active));
 });
 
 const showUserMenu = ref(false);

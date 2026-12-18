@@ -912,9 +912,15 @@ const isAffiliateAccount = computed(() => {
     if (['admin', 'super admin', 'superadmin', 'super-admin', 'admin cs', 'cs', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'maintenance', 'dispatcher', 'finance', 'hrd'].includes(r)) {
         return false;
     }
-    
-    if (props.isAffiliate && (r === 'affiliate' || r === 'reseller')) return true;
-    if (r === 'affiliate' || r === 'reseller') return true;
+
+    const hasPartnerRole = user.roles?.some(roleItem => {
+        const name = typeof roleItem === 'string' ? roleItem : (roleItem?.name || '');
+        return ['affiliate', 'reseller', 'biller'].includes(String(name).toLowerCase());
+    });
+    const hasResellerFeatures = Boolean(user.reseller_features && (user.reseller_features.is_active === undefined || user.reseller_features.is_active));
+
+    if (props.isAffiliate && (['affiliate', 'reseller', 'biller'].includes(r) || hasPartnerRole || hasResellerFeatures)) return true;
+    if (['affiliate', 'reseller', 'biller'].includes(r) || hasPartnerRole || hasResellerFeatures) return true;
     return false;
 });
 

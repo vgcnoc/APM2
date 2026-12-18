@@ -24,6 +24,16 @@ const isAdminOrStaff = computed(() => {
     });
     return staffRoles.includes(role) || Boolean(hasRole);
 });
+const isResellerPartner = computed(() => {
+    if (isAdminOrStaff.value) return false;
+    const role = String(page.props.auth?.user?.role || '').toLowerCase();
+    const rf = page.props.auth?.user?.reseller_features;
+    const hasRole = page.props.auth?.user?.roles?.some(r => {
+        const name = typeof r === 'string' ? r : (r?.name || '');
+        return ['reseller', 'biller'].includes(String(name).toLowerCase());
+    });
+    return ['reseller', 'biller'].includes(role) || Boolean(hasRole) || Boolean(rf && (rf.is_active === undefined || rf.is_active));
+});
 watch(() => page.url, () => { mobileMenu.value = false; });
 let desktopMedia;
 const closeMenuOnDesktop = event => { if (event.matches) mobileMenu.value = false; };
@@ -55,6 +65,17 @@ onUnmounted(() => desktopMedia?.removeEventListener('change', closeMenuOnDesktop
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
                         </svg>
                         <span>Panel Admin ISP</span>
+                    </Link>
+                    <Link
+                        v-else-if="isResellerPartner"
+                        href="/client-area/dashboard"
+                        class="sales-admin-switch is-reseller"
+                        title="Kembali ke Portal Mitra / Reseller"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                        </svg>
+                        <span>Portal Reseller</span>
                     </Link>
                     <ThemeToggle />
                     <Link v-if="currentSection !== 'booking'" href="/affiliate/booking/create" class="sales-booking-button"><PlusIcon /><span>Booking Baru</span></Link>
@@ -163,6 +184,7 @@ html.dark .sales-mobile-dialog[role="dialog"], html.dark .sales-withdraw-dialog[
     .sales-admin-switch { padding: 9px 10px; }
     .sales-admin-switch > span { display: none; }
     .sales-admin-switch::after { content: 'Admin'; font-size: 10px; }
+    .sales-admin-switch.is-reseller::after { content: 'Reseller'; }
     .sales-booking-button { padding: 10px; }
     .sales-booking-button > span { display: none; }
     .sales-booking-button::after { content: 'Booking'; font-size: 10px; }

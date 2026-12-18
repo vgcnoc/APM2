@@ -79,11 +79,72 @@ class AffiliateService
         }
 
         return in_array(strtolower(trim((string) $user->role)), ['sales', 'affiliate', 'admin', 'super admin', 'superadmin', 'super-admin'], true)
+            || self::isResellerPartner($user)
             || self::isInternalEmployee($user)
             || $user->employee()->exists()
             || $user->hasAnyRole(['sales', 'affiliate', 'admin', 'super admin'])
             || $user->can('menu_affiliate_portal')
             || $user->can('menu_marketing_affiliates');
+    }
+
+    /**
+     * Cek apakah user merupakan mitra Reseller / Biller aktif yang berhak melakukan booking affiliate.
+     */
+    public static function isResellerPartner(?User $user): bool
+    {
+        if (!$user || !$user->is_active) {
+            return false;
+        }
+
+        $reseller = \App\Models\Reseller::withoutGlobalScopes()
+            ->where('user_id', $user->id)
+            ->first();
+
+        if (!$reseller) {
+            $customer = \App\Models\Customer::withoutGlobalScopes()
+                ->where('user_id', $user->id)
+                ->first(['id']);
+            if ($customer) {
+                $reseller = \App\Models\Reseller::withoutGlobalScopes()
+                    ->where('customer_id', $customer->id)
+                    ->first();
+            }
+        }
+
+        if ($reseller) {
+            return (bool) ($reseller->is_active && $reseller->status !== 'pending');
+        }
+
+        $role = strtolower(trim((string) $user->role));
+
+        return in_array($role, ['reseller', 'biller'], true)
+            || $user->hasAnyRole(['reseller', 'biller']);
+    }
+
+    /**
+     * Cek apakah user termasuk akun mitra luar yang tunduk pada aturan booking Portal Afiliasi.
+     */
+    public static function isAffiliateAccount(?User $user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        $userRole = strtolower(trim((string) $user->role));
+        $internalStaffRoles = [
+            'admin', 'super admin', 'superadmin', 'super-admin',
+            'cs', 'admin cs', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'maintenance', 'dispatcher', 'finance', 'hrd',
+        ];
+        $isInternalStaff = in_array($userRole, $internalStaffRoles, true)
+            || (method_exists($user, 'hasRole') && $user->hasRole('admin'));
+
+        if ($isInternalStaff) {
+            return false;
+        }
+
+        return in_array($userRole, ['affiliate', 'reseller', 'biller'], true)
+            || $user->hasAnyRole(['affiliate', 'reseller', 'biller'])
+            || self::isResellerPartner($user);
     }
 
     public static function usesAffiliatePortal(Request $request): bool
@@ -214,8 +275,8 @@ class AffiliateService
         }
 
         $role = strtolower(trim((string) $user->role));
-        // Role khusus pihak luar (Mitra Afiliasi, Reseller, Pelanggan, Mitra)
-        if (in_array($role, ['affiliate', 'reseller', 'customer', 'pelanggan', 'mitra', 'affiliator'], true) || $user->hasAnyRole(['affiliate', 'reseller', 'customer', 'pelanggan', 'mitra', 'affiliator'])) {
+        // Role khusus pihak luar (Mitra Afiliasi, Reseller, Biller, Pelanggan, Mitra)
+        if (in_array($role, ['affiliate', 'reseller', 'biller', 'customer', 'pelanggan', 'mitra', 'affiliator'], true) || $user->hasAnyRole(['affiliate', 'reseller', 'biller', 'customer', 'pelanggan', 'mitra', 'affiliator'])) {
             return false;
         }
 

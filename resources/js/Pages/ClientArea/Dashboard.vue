@@ -31,6 +31,15 @@
                 </div>
                 
                 <div class="flex flex-wrap items-center gap-2.5">
+                    <Link
+                        v-if="affiliate_summary"
+                        href="/affiliate/booking/create"
+                        class="bg-violet-600 hover:bg-violet-700 text-white rounded-xl px-3.5 py-2 text-xs font-bold shadow-sm shadow-violet-500/20 flex items-center gap-1.5 transition-colors cursor-pointer"
+                        title="Daftarkan atau booking pelanggan internet baru dan dapatkan komisi affiliate"
+                    >
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                        <span>Booking Pelanggan Baru</span>
+                    </Link>
                     <button
                         type="button"
                         @click="openTutorialModal"
@@ -408,6 +417,85 @@
                     <p class="text-xs text-gray-400 mt-2">
                         Hubungi admin ISP jika ingin jualan voucher
                     </p>
+                </div>
+            </div>
+
+            <!-- HUB PROGRAM MITRA AFFILIATE & BOOKING PELANGGAN -->
+            <div v-if="affiliate_summary" class="bg-gradient-to-br from-violet-950 via-indigo-950 to-slate-900 rounded-3xl border border-violet-500/30 shadow-lg overflow-hidden text-white p-5 sm:p-6">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-white/10">
+                    <div class="flex items-start gap-3.5">
+                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-violet-500 to-fuchsia-500 text-white flex items-center justify-center text-xl font-black shadow-lg shadow-violet-500/25 shrink-0">
+                            🤝
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h2 class="text-base sm:text-lg font-black tracking-tight text-white">Program Mitra Affiliate &amp; Booking Pelanggan</h2>
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-400/20 text-emerald-300 border border-emerald-400/30">
+                                    Booking +Rp {{ Number(affiliate_summary.booking_commission_rate || 35000).toLocaleString('id-ID') }}
+                                </span>
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-violet-400/20 text-violet-200 border border-violet-400/30">
+                                    Bulanan +Rp {{ Number(affiliate_summary.monthly_commission_rate || 5000).toLocaleString('id-ID') }}/bln
+                                </span>
+                            </div>
+                            <p class="text-xs sm:text-sm text-slate-300 mt-1">
+                                Daftarkan calon pelanggan pasang WiFi/internet rumah baru sebagai mitra affiliate. Komisi otomatis masuk ke dompet affiliate setelah pelanggan aktif &amp; dapat ditarik ke rekening Anda.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <Link
+                            href="/affiliate/booking/create"
+                            class="px-4 py-2.5 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-white rounded-xl text-xs font-black shadow-lg shadow-violet-500/25 transition-all flex items-center gap-2 cursor-pointer"
+                        >
+                            <span>+ Booking Pelanggan Baru</span>
+                        </Link>
+                        <Link
+                            href="/affiliate/dashboard"
+                            class="px-3.5 py-2.5 bg-white/10 hover:bg-white/15 border border-white/15 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <span>💰</span>
+                            <span>Portal &amp; Komisi Affiliate</span>
+                        </Link>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-4">
+                    <div class="bg-white/5 rounded-2xl p-3.5 border border-white/10 flex flex-col justify-between">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Saldo Dompet Komisi Affiliate</span>
+                        <div class="text-xl font-black text-emerald-400 tracking-tight my-1">
+                            Rp {{ Number(affiliate_summary.balance || 0).toLocaleString('id-ID') }}
+                        </div>
+                        <p class="text-[11px] text-slate-400">
+                            Akumulasi komisi: Rp {{ Number(affiliate_summary.total_earned || 0).toLocaleString('id-ID') }}
+                        </p>
+                    </div>
+
+                    <div class="bg-white/5 rounded-2xl p-3.5 border border-white/10 flex flex-col justify-between">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Pelanggan Hasil Booking Anda</span>
+                        <div class="flex items-baseline gap-2 my-1">
+                            <span class="text-xl font-black text-white">{{ affiliate_summary.booked_count || 0 }}</span>
+                            <span class="text-xs font-semibold text-violet-300">Pelanggan ({{ affiliate_summary.active_count || 0 }} Aktif)</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400">Terhubung otomatis ke akun referral Anda</p>
+                    </div>
+
+                    <div class="bg-white/5 rounded-2xl p-3.5 border border-white/10 flex flex-col justify-between">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Kode Referral Affiliate</span>
+                            <button
+                                type="button"
+                                @click="copyAffiliateCode"
+                                class="px-2 py-0.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/30 text-[10px] font-bold text-amber-200 transition cursor-pointer"
+                            >
+                                Salin Kode
+                            </button>
+                        </div>
+                        <div class="font-mono text-lg font-black tracking-wider text-amber-300 my-1">
+                            {{ affiliate_summary.referral_code || '-' }}
+                        </div>
+                        <p class="text-[11px] text-slate-400">Gunakan untuk booking &amp; undang mitra</p>
+                    </div>
                 </div>
             </div>
 
@@ -2267,6 +2355,10 @@ const props = defineProps({
     unpaid_kasbon_invoices: {
         type: Array,
         default: () => []
+    },
+    affiliate_summary: {
+        type: Object,
+        default: null
     }
 });
 
@@ -2470,6 +2562,23 @@ const copyReferralCode = async () => {
         });
     } catch (e) {
         Swal.fire('Kode Referral Anda', code, 'info');
+    }
+};
+
+const copyAffiliateCode = async () => {
+    const code = props.affiliate_summary?.referral_code || '';
+    if (!code) return;
+    try {
+        await navigator.clipboard.writeText(code);
+        Swal.fire({
+            icon: 'success',
+            title: 'Kode Affiliate Tersalin!',
+            text: `Kode referral affiliate ${code} berhasil disalin.`,
+            timer: 1600,
+            showConfirmButton: false,
+        });
+    } catch (e) {
+        Swal.fire('Kode Referral Affiliate', code, 'info');
     }
 };
 

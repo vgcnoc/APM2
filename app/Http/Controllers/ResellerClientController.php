@@ -12,6 +12,9 @@ use App\Models\Invoice;
 use App\Models\Reseller;
 use App\Models\ResellerTransaction;
 use App\Models\Setting;
+use App\Models\AffiliateCommission;
+use App\Models\Customer;
+use App\Services\AffiliateService;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
 
@@ -382,11 +385,38 @@ class ResellerClientController extends Controller
             ];
         })->values()->all();
 
+        $affiliateSummary = null;
+        if (AffiliateService::canAccessPortal($user)) {
+            $affiliateProfile = AffiliateService::ensureAffiliateProfile($user);
+            $affiliateSettings = AffiliateService::getSettings();
+            $bookedCustomersCount = Customer::where('sales_id', $user->id)->count();
+            $activeAffiliateCustomersCount = Customer::where('sales_id', $user->id)
+                ->where('status', 'active')
+                ->notPureReseller()
+                ->count();
+            $totalEarnedCommission = (float) AffiliateCommission::where('affiliate_id', $user->id)
+                ->whereIn('status', ['pending', 'approved', 'paid'])
+                ->selectRaw("COALESCE(SUM(CASE WHEN type IN ('clawback_booking', 'clawback_survey', 'clawback_monthly') THEN -ABS(amount) ELSE amount END), 0) AS total")
+                ->value('total');
+
+            $affiliateSummary = [
+                'referral_code' => $affiliateProfile->referral_code,
+                'balance' => (float) $affiliateProfile->balance,
+                'total_earned' => $totalEarnedCommission,
+                'booked_count' => $bookedCustomersCount,
+                'active_count' => $activeAffiliateCustomersCount,
+                'booking_commission_rate' => (float) ($affiliateSettings['affiliate_commission_booking'] ?? 35000),
+                'monthly_commission_rate' => (float) ($affiliateSettings['affiliate_commission_monthly'] ?? 5000),
+                'min_withdraw' => (float) ($affiliateSettings['affiliate_min_withdraw'] ?? 50000),
+            ];
+        }
+
         return Inertia::render('ClientArea/Dashboard', [
             'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
             'is_master' => $reseller->isMaster(),
             'can_sell_vouchers' => $reseller->canSellVouchers(),
             'can_pay_bills' => $reseller->canPayBills(),
+            'affiliate_summary' => $affiliateSummary,
             'downlines' => $this->getDownlinesData($reseller),
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,

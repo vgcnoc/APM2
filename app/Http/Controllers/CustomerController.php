@@ -3499,15 +3499,20 @@ class CustomerController extends Controller
      */
     public function create(): Response
     {
+        $user = auth()->user();
         $isAffiliatePortal = request()->routeIs('affiliate.booking.*');
+        $isAffiliate = $isAffiliatePortal || \App\Services\AffiliateService::isAffiliateAccount($user);
         if ($isAffiliatePortal) {
-            abort_unless(\App\Services\AffiliateService::ensureAffiliateProfile(auth()->user())->status === 'active', 403, 'Profil afiliasi Anda belum aktif.');
+            abort_unless(\App\Services\AffiliateService::ensureAffiliateProfile($user)->status === 'active', 403, 'Profil afiliasi Anda belum aktif.');
         }
         // Seluruh karyawan bebas booking di semua area/wilayah
         $areas = \App\Models\Area::orderBy('name')->pluck('name')->all();
         
-        $sales = User::forAssignment()
-            ->when($isAffiliatePortal, fn ($query) => $query->whereKey(auth()->id()))
+        $salesQuery = ($isAffiliatePortal || $isAffiliate)
+            ? User::whereKey($user->id)
+            : User::forAssignment();
+
+        $sales = $salesQuery
             ->with(['employee:id,email,phone,name,position'])
             ->orderBy('name')
             ->get(['id', 'name', 'email', 'phone', 'role'])
@@ -3556,15 +3561,6 @@ class CustomerController extends Controller
             $areaVillagesMap[$a->name] = $vList->unique()->sort()->values()->all();
         }
 
-        $user = auth()->user();
-        $userRole = strtolower(trim($user?->role ?? ''));
-        $isInternalStaff = in_array($userRole, [
-            'admin', 'super admin', 'superadmin', 'super-admin', 
-            'cs', 'admin cs', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'maintenance', 'dispatcher', 'finance', 'hrd'
-        ]) || ($user && method_exists($user, 'hasRole') && $user->hasRole('admin'));
-
-        $isAffiliate = $isAffiliatePortal || (!$isInternalStaff && ($userRole === 'affiliate' || $userRole === 'reseller'));
-
         $packagesQuery = InternetPackage::active();
         if ($isAffiliatePortal || $isAffiliate) {
             $packagesQuery->visibleToSales()
@@ -3597,13 +3593,7 @@ class CustomerController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        $userRole = strtolower(trim($user?->role ?? ''));
-        $isInternalStaff = in_array($userRole, [
-            'admin', 'super admin', 'superadmin', 'super-admin', 
-            'cs', 'admin cs', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'maintenance', 'dispatcher', 'finance', 'hrd'
-        ]) || ($user && method_exists($user, 'hasRole') && $user->hasRole('admin'));
-
-        $isAffiliate = !$isInternalStaff && ($userRole === 'affiliate' || $userRole === 'reseller');
+        $isAffiliate = \App\Services\AffiliateService::isAffiliateAccount($user);
         $isAffiliatePortal = $request->routeIs('affiliate.booking.store') || $request->routeIs('affiliate.booking.*') || $isAffiliate;
 
         $availablePackageRule = Rule::exists('internet_packages', 'id')->where(function ($query) use ($isAffiliatePortal) {
@@ -3722,15 +3712,7 @@ class CustomerController extends Controller
         }
 
         $user = auth()->user();
-        $userRole = strtolower(trim($user?->role ?? ''));
-        $isInternalStaff = in_array($userRole, [
-            'admin', 'super admin', 'superadmin', 'super-admin', 
-            'cs', 'admin cs', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'maintenance', 'dispatcher', 'finance', 'hrd'
-        ]) || ($user && method_exists($user, 'hasRole') && $user->hasRole('admin'));
-
-        $isAffiliate = !$isInternalStaff && ($userRole === 'affiliate' || $userRole === 'reseller');
-
-        // Khusus booking dari akun affiliate, dilarang keras status gratis / free home (wajib berbayar)
+        // Khusus booking dari akun affiliate/reseller, dilarang keras status gratis / free home (wajib berbayar)
         if ($isAffiliate) {
             $validated['service_status'] = 'berbayar';
         }
@@ -4950,13 +4932,7 @@ class CustomerController extends Controller
             });
 
         $user = auth()->user();
-        $userRole = strtolower(trim($user?->role ?? ''));
-        $isInternalStaff = in_array($userRole, [
-            'admin', 'super admin', 'superadmin', 'super-admin', 
-            'cs', 'admin cs', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'maintenance', 'dispatcher', 'finance', 'hrd'
-        ]) || ($user && method_exists($user, 'hasRole') && $user->hasRole('admin'));
-
-        $isAffiliate = !$isInternalStaff && ($userRole === 'affiliate' || $userRole === 'reseller');
+        $isAffiliate = \App\Services\AffiliateService::isAffiliateAccount($user);
 
         $areaModels = \App\Models\Area::whereIn('name', $areas)->orderBy('name')->get();
         $areaCoverageList = $areaModels->map(function ($a) {
@@ -5104,13 +5080,7 @@ class CustomerController extends Controller
         }
 
         $user = auth()->user();
-        $userRole = strtolower(trim($user?->role ?? ''));
-        $isInternalStaff = in_array($userRole, [
-            'admin', 'super admin', 'superadmin', 'super-admin', 
-            'cs', 'admin cs', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'maintenance', 'dispatcher', 'finance', 'hrd'
-        ]) || ($user && method_exists($user, 'hasRole') && $user->hasRole('admin'));
-
-        $isAffiliate = !$isInternalStaff && ($userRole === 'affiliate' || $userRole === 'reseller');
+        $isAffiliate = \App\Services\AffiliateService::isAffiliateAccount($user);
 
         if ($isAffiliate && isset($validated['service_status'])) {
             $validated['service_status'] = 'berbayar';

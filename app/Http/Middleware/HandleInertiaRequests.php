@@ -86,6 +86,7 @@ class HandleInertiaRequests extends Middleware
                             'can_sell_vouchers' => (bool) $resellerObj->canSellVouchers(),
                             'can_pay_bills' => (bool) $resellerObj->canPayBills(),
                             'tier' => $resellerObj->tier,
+                            'is_active' => (bool) ($resellerObj->is_active && $resellerObj->status !== 'pending'),
                         ];
                     }
 

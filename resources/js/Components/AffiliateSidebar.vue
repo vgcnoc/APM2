@@ -38,6 +38,16 @@ const isAdminOrStaff = computed(() => {
     });
     return staffRoles.includes(role) || Boolean(hasRole);
 });
+const isResellerPartner = computed(() => {
+    if (isAdminOrStaff.value) return false;
+    const role = String(page.props.auth?.user?.role || '').toLowerCase();
+    const rf = page.props.auth?.user?.reseller_features;
+    const hasRole = page.props.auth?.user?.roles?.some(r => {
+        const name = typeof r === 'string' ? r : (r?.name || '');
+        return ['reseller', 'biller'].includes(String(name).toLowerCase());
+    });
+    return ['reseller', 'biller'].includes(role) || Boolean(hasRole) || Boolean(rf && (rf.is_active === undefined || rf.is_active));
+});
 const icons = { 
     overview: ChartBarSquareIcon, 
     booking: PlusCircleIcon, 
@@ -80,8 +90,18 @@ const icons = {
                 <ArrowLeftIcon class="w-4 h-4 shrink-0" />
                 <span>Panel Admin ISP</span>
             </Link>
+            <Link
+                v-else-if="isResellerPartner"
+                href="/client-area/dashboard"
+                class="sales-admin-return"
+                title="Kembali ke Portal Mitra / Reseller"
+                @click="$emit('navigate')"
+            >
+                <ArrowLeftIcon class="w-4 h-4 shrink-0" />
+                <span>Portal Reseller</span>
+            </Link>
             <div class="sales-access-note"><ShieldCheckIcon /><p>Portal pribadi Anda<span>Data pelanggan dan jaringan sesuai akses akun.</span></p></div>
-            <div class="sales-user"><span class="sales-avatar">{{ initials }}</span><div><strong>{{ user.name }}</strong><span>{{ page.props.is_employee ? 'Karyawan internal' : 'Sales & Afiliasi' }}</span></div></div>
+            <div class="sales-user"><span class="sales-avatar">{{ initials }}</span><div><strong>{{ user.name }}</strong><span>{{ page.props.is_employee ? 'Karyawan internal' : (isResellerPartner ? 'Mitra Reseller & Afiliasi' : 'Sales & Afiliasi') }}</span></div></div>
             <Link href="/logout" method="post" as="button" class="sales-logout"><ArrowRightOnRectangleIcon /><span>Keluar dari akun</span></Link>
         </div>
     </div>
