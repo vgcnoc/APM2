@@ -47,7 +47,7 @@
                         type="button"
                         @click="openTutorialModal"
                         class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl px-3.5 py-2 text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                        title="Tonton atau download video tutorial generate voucher"
+                        title="Tonton atau download video tutorial lengkap menu, fitur & keuntungan Reseller/Biller"
                     >
                         <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                         <span>Video Tutorial</span>
@@ -588,7 +588,7 @@
                                             type="button"
                                             @click="openTutorialModal"
                                             class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 rounded-full border border-emerald-200/80 dark:border-emerald-800 whitespace-nowrap transition-colors cursor-pointer"
-                                            title="Tonton atau download video tutorial generate voucher"
+                                            title="Tonton atau download video tutorial lengkap menu, fitur & keuntungan Reseller/Biller"
                                         >
                                             <svg class="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                                             <span>Video Panduan</span>
@@ -2196,10 +2196,10 @@
                             </div>
                             <div class="min-w-0">
                                 <h3 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
-                                    Video Tutorial Lengkap Layanan Hotspot Voucher
+                                    Video Tutorial Lengkap Akun Reseller &amp; Biller
                                 </h3>
                                 <p class="text-[11px] sm:text-xs text-slate-300 truncate">
-                                    Panduan 8 Bab Lengkap (Generate, Cetak, WA, Semua Voucher, Monitoring Live &amp; Expired • 04:36)
+                                    Panduan 10 Bab Lengkap Menu, Fitur, Fungsi &amp; Strategi Keuntungan (Suara &amp; Teks • 04:43)
                                 </p>
                             </div>
                         </div>
@@ -2268,7 +2268,7 @@
                             </button>
                             <a
                                 :href="tutorialDownloadUrl"
-                                download="Tutorial-Generate-Voucher-Reseller-VizBill.mp4"
+                                download="Tutorial-Lengkap-Reseller-Biller-VizBill.mp4"
                                 class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-sm shadow-emerald-500/25 transition-all cursor-pointer"
                             >
                                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
@@ -2966,17 +2966,19 @@ const sendViaWhatsApp = () => {
 // Video Tutorial Modal
 const showTutorialModal = ref(false);
 const tutorialVideoRef = ref(null);
-const tutorialVideoUrl = '/tutorials/tutorial-generate-voucher-reseller-vizbill.mp4?v=3';
+const tutorialVideoUrl = '/tutorials/tutorial-generate-voucher-reseller-vizbill.mp4?v=4';
 const tutorialDownloadUrl = '/client-area/tutorial-voucher/download';
 const tutorialChapters = [
-    { stamp: '00:19', time: 19.2, label: '1. Login Portal' },
-    { stamp: '00:36', time: 36.0, label: '2. Saldo & Konter' },
-    { stamp: '01:02', time: 62.2, label: '3. Generate Satuan' },
-    { stamp: '01:44', time: 104.7, label: '4. Generate Massal' },
-    { stamp: '02:23', time: 143.0, label: '5. Cetak & WA' },
-    { stamp: '02:56', time: 176.2, label: '6. Semua Voucher' },
-    { stamp: '03:27', time: 207.3, label: '7. Monitoring Live' },
-    { stamp: '03:55', time: 235.2, label: '8. Voucher Expired' },
+    { stamp: '00:18', time: 18.28, label: '1. Login & Navigasi' },
+    { stamp: '00:45', time: 45.35, label: '2. Saldo & Konter' },
+    { stamp: '01:15', time: 75.51, label: '3. Keuangan & Kasbon' },
+    { stamp: '01:39', time: 99.42, label: '4. Loket Bayar & Fee' },
+    { stamp: '02:04', time: 124.09, label: '5. Master Biller' },
+    { stamp: '02:28', time: 148.68, label: '6. Generate Voucher' },
+    { stamp: '02:57', time: 177.78, label: '7. Cetak, WA & Kick' },
+    { stamp: '03:22', time: 202.66, label: '8. Katalog & Live' },
+    { stamp: '03:49', time: 229.13, label: '9. Affiliate Booking' },
+    { stamp: '04:17', time: 257.41, label: '10. 4 Sumber Cuan' },
 ];
 
 const openTutorialModal = () => {

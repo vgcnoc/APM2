@@ -342,13 +342,12 @@
                                 </Link>
 
                                 <button
-                                    v-if="canSellVouchers"
                                     type="button"
                                     @click="openLayoutTutorialModal"
                                     class="w-full text-left flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50/70 dark:hover:bg-gray-800 transition-colors cursor-pointer"
                                 >
                                     <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                                    <span>Video Tutorial Voucher</span>
+                                    <span>Video Tutorial Lengkap</span>
                                 </button>
 
                                 <button
@@ -536,6 +535,15 @@
 
                     <!-- Section 4: Pengaturan Akun -->
                     <div class="space-y-1 pt-2 border-t border-gray-100 dark:border-gray-800">
+                        <button
+                            v-if="!canSellVouchers"
+                            type="button"
+                            @click="openLayoutTutorialModal"
+                            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100/70 transition-colors cursor-pointer"
+                        >
+                            <span class="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-900/60 flex items-center justify-center shrink-0">🎬</span>
+                            <span>Video Tutorial Lengkap (MP4)</span>
+                        </button>
                         <Link
                             v-if="hasPersonalPackage"
                             href="/my/dashboard"
@@ -685,10 +693,10 @@
                             </div>
                             <div class="min-w-0">
                                 <h3 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
-                                    Video Tutorial Lengkap Layanan Hotspot Voucher
+                                    Video Tutorial Lengkap Akun Reseller &amp; Biller
                                 </h3>
                                 <p class="text-[11px] sm:text-xs text-slate-300 truncate">
-                                    Panduan 8 Bab Lengkap dengan Suara Narasi &amp; Teks (Generate, Cetak, WA, Semua Voucher, Monitoring Live &amp; Expired • 04:36)
+                                    Panduan 10 Bab Lengkap Menu, Fitur, Fungsi &amp; Strategi Keuntungan (Suara &amp; Teks • 04:43)
                                 </p>
                             </div>
                         </div>
@@ -706,7 +714,7 @@
                         <div class="rounded-2xl overflow-hidden bg-black shadow-lg border border-slate-200 dark:border-slate-800 aspect-video">
                             <video
                                 ref="layoutTutorialVideoRef"
-                                src="/tutorials/tutorial-generate-voucher-reseller-vizbill.mp4?v=3"
+                                src="/tutorials/tutorial-generate-voucher-reseller-vizbill.mp4?v=4"
                                 controls
                                 playsinline
                                 preload="metadata"
@@ -754,7 +762,7 @@
                             </button>
                             <a
                                 href="/client-area/tutorial-voucher/download"
-                                download="Tutorial-Lengkap-Voucher-Reseller-VizBill.mp4"
+                                download="Tutorial-Lengkap-Reseller-Biller-VizBill.mp4"
                                 class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-sm shadow-emerald-500/25 transition-all cursor-pointer"
                             >
                                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
@@ -832,14 +840,16 @@ const showChangePassword = ref(false);
 const showLayoutTutorialModal = ref(false);
 const layoutTutorialVideoRef = ref(null);
 const layoutTutorialChapters = [
-    { stamp: '00:19', time: 19.2, label: '1. Login Portal' },
-    { stamp: '00:36', time: 36.0, label: '2. Saldo & Konter' },
-    { stamp: '01:02', time: 62.2, label: '3. Generate Satuan' },
-    { stamp: '01:44', time: 104.7, label: '4. Generate Massal' },
-    { stamp: '02:23', time: 143.0, label: '5. Cetak & WA' },
-    { stamp: '02:56', time: 176.2, label: '6. Semua Voucher' },
-    { stamp: '03:27', time: 207.3, label: '7. Monitoring Live' },
-    { stamp: '03:55', time: 235.2, label: '8. Voucher Expired' },
+    { stamp: '00:18', time: 18.28, label: '1. Login & Navigasi' },
+    { stamp: '00:45', time: 45.35, label: '2. Saldo & Konter' },
+    { stamp: '01:15', time: 75.51, label: '3. Keuangan & Kasbon' },
+    { stamp: '01:39', time: 99.42, label: '4. Loket Bayar & Fee' },
+    { stamp: '02:04', time: 124.09, label: '5. Master Biller' },
+    { stamp: '02:28', time: 148.68, label: '6. Generate Voucher' },
+    { stamp: '02:57', time: 177.78, label: '7. Cetak, WA & Kick' },
+    { stamp: '03:22', time: 202.66, label: '8. Katalog & Live' },
+    { stamp: '03:49', time: 229.13, label: '9. Affiliate Booking' },
+    { stamp: '04:17', time: 257.41, label: '10. 4 Sumber Cuan' },
 ];
 
 const voucherDropdownRef = ref(null);

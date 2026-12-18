@@ -1262,7 +1262,7 @@ class ResellerClientController extends Controller
 
         return response()->download(
             $path,
-            'Tutorial-Generate-Voucher-Reseller-VizBill.mp4',
+            'Tutorial-Lengkap-Reseller-Biller-VizBill.mp4',
             ['Content-Type' => 'video/mp4']
         );
     }
