@@ -2590,7 +2590,15 @@ class VoucherController extends Controller
     public function disconnectCustomerFreeHotspot(Request $request, Customer $customer)
     {
         $user = auth()->user();
-        if ($user && !$user->isAdmin()
+        $loginPortal = $request->hasSession() ? (string) $request->session()->get('login_portal', '') : '';
+        $roleLower = strtolower(trim((string) ($user?->role ?? '')));
+        if (!$user
+            || in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true)
+            || in_array($roleLower, ['customer', 'pelanggan', 'reseller', 'biller', 'affiliate'], true)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk memutuskan sesi hotspot gratis pelanggan.');
+        }
+
+        if (!$this->hasAdminPrivileges($user)
             && !$user->can('vouchers_free_sync_customer')
             && !$user->can('voucher_monitoring_btn_kick')
             && !$user->can('menu_vouchers_free')

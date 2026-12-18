@@ -292,7 +292,9 @@ const waConfirmHref = computed(() => {
                         </span>
                     </div>
                     <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Transfer ke rekening resmi di bawah ini, lalu unggah bukti transfer di portal ini atau kirim ke WhatsApp CS untuk verifikasi.
+                        {{ hasSubmittableInvoice
+                            ? 'Transfer ke rekening resmi di bawah ini, lalu unggah bukti transfer di portal ini atau kirim ke WhatsApp CS untuk verifikasi.'
+                            : 'Transfer ke rekening resmi di bawah ini, lalu kirim bukti transfer ke WhatsApp CS untuk verifikasi.' }}
                     </p>
                 </div>
             </div>
@@ -348,7 +350,7 @@ const waConfirmHref = computed(() => {
                         class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer"
                         :class="copiedIndex === idx
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
-                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200'"
+                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-700 dark:hover:text-indigo-300 hover:border-indigo-200 dark:hover:border-indigo-800'"
                     >
                         <svg v-if="copiedIndex === idx" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
@@ -390,9 +392,10 @@ const waConfirmHref = computed(() => {
         </div>
 
         <!-- Modal Upload Bukti Transfer -->
+        <Teleport to="body">
         <div
             v-if="showUploadModal"
-            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs overflow-y-auto"
+            class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs overflow-y-auto"
             @click.self="closeUploadModal"
         >
             <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden my-auto">
@@ -462,14 +465,14 @@ const waConfirmHref = computed(() => {
                             <input
                                 v-model.number="form.amount"
                                 type="number"
-                                min="1000"
+                                :min="selectedInvoiceObj?._available ? Math.min(1000, selectedInvoiceObj._available) : 1"
                                 :max="selectedInvoiceObj?._available || undefined"
                                 step="1"
                                 required
                                 placeholder="Contoh: 150000"
                                 class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs font-mono font-bold focus:border-indigo-500 focus:ring-indigo-500"
                             />
-                            <p v-if="selectedInvoiceObj" class="mt-1 text-[10px] text-slate-500">
+                            <p v-if="selectedInvoiceObj" class="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
                                 Maksimal: <strong class="font-mono">{{ formatRupiah(selectedInvoiceObj._available) }}</strong>
                             </p>
                             <p v-if="form.errors.amount" class="mt-1 text-[11px] font-semibold text-rose-600">{{ form.errors.amount }}</p>
@@ -518,6 +521,7 @@ const waConfirmHref = computed(() => {
                                 placeholder="No. Ref di struk transfer"
                                 class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs font-mono focus:border-indigo-500 focus:ring-indigo-500"
                             />
+                            <p v-if="form.errors.reference_number" class="mt-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">{{ form.errors.reference_number }}</p>
                         </div>
                     </div>
 
@@ -543,7 +547,7 @@ const waConfirmHref = computed(() => {
                                     <label for="transfer-proof-input" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer">
                                         Ganti Foto
                                     </label>
-                                    <button type="button" @click="clearPreview" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold hover:bg-rose-100 cursor-pointer">
+                                    <button type="button" @click="clearPreview" class="px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[11px] font-bold hover:bg-rose-100 dark:hover:bg-rose-900/60 cursor-pointer">
                                         Hapus
                                     </button>
                                 </div>
@@ -551,13 +555,13 @@ const waConfirmHref = computed(() => {
 
                             <!-- Preview PDF -->
                             <div v-else-if="previewIsPdf && fileName" class="space-y-2">
-                                <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                                <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold">
                                     <span>📄</span>
                                     <span class="truncate max-w-[240px]">{{ fileName }}</span>
                                 </div>
                                 <div class="flex items-center justify-center gap-2">
-                                    <label for="transfer-proof-input" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-700 cursor-pointer">Ganti File</label>
-                                    <button type="button" @click="clearPreview" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold cursor-pointer">Hapus</button>
+                                    <label for="transfer-proof-input" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">Ganti File</label>
+                                    <button type="button" @click="clearPreview" class="px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[11px] font-bold cursor-pointer">Hapus</button>
                                 </div>
                             </div>
 
@@ -587,6 +591,7 @@ const waConfirmHref = computed(() => {
                             placeholder="Contoh: Transfer dari rekening istri a.n. Siti"
                             class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-xs focus:border-indigo-500 focus:ring-indigo-500"
                         />
+                        <p v-if="form.errors.notes" class="mt-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">{{ form.errors.notes }}</p>
                     </div>
 
                     <!-- Tombol Aksi Modal -->
@@ -611,5 +616,6 @@ const waConfirmHref = computed(() => {
                 </form>
             </div>
         </div>
+        </Teleport>
     </section>
 </template>

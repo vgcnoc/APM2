@@ -80,11 +80,9 @@ class RoleAndPermissionSeeder extends Seeder
         // 3. Assign roles to users based on user->role if they don't have roles assigned
         $users = User::all();
         foreach ($users as $user) {
-            if ($user->roles()->count() === 0) {
-                if ($user->role && Role::where('name', $user->role)->exists()) {
+            if ($user->roles()->count() === 0 && $user->role) {
+                if (Role::where('name', $user->role)->exists()) {
                     $user->assignRole($user->role);
-                } else {
-                    $user->assignRole('admin');
                 }
             }
         }

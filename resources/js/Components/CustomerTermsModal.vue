@@ -40,13 +40,13 @@
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
-                <span class="text-xs font-semibold text-slate-600">Memuat data syarat &amp; ketentuan...</span>
+                <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Memuat data syarat &amp; ketentuan...</span>
             </div>
 
             <!-- Content Area (Scrollable) -->
-            <div v-else class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 bg-slate-50/50">
+            <div v-else class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 bg-slate-50/50 dark:bg-slate-900/60">
                 <!-- Status Banner: Already Signed -->
-                <div v-if="existingAgreement && !isReSigning" class="bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200/80 rounded-2xl p-4 sm:p-5 shadow-xs">
+                <div v-if="existingAgreement && !isReSigning" class="bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/60 dark:to-teal-950/50 border border-emerald-200/80 dark:border-emerald-800 rounded-2xl p-4 sm:p-5 shadow-xs">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div class="flex items-start gap-3">
                             <div class="w-10 h-10 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-sm">
@@ -55,13 +55,13 @@
                                 </svg>
                             </div>
                             <div>
-                                <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase mb-1">
+                                <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold uppercase mb-1">
                                     Sudah Ditandatangani
                                 </div>
-                                <h4 class="text-xs sm:text-sm font-bold text-slate-800">
+                                <h4 class="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
                                     Dokumen S&amp;K Sah ({{ existingAgreement.agreement_number }})
                                 </h4>
-                                <p class="text-[11px] text-slate-500 mt-0.5">
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                                     Ditandatangani oleh <strong>{{ existingAgreement.customer_name }}</strong> (Pelanggan) &amp; 
                                     <strong>{{ existingAgreement.employee_name }}</strong> (Petugas) pada {{ formatDate(existingAgreement.created_at) }}.
                                 </p>
@@ -91,16 +91,16 @@
                     </div>
 
                     <!-- Signature Preview Box -->
-                    <div class="mt-4 pt-4 border-t border-emerald-200/60 grid grid-cols-2 gap-3 sm:gap-4">
-                        <div class="p-3 bg-white/90 rounded-xl border border-emerald-100 text-center">
+                    <div class="mt-4 pt-4 border-t border-emerald-200/60 dark:border-emerald-800/60 grid grid-cols-2 gap-3 sm:gap-4">
+                        <div class="p-3 bg-white/90 dark:bg-slate-900 rounded-xl border border-emerald-100 dark:border-emerald-800/70 text-center">
                             <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Petugas / Teknisi</div>
-                            <img v-if="existingAgreement.employee_signature" :src="existingAgreement.employee_signature" class="h-16 mx-auto object-contain" alt="TTD Petugas" />
-                            <div class="text-xs font-bold text-slate-700 mt-1 truncate">{{ existingAgreement.employee_name }}</div>
+                            <img v-if="existingAgreement.employee_signature" :src="existingAgreement.employee_signature" class="h-16 mx-auto object-contain bg-white rounded-lg p-1" alt="TTD Petugas" />
+                            <div class="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1 truncate">{{ existingAgreement.employee_name }}</div>
                         </div>
-                        <div class="p-3 bg-white/90 rounded-xl border border-emerald-100 text-center">
+                        <div class="p-3 bg-white/90 dark:bg-slate-900 rounded-xl border border-emerald-100 dark:border-emerald-800/70 text-center">
                             <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Pelanggan</div>
-                            <img v-if="existingAgreement.customer_signature" :src="existingAgreement.customer_signature" class="h-16 mx-auto object-contain" alt="TTD Pelanggan" />
-                            <div class="text-xs font-bold text-slate-700 mt-1 truncate">{{ existingAgreement.customer_name }}</div>
+                            <img v-if="existingAgreement.customer_signature" :src="existingAgreement.customer_signature" class="h-16 mx-auto object-contain bg-white rounded-lg p-1" alt="TTD Pelanggan" />
+                            <div class="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1 truncate">{{ existingAgreement.customer_name }}</div>
                         </div>
                     </div>
                 </div>
@@ -223,9 +223,6 @@
                                     @mousemove="drawEmployee"
                                     @mouseup="stopDrawingEmployee"
                                     @mouseleave="stopDrawingEmployee"
-                                    @touchstart.passive="false"
-                                    @touchmove.passive="false"
-                                    @touchend.passive="false"
                                 ></canvas>
                                 <div v-if="!employeeHasDrawn" class="absolute inset-0 pointer-events-none flex items-center justify-center text-slate-300 text-xs font-medium italic">
                                     Sentuh / gambar tanda tangan di sini
@@ -273,9 +270,6 @@
                                     @mousemove="drawCustomer"
                                     @mouseup="stopDrawingCustomer"
                                     @mouseleave="stopDrawingCustomer"
-                                    @touchstart.passive="false"
-                                    @touchmove.passive="false"
-                                    @touchend.passive="false"
                                 ></canvas>
                                 <div v-if="!customerHasDrawn" class="absolute inset-0 pointer-events-none flex items-center justify-center text-slate-300 text-xs font-medium italic">
                                     Pelanggan tanda tangan manual di sini
@@ -300,11 +294,11 @@
             </div>
 
             <!-- Modal Footer -->
-            <div class="px-5 py-3.5 bg-slate-100/90 border-t border-slate-200/80 flex items-center justify-between shrink-0">
+            <div class="px-5 py-3.5 bg-slate-100/90 dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
                 <button 
                     type="button" 
                     @click="closeModal"
-                    class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                    class="px-4 py-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-semibold transition-colors cursor-pointer"
                 >
                     Tutup
                 </button>
@@ -771,10 +765,6 @@ function resetAndInitialize() {
     applyCustomerProps(props.customer);
     loadData();
 }
-
-onMounted(() => {
-    resetAndInitialize();
-});
 
 watch(() => props.show, (newVal) => {
     if (newVal) {

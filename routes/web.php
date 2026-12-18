@@ -64,9 +64,9 @@ Route::get('/public/check-bill', function (\Illuminate\Http\Request $request) {
 
 // Pembayaran Online Publik (dilindungi Laravel Temporary Signed URL, khusus tagihan pelanggan dari /isolir & cek tagihan)
 Route::prefix('payment-gateway')->name('payment-gateway.')->middleware(['signed', 'throttle:30,1'])->group(function () {
-    Route::get('/public-pay/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'publicPay'])->name('public-pay');
-    Route::post('/public-checkout/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'publicCheckout'])->name('public-checkout');
-    Route::post('/public-check-status/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'publicCheckStatus'])->name('public-check-status');
+    Route::get('/public-pay/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'publicPay'])->whereNumber('invoice')->name('public-pay');
+    Route::post('/public-checkout/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'publicCheckout'])->whereNumber('invoice')->name('public-checkout');
+    Route::post('/public-check-status/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'publicCheckStatus'])->whereNumber('invoice')->name('public-check-status');
 });
 
 // Portal Beli Voucher Hotspot Mandiri (Tanpa Login, terhubung ke Captive Portal MikroTik)
@@ -100,10 +100,17 @@ Route::middleware(['auth'])->group(function () {
         ->name('dashboard.vouchers.delete-single');
 
 
-    // Switch kembali ke panel Admin / Staf untuk admin yang sedang login sebagai reseller
+    // Switch kembali ke panel Admin / Staf untuk admin atau staf yang sedang login di portal mitra/pelanggan
     Route::get('/switch-portal/staff', function (\Illuminate\Http\Request $request) {
         $user = auth()->user();
-        if (!$user || !($user->isAdmin() || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin'])))) {
+        $staffRoles = ['admin', 'super admin', 'superadmin', 'super-admin', 'dispatcher', 'auditor', 'management'];
+        $userRole = strtolower(trim((string) ($user?->role ?? '')));
+        $allowed = $user && (
+            $user->isAdmin()
+            || in_array($userRole, $staffRoles, true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole($staffRoles))
+        );
+        if (!$allowed) {
             abort(403);
         }
         $request->session()->forget('login_portal');
@@ -125,10 +132,10 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // Customer Area (Pelanggan)
-    Route::middleware(['role:customer|reseller|admin|super admin|superadmin|dispatcher|auditor|management'])->prefix('my')->name('customer-area.')->group(function () {
+    Route::middleware(['role:customer|pelanggan|reseller|biller|admin|super admin|superadmin|super-admin|dispatcher|auditor|management'])->prefix('my')->name('customer-area.')->group(function () {
         Route::get('/dashboard', [\App\Http\Controllers\CustomerAreaController::class, 'dashboard'])->name('dashboard');
         Route::get('/billing', [\App\Http\Controllers\CustomerAreaController::class, 'billing'])->name('billing');
-        Route::get('/billing/{invoice}/print', [\App\Http\Controllers\CustomerAreaController::class, 'printInvoice'])->name('billing.print');
+        Route::get('/billing/{invoice}/print', [\App\Http\Controllers\CustomerAreaController::class, 'printInvoice'])->whereNumber('invoice')->name('billing.print');
         Route::post('/billing/transfer-proof', [\App\Http\Controllers\CustomerAreaController::class, 'storeTransferProof'])
             ->middleware('throttle:10,1')
             ->name('transfer-proof.store');
@@ -141,20 +148,16 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // Payment Gateway (Pelanggan & Reseller)
-    Route::prefix('payment-gateway')->name('payment-gateway.')->group(function () {
+    Route::prefix('payment-gateway')->name('payment-gateway.')->middleware(['throttle:30,1'])->group(function () {
         Route::post('/checkout', [\App\Http\Controllers\PaymentGatewayController::class, 'checkout'])->name('checkout');
-        Route::get('/pay/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'pay'])->name('pay');
-        Route::post('/check-status/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'checkStatus'])->name('check-status');
-        Route::post('/simulate/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'simulateSuccess'])->name('simulate');
-        Route::get('/status/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'pay'])->name('status');
+        Route::get('/pay/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'pay'])->whereNumber('invoice')->name('pay');
+        Route::post('/check-status/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'checkStatus'])->whereNumber('invoice')->name('check-status');
+        Route::post('/simulate/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'simulateSuccess'])->whereNumber('invoice')->name('simulate');
+        Route::get('/status/{invoice}', [\App\Http\Controllers\PaymentGatewayController::class, 'pay'])->whereNumber('invoice')->name('status');
     });
 
     // ── Data Customers ─────────────────────────────────────────
     Route::prefix('customers')->name('customers.')->missing(function (\Illuminate\Http\Request $request) {
-        $id = $request->route('customer');
-        if ($id == 3476 && \App\Models\Customer::where('id', 3477)->exists()) {
-            return redirect()->route('customers.edit', 3477)->with('info', 'Dialihkan ke data pelanggan Dewi (ID: 3477).');
-        }
         return redirect()->route('customers.index')->with('error', 'Pelanggan tidak ditemukan atau sudah dihapus dari sistem.');
     })->group(function () {
         Route::get('/booking', [CustomerController::class, 'booking'])->name('booking');
@@ -300,13 +303,6 @@ Route::middleware(['auth'])->group(function () {
     });
 
     Route::resource('customers', CustomerController::class)->missing(function (\Illuminate\Http\Request $request) {
-        $id = $request->route('customer');
-        if ($id == 3476 && \App\Models\Customer::where('id', 3477)->exists()) {
-            if ($request->is('*/edit')) {
-                return redirect()->route('customers.edit', 3477)->with('info', 'Dialihkan ke data pelanggan Dewi (ID: 3477).');
-            }
-            return redirect()->route('customers.show', 3477)->with('info', 'Dialihkan ke data pelanggan Dewi (ID: 3477).');
-        }
         return redirect()->route('customers.index')->with('error', 'Pelanggan tidak ditemukan atau sudah dihapus dari sistem.');
     });
 

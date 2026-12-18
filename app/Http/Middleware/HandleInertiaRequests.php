@@ -42,36 +42,49 @@ class HandleInertiaRequests extends Middleware
                 $cacheKey = "inertia_auth_u{$user->id}_t{$updatedTs}_v{$rbacVer}_p" . ($loginPortal ?: 'std');
 
                 $cachedMeta = Cache::remember($cacheKey, 600, function () use ($user, $loginPortal) {
+                    $roleLower = strtolower(trim((string) $user->role));
+                    $resellerRec = \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
+                    $hasActiveReseller = (bool) ($resellerRec && $resellerRec->is_active && $resellerRec->status !== 'pending');
+
                     $customerData = null;
-                    if ($user->role === 'customer' || $loginPortal === 'customer') {
+                    if (
+                        in_array($roleLower, ['customer', 'pelanggan'], true)
+                        || $loginPortal === 'customer'
+                        || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['customer', 'pelanggan']))
+                    ) {
                         $customer = \App\Models\Customer::withoutGlobalScopes()
                             ->where('user_id', $user->id)
+                            ->whereNotIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
                             ->first(['id', 'is_reseller', 'package_id']);
+                        if (!$customer && $resellerRec && $resellerRec->customer_id) {
+                            $customer = \App\Models\Customer::withoutGlobalScopes()
+                                ->where('id', $resellerRec->customer_id)
+                                ->whereNotIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
+                                ->first(['id', 'is_reseller', 'package_id']);
+                        }
                         if ($customer) {
                             $customerData = [
-                                'is_reseller' => (bool) $customer->is_reseller,
+                                'is_reseller' => (bool) ($customer->is_reseller || $hasActiveReseller),
                                 'has_package' => !empty($customer->package_id),
                             ];
                         }
                     } elseif (
-                        in_array(strtolower(trim((string) $user->role)), ['reseller', 'biller'], true)
+                        in_array($roleLower, ['reseller', 'biller'], true)
                         || $loginPortal === 'reseller'
                         || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller']))
                     ) {
-                        $resellerRec = \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
                         $customer = \App\Models\Customer::withoutGlobalScopes()
-                            ->where('user_id', $user->id)
-                            ->orWhere(function ($q) use ($resellerRec) {
+                            ->where(function ($q) use ($user, $resellerRec) {
+                                $q->where('user_id', $user->id);
                                 if ($resellerRec && $resellerRec->customer_id) {
-                                    $q->where('id', $resellerRec->customer_id);
-                                } else {
-                                    $q->whereRaw('1 = 0');
+                                    $q->orWhere('id', $resellerRec->customer_id);
                                 }
                             })
+                            ->whereNotIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
                             ->first(['id', 'is_reseller', 'package_id']);
                         if ($resellerRec || $customer) {
                             $customerData = [
-                                'is_reseller' => true,
+                                'is_reseller' => (bool) ($hasActiveReseller || ($customer && $customer->is_reseller)),
                                 'has_package' => (bool) ($customer && !empty($customer->package_id)),
                             ];
                         }
@@ -137,9 +150,11 @@ class HandleInertiaRequests extends Middleware
                 }
                 $loginPortal = (string) $request->session()->get('login_portal', '');
                 $roleLower = strtolower(trim((string) $user->role));
+                $portalRoles = ['customer', 'pelanggan', 'reseller', 'affiliate', 'biller'];
                 if (
                     in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true)
-                    || in_array($roleLower, ['customer', 'reseller', 'affiliate', 'biller'], true)
+                    || in_array($roleLower, $portalRoles, true)
+                    || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole($portalRoles) && !$user->isAdmin())
                 ) {
                     return [];
                 }
@@ -195,6 +210,9 @@ class HandleInertiaRequests extends Middleware
                         'name' => $c->name,
                         'code' => $c->code,
                         'brand_name' => $c->brand_name,
+                        'phone' => $c->phone,
+                        'email' => $c->email,
+                        'address' => $c->address,
                         'logo_url' => $c->logo_url ? asset('storage/' . $c->logo_url) : null,
                         'is_holding' => (bool) $c->is_holding,
                         'allowed_modules' => $c->allowed_modules,

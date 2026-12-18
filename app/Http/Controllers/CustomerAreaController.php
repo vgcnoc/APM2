@@ -21,6 +21,34 @@ use Inertia\Inertia;
 
 class CustomerAreaController extends Controller
 {
+    private function isTerminatedCustomer(?Customer $customer): bool
+    {
+        if (!$customer) {
+            return false;
+        }
+        return in_array(strtolower(trim((string) $customer->status)), ['terminated', 'canceled', 'cancelled'], true);
+    }
+
+    private function hasActiveResellerRecord($user, ?Customer $customer = null): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        return Reseller::withoutGlobalScopes()
+            ->where(function ($q) use ($user, $customer) {
+                $q->where('user_id', $user->id);
+                if ($customer) {
+                    $q->orWhere('customer_id', $customer->id);
+                }
+            })
+            ->where('is_active', true)
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'pending');
+            })
+            ->exists();
+    }
+
     /**
      * Dapatkan profil customer yang tertaut dengan user login.
      */
@@ -31,20 +59,26 @@ class CustomerAreaController extends Controller
             return null;
         }
 
+        $isStaff = $this->isStaffUser($user);
+
         // 1. Query langsung via user_id (withoutGlobalScopes agar pelanggan cabang/mitra dengan company_id berbeda tidak tersembunyi)
-        $customer = Customer::withoutGlobalScopes()->where('user_id', $user->id)->first();
+        $customer = Customer::withoutGlobalScopes()
+            ->where('user_id', $user->id)
+            ->orderByRaw("CASE WHEN LOWER(TRIM(COALESCE(status, ''))) IN ('terminated', 'canceled', 'cancelled') THEN 1 ELSE 0 END")
+            ->first();
         if ($customer) {
-            if (empty($user->company_id) && !empty($customer->company_id)) {
+            if (!$isStaff && empty($user->company_id) && !empty($customer->company_id)) {
                 $user->update(['company_id' => $customer->company_id]);
             }
             return $customer;
         }
 
-        // 2. Fallback matching via email HANYA jika record pelanggan belum tertaut ke user manapun (mencegah pembajakan user_id)
-        if (!empty($user->email)) {
+        // 2. Fallback matching via email HANYA jika record pelanggan aktif belum tertaut ke user manapun (jangan jalankan untuk akun staf)
+        if (!$isStaff && !empty($user->email)) {
             $customer = Customer::withoutGlobalScopes()
                 ->whereNull('user_id')
                 ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim((string) $user->email))])
+                ->whereNotIn(DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
                 ->first();
             if ($customer) {
                 // Auto-link user_id agar request berikutnya instan
@@ -85,9 +119,11 @@ class CustomerAreaController extends Controller
      * Whitelist field pelanggan yang aman dikirim ke Portal Pelanggan
      * (menghindari kebocoran catatan internal admin, koordinat GPS, foto KTP, dan kredensial PPPoE/ONT).
      */
-    private function formatCustomerForPortal(Customer $customer): array
+    private function formatCustomerForPortal(Customer $customer, bool $includeCredentials = true): array
     {
         $isIsolated = $customer->isCurrentlyIsolated();
+        $ont = $customer->ont;
+        $ontLabel = $ont ? trim(implode(' ', array_filter([$ont->brand ?? null, $ont->model ?? null]))) : '';
 
         return [
             'id' => $customer->id,
@@ -115,14 +151,17 @@ class CustomerAreaController extends Controller
                 'price' => $customer->package->price,
                 'description' => $customer->package->description,
             ] : null,
-            'ont' => $customer->ont ? [
-                'id' => $customer->ont->id,
-                'sn' => $customer->ont->sn,
-                'merk_type' => $customer->ont->merk_type,
-                'wifi_ssid' => $customer->ont->wifi_ssid,
-                'wifi_password' => $customer->ont->wifi_password,
-                'free_hotspot' => (bool) $customer->ont->free_hotspot,
-                'status' => $customer->ont->status,
+            'ont' => $ont ? [
+                'id' => $ont->id,
+                'sn' => $ont->serial_number ?: ($ont->sn ?? null),
+                'serial_number' => $ont->serial_number ?: null,
+                'brand' => $ont->brand ?: null,
+                'model' => $ont->model ?: null,
+                'merk_type' => $ontLabel !== '' ? $ontLabel : ($ont->merk_type ?? null),
+                'wifi_ssid' => $ont->wifi_ssid,
+                'wifi_password' => $includeCredentials ? $ont->wifi_password : null,
+                'free_hotspot' => (bool) $ont->free_hotspot,
+                'status' => $ont->status,
             ] : null,
         ];
     }
@@ -185,23 +224,17 @@ class CustomerAreaController extends Controller
         $customer = $ownCustomer;
 
         // OPSI A: Jika user adalah Mitra Reseller murni (tanpa paket langganan internet rumah), alihkan ke portal reseller
-        $hasActiveResellerRecord = Reseller::withoutGlobalScopes()
-            ->where(function ($q) use ($user, $customer) {
-                $q->where('user_id', $user->id);
-                if ($customer) {
-                    $q->orWhere('customer_id', $customer->id);
-                }
-            })
-            ->where('is_active', true)
-            ->where(function ($q) {
-                $q->whereNull('status')->orWhere('status', '!=', 'pending');
-            })
-            ->exists();
-        $isReseller = ($user->role === 'reseller'
-            || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
+        $hasActiveResellerRecord = $this->hasActiveResellerRecord($user, $customer);
+        $roleLower = strtolower(trim((string) ($user->role ?? '')));
+        $isReseller = (in_array($roleLower, ['reseller', 'biller'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller']))
             || $hasActiveResellerRecord);
         if (!$this->isStaffUser($user) && $isReseller && (!$customer || !$customer->package_id)) {
             return redirect()->route('client-area.dashboard');
+        }
+
+        if (!$this->isStaffUser($user) && $this->isTerminatedCustomer($customer)) {
+            abort(403, 'Status langganan Anda sudah dihentikan (berhenti berlangganan). Hubungi Customer Service kami jika Anda ingin mengaktifkan layanan kembali.');
         }
 
         if (!$customer) {
@@ -259,7 +292,7 @@ class CustomerAreaController extends Controller
         $hotspotAccount = $this->buildHotspotAccountProp($customer, $ownCustomer !== null, $isIsolated, $radius);
 
         return Inertia::render('CustomerArea/Dashboard', [
-            'customer' => $this->formatCustomerForPortal($customer),
+            'customer' => $this->formatCustomerForPortal($customer, $ownCustomer !== null),
             'latestInvoice' => $latestInvoice,
             'unpaidInvoices' => $unpaidCollection,
             'totalUnpaidAmount' => $totalUnpaidAmount,
@@ -369,7 +402,7 @@ class CustomerAreaController extends Controller
             'disabled_reason' => $disabledReason,
             'needs_reset' => $isConflicting,
             'username' => $currentUser,
-            'password' => $currentPass,
+            'password' => $isOwnCustomer ? $currentPass : null,
             'shared_device' => $sharedDevice,
             'online_count' => count($onlineSessions),
             'online_sessions' => $onlineSessions,
@@ -619,8 +652,13 @@ class CustomerAreaController extends Controller
 
         try {
             $txResult = DB::transaction(function () use ($lockedOntId, $customer, $rawUser, $rawPass, $radius, $isHotspotPackage, $accountType) {
+                $lockedCustomer = Customer::withoutGlobalScopes()->where('id', $customer->id)->lockForUpdate()->first();
+                if (!$lockedCustomer || $lockedCustomer->connection_disabled || !in_array($lockedCustomer->status, ['active', 'suspended'], true)) {
+                    return ['error' => 'Status layanan Anda saat ini tidak mengizinkan perubahan kredensial.', 'status' => 403];
+                }
+
                 $lockedOnt = Ont::withoutGlobalScopes()->where('id', $lockedOntId)->lockForUpdate()->first();
-                if (!$lockedOnt) {
+                if (!$lockedOnt || (int) $lockedOnt->customer_id !== (int) $lockedCustomer->id) {
                     return ['error' => 'Data akun Hotspot tidak ditemukan.', 'status' => 422];
                 }
 
@@ -731,22 +769,29 @@ class CustomerAreaController extends Controller
                 $freshCustomer->setRelation('ont', $freshOnt);
             }
 
-            // Sinkronkan ke VizBillRadius terlebih dahulu SEBELUM kick agar perangkat tidak bisa reconnect pakai akun lama
+            // Sinkronkan akun baru ke VizBillRadius terlebih dahulu agar rollback tidak pernah meninggalkan pelanggan tanpa kredensial
             if ($radius->enabled() && $freshCustomer) {
                 try {
+                    $radius->syncCustomer($freshCustomer);
                     // Untuk free_hotspot: ignoreOntId = null agar pppoe_user milik sendiri maupun ONT lain tidak pernah dihapus!
                     $ignoreOntForPppoeCheck = $isHotspotPackage ? $lockedOntId : null;
                     foreach ($oldHotspotUsernames as $oldUser) {
-                        if (!$radius->isActiveCustomerPppoeUsername($oldUser, $ignoreOntForPppoeCheck)) {
+                        if (strcasecmp($oldUser, $rawUser) !== 0 && !$radius->isActiveCustomerPppoeUsername($oldUser, $ignoreOntForPppoeCheck)) {
                             $radius->removeUser($oldUser);
                         }
                     }
-                    $radius->syncCustomer($freshCustomer);
                 } catch (\Throwable $e) {
-                    // Rollback ONT agar database aplikasi & RADIUS tidak pernah tidak sinkron
+                    // Rollback ONT & resync kredensial lama agar database aplikasi & RADIUS tidak pernah tidak sinkron
                     Log::error("[CustomerArea] Gagal sinkron RADIUS customer #{$customer->id}, rollback ONT: " . $e->getMessage());
                     if ($oldSnapshot) {
                         Ont::withoutGlobalScopes()->where('id', $lockedOntId)->update($oldSnapshot);
+                        try {
+                            $rollbackOnt = Ont::withoutGlobalScopes()->find($lockedOntId);
+                            if ($rollbackOnt) {
+                                $freshCustomer->setRelation('ont', $rollbackOnt);
+                                $radius->syncCustomer($freshCustomer);
+                            }
+                        } catch (\Throwable $ignored) {}
                     }
                     return response()->json([
                         'success' => false,
@@ -796,14 +841,21 @@ class CustomerAreaController extends Controller
     public function billing()
     {
         $user = auth()->user();
-        $customer = $this->getCustomer();
+        $ownCustomer = $this->getCustomer();
+        $customer = $ownCustomer;
 
         // OPSI A: Jika user adalah Mitra Reseller murni (tanpa paket langganan internet rumah), alihkan ke billing reseller
-        $isReseller = ($user->role === 'reseller'
-            || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
-            || Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists());
+        $hasActiveResellerRecord = $this->hasActiveResellerRecord($user, $customer);
+        $roleLower = strtolower(trim((string) ($user->role ?? '')));
+        $isReseller = (in_array($roleLower, ['reseller', 'biller'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller']))
+            || $hasActiveResellerRecord);
         if (!$this->isStaffUser($user) && $isReseller && (!$customer || !$customer->package_id)) {
             return redirect()->route('client-area.billing');
+        }
+
+        if (!$this->isStaffUser($user) && $this->isTerminatedCustomer($customer)) {
+            abort(403, 'Status langganan Anda sudah dihentikan (berhenti berlangganan).');
         }
 
         if (!$customer) {
@@ -865,8 +917,8 @@ class CustomerAreaController extends Controller
             ->withQueryString()
             ->through(fn (Invoice $inv) => $this->formatInvoiceForPortal($inv));
 
-        $isReseller = ($user->role === 'reseller')
-            || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
+        $isReseller = in_array($roleLower, ['reseller', 'biller'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller']))
             || $hasActiveResellerRecord;
 
         $isIsolated = $customer->isCurrentlyIsolated();
@@ -876,7 +928,7 @@ class CustomerAreaController extends Controller
         $paymentBanks = \App\Http\Controllers\CustomerIsolationController::resolveOfficialBanks($custCompany);
 
         return Inertia::render('CustomerArea/Billing', [
-            'customer' => $this->formatCustomerForPortal($customer),
+            'customer' => $this->formatCustomerForPortal($customer, $ownCustomer !== null),
             'invoices' => $invoices,
             'unpaidInvoices' => $allUnpaid,
             'billingSummary' => [
@@ -904,8 +956,12 @@ class CustomerAreaController extends Controller
         $user = auth()->user();
         $customer = $this->getCustomer();
 
+        if (!$this->isStaffUser($user) && $this->isTerminatedCustomer($customer)) {
+            abort(403, 'Status langganan Anda sudah dihentikan (berhenti berlangganan).');
+        }
+
         if (!$customer && $this->isStaffUser($user)) {
-            $customer = Customer::withoutGlobalScopes()->first();
+            $customer = Customer::first();
         }
 
         if (!$customer) {
@@ -916,6 +972,7 @@ class CustomerAreaController extends Controller
             ->where('id', $invoice)
             ->where('customer_id', $customer->id)
             ->where('is_reseller_balance', false)
+            ->where('invoice_number', 'not like', 'INV-MIG-%')
             ->where('status', '!=', 'cancelled')
             ->first();
 
@@ -939,15 +996,15 @@ class CustomerAreaController extends Controller
         $user = auth()->user();
         $customer = $this->getCustomer();
 
-        if (!$customer) {
+        if (!$customer || $this->isTerminatedCustomer($customer)) {
             return back()->with('error', 'Akun Anda tidak terhubung ke profil pelanggan aktif.');
         }
 
         $validated = $request->validate([
             'invoice_id' => ['required', 'integer'],
-            'bank_destination' => ['required', 'string', 'max:120'],
+            'bank_destination' => ['required', 'string', 'max:150'],
             'sender_name' => ['required', 'string', 'min:2', 'max:100'],
-            'amount' => ['required', 'numeric', 'min:1000'],
+            'amount' => ['required', 'numeric', 'min:1'],
             'transfer_date' => ['required', 'date', 'before_or_equal:today'],
             'reference_number' => ['nullable', 'string', 'max:80'],
             'notes' => ['nullable', 'string', 'max:250'],
@@ -957,7 +1014,7 @@ class CustomerAreaController extends Controller
             'bank_destination.required' => 'Pilih rekening bank / e-wallet tujuan transfer.',
             'sender_name.required' => 'Nama pengirim / pemilik rekening asal wajib diisi.',
             'amount.required' => 'Nominal transfer wajib diisi.',
-            'amount.min' => 'Nominal transfer minimal Rp 1.000.',
+            'amount.min' => 'Nominal transfer tidak valid.',
             'transfer_date.required' => 'Tanggal transfer wajib diisi.',
             'transfer_date.before_or_equal' => 'Tanggal transfer tidak boleh melebihi hari ini.',
             'proof_image.required' => 'Foto atau file bukti transfer wajib diunggah.',
@@ -965,59 +1022,67 @@ class CustomerAreaController extends Controller
             'proof_image.max' => 'Ukuran file bukti transfer maksimal 5 MB.',
         ]);
 
-        $invoice = Invoice::withoutGlobalScopes()
-            ->with(['payments' => fn ($q) => $q->withoutGlobalScopes()])
-            ->where('id', (int) $validated['invoice_id'])
-            ->where('customer_id', $customer->id)
-            ->where('is_reseller_balance', false)
-            ->first();
-
-        if (!$invoice) {
-            return back()->with('error', 'Tagihan tidak ditemukan atau bukan milik akun Anda.');
+        $lock = Cache::lock('customer:transfer-proof:' . (int) $validated['invoice_id'], 15);
+        if (!$lock->get()) {
+            return back()->with('error', 'Pengajuan bukti transfer untuk tagihan ini sedang diproses. Mohon tunggu sebentar.');
         }
 
-        if ($invoice->status === 'paid') {
-            return back()->with('info', "Tagihan {$invoice->invoice_number} sudah berstatus LUNAS.");
-        }
-
-        if ($invoice->status === 'cancelled') {
-            return back()->with('error', "Tagihan {$invoice->invoice_number} telah dibatalkan.");
-        }
-
-        $verifiedPaid = (int) round($invoice->payments->where('status', 'verified')->sum('amount'));
-        $pendingPaid = (int) round($invoice->payments->where('status', 'pending')->sum('amount'));
-        $remaining = max(0, (int) round($invoice->amount - $verifiedPaid));
-        $availableToSubmit = max(0, $remaining - $pendingPaid);
-
-        if ($remaining <= 0) {
-            return back()->with('info', "Tagihan {$invoice->invoice_number} tidak memiliki sisa pembayaran.");
-        }
-
-        if ($availableToSubmit <= 0) {
-            return back()->with('info', "Bukti transfer untuk tagihan {$invoice->invoice_number} sudah terkirim dan sedang menunggu verifikasi Admin.");
-        }
-
-        $transferAmount = (int) round((float) $validated['amount']);
-        if ($transferAmount > $availableToSubmit) {
-            return back()->withErrors([
-                'amount' => 'Nominal transfer melebihi sisa tagihan yang belum diajukan (maks. Rp ' . number_format($availableToSubmit, 0, ',', '.') . ').',
-            ])->withInput();
-        }
-
-        $proofPath = $request->file('proof_image')->store('payment_proofs', 'public');
-        $senderName = trim((string) $validated['sender_name']);
-        $extraNote = trim((string) ($validated['notes'] ?? ''));
-        $bankDestFull = trim((string) $validated['bank_destination']);
-        $bankDestChannel = mb_substr($bankDestFull, 0, 150);
-
-        $formattedNotes = "Transfer Mandiri Pelanggan | Tujuan: {$bankDestFull} | Pengirim: {$senderName}";
-        if ($extraNote !== '') {
-            $formattedNotes .= " | Catatan: {$extraNote}";
-        }
-
+        $proofPath = null;
         try {
-            $payment = DB::transaction(function () use ($invoice, $customer, $transferAmount, $bankDestChannel, $validated, $formattedNotes, $proofPath) {
-                return Payment::create([
+            $senderName = trim((string) $validated['sender_name']);
+            $extraNote = trim((string) ($validated['notes'] ?? ''));
+            $bankDestFull = trim((string) $validated['bank_destination']);
+            $bankDestChannel = mb_substr($bankDestFull, 0, 150);
+            $transferAmount = (int) round((float) $validated['amount']);
+
+            $formattedNotes = "Transfer Mandiri Pelanggan | Tujuan: {$bankDestFull} | Pengirim: {$senderName}";
+            if ($extraNote !== '') {
+                $formattedNotes .= " | Catatan: {$extraNote}";
+            }
+
+            $txOutcome = DB::transaction(function () use ($request, $validated, $customer, $transferAmount, $bankDestChannel, $formattedNotes, &$proofPath) {
+                $invoice = Invoice::withoutGlobalScopes()
+                    ->with(['payments' => fn ($q) => $q->withoutGlobalScopes()])
+                    ->where('id', (int) $validated['invoice_id'])
+                    ->where('customer_id', $customer->id)
+                    ->where('is_reseller_balance', false)
+                    ->where('invoice_number', 'not like', 'INV-MIG-%')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$invoice) {
+                    return ['flash_type' => 'error', 'flash_msg' => 'Tagihan tidak ditemukan atau bukan milik akun Anda.'];
+                }
+                if ($invoice->status === 'paid') {
+                    return ['flash_type' => 'info', 'flash_msg' => "Tagihan {$invoice->invoice_number} sudah berstatus LUNAS."];
+                }
+                if ($invoice->status === 'cancelled') {
+                    return ['flash_type' => 'error', 'flash_msg' => "Tagihan {$invoice->invoice_number} telah dibatalkan."];
+                }
+
+                $verifiedPaid = (int) round($invoice->payments->where('status', 'verified')->sum('amount'));
+                $pendingPaid = (int) round($invoice->payments->where('status', 'pending')->sum('amount'));
+                $remaining = max(0, (int) round($invoice->amount - $verifiedPaid));
+                $availableToSubmit = max(0, $remaining - $pendingPaid);
+
+                if ($remaining <= 0) {
+                    return ['flash_type' => 'info', 'flash_msg' => "Tagihan {$invoice->invoice_number} tidak memiliki sisa pembayaran."];
+                }
+                if ($availableToSubmit <= 0) {
+                    return ['flash_type' => 'info', 'flash_msg' => "Bukti transfer untuk tagihan {$invoice->invoice_number} sudah terkirim dan sedang menunggu verifikasi Admin."];
+                }
+
+                $minAllowed = min(1000, $availableToSubmit);
+                if ($transferAmount < $minAllowed) {
+                    return ['error_field' => 'amount', 'error_msg' => 'Nominal transfer minimal Rp ' . number_format($minAllowed, 0, ',', '.') . '.'];
+                }
+                if ($transferAmount > $availableToSubmit) {
+                    return ['error_field' => 'amount', 'error_msg' => 'Nominal transfer melebihi sisa tagihan yang belum diajukan (maks. Rp ' . number_format($availableToSubmit, 0, ',', '.') . ').'];
+                }
+
+                $proofPath = $request->file('proof_image')->store('payment_proofs', 'public');
+
+                $payment = Payment::create([
                     'company_id' => $invoice->company_id ?: $customer->company_id,
                     'invoice_id' => $invoice->id,
                     'customer_id' => $customer->id,
@@ -1031,7 +1096,19 @@ class CustomerAreaController extends Controller
                     'status' => 'pending',
                     'collected_by' => null,
                 ]);
+
+                return ['ok' => true, 'invoice' => $invoice, 'payment' => $payment];
             });
+
+            if (empty($txOutcome['ok'])) {
+                if (!empty($txOutcome['error_field'])) {
+                    return back()->withErrors([$txOutcome['error_field'] => $txOutcome['error_msg']])->withInput();
+                }
+                return back()->with($txOutcome['flash_type'], $txOutcome['flash_msg']);
+            }
+
+            $invoice = $txOutcome['invoice'];
+            $payment = $txOutcome['payment'];
 
             try {
                 AuditLog::create([
@@ -1055,6 +1132,8 @@ class CustomerAreaController extends Controller
             }
             Log::error('[CustomerArea] storeTransferProof failed: ' . $e->getMessage());
             return back()->with('error', 'Gagal menyimpan bukti transfer. Silakan coba beberapa saat lagi.');
+        } finally {
+            $lock->release();
         }
     }
 }

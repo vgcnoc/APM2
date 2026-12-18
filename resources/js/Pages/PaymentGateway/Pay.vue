@@ -1,22 +1,22 @@
 <template>
     <Head title="Pembayaran Online" />
 
-    <div class="min-h-screen bg-slate-50 flex flex-col justify-between">
+    <div class="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col justify-between transition-colors">
         <!-- Header -->
-        <header class="bg-white border-b border-gray-100 shadow-2xs sticky top-0 z-40">
+        <header class="bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 shadow-2xs sticky top-0 z-40">
             <div class="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <button @click="goBack" class="p-2 -ml-2 rounded-xl text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition-colors cursor-pointer" title="Kembali">
+                    <button @click="goBack" class="p-2 -ml-2 rounded-xl text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors cursor-pointer" title="Kembali">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
                     </button>
                     <div>
-                        <h1 class="text-base font-bold text-gray-900 leading-tight">Pembayaran Online</h1>
-                        <p class="text-xs text-gray-500 flex items-center gap-1.5">
+                        <h1 class="text-base font-bold text-gray-900 dark:text-slate-100 leading-tight">Pembayaran Online</h1>
+                        <p class="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-1.5">
                             <span>Sistem Pembayaran Otomatis</span>
-                            <span v-if="activeProviderName" class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 uppercase border border-indigo-100">
+                            <span v-if="activeProviderName" class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 uppercase border border-indigo-100 dark:border-indigo-800">
                                 {{ activeProviderName }}
                             </span>
-                            <span v-if="!isProduction" class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 uppercase border border-amber-200">
+                            <span v-if="!isProduction" class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 uppercase border border-amber-200 dark:border-amber-800">
                                 Sandbox
                             </span>
                         </p>
@@ -26,10 +26,10 @@
                     <span
                         class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold"
                         :class="invoice.status === 'paid'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                             : invoice.status === 'cancelled'
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : 'bg-amber-50 text-amber-700 border border-amber-200'"
+                                ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                                : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'"
                     >
                         <span
                             class="w-2 h-2 rounded-full"
@@ -47,17 +47,29 @@
 
         <!-- Main Content -->
         <main class="max-w-4xl mx-auto px-4 py-6 w-full flex-1 space-y-6">
+            <!-- Flash Banners -->
+            <div v-if="flashSuccess || flashError || flashInfo" class="space-y-2">
+                <div v-if="flashSuccess" class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-semibold">
+                    {{ flashSuccess }}
+                </div>
+                <div v-if="flashError" class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-semibold">
+                    {{ flashError }}
+                </div>
+                <div v-if="flashInfo" class="p-4 rounded-2xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-800 dark:text-sky-200 text-xs font-semibold">
+                    {{ flashInfo }}
+                </div>
+            </div>
 
             <!-- Jika Sudah Lunas -->
-            <div v-if="invoice.status === 'paid'" class="bg-white rounded-3xl p-8 border border-emerald-100 shadow-xl text-center space-y-4">
-                <div class="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/20">
+            <div v-if="invoice.status === 'paid'" class="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-emerald-100 dark:border-emerald-900/60 shadow-xl text-center space-y-4">
+                <div class="w-20 h-20 bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/20">
                     <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
                 </div>
                 <div>
-                    <h2 class="text-2xl font-black text-gray-900">Pembayaran Berhasil!</h2>
-                    <p class="text-sm text-gray-500 mt-1">Invoice {{ invoice.invoice_number }} telah lunas dan terverifikasi otomatis.</p>
+                    <h2 class="text-2xl font-black text-gray-900 dark:text-slate-100">Pembayaran Berhasil!</h2>
+                    <p class="text-sm text-gray-500 dark:text-slate-400 mt-1">Invoice {{ invoice.invoice_number }} telah lunas dan terverifikasi otomatis.</p>
                 </div>
-                <div class="p-4 bg-emerald-50/60 rounded-2xl border border-emerald-100 max-w-sm mx-auto text-xs text-emerald-800 space-y-1.5 text-left">
+                <div class="p-4 bg-emerald-50/60 dark:bg-emerald-950/40 rounded-2xl border border-emerald-100 dark:border-emerald-800/70 max-w-sm mx-auto text-xs text-emerald-800 dark:text-emerald-200 space-y-1.5 text-left">
                     <div class="flex justify-between">
                         <span>Nominal:</span>
                         <strong class="font-bold">{{ formatRupiah(invoice.amount) }}</strong>
@@ -73,7 +85,7 @@
                 </div>
                 <div class="pt-2 flex items-center justify-center gap-2.5 flex-wrap">
                     <a
-                        v-if="!isPublicGuest && !invoice.is_reseller_balance"
+                        v-if="!isPublicGuest && !invoice.is_reseller_balance && !isStaffOnly"
                         :href="`/my/billing/${invoice.id}/print`"
                         target="_blank"
                         rel="noopener noreferrer"
@@ -82,7 +94,7 @@
                         Cetak Kwitansi Resmi
                     </a>
                     <a
-                        v-if="!isPublicGuest && !invoice.is_reseller_balance"
+                        v-if="!isPublicGuest && !invoice.is_reseller_balance && !isStaffOnly"
                         :href="`/my/billing/${invoice.id}/print?mode=pdf`"
                         target="_blank"
                         rel="noopener noreferrer"
@@ -90,23 +102,23 @@
                     >
                         Download PDF
                     </a>
-                    <button @click="goBack" class="px-6 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl text-sm font-bold shadow-md transition cursor-pointer">
-                        {{ isPublicGuest ? 'Kembali' : 'Kembali ke Dashboard' }}
+                    <button @click="goBack" class="px-6 py-2.5 bg-gray-900 dark:bg-slate-800 hover:bg-gray-800 dark:hover:bg-slate-700 text-white rounded-xl text-sm font-bold shadow-md transition cursor-pointer">
+                        {{ isPublicGuest ? 'Kembali' : (invoice.is_reseller_balance ? 'Kembali ke Dashboard Reseller' : (isStaffOnly ? 'Kembali' : 'Kembali ke Tagihan Saya')) }}
                     </button>
                 </div>
             </div>
 
             <!-- Jika Tagihan Dibatalkan -->
-            <div v-else-if="invoice.status === 'cancelled'" class="bg-white rounded-3xl p-8 border border-rose-100 shadow-xl text-center space-y-4">
-                <div class="w-20 h-20 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto">
+            <div v-else-if="invoice.status === 'cancelled'" class="bg-white dark:bg-slate-900 rounded-3xl p-8 border border-rose-100 dark:border-rose-900/60 shadow-xl text-center space-y-4">
+                <div class="w-20 h-20 bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mx-auto">
                     <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
                 </div>
                 <div>
-                    <h2 class="text-2xl font-black text-gray-900">Tagihan Dibatalkan</h2>
-                    <p class="text-sm text-gray-500 mt-1">Invoice {{ invoice.invoice_number }} telah dibatalkan sehingga tidak memerlukan pembayaran.</p>
+                    <h2 class="text-2xl font-black text-gray-900 dark:text-slate-100">Tagihan Dibatalkan</h2>
+                    <p class="text-sm text-gray-500 dark:text-slate-400 mt-1">Invoice {{ invoice.invoice_number }} telah dibatalkan sehingga tidak memerlukan pembayaran.</p>
                 </div>
                 <div class="pt-2">
-                    <button @click="goBack" class="px-6 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl text-sm font-bold shadow-md transition cursor-pointer">
+                    <button @click="goBack" class="px-6 py-2.5 bg-gray-900 dark:bg-slate-800 hover:bg-gray-800 dark:hover:bg-slate-700 text-white rounded-xl text-sm font-bold shadow-md transition cursor-pointer">
                         Kembali
                     </button>
                 </div>
@@ -118,52 +130,55 @@
                 <!-- Kolom Kiri: Rincian Tagihan & Pilihan Channel -->
                 <div class="lg:col-span-7 space-y-5">
                     <!-- Kartu Ringkasan Tagihan -->
-                    <div class="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4">
-                        <div class="flex items-center justify-between border-b border-gray-100 pb-4">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-gray-100 dark:border-slate-800 shadow-sm space-y-4">
+                        <div class="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-4">
                             <div>
-                                <span class="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400">
                                     {{ isPartialPayment ? 'Sisa Tagihan yang Harus Dibayar' : 'Total Tagihan' }}
                                 </span>
-                                <div class="text-3xl font-black text-indigo-700 tracking-tight mt-0.5">
+                                <div class="text-3xl font-black text-indigo-700 dark:text-indigo-400 tracking-tight mt-0.5">
                                     {{ formatRupiah(payableAmount) }}
                                 </div>
-                                <div v-if="isPartialPayment" class="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
-                                    <span>Total Awal: <strong class="text-gray-700">{{ formatRupiah(invoice.amount) }}</strong></span>
+                                <div v-if="activeChannelObj?.fee > 0" class="mt-1 text-[11px] text-amber-700 dark:text-amber-300 font-semibold">
+                                    Info biaya kanal ({{ activeChannelObj.name }}): {{ formatRupiah(activeChannelObj.fee) }}
+                                </div>
+                                <div v-if="isPartialPayment" class="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-gray-500 dark:text-slate-400">
+                                    <span>Total Awal: <strong class="text-gray-700 dark:text-slate-200">{{ formatRupiah(invoice.amount) }}</strong></span>
                                     <span>&bull;</span>
-                                    <span class="text-emerald-700">Sudah Dibayar: <strong>{{ formatRupiah(invoice.total_paid) }}</strong></span>
+                                    <span class="text-emerald-700 dark:text-emerald-400">Sudah Dibayar: <strong>{{ formatRupiah(invoice.total_paid) }}</strong></span>
                                 </div>
                             </div>
                             <div class="text-right">
-                                <span class="text-xs font-bold text-gray-800 block font-mono">{{ invoice.invoice_number }}</span>
-                                <span class="text-[11px] text-gray-400 block">{{ formatDate(invoice.issued_date) }}</span>
+                                <span class="text-xs font-bold text-gray-800 dark:text-slate-200 block font-mono">{{ invoice.invoice_number }}</span>
+                                <span class="text-[11px] text-gray-400 dark:text-slate-500 block">{{ formatDate(invoice.issued_date) }}</span>
                             </div>
                         </div>
 
                         <!-- Info Customer / Reseller -->
                         <div class="space-y-2 text-xs">
-                            <div class="flex justify-between gap-4 text-gray-600">
+                            <div class="flex justify-between gap-4 text-gray-600 dark:text-slate-400">
                                 <span class="shrink-0">Tujuan Pembayaran:</span>
-                                <strong class="font-bold text-gray-900 text-right">{{ invoice.notes || (invoice.is_reseller_balance ? 'Saldo Reseller' : 'Tagihan Internet Bulanan') }}</strong>
+                                <strong class="font-bold text-gray-900 dark:text-slate-100 text-right">{{ invoice.notes || (invoice.is_reseller_balance ? 'Saldo Reseller' : 'Tagihan Internet Bulanan') }}</strong>
                             </div>
-                            <div class="flex justify-between gap-4 text-gray-600">
+                            <div class="flex justify-between gap-4 text-gray-600 dark:text-slate-400">
                                 <span class="shrink-0">Nama Pembayar:</span>
-                                <strong class="font-bold text-gray-900 text-right">{{ invoice.customer?.name || invoice.reseller?.outlet_name || invoice.reseller?.user?.name || 'Mitra / Pelanggan' }}</strong>
+                                <strong class="font-bold text-gray-900 dark:text-slate-100 text-right">{{ invoice.customer?.name || invoice.reseller?.outlet_name || invoice.reseller?.user?.name || 'Mitra / Pelanggan' }}</strong>
                             </div>
-                            <div class="flex justify-between gap-4 text-gray-600">
+                            <div class="flex justify-between gap-4 text-gray-600 dark:text-slate-400">
                                 <span class="shrink-0">No. WhatsApp:</span>
-                                <span class="font-medium text-gray-700 font-mono">{{ formatPhone(invoice.customer?.phone || invoice.reseller?.user?.phone) }}</span>
+                                <span class="font-medium text-gray-700 dark:text-slate-300 font-mono">{{ formatPhone(invoice.customer?.phone || invoice.reseller?.user?.phone) }}</span>
                             </div>
                         </div>
                     </div>
 
                     <!-- Pilihan Metode Pembayaran (Channels Aktif) -->
-                    <div class="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-gray-100 dark:border-slate-800 shadow-sm space-y-4">
                         <div class="flex items-center justify-between">
                             <div>
-                                <h3 class="text-sm font-bold text-gray-900">Pilih Saluran Pembayaran</h3>
-                                <p class="text-[11px] text-gray-400">Klik metode pembayaran untuk membuat kode / Virtual Account otomatis.</p>
+                                <h3 class="text-sm font-bold text-gray-900 dark:text-slate-100">Pilih Saluran Pembayaran</h3>
+                                <p class="text-[11px] text-gray-400 dark:text-slate-400">Klik metode pembayaran untuk membuat kode / Virtual Account otomatis.</p>
                             </div>
-                            <span class="text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-100 shrink-0">
+                            <span class="text-[11px] font-bold text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-800 shrink-0">
                                 {{ channels.length }} Aktif
                             </span>
                         </div>
@@ -177,27 +192,27 @@
                                 type="button"
                                 class="p-3 rounded-2xl border text-left transition-all flex items-center justify-between gap-2.5 cursor-pointer group disabled:opacity-60"
                                 :class="selectedChannel === ch.code
-                                    ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-500/20 shadow-xs'
-                                    : 'border-gray-100 hover:border-gray-300 hover:bg-gray-50/70'"
+                                    ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/50 ring-2 ring-indigo-500/20 shadow-xs'
+                                    : 'border-gray-100 dark:border-slate-800 hover:border-gray-300 dark:hover:border-slate-600 hover:bg-gray-50/70 dark:hover:bg-slate-800/60'"
                             >
                                 <div class="flex items-center gap-2.5 min-w-0">
-                                    <div v-if="ch.image" class="w-9 h-7 rounded-lg bg-white border border-gray-100 p-1 flex items-center justify-center shrink-0">
+                                    <div v-if="ch.image" class="w-9 h-7 rounded-lg bg-white border border-gray-100 dark:border-slate-700 p-1 flex items-center justify-center shrink-0">
                                         <img :src="ch.image" :alt="ch.name" class="max-w-full max-h-full object-contain" />
                                     </div>
                                     <div class="min-w-0">
-                                        <div class="text-xs font-bold text-gray-900 truncate">{{ ch.name }}</div>
-                                        <div class="text-[10px] text-gray-500 truncate mt-0.5">
+                                        <div class="text-xs font-bold text-gray-900 dark:text-slate-100 truncate">{{ ch.name }}</div>
+                                        <div class="text-[10px] text-gray-500 dark:text-slate-400 truncate mt-0.5">
                                             {{ ch.fee > 0 ? ('Biaya admin: ' + formatRupiah(ch.fee)) : ch.description }}
                                         </div>
                                     </div>
                                 </div>
 
                                 <div class="shrink-0">
-                                    <svg v-if="switchingChannel === ch.code" class="animate-spin w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24">
+                                    <svg v-if="switchingChannel === ch.code" class="animate-spin w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24">
                                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                     </svg>
-                                    <div v-else class="w-5 h-5 rounded-full border flex items-center justify-center transition-colors" :class="selectedChannel === ch.code ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-gray-300 group-hover:border-gray-400'">
+                                    <div v-else class="w-5 h-5 rounded-full border flex items-center justify-center transition-colors" :class="selectedChannel === ch.code ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-gray-300 dark:border-slate-600 group-hover:border-gray-400'">
                                         <svg v-if="selectedChannel === ch.code" class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
                                     </div>
                                 </div>
@@ -223,26 +238,26 @@
 
                 <!-- Kolom Kanan: Instruksi & Kode Pembayaran -->
                 <div class="lg:col-span-5 space-y-5">
-                    <div class="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-5 text-center relative overflow-hidden">
+                    <div class="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-gray-100 dark:border-slate-800 shadow-sm space-y-5 text-center relative overflow-hidden">
 
                         <!-- Header Status Card -->
-                        <div class="flex items-center justify-between pb-3 border-b border-gray-100 text-xs">
-                            <span class="font-bold text-gray-600 flex items-center gap-1.5">
+                        <div class="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800 text-xs">
+                            <span class="font-bold text-gray-600 dark:text-slate-300 flex items-center gap-1.5">
                                 <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
                                 Instan &amp; Otomatis
                             </span>
-                            <span v-if="activeProviderName" class="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100 uppercase">
+                            <span v-if="activeProviderName" class="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-800 uppercase">
                                 {{ activeProviderName }}
                             </span>
                         </div>
 
                         <!-- Error Alert (Jika gateway menolak / gagal buat transaksi di mode production) -->
-                        <div v-if="paymentError" class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-left space-y-2">
-                            <div class="flex items-start gap-2 text-rose-800">
-                                <svg class="w-4 h-4 shrink-0 mt-0.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                        <div v-if="paymentError" class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-left space-y-2">
+                            <div class="flex items-start gap-2 text-rose-800 dark:text-rose-200">
+                                <svg class="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
                                 <div>
                                     <p class="text-xs font-bold">Gagal Membuat Kode Pembayaran</p>
-                                    <p class="text-[11px] text-rose-700 mt-0.5 leading-relaxed">{{ paymentError }}</p>
+                                    <p class="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5 leading-relaxed">{{ paymentError }}</p>
                                 </div>
                             </div>
                             <button
@@ -258,13 +273,13 @@
 
                         <!-- Konten Pembayaran Valid -->
                         <template v-else-if="hasValidPaymentData">
-                            <!-- Tombol Portal Resmi Duitku / Gateway -->
-                            <div v-if="isExternalCheckoutUrl" class="p-3.5 bg-gradient-to-r from-indigo-50 via-purple-50 to-sky-50 rounded-2xl border border-indigo-100 text-left space-y-2">
+                            <!-- Tombol Portal Resmi Gateway -->
+                            <div v-if="isExternalCheckoutUrl" class="p-3.5 bg-gradient-to-r from-indigo-50 via-purple-50 to-sky-50 dark:from-indigo-950/60 dark:via-slate-900 dark:to-sky-950/60 rounded-2xl border border-indigo-100 dark:border-indigo-800/70 text-left space-y-2">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-xs font-bold text-indigo-900">Halaman Pembayaran Resmi</span>
-                                    <span class="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-bold border border-emerald-200">Aman &amp; Terverifikasi</span>
+                                    <span class="text-xs font-bold text-indigo-900 dark:text-indigo-200">Halaman Pembayaran Resmi</span>
+                                    <span class="text-[10px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full font-bold border border-emerald-200 dark:border-emerald-800">Aman &amp; Terverifikasi</span>
                                 </div>
-                                <p class="text-[11px] text-gray-600 leading-relaxed">
+                                <p class="text-[11px] text-gray-600 dark:text-slate-300 leading-relaxed">
                                     Buka halaman pembayaran resmi {{ activeProviderName || 'Gateway' }} untuk melihat panduan lengkap sesuai bank pilihan Anda:
                                 </p>
                                 <a :href="paymentData.checkout_url" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition">
@@ -276,13 +291,13 @@
                             <!-- Mode QRIS -->
                             <div v-if="isQrisMode && (paymentData.qr_string || paymentData.qr_url)" class="space-y-4">
                                 <div class="flex items-center justify-center gap-2">
-                                    <span class="px-2.5 py-1 bg-red-50 text-red-700 rounded-lg text-xs font-black tracking-widest border border-red-200">
+                                    <span class="px-2.5 py-1 bg-red-50 dark:bg-rose-950/60 text-red-700 dark:text-rose-300 rounded-lg text-xs font-black tracking-widest border border-red-200 dark:border-rose-800">
                                         QRIS
                                     </span>
-                                    <span class="text-xs font-bold text-gray-700">Scan untuk Bayar</span>
+                                    <span class="text-xs font-bold text-gray-700 dark:text-slate-200">Scan untuk Bayar</span>
                                 </div>
 
-                                <div class="p-4 bg-white rounded-2xl border-2 border-gray-200/80 inline-block shadow-inner mx-auto">
+                                <div class="p-4 bg-white rounded-2xl border-2 border-gray-200/80 dark:border-slate-700 inline-block shadow-inner mx-auto">
                                     <img
                                         :src="paymentData.qr_url || ('https://api.qrserver.com/v1/create-qr-code/?size=230x230&margin=10&data=' + encodeURIComponent(paymentData.qr_string))"
                                         alt="QRIS Pembayaran"
@@ -290,46 +305,46 @@
                                     />
                                 </div>
 
-                                <p class="text-[11px] text-gray-500 max-w-xs mx-auto leading-relaxed">
+                                <p class="text-[11px] text-gray-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
                                     Scan kode QR di atas menggunakan <strong>BCA, BRImo, Livin, GoPay, OVO, DANA, ShopeePay, LinkAja</strong> atau m-Banking lain.
                                 </p>
                             </div>
 
                             <!-- Mode Gerai Retail (Alfamart / Indomaret) -->
                             <div v-else-if="isRetailMode && paymentData.pay_code" class="space-y-3 text-left">
-                                <div class="flex items-center justify-between border-b border-gray-100 pb-2.5">
-                                    <span class="text-xs font-bold text-gray-700">{{ activeChannelLabel }}</span>
-                                    <span class="text-[10px] bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full font-bold">Bayar di Kasir</span>
+                                <div class="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-2.5">
+                                    <span class="text-xs font-bold text-gray-700 dark:text-slate-200">{{ activeChannelLabel }}</span>
+                                    <span class="text-[10px] bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold border border-amber-200 dark:border-amber-800">Bayar di Kasir</span>
                                 </div>
 
-                                <div class="p-4 bg-gray-50 rounded-2xl border border-gray-200 text-center space-y-1">
+                                <div class="p-4 bg-gray-50 dark:bg-slate-800/80 rounded-2xl border border-gray-200 dark:border-slate-700 text-center space-y-1">
                                     <span class="text-[10px] uppercase font-bold text-gray-400 block tracking-wider">Kode Pembayaran Kasir</span>
-                                    <div class="text-2xl font-black text-gray-900 font-mono tracking-wider flex items-center justify-center gap-2 break-all">
+                                    <div class="text-2xl font-black text-gray-900 dark:text-slate-100 font-mono tracking-wider flex items-center justify-center gap-2 break-all">
                                         <span>{{ paymentData.pay_code }}</span>
-                                        <button @click="copyToClipboard(paymentData.pay_code)" type="button" class="text-xs text-indigo-600 hover:text-indigo-800 p-1.5 rounded-lg hover:bg-white transition cursor-pointer shrink-0" title="Salin Kode">
+                                        <button @click="copyToClipboard(paymentData.pay_code)" type="button" class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-900 transition cursor-pointer shrink-0" title="Salin Kode">
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                                         </button>
                                     </div>
-                                    <span v-if="copied" class="text-[10px] text-emerald-600 font-bold block">✓ Kode berhasil disalin!</span>
+                                    <span v-if="copied" class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold block">✓ Kode berhasil disalin!</span>
                                 </div>
                             </div>
 
                             <!-- Mode Virtual Account -->
                             <div v-else-if="paymentData.pay_code" class="space-y-3 text-left">
-                                <div class="flex items-center justify-between border-b border-gray-100 pb-2.5">
-                                    <span class="text-xs font-bold text-gray-700">{{ activeChannelLabel }}</span>
-                                    <span class="text-[10px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-bold">Otomatis Terverifikasi</span>
+                                <div class="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-2.5">
+                                    <span class="text-xs font-bold text-gray-700 dark:text-slate-200">{{ activeChannelLabel }}</span>
+                                    <span class="text-[10px] bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded-full font-bold border border-blue-200 dark:border-blue-800">Otomatis Terverifikasi</span>
                                 </div>
 
-                                <div class="p-4 bg-gray-50 rounded-2xl border border-gray-200 text-center space-y-1">
+                                <div class="p-4 bg-gray-50 dark:bg-slate-800/80 rounded-2xl border border-gray-200 dark:border-slate-700 text-center space-y-1">
                                     <span class="text-[10px] uppercase font-bold text-gray-400 block tracking-wider">Nomor Rekening Virtual Account</span>
-                                    <div class="text-xl sm:text-2xl font-black text-gray-900 font-mono tracking-wider flex items-center justify-center gap-2 break-all">
+                                    <div class="text-xl sm:text-2xl font-black text-gray-900 dark:text-slate-100 font-mono tracking-wider flex items-center justify-center gap-2 break-all">
                                         <span>{{ paymentData.pay_code }}</span>
-                                        <button @click="copyToClipboard(paymentData.pay_code)" type="button" class="text-xs text-indigo-600 hover:text-indigo-800 p-1.5 rounded-lg hover:bg-white transition cursor-pointer shrink-0" title="Salin Nomor VA">
+                                        <button @click="copyToClipboard(paymentData.pay_code)" type="button" class="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-900 transition cursor-pointer shrink-0" title="Salin Nomor VA">
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                                         </button>
                                     </div>
-                                    <span v-if="copied" class="text-[10px] text-emerald-600 font-bold block">✓ Nomor VA berhasil disalin!</span>
+                                    <span v-if="copied" class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold block">✓ Nomor VA berhasil disalin!</span>
                                     <div v-if="paymentData.reference" class="text-[10px] text-gray-400 font-mono pt-1">
                                         Ref: {{ paymentData.reference }}
                                     </div>
@@ -337,23 +352,23 @@
                             </div>
 
                             <!-- Petunjuk Singkat Pembayaran -->
-                            <div v-if="paymentData.instructions && paymentData.instructions.length > 0" class="text-left bg-gray-50 p-3.5 rounded-xl border border-gray-200/60 text-[11px] space-y-1.5 text-gray-600">
-                                <span class="font-bold text-gray-800 block text-xs mb-1">Panduan Pembayaran:</span>
+                            <div v-if="paymentData.instructions && paymentData.instructions.length > 0" class="text-left bg-gray-50 dark:bg-slate-800/80 p-3.5 rounded-xl border border-gray-200/60 dark:border-slate-700 text-[11px] space-y-1.5 text-gray-600 dark:text-slate-300">
+                                <span class="font-bold text-gray-800 dark:text-slate-100 block text-xs mb-1">Panduan Pembayaran:</span>
                                 <div v-for="(step, idx) in paymentData.instructions" :key="idx" class="flex items-start gap-1.5">
-                                    <span class="text-indigo-600 font-bold text-[10px] mt-0.5">{{ idx + 1 }}.</span>
+                                    <span class="text-indigo-600 dark:text-indigo-400 font-bold text-[10px] mt-0.5">{{ idx + 1 }}.</span>
                                     <span class="leading-relaxed">{{ step }}</span>
                                 </div>
                             </div>
                         </template>
 
                         <!-- Feedback Cek Status -->
-                        <div v-if="statusNotice" class="p-3 rounded-xl text-xs font-semibold text-left border" :class="statusNotice.type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'">
+                        <div v-if="statusNotice" class="p-3 rounded-xl text-xs font-semibold text-left border" :class="statusNotice.type === 'success' ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800' : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800'">
                             {{ statusNotice.message }}
                         </div>
 
-                        <!-- Aksi Verifikasi Status (Production) vs Simulasi (Sandbox Only) -->
-                        <div v-if="!paymentError && (hasValidPaymentData || !isProduction)" class="pt-3 border-t border-gray-100 space-y-2">
-                            <!-- Mode Production: Tombol Cek Status Real-Time ke API Duitku -->
+                        <!-- Aksi Verifikasi Status (Production) vs Simulasi (Admin Sandbox Only) -->
+                        <div v-if="!paymentError && (hasValidPaymentData || (!isProduction && isAdmin))" class="pt-3 border-t border-gray-100 dark:border-slate-800 space-y-2">
+                            <!-- Mode Production: Tombol Cek Status Real-Time -->
                             <button
                                 v-if="isProduction"
                                 @click="checkPaymentStatus(false)"
@@ -363,12 +378,12 @@
                             >
                                 <svg v-if="!checkingStatus" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                                 <svg v-else class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/></svg>
-                                <span>{{ checkingStatus ? 'Mengecek ke Duitku...' : 'Saya Sudah Bayar — Cek Status' }}</span>
+                                <span>{{ checkingStatus ? `Mengecek ke ${activeProviderName || 'Gateway'}...` : 'Saya Sudah Bayar — Cek Status' }}</span>
                             </button>
 
-                            <!-- Mode Sandbox / Simulator Saja (hanya untuk user terautentikasi) -->
+                            <!-- Mode Sandbox / Simulator Saja (hanya untuk Administrator terautentikasi) -->
                             <button
-                                v-else-if="!isPublicGuest"
+                                v-else-if="!isPublicGuest && isAdmin"
                                 @click="simulatePayment"
                                 :disabled="processing"
                                 type="button"
@@ -379,10 +394,10 @@
                                 <span>{{ processing ? 'Memproses Simulasi...' : 'Simulasi Pembayaran Sukses (Sandbox)' }}</span>
                             </button>
 
-                            <p class="text-[10px] text-gray-400 leading-relaxed">
+                            <p class="text-[10px] text-gray-400 dark:text-slate-400 leading-relaxed">
                                 {{ isProduction
-                                    ? 'Status pembayaran otomatis terupdate real-time via Webhook Duitku. Klik tombol di atas jika ingin mengecek status secara instan setelah transfer.'
-                                    : 'Mode Sandbox / Testing aktif. Tombol simulasi tidak muncul pada mode Production.' }}
+                                    ? `Status pembayaran otomatis terupdate real-time via Webhook ${activeProviderName || 'Gateway'}. Klik tombol di atas jika ingin mengecek status secara instan setelah transfer.`
+                                    : 'Mode Sandbox / Testing aktif. Pembayaran akan diverifikasi sesuai respon gateway.' }}
                             </p>
                         </div>
 
@@ -396,7 +411,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import CustomerBankTransferCard from '@/Components/CustomerBankTransferCard.vue';
 
@@ -442,6 +457,26 @@ const props = defineProps({
         type: String,
         default: '',
     },
+});
+
+const page = usePage();
+const flashSuccess = computed(() => page.props.flash?.success || null);
+const flashError = computed(() => page.props.flash?.error || null);
+const flashInfo = computed(() => page.props.flash?.info || null);
+
+const userRoleLower = computed(() => String(page.props.auth?.user?.role || '').toLowerCase().trim());
+const userSpatieRoles = computed(() => (page.props.auth?.user?.roles || []).map((r) => String(r).toLowerCase().trim()));
+
+const isAdmin = computed(() => {
+    const adminRoles = ['admin', 'super admin', 'superadmin', 'super-admin'];
+    return adminRoles.includes(userRoleLower.value) || userSpatieRoles.value.some((r) => adminRoles.includes(r));
+});
+
+const isStaffOnly = computed(() => {
+    const portal = String(page.props.auth?.user?.login_portal || '');
+    if (['customer', 'reseller', 'affiliate'].includes(portal)) return false;
+    const portalRoles = ['customer', 'pelanggan', 'reseller', 'biller', 'affiliate'];
+    return isAdmin.value || (!portalRoles.includes(userRoleLower.value) && !userSpatieRoles.value.some((r) => portalRoles.includes(r)));
 });
 
 const resolveInitialChannel = () => {
@@ -585,13 +620,43 @@ const switchChannel = (code) => {
     });
 };
 
-const copyToClipboard = (text) => {
+const fallbackCopyText = (text) => {
+    try {
+        const el = document.createElement('textarea');
+        el.value = String(text);
+        el.setAttribute('readonly', '');
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(el);
+        return ok;
+    } catch {
+        return false;
+    }
+};
+
+const copyToClipboard = async (text) => {
     if (!text) return;
-    navigator.clipboard.writeText(String(text));
-    copied.value = true;
-    setTimeout(() => {
-        copied.value = false;
-    }, 2500);
+    let ok = false;
+    if (typeof navigator !== 'undefined' && navigator.clipboard && window.isSecureContext) {
+        try {
+            await navigator.clipboard.writeText(String(text));
+            ok = true;
+        } catch {
+            ok = false;
+        }
+    }
+    if (!ok) {
+        ok = fallbackCopyText(text);
+    }
+    if (ok) {
+        copied.value = true;
+        setTimeout(() => {
+            copied.value = false;
+        }, 2500);
+    }
 };
 
 const checkPaymentStatus = async (silent = false) => {
@@ -642,15 +707,28 @@ const handleVisibilityChange = () => {
     }
 };
 
+let statusPollTimer = null;
+
 onMounted(() => {
     if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+    if (typeof window !== 'undefined' && isProduction.value && props.invoice?.status !== 'paid') {
+        statusPollTimer = window.setInterval(() => {
+            if (!document.hidden && hasValidPaymentData.value && props.invoice?.status !== 'paid') {
+                checkPaymentStatus(true);
+            }
+        }, 12000);
     }
 });
 
 onUnmounted(() => {
     if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
+    if (statusPollTimer !== null) {
+        clearInterval(statusPollTimer);
+        statusPollTimer = null;
     }
 });
 
@@ -661,6 +739,12 @@ const goBack = () => {
     }
     if (props.invoice.is_reseller_balance) {
         router.visit(route('client-area.dashboard'));
+    } else if (isStaffOnly.value) {
+        if (typeof window !== 'undefined' && window.history.length > 1) {
+            window.history.back();
+        } else {
+            router.visit(route('invoices.index'));
+        }
     } else {
         router.visit(route('customer-area.billing'));
     }

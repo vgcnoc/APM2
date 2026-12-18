@@ -3364,6 +3364,8 @@ class CustomerController extends Controller
      */
     public function reactivate(Request $request, Customer $customer, RadiusService $radius)
     {
+        $this->authorizeCustomerStaffAction($request, ['customers_active_terminate', 'customers_all_edit', 'menu_customers_terminated']);
+
         $request->validate([
             'package_id' => 'nullable|exists:internet_packages,id',
             'activation_date' => 'nullable|date',
@@ -3398,6 +3400,8 @@ class CustomerController extends Controller
      */
     public function pullOnt(Request $request, Customer $customer)
     {
+        $this->authorizeCustomerStaffAction($request, ['customers_active_terminate', 'customers_all_edit', 'menu_customers_terminated', 'menu_materials']);
+
         $ont = $customer->ont;
         if (!$ont) {
             return back()->withErrors(['error' => 'Pelanggan ini tidak memiliki perangkat ONT yang terpasang.']);
@@ -3444,6 +3448,7 @@ class CustomerController extends Controller
      */
     public function printTermination(Customer $customer)
     {
+        $this->authorizeCustomerReadAccess(request(), $customer);
         $customer->load(['package', 'areaModel', 'ont', 'sales']);
 
         $company = [
@@ -3503,6 +3508,8 @@ class CustomerController extends Controller
      */
     public function confirmPsbPayment(Request $request, Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerStaffAction($request, ['customers_all_edit', 'customers_active_edit', 'invoices_pay', 'menu_invoices']);
+
         $validated = $request->validate([
             'payment_method' => 'required|in:cash,transfer',
             'paid_at' => 'nullable|date',
@@ -3525,6 +3532,8 @@ class CustomerController extends Controller
      */
     public function updatePsbStatus(Request $request, Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerStaffAction($request, ['customers_all_edit', 'customers_active_edit', 'invoices_pay', 'menu_invoices']);
+
         $validated = $request->validate([
             'psb_payment_status' => 'required|in:paid,unpaid,free',
             'payment_method' => 'nullable|in:cash,transfer',
@@ -4133,7 +4142,12 @@ class CustomerController extends Controller
 
             // Tautkan akun user yang sudah ada ke pelanggan ini
             DB::transaction(function () use ($customer, $existingUser, $email, $password) {
-                $role = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'customer']);
+                $companyId = $customer->company_id ?: ($existingUser->company_id ?: 1);
+                $role = \App\Models\Role::firstOrCreate([
+                    'name' => 'customer',
+                    'company_id' => $companyId,
+                    'guard_name' => 'web',
+                ]);
                 if (method_exists($existingUser, 'hasRole') && !$existingUser->hasRole('customer')) {
                     $existingUser->assignRole($role);
                 }
@@ -4168,7 +4182,11 @@ class CustomerController extends Controller
                     'is_active' => true,
                 ]);
 
-                $role = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'customer']);
+                $role = \App\Models\Role::firstOrCreate([
+                    'name' => 'customer',
+                    'company_id' => $customer->company_id ?: 1,
+                    'guard_name' => 'web',
+                ]);
                 $user->assignRole($role);
 
                 $customer->update([
@@ -8643,6 +8661,8 @@ class CustomerController extends Controller
      */
     public function requestSurvey(Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerStaffAction(request(), ['customers_booking_edit', 'customers_survey_view_all', 'menu_customers_booking', 'menu_customers_survey']);
+
         if ($customer->status === 'booking') {
             $customer->update(['status' => 'survey']);
         }
@@ -8802,6 +8822,8 @@ class CustomerController extends Controller
 
     public function restore(Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerStaffAction(request(), ['customers_delete', 'customers_booking_edit', 'customers_all_edit', 'menu_customers_canceled']);
+
         $oldStatus = $customer->status;
         $customer->update([
             'status' => 'booking',
@@ -8817,6 +8839,8 @@ class CustomerController extends Controller
 
     public function bulkRestore(Request $request): RedirectResponse
     {
+        $this->authorizeCustomerStaffAction($request, ['customers_delete', 'customers_booking_edit', 'customers_all_edit', 'menu_customers_canceled']);
+
         $request->validate([
             'ids' => 'required|array',
             'ids.*' => 'exists:customers,id'

@@ -107,14 +107,19 @@ class AuthController extends Controller
 
             // 3. Portal Pelanggan
             if ($portal === 'customer') {
+                $isStaff = in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin', 'dispatcher', 'auditor', 'management'], true)
+                    || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin', 'dispatcher', 'auditor', 'management']));
+
                 // Gunakan withoutGlobalScopes agar pelanggan cabang/mitra atau akun lama dengan company_id null tetap terdeteksi
                 $customer = \App\Models\Customer::withoutGlobalScopes()
                     ->where('user_id', $user->id)
+                    ->orderByRaw("CASE WHEN LOWER(TRIM(COALESCE(status, ''))) IN ('terminated', 'canceled', 'cancelled') THEN 1 ELSE 0 END")
                     ->first();
-                if (!$customer && !empty($user->email)) {
+                if (!$customer && !$isStaff && !empty($user->email)) {
                     $customer = \App\Models\Customer::withoutGlobalScopes()
                         ->whereNull('user_id')
                         ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim((string) $user->email))])
+                        ->whereNotIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
                         ->first();
                     if ($customer) {
                         $customer->update(['user_id' => $user->id]);
@@ -127,17 +132,14 @@ class AuthController extends Controller
                     }
                 }
 
-                // Auto-sinkronkan company_id user pelanggan jika sebelumnya null
-                if ($customer && empty($user->company_id) && !empty($customer->company_id)) {
+                // Auto-sinkronkan company_id user pelanggan non-staf jika sebelumnya null (jangan pernah turunkan Holding Super Admin ke cabang)
+                if (!$isStaff && $customer && empty($user->company_id) && !empty($customer->company_id)) {
                     $user->update(['company_id' => $customer->company_id]);
                 }
 
-                $isStaff = in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
-                    || (method_exists($user, 'hasRole') && ($user->hasRole('admin') || $user->hasRole('super admin')));
-
                 $isReseller = in_array($userRole, ['reseller', 'biller'], true)
                     || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller']))
-                    || \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists();
+                    || \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->where('is_active', true)->exists();
 
                 // OPSI A: Jika akun adalah Reseller murni (tidak berlangganan paket internet rumah), tolak login di portal pelanggan
                 if (!$isStaff && $isReseller && (!$customer || !$customer->package_id)) {
@@ -152,8 +154,8 @@ class AuthController extends Controller
 
                 $canAccessCustomer = $isStaff
                     || ($customer !== null)
-                    || in_array($userRole, ['customer'], true)
-                    || (method_exists($user, 'hasRole') && $user->hasRole('customer'));
+                    || in_array($userRole, ['customer', 'pelanggan'], true)
+                    || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['customer', 'pelanggan']));
 
                 if (!$canAccessCustomer) {
                     Auth::logout();
@@ -198,9 +200,16 @@ class AuthController extends Controller
                 || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller']))
                 || \App\Models\Reseller::where('user_id', $user->id)->exists();
 
-            $isCustomer = ($userRole === 'customer')
-                || (method_exists($user, 'hasRole') && $user->hasRole('customer'))
-                || \App\Models\Customer::where('user_id', $user->id)->orWhere('email', $user->email)->exists();
+            $isCustomer = in_array($userRole, ['customer', 'pelanggan'], true)
+                || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['customer', 'pelanggan']))
+                || \App\Models\Customer::withoutGlobalScopes()
+                    ->where(function ($q) use ($user) {
+                        $q->where('user_id', $user->id);
+                        if (!empty($user->email)) {
+                            $q->orWhereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim((string) $user->email))]);
+                        }
+                    })
+                    ->exists();
 
             // Kumpulkan seluruh role user (baik kolom role langsung maupun Spatie roles)
             $spatieRoles = method_exists($user, 'getRoleNames')
@@ -212,7 +221,7 @@ class AuthController extends Controller
             if (!$hasEmployeeTable && app()->runningUnitTests()) {
                 $hasStaffRole = false;
                 foreach ($allUserRoles as $roleName) {
-                    if (!in_array($roleName, ['reseller', 'customer', 'affiliate'], true)) {
+                    if (!in_array($roleName, ['reseller', 'biller', 'customer', 'pelanggan', 'affiliate'], true)) {
                         $hasStaffRole = true;
                         break;
                     }

@@ -96,11 +96,62 @@ class SubscriptionTermsController extends Controller
         return redirect()->back()->with('success', 'Template Syarat & Ketentuan berhasil dikembalikan ke standar awal.');
     }
 
+    private function authorizeCustomerAgreementAccess(Request $request, Customer $customer, bool $requireStaffOrSales = false): void
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(403, 'Silakan login terlebih dahulu.');
+        }
+
+        $roleLower = strtolower(trim((string) $user->role));
+        $loginPortal = $request->hasSession() ? (string) $request->session()->get('login_portal', '') : '';
+
+        $isAdmin = $user->isAdmin()
+            || in_array($roleLower, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']));
+        if ($isAdmin && !in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true)) {
+            if ($user->isSuperAdmin()) {
+                return;
+            }
+            $userCompanyId = (int) ($user->company_id ?: 1);
+            $custCompanyId = (int) ($customer->company_id ?: 1);
+            if ($userCompanyId !== $custCompanyId) {
+                abort(403, 'Anda tidak memiliki akses lintas cabang ke dokumen pelanggan ini.');
+            }
+            return;
+        }
+
+        // Pemilik akun pelanggan sendiri boleh membaca/mencetak S&K miliknya sendiri (bukan membuat tanda tangan petugas)
+        if (!$requireStaffOrSales && !empty($customer->user_id) && (int) $customer->user_id === (int) $user->id) {
+            return;
+        }
+
+        // Sales / afiliator / mitra hanya boleh mengakses data booking miliknya sendiri
+        if ((int) $customer->sales_id === (int) $user->id) {
+            return;
+        }
+
+        if (in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true)
+            || in_array($roleLower, ['customer', 'pelanggan', 'reseller', 'biller', 'affiliate', 'sales'], true)) {
+            abort(403, 'Anda tidak memiliki hak akses ke dokumen perjanjian pelanggan ini.');
+        }
+
+        // Staf internal lainnya wajib berasal dari perusahaan yang sama
+        if (!$user->isSuperAdmin()) {
+            $userCompanyId = (int) ($user->company_id ?: 1);
+            $custCompanyId = (int) ($customer->company_id ?: 1);
+            if ($userCompanyId !== $custCompanyId) {
+                abort(403, 'Anda tidak memiliki akses lintas cabang ke dokumen pelanggan ini.');
+            }
+        }
+    }
+
     /**
      * API: Ambil data S&K, template, dan status agreement terkini untuk pelanggan tertentu
      */
     public function getCustomerAgreementData(Customer $customer, Request $request)
     {
+        $this->authorizeCustomerAgreementAccess($request, $customer, false);
         $stage = $request->query('stage', 'booking');
 
         $customer->loadMissing([
@@ -240,6 +291,7 @@ class SubscriptionTermsController extends Controller
      */
     public function storeCustomerAgreement(Customer $customer, Request $request)
     {
+        $this->authorizeCustomerAgreementAccess($request, $customer, true);
         $validated = $request->validate([
             'stage' => 'required|string|in:booking,survey,installation,general',
             'terms_template_id' => 'nullable|exists:subscription_terms_templates,id',
@@ -262,7 +314,9 @@ class SubscriptionTermsController extends Controller
             if ($customer->sales_id && $customer->sales && strcasecmp(trim($customer->sales->name), trim($validated['employee_name'])) === 0) {
                 $employeeId = $customer->sales_id;
             } elseif (!empty($validated['employee_name'])) {
-                $matchedUser = \App\Models\User::where('name', trim($validated['employee_name']))->first();
+                $matchedUser = \App\Models\User::where('company_id', $customer->company_id ?: (auth()->user()?->company_id ?: 1))
+                    ->where('name', trim($validated['employee_name']))
+                    ->first();
                 $employeeId = $matchedUser?->id ?? auth()->id();
             } else {
                 $employeeId = auth()->id();
@@ -318,25 +372,28 @@ class SubscriptionTermsController extends Controller
         }
 
         $agreement->loadMissing([
-            'customer.package',
-            'customer.areaModel',
-            'customer.surveys.surveyor',
-            'customer.technicianSchedules.technician',
-            'customer.sales.employee',
-            'employee'
+            'customer' => fn ($q) => $q->withoutGlobalScopes()->with(['company', 'package', 'areaModel', 'surveys.surveyor', 'technicianSchedules.technician', 'sales.employee']),
+            'employee',
         ]);
+
+        if ($agreement->customer) {
+            $this->authorizeCustomerAgreementAccess(request(), $agreement->customer, false);
+        } else {
+            abort(403, 'Dokumen perjanjian tidak terhubung dengan data pelanggan yang valid.');
+        }
 
         $surveyTechnician = $agreement->customer?->surveys?->last()?->surveyor?->name;
         $installationTechnician = $agreement->customer?->technicianSchedules?->last()?->technician?->name;
         $bookingOfficer = $agreement->customer?->sales?->name;
 
+        $custCompany = $agreement->customer?->company;
         $company = [
-            'name' => Setting::get('company_name', 'PT VIRUZS GLOBAL CONNECTION'),
-            'address' => Setting::get('company_address', 'Kp Cilandak RT 02 / RW 02 Desa Sirnajaya Kecamatan Warungkiara Kabupaten Sukabumi 43362'),
-            'phone' => Setting::get('company_phone', '088976397034'),
-            'email' => Setting::get('company_email', 'helpdesk@viruzs.net'),
+            'name' => $custCompany?->brand_name ?: $custCompany?->name ?: Setting::get('company_name', 'PT VIRUZS GLOBAL CONNECTION'),
+            'address' => $custCompany?->address ?: Setting::get('company_address', 'Kp Cilandak RT 02 / RW 02 Desa Sirnajaya Kecamatan Warungkiara Kabupaten Sukabumi 43362'),
+            'phone' => $custCompany?->phone ?: Setting::get('company_phone', '088976397034'),
+            'email' => $custCompany?->email ?: Setting::get('company_email', 'helpdesk@viruzs.net'),
             'website' => Setting::get('company_website', 'viruzs.co.id'),
-            'logo' => Setting::get('company_logo', null),
+            'logo' => $custCompany?->logo_url ?: Setting::get('company_logo', null),
         ];
 
         return view('print.agreement', compact('agreement', 'company', 'surveyTechnician', 'installationTechnician', 'bookingOfficer'));

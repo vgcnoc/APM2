@@ -7,8 +7,8 @@ const props = defineProps({
 });
 
 const page = usePage();
-const companyName = computed(() => page.props.company_name || page.props.app_name || 'VIRUZS');
-const companyPhone = computed(() => page.props.company_phone || '');
+const companyName = computed(() => page.props.current_company?.brand_name || page.props.current_company?.name || page.props.company_name || page.props.app_name || 'VIRUZS');
+const companyPhone = computed(() => page.props.current_company?.phone || page.props.company_phone || '');
 
 const waSupportLink = computed(() => {
     let digits = (companyPhone.value || '').replace(/[^0-9]/g, '');

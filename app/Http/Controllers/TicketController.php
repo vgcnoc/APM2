@@ -11,8 +11,51 @@ use Inertia\Inertia;
 
 class TicketController extends Controller
 {
+    private function authorizeTicketAccess(Request $request, ?Ticket $ticket = null): void
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(403, 'Silakan login terlebih dahulu.');
+        }
+
+        $roleLower = strtolower(trim((string) $user->role));
+        $loginPortal = $request->hasSession() ? (string) $request->session()->get('login_portal', '') : '';
+
+        $portalRoles = ['customer', 'pelanggan', 'reseller', 'biller', 'affiliate'];
+        if (in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true)
+            || in_array($roleLower, $portalRoles, true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole($portalRoles) && !$user->isAdmin())) {
+            abort(403, 'Akses tiket gangguan hanya untuk staf operasional ISP.');
+        }
+
+        $isAdmin = $user->isAdmin()
+            || in_array($roleLower, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']));
+
+        if (!$isAdmin && method_exists($user, 'can')) {
+            $hasPerm = $user->can('menu_tickets')
+                || $user->can('tickets_view')
+                || $user->can('tickets_create')
+                || $user->can('tickets_update')
+                || $user->can('tickets_delete')
+                || in_array($roleLower, ['teknisi', 'kepala teknisi', 'maintenance', 'cs', 'customer care', 'manager', 'noc', 'dispatcher', 'auditor', 'management'], true);
+            if (!$hasPerm) {
+                abort(403, 'Anda tidak memiliki hak akses ke modul Tiket Gangguan.');
+            }
+        }
+
+        if ($ticket) {
+            $scoped = Ticket::whereKey($ticket->id);
+            DataScopeService::applyTicketScope($scoped);
+            if (!$scoped->exists()) {
+                abort(403, 'Anda tidak memiliki akses ke tiket ini.');
+            }
+        }
+    }
+
     public function index(Request $request)
     {
+        $this->authorizeTicketAccess($request);
         $query = Ticket::with(['customer', 'assignee']);
 
         DataScopeService::applyTicketScope($query);
@@ -55,8 +98,15 @@ class TicketController extends Controller
 
     public function store(Request $request)
     {
+        $this->authorizeTicketAccess($request);
+
         $validated = $request->validate([
-            'customer_id' => 'required|exists:customers,id',
+            'customer_id' => ['required', \Illuminate\Validation\Rule::exists('customers', 'id')->where(function ($q) {
+                $companyId = Customer::resolveActiveCompanyId();
+                if ($companyId && $companyId !== 'all') {
+                    $q->where('company_id', (int) $companyId);
+                }
+            })],
             'category' => 'required|string',
             'priority' => 'required|in:low,medium,high,critical',
             'subject' => 'required|string|max:255',
@@ -73,6 +123,8 @@ class TicketController extends Controller
 
     public function update(Request $request, Ticket $ticket)
     {
+        $this->authorizeTicketAccess($request, $ticket);
+
         $validated = $request->validate([
             'category' => 'sometimes|required|string',
             'priority' => 'sometimes|required|in:low,medium,high,critical',
@@ -98,6 +150,7 @@ class TicketController extends Controller
 
     public function destroy(Ticket $ticket)
     {
+        $this->authorizeTicketAccess(request(), $ticket);
         $ticket->delete();
         return back()->with('success', 'Tiket berhasil dihapus.');
     }

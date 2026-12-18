@@ -343,6 +343,7 @@ const submitHotspotCredentials = async () => {
             :banks="isolationData.banks"
             :company-phone="isolationData.company_phone"
             :company-name="isolationData.company_name"
+            :prefer-auth-pay-url="true"
             mode="compact"
             class="mb-8"
         />
@@ -406,44 +407,44 @@ const submitHotspotCredentials = async () => {
         <!-- 3 Feature Summary Cards -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
             <!-- 1. Paket Info Card -->
-            <div class="bg-white rounded-3xl shadow-xs border border-slate-200/80 p-6 flex flex-col justify-between">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-6 flex flex-col justify-between">
                 <div>
                     <div class="flex items-center justify-between mb-4">
-                        <div class="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <div class="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                         </div>
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Layanan Internet</span>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Layanan Internet</span>
                     </div>
-                    <p class="text-xs text-slate-500 font-medium">Paket Langganan</p>
-                    <h3 class="text-xl font-black text-slate-900 mt-0.5">
+                    <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">Paket Langganan</p>
+                    <h3 class="text-xl font-black text-slate-900 dark:text-slate-100 mt-0.5">
                         {{ customer?.package?.name || 'Paket Standar' }}
                     </h3>
-                    <p class="text-xs text-indigo-600 font-semibold mt-1">
+                    <p class="text-xs text-indigo-600 dark:text-indigo-400 font-semibold mt-1">
                         Kecepatan: {{ customer?.package?.speed_mbps ? customer.package.speed_mbps + ' Mbps' : (customer?.package?.speed || 'Akses Penuh') }} Unlimited
                     </p>
                 </div>
-                <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-                    <span class="text-slate-500">Tarif Bulanan</span>
-                    <span class="font-bold text-slate-900 font-mono">
+                <div class="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                    <span class="text-slate-500 dark:text-slate-400">Tarif Bulanan</span>
+                    <span class="font-bold text-slate-900 dark:text-slate-100 font-mono">
                         {{ formatRupiah(customer?.base_amount ?? customer?.package?.price) }} / bln
                     </span>
                 </div>
             </div>
 
             <!-- 2. Tagihan Card -->
-            <div class="bg-white rounded-3xl shadow-xs border border-slate-200/80 p-6 flex flex-col justify-between md:col-span-2 relative overflow-hidden">
-                <div class="absolute -right-8 -top-8 w-36 h-36 bg-rose-50 rounded-full pointer-events-none"></div>
+            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-6 flex flex-col justify-between md:col-span-2 relative overflow-hidden">
+                <div class="absolute -right-8 -top-8 w-36 h-36 bg-rose-50 dark:bg-rose-950/30 rounded-full pointer-events-none"></div>
 
                 <div>
                     <div class="flex items-center justify-between mb-4 relative z-10">
                         <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-2xl flex items-center justify-center" :class="latestInvoice ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600'">
+                            <div class="w-10 h-10 rounded-2xl flex items-center justify-center" :class="latestInvoice ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400' : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'">
                                 <svg v-if="latestInvoice" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                 <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                             </div>
                             <div>
-                                <h3 class="font-bold text-slate-900 text-sm">Status Tagihan Pelanggan</h3>
-                                <p class="text-xs text-slate-500">
+                                <h3 class="font-bold text-slate-900 dark:text-slate-100 text-sm">Status Tagihan Pelanggan</h3>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">
                                     {{ latestInvoice ? 'Tagihan menunggu pembayaran' : 'Semua tagihan Anda lunas' }}
                                 </p>
                             </div>
@@ -453,41 +454,41 @@ const submitHotspotCredentials = async () => {
                             v-if="latestInvoice"
                             class="px-2.5 py-1 text-[11px] font-bold rounded-full border uppercase"
                             :class="latestInvoice.status === 'partial'
-                                ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
-                                : 'bg-rose-50 text-rose-700 border-rose-200'"
+                                ? 'bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800'
+                                : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'"
                         >
                             {{ invoiceStatusLabel(latestInvoice.status) }}
                         </span>
                         <span
                             v-else
-                            class="px-2.5 py-1 text-[11px] font-bold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase"
+                            class="px-2.5 py-1 text-[11px] font-bold rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 uppercase"
                         >
                             LUNAS
                         </span>
                     </div>
 
                     <!-- Jika ada tagihan belum lunas -->
-                    <div v-if="latestInvoice" class="mt-4 space-y-2.5">
+                    <div v-if="latestInvoice" class="mt-4 space-y-2.5 relative z-10">
                         <div class="flex flex-col sm:flex-row sm:items-baseline gap-2">
-                            <p class="text-2xl sm:text-3xl font-black text-rose-600 font-mono tracking-tight">
+                            <p class="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400 font-mono tracking-tight">
                                 {{ formatRupiah(latestInvoice.remaining !== undefined && latestInvoice.remaining !== null ? latestInvoice.remaining : latestInvoice.amount) }}
                             </p>
-                            <span class="text-xs text-slate-500 font-medium">
-                                Invoice: <strong class="text-slate-700 font-mono">{{ latestInvoice.invoice_number }}</strong>
-                                <span v-if="latestInvoice.period_label" class="ml-1 text-slate-400">({{ latestInvoice.period_label }})</span>
+                            <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                                Invoice: <strong class="text-slate-700 dark:text-slate-200 font-mono">{{ latestInvoice.invoice_number }}</strong>
+                                <span v-if="latestInvoice.period_label" class="ml-1 text-slate-400 dark:text-slate-500">({{ latestInvoice.period_label }})</span>
                             </span>
                         </div>
-                        <div v-if="latestInvoice.status === 'partial' && latestInvoice.paid_amount > 0" class="text-[11px] text-slate-500 flex flex-wrap items-center gap-2">
-                            <span>Total Awal: <strong class="text-slate-700">{{ formatRupiah(latestInvoice.amount) }}</strong></span>
+                        <div v-if="latestInvoice.status === 'partial' && latestInvoice.paid_amount > 0" class="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
+                            <span>Total Awal: <strong class="text-slate-700 dark:text-slate-200">{{ formatRupiah(latestInvoice.amount) }}</strong></span>
                             <span>&bull;</span>
-                            <span class="text-emerald-700">Sudah Dibayar: <strong>{{ formatRupiah(latestInvoice.paid_amount) }}</strong></span>
+                            <span class="text-emerald-700 dark:text-emerald-400">Sudah Dibayar: <strong>{{ formatRupiah(latestInvoice.paid_amount) }}</strong></span>
                         </div>
-                        <p class="text-xs text-slate-600 flex items-center gap-1.5">
-                            <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                            Jatuh Tempo: <strong class="text-rose-700">{{ formatDate(latestInvoice.due_date) }}</strong>
+                        <p class="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                            <svg class="w-4 h-4 text-rose-500 dark:text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            Jatuh Tempo: <strong class="text-rose-700 dark:text-rose-400">{{ formatDate(latestInvoice.due_date) }}</strong>
                         </p>
                         <!-- Status jika pelanggan sudah mengunggah bukti transfer manual yang menunggu verifikasi Admin -->
-                        <div v-if="latestInvoice.pending_amount > 0" class="p-3 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div v-if="latestInvoice.pending_amount > 0" class="p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 text-xs text-sky-900 dark:text-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
                                 <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse shrink-0"></span>
                                 <span>
@@ -499,30 +500,30 @@ const submitHotspotCredentials = async () => {
                                 :href="latestInvoice.latest_pending.proof_url"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                class="font-bold text-indigo-700 hover:underline shrink-0"
+                                class="font-bold text-indigo-700 dark:text-indigo-300 hover:underline shrink-0"
                             >
                                 Lihat Bukti &rarr;
                             </a>
                         </div>
                         <!-- Peringatan jika ada lebih dari 1 bulan tunggakan -->
-                        <div v-if="unpaidCount > 1" class="p-3 rounded-2xl bg-amber-50/90 border border-amber-200/80 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div v-if="unpaidCount > 1" class="p-3 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <span>
-                                Anda memiliki <strong>{{ unpaidCount }} tagihan belum lunas</strong> dengan total tunggakan <strong class="font-mono text-rose-700">{{ formatRupiah(totalUnpaidAmount) }}</strong>.
+                                Anda memiliki <strong>{{ unpaidCount }} tagihan belum lunas</strong> dengan total tunggakan <strong class="font-mono text-rose-700 dark:text-rose-400">{{ formatRupiah(totalUnpaidAmount) }}</strong>.
                             </span>
-                            <Link href="/my/billing?status=unpaid" class="font-bold text-indigo-700 hover:underline shrink-0">
+                            <Link href="/my/billing?status=unpaid" class="font-bold text-indigo-700 dark:text-indigo-300 hover:underline shrink-0">
                                 Lihat {{ unpaidCount }} Tagihan &rarr;
                             </Link>
                         </div>
                     </div>
 
                     <!-- Jika tidak ada tagihan / lunas -->
-                    <div v-else class="mt-4 py-3 flex items-center gap-3 text-emerald-700">
+                    <div v-else class="mt-4 py-3 flex items-center gap-3 text-emerald-700 dark:text-emerald-300">
                         <p class="text-sm font-semibold">Tidak ada tagihan tertunggak saat ini. Terima kasih atas ketepatan pembayaran Anda!</p>
                     </div>
                 </div>
 
-                <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
-                    <Link href="/my/billing" class="text-xs font-bold text-slate-600 hover:text-indigo-600 transition-colors">
+                <div class="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 flex-wrap">
+                    <Link href="/my/billing" class="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
                         Lihat Riwayat Semua Invoice &rarr;
                     </Link>
 
@@ -531,7 +532,7 @@ const submitHotspotCredentials = async () => {
                             :href="`/my/billing/${latestInvoice.id}/print`"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 border border-slate-200"
+                            class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 border border-slate-200 dark:border-slate-700"
                         >
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                             Cetak Invoice
@@ -551,12 +552,12 @@ const submitHotspotCredentials = async () => {
         <!-- Khusus Paket Hotspot / Member: Kelola Username & Password Mandiri -->
         <div
             v-if="hotspotAccount?.eligible"
-            class="bg-white rounded-3xl shadow-xs border border-indigo-200/80 p-6 sm:p-7 mb-8 relative overflow-hidden"
+            class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-indigo-200/80 dark:border-slate-800 p-6 sm:p-7 mb-8 relative overflow-hidden"
         >
-            <div class="absolute -right-12 -top-12 w-44 h-44 bg-indigo-50 rounded-full pointer-events-none"></div>
+            <div class="absolute -right-12 -top-12 w-44 h-44 bg-indigo-50 dark:bg-indigo-950/30 rounded-full pointer-events-none"></div>
 
             <!-- Header -->
-            <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+            <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
                 <div class="flex items-center gap-3.5">
                     <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-cyan-500 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -565,19 +566,19 @@ const submitHotspotCredentials = async () => {
                     </div>
                     <div>
                         <div class="flex items-center gap-2 flex-wrap">
-                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">
+                            <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100">
                                 {{ isFreeHotspotAccount ? 'Gratis 1 User Hotspot' : 'Akun Login Hotspot / Member' }}
                             </h2>
                             <span
                                 class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border"
                                 :class="isFreeHotspotAccount
-                                    ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'"
+                                    ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                                    : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'"
                             >
                                 {{ isFreeHotspotAccount ? 'Gratis 1 User Hotspot' : 'Hotspot Member' }}
                             </span>
                         </div>
-                        <p class="text-xs text-slate-500 mt-0.5">
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                             {{ isFreeHotspotAccount
                                 ? 'Kelola sendiri username & password Hotspot Gratis Anda. Hanya mengubah akun Hotspot — koneksi internet utama (PPPoE) Anda tidak tersentuh.'
                                 : 'Kelola sendiri username & password login WiFi Hotspot Anda. Perubahan otomatis memutus sesi online sebelumnya.' }}
@@ -614,7 +615,7 @@ const submitHotspotCredentials = async () => {
             <!-- Banner Sukses setelah perubahan -->
             <div
                 v-if="updateSuccess"
-                class="relative z-10 mt-5 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900"
+                class="relative z-10 mt-5 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200"
             >
                 <div class="flex items-start justify-between gap-3">
                     <div class="flex items-start gap-2.5">
@@ -622,19 +623,19 @@ const submitHotspotCredentials = async () => {
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
                         </div>
                         <div class="text-xs leading-relaxed">
-                            <p class="font-bold text-emerald-900">{{ updateSuccess.message }}</p>
-                            <p class="mt-1 text-emerald-800">
+                            <p class="font-bold text-emerald-900 dark:text-emerald-100">{{ updateSuccess.message }}</p>
+                            <p class="mt-1 text-emerald-800 dark:text-emerald-200">
                                 Akun baru Anda:
-                                <span class="font-mono font-bold bg-white px-2 py-0.5 rounded border border-emerald-200 mx-1">{{ updateSuccess.username }}</span>
+                                <span class="font-mono font-bold bg-white dark:bg-slate-900 dark:text-emerald-300 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 mx-1">{{ updateSuccess.username }}</span>
                                 /
-                                <span class="font-mono font-bold bg-white px-2 py-0.5 rounded border border-emerald-200 mx-1">{{ updateSuccess.password }}</span>
+                                <span class="font-mono font-bold bg-white dark:bg-slate-900 dark:text-emerald-300 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 mx-1">{{ updateSuccess.password }}</span>
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
                         @click="updateSuccess = null"
-                        class="text-emerald-600 hover:text-emerald-900 text-lg leading-none px-1 cursor-pointer"
+                        class="text-emerald-600 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 text-lg leading-none px-1 cursor-pointer"
                         aria-label="Tutup pemberitahuan"
                     >&times;</button>
                 </div>
@@ -643,38 +644,38 @@ const submitHotspotCredentials = async () => {
             <!-- Info jika mode read-only / tidak bisa edit -->
             <div
                 v-if="!hotspotAccount.can_edit && hotspotAccount.disabled_reason"
-                class="relative z-10 mt-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium flex items-center gap-2"
+                class="relative z-10 mt-5 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-medium flex items-center gap-2"
             >
-                <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 <span>{{ hotspotAccount.disabled_reason }}</span>
             </div>
 
             <!-- Peringatan jika akun sedang terisolir -->
             <div
                 v-if="hotspotAccount.is_isolated && hotspotAccount.can_edit"
-                class="relative z-10 mt-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium flex items-center gap-2"
+                class="relative z-10 mt-5 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs font-medium flex items-center gap-2"
             >
-                <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                 <span>Layanan internet Anda sedang dalam masa <strong>isolir sementara</strong>. Perubahan akun hotspot tetap tersimpan, namun akses internet baru aktif kembali setelah tagihan lunas.</span>
             </div>
 
             <!-- Peringatan jika akun free_hotspot sebelumnya bentrok dengan PPPoE sehingga perlu diatur ulang -->
             <div
-                v-if="hotspotAccount.needs_reset && hotspotAccount.can_edit"
-                class="relative z-10 mt-5 p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-medium flex items-center gap-2"
+                v-if="hotspotAccount.needs_reset && hotspotAccount.can_edit && !updateSuccess"
+                class="relative z-10 mt-5 p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200 text-xs font-medium flex items-center gap-2"
             >
-                <svg class="w-4 h-4 text-indigo-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span>Akun Hotspot Gratis Anda perlu diatur ulang dengan username baru (terpisah dari koneksi utama router). Klik <strong>Ubah Akun</strong> untuk membuat username &amp; password hotspot Anda.</span>
+                <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span>Akun Hotspot Gratis Anda perlu diatur ulang dengan username baru (terpisah dari koneksi utama router). Klik <strong>Ubah User &amp; Password</strong> untuk membuat username &amp; password hotspot Anda.</span>
             </div>
 
             <!-- Tampilan Kredensial Saat Ini -->
             <div v-if="!isEditingHotspot" class="relative z-10 mt-5">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <!-- Username Box -->
-                    <div class="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 flex items-center justify-between gap-3">
+                    <div class="rounded-2xl bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 p-4 flex items-center justify-between gap-3">
                         <div class="min-w-0">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Username Hotspot</p>
-                            <p class="text-base font-mono font-extrabold text-slate-900 mt-1 truncate">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">Username Hotspot</p>
+                            <p class="text-base font-mono font-extrabold text-slate-900 dark:text-slate-100 mt-1 truncate">
                                 {{ hsState.username || '-' }}
                             </p>
                         </div>
@@ -683,17 +684,17 @@ const submitHotspotCredentials = async () => {
                             type="button"
                             @click="copyCredential(hsState.username, 'user')"
                             class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors shrink-0 cursor-pointer"
-                            :class="copiedField === 'user' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-white text-slate-700 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200'"
+                            :class="copiedField === 'user' ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 hover:text-indigo-700 dark:hover:text-indigo-300 hover:border-indigo-200 dark:hover:border-indigo-800'"
                         >
                             {{ copiedField === 'user' ? 'Tersalin!' : 'Salin' }}
                         </button>
                     </div>
 
                     <!-- Password Box -->
-                    <div class="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 flex items-center justify-between gap-3">
+                    <div class="rounded-2xl bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 p-4 flex items-center justify-between gap-3">
                         <div class="min-w-0">
-                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Password Hotspot</p>
-                            <p class="text-base font-mono font-extrabold text-slate-900 mt-1 truncate">
+                            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">Password Hotspot</p>
+                            <p class="text-base font-mono font-extrabold text-slate-900 dark:text-slate-100 mt-1 truncate">
                                 {{ hsState.password ? (showCurrentPassword ? hsState.password : '••••••••') : '-' }}
                             </p>
                         </div>
@@ -702,7 +703,7 @@ const submitHotspotCredentials = async () => {
                                 v-if="hsState.password"
                                 type="button"
                                 @click="showCurrentPassword = !showCurrentPassword"
-                                class="p-2 rounded-xl bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition-colors cursor-pointer"
+                                class="p-2 rounded-xl bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                                 :title="showCurrentPassword ? 'Sembunyikan Password' : 'Lihat Password'"
                             >
                                 <svg v-if="showCurrentPassword" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
@@ -713,7 +714,7 @@ const submitHotspotCredentials = async () => {
                                 type="button"
                                 @click="copyCredential(hsState.password, 'pass')"
                                 class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer"
-                                :class="copiedField === 'pass' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-white text-slate-700 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200'"
+                                :class="copiedField === 'pass' ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 hover:text-indigo-700 dark:hover:text-indigo-300 hover:border-indigo-200 dark:hover:border-indigo-800'"
                             >
                                 {{ copiedField === 'pass' ? 'Tersalin!' : 'Salin' }}
                             </button>
@@ -726,7 +727,7 @@ const submitHotspotCredentials = async () => {
                     <button
                         type="button"
                         @click="showOnlineDevices = !showOnlineDevices"
-                        class="text-xs font-bold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer"
+                        class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 inline-flex items-center gap-1 cursor-pointer"
                     >
                         <span>{{ showOnlineDevices ? 'Sembunyikan' : 'Lihat' }} {{ hsState.onlineSessions.length }} perangkat yang sedang terhubung</span>
                         <svg class="w-3.5 h-3.5 transition-transform" :class="{ 'rotate-180': showOnlineDevices }" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
@@ -736,13 +737,13 @@ const submitHotspotCredentials = async () => {
                         <div
                             v-for="(sess, idx) in hsState.onlineSessions"
                             :key="idx"
-                            class="px-3.5 py-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs flex items-center justify-between gap-2"
+                            class="px-3.5 py-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/70 text-xs flex items-center justify-between gap-2"
                         >
                             <div>
-                                <p class="font-mono font-bold text-slate-800">{{ sess.ip }}</p>
-                                <p class="text-[11px] font-mono text-slate-500">MAC: {{ sess.mac }}</p>
+                                <p class="font-mono font-bold text-slate-800 dark:text-slate-100">{{ sess.ip }}</p>
+                                <p class="text-[11px] font-mono text-slate-500 dark:text-slate-400">MAC: {{ sess.mac }}</p>
                             </div>
-                            <span class="text-[10px] font-semibold text-emerald-700 bg-white px-2 py-0.5 rounded-lg border border-emerald-200">
+                            <span class="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-white dark:bg-slate-900 px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-800">
                                 {{ formatDateTime(sess.started_at) }}
                             </span>
                         </div>
@@ -753,8 +754,8 @@ const submitHotspotCredentials = async () => {
             <!-- Form Ubah Username & Password -->
             <form v-else @submit.prevent="submitHotspotCredentials" class="relative z-10 mt-5 space-y-4">
                 <!-- Peringatan Auto-Kick -->
-                <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
-                    <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                <div class="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2.5">
+                    <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                     <p class="leading-relaxed">
                         <strong>Auto-Kick Sesi Online:</strong>
                         {{ isFreeHotspotAccount
@@ -766,9 +767,9 @@ const submitHotspotCredentials = async () => {
                 <!-- Error Global -->
                 <div
                     v-if="submitError"
-                    class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2"
+                    class="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-center gap-2"
                 >
-                    <svg class="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <svg class="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     <span>{{ submitError }}</span>
                 </div>
 
@@ -809,11 +810,11 @@ const submitHotspotCredentials = async () => {
                     <!-- Input Password Baru -->
                     <div>
                         <div class="flex items-center justify-between mb-1.5">
-                            <label class="block text-xs font-bold text-slate-700">Password Hotspot Baru</label>
+                            <label class="block text-xs font-bold text-slate-700 dark:text-slate-200">Password Hotspot Baru</label>
                             <button
                                 type="button"
                                 @click="generateRandomPassword"
-                                class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                                class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 cursor-pointer"
                             >
                                 Acak Password
                             </button>
@@ -827,16 +828,16 @@ const submitHotspotCredentials = async () => {
                                 spellcheck="false"
                                 maxlength="64"
                                 placeholder="Minimal 4 karakter tanpa spasi"
-                                class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border text-sm font-mono font-semibold text-slate-900 focus:outline-hidden focus:ring-2 transition-colors"
+                                class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border text-sm font-mono font-semibold text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 transition-colors"
                                 :class="fieldErrors.hotspot_password || passwordLocalError
-                                    ? 'border-rose-300 bg-rose-50/30 focus:ring-rose-500/20 focus:border-rose-500'
-                                    : 'border-slate-300 bg-white focus:ring-indigo-500/20 focus:border-indigo-500'"
+                                    ? 'border-rose-300 dark:border-rose-700 bg-rose-50/30 dark:bg-rose-950/30 focus:ring-rose-500/20 focus:border-rose-500'
+                                    : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-indigo-500/20 focus:border-indigo-500'"
                                 required
                             />
                             <button
                                 type="button"
                                 @click="showNewPassword = !showNewPassword"
-                                class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                                 :title="showNewPassword ? 'Sembunyikan' : 'Tampilkan'"
                             >
                                 <svg v-if="showNewPassword" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
@@ -844,19 +845,19 @@ const submitHotspotCredentials = async () => {
                             </button>
                         </div>
                         <div class="mt-1.5 min-h-[18px] text-[11px] font-semibold">
-                            <span v-if="fieldErrors.hotspot_password" class="text-rose-600">{{ fieldErrors.hotspot_password }}</span>
-                            <span v-else-if="passwordLocalError" class="text-rose-600">{{ passwordLocalError }}</span>
+                            <span v-if="fieldErrors.hotspot_password" class="text-rose-600 dark:text-rose-400">{{ fieldErrors.hotspot_password }}</span>
+                            <span v-else-if="passwordLocalError" class="text-rose-600 dark:text-rose-400">{{ passwordLocalError }}</span>
                             <span v-else class="text-slate-400">Minimal 4 karakter (huruf, angka, atau simbol tanpa spasi).</span>
                         </div>
                     </div>
                 </div>
 
-                <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 flex-wrap">
+                <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex-wrap">
                     <button
                         type="button"
                         @click="closeEditHotspot"
                         :disabled="submittingHotspot"
-                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                        class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
                     >
                         Batal
                     </button>
@@ -875,50 +876,50 @@ const submitHotspotCredentials = async () => {
         <!-- Technical & Location Detail Grid -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
             <!-- Lokasi Pemasangan -->
-            <div class="bg-white rounded-3xl shadow-xs border border-slate-200/80 p-6 space-y-3">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-6 space-y-3">
                 <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
                     <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/></svg>
                     <span>Lokasi & Area</span>
                 </div>
                 <div>
-                    <p class="text-xs text-slate-500">Wilayah / Area</p>
-                    <p class="text-sm font-bold text-slate-900">{{ customer?.area_model?.name || customer?.areaModel?.name || customer?.area || '-' }}</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Wilayah / Area</p>
+                    <p class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ customer?.area_model?.name || customer?.areaModel?.name || customer?.area || '-' }}</p>
                 </div>
                 <div>
-                    <p class="text-xs text-slate-500">Alamat Terdaftar</p>
-                    <p class="text-xs text-slate-700 leading-relaxed">{{ customer?.address || '-' }}</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Alamat Terdaftar</p>
+                    <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{{ customer?.address || '-' }}</p>
                 </div>
             </div>
 
             <!-- Sambungan / ONT -->
-            <div class="bg-white rounded-3xl shadow-xs border border-slate-200/80 p-6 space-y-3">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-6 space-y-3">
                 <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
                     <svg class="w-4 h-4 text-cyan-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
                     <span>Perangkat Jaringan</span>
                 </div>
                 <div>
-                    <p class="text-xs text-slate-500">Perangkat ONT / Router</p>
-                    <p class="text-sm font-bold text-slate-900">{{ customer?.ont?.merk_type || [customer?.ont?.brand, customer?.ont?.model].filter(Boolean).join(' ') || 'Optical Network Terminal' }}</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Perangkat ONT / Router</p>
+                    <p class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ customer?.ont?.merk_type || [customer?.ont?.brand, customer?.ont?.model].filter(Boolean).join(' ') || 'Optical Network Terminal' }}</p>
                 </div>
                 <div>
-                    <p class="text-xs text-slate-500">Serial Number (SN)</p>
-                    <p class="text-xs font-mono font-semibold text-slate-700">{{ customer?.ont?.serial_number || customer?.ont?.sn || 'Terkonfigurasi Otomatis' }}</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Serial Number (SN)</p>
+                    <p class="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300">{{ customer?.ont?.serial_number || customer?.ont?.sn || 'Terkonfigurasi Otomatis' }}</p>
                 </div>
             </div>
 
             <!-- Informasi kontak milik pelanggan -->
-            <div class="bg-white rounded-3xl shadow-xs border border-slate-200/80 p-6 space-y-3">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-6 space-y-3">
                 <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
                     <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
                     <span>Kontak Pelanggan</span>
                 </div>
                 <div>
-                    <p class="text-xs text-slate-500">No. WhatsApp Pelanggan</p>
-                    <p class="text-sm font-bold text-slate-900 font-mono">{{ customer?.phone ? (String(customer.phone).startsWith('8') ? '0' + customer.phone : customer.phone) : '-' }}</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">No. WhatsApp Pelanggan</p>
+                    <p class="text-sm font-bold text-slate-900 dark:text-slate-100 font-mono">{{ customer?.phone ? (String(customer.phone).startsWith('62') ? '0' + String(customer.phone).slice(2) : (String(customer.phone).startsWith('8') ? '0' + customer.phone : customer.phone)) : '-' }}</p>
                 </div>
                 <div>
-                    <p class="text-xs text-slate-500">Tanggal Mulai Berlangganan</p>
-                    <p class="text-xs font-semibold text-slate-700">{{ formatDate(customer?.activation_date) }}</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Tanggal Mulai Berlangganan</p>
+                    <p class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ formatDate(customer?.activation_date) }}</p>
                 </div>
             </div>
         </div>

@@ -21,10 +21,14 @@ class BillingIsolationService
         if (in_array($customer->service_status, ['gratis', 'free_home'], true)) return false;
         $settings = $this->schedule->settings();
         $now = now();
-        $invoices = Invoice::where('customer_id', $customer->id)->where('is_reseller_balance', false)
+        $invoices = Invoice::withoutGlobalScopes()
+            ->where('customer_id', $customer->id)
+            ->where(fn ($q) => $q->where('is_reseller_balance', false)->orWhereNull('is_reseller_balance'))
             ->where('invoice_number', 'not like', 'INV-MIG-%')
-            ->whereIn('status', ['unpaid', 'partial', 'overdue'])->whereNotNull('issued_date')
-            ->withSum(['payments as verified_paid' => fn ($q) => $q->where('status', 'verified')], 'amount')->get();
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+            ->whereNotNull('issued_date')
+            ->withSum(['payments as verified_paid' => fn ($q) => $q->withoutGlobalScopes()->where('status', 'verified')], 'amount')
+            ->get();
         foreach ($invoices as $invoice) {
             if ((float) $invoice->amount <= (float) ($invoice->verified_paid ?? 0)) continue;
             if ($invoice->promise_date && $now->lte(\Carbon\CarbonImmutable::parse($invoice->promise_date->format('Y-m-d'), $this->schedule->timezone())->endOfDay())) continue;
@@ -37,7 +41,7 @@ class BillingIsolationService
     {
         return Cache::lock('customer:connection-access:'.$customer->id, 180)->get(function () use ($customer) {
             $sync = DB::transaction(function () use ($customer) {
-                $customer = Customer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
+                $customer = Customer::withoutGlobalScopes()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
                 if (!in_array($customer->status, ['active', 'suspended'], true)) return null;
                 $due = $this->hasDueBalance($customer);
                 if ($customer->status === 'active' && $due) {
@@ -76,7 +80,7 @@ class BillingIsolationService
     public function releaseAfterPayment(Customer $customer, bool $deferSync = false): void
     {
         DB::transaction(function () use ($customer, $deferSync) {
-            $customer = Customer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
+            $customer = Customer::withoutGlobalScopes()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
             if ($customer->status !== 'suspended') return;
             if ($customer->connection_disabled || $customer->service_status === 'isolir') return;
             // Suspensi otomatis atau isolir manual tanpa batas akhir diaktifkan kembali jika seluruh tunggakan sudah lunas.
@@ -97,7 +101,7 @@ class BillingIsolationService
             // The pending flag is the durable outbox. A background worker performs network I/O.
             // Do not wait on the network worker's cache lock while recording a payment.
             DB::transaction(function () use ($customer, $enabled) {
-                $target = Customer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
+                $target = Customer::withoutGlobalScopes()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
                 if (!in_array($target->status, ['active', 'suspended'], true)) return;
                 $changes = ['status' => $enabled ? 'active' : 'suspended',
                     'suspend_start' => $enabled ? null : now()->toDateString(), 'billing_isolation_pending' => true];

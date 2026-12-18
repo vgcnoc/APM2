@@ -25,9 +25,16 @@ class CustomerIsolationController extends Controller
             return null;
         }
 
+        $baseQuery = static function () {
+            return Customer::withoutGlobalScopes()
+                ->with(['package' => fn ($p) => $p->withoutGlobalScopes(), 'areaModel' => fn ($a) => $a->withoutGlobalScopes()])
+                ->notPureReseller()
+                ->whereNotIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
+                ->orderByRaw("CASE WHEN LOWER(TRIM(COALESCE(status, ''))) IN ('active', 'suspended') THEN 0 ELSE 1 END");
+        };
+
         // 1. Cocokkan persis ID Pelanggan (case-insensitive)
-        $byCode = Customer::withoutGlobalScopes()
-            ->with(['package' => fn ($p) => $p->withoutGlobalScopes(), 'areaModel' => fn ($a) => $a->withoutGlobalScopes()])
+        $byCode = $baseQuery()
             ->whereRaw('LOWER(TRIM(customer_code)) = ?', [mb_strtolower($q)])
             ->first();
         if ($byCode) {
@@ -58,8 +65,7 @@ class CustomerIsolationController extends Controller
         }
         $variants = array_values(array_unique(array_filter($variants)));
 
-        $exactPhone = Customer::withoutGlobalScopes()
-            ->with(['package' => fn ($p) => $p->withoutGlobalScopes(), 'areaModel' => fn ($a) => $a->withoutGlobalScopes()])
+        $exactPhone = $baseQuery()
             ->whereIn('phone', $variants)
             ->first();
         if ($exactPhone) {
@@ -74,8 +80,7 @@ class CustomerIsolationController extends Controller
             ? '62' . substr($canonicalDigits, 1)
             : $canonicalDigits;
 
-        return Customer::withoutGlobalScopes()
-            ->with(['package' => fn ($p) => $p->withoutGlobalScopes(), 'areaModel' => fn ($a) => $a->withoutGlobalScopes()])
+        return $baseQuery()
             ->whereRaw(
                 "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(phone, ''), ' ', ''), '-', ''), '+', ''), '(', ''), ')', '') IN (?, ?)",
                 [$canonicalDigits, $canonical62]
@@ -139,19 +144,24 @@ class CustomerIsolationController extends Controller
      */
     public static function getCustomerIsolationData(Customer $customer, ?int $userId = null): array
     {
-        $customer->loadMissing(['package', 'areaModel']);
+        $customer->load([
+            'package' => fn ($p) => $p->withoutGlobalScopes(),
+            'areaModel' => fn ($a) => $a->withoutGlobalScopes(),
+            'company',
+        ]);
 
         $unpaidInvoices = Invoice::withoutGlobalScopes()
             ->with(['payments' => fn ($q) => $q->withoutGlobalScopes()])
             ->where('customer_id', $customer->id)
-            ->where('is_reseller_balance', false)
-            ->where('invoice_number', 'not like', 'INV-MIG-%')
+            ->where(fn ($q) => $q->where('is_reseller_balance', false)->orWhereNull('is_reseller_balance'))
+            ->where(fn ($q) => $q->whereNull('invoice_number')->orWhere('invoice_number', 'not like', 'INV-MIG-%'))
             ->whereIn('status', ['unpaid', 'partial', 'overdue'])
             ->orderBy('due_date', 'asc')
             ->orderBy('id', 'asc')
             ->get()
             ->map(function ($inv) {
                 $verifiedPaid = (float) $inv->payments->where('status', 'verified')->sum('amount');
+                $pendingAmount = (float) $inv->payments->where('status', 'pending')->sum('amount');
                 $remaining = max(0, (float) ($inv->amount - $verifiedPaid));
                 return [
                     'id' => $inv->id,
@@ -160,6 +170,7 @@ class CustomerIsolationController extends Controller
                     'due_date' => $inv->due_date ? Carbon::parse($inv->due_date)->translatedFormat('d M Y') : '-',
                     'amount' => (float) $inv->amount,
                     'paid_amount' => $verifiedPaid,
+                    'pending_amount' => $pendingAmount,
                     'remaining' => $remaining,
                     'status' => $inv->status,
                     'pay_url' => URL::temporarySignedRoute('payment-gateway.public-pay', now()->addMinutes(60), ['invoice' => $inv->id]),
@@ -171,6 +182,7 @@ class CustomerIsolationController extends Controller
         $custCompany = $customer->company ?: ($customer->company_id ? \App\Models\Company::find($customer->company_id) : null);
         $companyName = $custCompany ? ($custCompany->brand_name ?: $custCompany->name) : Setting::get('company_name', config('app.name', 'VIRUZS'));
         $companyPhone = $custCompany ? ($custCompany->phone ?: Setting::get('company_phone', '')) : Setting::get('company_phone', '');
+        $companyAddress = $custCompany ? ($custCompany->address ?: Setting::get('company_address', '')) : Setting::get('company_address', '');
 
         $banks = self::resolveOfficialBanks($custCompany);
 
@@ -199,6 +211,7 @@ class CustomerIsolationController extends Controller
             'banks' => $banks,
             'company_name' => $companyName,
             'company_phone' => $companyPhone,
+            'company_address' => $companyAddress,
             'user_id' => $userId,
         ];
     }
@@ -216,13 +229,17 @@ class CustomerIsolationController extends Controller
             $customer = self::findCustomerByPublicQuery($q);
         } elseif (Auth::check()) {
             $user = Auth::user();
-            $customer = Customer::with(['package', 'areaModel'])
+            $customer = Customer::withoutGlobalScopes()
+                ->with(['package' => fn ($p) => $p->withoutGlobalScopes(), 'areaModel' => fn ($a) => $a->withoutGlobalScopes()])
                 ->where('user_id', $user->id)
+                ->whereNotIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
                 ->first();
             if (!$customer && !empty($user->email)) {
-                $customer = Customer::with(['package', 'areaModel'])
+                $customer = Customer::withoutGlobalScopes()
+                    ->with(['package' => fn ($p) => $p->withoutGlobalScopes(), 'areaModel' => fn ($a) => $a->withoutGlobalScopes()])
                     ->whereNull('user_id')
-                    ->where('email', $user->email)
+                    ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim((string) $user->email))])
+                    ->whereNotIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
                     ->first();
             }
         }
@@ -237,15 +254,15 @@ class CustomerIsolationController extends Controller
             );
         }
 
-        $banks = self::resolveOfficialBanks();
+        $banks = $isolationData ? ($isolationData['banks'] ?? self::resolveOfficialBanks()) : self::resolveOfficialBanks();
 
         return Inertia::render('CustomerArea/Isolated', [
             'isolationData' => $isolationData,
             'searchQuery' => $q,
             'banks' => $banks,
-            'companyName' => Setting::get('company_name', config('app.name', 'VIRUZS')),
-            'companyPhone' => Setting::get('company_phone', ''),
-            'companyAddress' => Setting::get('company_address', ''),
+            'companyName' => $isolationData['company_name'] ?? Setting::get('company_name', config('app.name', 'VIRUZS')),
+            'companyPhone' => $isolationData['company_phone'] ?? Setting::get('company_phone', ''),
+            'companyAddress' => $isolationData['company_address'] ?? Setting::get('company_address', ''),
         ]);
     }
 
@@ -266,6 +283,16 @@ class CustomerIsolationController extends Controller
             $request->session()->forget('isolated_login_user_id');
             return redirect()->route('login', ['portal' => 'customer'])
                 ->with('error', 'Akun tidak valid atau non-aktif.');
+        }
+
+        $customer = Customer::withoutGlobalScopes()
+            ->where('user_id', $user->id)
+            ->orderByRaw("CASE WHEN LOWER(TRIM(COALESCE(status, ''))) IN ('terminated', 'canceled', 'cancelled') THEN 1 ELSE 0 END")
+            ->first();
+        if ($customer && in_array(strtolower(trim((string) $customer->status)), ['terminated', 'canceled', 'cancelled'], true)) {
+            $request->session()->forget('isolated_login_user_id');
+            return redirect()->route('login', ['portal' => 'customer'])
+                ->with('error', 'Status langganan Anda sudah dihentikan (berhenti berlangganan).');
         }
 
         Auth::login($user, true);

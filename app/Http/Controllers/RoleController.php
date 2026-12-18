@@ -361,9 +361,13 @@ class RoleController extends Controller
         $presetKey = strtolower(trim($request->input('preset', $role->name)));
         $presets = \App\Support\PermissionRegistry::getDefaultRolePresets();
 
-        // Fallback matching
-        if (!isset($presets[$presetKey])) {
+        // Fallback matching (jangan pernah mencocokkan role portal eksternal via substring ke preset staf)
+        $portalRoleKeys = ['customer', 'pelanggan', 'reseller', 'biller', 'affiliate'];
+        if (!isset($presets[$presetKey]) && !in_array($presetKey, $portalRoleKeys, true)) {
             foreach ($presets as $k => $v) {
+                if (in_array($k, $portalRoleKeys, true)) {
+                    continue;
+                }
                 if (str_contains($presetKey, $k) || str_contains($k, $presetKey)) {
                     $presetKey = $k;
                     break;

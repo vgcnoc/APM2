@@ -96,6 +96,7 @@ const setStatusFilter = (status) => {
             :banks="isolationData.banks"
             :company-phone="isolationData.company_phone"
             :company-name="isolationData.company_name"
+            :prefer-auth-pay-url="true"
             mode="compact"
             class="mb-8 print:hidden"
         />
@@ -166,7 +167,7 @@ const setStatusFilter = (status) => {
                         type="button"
                         @click="setStatusFilter('all')"
                         class="px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
-                        :class="activeStatus === 'all' ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'"
+                        :class="activeStatus === 'all' ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
                     >
                         Semua ({{ billingSummary?.total_count || 0 }})
                     </button>
@@ -174,7 +175,7 @@ const setStatusFilter = (status) => {
                         type="button"
                         @click="setStatusFilter('unpaid')"
                         class="px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
-                        :class="activeStatus === 'unpaid' ? 'bg-white dark:bg-slate-700 text-rose-700 dark:text-rose-300 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'"
+                        :class="activeStatus === 'unpaid' ? 'bg-white dark:bg-slate-700 text-rose-700 dark:text-rose-300 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
                     >
                         Belum Lunas ({{ unpaidCount }})
                     </button>
@@ -182,7 +183,7 @@ const setStatusFilter = (status) => {
                         type="button"
                         @click="setStatusFilter('paid')"
                         class="px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
-                        :class="activeStatus === 'paid' ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'"
+                        :class="activeStatus === 'paid' ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-2xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
                     >
                         Lunas ({{ billingSummary?.paid_count || 0 }})
                     </button>
@@ -246,7 +247,7 @@ const setStatusFilter = (status) => {
                                 <span v-else-if="invoice.status === 'partial'" class="px-2.5 py-1 inline-flex text-[11px] font-bold rounded-full bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">
                                     BAYAR SEBAGIAN
                                 </span>
-                                <span v-else class="px-2.5 py-1 inline-flex text-[11px] font-bold rounded-full bg-slate-100 text-slate-700 border border-slate-200 uppercase">
+                                <span v-else class="px-2.5 py-1 inline-flex text-[11px] font-bold rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 uppercase">
                                     {{ invoice.status }}
                                 </span>
                             </td>

@@ -34,25 +34,33 @@ class PaymentGatewayService
         if ($companyId) {
             $company = \App\Models\Company::find($companyId);
             if ($company) {
-                $provider = $company->getSetting('pg_provider');
+                $companyKeys = $company->settings()
+                    ->whereIn('key', [
+                        'pg_provider', 'pg_environment', 'pg_merchant_id', 'pg_api_key', 'pg_private_key', 'pg_callback_token',
+                        'midtrans_server_key', 'midtrans_environment', 'midtrans_merchant_id',
+                        'tripay_api_key', 'tripay_environment', 'tripay_merchant_code', 'tripay_private_key',
+                    ])
+                    ->pluck('value', 'key');
+
+                $provider = $companyKeys->get('pg_provider');
                 if ($provider && $provider !== 'none') {
                     return [
                         'provider' => $provider,
-                        'environment' => $company->getSetting('pg_environment', 'sandbox'),
-                        'merchant_id' => $company->getSetting('pg_merchant_id', ''),
-                        'api_key' => $company->getSetting('pg_api_key', ''),
-                        'private_key' => $company->getSetting('pg_private_key', ''),
-                        'callback_token' => $company->getSetting('pg_callback_token', ''),
+                        'environment' => $companyKeys->get('pg_environment', 'sandbox'),
+                        'merchant_id' => $companyKeys->get('pg_merchant_id', ''),
+                        'api_key' => $companyKeys->get('pg_api_key', ''),
+                        'private_key' => $companyKeys->get('pg_private_key', ''),
+                        'callback_token' => $companyKeys->get('pg_callback_token', ''),
                     ];
                 }
 
                 // Cek Midtrans mandiri mitra
-                $midtransKey = $company->getSetting('midtrans_server_key');
+                $midtransKey = $companyKeys->get('midtrans_server_key');
                 if ($midtransKey) {
                     return [
                         'provider' => 'midtrans',
-                        'environment' => $company->getSetting('midtrans_environment', 'production'),
-                        'merchant_id' => $company->getSetting('midtrans_merchant_id', ''),
+                        'environment' => $companyKeys->get('midtrans_environment', 'production'),
+                        'merchant_id' => $companyKeys->get('midtrans_merchant_id', ''),
                         'api_key' => $midtransKey,
                         'private_key' => '',
                         'callback_token' => '',
@@ -60,14 +68,14 @@ class PaymentGatewayService
                 }
 
                 // Cek Tripay mandiri mitra
-                $tripayKey = $company->getSetting('tripay_api_key');
+                $tripayKey = $companyKeys->get('tripay_api_key');
                 if ($tripayKey) {
                     return [
                         'provider' => 'tripay',
-                        'environment' => $company->getSetting('tripay_environment', 'production'),
-                        'merchant_id' => $company->getSetting('tripay_merchant_code', ''),
+                        'environment' => $companyKeys->get('tripay_environment', 'production'),
+                        'merchant_id' => $companyKeys->get('tripay_merchant_code', ''),
                         'api_key' => $tripayKey,
-                        'private_key' => $company->getSetting('tripay_private_key', ''),
+                        'private_key' => $companyKeys->get('tripay_private_key', ''),
                         'callback_token' => '',
                     ];
                 }
@@ -152,7 +160,12 @@ class PaymentGatewayService
         $safeAmount = max(10000, $amount);
         $cacheKey = 'duitku_channels_' . md5($config['merchant_id'] . '|' . ($isProduction ? 'prod' : 'sb') . '|' . $safeAmount);
 
-        return Cache::remember($cacheKey, 600, function () use ($config, $isProduction, $safeAmount) {
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && !empty($cached)) {
+            return $cached;
+        }
+
+        $channels = (function () use ($config, $isProduction, $safeAmount) {
             $endpoint = $isProduction
                 ? 'https://passport.duitku.com/webapi/api/merchant/paymentmethod/getpaymentmethod'
                 : 'https://sandbox.duitku.com/webapi/api/merchant/paymentmethod/getpaymentmethod';
@@ -226,7 +239,13 @@ class PaymentGatewayService
                 Log::error('[PaymentGateway] Duitku getpaymentmethod exception: ' . $e->getMessage());
                 return [];
             }
-        });
+        })();
+
+        if (!empty($channels)) {
+            Cache::put($cacheKey, $channels, 600);
+        }
+
+        return $channels;
     }
 
     /**
@@ -320,8 +339,18 @@ class PaymentGatewayService
     /**
      * Buat transaksi pembayaran untuk invoice tertentu
      */
-    public function createPaymentTransaction(Invoice $invoice, string $channel = 'QRIS'): array
+    public function createPaymentTransaction(Invoice $invoice, string $channel = 'QRIS', ?string $returnUrl = null): array
     {
+        $invoice->loadMissing(['payments' => fn ($q) => $q->withoutGlobalScopes()]);
+        if ($invoice->status === 'paid' || $invoice->status === 'cancelled' || $invoice->remaining <= 0) {
+            return [
+                'success' => false,
+                'error' => 'Tagihan sudah lunas atau tidak memiliki sisa pembayaran.',
+            ];
+        }
+
+        $channel = strtoupper(trim($channel)) ?: 'QRIS';
+        $returnUrl = $returnUrl ?: url('/payment-gateway/pay/' . $invoice->id);
         $config = $this->getConfig($invoice->company_id);
         $referenceId = 'PG-' . date('YmdHis') . '-' . $invoice->id;
 
@@ -329,7 +358,7 @@ class PaymentGatewayService
         switch ($config['provider']) {
             case 'tripay':
                 if (!empty($config['api_key']) && !empty($config['private_key'])) {
-                    return $this->createTripayTransaction($invoice, $channel, $referenceId, $config);
+                    return $this->createTripayTransaction($invoice, $channel, $referenceId, $config, $returnUrl);
                 }
                 break;
 
@@ -341,37 +370,37 @@ class PaymentGatewayService
 
             case 'xendit':
                 if (!empty($config['api_key'])) {
-                    return $this->createXenditTransaction($invoice, $channel, $referenceId, $config);
+                    return $this->createXenditTransaction($invoice, $channel, $referenceId, $config, $returnUrl);
                 }
                 break;
 
             case 'duitku':
                 if (!empty($config['api_key']) && !empty($config['merchant_id'])) {
-                    return $this->createDuitkuTransaction($invoice, $channel, $referenceId, $config);
+                    return $this->createDuitkuTransaction($invoice, $channel, $referenceId, $config, $returnUrl);
                 }
                 break;
 
             case 'ipaymu':
                 if (!empty($config['api_key']) && !empty($config['merchant_id'])) {
-                    return $this->createIpaymuTransaction($invoice, $channel, $referenceId, $config);
+                    return $this->createIpaymuTransaction($invoice, $channel, $referenceId, $config, $returnUrl);
                 }
                 break;
 
             case 'paydisini':
                 if (!empty($config['api_key'])) {
-                    return $this->createPaydisiniTransaction($invoice, $channel, $referenceId, $config);
+                    return $this->createPaydisiniTransaction($invoice, $channel, $referenceId, $config, $returnUrl);
                 }
                 break;
 
             case 'mayar':
                 if (!empty($config['api_key'])) {
-                    return $this->createMayarTransaction($invoice, $channel, $referenceId, $config);
+                    return $this->createMayarTransaction($invoice, $channel, $referenceId, $config, $returnUrl);
                 }
                 break;
         }
 
         // Fallback / Built-in Automatic Gateway Simulation (Sandbox Cerdas)
-        return $this->createSimulatedTransaction($invoice, $channel, $referenceId);
+        return $this->createSimulatedTransaction($invoice, $channel, $referenceId, $returnUrl);
     }
 
     /**
@@ -379,7 +408,10 @@ class PaymentGatewayService
      */
     protected function resolveInvoicePayer(Invoice $invoice): array
     {
-        $invoice->loadMissing(['customer', 'reseller.customer', 'reseller.user']);
+        $invoice->loadMissing([
+            'customer' => fn ($q) => $q->withoutGlobalScopes(),
+            'reseller' => fn ($q) => $q->withoutGlobalScopes()->with(['customer' => fn ($c) => $c->withoutGlobalScopes(), 'user']),
+        ]);
         $customer = $invoice->customer ?: $invoice->reseller?->customer;
         $user = $invoice->reseller?->user;
 
@@ -398,7 +430,7 @@ class PaymentGatewayService
     /**
      * Buat transaksi via Tripay Closed Payment
      */
-    protected function createTripayTransaction(Invoice $invoice, string $channel, string $referenceId, array $config): array
+    protected function createTripayTransaction(Invoice $invoice, string $channel, string $referenceId, array $config, ?string $returnUrl = null): array
     {
         $isProduction = $config['environment'] === 'production';
         $endpoint = $isProduction 
@@ -426,7 +458,7 @@ class PaymentGatewayService
                 ]
             ],
             'callback_url'   => url('/api/payment-gateway/callback'),
-            'return_url'     => url('/payment-gateway/pay/' . $invoice->id),
+            'return_url'     => $returnUrl ?: url('/payment-gateway/pay/' . $invoice->id),
             'expired_time'   => time() + (24 * 3600),
             'signature'      => $signature
         ];
@@ -547,12 +579,13 @@ class PaymentGatewayService
     /**
      * Buat transaksi via Xendit Invoices API
      */
-    protected function createXenditTransaction(Invoice $invoice, string $channel, string $referenceId, array $config): array
+    protected function createXenditTransaction(Invoice $invoice, string $channel, string $referenceId, array $config, ?string $returnUrl = null): array
     {
         $endpoint = 'https://api.xendit.co/v2/invoices';
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
         $payer = $this->resolveInvoicePayer($invoice);
         $externalId = $invoice->invoice_number . '-' . time();
+        $redirectTarget = $returnUrl ?: url('/payment-gateway/pay/' . $invoice->id);
 
         $payload = [
             'external_id' => $externalId,
@@ -564,8 +597,8 @@ class PaymentGatewayService
                 'given_names' => $payer['name'],
                 'mobile_number' => $payer['phone'] !== '' ? $payer['phone'] : '081234567890',
             ],
-            'success_redirect_url' => url('/payment-gateway/pay/' . $invoice->id),
-            'failure_redirect_url' => url('/payment-gateway/pay/' . $invoice->id),
+            'success_redirect_url' => $redirectTarget,
+            'failure_redirect_url' => $redirectTarget,
         ];
 
         try {
@@ -616,7 +649,7 @@ class PaymentGatewayService
     /**
      * Buat transaksi via Duitku API v2 Inquiry (Production & Sandbox Ready)
      */
-    protected function createDuitkuTransaction(Invoice $invoice, string $channel, string $referenceId, array $config): array
+    protected function createDuitkuTransaction(Invoice $invoice, string $channel, string $referenceId, array $config, ?string $returnUrl = null): array
     {
         $isProduction = ($config['environment'] ?? 'sandbox') === 'production';
         $endpoint = $isProduction
@@ -732,7 +765,7 @@ class PaymentGatewayService
                 ],
             ],
             'callbackUrl' => url('/api/payment-gateway/callback'),
-            'returnUrl' => url('/payment-gateway/pay/' . $invoice->id),
+            'returnUrl' => $returnUrl ?: url('/payment-gateway/pay/' . $invoice->id),
             'signature' => $signature,
             'expiryPeriod' => 1440,
         ];
@@ -881,6 +914,7 @@ class PaymentGatewayService
                     $settled = $this->settleInvoice($invoice, [
                         'channel' => $stored['channel_code'] ?? $invoice->payment_channel ?? 'DUITKU',
                         'reference' => $data['reference'] ?? $invoice->payment_ref ?? $merchantOrderId,
+                        'paid_amount' => isset($data['amount']) && is_numeric($data['amount']) ? (float) $data['amount'] : null,
                     ]);
 
                     return [
@@ -940,7 +974,7 @@ class PaymentGatewayService
     /**
      * Buat transaksi via iPaymu Direct API
      */
-    protected function createIpaymuTransaction(Invoice $invoice, string $channel, string $referenceId, array $config): array
+    protected function createIpaymuTransaction(Invoice $invoice, string $channel, string $referenceId, array $config, ?string $returnUrl = null): array
     {
         $isProduction = $config['environment'] === 'production';
         $endpoint = $isProduction 
@@ -969,7 +1003,7 @@ class PaymentGatewayService
             'email' => filter_var($payer['email'], FILTER_VALIDATE_EMAIL) ? $payer['email'] : 'billing@apm.net',
             'amount' => $amount,
             'notifyUrl' => url('/api/payment-gateway/callback'),
-            'uredirect' => url('/payment-gateway/pay/' . $invoice->id),
+            'uredirect' => $returnUrl ?: url('/payment-gateway/pay/' . $invoice->id),
             'comments' => $invoice->notes ?: ('Pembayaran ' . $invoice->invoice_number),
             'paymentMethod' => $method,
             'paymentChannel' => $ipayChannel,
@@ -1029,7 +1063,7 @@ class PaymentGatewayService
     /**
      * Buat transaksi via Paydisini API
      */
-    protected function createPaydisiniTransaction(Invoice $invoice, string $channel, string $referenceId, array $config): array
+    protected function createPaydisiniTransaction(Invoice $invoice, string $channel, string $referenceId, array $config, ?string $returnUrl = null): array
     {
         $endpoint = 'https://api.paydisini.co.id/v1/';
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
@@ -1059,7 +1093,7 @@ class PaymentGatewayService
             'valid_time' => $validTime,
             'ewallet_phone' => $payer['phone'] !== '' ? $payer['phone'] : '081234567890',
             'signature' => $signature,
-            'return_url' => url('/payment-gateway/pay/' . $invoice->id),
+            'return_url' => $returnUrl ?: url('/payment-gateway/pay/' . $invoice->id),
         ];
 
         try {
@@ -1107,7 +1141,7 @@ class PaymentGatewayService
     /**
      * Buat transaksi via Mayar API
      */
-    protected function createMayarTransaction(Invoice $invoice, string $channel, string $referenceId, array $config): array
+    protected function createMayarTransaction(Invoice $invoice, string $channel, string $referenceId, array $config, ?string $returnUrl = null): array
     {
         $endpoint = 'https://api.mayar.id/hl/v1/payment/create';
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
@@ -1119,7 +1153,7 @@ class PaymentGatewayService
             'mobile' => $payer['phone'] !== '' ? $payer['phone'] : '081234567890',
             'amount' => $amount,
             'description' => $invoice->notes ?: ('Pembayaran ' . $invoice->invoice_number),
-            'redirectUrl' => url('/payment-gateway/pay/' . $invoice->id),
+            'redirectUrl' => $returnUrl ?: url('/payment-gateway/pay/' . $invoice->id),
         ];
 
         try {
@@ -1172,7 +1206,7 @@ class PaymentGatewayService
     /**
      * Buat Transaksi Simulator Sandbox (Untuk testing tanpa API key atau mode instan)
      */
-    protected function createSimulatedTransaction(Invoice $invoice, string $channel, string $referenceId): array
+    protected function createSimulatedTransaction(Invoice $invoice, string $channel, string $referenceId, ?string $returnUrl = null): array
     {
         $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
         $codePrefix = match ($channel) {
@@ -1195,7 +1229,7 @@ class PaymentGatewayService
             'reference' => $referenceId,
             'merchant_ref' => $invoice->invoice_number,
             'payment_method' => $channel,
-            'checkout_url' => url('/payment-gateway/pay/' . $invoice->id),
+            'checkout_url' => $returnUrl ?: url('/payment-gateway/pay/' . $invoice->id),
             'qr_string' => '00020101021226580014ID.LINKAJA.WWW0118936009110021000' . $invoice->id,
             'pay_code' => $payCode,
             'amount' => $amount,
@@ -1232,7 +1266,11 @@ class PaymentGatewayService
         DB::beginTransaction();
         try {
             $lockedInvoice = Invoice::withoutGlobalScopes()
-                ->with(['customer.reseller', 'reseller'])
+                ->with([
+                    'customer' => fn ($q) => $q->withoutGlobalScopes()->with(['reseller' => fn ($r) => $r->withoutGlobalScopes()]),
+                    'reseller' => fn ($q) => $q->withoutGlobalScopes(),
+                    'payments' => fn ($q) => $q->withoutGlobalScopes(),
+                ])
                 ->where('id', $invoice->id)
                 ->lockForUpdate()
                 ->first();
@@ -1260,7 +1298,7 @@ class PaymentGatewayService
             $expectedRemaining = (int) round($lockedInvoice->remaining > 0 ? $lockedInvoice->remaining : $lockedInvoice->amount);
             if (isset($payload['paid_amount']) && is_numeric($payload['paid_amount'])) {
                 $paidAmount = (int) round((float) $payload['paid_amount']);
-                if ($paidAmount > 0 && $paidAmount + 1 < $expectedRemaining) {
+                if ($paidAmount + 1 < $expectedRemaining) {
                     DB::rollBack();
                     Log::warning('[PaymentGatewayService] Rejected underpaid webhook settlement', [
                         'invoice_id' => $lockedInvoice->id,

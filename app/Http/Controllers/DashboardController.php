@@ -68,21 +68,24 @@ class DashboardController extends Controller
         }
 
         $isAdminOrStaff = auth()->check() && (
-            in_array(strtolower(trim((string) auth()->user()->role)), ['admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'teknisi', 'teknisi-2', 'cs', 'finance', 'manager']) ||
-            (method_exists(auth()->user(), 'hasRole') && (
-                auth()->user()->hasRole('admin') || 
-                auth()->user()->hasRole('super admin') || 
-                auth()->user()->hasRole('super-admin')
-            ))
+            in_array(strtolower(trim((string) auth()->user()->role)), [
+                'admin', 'superadmin', 'super admin', 'super-admin', 'noc', 'teknisi', 'teknisi-2', 'cs', 'customer care',
+                'finance', 'manager', 'hrd', 'hrd & finance', 'kepala teknisi', 'maintenance', 'maintenance-1',
+                'infrastruktur', 'marketing', 'gudang', 'dispatcher', 'auditor', 'management', 'teknisi lapangan',
+                'teknisi tim serbu', 'tim serbu',
+            ], true) ||
+            (method_exists(auth()->user(), 'hasAnyRole') && auth()->user()->hasAnyRole([
+                'admin', 'super admin', 'superadmin', 'super-admin', 'dispatcher', 'auditor', 'management',
+            ]))
         );
 
         if (!$isAdminOrStaff && auth()->check() && (
-            in_array(strtolower(trim((string) auth()->user()->role)), ['reseller', 'biller', 'customer'], true) ||
-            (method_exists(auth()->user(), 'hasAnyRole') && auth()->user()->hasAnyRole(['customer', 'reseller', 'biller']))
+            in_array(strtolower(trim((string) auth()->user()->role)), ['reseller', 'biller', 'customer', 'pelanggan'], true) ||
+            (method_exists(auth()->user(), 'hasAnyRole') && auth()->user()->hasAnyRole(['customer', 'pelanggan', 'reseller', 'biller']))
         )) {
             $user = auth()->user();
-            $customer = $user->customer ?: \App\Models\Customer::where('user_id', $user->id)->first();
-            $reseller = $user->reseller ?: \App\Models\Reseller::where('user_id', $user->id)->first();
+            $customer = $user->customer ?: \App\Models\Customer::withoutGlobalScopes()->where('user_id', $user->id)->first();
+            $reseller = $user->reseller ?: \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
             
             if ($customer && $customer->package_id) {
                 return redirect()->route('customer-area.dashboard');
@@ -100,7 +103,7 @@ class DashboardController extends Controller
             if (in_array(strtolower(trim((string) $user->role)), ['reseller', 'biller'], true) || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller']))) {
                 return redirect()->route('client-area.dashboard');
             }
-            if (strtolower(trim((string) $user->role)) === 'customer' || (method_exists($user, 'hasRole') && $user->hasRole('customer'))) {
+            if (in_array(strtolower(trim((string) $user->role)), ['customer', 'pelanggan'], true) || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['customer', 'pelanggan']))) {
                 return redirect()->route('customer-area.dashboard');
             }
         }
@@ -1207,6 +1210,24 @@ class DashboardController extends Controller
     public function realtimeApi(Request $request)
     {
         $user = auth()->user();
+        if (!$user) {
+            abort(403, 'Anda tidak memiliki hak akses.');
+        }
+
+        $roleLower = strtolower(trim((string) $user->role));
+        $loginPortal = $request->hasSession() ? (string) $request->session()->get('login_portal', '') : '';
+        if (in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true)
+            || in_array($roleLower, ['customer', 'pelanggan', 'reseller', 'biller', 'affiliate'], true)) {
+            abort(403, 'Anda tidak memiliki hak akses ke API Dashboard Realtime.');
+        }
+
+        if (!$user->isAdmin()
+            && !(method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']))
+            && !in_array($roleLower, ['admin', 'superadmin', 'super admin', 'super-admin'], true)) {
+            if (!$user->can('menu_dashboard_realtime') && !$user->can('dashboard_card_realtime') && !$user->can('menu_dashboard')) {
+                abort(403, 'Anda tidak memiliki hak akses ke Dashboard Realtime.');
+            }
+        }
         $selectedAreaId = $request->input('area_id', 'all');
         $selectedNasId = $request->input('nas_id', 'all');
         $selectedPeriod = $request->input('period', 'today');

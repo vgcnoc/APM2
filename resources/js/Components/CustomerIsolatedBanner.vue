@@ -58,6 +58,10 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    preferAuthPayUrl: {
+        type: Boolean,
+        default: false,
+    },
 });
 
 const emit = defineEmits(['close', 'continue-dashboard']);
@@ -74,24 +78,54 @@ const formatRupiah = (val) => {
     }).format(Math.round(Number(val) || 0));
 };
 
-const copyAccountNumber = (accNumber, index) => {
+const fallbackCopyText = (text) => {
+    try {
+        const el = document.createElement('textarea');
+        el.value = String(text);
+        el.setAttribute('readonly', '');
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(el);
+        return ok;
+    } catch {
+        return false;
+    }
+};
+
+const copyTextSafe = async (text) => {
+    if (!text) return false;
+    if (typeof navigator !== 'undefined' && navigator.clipboard && window.isSecureContext) {
+        try {
+            await navigator.clipboard.writeText(String(text));
+            return true;
+        } catch {
+            // fallback ke execCommand di bawah
+        }
+    }
+    return fallbackCopyText(text);
+};
+
+const copyAccountNumber = async (accNumber, index) => {
     if (!accNumber) return;
-    navigator.clipboard.writeText(String(accNumber)).then(() => {
+    if (await copyTextSafe(accNumber)) {
         copiedBankIndex.value = index;
         setTimeout(() => {
             copiedBankIndex.value = null;
         }, 2200);
-    }).catch(() => {});
+    }
 };
 
-const copyCustomerCode = (code) => {
+const copyCustomerCode = async (code) => {
     if (!code) return;
-    navigator.clipboard.writeText(String(code)).then(() => {
+    if (await copyTextSafe(code)) {
         copiedCode.value = true;
         setTimeout(() => {
             copiedCode.value = false;
         }, 2200);
-    }).catch(() => {});
+    }
 };
 
 // URL WhatsApp CS dengan format teks konfirmasi otomatis
@@ -313,10 +347,10 @@ const continueLogin = () => {
                                 {{ formatRupiah(inv.remaining) }}
                             </span>
 
-                            <!-- Tombol Bayar Online QRIS jika ada ID atau signed pay_url -->
+                            <!-- Tombol Bayar Online QRIS (route terautentikasi jika preferAuthPayUrl) -->
                             <a
-                                v-if="inv.pay_url || inv.id"
-                                :href="inv.pay_url || `/payment-gateway/pay/${inv.id}`"
+                                v-if="preferAuthPayUrl ? inv.id : (inv.pay_url || inv.id)"
+                                :href="preferAuthPayUrl ? `/payment-gateway/pay/${inv.id}` : (inv.pay_url || `/payment-gateway/pay/${inv.id}`)"
                                 class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-indigo-600 hover:from-rose-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-rose-950/40 transition-all hover:scale-105 active:scale-95 shrink-0"
                             >
                                 <CreditCardIcon class="w-3.5 h-3.5" />

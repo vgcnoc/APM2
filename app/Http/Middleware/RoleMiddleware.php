@@ -57,6 +57,19 @@ class RoleMiddleware
             || in_array($userRole, $allowedRolesLower, true)
             || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole($allowedRoles))
         ) {
+            // Jika user mengakses rute pelanggan murni (role customer/pelanggan), tolak bila akun pelanggannya berstatus terminated/canceled
+            $isPureCustomer = in_array($userRole, ['customer', 'pelanggan'], true)
+                || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['customer', 'pelanggan']));
+            if ($isPureCustomer && Schema::hasTable('customers') && Schema::hasColumn('customers', 'status')) {
+                $onlyTerminatedCustomer = Customer::withoutGlobalScopes()
+                    ->where('user_id', $user->id)
+                    ->whereIn(DB::raw('LOWER(TRIM(COALESCE(status, "")))'), ['terminated', 'canceled', 'cancelled'])
+                    ->exists()
+                    && !$this->hasLinkedCustomer($user);
+                if ($onlyTerminatedCustomer) {
+                    abort(403, 'Layanan pelanggan Anda berstatus nonaktif/putus. Hubungi Admin/CS jika ingin reaktivasi.');
+                }
+            }
             return $next($request);
         }
 

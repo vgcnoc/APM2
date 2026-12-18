@@ -31,26 +31,58 @@ class PaymentGatewayController extends Controller
         }
 
         $role = strtolower(trim((string) ($user->role ?? '')));
-        $isPortalOnlyRole = in_array($role, ['customer', 'reseller', 'biller', 'affiliate', 'pelanggan'], true);
+        $loginPortal = $request->hasSession() ? (string) $request->session()->get('login_portal', '') : '';
+
+        $isSuperAdmin = (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin())
+            || in_array($role, ['superadmin', 'super admin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['super admin', 'superadmin', 'super-admin']));
+
         $isAdmin = (method_exists($user, 'isAdmin') && $user->isAdmin())
             || in_array($role, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
-            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin']));
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']));
 
-        if ($isAdmin || !$isPortalOnlyRole) {
+        $portalRoles = ['customer', 'reseller', 'biller', 'affiliate', 'pelanggan'];
+        $hasPortalRole = in_array($role, $portalRoles, true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole($portalRoles));
+
+        $inExternalPortal = in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true);
+
+        // Staf/Admin yang berada di panel internal & berizin penagihan boleh mengakses invoice dalam cakupan cabangnya
+        if (!$inExternalPortal && $isAdmin) {
+            if ($isSuperAdmin) {
+                return;
+            }
+            $userCompanyId = (int) ($user->company_id ?: 1);
+            $invCompanyId = (int) ($invoice->company_id ?: 1);
+            if ($userCompanyId !== $invCompanyId) {
+                abort(403, 'Anda tidak memiliki akses ke tagihan cabang perusahaan lain.');
+            }
             return;
         }
 
-        $allowedCustomerIds = [];
-        if ($user->customer) {
-            $allowedCustomerIds[] = (int) $user->customer->id;
+        if (!$inExternalPortal && !$hasPortalRole && method_exists($user, 'can')) {
+            $hasBillingPerm = $user->can('invoices_view_all')
+                || $user->can('invoices_pay')
+                || $user->can('menu_invoices')
+                || $user->can('menu_reseller_billing');
+            if ($hasBillingPerm) {
+                $userCompanyId = (int) ($user->company_id ?: 1);
+                $invCompanyId = (int) ($invoice->company_id ?: 1);
+                if ($isSuperAdmin || $userCompanyId === $invCompanyId) {
+                    return;
+                }
+                abort(403, 'Anda tidak memiliki akses ke tagihan cabang perusahaan lain.');
+            }
         }
 
+        $allowedCustomerIds = [];
         foreach (\App\Models\Customer::withoutGlobalScopes()->where('user_id', $user->id)->pluck('id') as $cid) {
             $allowedCustomerIds[] = (int) $cid;
         }
 
         if (!empty($user->email)) {
-            foreach (\App\Models\Customer::withoutGlobalScopes()->whereNull('user_id')->where('email', $user->email)->pluck('id') as $cid) {
+            $emailLower = mb_strtolower(trim((string) $user->email));
+            foreach (\App\Models\Customer::withoutGlobalScopes()->whereNull('user_id')->whereRaw('LOWER(TRIM(email)) = ?', [$emailLower])->pluck('id') as $cid) {
                 $allowedCustomerIds[] = (int) $cid;
             }
         }
@@ -92,30 +124,42 @@ class PaymentGatewayController extends Controller
             'channel' => 'nullable|string|max:30',
         ]);
 
-        $invoice = Invoice::withoutGlobalScopes()->with('customer.reseller')->findOrFail($validated['invoice_id']);
+        $invoice = Invoice::withoutGlobalScopes()->with([
+            'customer.reseller',
+            'payments' => fn ($q) => $q->withoutGlobalScopes(),
+        ])->findOrFail($validated['invoice_id']);
         $this->authorizeInvoiceAccess($request, $invoice);
 
-        if ($invoice->status === 'cancelled') {
+        if ($invoice->status === 'cancelled' || str_starts_with(strtoupper((string) $invoice->invoice_number), 'INV-MIG-')) {
             if ($request->wantsJson()) {
-                return response()->json(['success' => false, 'message' => 'Tagihan ini telah dibatalkan dan tidak dapat dibayar.'], 422);
+                return response()->json(['success' => false, 'message' => 'Tagihan ini tidak dapat dibayar secara online.'], 422);
             }
             return redirect()->route('payment-gateway.pay', $invoice->id)
-                ->with('error', 'Tagihan ini telah dibatalkan dan tidak dapat dibayar.');
+                ->with('error', 'Tagihan ini telah dibatalkan atau tidak dapat dibayar melalui portal.');
         }
 
-        if ($invoice->status === 'paid') {
+        if ($invoice->status === 'paid' || $invoice->remaining <= 0) {
             if ($request->wantsJson()) {
                 return response()->json(['success' => true, 'paid' => true, 'message' => 'Tagihan ini sudah lunas.']);
             }
             return back()->with('info', 'Tagihan ini sudah lunas.');
         }
 
-        $invoice->load(['payments' => fn ($q) => $q->withoutGlobalScopes()]);
-
-        $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
+        $amount = (int) round($invoice->remaining);
         $channels = $this->pgService->getAvailableChannels($invoice->company_id, $amount);
-        $defaultChannel = $channels[0]['code'] ?? 'BRIVA';
-        $channel = $validated['channel'] ?: $defaultChannel;
+        $allowedCodes = collect($channels)->pluck('code')->map(fn ($c) => strtoupper(trim((string) $c)))->filter()->values()->all();
+        $defaultChannel = $allowedCodes[0] ?? 'BRIVA';
+        $channel = !empty($validated['channel']) ? strtoupper(trim((string) $validated['channel'])) : $defaultChannel;
+
+        if (!empty($allowedCodes) && !in_array($channel, $allowedCodes, true)) {
+            $msg = 'Saluran pembayaran yang dipilih tidak tersedia atau sudah nonaktif.';
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+            return redirect()->route('payment-gateway.pay', $invoice->id)
+                ->with('payment_error', $msg)
+                ->with('payment_error_channel', $channel);
+        }
 
         $result = $this->pgService->createPaymentTransaction($invoice, $channel);
 
@@ -216,38 +260,55 @@ class PaymentGatewayController extends Controller
     protected function serializeInvoiceForPay(Invoice $invoice, bool $maskPrivateDetails = false): array
     {
         $invoice->loadMissing([
-            'customer.package',
-            'customer.reseller',
-            'reseller.user',
-            'reseller.customer',
+            'customer' => fn ($q) => $q->withoutGlobalScopes()->with(['package' => fn ($p) => $p->withoutGlobalScopes()]),
             'payments' => fn ($q) => $q->withoutGlobalScopes(),
         ]);
+
+        if (!$maskPrivateDetails) {
+            $invoice->loadMissing(['customer.reseller', 'reseller.user', 'reseller.customer']);
+        }
 
         $totalPaid = (int) $invoice->total_paid;
         $pendingAmount = (int) round($invoice->payments->where('status', 'pending')->sum('amount'));
         $remaining = (int) $invoice->remaining;
+
+        if ($maskPrivateDetails) {
+            $phone = (string) ($invoice->customer?->phone ?? '');
+            $maskedPhone = strlen($phone) >= 6
+                ? substr($phone, 0, 2) . str_repeat('*', max(4, strlen($phone) - 5)) . substr($phone, -3)
+                : '';
+
+            return [
+                'id' => $invoice->id,
+                'invoice_number' => $invoice->invoice_number,
+                'period_label' => $invoice->period_label,
+                'amount' => (int) round($invoice->amount),
+                'total_paid' => $totalPaid,
+                'pending_amount' => $pendingAmount,
+                'remaining' => $remaining,
+                'status' => $invoice->status,
+                'issued_date' => $invoice->issued_date,
+                'due_date' => $invoice->due_date,
+                'payment_channel' => $invoice->payment_channel,
+                'payment_ref' => $invoice->payment_ref,
+                'is_reseller_balance' => (bool) $invoice->is_reseller_balance,
+                'customer' => $invoice->customer ? [
+                    'id' => $invoice->customer->id,
+                    'name' => $invoice->customer->name,
+                    'customer_code' => $invoice->customer->customer_code,
+                    'phone' => $maskedPhone,
+                    'package' => $invoice->customer->package ? [
+                        'name' => $invoice->customer->package->name,
+                    ] : null,
+                ] : null,
+            ];
+        }
+
         $arr = $invoice->toArray();
         $arr['total_paid'] = $totalPaid;
         $arr['pending_amount'] = $pendingAmount;
         $arr['remaining'] = $remaining;
         $arr['period_label'] = $invoice->period_label;
-
-        if ($maskPrivateDetails && !empty($arr['customer'])) {
-            $phone = (string) ($arr['customer']['phone'] ?? '');
-            $maskedPhone = strlen($phone) >= 6
-                ? substr($phone, 0, 4) . str_repeat('*', max(2, strlen($phone) - 7)) . substr($phone, -3)
-                : '';
-            $arr['customer'] = [
-                'id' => $arr['customer']['id'] ?? null,
-                'name' => $arr['customer']['name'] ?? 'Pelanggan',
-                'customer_code' => $arr['customer']['customer_code'] ?? '-',
-                'phone' => $maskedPhone,
-                'package' => $arr['customer']['package'] ? [
-                    'name' => $arr['customer']['package']['name'] ?? null,
-                ] : null,
-            ];
-            unset($arr['payments']);
-        }
 
         return $arr;
     }
@@ -257,15 +318,17 @@ class PaymentGatewayController extends Controller
      */
     protected function renderPayPage(Request $request, Invoice $invoice, bool $isPublicGuest = false)
     {
-        $invoice->load([
-            'customer.package',
-            'customer.reseller',
-            'reseller.user',
-            'reseller.customer',
+        $relations = [
+            'customer' => fn ($q) => $q->withoutGlobalScopes()->with(['package' => fn ($p) => $p->withoutGlobalScopes()]),
             'payments' => fn ($q) => $q->withoutGlobalScopes(),
-        ]);
+        ];
+        if (!$isPublicGuest) {
+            $relations['customer.reseller'] = fn ($q) => $q->withoutGlobalScopes();
+            $relations['reseller'] = fn ($q) => $q->withoutGlobalScopes()->with(['user', 'customer']);
+        }
+        $invoice->load($relations);
 
-        $amount = (int) round($invoice->remaining > 0 ? $invoice->remaining : $invoice->amount);
+        $amount = (int) round(max(0, $invoice->remaining));
         $publicConfig = $this->pgService->getPublicConfig($invoice->company_id);
         $channels = $this->pgService->getAvailableChannels($invoice->company_id, $amount);
         $defaultChannel = $channels[0]['code'] ?? 'BRIVA';
@@ -278,22 +341,25 @@ class PaymentGatewayController extends Controller
         $flashError = session('payment_error');
         $flashErrorChannel = session('payment_error_channel');
 
-        if (!in_array($invoice->status, ['paid', 'cancelled'], true) && empty($flashError)) {
+        $signedReturnUrl = $isPublicGuest
+            ? URL::temporarySignedRoute('payment-gateway.public-pay', now()->addMinutes(60), ['invoice' => $invoice->id])
+            : null;
+
+        if (!in_array($invoice->status, ['paid', 'cancelled'], true) && $amount > 0 && empty($flashError)) {
+            $payloadProvider = (string) ($payload['provider'] ?? '');
+            $payloadAmount = isset($payload['amount']) ? (int) round((float) $payload['amount']) : 0;
             $needsCreate = empty($payload)
-                || empty($payload['provider'])
-                || (($payload['provider'] ?? '') === 'simulator' && $publicConfig['is_production'])
+                || $payloadProvider === ''
+                || ($payload['success'] ?? true) === false
+                || ($payloadProvider === 'simulator' && $publicConfig['is_production'])
+                || ($publicConfig['provider'] !== 'none' && $payloadProvider !== $publicConfig['provider'])
+                || ($payloadAmount > 0 && $payloadAmount !== $amount)
                 || (!empty($payload['expired_time']) && (int) $payload['expired_time'] < time());
 
             if ($needsCreate) {
-                $payload = $this->pgService->createPaymentTransaction($invoice, $defaultChannel);
+                $payload = $this->pgService->createPaymentTransaction($invoice, $defaultChannel, $signedReturnUrl);
                 $invoice->refresh();
-                $invoice->load([
-                    'customer.package',
-                    'customer.reseller',
-                    'reseller.user',
-                    'reseller.customer',
-                    'payments' => fn ($q) => $q->withoutGlobalScopes(),
-                ]);
+                $invoice->load($relations);
             }
         }
 
@@ -380,19 +446,27 @@ class PaymentGatewayController extends Controller
 
         $signedPayUrl = URL::temporarySignedRoute('payment-gateway.public-pay', now()->addMinutes(60), ['invoice' => $inv->id]);
 
-        if ($inv->status === 'cancelled') {
-            return redirect()->to($signedPayUrl)->with('error', 'Tagihan ini telah dibatalkan dan tidak dapat dibayar.');
+        if ($inv->status === 'cancelled' || str_starts_with(strtoupper((string) $inv->invoice_number), 'INV-MIG-')) {
+            return redirect()->to($signedPayUrl)->with('error', 'Tagihan ini telah dibatalkan atau tidak dapat dibayar.');
         }
-        if ($inv->status === 'paid') {
+        if ($inv->status === 'paid' || $inv->remaining <= 0) {
             return redirect()->to($signedPayUrl)->with('info', 'Tagihan ini sudah lunas.');
         }
 
-        $amount = (int) round($inv->remaining > 0 ? $inv->remaining : $inv->amount);
+        $amount = (int) round($inv->remaining);
         $channels = $this->pgService->getAvailableChannels($inv->company_id, $amount);
-        $defaultChannel = $channels[0]['code'] ?? 'BRIVA';
-        $channel = $validated['channel'] ?: $defaultChannel;
+        $allowedCodes = collect($channels)->pluck('code')->map(fn ($c) => strtoupper(trim((string) $c)))->filter()->values()->all();
+        $defaultChannel = $allowedCodes[0] ?? 'BRIVA';
+        $channel = !empty($validated['channel']) ? strtoupper(trim((string) $validated['channel'])) : $defaultChannel;
 
-        $result = $this->pgService->createPaymentTransaction($inv, $channel);
+        if (!empty($allowedCodes) && !in_array($channel, $allowedCodes, true)) {
+            return redirect()
+                ->to($signedPayUrl)
+                ->with('payment_error', 'Saluran pembayaran yang dipilih tidak tersedia.')
+                ->with('payment_error_channel', $channel);
+        }
+
+        $result = $this->pgService->createPaymentTransaction($inv, $channel, $signedPayUrl);
 
         if (!($result['success'] ?? false)) {
             return redirect()
@@ -515,8 +589,9 @@ class PaymentGatewayController extends Controller
                 if ($invNumber) {
                     $q->orWhere('invoice_number', $invNumber);
                 }
-                if ($orderId) {
-                    $q->orWhere('payment_gateway_payload', 'like', '%' . $orderId . '%');
+                if ($orderId && strlen(trim($orderId)) >= 5) {
+                    $escapedOrder = addcslashes(trim($orderId), '%_\\');
+                    $q->orWhere('payment_gateway_payload', 'like', '%"' . $escapedOrder . '"%');
                 }
             })
             ->first();
@@ -545,8 +620,9 @@ class PaymentGatewayController extends Controller
                 if ($orderNumber) {
                     $q->orWhere('order_number', $orderNumber);
                 }
-                if ($orderId) {
-                    $q->orWhere('payment_payload', 'like', '%' . $orderId . '%');
+                if ($orderId && strlen(trim($orderId)) >= 5) {
+                    $escapedOrder = addcslashes(trim($orderId), '%_\\');
+                    $q->orWhere('payment_payload', 'like', '%"' . $escapedOrder . '"%');
                 }
             })
             ->first();
@@ -564,8 +640,7 @@ class PaymentGatewayController extends Controller
     ): bool {
         $invoice = $prematchedInvoice ?: $this->findInvoiceByGatewayRefs($reference, $orderId);
         if ($invoice) {
-            $this->pgService->settleInvoice($invoice, $payload);
-            return true;
+            return $this->pgService->settleInvoice($invoice, $payload);
         }
 
         $hotspotOrder = $prematchedOrder ?: $this->findHotspotOrderByGatewayRefs($reference, $orderId);
@@ -632,7 +707,7 @@ class PaymentGatewayController extends Controller
                 if ($this->settleWebhookTarget($matchedInvoice, $matchedOrder, $reference, $merchantRef, [
                     'channel' => $scalar($data['payment_method'] ?? '', 'QRIS'),
                     'reference' => $reference !== '' ? $reference : $merchantRef,
-                    'paid_amount' => $data['amount_received'] ?? $data['total_amount'] ?? null,
+                    'paid_amount' => $data['total_amount'] ?? $data['amount_received'] ?? null,
                 ])) {
                     return response()->json(['success' => true]);
                 }
@@ -656,7 +731,8 @@ class PaymentGatewayController extends Controller
             }
 
             $transactionStatus = $scalar($request->input('transaction_status'));
-            if ($transactionStatus === 'settlement' || $transactionStatus === 'capture') {
+            $fraudStatus = strtolower($scalar($request->input('fraud_status'), 'accept'));
+            if ($transactionStatus === 'settlement' || ($transactionStatus === 'capture' && $fraudStatus === 'accept')) {
                 if ($this->settleWebhookTarget($matchedInvoice, $matchedOrder, $orderId, $orderId, [
                     'channel' => $scalar($request->input('payment_type'), 'QRIS'),
                     'reference' => $scalar($request->input('transaction_id'), $orderId),
@@ -850,8 +926,9 @@ class PaymentGatewayController extends Controller
     /**
      * Konfirmasi Pembayaran Instan (HANYA untuk mode Sandbox / Simulator — DIBLOKIR di Production!)
      */
-    public function simulateSuccess(Request $request, Invoice $invoice)
+    public function simulateSuccess(Request $request, int $invoice)
     {
+        $invoice = Invoice::withoutGlobalScopes()->findOrFail($invoice);
         $this->authorizeInvoiceAccess($request, $invoice);
 
         $user = $request->user();
@@ -859,7 +936,7 @@ class PaymentGatewayController extends Controller
         $isAdmin = $user && (
             (method_exists($user, 'isAdmin') && $user->isAdmin())
             || in_array($role, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
-            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin']))
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']))
         );
 
         if (!$isAdmin) {
@@ -867,13 +944,13 @@ class PaymentGatewayController extends Controller
         }
 
         $publicConfig = $this->pgService->getPublicConfig($invoice->company_id);
-        if ($publicConfig['is_production']) {
-            Log::warning('[PaymentGateway] Blocked simulateSuccess attempt in production', [
+        if (($publicConfig['provider'] ?? 'none') === 'none' || $publicConfig['is_production']) {
+            Log::warning('[PaymentGateway] Blocked simulateSuccess attempt in production or disabled PG', [
                 'invoice_id' => $invoice->id,
                 'user_id' => auth()->id(),
                 'ip' => $request->ip(),
             ]);
-            abort(403, 'Simulasi pembayaran tidak diizinkan saat Payment Gateway berada pada mode Production.');
+            abort(403, 'Simulasi pembayaran tidak diizinkan saat Payment Gateway nonaktif atau berada pada mode Production.');
         }
 
         $channel = $request->input('channel', $invoice->payment_channel ?? 'QRIS');

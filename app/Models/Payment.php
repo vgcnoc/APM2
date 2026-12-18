@@ -58,12 +58,17 @@ class Payment extends Model
             return;
         }
 
-        $invoice = Invoice::with(['payments', 'customer'])->find($this->invoice_id);
+        $invoice = Invoice::withoutGlobalScopes()
+            ->with([
+                'payments' => fn ($q) => $q->withoutGlobalScopes(),
+                'customer' => fn ($q) => $q->withoutGlobalScopes(),
+            ])
+            ->find($this->invoice_id);
         if (!$invoice) {
             return;
         }
 
-        $totalPaid = (int) round($invoice->payments()->where('status', 'verified')->sum('amount'));
+        $totalPaid = (int) round($invoice->payments()->withoutGlobalScopes()->where('status', 'verified')->sum('amount'));
 
         $newStatus = 'unpaid';
         if ($invoice->amount > 0 && $totalPaid >= $invoice->amount) {

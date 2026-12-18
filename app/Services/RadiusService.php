@@ -576,12 +576,13 @@ class RadiusService
                     }
 
                     Voucher::withoutEvents(function () use ($customer, $ont, $freeProfile, $safeUsedAt) {
-                        Voucher::updateOrCreate(
+                        Voucher::withoutGlobalScopes()->updateOrCreate(
                             [
                                 'customer_id' => $customer->id,
                                 'is_free' => true,
                             ],
                             [
+                                'company_id' => $customer->company_id ?: 1,
                                 'voucher_profile_id' => $freeProfile->id,
                                 'code' => $ont->hotspot_user,
                                 'username' => $ont->hotspot_user,

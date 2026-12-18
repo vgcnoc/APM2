@@ -77,7 +77,7 @@ const handleSearch = () => {
         <header class="relative z-20 border-b border-slate-800/80 bg-slate-950/60 backdrop-blur-md sticky top-0">
             <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <AppLogo context="navbar" white />
+                    <AppLogo context="navbar" white prefer-company-logo />
                     <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold tracking-widest uppercase bg-rose-500/20 text-rose-300 border border-rose-500/30">
                         <span class="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping"></span>
                         SISTEM NOTIFIKASI ISOLIR

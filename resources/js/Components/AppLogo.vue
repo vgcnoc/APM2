@@ -92,16 +92,16 @@ const handleImageError = () => {
 // Prioritaskan logo perusahaan atau logo aplikasi sesuai preferensi konteks
 const logoSrc = computed(() => {
     if (props.preferCompanyLogo) {
-        return page.props.company_logo || page.props.app_logo || null;
+        return page.props.current_company?.logo_url || page.props.company_logo || page.props.app_logo || null;
     }
-    return page.props.app_logo || page.props.company_logo || null;
+    return page.props.app_logo || page.props.current_company?.logo_url || page.props.company_logo || null;
 });
 
 const displayName = computed(() => {
     if (props.preferCompanyLogo) {
-        return page.props.company_name || page.props.app_name || 'ISP Manager';
+        return page.props.current_company?.brand_name || page.props.current_company?.name || page.props.company_name || page.props.app_name || 'ISP Manager';
     }
-    return page.props.app_name || page.props.company_name || 'ISP Manager';
+    return page.props.app_name || page.props.current_company?.brand_name || page.props.company_name || 'ISP Manager';
 });
 
 // Reset image error state if logo URL changes

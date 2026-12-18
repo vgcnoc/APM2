@@ -58,7 +58,7 @@
                         <!-- Admin Return Button (jika yang login adalah staf/admin) -->
                         <Link
                             v-if="isStaff"
-                            href="/"
+                            href="/switch-portal/staff"
                             class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold transition-colors"
                         >
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
@@ -115,7 +115,7 @@
                                 </Link>
                                 <Link
                                     v-if="isStaff"
-                                    href="/"
+                                    href="/switch-portal/staff"
                                     @click="showUserMenu = false"
                                     class="block w-full text-left px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
                                 >
@@ -142,7 +142,7 @@
                 <a href="#kontak-support" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">Kontak Support</a>
                 <Link v-if="isReseller" href="/client-area/dashboard" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40">Portal Reseller</Link>
                 <button type="button" @click="openChangePassword" class="block w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer">Ganti Password</button>
-                <Link v-if="isStaff" href="/" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">Panel Admin</Link>
+                <Link v-if="isStaff" href="/switch-portal/staff" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">Panel Admin</Link>
             </div>
         </nav>
 
@@ -242,10 +242,10 @@ import { useTheme } from '@/Composables/useTheme';
 const page = usePage();
 const { initTheme } = useTheme();
 
-const companyName = computed(() => page.props.current_company?.brand_name || page.props.company_name || page.props.app_name || 'VIRUZS');
-const supportEmail = computed(() => page.props.company_email || '');
-const supportPhone = computed(() => page.props.company_phone || '');
-const supportAddress = computed(() => page.props.company_address || '');
+const companyName = computed(() => page.props.current_company?.brand_name || page.props.current_company?.name || page.props.company_name || page.props.app_name || 'VIRUZS');
+const supportEmail = computed(() => page.props.current_company?.email || page.props.company_email || '');
+const supportPhone = computed(() => page.props.current_company?.phone || page.props.company_phone || '');
+const supportAddress = computed(() => page.props.current_company?.address || page.props.company_address || '');
 
 const supportPhoneHref = computed(() => {
     const digits = (supportPhone.value || '').replace(/[^\d+]/g, '');
@@ -320,21 +320,21 @@ const userEmail = computed(() => page.props.auth?.user?.email || '-');
 const userRole = computed(() => page.props.auth?.user?.role || '');
 
 const isStaff = computed(() => {
-    const role = (userRole.value || '').toLowerCase();
-    const roles = page.props.auth?.user?.roles || [];
-    return ['admin', 'super admin', 'superadmin', 'dispatcher', 'auditor', 'management'].includes(role) ||
-        roles.some(r => ['admin', 'super admin', 'superadmin'].includes(r.toLowerCase()));
+    const role = (userRole.value || '').toLowerCase().trim();
+    const roles = (page.props.auth?.user?.roles || []).map((r) => String(r).toLowerCase().trim());
+    const staffRoles = ['admin', 'super admin', 'superadmin', 'super-admin', 'dispatcher', 'auditor', 'management'];
+    return staffRoles.includes(role) || roles.some((r) => staffRoles.includes(r));
 });
 
 const isReseller = computed(() => {
-    const role = (userRole.value || '').toLowerCase();
-    const roles = page.props.auth?.user?.roles || [];
+    const role = (userRole.value || '').toLowerCase().trim();
+    const roles = (page.props.auth?.user?.roles || []).map((r) => String(r).toLowerCase().trim());
     return Boolean(
         page.props.isReseller
-        || page.props.auth?.user?.reseller_features
+        || page.props.auth?.user?.reseller_features?.is_active
         || page.props.auth?.user?.customer?.is_reseller
-        || role === 'reseller'
-        || roles.some(r => r.toLowerCase() === 'reseller')
+        || ['reseller', 'biller'].includes(role)
+        || roles.some((r) => ['reseller', 'biller'].includes(r))
     );
 });
 </script>
