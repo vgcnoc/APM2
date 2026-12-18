@@ -36,6 +36,8 @@ class OntRemoteTest extends TestCase
 
     private array $otherNatRules = [];
 
+    private array $deviceMode = ['scheduler' => 'true', 'flagged' => 'false'];
+
     private array $routerAddresses = [['address' => '10.9.0.10/24'], ['address' => '203.0.113.10/32']];
 
     private string $expectedApiHost = '10.9.0.10';
@@ -95,6 +97,7 @@ class OntRemoteTest extends TestCase
             $this->assertSame(8728, $port);
         });
         $api->shouldReceive('close')->andReturnNull();
+        $api->shouldReceive('setReadTimeout')->andReturnNull();
         $api->shouldReceive('command')->andReturnUsing(function ($path, $params = []) {
             $this->calls[] = [$path, $params];
             if ($this->failPath === $path) {
@@ -109,6 +112,8 @@ class OntRemoteTest extends TestCase
                 '/ip/firewall/connection/print' => $this->connections,
                 '/system/scheduler/print' => $this->tasks,
                 '/system/clock/print' => [['date' => 'dec/18/2026']],
+                '/system/resource/print' => [['version' => '7.19.6']],
+                '/system/device-mode/print' => [$this->deviceMode],
                 default => [],
             };
             if ($path === '/ip/firewall/nat/set') {
@@ -121,7 +126,7 @@ class OntRemoteTest extends TestCase
                 $this->tasks = [];
             }
 
-            return ['rows' => $rows, 'done' => []];
+            return ['rows' => $rows, 'done' => $path === '/system/script/add' ? ['ret' => '*D0'] : []];
         });
         $this->app->instance(RouterOsApiClient::class, $api);
         $this->service = app(OntRemoteService::class);
@@ -254,7 +259,14 @@ class OntRemoteTest extends TestCase
             array_merge($connection, ['.id' => '*11', 'src-address' => '10.9.1.3:50000']),
             array_merge($connection, ['.id' => '*12', 'reply-src-address' => '10.12.0.21:80'])];
         $this->service->close($this->nas->id, 7);
-        $this->assertSame([['/ip/firewall/connection/remove', ['.id' => '*F']], ['/ip/firewall/connection/remove', ['.id' => '*11']]], $this->writes('/ip/firewall/connection/remove'));
+        $this->assertSame([], $this->writes('/ip/firewall/connection/print'));
+        $this->assertSame([], $this->writes('/ip/firewall/connection/remove'));
+        $cleanup = $this->writes('/system/script/add')[0][1]['source'];
+        $this->assertStringContainsString('protocol=tcp dst-address~"^10[.]9[.]0[.]10(:8088)?\\$"', $cleanup);
+        $this->assertStringContainsString('$reply = "10.12.0.20:80"', $cleanup);
+        $this->assertStringContainsString('$row->"dstnat"', $cleanup);
+        $this->assertStringContainsString(':if ($matched) do={ /ip firewall connection remove $c }', $cleanup);
+        $this->assertCount(1, $this->writes('/system/script/remove'));
         $this->assertSame('yes', $this->rules[0]['disabled']);
         $this->assertCount(0, $this->service->owned([$this->nas->id], 7));
         $this->assertSame([], $this->writes('/ppp/active/remove'));
@@ -279,7 +291,7 @@ class OntRemoteTest extends TestCase
     public function test_close_api_failure_keeps_owner_for_retry(): void
     {
         $this->open();
-        $this->failPath = '/ip/firewall/connection/print';
+        $this->failPath = '/system/script/run';
         try {
             $this->service->close($this->nas->id, 7);
             $this->fail('Expected timeout');
@@ -379,7 +391,7 @@ class OntRemoteTest extends TestCase
         $this->assertSame('http://203.0.113.10:8088', $result['url']);
         $this->assertSame('203.0.113.10', $this->rules[0]['dst-address']);
         $this->assertSame('', $this->rules[0]['src-address-list']);
-        $this->assertStringContainsString('dst-address="203.0.113.10:8088"', $this->tasks[0]['on-event']);
+        $this->assertStringContainsString('$dst = "203.0.113.10:8088"', $this->tasks[0]['on-event']);
         $this->service->close($this->nas->id, 7);
         $this->assertSame('yes', $this->rules[0]['disabled']);
     }
@@ -425,7 +437,7 @@ class OntRemoteTest extends TestCase
         $this->expectedApiHost = '203.0.113.10';
         $this->open();
         $this->assertSame('203.0.113.10', $this->rules[0]['dst-address']);
-        $this->assertSame('203.0.113.9:8088', $this->writes('/ip/firewall/connection/print')[0][1]['?dst-address']);
+        $this->assertStringContainsString('$dst = "203.0.113.9:8088"', $this->writes('/system/script/add')[0][1]['source']);
     }
 
     public function test_upstream_nat_is_reported_instead_of_opening_an_unmatched_entry(): void
@@ -451,5 +463,49 @@ class OntRemoteTest extends TestCase
         $this->otherNatRules[0]['disabled'] = 'true';
         $this->open();
         $this->assertSame('no', $this->rules[0]['disabled']);
+    }
+
+    public function test_first_remote_never_scans_conntrack_for_unused_placeholder(): void
+    {
+        $this->open();
+        $this->assertSame([], $this->writes('/system/script/add'));
+        $this->assertSame([], $this->writes('/ip/firewall/connection/print'));
+    }
+
+    public function test_watchdog_stops_itself_before_slow_cleanup_to_prevent_overlapping_jobs(): void
+    {
+        $this->open();
+        $source = $this->tasks[0]['on-event'];
+        $this->assertLessThan(strpos($source, '/ip firewall connection print as-value'), strpos($source, '/system scheduler disable $task'));
+    }
+
+    public function test_failed_initial_open_can_be_closed_without_an_existing_watchdog(): void
+    {
+        $this->failPath = '/system/scheduler/add';
+        try {
+            $this->open();
+        } catch (\RuntimeException) {
+        }
+        $this->failPath = null;
+        $this->service->close($this->nas->id, 7);
+        $this->assertSame([], $this->writes('/system/scheduler/disable'));
+        $this->assertCount(0, $this->service->owned([$this->nas->id], 7));
+    }
+
+    public function test_device_mode_scheduler_restriction_fails_clearly_before_any_router_write(): void
+    {
+        $this->deviceMode['scheduler'] = 'false';
+        $this->rejected(fn () => $this->open(), 'Scheduler diblokir Device Mode');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+        $this->assertSame([], $this->writes('/system/scheduler/add'));
+        $this->assertCount(0, $this->service->owned([$this->nas->id], 7));
+    }
+
+    public function test_flagged_router_is_not_bypassed_or_silently_unflagged(): void
+    {
+        $this->deviceMode['flagged'] = 'true';
+        $this->rejected(fn () => $this->open(), 'berstatus flagged');
+        $this->assertSame([], $this->writes('/system/device-mode/update'));
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
     }
 }

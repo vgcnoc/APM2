@@ -40,6 +40,7 @@ class OntRemoteService
         $nas = $matches->first();
 
         return $this->locked($nas, function (RouterOsApiClient $api) use ($nas, $session, $userId) {
+            $this->checkSchedulerSupport($api);
             ['host' => $host, 'mode' => $mode] = $this->endpoint($nas);
             $ip = (string) $session->framedipaddress;
             $this->require($this->usableIp($ip) && $ip !== $host, 'IP pelanggan tidak valid untuk remote.');
@@ -101,9 +102,17 @@ class OntRemoteService
             $lease = Cache::get($this->key($nas->id));
             $this->require(is_array($lease) && (int) $lease['user_id'] === $userId, 'Sesi remote ini bukan milik Anda atau harus ditutup manual melalui Winbox.');
             $rule = $this->rule($api);
+            $unusedPlaceholder = ($rule['to-addresses'] ?? '') === '192.0.2.1'
+                && $this->isTrue($rule['disabled'] ?? 'false') && empty($rule['dst-address']);
             // Disable before clearing only this remote flow, not all conntrack.
             $api->command('/ip/firewall/nat/set', ['.id' => $rule['.id'], 'disabled' => 'yes']);
-            $this->clearConnections($api, $lease['host'], $lease['ip']);
+            $watchdogs = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
+            foreach ($watchdogs as $task) {
+                $this->require(($task['on-event'] ?? '') === ($lease['watchdog'] ?? null) && ($task['comment'] ?? '') === self::COMMENT,
+                    'Pengaman remote berubah di luar aplikasi. NAT sudah dinonaktifkan; periksa scheduler melalui Winbox.');
+                $api->command('/system/scheduler/disable', ['.id' => $task['.id']]);
+            }
+            $this->clearConnections($api, $lease['host'], $unusedPlaceholder ? '192.0.2.1' : $lease['ip']);
             $tasks = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
             foreach ($tasks as $task) {
                 $this->require(($task['on-event'] ?? '') === ($lease['watchdog'] ?? null) && ($task['comment'] ?? '') === self::COMMENT,
@@ -219,8 +228,8 @@ class OntRemoteService
             .':local live false; :do { :if ((['.$live['menu'].' get '.$live['id'].' address] = "'.$target.'") && (['.$live['menu'].' get '.$live['id'].' '.$live['user_field'].'] = '.$this->quote($live['username']).')) do={ :set live true } } on-error={}; '
             .':if (([/system scheduler get $task run-count] >= 30) || (!$live)) do={ '
             .'/ip firewall nat disable [find where comment="Vizbill ONT"]; '
-            .':foreach c in=[/ip firewall connection find where protocol=tcp dst-address="'.$host.':'.self::PORT.'" reply-src-address="'.$target.':80" dstnat=yes] do={ '
-            .'/ip firewall connection remove $c }; '
+            .'/system scheduler disable $task; '
+            .$this->cleanupSource($host, $target)
             .'/system scheduler remove $task };';
     }
 
@@ -230,22 +239,92 @@ class OntRemoteService
         $this->require(count($tasks) === 0, 'Scheduler VIZBILL-ONT-WATCH sudah ada. Tutup sesi sebelumnya atau periksa melalui Winbox.');
         $clock = $api->command('/system/clock/print')['rows'][0] ?? [];
         $this->require(! empty($clock['date']), 'Tanggal router tidak terbaca.');
-        $api->command('/system/scheduler/add', ['name' => 'VIZBILL-ONT-WATCH', 'comment' => self::COMMENT,
-            'start-date' => $clock['date'], 'start-time' => '00:00:00', 'interval' => '00:00:10',
-            'policy' => 'read,write,test', 'on-event' => $source, 'disabled' => 'no']);
+        try {
+            $api->command('/system/scheduler/add', ['name' => 'VIZBILL-ONT-WATCH', 'comment' => self::COMMENT,
+                'start-date' => $clock['date'], 'start-time' => '00:00:00', 'interval' => '00:00:10',
+                'policy' => 'read,write,test', 'on-event' => $source, 'disabled' => 'no']);
+        } catch (\RuntimeException $e) {
+            $this->require(! str_contains(strtolower($e->getMessage()), 'device-mode'), $this->schedulerMessage());
+            throw $e;
+        }
+    }
+
+    private function checkSchedulerSupport(RouterOsApiClient $api): void
+    {
+        $version = $api->command('/system/resource/print', ['.proplist' => 'version'])['rows'][0]['version'] ?? '';
+        if (! str_starts_with($version, '7.')) {
+            return;
+        }
+        try {
+            $mode = $api->command('/system/device-mode/print')['rows'][0] ?? [];
+        } catch (\RuntimeException $e) {
+            // Older ROS 7 builds have no device-mode menu; keep their scheduler
+            // behavior. Never ignore a timeout or a permission/device restriction.
+            if (preg_match('/no such command|bad command name/i', $e->getMessage())) {
+                return;
+            }
+            throw $e;
+        }
+        $this->require(! $this->isTrue($mode['flagged'] ?? 'false'), 'RouterOS berstatus flagged. Audit keamanan konfigurasi router sebelum mengaktifkan remote; pembatasan tidak dilewati otomatis.');
+        $this->require(! array_key_exists('scheduler', $mode) || $this->isTrue($mode['scheduler']), $this->schedulerMessage());
+    }
+
+    private function schedulerMessage(): string
+    {
+        return 'Scheduler diblokir Device Mode RouterOS. Aktifkan izin Scheduler pada router dengan konfirmasi fisik saat jadwal pemeliharaan; proses dapat me-reboot router. VPN/password API tidak perlu diganti. Remote tidak dibuka tanpa pengaman ini.';
     }
 
     private function clearConnections(RouterOsApiClient $api, string $host, string $target): void
     {
-        $connections = $api->command('/ip/firewall/connection/print', ['?protocol' => 'tcp', '?dst-address' => $host.':'.self::PORT,
-            '.proplist' => '.id,protocol,dst-address,src-address,reply-src-address,dstnat'])['rows'];
-        foreach ($connections as $connection) {
-            if (($connection['protocol'] ?? '') === 'tcp' && ($connection['dst-address'] ?? '') === $host.':'.self::PORT
-                && ($connection['reply-src-address'] ?? '') === $target.':80' && $this->isTrue($connection['dstnat'] ?? 'false')
-                && ! empty($connection['.id'])) {
-                $api->command('/ip/firewall/connection/remove', ['.id' => $connection['.id']]);
+        // A freshly installed placeholder has never forwarded to an ONT. Avoid
+        // walking a busy router's entire connection table just to find nothing.
+        if ($target === '192.0.2.1') {
+            return;
+        }
+        $this->require($this->usableIp($host) && $this->usableIp($target), 'Alamat pembersihan remote tidak valid.');
+        $id = null;
+        try {
+            $reply = $api->command('/system/script/add', ['name' => 'VIZBILL-ONT-CLEAN-'.bin2hex(random_bytes(5)),
+                'comment' => self::COMMENT.' temporary exact-flow cleanup', 'policy' => 'read,write,test',
+                'source' => $this->cleanupSource($host, $target)]);
+            $id = $reply['done']['ret'] ?? null;
+            $this->require((bool) $id, 'ID pembersihan remote tidak terbaca.');
+            // Measured 17s on a router with 39k entries. Only this cleanup may
+            // wait longer; ordinary API reads keep their original short timeout.
+            $api->setReadTimeout(30);
+            $api->command('/system/script/run', ['number' => $id]);
+        } finally {
+            try {
+                $api->setReadTimeout((float) config('radius.api_timeout', 3) + 1);
+            } catch (\Throwable) {
+            }
+            if ($id) {
+                try {
+                    $api->command('/system/script/remove', ['.id' => $id]);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
             }
         }
+    }
+
+    private function cleanupSource(string $host, string $target): string
+    {
+        // Native matching avoids returning tens of thousands of rows over API.
+        // Support both legacy address:port and newer separate address/port fields.
+        $pattern = '^'.str_replace('.', '[.]', $host).'(:'.self::PORT.')?$';
+
+        return ':foreach row in=[/ip firewall connection print as-value where protocol=tcp dst-address~'.$this->quote($pattern).'] do={ '
+            .':local c ($row->".id"); '
+            .':local matched false; :do { '
+            .':local dst [:tostr ($row->"dst-address")]; '
+            .':local reply [:tostr ($row->"reply-src-address")]; '
+            .':if (($dst = "'.$host.':'.self::PORT.'") && ($reply = "'.$target.':80")) do={ :set matched true }; '
+            .':if (($dst = "'.$host.'") && ($reply = "'.$target.'")) do={ '
+            .':if ((($row->"dst-port") = '.self::PORT.') && (($row->"reply-src-port") = 80)) do={ :set matched true } }; '
+            .':if (!($row->"dstnat")) do={ :set matched false } '
+            .'} on-error={ :set matched false }; '
+            .':if ($matched) do={ /ip firewall connection remove $c } }; ';
     }
 
     private function usableIp(string $ip): bool

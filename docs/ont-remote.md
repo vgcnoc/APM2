@@ -1,4 +1,29 @@
 # ONT remote
+
+## Busy-router timeout fix (18 December 2026)
+
+The first production attempt on CBDS VIRUZS reached the API successfully but
+timed out reading its approximately 39k-entry connection table. Initial opening
+now skips cleanup for the unused `192.0.2.1` template. Actual cleanup runs a
+temporary native snapshot query on the router, selecting only the exact NAS
+entry port and old ONT HTTP destination, never returning the full table to PHP.
+Only that operation receives a 30-second read timeout; normal API requests keep
+their existing short timeout. On expiry the watchdog disables itself before
+cleanup to avoid overlapping jobs. No PPP/Hotspot sessions are disconnected.
+
+Both classic `address:port` and newer separate address/port conntrack layouts are
+handled. Timed-out API sockets are closed so a late reply cannot be confused
+with a subsequent NAT write. Failed attempts retain ownership for safe recovery;
+an unused failed reservation can be closed without scanning the table. Local
+regression coverage includes stream framing, `!empty`/`!done`, traps, late/closed
+connections, and placeholder/actual-cleanup paths.
+
+CBDS VIRUZS additionally runs ROS 7.19.6 with `mode=home`, `scheduler=no` and
+`flagged=no`. Remote opening now checks that restriction before reserving or
+writing router configuration and reports it clearly. The router is NOT changed
+to a less restrictive mode automatically. Enabling Scheduler requires an
+authorized operator, physical confirmation and a maintenance window because
+confirmation reboots the router. See [MikroTik device-mode](https://manual.mikrotik.com/docs/system-information-and-utilities/device-mode/).
 Normal and Force scripts prepare one exact-comment `Vizbill ONT` DST-NAT rule:
 TCP router port 8088 to ONT port 80. It is created **disabled**, with reserved
 documentation placeholder `192.0.2.1` and `dst-address-type=local`. Per the revised

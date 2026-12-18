@@ -93,6 +93,15 @@ class RouterOsApiClient
         $this->socket = null;
     }
 
+    /** Scope a longer read to a known slow operation, not all router requests. */
+    public function setReadTimeout(float $seconds): void
+    {
+        if (!is_resource($this->socket)) {
+            throw new RuntimeException('Koneksi API belum tersedia.');
+        }
+        stream_set_timeout($this->socket, max(1, (int) ceil($seconds)));
+    }
+
     public function __destruct()
     {
         $this->close();
@@ -110,6 +119,9 @@ class RouterOsApiClient
 
     private function writeSentence(array $words): void
     {
+        if (!is_resource($this->socket)) {
+            throw new RuntimeException('Koneksi RouterOS tidak tersedia; hubungkan ulang.');
+        }
         $payload = '';
         foreach ($words as $word) {
             $payload .= $this->encodeLength(strlen($word)) . $word;
@@ -197,6 +209,8 @@ class RouterOsApiClient
             $chunk = @fread($this->socket, $length - strlen($data));
             if ($chunk === false || $chunk === '') {
                 $meta = stream_get_meta_data($this->socket);
+                // Do not mistake a late response for a subsequent command reply.
+                $this->close();
                 throw new RuntimeException(!empty($meta['timed_out'])
                     ? 'Timeout membaca balasan RouterOS.'
                     : 'Koneksi RouterOS terputus.');
