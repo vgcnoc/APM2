@@ -110,6 +110,11 @@ class OnlineUserController extends Controller
             'stats' => $stats,
             'nases' => $nases,
             'filters' => $request->only(['search', 'nas_ip']),
+            'can_remote_ont' => (bool) config('radius.ont_remote_enabled') && \App\Services\OntRemoteService::permitted($request->user()),
+            'ont_remotes' => \App\Services\OntRemoteService::permitted($request->user())
+                ? collect(app(\App\Services\OntRemoteService::class)->owned($nases->pluck('id')->all(), (int) $request->user()->id))
+                    ->map(fn ($lease) => app(\App\Services\OntRemoteService::class)->publicLease($lease))->values()->all()
+                : [],
         ]);
     }
 

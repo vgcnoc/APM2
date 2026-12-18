@@ -1,0 +1,294 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Radius\Nas;
+use App\Models\Radius\RadAcct;
+use App\Models\Router;
+use App\Models\User;
+use App\Support\NasAddress;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\ValidationException;
+
+/** One explicitly owned remote target per NAS. Never disconnects customer sessions. */
+class OntRemoteService
+{
+    public const COMMENT = 'Vizbill ONT';
+
+    // Accepted only to migrate our earlier dormant template, never custom ACLs.
+    public const LEGACY_ADMINS = 'VIZBILL-ONT-ADMINS';
+
+    public const PORT = 8088;
+
+    public static function permitted(?User $user): bool
+    {
+        return $user && ($user->isSuperAdmin() || $user->can('menu_routers') || $user->can('menu_radius_nas'));
+    }
+
+    public function owned(array $nasIds, int $userId): array
+    {
+        return collect($nasIds)->map(fn ($id) => Cache::get($this->key((int) $id)))
+            ->filter(fn ($lease) => is_array($lease) && (int) $lease['user_id'] === $userId)
+            ->values()->all();
+    }
+
+    public function open(int $sessionId, int $userId): array
+    {
+        $session = RadAcct::online()->fresh()->findOrFail($sessionId);
+        $matches = Nas::forCurrentCompany()->get()->filter(fn ($nas) => in_array($session->nasipaddress, $nas->accountingAddresses(), true));
+        abort_unless($matches->count() === 1, 404);
+        $nas = $matches->first();
+
+        return $this->locked($nas, function (RouterOsApiClient $api) use ($nas, $session, $userId) {
+            ['host' => $host, 'mode' => $mode] = $this->endpoint($nas);
+            $ip = (string) $session->framedipaddress;
+            $this->require($this->usableIp($ip) && $ip !== $host, 'IP pelanggan tidak valid untuk remote.');
+            $rule = $this->rule($api);
+            $this->checkPort($api, $rule['.id']);
+            $owner = Cache::get($this->key($nas->id));
+            $enabled = ! $this->isTrue($rule['disabled'] ?? 'false');
+            $this->require(! $enabled || (is_array($owner) && (int) $owner['user_id'] === $userId), 'Remote router sedang digunakan atau aktif di luar aplikasi. Tutup sesi remote sebelumnya terlebih dahulu.');
+            $this->require(! $owner || ((int) $owner['user_id'] === $userId && (int) $owner['session_id'] === (int) $session->radacctid && $owner['ip'] === $ip && $owner['host'] === $host), 'Satu router hanya dapat meremote satu tujuan. Tutup remote sebelumnya terlebih dahulu.');
+            $this->require(! $enabled || ($rule['to-addresses'] ?? '') === $ip, 'Tujuan NAT berubah di luar aplikasi. Tutup dan periksa rule terlebih dahulu.');
+            $previousHost = NasAddress::ip($rule['dst-address'] ?? null);
+            $this->require(empty($rule['dst-address']) || $previousHost !== null, 'Alamat masuk NAT menggunakan subnet atau alamat khusus. Periksa rule melalui Winbox.');
+            $this->require(! $enabled || $previousHost === $host, 'Alamat masuk NAT berubah saat remote aktif. Tutup remote terlebih dahulu.');
+            $live = $this->verifyLive($api, $session, $ip);
+            // Never forward to a router interface, even if accounting was corrupted.
+            $addresses = $api->command('/ip/address/print', ['.proplist' => 'address'])['rows'];
+            foreach ($addresses as $address) {
+                $this->require(explode('/', $address['address'] ?? '')[0] !== $ip, 'IP tujuan adalah alamat router, bukan perangkat pelanggan.');
+            }
+            $this->require(collect($addresses)->contains(fn ($address) => explode('/', $address['address'] ?? '')[0] === $host),
+                'IP koneksi NAS tidak terpasang pada interface router. Jika melalui NAT/CGNAT ISP, gunakan VPN atau siapkan pemetaan port khusus; tidak dibuka otomatis.');
+            $this->require(RadAcct::online()->fresh()->whereKey($session->radacctid)->where('framedipaddress', $ip)->exists(), 'Sesi pelanggan sudah berubah. Muat ulang daftar.');
+
+            $lease = ['nas_id' => (int) $nas->id, 'session_id' => (int) $session->radacctid,
+                'user_id' => $userId, 'ip' => $ip, 'host' => $host, 'mode' => $mode,
+                'url' => 'http://'.$host.':'.self::PORT, 'opened_at' => now()->toIso8601String(),
+                'watchdog' => $this->watchdog($live, $host, $ip)];
+            // Reserve before enabling; retain a failed reservation for safe recovery.
+            $this->require(Cache::forever($this->key($nas->id), $lease), 'Penyimpanan kepemilikan remote gagal.');
+            try {
+                if (! $enabled) {
+                    $this->clearConnections($api, $previousHost ?: $host, (string) ($rule['to-addresses'] ?? ''));
+                    $this->installWatchdog($api, $lease['watchdog']);
+                } else {
+                    $tasks = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
+                    $this->require(count($tasks) === 1 && ($tasks[0]['on-event'] ?? '') === $lease['watchdog']
+                        && ! $this->isTrue($tasks[0]['disabled'] ?? 'false'), 'Pengaman waktu remote tidak aktif. Tutup remote lalu buka kembali.');
+                }
+                $api->command('/ip/firewall/nat/set', ['.id' => $rule['.id'], 'dst-address' => $host,
+                    'src-address-list' => '', 'to-addresses' => $ip, 'disabled' => 'no']);
+            } catch (\Throwable $e) {
+                // A timeout can happen after the router applied a write. Keep the
+                // reservation so another admin cannot silently take over.
+                try {
+                    $api->command('/ip/firewall/nat/set', ['.id' => $rule['.id'], 'disabled' => 'yes']);
+                } catch (\Throwable) {
+                }
+                throw $e;
+            }
+
+            return $this->publicLease($lease);
+        });
+    }
+
+    public function close(int $nasId, int $userId): void
+    {
+        $nas = Nas::forCurrentCompany()->findOrFail($nasId);
+        $this->locked($nas, function (RouterOsApiClient $api) use ($nas, $userId) {
+            $lease = Cache::get($this->key($nas->id));
+            $this->require(is_array($lease) && (int) $lease['user_id'] === $userId, 'Sesi remote ini bukan milik Anda atau harus ditutup manual melalui Winbox.');
+            $rule = $this->rule($api);
+            // Disable before clearing only this remote flow, not all conntrack.
+            $api->command('/ip/firewall/nat/set', ['.id' => $rule['.id'], 'disabled' => 'yes']);
+            $this->clearConnections($api, $lease['host'], $lease['ip']);
+            $tasks = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
+            foreach ($tasks as $task) {
+                $this->require(($task['on-event'] ?? '') === ($lease['watchdog'] ?? null) && ($task['comment'] ?? '') === self::COMMENT,
+                    'Pengaman remote berubah di luar aplikasi. NAT sudah dinonaktifkan; periksa scheduler melalui Winbox.');
+                $api->command('/system/scheduler/remove', ['.id' => $task['.id']]);
+            }
+            $this->require(Cache::forget($this->key($nas->id)), 'Remote dinonaktifkan tetapi reservasi belum terhapus. Ulangi Tutup Remote.');
+        });
+    }
+
+    public function publicLease(array $lease): array
+    {
+        return array_intersect_key($lease, array_flip(['nas_id', 'session_id', 'ip', 'url', 'mode', 'opened_at']));
+    }
+
+    private function locked(Nas $nas, callable $callback): mixed
+    {
+        // Dedicated opt-in prevents independent primary/standby caches from both
+        // controlling the same router. Enable on ONE active application node only.
+        abort_unless(config('radius.ont_remote_enabled'), 403, 'Remote ONT belum diaktifkan pada server aplikasi ini.');
+        $router = Router::where('nas_id', $nas->id)->first();
+        abort_unless($router && (int) ($router->company_id ?: 1) === (int) ($nas->company_id ?: 1), 404);
+        ['host' => $host] = $this->endpoint($nas);
+        $this->require((bool) ($nas->api_user && $nas->api_password), 'Kredensial API router belum lengkap.');
+        $lock = Cache::lock($this->key($nas->id).':lock', 120);
+        $this->require($lock->get(), 'Router sedang memproses remote. Coba beberapa saat lagi.');
+        $api = app(RouterOsApiClient::class);
+        try {
+            $api->connect($host, (int) ($router->api_port ?: 8728), $nas->api_user, $nas->api_password);
+
+            return $callback($api);
+        } finally {
+            $api->close();
+            $lock->release();
+        }
+    }
+
+    private function rule(RouterOsApiClient $api): array
+    {
+        $rules = $api->command('/ip/firewall/nat/print', ['?comment' => self::COMMENT])['rows'];
+        $this->require(count($rules) === 1, 'Pasang tepat satu rule Vizbill ONT dari script terbaru terlebih dahulu.');
+        $rule = $rules[0];
+        foreach (['chain' => 'dstnat', 'action' => 'dst-nat', 'protocol' => 'tcp', 'dst-port' => (string) self::PORT,
+            'to-ports' => '80', 'dst-address-type' => 'local'] as $key => $value) {
+            $this->require(($rule[$key] ?? null) === $value, 'Rule Vizbill ONT berbeda dari konfigurasi standar (TCP 8088 ke 80). Periksa melalui Winbox.');
+        }
+        $this->require(in_array($rule['src-address-list'] ?? '', ['', self::LEGACY_ADMINS], true), 'Rule Vizbill ONT menggunakan pembatasan IP khusus. Periksa melalui Winbox; konfigurasi khusus tidak dihapus otomatis.');
+        $this->require(! empty($rule['.id']) && ! $this->isTrue($rule['dynamic'] ?? 'false') && ! $this->isTrue($rule['invalid'] ?? 'false'), 'Rule Vizbill ONT tidak valid.');
+
+        return $rule;
+    }
+
+    private function endpoint(Nas $nas): array
+    {
+        $vpn = trim((string) $nas->vpn_ip) !== '';
+        // Match existing NAS/API transport. An invalid configured VPN must NOT
+        // silently fall back to public management access.
+        $host = NasAddress::ip($vpn ? $nas->vpn_ip : $nas->nasname);
+        $this->require((bool) ($host && $this->usableIp($host)), $vpn
+            ? 'IP VPN NAS tidak valid. Perbaiki koneksi VPN; tidak dialihkan otomatis ke IP publik.'
+            : 'IP NAS langsung tidak valid untuk remote ONT IPv4.');
+
+        return ['host' => $host, 'mode' => $vpn ? 'vpn' : 'public'];
+    }
+
+    private function checkPort(RouterOsApiClient $api, string $ruleId): void
+    {
+        $services = $api->command('/ip/service/print', ['?port' => (string) self::PORT, '.proplist' => 'port,disabled'])['rows'];
+        foreach ($services as $service) {
+            $this->require($this->isTrue($service['disabled'] ?? 'false') || (string) ($service['port'] ?? '') !== (string) self::PORT,
+                'Port 8088 sedang digunakan layanan router. Periksa melalui Winbox; layanan tersebut tidak diubah otomatis.');
+        }
+        $rules = $api->command('/ip/firewall/nat/print', ['?chain' => 'dstnat', '.proplist' => '.id,chain,protocol,dst-port,disabled'])['rows'];
+        foreach ($rules as $rule) {
+            if (($rule['.id'] ?? '') === $ruleId || $this->isTrue($rule['disabled'] ?? 'false') || ($rule['chain'] ?? '') !== 'dstnat'
+                || ! in_array($rule['protocol'] ?? '', ['', 'tcp', '6'], true)) {
+                continue;
+            }
+            // Explicit overlapping ports/ranges only; catch-all Hotspot jump rules
+            // use separate interface predicates and must not be modified here.
+            foreach (explode(',', $rule['dst-port'] ?? '') as $range) {
+                $bounds = explode('-', trim($range));
+                if (ctype_digit($bounds[0]) && (! isset($bounds[1]) || ctype_digit($bounds[1]))) {
+                    $this->require((int) $bounds[0] > self::PORT || (int) ($bounds[1] ?? $bounds[0]) < self::PORT,
+                        'Port 8088 bertabrakan dengan rule NAT lain. Periksa melalui Winbox; rule tersebut tidak diubah otomatis.');
+                }
+            }
+        }
+    }
+
+    private function verifyLive(RouterOsApiClient $api, RadAcct $session, string $ip): array
+    {
+        $ppp = $api->command('/ppp/active/print', ['?name' => $session->username, '.proplist' => '.id,name,address,caller-id'])['rows'];
+        $found = collect($ppp)->first(fn ($row) => ($row['name'] ?? '') === $session->username && ($row['address'] ?? '') === $ip);
+        $menu = '/ppp active';
+        if (! $found) {
+            $menu = '/ip hotspot active';
+            $hotspot = $api->command('/ip/hotspot/active/print', ['?user' => $session->username, '.proplist' => '.id,user,address,mac-address'])['rows'];
+            $found = collect($hotspot)->first(fn ($row) => ($row['user'] ?? '') === $session->username && ($row['address'] ?? '') === $ip
+                && $session->callingstationid && strcasecmp($row['mac-address'] ?? '', $session->callingstationid) === 0);
+        }
+        $this->require((bool) $found, 'IP/username tidak cocok dengan sesi aktif di MikroTik. Muat ulang daftar sebelum remote.');
+        $this->require((bool) preg_match('/^\*[A-Fa-f0-9]+$/D', $found['.id'] ?? ''), 'Identitas sesi MikroTik tidak valid.');
+
+        return ['menu' => $menu, 'id' => $found['.id'], 'username' => (string) $session->username,
+            'user_field' => $menu === '/ppp active' ? 'name' : 'user'];
+    }
+
+    /** Router-local timeout works even if the web server/browser disappears. */
+    private function watchdog(array $live, string $host, string $target): string
+    {
+        return ':local task [/system scheduler find where name="VIZBILL-ONT-WATCH"]; '
+            .':local live false; :do { :if ((['.$live['menu'].' get '.$live['id'].' address] = "'.$target.'") && (['.$live['menu'].' get '.$live['id'].' '.$live['user_field'].'] = '.$this->quote($live['username']).')) do={ :set live true } } on-error={}; '
+            .':if (([/system scheduler get $task run-count] >= 30) || (!$live)) do={ '
+            .'/ip firewall nat disable [find where comment="Vizbill ONT"]; '
+            .':foreach c in=[/ip firewall connection find where protocol=tcp dst-address="'.$host.':'.self::PORT.'" reply-src-address="'.$target.':80" dstnat=yes] do={ '
+            .'/ip firewall connection remove $c }; '
+            .'/system scheduler remove $task };';
+    }
+
+    private function installWatchdog(RouterOsApiClient $api, string $source): void
+    {
+        $tasks = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
+        $this->require(count($tasks) === 0, 'Scheduler VIZBILL-ONT-WATCH sudah ada. Tutup sesi sebelumnya atau periksa melalui Winbox.');
+        $clock = $api->command('/system/clock/print')['rows'][0] ?? [];
+        $this->require(! empty($clock['date']), 'Tanggal router tidak terbaca.');
+        $api->command('/system/scheduler/add', ['name' => 'VIZBILL-ONT-WATCH', 'comment' => self::COMMENT,
+            'start-date' => $clock['date'], 'start-time' => '00:00:00', 'interval' => '00:00:10',
+            'policy' => 'read,write,test', 'on-event' => $source, 'disabled' => 'no']);
+    }
+
+    private function clearConnections(RouterOsApiClient $api, string $host, string $target): void
+    {
+        $connections = $api->command('/ip/firewall/connection/print', ['?protocol' => 'tcp', '?dst-address' => $host.':'.self::PORT,
+            '.proplist' => '.id,protocol,dst-address,src-address,reply-src-address,dstnat'])['rows'];
+        foreach ($connections as $connection) {
+            if (($connection['protocol'] ?? '') === 'tcp' && ($connection['dst-address'] ?? '') === $host.':'.self::PORT
+                && ($connection['reply-src-address'] ?? '') === $target.':80' && $this->isTrue($connection['dstnat'] ?? 'false')
+                && ! empty($connection['.id'])) {
+                $api->command('/ip/firewall/connection/remove', ['.id' => $connection['.id']]);
+            }
+        }
+    }
+
+    private function usableIp(string $ip): bool
+    {
+        if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            return false;
+        }
+        $parts = array_map('intval', explode('.', $ip));
+
+        return $parts[0] > 0 && $parts[0] < 224 && $parts[0] !== 127 && ! ($parts[0] === 169 && $parts[1] === 254)
+            && $ip !== '255.255.255.255';
+    }
+
+    private function isTrue(mixed $value): bool
+    {
+        return in_array($value, [true, 'true', 'yes', '1', 1], true);
+    }
+
+    private function quote(string $value): string
+    {
+        // RouterOS strings also interpolate $, unlike JSON strings. Encode all
+        // controls rather than allowing subscriber data to become script code.
+        $escaped = '';
+        foreach (str_split($value) as $byte) {
+            $escaped .= match (true) {
+                ord($byte) < 32 || ord($byte) === 127 => '\\'.strtoupper(bin2hex($byte)),
+                in_array($byte, ['\\', '"', '$'], true) => '\\'.$byte,
+                default => $byte,
+            };
+        }
+
+        return '"'.$escaped.'"';
+    }
+
+    private function key(int $nasId): string
+    {
+        return 'vizbill:ont-remote:nas:'.$nasId;
+    }
+
+    private function require(bool $condition, string $message): void
+    {
+        if (! $condition) {
+            throw ValidationException::withMessages(['remote' => $message]);
+        }
+    }
+}

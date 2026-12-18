@@ -1041,6 +1041,10 @@ Route::middleware(['auth'])->group(function () {
                 ->withoutMiddleware(['permission:menu_routers|menu_radius_nas'])
                 ->middleware(['permission:menu_routers|menu_radius_nas|menu_radius_online_users'])
                 ->name('online-users.index');
+            Route::post('online-users/ont-remote/open', [\App\Http\Controllers\Radius\OntRemoteController::class, 'open'])
+                ->middleware('throttle:12,1')->name('online-users.ont-remote.open');
+            Route::post('online-users/ont-remote/close', [\App\Http\Controllers\Radius\OntRemoteController::class, 'close'])
+                ->middleware('throttle:12,1')->name('online-users.ont-remote.close');
             Route::post('online-users/disconnect', [\App\Http\Controllers\Radius\OnlineUserController::class, 'disconnect'])
                 ->withoutMiddleware(['permission:menu_routers|menu_radius_nas', 'company_module:network'])
                 ->middleware(['permission:menu_routers|menu_radius_nas|menu_customers_online|customers_active_suspend|menu_vouchers_monitoring|voucher_monitoring_btn_kick'])

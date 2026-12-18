@@ -1,6 +1,15 @@
 <template>
     <AppLayout title="Pengguna Online (VizBillRadius)">
         <div class="max-w-[1600px] w-full mx-auto space-y-6 font-sans px-4 sm:px-6 lg:px-8 py-6">
+            <div v-if="remoteSessions.length" class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 space-y-3">
+                <p>Remote mengikuti koneksi NAS: VPN atau IP publik. Untuk VPN, komputer perlu rute ke VPN tersebut. Batas waktu sekitar 5 menit; tutup remote sebelum mengganti pelanggan. ONT harus mengizinkan HTTP port 80 pada IP sesi ini.</p>
+                <div v-for="remote in remoteSessions" :key="remote.nas_id" class="flex flex-wrap items-center gap-3">
+                    <span class="font-mono">{{ remote.ip }}</span>
+                    <span>{{ remote.mode === 'public' ? 'IP Publik / Langsung' : 'VPN' }}</span>
+                    <a :href="remote.url" target="_blank" rel="noopener noreferrer" class="font-bold text-indigo-700 underline">Buka Remote ONT ↗</a>
+                    <button type="button" @click="closeOntRemote(remote)" :disabled="remoteBusy" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 font-bold text-rose-700 disabled:opacity-50">Tutup Remote</button>
+                </div>
+            </div>
             <!-- Flash message banner -->
             <div v-if="$page.props.flash?.success" class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between shadow-xs">
                 <div class="flex items-center gap-2">
@@ -253,7 +262,10 @@
                                 <!-- Alamat IP & Router NAS -->
                                 <td class="px-6 py-4">
                                     <div class="space-y-0.5">
-                                        <div class="text-xs font-mono font-black text-indigo-700">
+                                        <button v-if="can_remote_ont && user.framedipaddress" type="button" @click="openOntRemote(user)" :disabled="remoteBusy" title="Remote ONT mengikuti koneksi NAS (VPN/IP publik), TCP 8088 → 80" class="text-xs font-mono font-black text-indigo-700 underline decoration-dotted disabled:opacity-50">
+                                            {{ user.framedipaddress }} ↗
+                                        </button>
+                                        <div v-else class="text-xs font-mono font-black text-indigo-700">
                                             {{ user.framedipaddress || '-' }}
                                         </div>
                                         <div class="text-[11px] text-slate-500 font-medium flex items-center gap-1 font-mono">
@@ -376,6 +388,7 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 import { router, Link } from '@inertiajs/vue3';
 import Swal from 'sweetalert2';
+import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
 const props = defineProps({
@@ -383,7 +396,53 @@ const props = defineProps({
     stats: Object,
     nases: Array,
     filters: Object,
+    can_remote_ont: Boolean,
+    ont_remotes: { type: Array, default: () => [] },
 });
+
+const remoteSessions = ref([...props.ont_remotes]);
+const remoteBusy = ref(false);
+
+function remoteError(error) {
+    const data = error.response?.data;
+    return data?.errors?.remote?.[0] || data?.message || 'Remote gagal diproses. Periksa koneksi aplikasi dan MikroTik.';
+}
+
+async function openOntRemote(user) {
+    if (remoteBusy.value) return;
+    const nas = props.nases?.find(item => [item.vpn_ip, item.nasname].some(ip => String(ip || '').trim().split('/')[0] === user.nasipaddress));
+    const transportNotice = nas && !nas.vpn_ip
+        ? 'Menggunakan IP NAS langsung. Tanpa pembatasan IP sumber, port remote dapat diakses dari internet selama terbuka.'
+        : 'Mengikuti jalur VPN NAS. Komputer perlu memiliki rute ke IP VPN router.';
+    const confirmation = await Swal.fire({
+        title: 'Siapkan Remote ONT?',
+        text: `Tujuan ${user.framedipaddress}. ${transportNotice} Satu router hanya untuk satu remote. ONT harus membuka HTTP port 80.`,
+        icon: 'question', showCancelButton: true, confirmButtonText: 'Siapkan Remote', cancelButtonText: 'Batal',
+    });
+    if (!confirmation.isConfirmed || remoteBusy.value) return;
+    remoteBusy.value = true;
+    try {
+        const { data } = await axios.post('/radius/online-users/ont-remote/open', { session_id: user.radacctid });
+        remoteSessions.value = [...remoteSessions.value.filter(item => item.nas_id !== data.nas_id), data];
+        await Swal.fire({ title: 'Remote disiapkan', text: 'Klik “Buka Remote ONT” pada panel di atas. Remote ditutup otomatis sekitar 5 menit atau ketika sesi pelanggan berakhir. Tutup Remote sebelum memilih tujuan lain.', icon: 'success' });
+    } catch (error) {
+        // A response may be lost after a router write. Reload persisted ownership
+        // so the admin can still close the reserved remote safely.
+        router.reload({ only: ['ont_remotes'], onSuccess: page => { remoteSessions.value = page.props.ont_remotes || []; } });
+        await Swal.fire({ title: 'Remote belum siap', text: remoteError(error), icon: 'error' });
+    } finally { remoteBusy.value = false; }
+}
+
+async function closeOntRemote(remote) {
+    if (remoteBusy.value) return;
+    remoteBusy.value = true;
+    try {
+        await axios.post('/radius/online-users/ont-remote/close', { nas_id: remote.nas_id });
+        remoteSessions.value = remoteSessions.value.filter(item => item.nas_id !== remote.nas_id);
+    } catch (error) {
+        await Swal.fire({ title: 'Remote belum tertutup', text: remoteError(error), icon: 'error' });
+    } finally { remoteBusy.value = false; }
+}
 
 // Search & Filter State
 const searchQuery = ref(props.filters?.search || '');

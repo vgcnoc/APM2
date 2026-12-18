@@ -133,6 +133,39 @@ function quote(value) {
     return '"' + rosEscape(value) + '"';
 }
 
+// ONT preparation must also work on an empty NAT table and retain Hotspot rules.
+function addOntNatFirst(menu, settings) {
+    const existing = `[${menu} find where dynamic=no]`;
+    return `:if ([:len ${existing}] > 0) do={ ${menu} add ${settings} place-before=[:pick ${existing} 0] } else={ ${menu} add ${settings} };`;
+}
+
+function ontRemoteNatPreflight() {
+    return [
+        ':local vizbillOntNatIds [/ip firewall nat find where comment="Vizbill ONT"];',
+        ':if ([:len $vizbillOntNatIds] > 1) do={ :error "Script dibatalkan: rule Vizbill ONT duplikat. Belum ada perubahan." };',
+        ':if ([:len $vizbillOntNatIds] = 1) do={ :if (([/ip firewall nat get $vizbillOntNatIds chain] != "dstnat") || ([/ip firewall nat get $vizbillOntNatIds action] != "dst-nat") || ([/ip firewall nat get $vizbillOntNatIds protocol] != "tcp") || ([/ip firewall nat get $vizbillOntNatIds dst-port] != "8088") || ([/ip firewall nat get $vizbillOntNatIds to-ports] != "80") || ([/ip firewall nat get $vizbillOntNatIds dst-address-type] != "local") || (([/ip firewall nat get $vizbillOntNatIds src-address-list] != "") && ([/ip firewall nat get $vizbillOntNatIds src-address-list] != "VIZBILL-ONT-ADMINS"))) do={ :error "Script dibatalkan: rule Vizbill ONT berbeda dari standar. Periksa manual; belum ada perubahan." } };',
+    ];
+}
+
+function ontRemoteNatBody() {
+    return [
+        '# Remote ONT HTTP: TCP port masuk 8088 -> port ONT 80; tidak mengambil port WebFig.',
+        '# Rule baru NONAKTIF. 192.0.2.1 hanya placeholder, bukan IP pelanggan.',
+        '# Tanpa batasan IP sumber. Mode publik dapat diakses siapa saja selama remote dibuka.',
+        '# Aksi remote mengikuti IP VPN/NAS, memverifikasi sesi, lalu mengisi dst-address dan to-addresses.',
+        ':if ([:len $vizbillOntNatIds] = 0) do={',
+        '  ' + addOntNatFirst('/ip firewall nat', 'chain=dstnat action=dst-nat protocol=tcp dst-port=8088 dst-address-type=local to-addresses=192.0.2.1 to-ports=80 disabled=yes comment="Vizbill ONT"'),
+        '} else={ :put "Vizbill ONT sudah ada: tujuan dan status rule dipertahankan. Jalur dan ACL bawaan lama disesuaikan saat aksi remote aplikasi." };',
+    ];
+}
+
+// Standalone preparation avoids reinstalling VPN/RADIUS on an existing router.
+// No inbound management access is enabled before the app validates its target.
+export function buildOntRemoteNatScript() {
+    return ['# VIZBILL - PERSIAPAN DST-NAT REMOTE ONT', '{',
+        ...ontRemoteNatPreflight(), ...ontRemoteNatBody(), '}'].join('\n');
+}
+
 export function isIpAddress(value) {
     const str = String(value ?? '').trim();
     if (!str || /[\s/]/.test(str)) return false;
@@ -381,6 +414,8 @@ export function buildRouterOsScript({
     L.push(`# ${osProfile.note}`);
     L.push(`# Periksa versi router dengan /system resource print; pilih Otomatis untuk deteksi cerdas v6 & v7.`);
     L.push(`#############################################################`);
+    L.push('{');
+    L.push(...ontRemoteNatPreflight());
     L.push(`/system identity set name=${quote(name)};`);
     L.push(`/ip dns set allow-remote-requests=yes;`);
     L.push(``);
@@ -447,6 +482,10 @@ export function buildRouterOsScript({
     L.push(`/ip firewall filter add action=drop chain=forward comment=VIZBILLISOLIR dst-address-list=!VIZBILLBYPASS protocol=tcp src-address-list=VIZBILLISOLIR;`);
     L.push(``);
 
+    L.push(`### REMOTE ONT - TCP 8088 KE 80 (NONAKTIF SAMPAI AKSI REMOTE) ###`);
+    L.push(...ontRemoteNatBody());
+    L.push('');
+
     if (vpnOn) {
         L.push(`### 7. VPN OPENVPN UTAMA${backupOn ? ' + L2TP/IPSEC CADANGAN' : ''} KE SERVER VIZBILL ###`);
         if (osProfile.major === 6 && osProfile.minorRange === 'legacy') {
@@ -493,6 +532,7 @@ export function buildRouterOsScript({
     L.push(`#   Username API  : ${rosEscape(apiUser)}`);
     L.push(`#   Password API  : ${rosEscape(apiPass)}`);
 
+    L.push('}');
     const script = L.join('\n');
     return force ? buildForceRouterScript({ script, nas: nasItem, osVersion }) : script;
 }
@@ -554,6 +594,7 @@ export function buildForceRouterScript({ script, nas, osVersion }) {
         ':if (!($vizbillRosVersion ~ ' + quote(versionPattern) + ')) do={ :error "FORCE dibatalkan: kelompok RouterOS tidak sesuai. Belum ada konfigurasi yang dihapus." };',
         ':local vizbillApiIds [/user find name=' + quote(apiUser) + '];',
         ':if ([:len $vizbillApiIds] > 0) do={ :if ([/user get $vizbillApiIds group] != "VIZBILL-API") do={ :error "FORCE dibatalkan: akun API yang sama bukan milik grup VIZBILL-API. Belum ada konfigurasi yang dihapus." } };',
+        ...ontRemoteNatPreflight(),
         '### HAPUS HANYA ENTRI INTEGRASI DENGAN NAMA/KOMENTAR KHUSUS VIZBILL ###',
         '/system scheduler remove [find name="vizbillfailovervpn"];',
         '/ip route remove [find comment="STATIC ROUTE BY VIZBILL"];',

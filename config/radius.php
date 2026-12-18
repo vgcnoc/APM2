@@ -25,6 +25,10 @@ return [
     // Timeout koneksi & baca socket RouterOS API (detik)
     'api_timeout' => (float) env('RADIUS_API_TIMEOUT', 3.0),
 
+    // Enable only on the active web node. Remote follows NAS VPN/direct IP,
+    // without a source-IP allowlist while the remote session is open.
+    'ont_remote_enabled' => env('RADIUS_ONT_REMOTE_ENABLED', false),
+
     // Perintah untuk restart FreeRADIUS setelah NAS berubah (butuh sudoers untuk www-data)
     'restart_command' => env('RADIUS_RESTART_COMMAND', 'sudo -n /usr/bin/systemctl restart freeradius'),
     'check_command' => env('RADIUS_CHECK_COMMAND', 'sudo -n /usr/sbin/freeradius -C -l stdout'),

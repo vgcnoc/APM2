@@ -288,6 +288,7 @@
                             </span>
 
                             <div class="flex flex-wrap items-center gap-2">
+                                <OntRemotePreparationButton />
                                 <button v-if="generatedScript && props.vpn?.enabled && props.vpn?.endpoints?.length === 2" type="button"
                                     @click="toggleFailoverScript" :aria-pressed="isFailoverOnly"
                                     class="px-3.5 py-1.5 rounded-xl text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 hover:bg-sky-100">
@@ -754,6 +755,7 @@ import axios from 'axios';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { buildRouterOsScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
+import OntRemotePreparationButton from '@/Components/OntRemotePreparationButton.vue';
 
 const props = defineProps({
     nas: Object,

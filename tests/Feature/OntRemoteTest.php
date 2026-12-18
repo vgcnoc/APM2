@@ -1,0 +1,455 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Radius\Nas;
+use App\Models\Radius\RadAcct;
+use App\Models\Router;
+use App\Models\User;
+use App\Services\OntRemoteService;
+use App\Services\RouterOsApiClient;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
+
+class OntRemoteTest extends TestCase
+{
+    private array $calls = [];
+
+    private array $rules;
+
+    private array $ppp;
+
+    private array $hotspot = [];
+
+    private array $tasks = [];
+
+    private array $connections = [];
+
+    private array $services = [];
+
+    private array $otherNatRules = [];
+
+    private array $routerAddresses = [['address' => '10.9.0.10/24'], ['address' => '203.0.113.10/32']];
+
+    private string $expectedApiHost = '10.9.0.10';
+
+    private ?string $failPath = null;
+
+    private Nas $nas;
+
+    private RadAcct $session;
+
+    private OntRemoteService $service;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:',
+            'radius.connection' => 'sqlite', 'cache.default' => 'array', 'session.driver' => 'array',
+            'radius.ont_remote_enabled' => true, 'radius.interim_interval' => 60]);
+        DB::purge('sqlite');
+        $this->app->instance('forced_company_id', 1);
+        $this->withoutMiddleware();
+        Carbon::setTestNow(Carbon::parse('2026-12-18 10:00:00'));
+        Schema::create('nas', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('company_id')->nullable();
+            foreach (['nasname', 'vpn_ip', 'api_user', 'api_password'] as $column) {
+                $t->string($column)->nullable();
+            }
+        });
+        Schema::create('routers', function (Blueprint $t) {
+            $t->id();
+            $t->integer('company_id')->nullable();
+            $t->integer('nas_id');
+            $t->integer('api_port')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('radacct', function (Blueprint $t) {
+            $t->increments('radacctid');
+            foreach (['username', 'nasipaddress', 'framedipaddress', 'callingstationid'] as $column) {
+                $t->string($column)->nullable();
+            }
+            foreach (['acctstarttime', 'acctupdatetime', 'acctstoptime'] as $column) {
+                $t->dateTime($column)->nullable();
+            }
+        });
+        $this->nas = Nas::create(['company_id' => 1, 'nasname' => '203.0.113.10', 'vpn_ip' => '10.9.0.10', 'api_user' => 'test', 'api_password' => 'own-test-password']);
+        Router::create(['company_id' => 1, 'nas_id' => $this->nas->id, 'api_port' => 8728]);
+        $this->session = RadAcct::create(['username' => 'TEST @realm', 'nasipaddress' => '10.9.0.10', 'framedipaddress' => '10.12.0.20',
+            'callingstationid' => 'AA:BB:CC:DD:EE:FF', 'acctstarttime' => now()->subHour(), 'acctupdatetime' => now()]);
+        $this->rules = [['.id' => '*A', 'chain' => 'dstnat', 'action' => 'dst-nat', 'protocol' => 'tcp', 'dst-port' => '8088',
+            'to-ports' => '80', 'dst-address-type' => 'local', 'src-address-list' => '',
+            'disabled' => 'true', 'to-addresses' => '192.0.2.1']];
+        $this->ppp = [['.id' => '*B', 'name' => 'TEST @realm', 'address' => '10.12.0.20']];
+        $api = \Mockery::mock(RouterOsApiClient::class);
+        $api->shouldReceive('connect')->andReturnUsing(function ($host, $port) {
+            $this->assertSame($this->expectedApiHost, $host);
+            $this->assertSame(8728, $port);
+        });
+        $api->shouldReceive('close')->andReturnNull();
+        $api->shouldReceive('command')->andReturnUsing(function ($path, $params = []) {
+            $this->calls[] = [$path, $params];
+            if ($this->failPath === $path) {
+                throw new \RuntimeException('synthetic API timeout');
+            }
+            $rows = match ($path) {
+                '/ip/firewall/nat/print' => isset($params['?comment']) ? $this->rules : array_merge($this->rules, $this->otherNatRules),
+                '/ip/service/print' => $this->services,
+                '/ppp/active/print' => $this->ppp,
+                '/ip/hotspot/active/print' => $this->hotspot,
+                '/ip/address/print' => $this->routerAddresses,
+                '/ip/firewall/connection/print' => $this->connections,
+                '/system/scheduler/print' => $this->tasks,
+                '/system/clock/print' => [['date' => 'dec/18/2026']],
+                default => [],
+            };
+            if ($path === '/ip/firewall/nat/set') {
+                $this->rules[0] = array_merge($this->rules[0], $params);
+            }
+            if ($path === '/system/scheduler/add') {
+                $this->tasks[] = array_merge(['.id' => '*C'], $params);
+            }
+            if ($path === '/system/scheduler/remove') {
+                $this->tasks = [];
+            }
+
+            return ['rows' => $rows, 'done' => []];
+        });
+        $this->app->instance(RouterOsApiClient::class, $api);
+        $this->service = app(OntRemoteService::class);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function open(int $user = 7): array
+    {
+        return $this->service->open($this->session->radacctid, $user);
+    }
+
+    private function rejected(callable $work, string $message): void
+    {
+        try {
+            $work();
+            $this->fail('Expected rejection');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString($message, $e->errors()['remote'][0]);
+        }
+    }
+
+    private function writes(string $path): array
+    {
+        return array_values(array_filter($this->calls, fn ($call) => $call[0] === $path));
+    }
+
+    public function test_open_uses_verified_session_ip_vpn_url_and_scoped_scheduler(): void
+    {
+        $result = $this->open();
+        $this->assertSame('http://10.9.0.10:8088', $result['url']);
+        $this->assertSame('vpn', $result['mode']);
+        $this->assertSame('10.12.0.20', $this->rules[0]['to-addresses']);
+        $this->assertSame('10.9.0.10', $this->rules[0]['dst-address']);
+        $this->assertSame('no', $this->rules[0]['disabled']);
+        $this->assertArrayNotHasKey('user_id', $result);
+        $this->assertArrayNotHasKey('admins', $result);
+        $task = $this->writes('/system/scheduler/add')[0][1];
+        $this->assertSame('00:00:10', $task['interval']);
+        $this->assertStringContainsString('run-count] >= 30', $task['on-event']);
+        $this->assertStringContainsString('/ppp active get *B address', $task['on-event']);
+        $this->assertStringNotContainsString('$src', $task['on-event']);
+        $this->assertStringContainsString('name] = "TEST @realm"', $task['on-event']);
+        $this->assertCount(1, $this->service->owned([$this->nas->id], 7));
+        $this->assertCount(0, $this->service->owned([$this->nas->id], 8));
+    }
+
+    public function test_other_operator_cannot_retarget_or_close(): void
+    {
+        $this->open();
+        $this->calls = [];
+        $this->rejected(fn () => $this->open(8), 'sedang digunakan');
+        $this->rejected(fn () => $this->service->close($this->nas->id, 8), 'bukan milik');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+    }
+
+    public function test_owner_must_close_before_switching_target(): void
+    {
+        $this->open();
+        $this->session->update(['framedipaddress' => '10.12.0.21']);
+        $this->rejected(fn () => $this->open(), 'Tutup remote sebelumnya');
+    }
+
+    public function test_same_owner_can_reopen_without_resetting_watchdog(): void
+    {
+        $this->open();
+        $this->open();
+        $this->assertCount(1, $this->writes('/system/scheduler/add'));
+    }
+
+    public function test_source_allowlist_is_not_required_or_queried(): void
+    {
+        $this->open();
+        $this->assertSame('', $this->rules[0]['src-address-list']);
+        $this->assertSame([], $this->writes('/ip/firewall/address-list/print'));
+    }
+
+    public function test_wrong_missing_or_duplicate_rule_is_never_replaced(): void
+    {
+        $valid = $this->rules;
+        foreach ([[], [$valid[0], $valid[0]], [array_merge($valid[0], ['chain' => 'srcnat'])], [array_merge($valid[0], ['dst-port' => '80'])]] as $rules) {
+            $this->rules = $rules;
+            $this->rejected(fn () => $this->open(), count($rules) !== 1 ? 'tepat satu' : 'konfigurasi standar');
+        }
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+    }
+
+    public function test_enabled_unowned_rule_is_not_taken_over(): void
+    {
+        $this->rules[0]['disabled'] = 'false';
+        $this->rejected(fn () => $this->open(), 'sedang digunakan');
+    }
+
+    public function test_ip_must_match_live_session_and_not_router_interface(): void
+    {
+        $this->ppp[0]['address'] = '10.12.0.21';
+        $this->rejected(fn () => $this->open(), 'tidak cocok');
+        $this->ppp[0]['address'] = '10.12.0.20';
+        $this->routerAddresses = [['address' => '10.12.0.20/24']];
+        $this->rejected(fn () => $this->open(), 'alamat router');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+    }
+
+    public function test_hotspot_requires_exact_ip_and_mac(): void
+    {
+        $this->ppp = [];
+        $this->hotspot = [['.id' => '*D', 'user' => 'TEST @realm', 'address' => '10.12.0.20', 'mac-address' => '00:00:00:00:00:00']];
+        $this->rejected(fn () => $this->open(), 'tidak cocok');
+        $this->hotspot[0]['mac-address'] = 'aa:bb:cc:dd:ee:ff';
+        $this->open();
+        $this->assertStringContainsString('/ip hotspot active get *D address', $this->tasks[0]['on-event']);
+    }
+
+    public function test_scheduler_name_collision_prevents_enabling_nat(): void
+    {
+        $this->tasks = [['.id' => '*E', 'name' => 'VIZBILL-ONT-WATCH', 'on-event' => 'other-config']];
+        $this->rejected(fn () => $this->open(), 'Scheduler');
+        $this->assertSame('yes', $this->rules[0]['disabled']);
+    }
+
+    public function test_close_removes_only_exact_remote_connections_and_keeps_customer_online(): void
+    {
+        $this->open();
+        $connection = ['.id' => '*F', 'protocol' => 'tcp', 'dst-address' => '10.9.0.10:8088', 'reply-src-address' => '10.12.0.20:80', 'src-address' => '10.9.1.2:50000', 'dstnat' => 'true'];
+        $this->connections = [$connection, array_merge($connection, ['.id' => '*10', 'dst-address' => '10.9.0.10:8728']),
+            array_merge($connection, ['.id' => '*11', 'src-address' => '10.9.1.3:50000']),
+            array_merge($connection, ['.id' => '*12', 'reply-src-address' => '10.12.0.21:80'])];
+        $this->service->close($this->nas->id, 7);
+        $this->assertSame([['/ip/firewall/connection/remove', ['.id' => '*F']], ['/ip/firewall/connection/remove', ['.id' => '*11']]], $this->writes('/ip/firewall/connection/remove'));
+        $this->assertSame('yes', $this->rules[0]['disabled']);
+        $this->assertCount(0, $this->service->owned([$this->nas->id], 7));
+        $this->assertSame([], $this->writes('/ppp/active/remove'));
+        $this->assertSame([], $this->writes('/ip/hotspot/active/remove'));
+        $this->assertNotNull($this->session->fresh());
+    }
+
+    public function test_timeout_preserves_reservation_and_attempts_safe_disable(): void
+    {
+        $this->failPath = '/ip/firewall/nat/set';
+        try {
+            $this->open();
+            $this->fail('Expected timeout');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('synthetic API timeout', $e->getMessage());
+        }
+        $this->assertCount(1, $this->service->owned([$this->nas->id], 7));
+        $this->assertSame('yes', $this->writes('/ip/firewall/nat/set')[1][1]['disabled']);
+        $this->assertCount(1, $this->tasks);
+    }
+
+    public function test_close_api_failure_keeps_owner_for_retry(): void
+    {
+        $this->open();
+        $this->failPath = '/ip/firewall/connection/print';
+        try {
+            $this->service->close($this->nas->id, 7);
+            $this->fail('Expected timeout');
+        } catch (\RuntimeException) {
+        }
+        $this->assertSame('yes', $this->rules[0]['disabled']);
+        $this->assertCount(1, $this->service->owned([$this->nas->id], 7));
+    }
+
+    public function test_busy_lock_refuses_second_mutation(): void
+    {
+        $lock = Cache::lock('vizbill:ont-remote:nas:'.$this->nas->id.':lock', 120);
+        $this->assertTrue($lock->get());
+        try {
+            $this->rejected(fn () => $this->open(), 'sedang memproses');
+        } finally {
+            $lock->release();
+        }
+        $this->assertSame([], $this->calls);
+    }
+
+    public function test_expired_session_is_not_remoteable(): void
+    {
+        $this->session->update(['acctupdatetime' => now()->subHour()]);
+        $this->expectException(ModelNotFoundException::class);
+        $this->open();
+    }
+
+    public function test_cross_company_nas_is_not_remoteable(): void
+    {
+        $this->nas->update(['company_id' => 2]);
+        Router::withoutGlobalScopes()->where('nas_id', $this->nas->id)->update(['company_id' => 2]);
+        $this->expectException(HttpException::class);
+        $this->open();
+    }
+
+    public function test_bad_legacy_cross_company_link_is_rejected(): void
+    {
+        $this->nas->update(['company_id' => 2]);
+        $this->expectException(HttpException::class);
+        $this->open();
+    }
+
+    public function test_feature_requires_active_node_opt_in(): void
+    {
+        config(['radius.ont_remote_enabled' => false]);
+        $this->expectException(HttpException::class);
+        $this->open();
+    }
+
+    public function test_controller_rejects_read_only_operator(): void
+    {
+        $user = \Mockery::mock(User::class)->makePartial();
+        $user->forceFill(['id' => 7, 'company_id' => 1]);
+        $user->shouldReceive('isSuperAdmin')->andReturnFalse();
+        $user->shouldReceive('can')->andReturnFalse();
+        $this->actingAs($user)->postJson('/radius/online-users/ont-remote/open', ['session_id' => $this->session->radacctid])->assertForbidden();
+        $this->assertSame([], $this->calls);
+    }
+
+    public function test_routes_only_allow_post_and_retain_network_management_permission(): void
+    {
+        foreach (['open', 'close'] as $action) {
+            $route = app('router')->getRoutes()->getByName('radius.online-users.ont-remote.'.$action);
+            $this->assertSame(['POST'], $route->methods());
+            $this->assertContains('permission:menu_routers|menu_radius_nas', $route->gatherMiddleware());
+            $this->assertContains('company_module:network', $route->gatherMiddleware());
+        }
+    }
+
+    public function test_watchdog_escapes_subscriber_name_as_data_not_router_commands(): void
+    {
+        $username = "test\"; :error \$bad\\\n";
+        $this->session->update(['username' => $username]);
+        $this->ppp[0]['name'] = $username;
+        $this->open();
+        $source = $this->tasks[0]['on-event'];
+        $this->assertStringContainsString('test\\"; :error \\$bad\\\\\\0A', $source);
+        $this->assertStringNotContainsString("\n", $source);
+    }
+
+    public function test_controller_returns_not_found_not_api_error_for_stale_session(): void
+    {
+        $user = \Mockery::mock(User::class)->makePartial();
+        $user->forceFill(['id' => 7, 'company_id' => 1]);
+        $user->shouldReceive('isSuperAdmin')->andReturnTrue();
+        $this->actingAs($user)->postJson('/radius/online-users/ont-remote/open', ['session_id' => 999])->assertNotFound();
+    }
+
+    public function test_direct_nas_uses_public_ip_for_api_nat_url_and_watchdog(): void
+    {
+        $this->nas->update(['vpn_ip' => null]);
+        $this->session->update(['nasipaddress' => '203.0.113.10']);
+        $this->expectedApiHost = '203.0.113.10';
+        $result = $this->open();
+        $this->assertSame('public', $result['mode']);
+        $this->assertSame('http://203.0.113.10:8088', $result['url']);
+        $this->assertSame('203.0.113.10', $this->rules[0]['dst-address']);
+        $this->assertSame('', $this->rules[0]['src-address-list']);
+        $this->assertStringContainsString('dst-address="203.0.113.10:8088"', $this->tasks[0]['on-event']);
+        $this->service->close($this->nas->id, 7);
+        $this->assertSame('yes', $this->rules[0]['disabled']);
+    }
+
+    public function test_invalid_vpn_configuration_never_silently_falls_back_to_public(): void
+    {
+        $this->nas->update(['vpn_ip' => 'invalid-vpn']);
+        $this->session->update(['nasipaddress' => '203.0.113.10']);
+        $this->rejected(fn () => $this->open(), 'tidak dialihkan otomatis');
+        $this->assertSame([], $this->calls);
+    }
+
+    public function test_direct_ipv6_or_loopback_nas_is_rejected_before_api_connect(): void
+    {
+        foreach (['::1', '127.0.0.1'] as $address) {
+            $this->nas->update(['vpn_ip' => null, 'nasname' => $address]);
+            $this->session->update(['nasipaddress' => $address]);
+            $this->rejected(fn () => $this->open(), 'tidak valid');
+        }
+        $this->assertSame([], $this->calls);
+    }
+
+    public function test_legacy_template_allowlist_is_removed_only_on_validated_open(): void
+    {
+        $this->rules[0]['src-address-list'] = OntRemoteService::LEGACY_ADMINS;
+        $this->open();
+        $this->assertSame('', $this->rules[0]['src-address-list']);
+    }
+
+    public function test_custom_allowlist_is_never_silently_erased(): void
+    {
+        $this->rules[0]['src-address-list'] = 'CUSTOM-ADMIN-NET';
+        $this->rejected(fn () => $this->open(), 'konfigurasi khusus tidak dihapus');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+    }
+
+    public function test_previous_disabled_entry_can_follow_changed_direct_nas_ip(): void
+    {
+        $this->rules[0]['dst-address'] = '203.0.113.9';
+        $this->rules[0]['to-addresses'] = '10.12.0.19';
+        $this->nas->update(['vpn_ip' => null]);
+        $this->session->update(['nasipaddress' => '203.0.113.10']);
+        $this->expectedApiHost = '203.0.113.10';
+        $this->open();
+        $this->assertSame('203.0.113.10', $this->rules[0]['dst-address']);
+        $this->assertSame('203.0.113.9:8088', $this->writes('/ip/firewall/connection/print')[0][1]['?dst-address']);
+    }
+
+    public function test_upstream_nat_is_reported_instead_of_opening_an_unmatched_entry(): void
+    {
+        $this->nas->update(['vpn_ip' => null]);
+        $this->session->update(['nasipaddress' => '203.0.113.10']);
+        $this->expectedApiHost = '203.0.113.10';
+        $this->routerAddresses = [['address' => '192.168.1.2/24']];
+        $this->rejected(fn () => $this->open(), 'NAT/CGNAT ISP');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+    }
+
+    public function test_existing_service_or_overlapping_nat_port_is_not_taken_over(): void
+    {
+        $this->services = [['port' => '8088', 'disabled' => 'false']];
+        $this->rejected(fn () => $this->open(), 'digunakan layanan router');
+        $this->services = [];
+        foreach (['8088', '8080-8090', '80,443,8088'] as $ports) {
+            $this->otherNatRules = [['.id' => '*123', 'chain' => 'dstnat', 'protocol' => 'tcp', 'dst-port' => $ports]];
+            $this->rejected(fn () => $this->open(), 'bertabrakan');
+        }
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+        $this->otherNatRules[0]['disabled'] = 'true';
+        $this->open();
+        $this->assertSame('no', $this->rules[0]['disabled']);
+    }
+}
