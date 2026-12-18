@@ -623,21 +623,49 @@
 
                                 <!-- Integration Snippet Box -->
                                 <div class="p-3.5 bg-white rounded-xl border border-indigo-100 space-y-3">
-                                    <div class="p-3 rounded-xl bg-gradient-to-r from-indigo-50 to-emerald-50 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                        <div>
-                                            <div class="text-xs font-extrabold text-indigo-950">Template Login Page MikroTik Lengkap (Siap Upload)</div>
-                                            <div class="text-[11px] text-slate-600 mt-0.5">Sudah termasuk <span class="font-mono">login.html, alogin.html, status.html, logout.html, error.html, md5.js</span> dengan mode Kode Voucher, Member, daftar paket harga, dan tombol Beli Online.</div>
+                                    <div class="p-3 rounded-xl bg-gradient-to-r from-indigo-50 to-emerald-50 border border-indigo-200 space-y-3">
+                                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <div>
+                                                <div class="text-xs font-extrabold text-indigo-950">Template Login Page MikroTik Lengkap (4 Pilihan Desain)</div>
+                                                <div class="text-[11px] text-slate-600 mt-0.5">Pilih desain tampilan di bawah, lihat pratinjau, lalu unduh paket ZIP siap upload ke <span class="font-mono">Files &rarr; hotspot/</span>.</div>
+                                            </div>
+                                            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                                <a :href="'/settings/hotspot-template/preview?template=' + form.hotspot_login_template" target="_blank" class="px-3 py-1.5 text-xs font-bold bg-white text-indigo-700 hover:bg-indigo-50 border border-indigo-200 rounded-lg transition-colors">
+                                                    Pratinjau
+                                                </a>
+                                                <a :href="'/settings/hotspot-template/download?file=login&template=' + form.hotspot_login_template" class="px-3 py-1.5 text-xs font-bold bg-slate-800 text-white hover:bg-slate-700 rounded-lg transition-colors">
+                                                    Unduh login.html
+                                                </a>
+                                                <a :href="'/settings/hotspot-template/download?template=' + form.hotspot_login_template" class="px-3 py-1.5 text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg shadow-sm transition-colors">
+                                                    Download Paket ZIP
+                                                </a>
+                                            </div>
                                         </div>
-                                        <div class="flex flex-wrap items-center gap-2 shrink-0">
-                                            <a href="/settings/hotspot-template/preview" target="_blank" class="px-3 py-1.5 text-xs font-bold bg-white text-indigo-700 hover:bg-indigo-50 border border-indigo-200 rounded-lg transition-colors">
-                                                Pratinjau
-                                            </a>
-                                            <a href="/settings/hotspot-template/download?file=login" class="px-3 py-1.5 text-xs font-bold bg-slate-800 text-white hover:bg-slate-700 rounded-lg transition-colors">
-                                                Unduh login.html
-                                            </a>
-                                            <a href="/settings/hotspot-template/download" class="px-3 py-1.5 text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg shadow-sm transition-colors">
-                                                Download Paket ZIP
-                                            </a>
+
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+                                            <label
+                                                v-for="tpl in hotspotLoginTemplates"
+                                                :key="tpl.id"
+                                                class="cursor-pointer rounded-xl border p-2.5 transition-all bg-white"
+                                                :class="form.hotspot_login_template === tpl.id ? 'border-indigo-600 ring-2 ring-indigo-500/30 shadow-sm' : 'border-slate-200 hover:border-indigo-300'"
+                                            >
+                                                <input type="radio" name="hotspot_login_template" :value="tpl.id" v-model="form.hotspot_login_template" class="sr-only">
+                                                <div class="h-16 rounded-lg p-2 flex flex-col justify-between mb-2 border" :style="{ background: tpl.previewBg, borderColor: tpl.previewBorder }">
+                                                    <div class="h-4 rounded flex items-center px-1.5" :style="{ background: tpl.previewHero }">
+                                                        <span class="w-2 h-2 rounded-full mr-1" :style="{ background: tpl.previewAccent }"></span>
+                                                        <span class="h-1.5 w-10 rounded" :style="{ background: tpl.previewTitleBar }"></span>
+                                                    </div>
+                                                    <div class="grid grid-cols-2 gap-1">
+                                                        <div class="h-3 rounded" :style="{ background: tpl.previewBtn1 }"></div>
+                                                        <div class="h-3 rounded" :style="{ background: tpl.previewBtn2 }"></div>
+                                                    </div>
+                                                </div>
+                                                <div class="flex items-center justify-between gap-1">
+                                                    <span class="text-xs font-bold text-slate-900">{{ tpl.name }}</span>
+                                                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full" :class="tpl.badgeClass">{{ tpl.badge }}</span>
+                                                </div>
+                                                <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">{{ tpl.desc }}</p>
+                                            </label>
                                         </div>
                                     </div>
                                     <div>
@@ -1182,6 +1210,7 @@ const props = defineProps({
     hotspot_fee_qris_percent: [String, Number],
     hotspot_fee_va_fixed: [String, Number],
     hotspot_fee_retail_fixed: [String, Number],
+    hotspot_login_template: String,
     tax_ppn: [String, Number],
     tax_bhp: [String, Number],
     tax_uso: [String, Number],
@@ -1209,6 +1238,7 @@ const form = useForm({
     hotspot_fee_qris_percent: props.hotspot_fee_qris_percent ?? 0.7,
     hotspot_fee_va_fixed: props.hotspot_fee_va_fixed ?? 3500,
     hotspot_fee_retail_fixed: props.hotspot_fee_retail_fixed ?? 5000,
+    hotspot_login_template: props.hotspot_login_template || 'midnight_cyber',
     tax_ppn: props.tax_ppn !== undefined ? props.tax_ppn : 0,
     tax_bhp: props.tax_bhp !== undefined ? props.tax_bhp : 0,
     tax_uso: props.tax_uso !== undefined ? props.tax_uso : 0,
@@ -1234,6 +1264,66 @@ watch(() => props.hotspot_portal_title, (val) => { if (val) form.hotspot_portal_
 watch(() => props.hotspot_fee_qris_percent, (val) => { if (val !== undefined) form.hotspot_fee_qris_percent = val; });
 watch(() => props.hotspot_fee_va_fixed, (val) => { if (val !== undefined) form.hotspot_fee_va_fixed = val; });
 watch(() => props.hotspot_fee_retail_fixed, (val) => { if (val !== undefined) form.hotspot_fee_retail_fixed = val; });
+watch(() => props.hotspot_login_template, (val) => { if (val) form.hotspot_login_template = val; });
+
+const hotspotLoginTemplates = [
+    {
+        id: 'midnight_cyber',
+        name: 'Midnight Cyber',
+        badge: 'Gelap Modern',
+        badgeClass: 'bg-slate-800 text-indigo-300',
+        desc: 'Tema gelap premium dengan aksen indigo & tombol beli emerald.',
+        previewBg: '#020617',
+        previewBorder: '#1e293b',
+        previewHero: '#0f172a',
+        previewAccent: '#6366f1',
+        previewTitleBar: '#e2e8f0',
+        previewBtn1: '#4f46e5',
+        previewBtn2: '#10b981',
+    },
+    {
+        id: 'clean_fintech',
+        name: 'Clean Fintech',
+        badge: 'Terang Cerah',
+        badgeClass: 'bg-blue-100 text-blue-700',
+        desc: 'Putih bersih ber-header biru royal, jelas dibaca di luar ruangan.',
+        previewBg: '#f8fafc',
+        previewBorder: '#cbd5e1',
+        previewHero: 'linear-gradient(135deg,#1d4ed8,#0ea5e9)',
+        previewAccent: '#ffffff',
+        previewTitleBar: '#ffffff',
+        previewBtn1: '#2563eb',
+        previewBtn2: '#059669',
+    },
+    {
+        id: 'emerald_aurora',
+        name: 'Emerald Aurora',
+        badge: 'Cafe & Kos',
+        badgeClass: 'bg-emerald-100 text-emerald-800',
+        desc: 'Hijau zamrud elegan dengan banner gradien & tombol beli emas/amber.',
+        previewBg: '#022c22',
+        previewBorder: '#065f46',
+        previewHero: 'linear-gradient(135deg,#059669,#0d9488)',
+        previewAccent: '#fbbf24',
+        previewTitleBar: '#ffffff',
+        previewBtn1: '#10b981',
+        previewBtn2: '#f59e0b',
+    },
+    {
+        id: 'sunset_minimal',
+        name: 'Sunset Minimal',
+        badge: 'Ringan',
+        badgeClass: 'bg-orange-100 text-orange-700',
+        desc: 'Nuansa hangat bersih oranye-indigo, super ringan di HP lama.',
+        previewBg: '#fffbf5',
+        previewBorder: '#fed7aa',
+        previewHero: '#fff7ed',
+        previewAccent: '#ea580c',
+        previewTitleBar: '#292524',
+        previewBtn1: '#ea580c',
+        previewBtn2: '#4f46e5',
+    },
+];
 
 const portalOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://vizbill.viruzs.net';
 const portalHost = typeof window !== 'undefined' ? window.location.hostname : 'vizbill.viruzs.net';
@@ -1518,6 +1608,7 @@ function saveSection(sectionKey, sectionLabel) {
         payload.hotspot_fee_qris_percent = form.hotspot_fee_qris_percent;
         payload.hotspot_fee_va_fixed = form.hotspot_fee_va_fixed;
         payload.hotspot_fee_retail_fixed = form.hotspot_fee_retail_fixed;
+        payload.hotspot_login_template = form.hotspot_login_template;
     } else if (sectionKey === 'template') {
         payload.invoice_template = form.invoice_template;
     } else {
