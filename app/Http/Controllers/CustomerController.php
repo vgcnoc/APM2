@@ -987,9 +987,14 @@ class CustomerController extends Controller
      * Ambil seluruh sesi online aktif (Dual Source: RADIUS RadAcct + Live MikroTik RouterOS API)
      * Menggunakan cache cerdas agar beban router dan database tetap ringan & instan.
      */
-    private function getLiveConnectionSessions(): array
+    public function warmLiveConnectionSessionsCache(): array
     {
-        return \Illuminate\Support\Facades\Cache::remember('live_connection_sessions_v3', 30, function () {
+        return $this->getLiveConnectionSessions(true);
+    }
+
+    private function getLiveConnectionSessions(bool $forceRefresh = false): array
+    {
+        return app(\App\Services\RouterProbeCache::class)->rememberStaleWhileRevalidate('live_connection_sessions_v3', 45, function () {
             $lookup = [];
             $sessionsByKey = [];
             $usernames = [];
@@ -1067,110 +1072,137 @@ class CustomerController extends Controller
                 \Illuminate\Support\Facades\Log::warning('[CustomerController::connections] RADIUS query failed: ' . $e->getMessage());
             }
 
-            // 2. Baca sesi aktif dari router MikroTik langsung (PPP & Hotspot)
+            // 2. Baca sesi aktif dari router MikroTik langsung (PPP & Hotspot) — paralel per NAS jika > 1 NAS & client riil
             try {
                 $nases = \App\Models\Radius\Nas::forCurrentCompany()->get();
                 $ports = \App\Models\Router::whereNotNull('nas_id')->pluck('api_port', 'nas_id');
                 $client = app(\App\Services\RouterOsApiClient::class);
+                $isRealClient = get_class($client) === \App\Services\RouterOsApiClient::class;
 
+                $registerPppRows = function (array $pppRows, string $host) use (&$lookup, &$usernames, $appendSession): void {
+                    foreach ($pppRows as $row) {
+                        $uName = trim((string) ($row['name'] ?? ''));
+                        if ($uName === '') continue;
+
+                        $k = mb_strtolower($uName);
+                        $kNoRealm = $this->stripRadiusRealm($k);
+                        $usernames[] = $uName;
+
+                        $data = [
+                            'radacctid' => null,
+                            'acctsessionid' => null,
+                            'username' => $uName,
+                            'framedprotocol' => 'PPP',
+                            'framedipaddress' => isset($row['address']) ? trim((string) $row['address']) : null,
+                            'callingstationid' => isset($row['caller-id']) ? trim((string) $row['caller-id']) : null,
+                            'nasipaddress' => $host,
+                            'start_time' => null,
+                            'session_time' => $this->parseRouterUptimeSeconds($row['uptime'] ?? ''),
+                            'upload' => 0,
+                            'download' => 0,
+                            'source' => 'mikrotik_ppp',
+                        ];
+
+                        $lookup[$k] ??= $data;
+                        $appendSession($k, $data);
+
+                        if ($kNoRealm !== '' && $kNoRealm !== $k) {
+                            $lookup[$kNoRealm] ??= $data;
+                            $appendSession($kNoRealm, $data);
+                        }
+                        if ($cleanMac = $this->normalizeValidMac($row['caller-id'] ?? null)) {
+                            $lookup['mac_' . $cleanMac] ??= $data;
+                        }
+                    }
+                };
+
+                $registerHotspotRows = function (array $hsRows, string $host) use (&$lookup, &$usernames, $appendSession): void {
+                    foreach ($hsRows as $row) {
+                        $uName = trim((string) ($row['user'] ?? ''));
+                        if ($uName === '') continue;
+
+                        $k = mb_strtolower($uName);
+                        $kNoRealm = $this->stripRadiusRealm($k);
+                        $usernames[] = $uName;
+
+                        $data = [
+                            'radacctid' => null,
+                            'acctsessionid' => null,
+                            'username' => $uName,
+                            'framedprotocol' => '',
+                            'framedipaddress' => isset($row['address']) ? trim((string) $row['address']) : null,
+                            'callingstationid' => isset($row['mac-address']) ? trim((string) $row['mac-address']) : null,
+                            'nasipaddress' => $host,
+                            'start_time' => null,
+                            'session_time' => $this->parseRouterUptimeSeconds($row['uptime'] ?? ''),
+                            'upload' => 0,
+                            'download' => 0,
+                            'source' => 'mikrotik_hotspot',
+                        ];
+
+                        $lookup[$k] ??= $data;
+                        $appendSession($k, $data);
+
+                        if ($kNoRealm !== '' && $kNoRealm !== $k) {
+                            $lookup[$kNoRealm] ??= $data;
+                            $appendSession($kNoRealm, $data);
+                        }
+                        if ($cleanMac = $this->normalizeValidMac($row['mac-address'] ?? null)) {
+                            $lookup['mac_' . $cleanMac] ??= $data;
+                        }
+                    }
+                };
+
+                $activeNases = [];
                 foreach ($nases as $nas) {
                     $host = $nas->apiHost();
                     $user = $nas->api_user;
                     $pass = (string) $nas->api_password;
-                    $port = (int) ($ports->get($nas->id) ?: 8728);
-                    if (!$host || !$user || !$pass) continue;
+                    if (!$host || !$user || $pass === '') continue;
+                    if (\Illuminate\Support\Facades\Cache::has('nas_api_backoff:' . $nas->id)) continue;
+                    $activeNases[] = $nas;
+                }
 
-                    // Backoff 3 menit untuk NAS yang gagal dihubungi agar tidak memblokir PHP-FPM setiap 15 detik
-                    $backoffKey = 'nas_api_backoff:' . $nas->id;
-                    if (\Illuminate\Support\Facades\Cache::has($backoffKey)) {
-                        continue;
+                if ($isRealClient && count($activeNases) > 1) {
+                    $batchTimeout = min(2.0, (float) config('radius.api_timeout', 3.0));
+                    $batchResults = app(\App\Services\MikroTikProbeService::class)->probeBatch(
+                        $activeNases,
+                        $ports->all(),
+                        'sessions',
+                        $batchTimeout
+                    );
+                    foreach ($activeNases as $nas) {
+                        $res = $batchResults[$nas->id] ?? ['status' => 'offline'];
+                        if (($res['status'] ?? '') !== 'online') {
+                            \Illuminate\Support\Facades\Cache::put('nas_api_backoff:' . $nas->id, true, 180);
+                            continue;
+                        }
+                        $host = (string) $nas->apiHost();
+                        $registerPppRows($res['ppp_rows'] ?? [], $host);
+                        $registerHotspotRows($res['hotspot_rows'] ?? [], $host);
                     }
+                } else {
+                    foreach ($activeNases as $nas) {
+                        $host = (string) $nas->apiHost();
+                        $user = $nas->api_user;
+                        $pass = (string) $nas->api_password;
+                        $port = (int) ($ports->get($nas->id) ?: 8728);
 
-                    try {
-                        $client->connect($host, $port, $user, $pass, min(2.0, (float) config('radius.api_timeout', 3.0)));
-
-                        // /ppp/active/print
                         try {
-                            $pppRows = $client->command('/ppp/active/print', ['.proplist' => 'name,address,caller-id,uptime,service'])['rows'] ?? [];
-                            foreach ($pppRows as $row) {
-                                $uName = trim((string) ($row['name'] ?? ''));
-                                if ($uName === '') continue;
-
-                                $k = mb_strtolower($uName);
-                                $kNoRealm = $this->stripRadiusRealm($k);
-                                $usernames[] = $uName;
-
-                                $data = [
-                                    'radacctid' => null,
-                                    'acctsessionid' => null,
-                                    'username' => $uName,
-                                    'framedprotocol' => 'PPP',
-                                    'framedipaddress' => isset($row['address']) ? trim((string) $row['address']) : null,
-                                    'callingstationid' => isset($row['caller-id']) ? trim((string) $row['caller-id']) : null,
-                                    'nasipaddress' => $host,
-                                    'start_time' => null,
-                                    'session_time' => $this->parseRouterUptimeSeconds($row['uptime'] ?? ''),
-                                    'upload' => 0,
-                                    'download' => 0,
-                                    'source' => 'mikrotik_ppp',
-                                ];
-
-                                $lookup[$k] ??= $data;
-                                $appendSession($k, $data);
-
-                                if ($kNoRealm !== '' && $kNoRealm !== $k) {
-                                    $lookup[$kNoRealm] ??= $data;
-                                    $appendSession($kNoRealm, $data);
-                                }
-                                if ($cleanMac = $this->normalizeValidMac($row['caller-id'] ?? null)) {
-                                    $lookup['mac_' . $cleanMac] ??= $data;
-                                }
-                            }
-                        } catch (\Throwable $e) {}
-
-                        // /ip/hotspot/active/print
-                        try {
-                            $hsRows = $client->command('/ip/hotspot/active/print', ['.proplist' => 'user,address,mac-address,uptime'])['rows'] ?? [];
-                            foreach ($hsRows as $row) {
-                                $uName = trim((string) ($row['user'] ?? ''));
-                                if ($uName === '') continue;
-
-                                $k = mb_strtolower($uName);
-                                $kNoRealm = $this->stripRadiusRealm($k);
-                                $usernames[] = $uName;
-
-                                $data = [
-                                    'radacctid' => null,
-                                    'acctsessionid' => null,
-                                    'username' => $uName,
-                                    'framedprotocol' => '',
-                                    'framedipaddress' => isset($row['address']) ? trim((string) $row['address']) : null,
-                                    'callingstationid' => isset($row['mac-address']) ? trim((string) $row['mac-address']) : null,
-                                    'nasipaddress' => $host,
-                                    'start_time' => null,
-                                    'session_time' => $this->parseRouterUptimeSeconds($row['uptime'] ?? ''),
-                                    'upload' => 0,
-                                    'download' => 0,
-                                    'source' => 'mikrotik_hotspot',
-                                ];
-
-                                $lookup[$k] ??= $data;
-                                $appendSession($k, $data);
-
-                                if ($kNoRealm !== '' && $kNoRealm !== $k) {
-                                    $lookup[$kNoRealm] ??= $data;
-                                    $appendSession($kNoRealm, $data);
-                                }
-                                if ($cleanMac = $this->normalizeValidMac($row['mac-address'] ?? null)) {
-                                    $lookup['mac_' . $cleanMac] ??= $data;
-                                }
-                            }
-                        } catch (\Throwable $e) {}
-
-                    } catch (\Throwable $e) {
-                        \Illuminate\Support\Facades\Cache::put($backoffKey, true, 180);
-                    } finally {
-                        $client->close();
+                            $client->connect($host, $port, $user, $pass, min(2.0, (float) config('radius.api_timeout', 3.0)));
+                            try {
+                                $pppRows = $client->command('/ppp/active/print', ['.proplist' => 'name,address,caller-id,uptime,service'])['rows'] ?? [];
+                                $registerPppRows($pppRows, $host);
+                            } catch (\Throwable $e) {}
+                            try {
+                                $hsRows = $client->command('/ip/hotspot/active/print', ['.proplist' => 'user,address,mac-address,uptime'])['rows'] ?? [];
+                                $registerHotspotRows($hsRows, $host);
+                            } catch (\Throwable $e) {}
+                        } catch (\Throwable $e) {
+                            \Illuminate\Support\Facades\Cache::put('nas_api_backoff:' . $nas->id, true, 180);
+                        } finally {
+                            $client->close();
+                        }
                     }
                 }
             } catch (\Throwable $e) {}
@@ -1180,7 +1212,7 @@ class CustomerController extends Controller
                 'sessions_by_key' => $sessionsByKey,
                 'usernames' => array_values(array_unique($usernames)),
             ];
-        });
+        }, 300, $forceRefresh);
     }
 
     /**

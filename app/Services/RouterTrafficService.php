@@ -11,20 +11,28 @@ use Throwable;
 
 class RouterTrafficService
 {
+    /** @var array<int, int> */
+    protected array $preloadedPorts = [];
+
     /** Null allowed IDs means unrestricted; an empty list deliberately means no NAS. */
-    public function getRealTraffic($nasId = null, ?array $allowedNasIds = null): array
+    public function getRealTraffic($nasId = null, ?array $allowedNasIds = null, bool $forceRefresh = false): array
     {
         $query = Nas::orderBy('id');
         if ($allowedNasIds !== null) $query->whereIn('id', $allowedNasIds);
         if (is_numeric($nasId)) $query->where('id', (int) $nasId);
         elseif (!in_array($nasId, [null, '', 'all'], true)) $query->whereRaw('1 = 0');
         $nases = $query->get();
+        $this->preloadedPorts = $nases->isNotEmpty()
+            ? Router::whereIn('nas_id', $nases->pluck('id'))->pluck('api_port', 'nas_id')->all()
+            : [];
+        $apisByNas = $this->probeAllNases($nases, $this->preloadedPorts, $forceRefresh);
+
         $now = now()->timezone('Asia/Jakarta');
         $scope = hash('sha256', json_encode([$nasId, $allowedNasIds, $nases->pluck('id')->all()]));
         $rx = 0.0; $tx = 0.0; $sources = []; $measured = []; $online = []; $ppp = []; $hotspot = [];
         $download = 0.0; $upload = 0.0; $observed = false; $partialUsage = false;
         foreach ($nases as $nas) {
-            $api = $this->probeRouter($nas);
+            $api = $apisByNas[$nas->id] ?? ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
             if (($api['status'] ?? '') === 'online') $online[] = $nas->id;
             $ppp = array_merge($ppp, $api['ppp_active'] ?? []);
             $hotspot = array_merge($hotspot, $api['hotspot_active'] ?? []);
@@ -73,9 +81,160 @@ class RouterTrafficService
         ];
     }
 
+    /**
+     * Probe a batch of NAS routers, serving fresh/stale cache with parallel background refresh.
+     * Falls back seamlessly to per-router probeRouter() when subclassed, mocked, or single NAS.
+     *
+     * @param iterable<int, Nas> $nases
+     * @param array<int, int> $portsByNas
+     * @return array<int, array<string, mixed>>
+     */
+    protected function probeAllNases(iterable $nases, array $portsByNas, bool $forceRefresh = false): array
+    {
+        $results = [];
+        $syncRefresh = [];
+        $swrRefresh = [];
+        $metaById = [];
+        $isConsole = app()->runningInConsole();
+        $isRealClass = static::class === self::class;
+        $isRealClient = $isRealClass && get_class(app(RouterOsApiClient::class)) === RouterOsApiClient::class;
+
+        if (!$isRealClient) {
+            foreach ($nases as $nas) {
+                $results[$nas->id] = $this->probeRouter($nas);
+            }
+            return $results;
+        }
+
+        foreach ($nases as $nas) {
+            $port = (int) ($portsByNas[$nas->id] ?? 8728);
+            $key = hash('sha256', implode('|', [$nas->id, $nas->apiHost(), $port, $nas->api_user, $nas->api_password]));
+            $cacheKey = 'traffic:v3:api:' . $key;
+            $backoffKey = 'traffic:v3:offline:' . $nas->id;
+            $metaById[$nas->id] = ['nas' => $nas, 'port' => $port, 'cacheKey' => $cacheKey, 'backoffKey' => $backoffKey];
+
+            if ($forceRefresh) {
+                Cache::forget($backoffKey);
+                Cache::forget($cacheKey);
+                $syncRefresh[] = $nas;
+                continue;
+            }
+
+            if (Cache::has($backoffKey)) {
+                $results[$nas->id] = ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
+                continue;
+            }
+
+            $fresh = Cache::get($cacheKey);
+            if (is_array($fresh)) {
+                $results[$nas->id] = $fresh;
+                continue;
+            }
+
+            $stale = Cache::get($cacheKey . ':stale');
+            if (is_array($stale) && !$isConsole) {
+                $results[$nas->id] = $stale;
+                $swrRefresh[] = $nas;
+                continue;
+            }
+
+            $syncRefresh[] = $nas;
+        }
+
+        if (!empty($syncRefresh)) {
+            if (count($syncRefresh) > 1) {
+                $batchResults = $this->runParallelBatch($syncRefresh, $metaById);
+                foreach ($batchResults as $nasId => $res) {
+                    $results[$nasId] = $res;
+                }
+            } else {
+                foreach ($syncRefresh as $nas) {
+                    $results[$nas->id] = $this->probeRouter($nas);
+                }
+            }
+        }
+
+        if (!empty($swrRefresh)) {
+            $batchHash = md5(implode(',', array_map(fn ($n) => $n->id, $swrRefresh)));
+            $pendingKey = 'traffic:v3:swr_batch:' . $batchHash;
+            if (Cache::add($pendingKey, 1, 20)) {
+                app()->terminating(function () use ($swrRefresh, $metaById, $pendingKey) {
+                    try {
+                        $this->runParallelBatch($swrRefresh, $metaById);
+                    } catch (Throwable $e) {
+                    } finally {
+                        Cache::forget($pendingKey);
+                    }
+                });
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Execute parallel MikroTik traffic probes and persist per-NAS caches.
+     *
+     * @param array<int, Nas> $nases
+     * @param array<int, array<string, mixed>> $metaById
+     * @return array<int, array<string, mixed>>
+     */
+    protected function runParallelBatch(array $nases, array $metaById): array
+    {
+        $portsByNas = [];
+        $wanIfByNas = [];
+        foreach ($nases as $nas) {
+            $portsByNas[$nas->id] = $metaById[$nas->id]['port'];
+            $wanIfByNas[$nas->id] = Cache::get('traffic:v3:wan_if:' . $nas->id);
+        }
+
+        $timeout = (float) config('radius.api_timeout', 3.0);
+        $rawResults = app(MikroTikProbeService::class)->probeBatch($nases, $portsByNas, 'traffic', $timeout, $wanIfByNas);
+        $capacityService = app(RouterCapacityService::class);
+        $mapped = [];
+
+        foreach ($nases as $nas) {
+            $raw = $rawResults[$nas->id] ?? ['status' => 'offline'];
+            $meta = $metaById[$nas->id];
+            $result = ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
+
+            if (($raw['status'] ?? '') === 'online') {
+                $result['status'] = 'online';
+                if (!empty($raw['sys_res']) && is_array($raw['sys_res'])) {
+                    try {
+                        $capacityService->seedFromResource($nas, $raw['sys_res']);
+                    } catch (Throwable $e) {
+                    }
+                }
+                if (!empty($raw['wan_if_invalid'])) {
+                    Cache::forget('traffic:v3:wan_if:' . $nas->id);
+                } elseif (!empty($raw['wan_if_discovered']) && !empty($raw['wan_if'])) {
+                    Cache::put('traffic:v3:wan_if:' . $nas->id, $raw['wan_if'], 900);
+                }
+                if (!empty($raw['traffic_available']) && isset($raw['rx_mbps'], $raw['tx_mbps'])) {
+                    $result['rx_mbps'] = (float) $raw['rx_mbps'];
+                    $result['tx_mbps'] = (float) $raw['tx_mbps'];
+                    $result['interface'] = $raw['interface'] ?? null;
+                    $result['traffic_available'] = true;
+                }
+                $result['ppp_active'] = array_values(array_filter(array_column($raw['ppp_rows'] ?? [], 'name')));
+                $result['hotspot_active'] = array_values(array_filter(array_column($raw['hotspot_rows'] ?? [], 'user')));
+            } else {
+                Cache::put($meta['backoffKey'], 1, 180);
+                $capacityService->markOffline($nas, (string) ($raw['error'] ?? 'Offline'));
+            }
+
+            Cache::put($meta['cacheKey'], $result, 45);
+            Cache::put($meta['cacheKey'] . ':stale', $result, 300);
+            $mapped[$nas->id] = $result;
+        }
+
+        return $mapped;
+    }
+
     protected function probeRouter(Nas $nas): array
     {
-        $port = (int) (Router::where('nas_id', $nas->id)->value('api_port') ?: 8728);
+        $port = (int) ($this->preloadedPorts[$nas->id] ?? (Router::where('nas_id', $nas->id)->value('api_port') ?: 8728));
         $key = hash('sha256', implode('|', [$nas->id, $nas->apiHost(), $port, $nas->api_user, $nas->api_password]));
         $cacheKey = 'traffic:v3:api:' . $key;
         $backoffKey = 'traffic:v3:offline:' . $nas->id;
@@ -84,13 +243,14 @@ class RouterTrafficService
             return ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
         }
 
-        return app(RouterProbeCache::class)->remember($cacheKey, 30, function () use ($nas, $port, $backoffKey) {
+        return app(RouterProbeCache::class)->remember($cacheKey, 45, function () use ($nas, $port, $backoffKey) {
             $result = ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
             if (!$nas->apiHost() || !$nas->api_user || !$nas->api_password) return $result;
             $client = app(RouterOsApiClient::class);
+            $wanIfKey = 'traffic:v3:wan_if:' . $nas->id;
+            $cachedTarget = Cache::get($wanIfKey);
             try {
                 $client->connect($nas->apiHost(), $port, $nas->api_user, (string) $nas->api_password, (float) config('radius.api_timeout', 3.0));
-                $interfaces = $client->command('/interface/print', ['.proplist' => 'name,running,type'])['rows'];
                 $result['status'] = 'online';
                 // Sekalian baca /system/resource pada koneksi TCP yang sama agar RouterCapacityService tidak login 2x
                 try {
@@ -99,29 +259,35 @@ class RouterTrafficService
                         app(RouterCapacityService::class)->seedFromResource($nas, $sysRes);
                     }
                 } catch (Throwable $e) {}
-                $running = array_values(array_filter($interfaces, fn ($i) => ($i['running'] ?? 'false') === 'true'));
-                $target = null;
-                try {
-                    $members = $client->command('/interface/list/member/print', ['?list' => 'WAN', '.proplist' => 'interface'])['rows'];
-                    $wan = array_column($members, 'interface');
-                    $candidates = array_values(array_filter($running, fn ($i) => in_array($i['name'], $wan, true)));
-                    if (count($candidates) === 1) $target = $candidates[0]['name'];
-                } catch (Throwable $e) {}
+                $target = is_string($cachedTarget) && $cachedTarget !== '' ? $cachedTarget : null;
                 if (!$target) {
+                    $interfaces = $client->command('/interface/print', ['.proplist' => 'name,running,type'])['rows'];
+                    $running = array_values(array_filter($interfaces, fn ($i) => ($i['running'] ?? 'false') === 'true'));
                     try {
-                        $routes = $client->command('/ip/route/print', ['?dst-address' => '0.0.0.0/0', '?active' => 'true', '.proplist' => 'gateway,immediate-gw'])['rows'];
-                        $names = [];
-                        foreach ($routes as $route) {
-                            $gateway = $route['immediate-gw'] ?? $route['gateway'] ?? '';
-                            $names[] = str_contains($gateway, '%') ? substr($gateway, strrpos($gateway, '%') + 1) : $gateway;
-                        }
-                        $candidates = array_values(array_filter($running, fn ($i) => in_array($i['name'], $names, true)));
+                        $members = $client->command('/interface/list/member/print', ['?list' => 'WAN', '.proplist' => 'interface'])['rows'];
+                        $wan = array_column($members, 'interface');
+                        $candidates = array_values(array_filter($running, fn ($i) => in_array($i['name'], $wan, true)));
                         if (count($candidates) === 1) $target = $candidates[0]['name'];
                     } catch (Throwable $e) {}
-                }
-                if (!$target) {
-                    $candidates = array_values(array_filter($running, fn ($i) => preg_match('/wan|internet|pppoe-out/i', $i['name'])));
-                    if (count($candidates) === 1) $target = $candidates[0]['name'];
+                    if (!$target) {
+                        try {
+                            $routes = $client->command('/ip/route/print', ['?dst-address' => '0.0.0.0/0', '?active' => 'true', '.proplist' => 'gateway,immediate-gw'])['rows'];
+                            $names = [];
+                            foreach ($routes as $route) {
+                                $gateway = $route['immediate-gw'] ?? $route['gateway'] ?? '';
+                                $names[] = str_contains($gateway, '%') ? substr($gateway, strrpos($gateway, '%') + 1) : $gateway;
+                            }
+                            $candidates = array_values(array_filter($running, fn ($i) => in_array($i['name'], $names, true)));
+                            if (count($candidates) === 1) $target = $candidates[0]['name'];
+                        } catch (Throwable $e) {}
+                    }
+                    if (!$target) {
+                        $candidates = array_values(array_filter($running, fn ($i) => preg_match('/wan|internet|pppoe-out/i', $i['name'])));
+                        if (count($candidates) === 1) $target = $candidates[0]['name'];
+                    }
+                    if ($target) {
+                        Cache::put($wanIfKey, $target, 900);
+                    }
                 }
                 if ($target) {
                     try {
@@ -130,7 +296,11 @@ class RouterTrafficService
                             $result += ['rx_mbps' => (float) $row['rx-bits-per-second'] / 1000000, 'tx_mbps' => (float) $row['tx-bits-per-second'] / 1000000, 'interface' => $target];
                             $result['traffic_available'] = true;
                         }
-                    } catch (Throwable $e) {}
+                    } catch (Throwable $e) {
+                        if ($cachedTarget) {
+                            Cache::forget($wanIfKey);
+                        }
+                    }
                 }
                 try { $result['ppp_active'] = array_values(array_filter(array_column($client->command('/ppp/active/print', ['.proplist' => 'name'])['rows'], 'name'))); } catch (Throwable $e) {}
                 try { $result['hotspot_active'] = array_values(array_filter(array_column($client->command('/ip/hotspot/active/print', ['.proplist' => 'user'])['rows'], 'user'))); } catch (Throwable $e) {}

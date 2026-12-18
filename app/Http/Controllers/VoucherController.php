@@ -21,8 +21,8 @@ class VoucherController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk membuka Menu Voucher Gratis.');
         }
 
-        // Jalankan pengecekan voucher expired terlebih dahulu
-        self::checkAndExpireVouchers();
+        // Jalankan pengecekan voucher expired terlebih dahulu (dithrottle 45s pada GET)
+        self::checkAndExpireVouchers(false);
 
         // Online Usernames & Sessions dari VizBillRadius (pisahkan sesi Hotspot dari PPPoE, normalisasi case-insensitive)
         $onlineSessions = collect();
@@ -397,8 +397,12 @@ class VoucherController extends Controller
      * Otomatis deteksi voucher yang waktu durasi / masa aktifnya sudah habis,
      * tandai sebagai expired, dan putuskan dari RADIUS.
      */
-    public static function checkAndExpireVouchers(): int
+    public static function checkAndExpireVouchers(bool $force = true): int
     {
+        if (!$force && !\Illuminate\Support\Facades\Cache::add('vouchers:auto_expire_check_lock', 1, 45)) {
+            return 0;
+        }
+
         try {
             $vouchers = Voucher::with('profile')
                 ->where('status', '!=', 'expired')
@@ -581,8 +585,8 @@ class VoucherController extends Controller
             return $resp;
         }
 
-        // Jalankan pengecekan voucher expired terlebih dahulu
-        self::checkAndExpireVouchers();
+        // Jalankan pengecekan voucher expired terlebih dahulu (dithrottle 45s pada GET)
+        self::checkAndExpireVouchers(false);
 
         // Online Usernames dari RADIUS
         $onlineUsernames = (function() {
@@ -794,12 +798,16 @@ class VoucherController extends Controller
             'onlineUsernames' => $onlineUsernames,
             'usageStats' => (function() use ($vouchers) {
                 try {
-                    $usernames = $vouchers->pluck('username')->filter()->toArray();
+                    $usernames = $vouchers->pluck('username')->filter()->unique()->values()->toArray();
                     if (empty($usernames)) return (object)[];
-                    
+
                     $stats = [];
-                    $records = \App\Models\Radius\RadAcct::whereIn('username', $usernames)->get();
-                    
+                    $nowTs = now();
+                    $records = \App\Models\Radius\RadAcct::whereIn('username', $usernames)
+                        ->select(['username', 'acctstarttime', 'acctstoptime', 'acctsessiontime'])
+                        ->toBase()
+                        ->get();
+
                     foreach ($records as $record) {
                         $user = $record->username;
                         if (!isset($stats[$user])) {
@@ -808,25 +816,24 @@ class VoucherController extends Controller
                                 'total_time' => 0,
                             ];
                         }
-                        
-                        // Cari first login
-                        if (!$stats[$user]->first_login || $record->acctstarttime < $stats[$user]->first_login) {
-                            $stats[$user]->first_login = $record->acctstarttime;
+
+                        if ($record->acctstarttime) {
+                            if (!$stats[$user]->first_login || $record->acctstarttime < $stats[$user]->first_login) {
+                                $stats[$user]->first_login = $record->acctstarttime;
+                            }
                         }
-                        
-                        // Hitung total time (tambahkan durasi sesi aktif jika belum ditutup)
+
                         if (is_null($record->acctstoptime) && $record->acctstarttime) {
-                            $stats[$user]->total_time += now()->diffInSeconds($record->acctstarttime);
+                            $stats[$user]->total_time += max(0, $nowTs->diffInSeconds(\Carbon\Carbon::parse($record->acctstarttime)));
                         } else {
-                            $stats[$user]->total_time += $record->acctsessiontime;
+                            $stats[$user]->total_time += (int) ($record->acctsessiontime ?? 0);
                         }
                     }
-                    
-                    // Format dates for JS
+
                     foreach ($stats as $user => $s) {
-                        $s->first_login = $s->first_login ? $s->first_login->toIso8601String() : null;
+                        $s->first_login = $s->first_login ? \Carbon\Carbon::parse($s->first_login)->toIso8601String() : null;
                     }
-                    
+
                     return collect($stats);
                 } catch (\Exception $e) {
                     return (object)[];
@@ -845,8 +852,8 @@ class VoucherController extends Controller
             return $resp;
         }
 
-        // 0. Otomatis cek dan sinkronkan status voucher yang durasinya habis menjadi expired
-        self::checkAndExpireVouchers();
+        // 0. Otomatis cek dan sinkronkan status voucher yang durasinya habis menjadi expired (dithrottle 45s pada GET)
+        self::checkAndExpireVouchers(false);
 
         $tab = $request->input('tab', 'online');
         $search = $request->input('search');
@@ -1285,8 +1292,8 @@ class VoucherController extends Controller
             return $resp;
         }
 
-        // 0. Otomatis cek dan sinkronkan status voucher yang durasinya habis menjadi expired
-        self::checkAndExpireVouchers();
+        // 0. Otomatis cek dan sinkronkan status voucher yang durasinya habis menjadi expired (dithrottle 45s pada GET)
+        self::checkAndExpireVouchers(false);
 
         $vQuery = Voucher::with(['profile', 'reseller.customer.areaModel', 'reseller.user', 'customer.areaModel'])
             ->where('status', 'expired')

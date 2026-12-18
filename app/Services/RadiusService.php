@@ -828,17 +828,70 @@ class RadiusService
             ]);
         }
 
-        // Jika tidak ada sesi di RadAcct atau belum berhasil, coba kirim ke NAS router terdaftar
+        // Jika tidak ada sesi di RadAcct atau belum berhasil, coba kirim ke NAS router terdaftar secara paralel
         if ($count === 0) {
             $nases = Nas::whereNotNull('vpn_ip')
                 ->orWhere('nasname', '!=', '0.0.0.0/0')
                 ->get();
+
+            $targets = [];
             foreach ($nases as $nas) {
-                if ($this->sendDisconnectToNas($nas, $username)) {
+                $ip = $nas->vpn_ip ?: $nas->nasname;
+                if (!$ip || $ip === '0.0.0.0' || str_contains($ip, '/')) {
+                    continue;
+                }
+                $targets[] = ['nas' => $nas, 'ip' => $ip, 'port' => $nas->coa_port ?: 3799];
+            }
+
+            if (count($targets) > 1) {
+                $radclient = config('radius.radclient', '/usr/bin/radclient');
+                $attrs = "User-Name = \"" . addslashes($username) . "\"\n";
+                try {
+                    $poolResults = Process::pool(function (\Illuminate\Process\Pool $pool) use ($targets, $radclient, $attrs) {
+                        foreach ($targets as $idx => $t) {
+                            $pool->as((string) $idx)
+                                ->timeout(4)
+                                ->input($attrs)
+                                ->command([$radclient, '-r', '1', '-t', '1', "{$t['ip']}:{$t['port']}", 'disconnect', $t['nas']->secret]);
+                        }
+                    })->start()->wait();
+
+                    foreach ($targets as $idx => $t) {
+                        $res = $poolResults[(string) $idx] ?? null;
+                        $ok = $res && $res->successful() && str_contains($res->output(), 'Disconnect-ACK');
+                        if ($ok) {
+                            $count++;
+                            Log::info("[RADIUS] Disconnect {$username} pada NAS {$t['ip']}:{$t['port']} BERHASIL (Disconnect-ACK).");
+                        } else {
+                            $msg = $res ? trim($res->output() . ' ' . $res->errorOutput()) : 'timeout';
+                            Log::warning("[RADIUS] Disconnect {$username} pada NAS {$t['ip']}:{$t['port']} gagal: {$msg}");
+                        }
+                    }
+
+                    if ($count > 0) {
+                        RadAcct::online()->where('username', $username)->update([
+                            'acctstoptime' => now(),
+                            'acctterminatecause' => 'Admin-Reset',
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    foreach ($targets as $t) {
+                        if ($this->sendDisconnectToNas($t['nas'], $username, null, $t['ip'])) {
+                            $count++;
+                            RadAcct::online()->where('username', $username)->update([
+                                'acctstoptime' => now(),
+                                'acctterminatecause' => 'Admin-Reset',
+                            ]);
+                        }
+                    }
+                }
+            } elseif (count($targets) === 1) {
+                $t = $targets[0];
+                if ($this->sendDisconnectToNas($t['nas'], $username, null, $t['ip'])) {
                     $count++;
                     RadAcct::online()->where('username', $username)->update([
                         'acctstoptime' => now(),
-                        'acctterminatecause' => 'Admin-Reset'
+                        'acctterminatecause' => 'Admin-Reset',
                     ]);
                 }
             }
@@ -1763,6 +1816,7 @@ class RadiusService
         }
 
         \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v3');
+        \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v3:stale');
         \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v2');
         \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v1');
 

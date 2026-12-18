@@ -612,9 +612,9 @@ class PgkController extends Controller
 
         $tickets = $query->latest('id')->paginate($request->per_page ?? 15)->withQueryString();
 
-        // Pastikan material terpasang di pelanggan telah terisi secara cerdas
+        // Pastikan material terpasang di pelanggan telah terisi secara cerdas tanpa N+1 ulang untuk yang sudah terisi
         foreach ($tickets as $t) {
-            if ($t->customer) {
+            if ($t->customer && $t->customer->activeInstalledMaterials->isEmpty()) {
                 \App\Services\CustomerMaterialService::getOrSeedInstalledMaterials($t->customer);
                 $t->customer->unsetRelation('activeInstalledMaterials');
                 $t->customer->unsetRelation('installedMaterials');
@@ -623,7 +623,7 @@ class PgkController extends Controller
         }
 
         $materials = Material::with('stocks')->where(function ($q) { $q->where('is_active', true)->orWhereNull('is_active'); })->select('id', 'name', 'category', 'unit', 'stock')->orderBy('name')->get();
-        $materialTransactions = fn () => RestockStockService::getRestockTransactions();
+        $materialTransactions = Inertia::lazy(fn () => RestockStockService::getRestockTransactions());
         $areas = DataScopeService::getScopedAreas($user, 'pgk');
         $ontQuery = Ont::availableForAssignment()
             ->select('id', 'ont_id', 'serial_number', 'brand', 'model', 'status', 'area_id')

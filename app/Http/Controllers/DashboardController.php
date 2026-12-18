@@ -202,7 +202,7 @@ class DashboardController extends Controller
             \Illuminate\Support\Facades\Cache::forget($coreCacheKey);
         }
 
-        $coreData = \Illuminate\Support\Facades\Cache::remember($coreCacheKey, 45, function () use (
+        $coreData = \Illuminate\Support\Facades\Cache::remember($coreCacheKey, 90, function () use (
             $applyCustomerArea,
             $applyInfraArea,
             $applyTicketArea,
@@ -908,49 +908,63 @@ class DashboardController extends Controller
             }
         }
 
-        $allShifts = Shift::where('is_active', true)
-            ->orderBy('start_time')
-            ->get()
-            ->map(function ($s) {
-                $start = substr($s->start_time ?? '', 0, 5);
-                $end = substr($s->end_time ?? '', 0, 5);
-                return [
-                    'id'                => $s->id,
-                    'name'              => $s->name,
-                    'start_time'        => $start,
-                    'end_time'          => $end,
-                    'formatted_time'    => "{$start} - {$end} WIB",
-                    'tolerance_minutes' => (int) ($s->tolerance_minutes ?? 15),
-                    'color'             => $s->color ?? 'blue',
-                    'duration_text'     => $s->duration_text ?? null,
-                ];
-            });
+        $companyScope = session('active_company_id') ?: ($user?->company_id ?: 'default');
+        $allShifts = \Illuminate\Support\Facades\Cache::remember("dash_shifts_v1_c{$companyScope}", 120, function () {
+            return Shift::where('is_active', true)
+                ->orderBy('start_time')
+                ->get()
+                ->map(function ($s) {
+                    $start = substr($s->start_time ?? '', 0, 5);
+                    $end = substr($s->end_time ?? '', 0, 5);
+                    return [
+                        'id'                => $s->id,
+                        'name'              => $s->name,
+                        'start_time'        => $start,
+                        'end_time'          => $end,
+                        'formatted_time'    => "{$start} - {$end} WIB",
+                        'tolerance_minutes' => (int) ($s->tolerance_minutes ?? 15),
+                        'color'             => $s->color ?? 'blue',
+                        'duration_text'     => $s->duration_text ?? null,
+                    ];
+                })->values()->all();
+        });
 
         $allEmployees = [];
         if ($user && in_array($user->role, ['superadmin', 'admin', 'hrd'])) {
-            $allEmployees = Employee::with(['area', 'shift', 'specialTeams'])
-                ->excludeTokoAndDemo()
-                ->orderBy('name')
-                ->get(['id', 'name', 'position', 'branch', 'area_id', 'shift_id', 'email', 'iak_number'])
-                ->map(function ($emp) {
-                    $activeSpecialTeam = $emp->specialTeams->where('is_active', true)->first();
-                    $empArr = $emp->toArray();
-                    $empArr['is_special_team'] = !empty($activeSpecialTeam);
-                    $empArr['special_team_name'] = $activeSpecialTeam ? $activeSpecialTeam->name : null;
-                    return $empArr;
-                });
+            $allEmployees = \Illuminate\Support\Facades\Cache::remember("dash_employees_v1_c{$companyScope}", 120, function () {
+                return Employee::with(['area', 'shift', 'specialTeams'])
+                    ->excludeTokoAndDemo()
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'position', 'branch', 'area_id', 'shift_id', 'email', 'iak_number'])
+                    ->map(function ($emp) {
+                        $activeSpecialTeam = $emp->specialTeams->where('is_active', true)->first();
+                        $empArr = $emp->toArray();
+                        $empArr['is_special_team'] = !empty($activeSpecialTeam);
+                        $empArr['special_team_name'] = $activeSpecialTeam ? $activeSpecialTeam->name : null;
+                        return $empArr;
+                    })->values()->all();
+            });
         }
 
         if ($isSpecialTeam) {
-            $totalEmployees = SpecialTeamMember::where('special_team_id', $specialTeam->id)->count();
-            $presentToday = SpecialAttendance::where('special_team_id', $specialTeam->id)->where('date', $today)->whereNotNull('clock_in')->count();
-            $lateToday = SpecialAttendance::where('special_team_id', $specialTeam->id)->where('date', $today)->where('status', 'late')->count();
-            $completedToday = SpecialAttendance::where('special_team_id', $specialTeam->id)->where('date', $today)->whereNotNull('clock_out')->count();
+            $teamId = $specialTeam->id;
+            [$totalEmployees, $presentToday, $lateToday, $completedToday] = \Illuminate\Support\Facades\Cache::remember("dash_att_sum_sp_{$teamId}_{$today}", 45, function () use ($teamId, $today) {
+                return [
+                    SpecialTeamMember::where('special_team_id', $teamId)->count(),
+                    SpecialAttendance::where('special_team_id', $teamId)->where('date', $today)->whereNotNull('clock_in')->count(),
+                    SpecialAttendance::where('special_team_id', $teamId)->where('date', $today)->where('status', 'late')->count(),
+                    SpecialAttendance::where('special_team_id', $teamId)->where('date', $today)->whereNotNull('clock_out')->count(),
+                ];
+            });
         } else {
-            $totalEmployees = Employee::excludeTokoAndDemo()->count();
-            $presentToday = Attendance::where('date', $today)->whereNotNull('clock_in')->whereHas('employee', fn($q) => $q->excludeTokoAndDemo())->count();
-            $lateToday = Attendance::where('date', $today)->where('status', 'late')->whereHas('employee', fn($q) => $q->excludeTokoAndDemo())->count();
-            $completedToday = Attendance::where('date', $today)->whereNotNull('clock_out')->whereHas('employee', fn($q) => $q->excludeTokoAndDemo())->count();
+            [$totalEmployees, $presentToday, $lateToday, $completedToday] = \Illuminate\Support\Facades\Cache::remember("dash_att_sum_reg_c{$companyScope}_{$today}", 45, function () use ($today) {
+                return [
+                    Employee::excludeTokoAndDemo()->count(),
+                    Attendance::where('date', $today)->whereNotNull('clock_in')->whereHas('employee', fn($q) => $q->excludeTokoAndDemo())->count(),
+                    Attendance::where('date', $today)->where('status', 'late')->whereHas('employee', fn($q) => $q->excludeTokoAndDemo())->count(),
+                    Attendance::where('date', $today)->whereNotNull('clock_out')->whereHas('employee', fn($q) => $q->excludeTokoAndDemo())->count(),
+                ];
+            });
         }
 
         // Jendela Waktu Buka Absen Masuk (Early Clock-in Limit)
@@ -1568,11 +1582,10 @@ class DashboardController extends Controller
             $period,
         ]));
 
-        if ($forceRefresh) {
-            \Illuminate\Support\Facades\Cache::forget($baseCacheKey);
-        }
-
-        $base = \Illuminate\Support\Facades\Cache::remember($baseCacheKey, 25, function () use ($areaId, $nasId, $period, $canViewAllAreas, $userAccessibleAreaIds) {
+        $base = app(\App\Services\RouterProbeCache::class)->rememberStaleWhileRevalidate(
+            $baseCacheKey,
+            45,
+            function () use ($areaId, $nasId, $period, $canViewAllAreas, $userAccessibleAreaIds, $forceRefresh) {
             Carbon::setLocale('id');
 
             $nasAreaIdsForFilter = null;
@@ -1609,7 +1622,7 @@ class DashboardController extends Controller
             $trafficService = app(RouterTrafficService::class);
             $capacityService = app(RouterCapacityService::class);
             $allowedNasIds = $capacityService->nasIdsForScope($areaId, $canViewAllAreas, $userAccessibleAreaIds);
-            $realTraffic = $trafficService->getRealTraffic($nasId, $allowedNasIds);
+            $realTraffic = $trafficService->getRealTraffic($nasId, $allowedNasIds, $forceRefresh);
 
             // ── 1. Ambil Sesi RADIUS Online & Disconnect Terakhir (Flat toBase, nol hidrasi Eloquent) ──
             $onlineLookup = [];
@@ -2446,7 +2459,7 @@ class DashboardController extends Controller
                 'last_updated'          => now()->timezone('Asia/Jakarta')->format('H:i:s'),
                 'last_updated_full'     => now()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
             ];
-        });
+        }, 300, $forceRefresh);
 
         // ── 9. Filter & Paginasi Feed di Server (Hanya kirim 10-100 baris aktif, bukan 1.579 baris!) ──
         $events = $base['all_events_raw'];
