@@ -1345,9 +1345,16 @@
                                 </label>
                                 <select v-model="singleForm.voucher_profile_id" class="w-full border-gray-300 rounded-xl text-sm focus:ring-emerald-500 focus:border-emerald-500 transition-all" required>
                                     <option value="" disabled>-- Pilih Profil Paket --</option>
-                                    <option v-for="prof in availableProfiles" :key="prof.id" :value="prof.id">
-                                        {{ prof.name }} &bull; Durasi: {{ prof.duration || 'Unlimited' }} &bull; Limit: {{ prof.limit_rate || 'Default' }} (Gratis)
-                                    </option>
+                                    <optgroup v-if="freeOnlyProfiles.length" label="Profil Gratis (Rp 0)">
+                                        <option v-for="prof in freeOnlyProfiles" :key="'s-free-' + prof.id" :value="prof.id">
+                                            {{ prof.name }} &bull; Durasi: {{ prof.duration || 'Unlimited' }} &bull; Limit: {{ prof.limit_rate || 'Default' }} (Gratis)
+                                        </option>
+                                    </optgroup>
+                                    <optgroup v-if="regularProfilesForFree.length" label="Profil Paket Hotspot (Dibuat Gratis Rp 0)">
+                                        <option v-for="prof in regularProfilesForFree" :key="'s-reg-' + prof.id" :value="prof.id">
+                                            {{ prof.name }} &bull; Durasi: {{ prof.duration || 'Unlimited' }} &bull; Limit: {{ prof.limit_rate || 'Default' }} (Dibuat Gratis)
+                                        </option>
+                                    </optgroup>
                                 </select>
                             </div>
 
@@ -1465,9 +1472,16 @@
                                 </label>
                                 <select v-model="bulkForm.voucher_profile_id" class="w-full border-gray-300 rounded-xl text-sm focus:ring-emerald-500 focus:border-emerald-500" required>
                                     <option value="" disabled>-- Pilih Profil Paket --</option>
-                                    <option v-for="prof in availableProfiles" :key="prof.id" :value="prof.id">
-                                        {{ prof.name }} &bull; Durasi: {{ prof.duration || 'Unlimited' }} &bull; Limit: {{ prof.limit_rate || 'Default' }} (Gratis)
-                                    </option>
+                                    <optgroup v-if="freeOnlyProfiles.length" label="Profil Gratis (Rp 0)">
+                                        <option v-for="prof in freeOnlyProfiles" :key="'b-free-' + prof.id" :value="prof.id">
+                                            {{ prof.name }} &bull; Durasi: {{ prof.duration || 'Unlimited' }} &bull; Limit: {{ prof.limit_rate || 'Default' }} (Gratis)
+                                        </option>
+                                    </optgroup>
+                                    <optgroup v-if="regularProfilesForFree.length" label="Profil Paket Hotspot (Dibuat Gratis Rp 0)">
+                                        <option v-for="prof in regularProfilesForFree" :key="'b-reg-' + prof.id" :value="prof.id">
+                                            {{ prof.name }} &bull; Durasi: {{ prof.duration || 'Unlimited' }} &bull; Limit: {{ prof.limit_rate || 'Default' }} (Dibuat Gratis)
+                                        </option>
+                                    </optgroup>
                                 </select>
                             </div>
 
@@ -1617,8 +1631,21 @@
                                 class="w-full border-gray-300 rounded-xl text-sm focus:ring-teal-500 focus:border-teal-500 shadow-2xs" 
                                 required
                             >
-                                <option v-for="prof in availableProfiles" :key="prof.id" :value="prof.id">
-                                    {{ prof.name }} &bull; Durasi: {{ prof.duration || 'Unlimited' }} &bull; Rate: {{ prof.limit_rate || 'Default' }}
+                                <optgroup v-if="freeOnlyProfiles.length" label="Profil Gratis (Rp 0)">
+                                    <option v-for="prof in freeOnlyProfiles" :key="'e-free-' + prof.id" :value="prof.id">
+                                        {{ prof.name }} &bull; Durasi: {{ prof.duration || 'Unlimited' }} &bull; Rate: {{ prof.limit_rate || 'Default' }}
+                                    </option>
+                                </optgroup>
+                                <optgroup v-if="regularProfilesForFree.length" label="Profil Paket Hotspot (Gratis / Khusus)">
+                                    <option v-for="prof in regularProfilesForFree" :key="'e-reg-' + prof.id" :value="prof.id">
+                                        {{ prof.name }} &bull; Durasi: {{ prof.duration || 'Unlimited' }} &bull; Rate: {{ prof.limit_rate || 'Default' }}
+                                    </option>
+                                </optgroup>
+                                <option
+                                    v-if="editingVoucher?.profile && !availableProfiles.some(p => Number(p.id) === Number(editingVoucher.voucher_profile_id))"
+                                    :value="editingVoucher.voucher_profile_id"
+                                >
+                                    {{ editingVoucher.profile.name }} &bull; Durasi: {{ editingVoucher.profile.duration || 'Unlimited' }} &bull; Rate: {{ editingVoucher.profile.limit_rate || 'Default' }}
                                 </option>
                             </select>
                         </div>
@@ -2473,13 +2500,24 @@ const submitEditForm = () => {
     if (!editingVoucher.value) return;
     editForm.post(`/vouchers/free/${editingVoucher.value.id}/update`, {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (page) => {
             closeEditModal();
+            const warningMsg = page?.props?.flash?.warning;
+            const successMsg = page?.props?.flash?.success;
+            if (warningMsg) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Perhatian Sinkronisasi RADIUS',
+                    text: warningMsg,
+                    confirmButtonText: 'Mengerti'
+                });
+                return;
+            }
             Swal.fire({
                 icon: 'success',
                 title: 'Berhasil Diperbarui',
-                text: 'Data voucher gratis berhasil disimpan dan disinkronkan ke VizBillRadius.',
-                timer: 2000,
+                text: successMsg || 'Data voucher gratis berhasil disimpan dan disinkronkan ke VizBillRadius.',
+                timer: 2200,
                 showConfirmButton: false
             });
         }
@@ -2562,15 +2600,28 @@ const copyText = (txt, label = 'Teks') => {
 const showModal = ref(false);
 const activeModalTab = ref('single');
 
-const availableProfiles = computed(() => {
+const freeOnlyProfiles = computed(() => {
     if (props.freeProfiles && props.freeProfiles.length > 0) {
         return props.freeProfiles;
+    }
+    return (props.allProfiles || []).filter((prof) => Number(prof.price || 0) <= 0);
+});
+
+const regularProfilesForFree = computed(() => {
+    const freeIds = new Set(freeOnlyProfiles.value.map((prof) => Number(prof.id)));
+    return (props.allProfiles || []).filter((prof) => !freeIds.has(Number(prof.id)));
+});
+
+const availableProfiles = computed(() => {
+    const combined = [...freeOnlyProfiles.value, ...regularProfilesForFree.value];
+    if (combined.length > 0) {
+        return combined;
     }
     return props.allProfiles || [];
 });
 
 const defaultProfileId = computed(() => {
-    return props.freeProfile?.id || availableProfiles.value[0]?.id || '';
+    return props.freeProfile?.id || freeOnlyProfiles.value[0]?.id || availableProfiles.value[0]?.id || '';
 });
 
 // Helper Generate Random Chars

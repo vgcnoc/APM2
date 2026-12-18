@@ -1,0 +1,241 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\VoucherController;
+use App\Models\Ont;
+use App\Models\User;
+use App\Models\Voucher;
+use App\Models\VoucherProfile;
+use App\Services\RadiusService;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Mockery;
+use Tests\TestCase;
+
+class FreeVoucherEditProfileTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'app.env' => 'testing',
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+            'session.driver' => 'array',
+            'cache.default' => 'array',
+        ]);
+        DB::purge('sqlite');
+
+        Schema::create('users', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable()->default(1);
+            $t->string('name');
+            $t->string('email')->unique();
+            $t->string('role')->nullable()->default('admin');
+            $t->boolean('is_active')->default(true);
+            $t->string('password')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('roles', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable()->default(1);
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+        Schema::create('permissions', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+        Schema::create('model_has_roles', function (Blueprint $t) {
+            $t->unsignedBigInteger('role_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+        Schema::create('model_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+        Schema::create('role_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->unsignedBigInteger('role_id');
+        });
+        Schema::create('voucher_profiles', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->decimal('price', 12, 2)->default(0);
+            $t->decimal('fee_reseller', 12, 2)->default(0);
+            $t->string('duration')->nullable();
+            $t->string('limit_rate')->nullable();
+            $t->boolean('is_customer_free')->default(false);
+            $t->timestamps();
+        });
+        Schema::create('vouchers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable()->default(1);
+            $t->unsignedBigInteger('voucher_profile_id');
+            $t->decimal('sell_price', 12, 2)->default(0);
+            $t->decimal('fee_reseller', 12, 2)->default(0);
+            $t->unsignedBigInteger('reseller_id')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->string('code')->unique();
+            $t->string('username')->nullable();
+            $t->string('password')->nullable();
+            $t->string('buyer_name')->nullable();
+            $t->string('buyer_phone')->nullable();
+            $t->string('status')->default('available');
+            $t->boolean('is_active')->default(true);
+            $t->boolean('is_free')->default(true);
+            $t->string('payment_method')->nullable()->default('free');
+            $t->timestamps();
+        });
+        Schema::create('onts', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable()->default(1);
+            $t->string('ont_id')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->string('pppoe_user')->nullable();
+            $t->string('hotspot_user')->nullable();
+            $t->timestamps();
+        });
+
+        $admin = User::create([
+            'company_id' => 1,
+            'name' => 'Admin',
+            'email' => 'admin@test.local',
+            'role' => 'admin',
+            'password' => bcrypt('secret'),
+        ]);
+        $this->be($admin);
+    }
+
+    public function test_update_free_voucher_can_preserve_and_sync_30_days_profile(): void
+    {
+        $freeCrew = VoucherProfile::create([
+            'name' => 'Gratis Crew',
+            'price' => 0,
+            'duration' => 'Unlimited',
+            'is_customer_free' => false,
+        ]);
+        $thirtyDays = VoucherProfile::create([
+            'name' => '30 DAYS',
+            'price' => 30000,
+            'duration' => '30d',
+            'is_customer_free' => false,
+        ]);
+
+        $voucher = Voucher::create([
+            'company_id' => 1,
+            'voucher_profile_id' => $freeCrew->id,
+            'sell_price' => 0,
+            'code' => 'HELI30D',
+            'username' => 'HELI30D',
+            'password' => 'HELI30D',
+            'status' => 'used',
+            'is_active' => true,
+            'is_free' => true,
+            'payment_method' => 'free',
+        ]);
+
+        $radiusMock = Mockery::mock(RadiusService::class);
+        $radiusMock->shouldReceive('guard')->andReturnNull();
+        $radiusMock->shouldReceive('isActiveCustomerPppoeUsername')->once()->with('HELI30D')->andReturn(false);
+        $radiusMock->shouldReceive('ensureVoucherProfileGroupSynced')->once();
+        $radiusMock->shouldReceive('syncVouchers')->once();
+        $this->app->instance(RadiusService::class, $radiusMock);
+
+        $request = Request::create("/vouchers/free/{$voucher->id}/update", 'POST', [
+            'password' => 'HELI521',
+            'buyer_name' => 'RESELLER HELI',
+            'buyer_phone' => '08123456789',
+            'voucher_profile_id' => $thirtyDays->id,
+        ]);
+
+        $response = (new VoucherController())->updateFree($request, $voucher);
+
+        $this->assertSame($thirtyDays->id, $voucher->fresh()->voucher_profile_id);
+        $this->assertSame('HELI521', $voucher->fresh()->password);
+        $this->assertSame('RESELLER HELI', $voucher->fresh()->buyer_name);
+        $this->assertNotNull($response->getSession()->get('success'));
+        $this->assertNull($response->getSession()->get('warning'));
+    }
+
+    public function test_update_free_voucher_warns_when_username_collides_with_customer_pppoe(): void
+    {
+        $thirtyDays = VoucherProfile::create([
+            'name' => '30 DAYS',
+            'price' => 30000,
+            'duration' => '30d',
+            'is_customer_free' => false,
+        ]);
+
+        $voucher = Voucher::create([
+            'company_id' => 1,
+            'voucher_profile_id' => $thirtyDays->id,
+            'sell_price' => 0,
+            'code' => 'SAKKIA',
+            'username' => 'SAKKIA',
+            'password' => 'SAKKIA',
+            'status' => 'used',
+            'is_active' => true,
+            'is_free' => true,
+            'payment_method' => 'free',
+        ]);
+
+        $radiusMock = Mockery::mock(RadiusService::class);
+        $radiusMock->shouldReceive('guard')->andReturnNull();
+        $radiusMock->shouldReceive('isActiveCustomerPppoeUsername')->once()->with('SAKKIA')->andReturn(true);
+        $radiusMock->shouldNotReceive('syncVouchers');
+        $this->app->instance(RadiusService::class, $radiusMock);
+
+        $request = Request::create("/vouchers/free/{$voucher->id}/update", 'POST', [
+            'password' => 'SAKKI521',
+            'buyer_name' => 'RESELLER HELI',
+            'voucher_profile_id' => $thirtyDays->id,
+        ]);
+
+        $response = (new VoucherController())->updateFree($request, $voucher);
+
+        $this->assertNotNull($response->getSession()->get('warning'));
+    }
+
+    public function test_store_blocks_voucher_username_already_used_by_ont_pppoe(): void
+    {
+        $thirtyDays = VoucherProfile::create([
+            'name' => '30 DAYS',
+            'price' => 30000,
+            'duration' => '30d',
+            'is_customer_free' => false,
+        ]);
+
+        DB::table('onts')->insert([
+            'company_id' => 1,
+            'ont_id' => 'V1785',
+            'customer_id' => 261,
+            'pppoe_user' => 'SAKKIA',
+            'hotspot_user' => 'SAKKIA',
+        ]);
+
+        $request = Request::create('/vouchers', 'POST', [
+            'mode' => 'single',
+            'is_free' => true,
+            'cost_type' => 'free',
+            'voucher_profile_id' => $thirtyDays->id,
+            'username' => 'SAKKIA',
+            'password' => 'SAKKIA',
+            'login_type' => 'username_only',
+        ]);
+
+        $response = (new VoucherController())->store($request);
+
+        $this->assertSame(0, Voucher::where('code', 'SAKKIA')->count());
+        $this->assertTrue($response->getSession()->has('errors'));
+    }
+}
