@@ -1574,7 +1574,7 @@ class DashboardController extends Controller
         $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
 
         // Cache dataset dasar per-scope (berbagi antar admin/NOC pada scope yang sama, bukan per user_id)
-        $baseCacheKey = 'realtime_dash_v5_' . md5(json_encode([
+        $baseCacheKey = 'realtime_dash_v6_' . md5(json_encode([
             $companyKey,
             $canViewAllAreas ? 'all' : $userAccessibleAreaIds,
             $areaId,
@@ -2000,7 +2000,7 @@ class DashboardController extends Controller
                         ->whereNotNull('vouchers.used_at')
                         ->where('vouchers.used_at', '>=', $periodStart)
                         ->selectRaw("COALESCE(vp.name, 'Hotspot Reguler') as profile_name, COALESCE(NULLIF(vouchers.sell_price, 0), vp.price, 0) as price, COUNT(*) as cnt, SUM(COALESCE(NULLIF(vouchers.sell_price, 0), vp.price, 0)) as subtotal")
-                        ->groupByRaw("COALESCE(vp.name, 'Hotspot Reguler'), COALESCE(NULLIF(vouchers.sell_price, 0), vp.price, 0)")
+                        ->groupBy('vp.name', 'vp.price', 'vouchers.sell_price')
                         ->applyScopes()
                         ->toBase()
                         ->get();
