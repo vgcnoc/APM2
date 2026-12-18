@@ -290,6 +290,11 @@ class ResellerSettingController extends Controller
 
         $resellerMinDeposit = (int) Setting::get('reseller_min_deposit', 20000);
         $billerMinDeposit = (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000));
+        $billerFeeMode = (string) Setting::get('biller_fee_mode', 'potong_paket');
+        if (!in_array($billerFeeMode, ['potong_paket', 'tambah_admin'], true)) {
+            $billerFeeMode = 'potong_paket';
+        }
+        $billerDefaultPackageFee = (int) Setting::get('biller_default_package_fee', 2500);
         $billerAdminFee = (int) Setting::get('biller_admin_fee', 2500);
 
         $settings = [
@@ -299,6 +304,8 @@ class ResellerSettingController extends Controller
             'reseller_feature_billing_enabled' => (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1')),
             'reseller_min_deposit' => $resellerMinDeposit,
             'biller_min_deposit' => $billerMinDeposit,
+            'biller_fee_mode' => $billerFeeMode,
+            'biller_default_package_fee' => $billerDefaultPackageFee,
             'biller_admin_fee' => $billerAdminFee,
             'reseller_registration_require_approval' => (bool) ((int) Setting::get('reseller_registration_require_approval', '1')),
             'reseller_registration_terms' => Setting::get('reseller_registration_terms', null) ?: self::getDefaultTerms(),
@@ -340,6 +347,8 @@ class ResellerSettingController extends Controller
             'reseller_feature_billing_enabled' => 'nullable|boolean',
             'reseller_min_deposit' => 'required|numeric|min:0',
             'biller_min_deposit' => 'required|numeric|min:0',
+            'biller_fee_mode' => 'nullable|in:potong_paket,tambah_admin',
+            'biller_default_package_fee' => 'nullable|numeric|min:0|max:100000',
             'biller_admin_fee' => 'nullable|numeric|min:0|max:50000',
             'reseller_registration_require_approval' => 'required|boolean',
             'reseller_registration_terms' => 'nullable|string|max:5000',
@@ -352,6 +361,10 @@ class ResellerSettingController extends Controller
         Setting::set('reseller_min_deposit', (string) ((int) $validated['reseller_min_deposit']));
         Setting::set('biller_min_deposit', (string) ((int) $validated['biller_min_deposit']));
         Setting::set('master_reseller_min_deposit', (string) ((int) $validated['biller_min_deposit'])); // sinkronkan master biller
+        Setting::set('biller_fee_mode', $validated['biller_fee_mode'] ?? 'potong_paket');
+        if (array_key_exists('biller_default_package_fee', $validated) && $validated['biller_default_package_fee'] !== null) {
+            Setting::set('biller_default_package_fee', (string) ((int) $validated['biller_default_package_fee']));
+        }
         if (array_key_exists('biller_admin_fee', $validated) && $validated['biller_admin_fee'] !== null) {
             Setting::set('biller_admin_fee', (string) ((int) $validated['biller_admin_fee']));
         }

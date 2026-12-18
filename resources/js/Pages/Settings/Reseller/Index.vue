@@ -438,27 +438,96 @@
                             </div>
                         </div>
 
-                        <!-- Biaya Admin Loket Bayar Pelanggan -->
-                        <div class="p-4 rounded-2xl bg-sky-50/40 border border-sky-200/80 space-y-2 mt-4">
-                            <label for="biller_admin_fee" class="block text-xs font-extrabold uppercase tracking-wider text-sky-950">
-                                Biaya Admin Tunai Loket Bayar (Rp / Tagihan)
-                            </label>
-                            <div class="relative max-w-sm">
-                                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-sky-700">Rp</span>
-                                <input
-                                    id="biller_admin_fee"
-                                    type="number"
-                                    v-model.number="settingsForm.biller_admin_fee"
-                                    min="0"
-                                    max="50000"
-                                    step="500"
-                                    placeholder="2500"
-                                    class="w-full pl-10 pr-4 py-2.5 bg-white border border-sky-300 rounded-xl text-sm font-black font-mono text-sky-950 focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
-                                />
+                        <!-- Skema Fee Reseller & Admin Loket Bayar Pelanggan -->
+                        <div class="p-4 sm:p-5 rounded-2xl bg-sky-50/40 border border-sky-200/80 space-y-4 mt-4">
+                            <div>
+                                <label class="block text-xs font-extrabold uppercase tracking-wider text-sky-950">
+                                    Skema Fee Loket Pembayaran Tagihan Bulanan
+                                </label>
+                                <p class="text-[11px] text-slate-500 mt-0.5">
+                                    Pilih apakah fee reseller dipotong dari harga paket (pelanggan bayar tepat sesuai tagihan) atau ditagihkan sebagai admin tambahan.
+                                </p>
                             </div>
-                            <p class="text-[10.5px] text-slate-500 leading-relaxed">
-                                Biaya admin tunai standar yang ditampilkan pada struk Loket Pembayaran Mitra (Default: <strong>Rp 2.500</strong>).
-                            </p>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <label
+                                    class="flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition-all"
+                                    :class="settingsForm.biller_fee_mode === 'potong_paket' ? 'bg-emerald-50/80 border-emerald-500 shadow-2xs' : 'bg-white border-slate-200 hover:border-slate-300'"
+                                >
+                                    <input
+                                        type="radio"
+                                        value="potong_paket"
+                                        v-model="settingsForm.biller_fee_mode"
+                                        class="mt-0.5 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                                    />
+                                    <div class="text-xs">
+                                        <p class="font-extrabold text-slate-900">Potong dari Harga Paket <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 ml-1">Rekomendasi</span></p>
+                                        <p class="text-[11px] text-slate-500 mt-1">Pelanggan bayar tepat sesuai harga paket (Rp 0 admin). Saldo reseller dipotong sebesar <strong>Tagihan − Fee Paket</strong>.</p>
+                                    </div>
+                                </label>
+
+                                <label
+                                    class="flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition-all"
+                                    :class="settingsForm.biller_fee_mode === 'tambah_admin' ? 'bg-sky-50/80 border-sky-500 shadow-2xs' : 'bg-white border-slate-200 hover:border-slate-300'"
+                                >
+                                    <input
+                                        type="radio"
+                                        value="tambah_admin"
+                                        v-model="settingsForm.biller_fee_mode"
+                                        class="mt-0.5 text-sky-600 focus:ring-sky-500 cursor-pointer"
+                                    />
+                                    <div class="text-xs">
+                                        <p class="font-extrabold text-slate-900">Tambah Biaya Admin ke Pelanggan</p>
+                                        <p class="text-[11px] text-slate-500 mt-1">Total tunai pelanggan ditambah Biaya Admin Loket di luar tagihan paket + fee paket (jika ada).</p>
+                                    </div>
+                                </label>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="biller_default_package_fee" class="block text-xs font-extrabold uppercase tracking-wider text-emerald-950 mb-1.5">
+                                        Fee Reseller Default (Potong dari Paket)
+                                    </label>
+                                    <div class="relative">
+                                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-emerald-700">Rp</span>
+                                        <input
+                                            id="biller_default_package_fee"
+                                            type="number"
+                                            v-model.number="settingsForm.biller_default_package_fee"
+                                            min="0"
+                                            max="100000"
+                                            step="500"
+                                            placeholder="2500"
+                                            class="w-full pl-10 pr-4 py-2.5 bg-white border border-emerald-300 rounded-xl text-sm font-black font-mono text-emerald-950 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                        />
+                                    </div>
+                                    <p class="text-[10.5px] text-slate-500 mt-1 leading-relaxed">
+                                        Berlaku otomatis bila paket berbayar belum diisi <code>fee_reseller</code> khusus (Default: <strong>Rp 2.500</strong>).
+                                    </p>
+                                </div>
+
+                                <div v-if="settingsForm.biller_fee_mode === 'tambah_admin'">
+                                    <label for="biller_admin_fee" class="block text-xs font-extrabold uppercase tracking-wider text-sky-950 mb-1.5">
+                                        Biaya Admin Tunai Tambahan (Rp / Tagihan)
+                                    </label>
+                                    <div class="relative">
+                                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-sky-700">Rp</span>
+                                        <input
+                                            id="biller_admin_fee"
+                                            type="number"
+                                            v-model.number="settingsForm.biller_admin_fee"
+                                            min="0"
+                                            max="50000"
+                                            step="500"
+                                            placeholder="2500"
+                                            class="w-full pl-10 pr-4 py-2.5 bg-white border border-sky-300 rounded-xl text-sm font-black font-mono text-sky-950 focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                                        />
+                                    </div>
+                                    <p class="text-[10.5px] text-slate-500 mt-1 leading-relaxed">
+                                        Tambahan biaya admin yang dibayar tunai oleh pelanggan di struk loket.
+                                    </p>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -2230,6 +2299,8 @@ const settingsForm = useForm({
     biller_registration_enabled: props.settings?.biller_registration_enabled ?? true,
     reseller_min_deposit: props.settings?.reseller_min_deposit ?? 20000,
     biller_min_deposit: props.settings?.biller_min_deposit ?? 2000000,
+    biller_fee_mode: props.settings?.biller_fee_mode ?? 'potong_paket',
+    biller_default_package_fee: props.settings?.biller_default_package_fee ?? 2500,
     biller_admin_fee: props.settings?.biller_admin_fee ?? 2500,
     reseller_registration_require_approval: props.settings?.reseller_registration_require_approval ?? true,
     reseller_registration_terms: props.settings?.reseller_registration_terms || defaultTermsText,

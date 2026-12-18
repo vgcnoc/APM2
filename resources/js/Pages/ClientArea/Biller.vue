@@ -112,7 +112,12 @@
                     </div>
                     <p class="text-[11px] text-emerald-700 mt-2 flex items-center gap-1.5 font-medium">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        Fee Paket: Rp {{ Number(total_fee_profit || 0).toLocaleString('id-ID') }} + Admin (Rp {{ Number(effectiveAdminFee).toLocaleString('id-ID') }}/trx)
+                        <span v-if="effectiveAdminFee > 0">
+                            Fee Paket: Rp {{ Number(total_fee_profit || 0).toLocaleString('id-ID') }} + Admin (Rp {{ Number(effectiveAdminFee).toLocaleString('id-ID') }}/trx)
+                        </span>
+                        <span v-else>
+                            Dipotong langsung dari harga paket (Rp 0 admin tambahan ke pelanggan)
+                        </span>
                     </p>
                 </div>
             </div>
@@ -286,7 +291,7 @@
                                                 </div>
                                                 <div v-if="inv.fee_reseller > 0" class="flex flex-wrap items-center gap-2 mt-1">
                                                     <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-extrabold border border-emerald-200">
-                                                        Fee Mitra: +Rp {{ Number(inv.fee_reseller).toLocaleString('id-ID') }}
+                                                        Fee Mitra (Potong Paket): +Rp {{ Number(inv.fee_reseller).toLocaleString('id-ID') }}
                                                     </span>
                                                     <span class="text-[11px] font-bold text-gray-600">
                                                         Potong Saldo Modal: <strong class="text-indigo-700 font-mono font-black">Rp {{ Number(inv.modal_cost).toLocaleString('id-ID') }}</strong>
@@ -492,13 +497,13 @@
                                 <span class="text-gray-500">Tagihan Internet:</span>
                                 <span>Rp {{ Number(activeReceipt.amount).toLocaleString('id-ID') }}</span>
                             </div>
-                            <div class="flex justify-between">
+                            <div v-if="Number(activeReceipt.admin_fee ?? effectiveAdminFee) > 0" class="flex justify-between">
                                 <span class="text-gray-500">Biaya Admin Loket:</span>
                                 <span>Rp {{ Number(activeReceipt.admin_fee ?? effectiveAdminFee).toLocaleString('id-ID') }}</span>
                             </div>
                             <div class="flex justify-between text-sm font-black pt-1 border-t border-gray-200">
                                 <span>TOTAL TUNAI:</span>
-                                <span>Rp {{ Number(activeReceipt.total_collected ?? (Number(activeReceipt.amount || 0) + effectiveAdminFee)).toLocaleString('id-ID') }}</span>
+                                <span>Rp {{ Number(activeReceipt.total_collected ?? (Number(activeReceipt.amount || 0) + Number(activeReceipt.admin_fee ?? effectiveAdminFee))).toLocaleString('id-ID') }}</span>
                             </div>
                         </div>
 
@@ -824,9 +829,17 @@ const props = defineProps({
         type: Number,
         default: 20000
     },
-    biller_admin_fee: {
+    biller_fee_mode: {
+        type: String,
+        default: 'potong_paket'
+    },
+    biller_default_fee: {
         type: Number,
         default: 2500
+    },
+    biller_admin_fee: {
+        type: Number,
+        default: 0
     },
     payment_channels: {
         type: Array,
@@ -840,7 +853,10 @@ const props = defineProps({
 
 const page = usePage();
 
-const effectiveAdminFee = computed(() => Math.max(0, Number(props.biller_admin_fee ?? 2500)));
+const effectiveAdminFee = computed(() => {
+    if (props.biller_fee_mode === 'potong_paket') return 0;
+    return Math.max(0, Number(props.biller_admin_fee ?? 0));
+});
 const companyDisplayName = computed(() => {
     return (page.props.company_name || page.props.current_company?.name || page.props.app_name || 'VIRUZS').toString().trim();
 });
@@ -967,9 +983,9 @@ const confirmPayInvoice = (customer, invoice) => {
                     </div>
                 </div>
                 <div class="p-2.5 bg-emerald-50 text-emerald-800 rounded-xl border border-emerald-200 space-y-1">
-                    <div>💡 <strong>Uang Diterima Tunai:</strong> Tarik tunai dari pelanggan sebesar <strong>Rp ${(remaining + effectiveAdminFee.value).toLocaleString('id-ID')}</strong> (termasuk admin Rp ${effectiveAdminFee.value.toLocaleString('id-ID')}).</div>
-                    ${feeReseller > 0 ? `
-                        <div class="text-[11px] text-emerald-700 font-semibold">🎉 <strong>Keuntungan Anda:</strong> Rp ${feeReseller.toLocaleString('id-ID')} (Fee Mitra Paket) + Rp ${effectiveAdminFee.value.toLocaleString('id-ID')} (Admin Tunai) = <strong>Rp ${(feeReseller + effectiveAdminFee.value).toLocaleString('id-ID')}</strong></div>
+                    <div>💡 <strong>Tagih Tunai ke Pelanggan:</strong> <strong>Rp ${(remaining + effectiveAdminFee.value).toLocaleString('id-ID')}</strong> ${effectiveAdminFee.value > 0 ? `(termasuk admin Rp ${effectiveAdminFee.value.toLocaleString('id-ID')})` : '(sesuai harga paket, tanpa tambahan admin)'}.</div>
+                    ${(feeReseller > 0 || effectiveAdminFee.value > 0) ? `
+                        <div class="text-[11px] text-emerald-700 font-semibold">🎉 <strong>Keuntungan Bersih Anda:</strong> <strong>Rp ${(feeReseller + effectiveAdminFee.value).toLocaleString('id-ID')}</strong> ${effectiveAdminFee.value > 0 ? `(Fee Paket Rp ${feeReseller.toLocaleString('id-ID')} + Admin Rp ${effectiveAdminFee.value.toLocaleString('id-ID')})` : '(langsung dipotong dari harga paket)'}</div>
                     ` : ''}
                 </div>
             </div>
@@ -1062,6 +1078,8 @@ const shareViaWhatsApp = () => {
     const adminFee = Number(r.admin_fee ?? effectiveAdminFee.value);
     const totalCollected = Number(r.total_collected ?? (Number(r.amount || 0) + adminFee));
 
+    const adminLine = adminFee > 0 ? `\nAdmin Loket : Rp ${adminFee.toLocaleString('id-ID')}` : '';
+
     const message = 
 `*BUKTI PEMBAYARAN INTERNET ${companyDisplayName.value.toUpperCase()}*
 ---------------------------------------
@@ -1076,8 +1094,7 @@ Wilayah     : ${r.customer_area || '-'}
 Paket       : ${r.package_name}
 Periode     : ${r.period}
 ---------------------------------------
-Tagihan     : Rp ${Number(r.amount).toLocaleString('id-ID')}
-Admin Loket : Rp ${adminFee.toLocaleString('id-ID')}
+Tagihan     : Rp ${Number(r.amount).toLocaleString('id-ID')}${adminLine}
 *TOTAL TUNAI : Rp ${totalCollected.toLocaleString('id-ID')}*
 ---------------------------------------
 Status      : *LUNAS (TERVERIFIKASI)*

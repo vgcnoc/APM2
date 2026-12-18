@@ -72,6 +72,44 @@ class ResellerClientController extends Controller
             : (float) Setting::get('master_reseller_override_fee', 500);
     }
 
+    /**
+     * Ambil konfigurasi skema fee loket pembayaran bulanan.
+     * Default 'potong_paket': fee reseller (mis. Rp 2.500) dipotong langsung dari harga paket,
+     * sehingga pelanggan membayar tepat sesuai tagihan tanpa tambahan biaya admin.
+     */
+    private function resolveBillerFeeConfig(): array
+    {
+        $mode = (string) Setting::get('biller_fee_mode', 'potong_paket');
+        if (!in_array($mode, ['potong_paket', 'tambah_admin'], true)) {
+            $mode = 'potong_paket';
+        }
+
+        $defaultPackageFee = max(0, (int) Setting::get('biller_default_package_fee', 2500));
+        $configuredAdminFee = max(0, (int) Setting::get('biller_admin_fee', 2500));
+
+        return [
+            'mode' => $mode,
+            'default_package_fee' => $defaultPackageFee,
+            'effective_admin_fee' => $mode === 'potong_paket' ? 0 : $configuredAdminFee,
+        ];
+    }
+
+    /**
+     * Hitung fee reseller untuk satu tagihan paket bulanan (otomatis fallback ke default Rp 2.500
+     * jika paket berbayar belum diisi fee_reseller, serta aman tidak melebihi sisa tagihan).
+     */
+    private function resolvePackageResellerFee(?Customer $customer, float $invoiceRemaining, array $feeConfig): float
+    {
+        if ($invoiceRemaining <= 0) {
+            return 0.0;
+        }
+
+        $rawPkgFee = (float) ($customer?->package?->fee_reseller ?? 0);
+        $fee = $rawPkgFee > 0 ? $rawPkgFee : (float) ($feeConfig['default_package_fee'] ?? 2500);
+
+        return min($invoiceRemaining, max(0.0, $fee));
+    }
+
     private function applyTopUpInvoiceFilter($query): void
     {
         $query->where(function ($q) {
@@ -766,14 +804,19 @@ class ResellerClientController extends Controller
             ->where('status', 'verified')
             ->count();
 
+        $feeConfig = $this->resolveBillerFeeConfig();
+
         // Hitung total keuntungan tunai / fee reseller yang didapatkan reseller dari loket internet
         $totalFeeProfit = (float) \App\Models\Payment::with('customer.package')
             ->where('payment_method', 'reseller_balance')
             ->where('collected_by', $user->id)
             ->where('status', 'verified')
             ->get()
-            ->sum(function($p) {
-                return (float) ($p->customer?->package?->fee_reseller ?? 0);
+            ->sum(function ($p) use ($feeConfig) {
+                if (preg_match('/Fee:\s*Rp\s*([0-9\.]+)/i', (string) ($p->notes ?? ''), $m)) {
+                    return (float) str_replace('.', '', $m[1]);
+                }
+                return $this->resolvePackageResellerFee($p->customer, (float) $p->amount, $feeConfig);
             });
 
         return Inertia::render('ClientArea/Biller', [
@@ -785,7 +828,9 @@ class ResellerClientController extends Controller
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
             'min_deposit' => $reseller->isMaster() ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000)) : (int) Setting::get('reseller_min_deposit', 20000),
-            'biller_admin_fee' => (int) Setting::get('biller_admin_fee', 2500),
+            'biller_fee_mode' => $feeConfig['mode'],
+            'biller_default_fee' => $feeConfig['default_package_fee'],
+            'biller_admin_fee' => $feeConfig['effective_admin_fee'],
             'override_fee_amount' => $this->resolveOverrideFee($reseller),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
             'payment_channels' => $this->getTopUpPaymentChannels($user),
@@ -826,8 +871,11 @@ class ResellerClientController extends Controller
             ->limit(10)
             ->get();
 
-        $result = $customers->map(function ($cust) {
-            $packageFee = (float) ($cust->package?->fee_reseller ?? 0);
+        $feeConfig = $this->resolveBillerFeeConfig();
+
+        $result = $customers->map(function ($cust) use ($feeConfig) {
+            $rawPkgFee = (float) ($cust->package?->fee_reseller ?? 0);
+            $packageFee = $rawPkgFee > 0 ? $rawPkgFee : (float) $feeConfig['default_package_fee'];
 
             // Ambil invoice internet bulanan yang belum lunas (kecuali invoice migrasi)
             $unpaidInvoices = \App\Models\Invoice::with('payments')
@@ -837,10 +885,11 @@ class ResellerClientController extends Controller
                 ->whereIn('status', ['unpaid', 'partial', 'overdue'])
                 ->latest('due_date')
                 ->get()
-                ->map(function ($inv) use ($packageFee) {
+                ->map(function ($inv) use ($cust, $feeConfig) {
                     $verifiedPaid = $inv->payments->where('status', 'verified')->sum('amount');
                     $remaining = max(0, (float) ($inv->amount - $verifiedPaid));
-                    $modalCost = max(0, $remaining - $packageFee);
+                    $invFee = $this->resolvePackageResellerFee($cust, $remaining, $feeConfig);
+                    $modalCost = max(0, $remaining - $invFee);
                     return [
                         'id' => $inv->id,
                         'invoice_number' => $inv->invoice_number,
@@ -851,7 +900,7 @@ class ResellerClientController extends Controller
                         'due_date' => $inv->due_date ? Carbon::parse($inv->due_date)->translatedFormat('d M Y') : '-',
                         'amount' => (float) $inv->amount,
                         'remaining' => $remaining,
-                        'fee_reseller' => $packageFee,
+                        'fee_reseller' => $invFee,
                         'modal_cost' => $modalCost,
                         'status' => $inv->status,
                         'notes' => $inv->notes,
@@ -966,7 +1015,8 @@ class ResellerClientController extends Controller
                 return back()->with('info', 'Tagihan ini sudah lunas.');
             }
 
-            $feeReseller = (float) ($customer->package?->fee_reseller ?? 0);
+            $feeConfig = $this->resolveBillerFeeConfig();
+            $feeReseller = $this->resolvePackageResellerFee($customer, $invoiceRemaining, $feeConfig);
             $costToDeduct = max(0, $invoiceRemaining - $feeReseller);
 
             $lockedReseller = Reseller::lockForUpdate()->findOrFail($reseller->id);
@@ -1069,7 +1119,7 @@ class ResellerClientController extends Controller
                     ? ' Catatan: Pelanggan masih memiliki tagihan lain yang belum lunas sehingga isolir dibuka otomatis setelah seluruh tunggakan lunas.'
                     : '');
 
-            $billerAdminFee = (int) Setting::get('biller_admin_fee', 2500);
+            $billerAdminFee = $feeConfig['effective_admin_fee'];
 
             return back()->with([
                 'success' => "Pembayaran tagihan {$customer->name} sebesar Rp " . number_format($invoiceRemaining, 0, ',', '.') . " BERHASIL! Saldo modal terpotong Rp " . number_format($costToDeduct, 0, ',', '.') . " (Fee Keuntungan Mitra: Rp " . number_format($feeReseller, 0, ',', '.') . ").{$statusSuffix}",
