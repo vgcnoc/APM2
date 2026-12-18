@@ -709,12 +709,12 @@
                         </div>
                         <div
                             @click="activeModal = 'expired_vouchers'"
-                            class="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/40 text-center cursor-pointer hover:bg-rose-100 dark:hover:bg-rose-900/60 transition group"
+                            class="px-1.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/40 text-center cursor-pointer hover:bg-rose-100 dark:hover:bg-rose-900/60 transition group"
                             title="Klik untuk kelola & hapus voucher expired"
                         >
-                            <p class="text-[9px] font-bold text-rose-600 dark:text-rose-400 flex items-center justify-center gap-0.5">
+                            <p class="text-[9px] font-bold text-rose-600 dark:text-rose-400 flex items-center justify-center gap-0.5 whitespace-nowrap">
                                 <span>EXP</span>
-                                <span class="text-[8px] opacity-75 group-hover:scale-110">🗑️</span>
+                                <span class="text-[8px] opacity-80 group-hover:scale-110">🗑</span>
                             </p>
                             <p class="text-sm font-black text-rose-700 dark:text-rose-300 font-mono">{{ stats.expired_voucher_count ?? hotspotStats.expired ?? 0 }}</p>
                         </div>
@@ -738,7 +738,7 @@
                             <span class="text-[10px] font-mono text-slate-400 shrink-0">{{ item.time_ago }}</span>
                         </div>
                         <p v-if="!hotspotSample.length" class="text-[11px] text-center text-slate-400 py-1">
-                            Belum ada riwayat sesi voucher hari ini
+                            Belum ada sesi voucher aktif atau terpakai
                         </p>
                     </div>
                 </div>
@@ -797,7 +797,7 @@
                             <span class="text-xs font-bold font-mono text-emerald-600 shrink-0">{{ item.amount_formatted }}</span>
                         </div>
                         <p v-if="!topupStats.recent_topups?.length" class="text-[11px] text-center text-slate-400 py-1">
-                            Belum ada transaksi top-up hari ini
+                            Belum ada transaksi top-up pada periode ini
                         </p>
                     </div>
                 </div>
@@ -850,7 +850,7 @@
                             <span class="font-mono text-purple-600 dark:text-purple-400">{{ bk.count }}x</span>
                         </span>
                         <p v-if="!voucherSalesStats.breakdown?.length" class="text-[11px] text-center text-slate-400 py-1 w-full">
-                            Belum ada voucher terjual hari ini
+                            Belum ada voucher terjual pada {{ (voucherSalesStats.period_label || 'hari ini').toLowerCase() }}
                         </p>
                     </div>
                 </div>
@@ -1288,7 +1288,7 @@
                     <div class="flex items-center gap-2.5">
                         <span class="text-xl">{{ activeModal === 'topup_details' ? '💰' : '🎟️' }}</span>
                         <h3 class="text-base font-black text-slate-900 dark:text-white">
-                            {{ activeModal === 'topup_details' ? 'Rincian Transaksi Isi Saldo Hari Ini' : 'Rincian Penjualan Voucher Hari Ini' }}
+                            {{ activeModal === 'topup_details' ? `Rincian Transaksi Isi Saldo (${topupStats.period_label || 'Hari Ini'})` : `Rincian Penjualan Voucher (${voucherSalesStats.period_label || 'Hari Ini'})` }}
                         </h3>
                     </div>
                     <button @click="activeModal = null" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-600 flex items-center justify-center">
@@ -1361,10 +1361,11 @@
                             <div class="flex items-center gap-2">
                                 <span
                                     class="w-2 h-2 rounded-full"
-                                    :class="item.status === 'up' ? 'bg-emerald-500' : 'bg-rose-500'"
+                                    :class="item.status === 'up' ? 'bg-emerald-500' : (item.status === 'isolir' ? 'bg-amber-500' : 'bg-rose-500')"
                                 ></span>
                                 <p class="text-xs font-bold text-slate-900 dark:text-white">{{ item.name }}</p>
-                                <span class="text-[10px] font-mono text-slate-400">({{ item.customer_code }})</span>
+                                <span v-if="item.service_type !== 'hotspot'" class="text-[10px] font-mono text-slate-400">({{ item.customer_code }})</span>
+                                <span v-else class="text-[10px] font-medium text-purple-600 dark:text-purple-400">({{ item.package_name }})</span>
                             </div>
                             <p class="text-[11px] text-slate-500 mt-0.5">
                                 <strong class="text-slate-700 dark:text-slate-300">{{ item.full_time }}</strong> · {{ item.time_ago }}

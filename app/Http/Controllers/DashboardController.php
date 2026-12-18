@@ -1574,7 +1574,7 @@ class DashboardController extends Controller
         $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
 
         // Cache dataset dasar per-scope (berbagi antar admin/NOC pada scope yang sama, bukan per user_id)
-        $baseCacheKey = 'realtime_dash_v4_' . md5(json_encode([
+        $baseCacheKey = 'realtime_dash_v5_' . md5(json_encode([
             $companyKey,
             $canViewAllAreas ? 'all' : $userAccessibleAreaIds,
             $areaId,
@@ -1942,64 +1942,134 @@ class DashboardController extends Controller
                         } catch (\Throwable $e) {}
                     }
 
+                    $resolveVoucherReseller = static function ($reseller): string {
+                        if (!$reseller) return 'Admin / Langsung';
+                        return $reseller->outlet_name ?: ($reseller->user?->name ?? $reseller->customer?->name ?? ('Mitra #' . $reseller->id));
+                    };
+
+                    $notRenewalArchive = static function ($q) {
+                        $q->whereNull('vouchers.is_renewal_archive')
+                          ->orWhere('vouchers.is_renewal_archive', false);
+                    };
+
                     $voucherCounts = Voucher::whereIn('status', ['available', 'expired'])
+                        ->where($notRenewalArchive)
                         ->selectRaw('status, COUNT(*) as cnt')
                         ->groupBy('status')
                         ->pluck('cnt', 'status');
                     $voucherAvailableCount = (int) ($voucherCounts['available'] ?? 0);
                     $expiredVoucherCount = (int) ($voucherCounts['expired'] ?? 0);
 
-                    $expiredVouchersList = Voucher::with(['profile:id,name,duration,price', 'reseller.customer:id,name', 'reseller.user:id,name', 'customer.areaModel:id,name'])
+                    $expiredVouchersList = Voucher::with([
+                            'profile:id,name,duration,price',
+                            'reseller:id,user_id,customer_id,outlet_name',
+                            'reseller.customer:id,name',
+                            'reseller.user:id,name',
+                            'customer.areaModel:id,name',
+                        ])
                         ->where('status', 'expired')
+                        ->where($notRenewalArchive)
                         ->orderByDesc('updated_at')
                         ->limit(50)
-                        ->get(['id', 'code', 'username', 'profile_id', 'reseller_id', 'customer_id', 'is_free', 'used_at', 'updated_at'])
-                        ->map(fn($v) => [
-                            'id'              => $v->id,
-                            'code'            => $v->code,
-                            'username'        => $v->username ?: $v->code,
-                            'profile_name'    => $v->profile?->name ?? 'Hotspot Reguler',
-                            'duration'        => $v->profile?->duration ?? '-',
-                            'price'           => (float) ($v->profile?->price ?? 0),
-                            'price_formatted' => 'Rp ' . number_format($v->profile?->price ?? 0, 0, ',', '.'),
-                            'reseller_name'   => $v->reseller?->customer?->name ?? $v->reseller?->user?->name ?? $v->reseller?->name ?? 'Admin / Langsung',
-                            'area_name'       => $v->customer?->areaModel?->name ?? 'Hotspot Area',
-                            'is_free'         => (bool) ($v->is_free ?? false),
-                            'used_at'         => $v->used_at ? Carbon::parse($v->used_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB' : '-',
-                            'expired_at'      => Carbon::parse($v->updated_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
-                            'time_ago'        => Carbon::parse($v->updated_at)->diffForHumans(),
-                        ])->values()->all();
+                        ->get(['id', 'code', 'username', 'voucher_profile_id', 'reseller_id', 'customer_id', 'is_free', 'sell_price', 'used_at', 'updated_at'])
+                        ->map(function ($v) use ($resolveVoucherReseller) {
+                            $effPrice = ($v->is_free ?? false) ? 0 : (float) ($v->sell_price > 0 ? $v->sell_price : ($v->profile?->price ?? 0));
+                            return [
+                                'id'              => $v->id,
+                                'code'            => $v->code,
+                                'username'        => $v->username ?: $v->code,
+                                'profile_name'    => $v->profile?->name ?? 'Hotspot Reguler',
+                                'duration'        => $v->profile?->duration ?? '-',
+                                'price'           => $effPrice,
+                                'price_formatted' => 'Rp ' . number_format($effPrice, 0, ',', '.'),
+                                'reseller_name'   => $resolveVoucherReseller($v->reseller),
+                                'area_name'       => $v->customer?->areaModel?->name ?? 'Hotspot Area',
+                                'is_free'         => (bool) ($v->is_free ?? false),
+                                'used_at'         => $v->used_at ? Carbon::parse($v->used_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB' : '-',
+                                'expired_at'      => Carbon::parse($v->updated_at)->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
+                                'time_ago'        => Carbon::parse($v->updated_at)->diffForHumans(),
+                            ];
+                        })->values()->all();
 
-                    // Agregasi voucher terjual per profil langsung di SQL
+                    // Agregasi voucher berbayar terjual/diaktifkan per profil langsung di SQL
                     $salesRows = Voucher::query()
-                        ->leftJoin('voucher_profiles as vp', 'vp.id', '=', 'vouchers.profile_id')
-                        ->where('vouchers.status', 'used')
+                        ->leftJoin('voucher_profiles as vp', 'vp.id', '=', 'vouchers.voucher_profile_id')
+                        ->whereIn('vouchers.status', ['used', 'expired'])
+                        ->where('vouchers.is_free', false)
+                        ->where($notRenewalArchive)
+                        ->whereNotNull('vouchers.used_at')
                         ->where('vouchers.used_at', '>=', $periodStart)
-                        ->selectRaw("COALESCE(vp.name, 'Hotspot Reguler') as profile_name, COALESCE(vp.price, 0) as price, COUNT(*) as cnt, SUM(COALESCE(vp.price, 0)) as subtotal")
-                        ->groupBy('profile_name', 'price')
+                        ->selectRaw("COALESCE(vp.name, 'Hotspot Reguler') as profile_name, COALESCE(NULLIF(vouchers.sell_price, 0), vp.price, 0) as price, COUNT(*) as cnt, SUM(COALESCE(NULLIF(vouchers.sell_price, 0), vp.price, 0)) as subtotal")
+                        ->groupByRaw("COALESCE(vp.name, 'Hotspot Reguler'), COALESCE(NULLIF(vouchers.sell_price, 0), vp.price, 0)")
                         ->applyScopes()
                         ->toBase()
                         ->get();
 
+                    $breakdownByProfile = [];
                     foreach ($salesRows as $sr) {
                         $cnt = (int) $sr->cnt;
                         $price = (float) $sr->price;
                         $subTotal = (float) $sr->subtotal;
                         $voucherCountToday += $cnt;
                         $voucherSalesToday += $subTotal;
+                        $pName = $sr->profile_name;
+                        if (!isset($breakdownByProfile[$pName])) {
+                            $breakdownByProfile[$pName] = [
+                                'profile_name' => $pName,
+                                'count'        => 0,
+                                'price'        => $price,
+                                'subtotal'     => 0,
+                            ];
+                        }
+                        $breakdownByProfile[$pName]['count'] += $cnt;
+                        $breakdownByProfile[$pName]['subtotal'] += $subTotal;
+                    }
+                    foreach ($breakdownByProfile as $bk) {
                         $voucherBreakdown[] = [
-                            'profile_name'       => $sr->profile_name,
-                            'count'              => $cnt,
-                            'price'              => $price,
-                            'price_formatted'    => 'Rp ' . number_format($price, 0, ',', '.'),
-                            'subtotal'           => $subTotal,
-                            'subtotal_formatted' => 'Rp ' . number_format($subTotal, 0, ',', '.'),
+                            'profile_name'       => $bk['profile_name'],
+                            'count'              => $bk['count'],
+                            'price'              => $bk['price'],
+                            'price_formatted'    => 'Rp ' . number_format($bk['price'], 0, ',', '.'),
+                            'subtotal'           => $bk['subtotal'],
+                            'subtotal_formatted' => 'Rp ' . number_format($bk['subtotal'], 0, ',', '.'),
                         ];
                     }
 
-                    // Hitung akurat SELURUH voucher aktif/terpakai (Online vs Offline) tanpa batas 50 sampel
+                    // Rincian transaksi penjualan voucher berbayar terbaru dalam periode aktif
+                    $recentSoldVouchers = Voucher::with([
+                            'profile:id,name,price',
+                            'reseller:id,user_id,customer_id,outlet_name',
+                            'reseller.user:id,name',
+                            'reseller.customer:id,name',
+                        ])
+                        ->whereIn('status', ['used', 'expired'])
+                        ->where('is_free', false)
+                        ->where($notRenewalArchive)
+                        ->whereNotNull('used_at')
+                        ->where('used_at', '>=', $periodStart)
+                        ->orderByDesc('used_at')
+                        ->take(20)
+                        ->get(['id', 'code', 'username', 'voucher_profile_id', 'reseller_id', 'is_free', 'sell_price', 'used_at']);
+
+                    foreach ($recentSoldVouchers as $sv) {
+                        $effPrice = (float) ($sv->sell_price > 0 ? $sv->sell_price : ($sv->profile?->price ?? 0));
+                        $usedTime = Carbon::parse($sv->used_at)->timezone('Asia/Jakarta');
+                        $recentVouchers[] = [
+                            'id'              => $sv->id,
+                            'code'            => $sv->code,
+                            'profile_name'    => $sv->profile?->name ?? 'Hotspot Reguler',
+                            'price'           => $effPrice,
+                            'price_formatted' => 'Rp ' . number_format($effPrice, 0, ',', '.'),
+                            'full_time'       => $usedTime->translatedFormat('d M Y, H:i:s') . ' WIB',
+                            'time_ago'        => $usedTime->diffForHumans(),
+                            'reseller_name'   => $resolveVoucherReseller($sv->reseller),
+                        ];
+                    }
+
+                    // Hitung akurat SELURUH voucher aktif/terpakai (Online vs Offline)
                     $usedVouchersAll = Voucher::query()
                         ->where('status', 'used')
+                        ->where($notRenewalArchive)
                         ->applyScopes()
                         ->toBase()
                         ->get(['id', 'code', 'username']);
@@ -2038,19 +2108,20 @@ class DashboardController extends Controller
                     // Daftar sesi Voucher Hotspot terbaru (prioritaskan yang sedang online, lalu terbaru used/expired, max 50)
                     $previewIds = array_slice($onlineVoucherIds, 0, 30);
                     $onlinePreviewVouchers = !empty($previewIds)
-                        ? Voucher::with(['profile:id,name,price', 'reseller.user:id,name'])
+                        ? Voucher::with(['profile:id,name,price', 'reseller:id,user_id,customer_id,outlet_name', 'reseller.user:id,name', 'reseller.customer:id,name'])
                             ->whereIn('id', $previewIds)
-                            ->get(['id', 'code', 'username', 'status', 'profile_id', 'reseller_id', 'used_at', 'updated_at'])
+                            ->get(['id', 'code', 'username', 'status', 'voucher_profile_id', 'reseller_id', 'is_free', 'sell_price', 'used_at', 'updated_at'])
                         : collect();
 
                     $remainingLimit = max(0, 50 - $onlinePreviewVouchers->count());
                     $recentSampleVouchers = $remainingLimit > 0
-                        ? Voucher::with(['profile:id,name,price', 'reseller.user:id,name'])
+                        ? Voucher::with(['profile:id,name,price', 'reseller:id,user_id,customer_id,outlet_name', 'reseller.user:id,name', 'reseller.customer:id,name'])
                             ->whereIn('status', ['used', 'expired'])
+                            ->where($notRenewalArchive)
                             ->when(!empty($previewIds), fn($q) => $q->whereNotIn('id', $previewIds))
                             ->orderByDesc('used_at')
                             ->take($remainingLimit)
-                            ->get(['id', 'code', 'username', 'status', 'profile_id', 'reseller_id', 'used_at', 'updated_at'])
+                            ->get(['id', 'code', 'username', 'status', 'voucher_profile_id', 'reseller_id', 'is_free', 'sell_price', 'used_at', 'updated_at'])
                         : collect();
 
                     $sampleVouchers = $onlinePreviewVouchers->concat($recentSampleVouchers);
@@ -2092,26 +2163,14 @@ class DashboardController extends Controller
                             'disconnect_cause' => $disconnectCause,
                             'package_name'     => (string) ($v->profile?->name ?? 'Hotspot Reguler'),
                         ];
-
-                        if (count($recentVouchers) < 15) {
-                            $usedTime = $usedTs > 0 ? Carbon::createFromTimestamp($usedTs, 'Asia/Jakarta') : Carbon::now('Asia/Jakarta');
-                            $recentVouchers[] = [
-                                'id'              => $v->id,
-                                'code'            => $v->code,
-                                'profile_name'    => $v->profile?->name ?? 'Hotspot Reguler',
-                                'price'           => (float) ($v->profile?->price ?? 0),
-                                'price_formatted' => 'Rp ' . number_format($v->profile?->price ?? 0, 0, ',', '.'),
-                                'full_time'       => $usedTime->translatedFormat('d M Y, H:i:s') . ' WIB',
-                                'time_ago'        => $usedTime->diffForHumans(),
-                                'reseller_name'   => $v->reseller?->name ?? $v->reseller?->user?->name ?? 'Admin / Langsung',
-                            ];
-                        }
                     }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('DashboardRealtime voucher query error: ' . $e->getMessage());
+            }
 
             $hotspotTotal = $hotspotOnlineCount + $hotspotDownCount;
-            $hotspotUptimeRate = $hotspotTotal > 0 ? round(($hotspotOnlineCount / $hotspotTotal) * 100, 1) : 100;
+            $hotspotUptimeRate = $hotspotTotal > 0 ? round(($hotspotOnlineCount / $hotspotTotal) * 100, 1) : 0;
 
             // ── 4. Isi Saldo Reseller / Agen Hari Ini ─────────────────────────────────────
             $topupAmountToday = 0;
@@ -2129,16 +2188,18 @@ class DashboardController extends Controller
                     $topupCountToday = (int) ($topupAgg->today_count ?? 0);
 
                     $recentTx = ResellerTransaction::where('type', 'credit')
-                        ->with(['reseller.user:id,name'])
+                        ->with(['reseller:id,user_id,customer_id,outlet_name', 'reseller.user:id,name', 'reseller.customer:id,name'])
                         ->orderByDesc('created_at')
                         ->take(6)
                         ->get(['id', 'reseller_id', 'amount', 'description', 'created_at']);
 
                     foreach ($recentTx as $tx) {
                         $tTime = Carbon::parse($tx->created_at)->timezone('Asia/Jakarta');
+                        $resellerLabel = $tx->reseller?->outlet_name
+                            ?: ($tx->reseller?->user?->name ?? $tx->reseller?->customer?->name ?? ('Mitra #' . $tx->reseller_id));
                         $recentTopups[] = [
                             'id'               => $tx->id,
-                            'reseller_name'    => $tx->reseller?->name ?? $tx->reseller?->user?->name ?? ('Mitra #' . $tx->reseller_id),
+                            'reseller_name'    => $resellerLabel,
                             'amount'           => (float) $tx->amount,
                             'amount_formatted' => 'Rp ' . number_format($tx->amount, 0, ',', '.'),
                             'description'      => $tx->description ?: 'Top Up Saldo Mandiri / Payment Gateway',
