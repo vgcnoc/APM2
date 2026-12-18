@@ -273,6 +273,11 @@
                         Simpan backup dan jalankan via Winbox lokal/MAC, bukan melalui VPN yang diganti.
                         Akun pelanggan tidak dihapus; profil dan pool diperbarui di tempat. Ini bukan reset seluruh router.
                     </div>
+                    <div v-if="isFailoverOnly" role="status" class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
+                        <strong>Failover VPN saja:</strong> tambah backup siaga dan watchdog tanpa membangun ulang konfigurasi pelanggan.
+                        Paste melalui Winbox lokal/MAC. Dua tunnel tidak aktif bersamaan; tetap di backup selama sehat.
+                        Tombol ini menyiapkan script, bukan menjalankannya di router. Uji perpindahan setelah pemasangan.
+                    </div>
                     <div class="space-y-2">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-xs font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
@@ -283,6 +288,11 @@
                             </span>
 
                             <div class="flex flex-wrap items-center gap-2">
+                                <button v-if="generatedScript && props.vpn?.enabled && props.vpn?.endpoints?.length === 2" type="button"
+                                    @click="toggleFailoverScript" :aria-pressed="isFailoverOnly"
+                                    class="px-3.5 py-1.5 rounded-xl text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 hover:bg-sky-100">
+                                    {{ isFailoverOnly ? 'Kembali ke Script Normal' : 'Failover VPN Saja' }}
+                                </button>
                                 <button
                                     v-if="generatedScript"
                                     type="button"
@@ -878,6 +888,7 @@ const selectedNasId = ref('');
 const generatedScript = ref('');
 const isScriptCopied = ref(false);
 const isForceScript = ref(false);
+const isFailoverOnly = ref(false);
 
 function rosEscape(src) {
     if (!src) return '';
@@ -916,14 +927,24 @@ function generateScript() {
             apiPort: nasItem.api_port || 8728,
             footerTitle: 'DATA UNTUK MENU "DATA ROUTER" VIZBILL:',
             force: isForceScript.value,
+            failoverOnly: isFailoverOnly.value,
         });
     } catch (error) {
         isForceScript.value = false;
-        Swal.fire({ icon: 'error', title: 'Force Script tidak dapat dibuat', text: error.message });
+        isFailoverOnly.value = false;
+        generatedScript.value = '';
+        Swal.fire({ icon: 'error', title: 'Script tidak dapat dibuat', text: error.message });
     }
 }
 
 function onNasSelectChange() {
+    isForceScript.value = false;
+    isFailoverOnly.value = false;
+    generateScript();
+}
+
+function toggleFailoverScript() {
+    isFailoverOnly.value = !isFailoverOnly.value;
     isForceScript.value = false;
     generateScript();
 }
@@ -947,12 +968,14 @@ async function toggleForceScript() {
     });
     if (!result.isConfirmed || selectedNasId.value !== targetId) return;
     isForceScript.value = true;
+    isFailoverOnly.value = false;
     generateScript();
 }
 
 function viewNasScript(nasId) {
     selectedNasId.value = nasId;
     isForceScript.value = false;
+    isFailoverOnly.value = false;
     generateScript();
     const el = document.getElementById('script-generator-section');
     if (el) {

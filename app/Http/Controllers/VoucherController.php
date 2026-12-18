@@ -1564,6 +1564,44 @@ class VoucherController extends Controller
             return;
         }
 
+        // Only staff with the relevant menu permission can read company-wide data.
+        $portal = strtolower((string) session('login_portal', ''));
+        $role = strtolower(trim((string) $user->role));
+        $externalRoles = ['reseller', 'biller', 'customer', 'pelanggan', 'affiliate', 'mitra'];
+        $externalActor = in_array($portal, ['reseller', 'customer', 'affiliate'], true)
+            || in_array($role, $externalRoles, true)
+            || $user->hasAnyRole($externalRoles);
+        $route = request()->route()?->getName();
+        if (!$externalActor && request()->isMethod('GET') && $route === 'vouchers.print') {
+            $canPrintPaid = $user->can('vouchers_print');
+            $canPrintFree = $user->can('vouchers_free_print');
+            if ($canPrintPaid || $canPrintFree) {
+                // Keep CompanyScope. Print permission is independent of ownership
+                // and never grants access to the other voucher category.
+                if (!$canPrintPaid) {
+                    $query->where(function ($q) {
+                        $q->where('vouchers.is_free', true)
+                            ->orWhere('vouchers.payment_method', 'free')
+                            ->orWhereHas('profile', fn ($p) => $p->where('price', 0));
+                    });
+                }
+                if (!$canPrintFree) {
+                    $query->where(fn ($q) => $q->whereNull('vouchers.is_free')->orWhere('vouchers.is_free', false))
+                        ->where(fn ($q) => $q->whereNull('vouchers.payment_method')->orWhere('vouchers.payment_method', '!=', 'free'))
+                        ->whereDoesntHave('profile', fn ($p) => $p->where('price', 0));
+                }
+                return;
+            }
+        }
+        $permission = match ($route) {
+            'vouchers.index', 'vouchers.expired' => 'menu_vouchers',
+            'vouchers.online', 'vouchers.offline' => 'menu_vouchers_monitoring',
+            default => null,
+        };
+        if (!$externalActor && request()->isMethod('GET') && $permission && $user->can($permission)) {
+            return;
+        }
+
         // Jika portal reseller atau role reseller, filter hanya voucher miliknya
         $reseller = $this->getOrCreateReseller($user);
         if ($reseller) {
@@ -2071,12 +2109,10 @@ class VoucherController extends Controller
 
     public function destroy(Voucher $voucher)
     {
-        $user = auth()->user();
-        $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo']));
-        $actorReseller = $this->resolveActorReseller($user);
-        if (!$isAdminLike && (!$actorReseller || (int) $voucher->reseller_id !== (int) $actorReseller->id)) {
-            abort(403, 'Anda tidak memiliki hak akses untuk menghapus voucher ini.');
-        }
+        $allowed = app(\App\Services\VoucherDeletionAccess::class)
+            ->scope(Voucher::query(), auth()->user(), (string) session('login_portal', ''))
+            ->whereKey($voucher->getKey())->exists();
+        abort_unless($allowed, 403, 'Anda tidak memiliki hak akses untuk menghapus voucher ini.');
 
         $voucher->delete();
         return redirect()->back()->with('success', 'Voucher berhasil dihapus.');
@@ -2110,9 +2146,13 @@ class VoucherController extends Controller
             'ids.*' => 'exists:vouchers,id',
         ]);
         
-        $query = Voucher::whereIn('id', $validated['ids']);
-        $this->applyResellerFilter($query);
+        $query = app(\App\Services\VoucherDeletionAccess::class)
+            ->scope(Voucher::query(), auth()->user(), (string) session('login_portal', ''))
+            ->whereIn('vouchers.id', $validated['ids']);
         $vouchersToDelete = $query->get();
+
+        abort_if($vouchersToDelete->count() !== count(array_unique($validated['ids'])), 403,
+            'Sebagian voucher tidak dapat dihapus dengan hak akses Anda.');
         
         if ($vouchersToDelete->isEmpty()) {
             return redirect()->back()->withErrors(['message' => 'Tidak ada voucher yang dapat dihapus.']);
@@ -2173,8 +2213,7 @@ class VoucherController extends Controller
         if (!empty($customerIds)) {
             $user = auth()->user();
             $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower(trim((string) ($user->role ?? ''))), ['admin', 'super admin', 'superadmin', 'super-admin'], true));
-            $canPrintCustomerFree = $isAdminLike
-                || ($user && ($user->can('menu_vouchers_free') || $user->can('vouchers_free_print') || $user->can('menu_customers_all') || $user->can('customers_active_view')));
+            $canPrintCustomerFree = $isAdminLike || ($user && $user->can('vouchers_free_print'));
             if (!$canPrintCustomerFree || session('login_portal') === 'reseller') {
                 abort(403, 'Anda tidak memiliki hak akses untuk mencetak kartu hotspot gratis pelanggan.');
             }
@@ -2359,11 +2398,13 @@ class VoucherController extends Controller
     public function cleanExpiredFree(Request $request)
     {
         $user = auth()->user();
-        if ($user && !$user->isAdmin() && !$user->can('vouchers_free_delete') && !$user->can('menu_vouchers_free')) {
+        if (!$user || !$user->can('vouchers_free_delete')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menghapus voucher expired.');
         }
 
-        $query = Voucher::where('status', 'expired')
+        $query = app(\App\Services\VoucherDeletionAccess::class)
+            ->scope(Voucher::query(), $user, (string) session('login_portal', ''))
+            ->where('status', 'expired')
             ->where(function($q) {
                 $q->where('is_free', true)
                   ->orWhere('payment_method', 'free')

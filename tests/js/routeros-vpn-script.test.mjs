@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc';
-import { buildOpenVpnClientCommand, buildProxyRedirectCommand, buildForceRouterScript, buildRouterOsScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles, routerOsReleaseSnapshot } from '../../resources/js/Utils/routeros-script.mjs';
+import { buildOpenVpnClientCommand, buildProxyRedirectCommand, buildForceRouterScript, buildRouterOsScript, buildVpnFailoverWatchdog, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles, routerOsReleaseSnapshot } from '../../resources/js/Utils/routeros-script.mjs';
 
 const nas = {
     id: 1, shortname: 'TEST-ROUTER', secret: 'test-secret',
@@ -20,7 +20,7 @@ const previousSelections = [
     'v7-26rc2',
 ];
 
-function generate(page, entry, outputName, osVersion, overrides = {}, force = false) {
+function generate(page, entry, outputName, osVersion, overrides = {}, force = false, failoverOnly = false) {
     const source = readFileSync(new URL('../../resources/js/Pages/' + page + '/Index.vue', import.meta.url), 'utf8');
     const extract = name => {
         const start = source.indexOf('function ' + name + '(');
@@ -43,6 +43,7 @@ function generate(page, entry, outputName, osVersion, overrides = {}, force = fa
         scriptOsVersion: { value: osVersion },
         selectedOs: { value: osVersion },
         isForceScript: { value: force },
+        isFailoverOnly: { value: failoverOnly },
         isScriptCopied: { value: false },
         Swal: { fire: options => { throw new Error(options.text || 'Unexpected alert'); } },
         [outputName]: output,
@@ -107,8 +108,9 @@ for (const [page, entry, outputName] of sources) {
 
     test(page + ' gives TLS time and does not cycle a lone VPN endpoint', () => {
         const script = generate(page, entry, outputName, 'v7');
-        assert.match(script, /\/system scheduler add interval=1m name=vizbillfailovervpn/);
-        assert.ok(script.includes('(\\$pingResult = 0) && (\\$vpnCount > 1)'));
+        assert.match(script, /\/system scheduler add interval=20s name=vizbillfailovervpn/);
+        assert.ok(script.includes('(\\$vizbillVpnFailures >= 2) && ([:len \\$vpnNames] > 1)'));
+        assert.ok(script.includes(':set vizbillVpnCooldown 3'));
         assert.doesNotMatch(script, /interval=10s/);
     });
 
@@ -148,6 +150,40 @@ test('VPN arguments escape quotes, backslashes, dollar signs and line breaks', (
     assert.ok(command.includes('user="a\\"\\$b"'));
     assert.ok(command.includes('password="A\\"B\\$C\\\\D\\r\\nE"'));
     assert.equal(command.split('\n').length, 1);
+});
+
+for (const [page, entry, outputName] of sources) {
+    for (const osVersion of routerOsProfiles.map(p => p.value)) {
+        test(`${page} additive failover ${osVersion} preserves primary and customer configuration`, () => {
+            const script = generate(page, entry, outputName, osVersion, {}, false, true);
+            assert.match(script, /^# VIZBILL FAILOVER VPN SAJA/);
+            assert.match(script, /\/interface ovpn-client add disabled=yes .*name="VIZBILL-VPN-2"/);
+            assert.doesNotMatch(script, /\/interface ovpn-client add disabled=no|\/user |\/radius (add|remove|set)|\/ip firewall|\/ppp secret|\/ip hotspot|\/interface .* remove|\/system scheduler remove/);
+            const firstWrite = script.indexOf(':if ([:len $backupIds] = 0) do=');
+            for (const guard of ['kelompok RouterOS tidak sesuai', 'akun NAS tidak sesuai', 'endpoint VPN utama berbeda', 'route RADIUS VIZBILL tidak sesuai', 'bukan backup NAS ini', 'scheduler failover duplikat']) assert.ok(script.indexOf(guard) < firstWrite, guard);
+            assert.match(script, /policy=read,write,test/);
+            assert.doesNotMatch(script, /policy=.*(?:sensitive|password|reboot|romon)/);
+            assert.match(script, /password="test-password"/);
+            assert.ok(script.includes('interface=\\$activeName'));
+        });
+    }
+}
+
+test('watchdog derives the selected tunnel from enabled interfaces and probes that tunnel only', () => {
+    const script = buildVpnFailoverWatchdog({ gateway: '10.9.0.1', sourceIp: nas.vpn_ip, interfaceNames: ['VIZBILL-VPN-1', 'VIZBILL-VPN-2'] });
+    assert.doesNotMatch(script, /vizbillVpnIndex|find name~|find where name~/);
+    assert.match(script, /\/ping address=10\.9\.0\.1 src-address=10\.9\.0\.10 interface=\$activeName/);
+    assert.ok(script.indexOf('/interface disable [find where name=$activeName]') < script.indexOf('/interface enable [find where name=$nextName]'));
+    assert.match(script, /:set vizbillVpnCooldown 3/);
+    assert.match(script, /:set vizbillVpnFailures 0/);
+    assert.match(script, /comment="STATIC ROUTE BY VIZBILL" and dst-address=10\.9\.0\.1\/32/);
+});
+
+test('additive failover refuses single/duplicate endpoints, public mode and Force mode', () => {
+    for (const vpn of [{ enabled: false }, { enabled: true, gateway: '10.9.0.1', endpoints: ['same', 'same'] }, { enabled: true, gateway: '10.9.0.1', endpoints: ['one'] }]) {
+        assert.throws(() => buildRouterOsScript({ nasItem: nas, osVersion: 'v7', vpn, failoverOnly: true }), /Failover VPN|mode VPN/);
+    }
+    assert.throws(() => buildRouterOsScript({ nasItem: nas, vpn: { enabled: true }, force: true, failoverOnly: true }), /nonaktifkan Force/);
 });
 
 test('unsupported OS selections fail explicitly, not with a guessed cipher', () => {
@@ -338,6 +374,7 @@ function forceToggleContext(confirmed, overrides = {}) {
     const calls = [];
     const context = {
         isForceScript: { value: false }, isScriptModalOpen: { value: true },
+        isFailoverOnly: { value: false },
         activeScriptRouter: { value: { id: 1 } },
         buildRouterScript: () => calls.push('build'),
         Swal: { fire: async () => { calls.push('confirm'); return { isConfirmed: confirmed }; } },
