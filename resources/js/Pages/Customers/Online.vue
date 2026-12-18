@@ -1861,13 +1861,31 @@ function kickSession(row) {
                 radacctid: perDevice ? (row.radacctid || undefined) : undefined,
             }, {
                 preserveScroll: true,
-                onSuccess: () => {
+                onSuccess: (pageRes) => {
+                    const flash = pageRes?.props?.flash || {};
+                    if (flash.error) {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Gagal',
+                            text: flash.error,
+                        });
+                        return;
+                    }
+                    if (flash.info) {
+                        Swal.fire({
+                            icon: 'info',
+                            title: 'Informasi',
+                            text: flash.info,
+                        });
+                        refreshData(true);
+                        return;
+                    }
                     Swal.fire({
                         icon: 'success',
                         title: 'Berhasil',
-                        text: deviceDetail
+                        text: flash.success || (deviceDetail
                             ? `Sesi ${deviceDetail} (${row.username}) berhasil diputuskan.`
-                            : `Sesi online untuk ${row.name} (${row.username}) berhasil diputuskan.`,
+                            : `Sesi online untuk ${row.name} (${row.username}) berhasil diputuskan.`),
                         toast: true,
                         position: 'top-end',
                         showConfirmButton: false,

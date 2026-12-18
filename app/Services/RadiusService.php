@@ -1487,7 +1487,8 @@ class RadiusService
         array $usernames,
         bool $removeHotspotCookies = true,
         bool $includePpp = true,
-        string $terminateCause = 'User-Request'
+        string $terminateCause = 'User-Request',
+        ?int $fallbackCompanyId = null
     ): array {
         $targets = array_values(array_unique(array_filter(
             array_map(static fn ($u) => trim((string) $u), $usernames),
@@ -1619,7 +1620,7 @@ class RadiusService
             }
 
             // Prioritas 3 (fallback roaming): NAS lain dalam company yang sama
-            $companyId = (int) ($customer?->company_id ?: 1);
+            $companyId = (int) ($customer?->company_id ?: ($fallbackCompanyId ?: (auth()->user()?->company_id ?: 1)));
             foreach ($allNases as $nas) {
                 if (isset($nasTargets[$nas->id])) {
                     continue;

@@ -1284,9 +1284,19 @@ function kickSession(row) {
             const endpoint = row.voucher_id
                 ? `/vouchers/${row.voucher_id}/kick`
                 : '/radius/online-users/disconnect';
+            const cleanNas = row.nas_ip && row.nas_ip !== '-' ? row.nas_ip : undefined;
+            const cleanIp = row.ip_address && row.ip_address !== '-' ? row.ip_address : undefined;
+            const cleanMac = row.mac_address && row.mac_address !== '-' ? row.mac_address : undefined;
             const payload = row.voucher_id
                 ? {}
-                : { username: row.username, code: row.code };
+                : {
+                    username: row.username,
+                    code: row.code,
+                    nasipaddress: cleanNas,
+                    framedipaddress: cleanIp,
+                    callingstationid: cleanMac,
+                    radacctid: row.radacctid || undefined,
+                };
 
             router.post(endpoint, payload, {
                 preserveScroll: true,

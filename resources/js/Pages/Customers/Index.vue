@@ -637,7 +637,7 @@
                         <button 
                             v-if="activeDropdownRow.status === 'active' && isCustomerOnline(activeDropdownRow)"
                             type="button"
-                            @click="kickSession(getActiveSessionUsername(activeDropdownRow)); closeDropdown()"
+                            @click="kickSession(getActiveSessionUsername(activeDropdownRow), activeDropdownRow.customer_code); closeDropdown()"
                             class="w-full px-3.5 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-orange-50/80 hover:text-orange-700 transition-colors font-medium group cursor-pointer"
                         >
                             <div class="w-6 h-6 rounded-lg bg-orange-50 group-hover:bg-orange-100/80 flex items-center justify-center shrink-0 transition-colors">
@@ -1158,6 +1158,7 @@ import { Link, router , usePage, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import DataTable from '@/Components/DataTable.vue';
 import StatusBadge from '@/Components/StatusBadge.vue';
+import Swal from 'sweetalert2';
 
 const props = defineProps({
     isolirOnly: { type: Boolean, default: false },
@@ -1449,12 +1450,46 @@ function deleteCustomer() {
     });
 }
 
-function kickSession(username) {
-    if (confirm(`Kick sesi untuk user ${username}?`)) {
-        router.post('/radius/online-users/disconnect', { username }, {
-            preserveScroll: true
+function kickSession(username, code = undefined) {
+    if (!username) return;
+    Swal.fire({
+        title: 'Kick Sesi Online?',
+        text: `Putus paksa sesi aktif untuk pengguna ${username}?`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        confirmButtonText: 'Ya, Kick Sekarang!',
+        cancelButtonText: 'Batal',
+    }).then((result) => {
+        if (!result.isConfirmed) return;
+        router.post('/radius/online-users/disconnect', {
+            username,
+            code: code || undefined,
+        }, {
+            preserveScroll: true,
+            onSuccess: (pageRes) => {
+                const flash = pageRes?.props?.flash || {};
+                if (flash.error) {
+                    Swal.fire('Gagal', flash.error, 'error');
+                } else if (flash.info) {
+                    Swal.fire('Informasi', flash.info, 'info');
+                } else {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Berhasil di-Kick',
+                        text: flash.success || `Sesi ${username} berhasil diputuskan.`,
+                        toast: true,
+                        position: 'top-end',
+                        showConfirmButton: false,
+                        timer: 3000,
+                    });
+                }
+            },
+            onError: () => {
+                Swal.fire('Gagal', 'Gagal memutuskan sesi online. Periksa koneksi RADIUS / Mikrotik.', 'error');
+            },
         });
-    }
+    });
 }
 
 // ── Buat Akun Modal ───────────────────────────────────────────

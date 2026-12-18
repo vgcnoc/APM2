@@ -1093,6 +1093,7 @@ class VoucherController extends Controller
                 'ip_address' => $s->framedipaddress ?? '-',
                 'mac_address' => $s->callingstationid ?? '-',
                 'nas_ip' => $s->nasipaddress ?? '-',
+                'radacctid' => $s->radacctid,
                 'uptime' => $s->liveSessionTime(),
                 'download' => (int) ($s->acctoutputoctets ?? 0),
                 'upload' => (int) ($s->acctinputoctets ?? 0),
@@ -2615,13 +2616,22 @@ class VoucherController extends Controller
         }
 
         $radius = app(RadiusService::class);
-        $summary = $radius->forceDisconnectUsernames(
-            $voucher->customer,
-            $targets,
-            true,
-            false,
-            'Admin-Reset'
-        );
+        $summary = $voucher->company_id
+            ? $radius->forceDisconnectUsernames(
+                $voucher->customer,
+                $targets,
+                true,
+                false,
+                'Admin-Reset',
+                (int) $voucher->company_id
+            )
+            : $radius->forceDisconnectUsernames(
+                $voucher->customer,
+                $targets,
+                true,
+                false,
+                'Admin-Reset'
+            );
 
         $hostsRemoved = (int) ($summary['hosts_removed'] ?? 0);
         try {
@@ -2700,13 +2710,22 @@ class VoucherController extends Controller
         }
 
         $radius = app(RadiusService::class);
-        $summary = $radius->forceDisconnectUsernames(
-            $voucher->customer,
-            $targets,
-            true,
-            false,
-            'Admin-Reset'
-        );
+        $summary = $voucher->company_id
+            ? $radius->forceDisconnectUsernames(
+                $voucher->customer,
+                $targets,
+                true,
+                false,
+                'Admin-Reset',
+                (int) $voucher->company_id
+            )
+            : $radius->forceDisconnectUsernames(
+                $voucher->customer,
+                $targets,
+                true,
+                false,
+                'Admin-Reset'
+            );
 
         $hostsRemoved = (int) ($summary['hosts_removed'] ?? 0);
         try {

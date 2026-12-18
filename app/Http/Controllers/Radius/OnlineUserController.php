@@ -335,6 +335,9 @@ class OnlineUserController extends Controller
         }
 
         if ($count > 0 || $cookiesRemoved > 0 || $hostsRemoved > 0) {
+            if ($count === 0) {
+                $this->closeRadAcctSessions($targets, $isSingleDevice, $radacctId, $framedIp, $callingStationId);
+            }
             $this->forgetLiveSessionCaches();
             $deviceInfo = $isSingleDevice && ($framedIp !== '' || $callingStationId !== '')
                 ? ' (' . implode(' / ', array_filter([$framedIp, $callingStationId])) . ')'
@@ -1011,12 +1014,19 @@ class OnlineUserController extends Controller
         string $framedIp,
         string $callingStationId
     ): void {
+        $lowerNames = array_values(array_unique(array_filter(
+            array_map(static fn ($u) => mb_strtolower(trim((string) $u)), $usernames),
+            static fn ($u) => $u !== ''
+        )));
+
         if (!$isDeviceTargeted) {
-            if (!empty($usernames)) {
-                RadAcct::online()->whereIn('username', $usernames)->update([
-                    'acctstoptime' => now(),
-                    'acctterminatecause' => 'Admin-Reset',
-                ]);
+            if (!empty($lowerNames)) {
+                RadAcct::online()
+                    ->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(username))'), $lowerNames)
+                    ->update([
+                        'acctstoptime' => now(),
+                        'acctterminatecause' => 'Admin-Reset',
+                    ]);
             }
             return;
         }
@@ -1031,14 +1041,21 @@ class OnlineUserController extends Controller
             }
         }
 
-        if (!empty($usernames) && ($framedIp !== '' || $callingStationId !== '')) {
-            $q = RadAcct::online()->whereIn('username', $usernames);
+        if (!empty($lowerNames) && ($framedIp !== '' || $callingStationId !== '')) {
+            $q = RadAcct::online()->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(username))'), $lowerNames);
             $q->where(function ($sub) use ($framedIp, $callingStationId) {
                 if ($framedIp !== '') {
                     $sub->orWhere('framedipaddress', $framedIp);
                 }
                 if ($callingStationId !== '') {
                     $sub->orWhere('callingstationid', $callingStationId);
+                    $normMac = $this->normalizeMac($callingStationId);
+                    if ($normMac !== null) {
+                        $colonMac = strtoupper(implode(':', str_split($normMac, 2)));
+                        $dashMac = strtoupper(implode('-', str_split($normMac, 2)));
+                        $sub->orWhere('callingstationid', $colonMac)
+                            ->orWhere('callingstationid', $dashMac);
+                    }
                 }
             });
             $q->update([
@@ -1051,6 +1068,7 @@ class OnlineUserController extends Controller
     private function forgetLiveSessionCaches(): void
     {
         \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v3');
+        \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v3:stale');
         \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v2');
         \Illuminate\Support\Facades\Cache::forget('live_connection_sessions_v1');
     }

@@ -482,9 +482,34 @@ function disconnectUser(user) {
         if (result.isConfirmed) {
             router.post('/radius/online-users/disconnect', {
                 username: user.username,
+                code: user.voucher_code || user.customer_code || undefined,
                 nasipaddress: user.nasipaddress,
+                framedipaddress: user.framedipaddress || undefined,
+                callingstationid: user.callingstationid || undefined,
+                radacctid: user.radacctid || undefined,
             }, {
                 preserveScroll: true,
+                onSuccess: (pageRes) => {
+                    const flash = pageRes?.props?.flash || {};
+                    if (flash.error) {
+                        Swal.fire('Gagal', flash.error, 'error');
+                    } else if (flash.info) {
+                        Swal.fire('Informasi', flash.info, 'info');
+                    } else {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Berhasil di-Kick',
+                            text: flash.success || `Sesi ${user.username} berhasil diputuskan.`,
+                            toast: true,
+                            position: 'top-end',
+                            showConfirmButton: false,
+                            timer: 3000,
+                        });
+                    }
+                },
+                onError: () => {
+                    Swal.fire('Gagal', 'Gagal memutuskan sesi online. Periksa koneksi RADIUS / Mikrotik.', 'error');
+                },
             });
         }
     });

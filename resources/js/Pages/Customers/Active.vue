@@ -175,7 +175,7 @@
                 <div class="flex items-center justify-end gap-1.5">
                     <!-- Kick Button jika online -->
                     <button v-if="row.ont?.pppoe_user && onlineUsernames?.includes(row.ont.pppoe_user)" 
-                        @click="kickSession(row.ont.pppoe_user)" 
+                        @click="kickSession(row.ont.pppoe_user, row.customer_code)" 
                         class="p-1.5 rounded-lg text-gray-400 hover:bg-orange-50 hover:text-orange-600 border border-transparent hover:border-orange-200 transition-all shadow-sm hover:shadow" 
                         title="Kick / Disconnect Sesi Online">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -229,6 +229,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import DataTable from '@/Components/DataTable.vue';
 import StatCard from '@/Components/StatCard.vue';
+import Swal from 'sweetalert2';
 
 const props = defineProps({
     customers: Object,
@@ -319,12 +320,46 @@ const columns = [
     { key: 'signal', label: 'Redaman' },
 ];
 
-function kickSession(username) {
-    if (confirm(`Kick sesi RADIUS untuk pengguna ${username}?`)) {
-        router.post('/radius/online-users/disconnect', { username }, {
-            preserveScroll: true
+function kickSession(username, code = undefined) {
+    if (!username) return;
+    Swal.fire({
+        title: 'Kick Sesi Online?',
+        text: `Putus paksa sesi aktif RADIUS untuk pengguna ${username}?`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        confirmButtonText: 'Ya, Kick Sekarang!',
+        cancelButtonText: 'Batal',
+    }).then((result) => {
+        if (!result.isConfirmed) return;
+        router.post('/radius/online-users/disconnect', {
+            username,
+            code: code || undefined,
+        }, {
+            preserveScroll: true,
+            onSuccess: (pageRes) => {
+                const flash = pageRes?.props?.flash || {};
+                if (flash.error) {
+                    Swal.fire('Gagal', flash.error, 'error');
+                } else if (flash.info) {
+                    Swal.fire('Informasi', flash.info, 'info');
+                } else {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Berhasil di-Kick',
+                        text: flash.success || `Sesi ${username} berhasil diputuskan.`,
+                        toast: true,
+                        position: 'top-end',
+                        showConfirmButton: false,
+                        timer: 3000,
+                    });
+                }
+            },
+            onError: () => {
+                Swal.fire('Gagal', 'Gagal memutuskan sesi online. Periksa koneksi RADIUS / Mikrotik.', 'error');
+            },
         });
-    }
+    });
 }
 
 // Delete Logic
