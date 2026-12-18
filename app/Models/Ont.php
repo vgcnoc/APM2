@@ -43,6 +43,7 @@ class Ont extends Model
         'input_officers',
         'description',
         'material_transaction_item_id',
+        'material_id',
         'start_time',
         'end_time',
         'photo_odp',

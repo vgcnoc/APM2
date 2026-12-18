@@ -136,18 +136,57 @@ class MaterialController extends Controller
 
         $materials = $query->latest('id')->paginate(10)->withQueryString();
 
-        $materials->getCollection()->transform(function ($material) use ($scopedAreaIds) {
+        $ontAreaCountsMap = $this->buildWarehouseOntRegistrationMap($materials->getCollection());
+
+        $materials->getCollection()->transform(function ($material) use ($scopedAreaIds, $ontAreaCountsMap) {
             if ($scopedAreaIds) {
                 $scopedStocks = $material->stocks->whereIn('area_id', $scopedAreaIds);
                 $material->scoped_stock = (float) $scopedStocks->sum('stock');
                 $material->scoped_initial_stock = (float) $scopedStocks->sum('initial_stock');
             } else {
-                $material->scoped_stock = $material->stocks->isNotEmpty() 
-                    ? (float) $material->stocks->sum('stock') 
+                $scopedStocks = $material->stocks;
+                $material->scoped_stock = $material->stocks->isNotEmpty()
+                    ? (float) $material->stocks->sum('stock')
                     : (float) $material->stock;
-                $material->scoped_initial_stock = $material->stocks->isNotEmpty() 
-                    ? (float) $material->stocks->sum('initial_stock') 
+                $material->scoped_initial_stock = $material->stocks->isNotEmpty()
+                    ? (float) $material->stocks->sum('initial_stock')
                     : (float) ($material->initial_stock ?? 0);
+            }
+
+            if ($this->isOntCategoryOrName($material)) {
+                $countsByArea = $ontAreaCountsMap[$material->id] ?? [];
+                $areaRegisteredMap = [];
+                $totalRegistered = 0;
+                $totalRemaining = 0;
+                $totalStockUnits = 0;
+
+                if ($material->stocks->isNotEmpty()) {
+                    foreach ($scopedStocks as $st) {
+                        $aId = (int) $st->area_id;
+                        $aStock = max(0, (int) floor((float) $st->stock));
+                        $aReg = (int) ($countsByArea[$aId] ?? 0);
+                        $areaRegisteredMap[$aId] = $aReg;
+                        $totalStockUnits += $aStock;
+                        $totalRegistered += min($aStock, $aReg);
+                        $totalRemaining += max(0, $aStock - $aReg);
+                    }
+                } else {
+                    $mStock = max(0, (int) floor((float) $material->stock));
+                    $mReg = (int) array_sum($countsByArea);
+                    $totalStockUnits = $mStock;
+                    $totalRegistered = min($mStock, $mReg);
+                    $totalRemaining = max(0, $mStock - $mReg);
+                }
+
+                $material->ont_area_registered = $areaRegisteredMap;
+                $material->ont_registered_total = $totalRegistered;
+                $material->ont_remaining_to_send = $totalRemaining;
+                $material->ont_total_stock_units = $totalStockUnits;
+            } else {
+                $material->ont_area_registered = [];
+                $material->ont_registered_total = 0;
+                $material->ont_remaining_to_send = 0;
+                $material->ont_total_stock_units = 0;
             }
 
             $nameLower = strtolower($material->name . ' ' . ($material->description ?? ''));
@@ -717,13 +756,7 @@ class MaterialController extends Controller
             return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk mengirim material ke Data ONT.');
         }
 
-        $nameLower = strtolower((string) $material->name);
-        $catLower = strtolower((string) $material->category);
-        $isOntMaterial = str_contains($nameLower, 'ont') || str_contains($catLower, 'ont')
-            || str_contains($nameLower, 'modem') || str_contains($catLower, 'modem')
-            || (bool) $material->requires_sn;
-
-        if (!$isOntMaterial) {
+        if (!$this->isOntCategoryOrName($material)) {
             return redirect()->back()->withErrors(['material' => 'Hanya material kategori/perangkat ONT yang dapat dikirim ke Data ONT.']);
         }
 
@@ -814,10 +847,22 @@ class MaterialController extends Controller
                     'area_id' => "Stok {$lockedMat->name} di {$areaName} kosong (0 unit).",
                 ]);
             }
-            if ($requestedCount > $maxAllowed) {
+
+            $ontAreaMap = $this->buildWarehouseOntRegistrationMap(collect([$lockedMat]), $hasAreaRows ? $areaId : null);
+            $alreadyRegistered = $hasAreaRows
+                ? (int) ($ontAreaMap[$lockedMat->id][$areaId] ?? 0)
+                : (int) array_sum($ontAreaMap[$lockedMat->id] ?? []);
+            $remainingToSend = max(0, $maxAllowed - $alreadyRegistered);
+
+            if ($remainingToSend < 1) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'area_id' => "Semua stok {$lockedMat->name} di {$areaName} ({$maxAllowed} unit) sudah dikirim ke Data ONT.",
+                ]);
+            }
+            if ($requestedCount > $remainingToSend) {
                 $errField = $validated['mode'] === 'manual' ? 'sn_list' : 'quantity';
                 throw \Illuminate\Validation\ValidationException::withMessages([
-                    $errField => "Jumlah unit dikirim ({$requestedCount}) melebihi stok tersedia di {$areaName} ({$maxAllowed} unit).",
+                    $errField => "Jumlah dikirim ({$requestedCount}) melebihi sisa stok yang belum masuk Data ONT di {$areaName} (sisa {$remainingToSend} dari {$maxAllowed} unit).",
                 ]);
             }
 
@@ -833,8 +878,9 @@ class MaterialController extends Controller
                 }
             }
 
+            $hasOntMaterialIdCol = \Illuminate\Support\Facades\Schema::hasColumn('onts', 'material_id');
             foreach ($finalSns as $sn) {
-                \App\Models\Ont::create([
+                $ontPayload = [
                     'company_id' => $lockedMat->company_id ?? $user?->company_id ?? 1,
                     'area_id' => $areaId,
                     'brand' => $brand,
@@ -842,7 +888,11 @@ class MaterialController extends Controller
                     'serial_number' => $sn,
                     'status' => $validated['status'],
                     'description' => "Dikirim dari Data Material: {$lockedMat->name} (Area: {$areaName}) oleh {$actorName}",
-                ]);
+                ];
+                if ($hasOntMaterialIdCol) {
+                    $ontPayload['material_id'] = $lockedMat->id;
+                }
+                \App\Models\Ont::create($ontPayload);
             }
 
             return count($finalSns);
@@ -852,5 +902,104 @@ class MaterialController extends Controller
             'success',
             "Berhasil mengirim {$createdCount} unit {$brand} ({$validated['status']}) ke Menu Data ONT untuk area {$areaName}."
         );
+    }
+
+    private function isOntCategoryOrName(?Material $material): bool
+    {
+        if (!$material) {
+            return false;
+        }
+        $nameLower = strtolower((string) $material->name);
+        $catLower = strtolower((string) $material->category);
+        return str_contains($nameLower, 'ont')
+            || str_contains($catLower, 'ont')
+            || str_contains($nameLower, 'modem')
+            || str_contains($catLower, 'modem')
+            || (bool) $material->requires_sn;
+    }
+
+    /**
+     * Hitung unit ONT gudang (customer_id NULL, bukan rusak/diganti) per [material_id][area_id]
+     * dalam 1 batch query untuk menghindari N+1.
+     */
+    private function buildWarehouseOntRegistrationMap($materialsCollection, ?int $onlyAreaId = null): array
+    {
+        $ontMaterials = collect($materialsCollection)->filter(fn ($m) => $this->isOntCategoryOrName($m))->values();
+        if ($ontMaterials->isEmpty()) {
+            return [];
+        }
+
+        $targetIds = $ontMaterials->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $nameToMatId = [];
+        foreach ($ontMaterials as $mat) {
+            $nameToMatId[strtolower(trim((string) $mat->name))] = (int) $mat->id;
+        }
+
+        $hasMaterialIdCol = \Illuminate\Support\Facades\Schema::hasColumn('onts', 'material_id');
+        $selectCols = ['id', 'area_id', 'brand', 'model', 'status', 'description', 'material_transaction_item_id'];
+        if ($hasMaterialIdCol) {
+            $selectCols[] = 'material_id';
+        }
+
+        $ontQuery = \App\Models\Ont::whereNull('customer_id')
+            ->whereNotIn('status', ['rusak', 'damaged', 'hilang', 'diganti']);
+
+        if ($onlyAreaId !== null) {
+            $ontQuery->where('area_id', $onlyAreaId);
+        }
+
+        $unassignedOnts = $ontQuery->get($selectCols);
+        if ($unassignedOnts->isEmpty()) {
+            return [];
+        }
+
+        $trxItemMaterialMap = [];
+        $trxItemIds = $unassignedOnts->pluck('material_transaction_item_id')->filter()->unique()->values()->all();
+        if (!empty($trxItemIds) && \Illuminate\Support\Facades\Schema::hasTable('material_transaction_items')) {
+            $trxItemMaterialMap = \App\Models\MaterialTransactionItem::whereIn('id', $trxItemIds)
+                ->pluck('material_id', 'id')
+                ->all();
+        }
+
+        $map = [];
+        foreach ($unassignedOnts as $ont) {
+            $resolvedMatId = null;
+
+            if ($hasMaterialIdCol && !empty($ont->material_id)) {
+                $resolvedMatId = (int) $ont->material_id;
+            }
+
+            if (!$resolvedMatId && !empty($ont->material_transaction_item_id) && isset($trxItemMaterialMap[$ont->material_transaction_item_id])) {
+                $resolvedMatId = (int) $trxItemMaterialMap[$ont->material_transaction_item_id];
+            }
+
+            if (!$resolvedMatId && !empty($ont->brand)) {
+                $brandKey = strtolower(trim((string) $ont->brand));
+                if (isset($nameToMatId[$brandKey])) {
+                    $resolvedMatId = $nameToMatId[$brandKey];
+                }
+            }
+
+            if (!$resolvedMatId && !empty($ont->description) && preg_match('/Dikirim dari Data Material:\s*(.+?)\s*\(Area:/i', (string) $ont->description, $m)) {
+                $descKey = strtolower(trim($m[1]));
+                if (isset($nameToMatId[$descKey])) {
+                    $resolvedMatId = $nameToMatId[$descKey];
+                }
+            }
+
+            if (!$resolvedMatId) {
+                $resolved = \App\Services\MaterialService::resolveOntMaterial($ont);
+                if ($resolved) {
+                    $resolvedMatId = (int) $resolved->id;
+                }
+            }
+
+            if ($resolvedMatId && in_array($resolvedMatId, $targetIds, true)) {
+                $aId = (int) ($ont->area_id ?? 0);
+                $map[$resolvedMatId][$aId] = ($map[$resolvedMatId][$aId] ?? 0) + 1;
+            }
+        }
+
+        return $map;
     }
 }

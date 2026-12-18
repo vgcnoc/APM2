@@ -318,15 +318,39 @@
                                     <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100">
                                         {{ item.category || 'Lainnya' }}
                                     </span>
-                                    <div v-if="isOntMaterial(item)" class="mt-1.5 flex flex-wrap gap-1">
+                                    <div v-if="isOntMaterial(item)" class="mt-1.5 flex flex-wrap items-center gap-1.5">
                                         <button
+                                            v-if="(item.ont_remaining_to_send ?? 0) > 0"
                                             type="button"
                                             @click="openSendToOntModal(item)"
                                             class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-purple-600 hover:bg-purple-700 text-white border border-purple-700/30 transition-all shadow-2xs cursor-pointer"
                                             title="Kirim unit / daftarkan Serial Number perangkat ONT ini langsung ke Data ONT"
                                         >
                                             <span>📤 Kirim ke Data ONT</span>
+                                            <span v-if="(item.ont_registered_total ?? 0) > 0" class="px-1 py-0.2 rounded bg-white/20 text-[9px]">
+                                                Sisa {{ item.ont_remaining_to_send }}
+                                            </span>
                                         </button>
+                                        <Link
+                                            v-else-if="(item.ont_registered_total ?? 0) > 0"
+                                            href="/onts"
+                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all"
+                                            title="Seluruh stok ONT di gudang sudah terkirim ke Menu Data ONT"
+                                        >
+                                            <span>✓ Semua di Data ONT ({{ item.ont_registered_total }}/{{ item.ont_total_stock_units }})</span>
+                                        </Link>
+                                        <span
+                                            v-else
+                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200"
+                                        >
+                                            Stok ONT kosong
+                                        </span>
+                                        <span
+                                            v-if="(item.ont_remaining_to_send ?? 0) > 0 && (item.ont_registered_total ?? 0) > 0"
+                                            class="text-[10px] font-semibold text-emerald-700"
+                                        >
+                                            ({{ item.ont_registered_total }}/{{ item.ont_total_stock_units }} sudah di ONT)
+                                        </span>
                                     </div>
                                 </td>
                                 <td class="py-4 px-6 text-right">
@@ -369,7 +393,7 @@
                                 <td class="py-4 px-6 text-right">
                                     <div class="flex items-center justify-end gap-2">
                                         <button
-                                            v-if="isOntMaterial(item)"
+                                            v-if="isOntMaterial(item) && (item.ont_remaining_to_send ?? 0) > 0"
                                             type="button"
                                             @click="openSendToOntModal(item)"
                                             title="Kirim ke Data ONT (Input / Generate SN)"
@@ -1062,8 +1086,9 @@
                             <p class="text-[10px] font-bold uppercase tracking-wider text-purple-600">Material ONT</p>
                             <p class="text-sm font-bold text-gray-900 mt-0.5">{{ sendToOntTarget?.name }}</p>
                             <p class="text-xs text-purple-800 mt-1">
-                                Stok Area Terpilih:
-                                <strong class="font-mono">{{ formatNumber(selectedSendAreaStock) }} unit</strong>
+                                Stok Area: <strong class="font-mono">{{ formatNumber(selectedSendAreaStock) }}</strong>
+                                • Sudah di ONT: <strong class="font-mono">{{ selectedSendAreaRegistered }}</strong>
+                                • Belum dikirim: <strong class="font-mono text-purple-950">{{ selectedSendAreaRemaining }} unit</strong>
                             </p>
                         </div>
                         <Link
@@ -1080,12 +1105,15 @@
                         <select v-model="sendToOntForm.area_id" class="w-full text-sm px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500" required>
                             <option value="" disabled>-- Pilih Area --</option>
                             <option v-for="area in areas" :key="area.id" :value="area.id">
-                                {{ area.name }} (Stok: {{ formatNumber(getAreaStockForSend(sendToOntTarget, area.id)) }} unit)
+                                {{ area.name }} (Stok: {{ formatNumber(getAreaStockForSend(sendToOntTarget, area.id)) }} • Di ONT: {{ getAreaRegisteredForSend(sendToOntTarget, area.id) }} • Sisa Kirim: {{ getAreaRemainingForSend(sendToOntTarget, area.id) }})
                             </option>
                         </select>
                         <p v-if="sendToOntForm.errors.area_id" class="text-xs text-red-600 mt-1">{{ sendToOntForm.errors.area_id }}</p>
                         <p v-else-if="sendToOntForm.area_id && selectedSendAreaStock < 1" class="text-xs text-amber-600 mt-1 font-medium">
                             Stok area ini 0 unit. Pilih area lain yang masih memiliki stok atau tambahkan stok terlebih dahulu.
+                        </p>
+                        <p v-else-if="sendToOntForm.area_id && selectedSendAreaRemaining < 1" class="text-xs text-emerald-700 mt-1 font-medium">
+                            Seluruh stok area ini sudah terdaftar di Menu Data ONT.
                         </p>
                     </div>
 
@@ -1134,8 +1162,8 @@
                     <div v-if="sendToOntForm.mode === 'manual'">
                         <div class="flex items-center justify-between mb-1">
                             <label class="block text-xs font-bold text-gray-700 uppercase">Daftar Serial Number (SN) <span class="text-red-500">*</span></label>
-                            <span class="text-[11px] font-bold" :class="parsedManualSns.length > Math.floor(selectedSendAreaStock) ? 'text-red-600' : 'text-purple-700'">
-                                {{ parsedManualSns.length }} / {{ Math.floor(selectedSendAreaStock) }} unit
+                            <span class="text-[11px] font-bold" :class="parsedManualSns.length > selectedSendAreaRemaining ? 'text-red-600' : 'text-purple-700'">
+                                {{ parsedManualSns.length }} / {{ selectedSendAreaRemaining }} unit
                             </span>
                         </div>
                         <textarea
@@ -1152,19 +1180,19 @@
                         <div class="flex items-center justify-between mb-1">
                             <label class="block text-xs font-bold text-gray-700 uppercase">Jumlah Unit Dikirim <span class="text-red-500">*</span></label>
                             <button
-                                v-if="Math.floor(selectedSendAreaStock) > 0"
+                                v-if="selectedSendAreaRemaining > 0"
                                 type="button"
-                                @click="sendToOntForm.quantity = Math.floor(selectedSendAreaStock)"
+                                @click="sendToOntForm.quantity = selectedSendAreaRemaining"
                                 class="text-[11px] font-bold text-purple-700 hover:underline"
                             >
-                                Pilih Semua ({{ Math.floor(selectedSendAreaStock) }})
+                                Pilih Semua Sisa ({{ selectedSendAreaRemaining }})
                             </button>
                         </div>
                         <input
                             type="number"
                             v-model.number="sendToOntForm.quantity"
                             min="1"
-                            :max="Math.max(1, Math.floor(selectedSendAreaStock))"
+                            :max="Math.max(1, selectedSendAreaRemaining)"
                             class="w-full text-sm font-mono px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500"
                         >
                         <p class="text-[11px] text-gray-500 mt-1">
@@ -1187,7 +1215,7 @@
                             </button>
                             <button
                                 type="submit"
-                                :disabled="sendToOntForm.processing || selectedSendAreaStock < 1 || (sendToOntForm.mode === 'manual' ? parsedManualSns.length < 1 : (Number(sendToOntForm.quantity) || 0) < 1)"
+                                :disabled="sendToOntForm.processing || selectedSendAreaRemaining < 1 || (sendToOntForm.mode === 'manual' ? parsedManualSns.length < 1 : (Number(sendToOntForm.quantity) || 0) < 1)"
                                 class="px-5 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
                             >
                                 <svg v-if="sendToOntForm.processing" class="animate-spin h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
@@ -1653,6 +1681,30 @@ const selectedSendAreaStock = computed(() => {
     return getAreaStockForSend(sendToOntTarget.value, sendToOntForm.area_id);
 });
 
+const getAreaRegisteredForSend = (item, areaId) => {
+    if (!item || !areaId) return 0;
+    if (item.ont_area_registered && item.ont_area_registered[areaId] !== undefined) {
+        return Math.max(0, Number(item.ont_area_registered[areaId]) || 0);
+    }
+    return 0;
+};
+
+const getAreaRemainingForSend = (item, areaId) => {
+    const stockUnits = Math.max(0, Math.floor(getAreaStockForSend(item, areaId)));
+    const regUnits = getAreaRegisteredForSend(item, areaId);
+    return Math.max(0, stockUnits - regUnits);
+};
+
+const selectedSendAreaRegistered = computed(() => {
+    if (!sendToOntTarget.value || !sendToOntForm.area_id) return 0;
+    return getAreaRegisteredForSend(sendToOntTarget.value, sendToOntForm.area_id);
+});
+
+const selectedSendAreaRemaining = computed(() => {
+    if (!sendToOntTarget.value || !sendToOntForm.area_id) return 0;
+    return getAreaRemainingForSend(sendToOntTarget.value, sendToOntForm.area_id);
+});
+
 const parsedManualSns = computed(() => {
     return String(sendToOntForm.sn_list || '')
         .split(/[\r\n,]+/)
@@ -1666,11 +1718,11 @@ const openSendToOntModal = (item) => {
     sendToOntForm.clearErrors();
 
     let defaultArea = '';
-    if (filterArea.value && getAreaStockForSend(item, filterArea.value) > 0) {
+    if (filterArea.value && getAreaRemainingForSend(item, filterArea.value) > 0) {
         defaultArea = Number(filterArea.value);
     } else if (Array.isArray(item.stocks) && item.stocks.length > 0) {
-        const bestStock = [...item.stocks].sort((a, b) => (Number(b.stock) || 0) - (Number(a.stock) || 0))[0];
-        if (bestStock && (Number(bestStock.stock) || 0) > 0) {
+        const bestStock = [...item.stocks].sort((a, b) => getAreaRemainingForSend(item, b.area_id) - getAreaRemainingForSend(item, a.area_id))[0];
+        if (bestStock && getAreaRemainingForSend(item, bestStock.area_id) > 0) {
             defaultArea = bestStock.area_id;
         }
     }

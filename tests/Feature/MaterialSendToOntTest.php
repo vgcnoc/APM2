@@ -112,6 +112,7 @@ class MaterialSendToOntTest extends TestCase
             $t->string('status')->default('Sudah Set');
             $t->text('description')->nullable();
             $t->unsignedBigInteger('material_transaction_item_id')->nullable();
+            $t->unsignedBigInteger('material_id')->nullable();
             $t->string('hotspot_vlan_id')->nullable();
             $t->string('vlan_id')->nullable();
             $t->timestamps();
@@ -223,6 +224,81 @@ class MaterialSendToOntTest extends TestCase
         // Newly sent ONTs immediately qualify for Penugasan Instalasi
         $availCount = Ont::availableForAssignment()->where('area_id', $this->areaBc1->id)->count();
         $this->assertSame(3, $availCount);
+        $this->assertSame($mat->id, (int) Ont::first()->material_id);
+    }
+
+    public function test_blocks_resending_when_all_warehouse_units_are_already_in_data_ont(): void
+    {
+        $mat = Material::create([
+            'company_id' => 1,
+            'name' => 'ONT RESELLER',
+            'category' => 'ONT',
+            'unit' => 'pcs',
+            'stock' => 2,
+            'initial_stock' => 2,
+            'is_active' => true,
+        ]);
+
+        MaterialStock::create([
+            'material_id' => $mat->id,
+            'area_id' => $this->areaBc1->id,
+            'stock' => 2,
+            'initial_stock' => 2,
+        ]);
+
+        // Kirim 1 unit dulu -> masih boleh kirim 1 unit lagi
+        app(MaterialController::class)->sendToOnt(
+            Request::create("/materials/{$mat->id}/send-to-ont", 'POST', [
+                'area_id' => $this->areaBc1->id,
+                'status' => 'Sudah Set',
+                'mode' => 'manual',
+                'sn_list' => 'SN-RES-1',
+            ]),
+            $mat
+        );
+
+        // Coba kirim 2 unit sekaligus saat sisa tinggal 1 -> harus ditolak
+        try {
+            app(MaterialController::class)->sendToOnt(
+                Request::create("/materials/{$mat->id}/send-to-ont", 'POST', [
+                    'area_id' => $this->areaBc1->id,
+                    'status' => 'Sudah Set',
+                    'mode' => 'manual',
+                    'sn_list' => "SN-RES-2\nSN-RES-3",
+                ]),
+                $mat
+            );
+            $this->fail('Expected ValidationException when exceeding remaining unregistered units');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('sn_list', $e->errors());
+        }
+
+        // Kirim sisa 1 unit -> total 2/2 masuk Data ONT
+        app(MaterialController::class)->sendToOnt(
+            Request::create("/materials/{$mat->id}/send-to-ont", 'POST', [
+                'area_id' => $this->areaBc1->id,
+                'status' => 'Sudah Set',
+                'mode' => 'manual',
+                'sn_list' => 'SN-RES-2',
+            ]),
+            $mat
+        );
+
+        // Setelah semua terkirim (2/2), kirim ulang harus ditolak
+        try {
+            app(MaterialController::class)->sendToOnt(
+                Request::create("/materials/{$mat->id}/send-to-ont", 'POST', [
+                    'area_id' => $this->areaBc1->id,
+                    'status' => 'Sudah Set',
+                    'mode' => 'auto',
+                    'quantity' => 1,
+                ]),
+                $mat
+            );
+            $this->fail('Expected ValidationException when all units already sent');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('area_id', $e->errors());
+        }
     }
 
     public function test_can_auto_generate_sns_and_rejects_excess_or_empty_area_or_duplicates(): void
