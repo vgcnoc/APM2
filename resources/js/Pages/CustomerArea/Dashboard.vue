@@ -409,7 +409,15 @@ const submitHotspotCredentials = async () => {
                 </div>
 
                 <!-- Quick Action Buttons -->
-                <div class="flex items-center gap-3 flex-wrap">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <Link
+                        v-if="affiliateSummary && affiliateSummary.is_profile_active"
+                        href="/affiliate/booking/create"
+                        class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-xs font-extrabold border border-violet-400/30 flex items-center gap-1.5 transition-all shadow-md shadow-violet-600/25"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                        <span>Booking Pelanggan Baru</span>
+                    </Link>
                     <Link
                         href="/my/billing"
                         class="px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 flex items-center gap-2 transition-colors shadow-xs"
@@ -890,73 +898,10 @@ const submitHotspotCredentials = async () => {
             </form>
         </div>
 
-        <!-- Technical & Location Detail Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            <!-- Lokasi Pemasangan -->
-            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-6 space-y-3">
-                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                    <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/></svg>
-                    <span>Lokasi & Area</span>
-                </div>
-                <div>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Wilayah / Area</p>
-                    <p class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ customer?.area_model?.name || customer?.areaModel?.name || customer?.area || '-' }}</p>
-                </div>
-                <div>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Alamat Terdaftar</p>
-                    <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{{ customer?.address || '-' }}</p>
-                </div>
-            </div>
-
-            <!-- Sambungan / ONT -->
-            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-6 space-y-3">
-                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                    <svg class="w-4 h-4 text-cyan-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
-                    <span>Perangkat Jaringan</span>
-                </div>
-                <div>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Perangkat ONT / Router</p>
-                    <p class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ customer?.ont?.merk_type || [customer?.ont?.brand, customer?.ont?.model].filter(Boolean).join(' ') || 'Optical Network Terminal' }}</p>
-                </div>
-                <div>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Serial Number (SN)</p>
-                    <p class="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300">{{ customer?.ont?.serial_number || customer?.ont?.sn || 'Terkonfigurasi Otomatis' }}</p>
-                </div>
-            </div>
-
-            <!-- Informasi kontak milik pelanggan -->
-            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-6 space-y-3">
-                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                    <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
-                    <span>Kontak Pelanggan</span>
-                </div>
-                <div>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">No. WhatsApp Pelanggan</p>
-                    <p class="text-sm font-bold text-slate-900 dark:text-slate-100 font-mono">{{ customer?.phone ? (String(customer.phone).startsWith('62') ? '0' + String(customer.phone).slice(2) : (String(customer.phone).startsWith('8') ? '0' + customer.phone : customer.phone)) : '-' }}</p>
-                </div>
-                <div>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Tanggal Mulai Berlangganan</p>
-                    <p class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ formatDate(customer?.activation_date) }}</p>
-                </div>
-            </div>
-        </div>
-
-        <!-- Rekening Transfer Manual & E-Wallet Resmi (Alternatif Selain Payment Gateway) -->
-        <CustomerBankTransferCard
-            v-if="paymentBanks && paymentBanks.length > 0"
-            :banks="paymentBanks"
-            :customer-name="customer?.name || ''"
-            :customer-code="customer?.customer_code || ''"
-            :invoice-number="latestInvoice?.invoice_number || ''"
-            :amount="totalUnpaidAmount > 0 ? totalUnpaidAmount : (latestInvoice?.remaining ?? latestInvoice?.amount ?? 0)"
-            :unpaid-invoices="unpaidInvoices"
-            class="mb-8"
-        />
-
         <!-- Program Mitra Affiliate & Booking Pelanggan Baru untuk Pelanggan -->
         <div
             v-if="affiliateSummary"
-            class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-violet-200/80 dark:border-violet-800/60 p-6 sm:p-7 mb-4 relative overflow-hidden"
+            class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-violet-200/80 dark:border-violet-800/60 p-6 sm:p-7 mb-8 relative overflow-hidden"
         >
             <div class="absolute -right-14 -top-14 w-52 h-52 bg-violet-100/70 dark:bg-violet-950/40 rounded-full pointer-events-none"></div>
 
@@ -1032,9 +977,9 @@ const submitHotspotCredentials = async () => {
                         <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400">({{ affiliateSummary.active_count }} Aktif)</span>
                     </div>
                     <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                        <template v-if="affiliateSummary.overdue_count > 0">
-                            <span class="text-rose-600 dark:text-rose-400 font-semibold">{{ affiliateSummary.overdue_count }} pelanggan menunggak jatuh tempo</span>
-                        </template>
+                        <Link v-if="affiliateSummary.overdue_count > 0" href="/affiliate/dashboard?tab=customers&subtab=overdue" class="text-rose-600 dark:text-rose-400 font-semibold hover:underline">
+                            {{ affiliateSummary.overdue_count }} pelanggan menunggak jatuh tempo &rarr;
+                        </Link>
                         <template v-else>
                             Terhubung otomatis ke akun referral Anda
                         </template>
@@ -1102,5 +1047,68 @@ const submitHotspotCredentials = async () => {
                 </div>
             </div>
         </div>
+
+        <!-- Technical & Location Detail Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <!-- Lokasi Pemasangan -->
+            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-6 space-y-3">
+                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+                    <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/></svg>
+                    <span>Lokasi & Area</span>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Wilayah / Area</p>
+                    <p class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ customer?.area_model?.name || customer?.areaModel?.name || customer?.area || '-' }}</p>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Alamat Terdaftar</p>
+                    <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{{ customer?.address || '-' }}</p>
+                </div>
+            </div>
+
+            <!-- Sambungan / ONT -->
+            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-6 space-y-3">
+                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+                    <svg class="w-4 h-4 text-cyan-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
+                    <span>Perangkat Jaringan</span>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Perangkat ONT / Router</p>
+                    <p class="text-sm font-bold text-slate-900 dark:text-slate-100">{{ customer?.ont?.merk_type || [customer?.ont?.brand, customer?.ont?.model].filter(Boolean).join(' ') || 'Optical Network Terminal' }}</p>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Serial Number (SN)</p>
+                    <p class="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300">{{ customer?.ont?.serial_number || customer?.ont?.sn || 'Terkonfigurasi Otomatis' }}</p>
+                </div>
+            </div>
+
+            <!-- Informasi kontak milik pelanggan -->
+            <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-6 space-y-3">
+                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+                    <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+                    <span>Kontak Pelanggan</span>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">No. WhatsApp Pelanggan</p>
+                    <p class="text-sm font-bold text-slate-900 dark:text-slate-100 font-mono">{{ customer?.phone ? (String(customer.phone).startsWith('62') ? '0' + String(customer.phone).slice(2) : (String(customer.phone).startsWith('8') ? '0' + customer.phone : customer.phone)) : '-' }}</p>
+                </div>
+                <div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Tanggal Mulai Berlangganan</p>
+                    <p class="text-xs font-semibold text-slate-700 dark:text-slate-300">{{ formatDate(customer?.activation_date) }}</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Rekening Transfer Manual & E-Wallet Resmi (Alternatif Selain Payment Gateway) -->
+        <CustomerBankTransferCard
+            v-if="paymentBanks && paymentBanks.length > 0"
+            :banks="paymentBanks"
+            :customer-name="customer?.name || ''"
+            :customer-code="customer?.customer_code || ''"
+            :invoice-number="latestInvoice?.invoice_number || ''"
+            :amount="totalUnpaidAmount > 0 ? totalUnpaidAmount : (latestInvoice?.remaining ?? latestInvoice?.amount ?? 0)"
+            :unpaid-invoices="unpaidInvoices"
+            class="mb-2"
+        />
     </CustomerLayout>
 </template>

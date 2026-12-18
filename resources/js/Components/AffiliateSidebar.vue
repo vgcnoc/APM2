@@ -26,11 +26,13 @@ const page = usePage();
 const { isDarkMode } = useTheme();
 const user = computed(() => page.props.auth?.user || {});
 const initials = computed(() => (user.value.name || 'Sales').trim().split(/\s+/).slice(0, 2).map(name => name[0]).join('').toUpperCase());
+const loginPortal = computed(() => String(page.props.auth?.user?.login_portal || '').toLowerCase());
 const isAdminOrStaff = computed(() => {
+    if (loginPortal.value === 'customer' || loginPortal.value === 'reseller') return false;
     const role = String(page.props.auth?.user?.role || '').toLowerCase();
     const staffRoles = [
-        'admin', 'superadmin', 'super admin', 'super-admin', 
-        'noc', 'teknisi', 'cs', 'finance', 'manager', 'dispatcher', 'hrd', 'operator'
+        'admin', 'superadmin', 'super admin', 'super-admin',
+        'noc', 'teknisi', 'teknisi-2', 'maintenance', 'kepala teknisi', 'cs', 'admin cs', 'finance', 'manager', 'dispatcher', 'hrd', 'operator'
     ];
     const hasRole = page.props.auth?.user?.roles?.some(r => {
         const name = typeof r === 'string' ? r : (r?.name || '');
@@ -39,7 +41,7 @@ const isAdminOrStaff = computed(() => {
     return staffRoles.includes(role) || Boolean(hasRole);
 });
 const isResellerPartner = computed(() => {
-    if (isAdminOrStaff.value) return false;
+    if (isAdminOrStaff.value || loginPortal.value === 'customer') return false;
     const role = String(page.props.auth?.user?.role || '').toLowerCase();
     const rf = page.props.auth?.user?.reseller_features;
     const hasRole = page.props.auth?.user?.roles?.some(r => {
@@ -50,6 +52,7 @@ const isResellerPartner = computed(() => {
 });
 const isCustomerPartner = computed(() => {
     if (isAdminOrStaff.value || isResellerPartner.value) return false;
+    if (loginPortal.value === 'customer') return true;
     const role = String(page.props.auth?.user?.role || '').toLowerCase();
     const hasRole = page.props.auth?.user?.roles?.some(r => {
         const name = typeof r === 'string' ? r : (r?.name || '');

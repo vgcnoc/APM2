@@ -764,7 +764,7 @@
             </div>
 
             <!-- Modal Panduan Cakupan Wilayah BC -->
-            <div v-if="showAreaGuideModal" class="fixed inset-0 z-[120] overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div v-if="showAreaGuideModal" class="affiliate-workspace fixed inset-0 z-[120] overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
                 <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col animate-scale-in">
                     <div class="flex items-center justify-between pb-4 border-b border-slate-100">
                         <div class="flex items-center gap-2.5">

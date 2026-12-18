@@ -12,11 +12,13 @@ const page = usePage();
 const mobileMenu = ref(false);
 const currentSection = computed(() => props.section || affiliateSection(page.url, page.props.tab));
 const currentLabel = computed(() => affiliateSections.find(item => item.id === currentSection.value)?.label || 'Dashboard Sales');
+const loginPortal = computed(() => String(page.props.auth?.user?.login_portal || '').toLowerCase());
 const isAdminOrStaff = computed(() => {
+    if (loginPortal.value === 'customer' || loginPortal.value === 'reseller') return false;
     const role = String(page.props.auth?.user?.role || '').toLowerCase();
     const staffRoles = [
-        'admin', 'superadmin', 'super admin', 'super-admin', 
-        'noc', 'teknisi', 'cs', 'finance', 'manager', 'dispatcher', 'hrd', 'operator'
+        'admin', 'superadmin', 'super admin', 'super-admin',
+        'noc', 'teknisi', 'teknisi-2', 'maintenance', 'kepala teknisi', 'cs', 'admin cs', 'finance', 'manager', 'dispatcher', 'hrd', 'operator'
     ];
     const hasRole = page.props.auth?.user?.roles?.some(r => {
         const name = typeof r === 'string' ? r : (r?.name || '');
@@ -25,7 +27,7 @@ const isAdminOrStaff = computed(() => {
     return staffRoles.includes(role) || Boolean(hasRole);
 });
 const isResellerPartner = computed(() => {
-    if (isAdminOrStaff.value) return false;
+    if (isAdminOrStaff.value || loginPortal.value === 'customer') return false;
     const role = String(page.props.auth?.user?.role || '').toLowerCase();
     const rf = page.props.auth?.user?.reseller_features;
     const hasRole = page.props.auth?.user?.roles?.some(r => {
@@ -36,6 +38,7 @@ const isResellerPartner = computed(() => {
 });
 const isCustomerPartner = computed(() => {
     if (isAdminOrStaff.value || isResellerPartner.value) return false;
+    if (loginPortal.value === 'customer') return true;
     const role = String(page.props.auth?.user?.role || '').toLowerCase();
     const hasRole = page.props.auth?.user?.roles?.some(r => {
         const name = typeof r === 'string' ? r : (r?.name || '');
@@ -187,6 +190,26 @@ html.dark .sales-mobile-dialog[role="dialog"], html.dark .sales-withdraw-dialog[
 .sales-close-menu { position: absolute; right: 14px; top: 24px; width: 30px; height: 30px; }
 .sales-mobile-panel .sales-brand { padding-right: 55px; }
 .affiliate-workspace :is(a, button, input, select, textarea):focus-visible { outline: 2px solid var(--sales-accent); outline-offset: 3px; }
+html.dark .affiliate-workspace .bg-white { background-color: var(--sales-surface, #0d172a) !important; border-color: var(--sales-line, #1d3252) !important; }
+html.dark .affiliate-workspace :is(.bg-slate-50, .bg-slate-100, .bg-gray-50, .bg-gray-100, .bg-slate-50\/50, .bg-white\/80, .bg-white\/90) { background-color: var(--sales-subtle, #091120) !important; border-color: var(--sales-line, #1d3252) !important; }
+html.dark .affiliate-workspace :is(.text-slate-900, .text-slate-800, .text-gray-900, .text-gray-800) { color: #f1f7ff !important; }
+html.dark .affiliate-workspace :is(.text-slate-700, .text-slate-600, .text-gray-700, .text-gray-600) { color: #cbd8eb !important; }
+html.dark .affiliate-workspace :is(.text-slate-500, .text-slate-400, .text-gray-500, .text-gray-400) { color: #7c96b8 !important; }
+html.dark .affiliate-workspace :is(.border-slate-100, .border-slate-200, .border-slate-300, .border-gray-100, .border-gray-200, .border-gray-300, .divide-slate-100, .divide-slate-200) { border-color: var(--sales-line, #1d3252) !important; }
+html.dark .affiliate-workspace :is(.bg-rose-50, .bg-rose-50\/90, .bg-rose-50\/60) { background-color: rgba(244, 63, 94, 0.14) !important; border-color: rgba(244, 63, 94, 0.35) !important; }
+html.dark .affiliate-workspace :is(.text-rose-950, .text-rose-900, .text-rose-800) { color: #fda4af !important; }
+html.dark .affiliate-workspace :is(.bg-purple-50, .bg-purple-100) { background-color: rgba(168, 85, 247, 0.16) !important; border-color: rgba(168, 85, 247, 0.35) !important; }
+html.dark .affiliate-workspace :is(.text-purple-950, .text-purple-900, .text-purple-800) { color: #d8b4fe !important; }
+html.dark .affiliate-workspace :is(.bg-indigo-50, .bg-indigo-50\/80, .bg-indigo-50\/70, .bg-blue-50, .from-indigo-50, .from-indigo-50\/90, .from-indigo-50\/80) { background: rgba(56, 189, 248, 0.12) !important; border-color: rgba(56, 189, 248, 0.3) !important; }
+html.dark .affiliate-workspace :is(.text-indigo-950, .text-indigo-900, .text-indigo-800, .text-indigo-700, .text-blue-950, .text-blue-900, .text-blue-800) { color: #bae6fd !important; }
+html.dark .affiliate-workspace :is(.bg-amber-50, .from-amber-50) { background: rgba(245, 158, 11, 0.14) !important; border-color: rgba(245, 158, 11, 0.35) !important; }
+html.dark .affiliate-workspace :is(.text-amber-950, .text-amber-900, .text-amber-800) { color: #fcd34d !important; }
+html.dark .affiliate-workspace :is(.bg-emerald-50, .bg-emerald-50\/60, .from-emerald-50) { background: rgba(16, 185, 129, 0.14) !important; border-color: rgba(16, 185, 129, 0.35) !important; }
+html.dark .affiliate-workspace :is(.text-emerald-950, .text-emerald-900, .text-emerald-800, .text-emerald-700) { color: #6ee7b7 !important; }
+html.dark .affiliate-workspace :is(input, select, textarea) { background-color: var(--sales-subtle, #091120) !important; color: #f1f7ff !important; border-color: var(--sales-line, #1d3252) !important; }
+html.dark .affiliate-workspace :is(table thead) { background-color: var(--sales-subtle, #091120) !important; }
+html.dark .affiliate-workspace :is(table thead th) { color: #7c96b8 !important; border-color: var(--sales-line, #1d3252) !important; }
+html.dark .affiliate-workspace :is(table tbody tr:hover) { background-color: var(--sales-raised, #14233d) !important; }
 @keyframes sales-menu-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 @media (max-width: 1023px) {
     .sales-sidebar { display: none; }
