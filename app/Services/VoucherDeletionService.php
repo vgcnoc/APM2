@@ -1,0 +1,284 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Radius\RadAcct;
+use App\Models\Reseller;
+use App\Models\ResellerTransaction;
+use App\Models\User;
+use App\Models\Voucher;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+
+class VoucherDeletionService
+{
+    public function __construct(protected RadiusService $radius)
+    {
+    }
+
+    public function isExternalActor(?User $user, string $portal = ''): bool
+    {
+        if (!$user) {
+            return true;
+        }
+
+        $role = strtolower(trim((string) ($user->role ?? '')));
+        $externalRoles = ['reseller', 'biller', 'customer', 'pelanggan', 'affiliate', 'mitra'];
+
+        if (in_array(strtolower($portal), ['reseller', 'customer', 'affiliate'], true)) {
+            return true;
+        }
+
+        if (in_array($role, $externalRoles, true)) {
+            return true;
+        }
+
+        return method_exists($user, 'hasAnyRole') && $user->hasAnyRole($externalRoles);
+    }
+
+    /**
+     * Cek apakah voucher sudah pernah memiliki sesi pemakaian di jaringan/RADIUS (anti-fraud refund).
+     */
+    public function hasRadiusUsageHistory(Voucher $voucher, ?bool &$verificationFailed = null): bool
+    {
+        $verificationFailed = false;
+
+        if ($voucher->used_at !== null || in_array((string) $voucher->status, ['used', 'expired'], true)) {
+            return true;
+        }
+
+        if (!$this->radius->enabled()) {
+            return false;
+        }
+
+        $targets = array_values(array_unique(array_filter([
+            strtolower(trim((string) ($voucher->username ?? ''))),
+            strtolower(trim((string) ($voucher->code ?? ''))),
+        ])));
+
+        if (empty($targets)) {
+            return false;
+        }
+
+        try {
+            if (!Schema::connection('radius')->hasTable('radacct')) {
+                return false;
+            }
+
+            $query = RadAcct::query()
+                ->whereIn(DB::raw('LOWER(TRIM(username))'), $targets);
+
+            // Untuk voucher hasil perpanjangan yang memakai username lama, hanya hitung sesi setelah voucher perpanjangan dibuat
+            if (!empty($voucher->renewed_from_id) && $voucher->created_at) {
+                $query->where('acctstarttime', '>=', $voucher->created_at->format('Y-m-d H:i:s'));
+            }
+
+            return $query->exists();
+        } catch (\Throwable $e) {
+            $verificationFailed = true;
+            Log::warning("[VoucherDeletionService] Gagal verifikasi radacct untuk voucher {$voucher->code}: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Hitung modal reseller yang berhak dikembalikan (hanya jika voucher valid dibatalkan & belum pernah dipakai).
+     */
+    public function calculateEligibleBalanceRefund(Voucher $voucher): float
+    {
+        if (empty($voucher->reseller_id)) {
+            return 0.0;
+        }
+
+        if ($voucher->is_free || $voucher->is_renewal_archive) {
+            return 0.0;
+        }
+
+        if ((string) $voucher->payment_method !== 'balance') {
+            return 0.0;
+        }
+
+        if ((string) $voucher->status !== 'available' || $voucher->used_at !== null) {
+            return 0.0;
+        }
+
+        // Voucher kasbon / payment gateway tidak boleh mengembalikan saldo dompet reseller
+        if (!empty($voucher->kasbon_invoice_id)) {
+            return 0.0;
+        }
+
+        $verifyFailed = false;
+        if ($this->hasRadiusUsageHistory($voucher, $verifyFailed) || $verifyFailed) {
+            return 0.0;
+        }
+
+        $sellPrice = (float) ($voucher->sell_price ?? 0);
+        $feeReseller = (float) ($voucher->fee_reseller ?? 0);
+
+        return max(0.0, $sellPrice - $feeReseller);
+    }
+
+    /**
+     * Validasi apakah user boleh menghapus voucher target sesuai aturan pengaman saldo & status pemakaian.
+     */
+    public function validateDeletable(Voucher $voucher, ?User $user, string $portal = ''): ?string
+    {
+        if (!$this->isExternalActor($user, $portal)) {
+            return null;
+        }
+
+        if ((string) $voucher->status === 'used') {
+            return "Voucher {$voucher->code} berstatus sudah/sedang dipakai sehingga tidak dapat dihapus oleh reseller. Gunakan aksi Nonaktifkan atau Kick Sesi.";
+        }
+
+        if ((string) $voucher->payment_method === 'kasbon' && $voucher->kasbon_paid_at === null) {
+            return "Voucher kasbon {$voucher->code} yang belum lunas tidak dapat dihapus oleh reseller. Hubungi Admin jika ada pembatalan.";
+        }
+
+        $verifyFailed = false;
+        $hasUsage = $this->hasRadiusUsageHistory($voucher, $verifyFailed);
+        if ((string) $voucher->status === 'available' && ($hasUsage || $verifyFailed)) {
+            if ($verifyFailed) {
+                return "Tidak dapat memverifikasi riwayat pemakaian RADIUS untuk voucher {$voucher->code} saat ini. Penghapusan diblokir demi keamanan saldo.";
+            }
+            return "Voucher {$voucher->code} sudah memiliki riwayat sesi pemakaian di jaringan sehingga tidak dapat dihapus atau dikembalikan saldonya.";
+        }
+
+        return null;
+    }
+
+    /**
+     * Hapus voucher secara aman (atomic + lockForUpdate), kembalikan saldo modal reseller bila memenuhi syarat,
+     * serta putus koneksi & hapus user di RADIUS.
+     *
+     * @return array{success: bool, message: string, deleted_count: int, refunded_count: int, total_refunded: float}
+     */
+    public function deleteVouchers(Collection $vouchers, ?User $user, string $portal = ''): array
+    {
+        if ($vouchers->isEmpty()) {
+            return [
+                'success' => false,
+                'message' => 'Tidak ada voucher yang dapat dihapus.',
+                'deleted_count' => 0,
+                'refunded_count' => 0,
+                'total_refunded' => 0.0,
+            ];
+        }
+
+        foreach ($vouchers as $voucher) {
+            if ($error = $this->validateDeletable($voucher, $user, $portal)) {
+                return [
+                    'success' => false,
+                    'message' => $error,
+                    'deleted_count' => 0,
+                    'refunded_count' => 0,
+                    'total_refunded' => 0.0,
+                ];
+            }
+        }
+
+        $deletedCount = 0;
+        $refundedCount = 0;
+        $totalRefunded = 0.0;
+        $deletedTargets = [];
+
+        DB::transaction(function () use ($vouchers, &$deletedCount, &$refundedCount, &$totalRefunded, &$deletedTargets) {
+            foreach ($vouchers as $v) {
+                $locked = Voucher::withoutGlobalScopes()
+                    ->whereKey($v->getKey())
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$locked) {
+                    continue;
+                }
+
+                $refundAmount = $this->calculateEligibleBalanceRefund($locked);
+                $refundRefId = 'VOUCHER-REFUND-' . $locked->id;
+
+                if ($refundAmount > 0 && !ResellerTransaction::where('reference_id', $refundRefId)->exists()) {
+                    $reseller = Reseller::withoutGlobalScopes()
+                        ->whereKey($locked->reseller_id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($reseller) {
+                        $reseller->balance = (float) $reseller->balance + $refundAmount;
+                        $reseller->save();
+
+                        ResellerTransaction::create([
+                            'reseller_id' => $reseller->id,
+                            'type' => 'credit',
+                            'amount' => $refundAmount,
+                            'description' => "Pengembalian Saldo Otomatis (Hapus Voucher Batal {$locked->code})",
+                            'reference_id' => $refundRefId,
+                        ]);
+
+                        $refundedCount++;
+                        $totalRefunded += $refundAmount;
+                    }
+                }
+
+                $deletedTargets[] = [
+                    'id' => $locked->id,
+                    'code' => $locked->code,
+                    'username' => $locked->username ?: $locked->code,
+                    'refunded' => $refundAmount,
+                ];
+
+                // Hindari dobel removeUser pada observer saat bulk, karena pembersihan RADIUS dijalankan setelah commit
+                Voucher::withoutEvents(function () use ($locked) {
+                    $locked->delete();
+                });
+
+                $deletedCount++;
+            }
+        });
+
+        if ($deletedCount > 0 && $this->radius->enabled()) {
+            foreach ($deletedTargets as $item) {
+                $uname = $item['username'];
+                if (!$uname) {
+                    continue;
+                }
+                try {
+                    if (!$this->radius->isActiveCustomerPppoeUsername($uname)) {
+                        $this->radius->disconnect($uname);
+                        $this->radius->removeUser($uname);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("[VoucherDeletionService] RADIUS cleanup warning for {$uname}: " . $e->getMessage());
+                }
+            }
+        }
+
+        if ($deletedCount > 0) {
+            Log::info('[VoucherDeletionService] Deleted vouchers safely', [
+                'actor_user_id' => $user?->id,
+                'portal' => $portal,
+                'deleted_count' => $deletedCount,
+                'refunded_count' => $refundedCount,
+                'total_refunded' => $totalRefunded,
+            ]);
+        }
+
+        $msg = $deletedCount === 1
+            ? "Voucher {$deletedTargets[0]['code']} berhasil dihapus."
+            : "{$deletedCount} Voucher berhasil dihapus.";
+
+        if ($refundedCount > 0 && $totalRefunded > 0) {
+            $msg .= ' Saldo modal Rp ' . number_format($totalRefunded, 0, ',', '.')
+                . " ({$refundedCount} voucher batal) telah dikembalikan ke dompet reseller.";
+        }
+
+        return [
+            'success' => true,
+            'message' => $msg,
+            'deleted_count' => $deletedCount,
+            'refunded_count' => $refundedCount,
+            'total_refunded' => $totalRefunded,
+        ];
+    }
+}

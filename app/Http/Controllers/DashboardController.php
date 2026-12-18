@@ -2601,20 +2601,14 @@ class DashboardController extends Controller
             ]);
         }
 
-        // Hapus dari database
-        Voucher::whereIn('id', $vouchersToDelete->pluck('id'))->delete();
+        $result = app(\App\Services\VoucherDeletionService::class)
+            ->deleteVouchers($vouchersToDelete, $user, (string) session('login_portal', ''));
 
-        // Bersihkan dari VizBillRadius
-        try {
-            $radius = app(\App\Services\RadiusService::class);
-            if ($radius && $radius->enabled()) {
-                foreach ($vouchersToDelete as $v) {
-                    $u = $v->username ?: $v->code;
-                    $radius->removeUser($u);
-                }
-            }
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('[DashboardController] Error membersihkan VizBillRadius: ' . $e->getMessage());
+        if (!$result['success']) {
+            return response()->json([
+                'success' => false,
+                'message' => $result['message'],
+            ], 422);
         }
 
         // Invalidate realtime cache agar counter segera terupdate
@@ -2624,8 +2618,8 @@ class DashboardController extends Controller
 
         return response()->json([
             'success' => true,
-            'deleted_count' => $count,
-            'message' => "Berhasil menghapus {$count} voucher expired.",
+            'deleted_count' => $result['deleted_count'],
+            'message' => $result['message'],
         ]);
     }
 
@@ -2649,17 +2643,16 @@ class DashboardController extends Controller
             return response()->json(['success' => false, 'message' => 'Hanya voucher berstatus expired yang dapat dihapus dari dashboard realtime.'], 422);
         }
 
-        $code = $voucher->code;
-        $username = $voucher->username ?: $voucher->code;
+        $portal = (string) session('login_portal', '');
+        $result = app(\App\Services\VoucherDeletionService::class)
+            ->deleteVouchers(collect([$voucher]), $user, $portal);
 
-        $voucher->delete();
-
-        try {
-            $radius = app(\App\Services\RadiusService::class);
-            if ($radius && $radius->enabled()) {
-                $radius->removeUser($username);
-            }
-        } catch (\Throwable $e) {}
+        if (!$result['success']) {
+            return response()->json([
+                'success' => false,
+                'message' => $result['message'],
+            ], 422);
+        }
 
         // Invalidate realtime cache agar counter segera terupdate
         try {
@@ -2668,7 +2661,7 @@ class DashboardController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => "Voucher {$code} berhasil dihapus permanen.",
+            'message' => $result['message'],
         ]);
     }
 

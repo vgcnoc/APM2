@@ -2109,13 +2109,21 @@ class VoucherController extends Controller
 
     public function destroy(Voucher $voucher)
     {
+        $user = auth()->user();
+        $portal = (string) session('login_portal', '');
         $allowed = app(\App\Services\VoucherDeletionAccess::class)
-            ->scope(Voucher::query(), auth()->user(), (string) session('login_portal', ''))
+            ->scope(Voucher::query(), $user, $portal)
             ->whereKey($voucher->getKey())->exists();
         abort_unless($allowed, 403, 'Anda tidak memiliki hak akses untuk menghapus voucher ini.');
 
-        $voucher->delete();
-        return redirect()->back()->with('success', 'Voucher berhasil dihapus.');
+        $result = app(\App\Services\VoucherDeletionService::class)
+            ->deleteVouchers(collect([$voucher]), $user, $portal);
+
+        if (!$result['success']) {
+            return redirect()->back()->with('error', $result['message']);
+        }
+
+        return redirect()->back()->with('success', $result['message']);
     }
 
     public function toggleStatus(Voucher $voucher)
@@ -2145,28 +2153,25 @@ class VoucherController extends Controller
             'ids' => 'required|array',
             'ids.*' => 'exists:vouchers,id',
         ]);
-        
+
+        $user = auth()->user();
+        $portal = (string) session('login_portal', '');
         $query = app(\App\Services\VoucherDeletionAccess::class)
-            ->scope(Voucher::query(), auth()->user(), (string) session('login_portal', ''))
+            ->scope(Voucher::query(), $user, $portal)
             ->whereIn('vouchers.id', $validated['ids']);
         $vouchersToDelete = $query->get();
 
         abort_if($vouchersToDelete->count() !== count(array_unique($validated['ids'])), 403,
             'Sebagian voucher tidak dapat dihapus dengan hak akses Anda.');
-        
-        if ($vouchersToDelete->isEmpty()) {
-            return redirect()->back()->withErrors(['message' => 'Tidak ada voucher yang dapat dihapus.']);
+
+        $result = app(\App\Services\VoucherDeletionService::class)
+            ->deleteVouchers($vouchersToDelete, $user, $portal);
+
+        if (!$result['success']) {
+            return redirect()->back()->with('error', $result['message']);
         }
 
-        Voucher::whereIn('id', $vouchersToDelete->pluck('id'))->delete();
-        
-        // Hapus dari RADIUS secara eksplisit
-        $radius = app(RadiusService::class);
-        foreach ($vouchersToDelete as $v) {
-            $radius->removeUser($v->username);
-        }
-        
-        return redirect()->back()->with('success', count($vouchersToDelete) . ' Voucher berhasil dihapus.');
+        return redirect()->back()->with('success', $result['message']);
     }
 
     public function assignBuyer(Request $request, Voucher $voucher)

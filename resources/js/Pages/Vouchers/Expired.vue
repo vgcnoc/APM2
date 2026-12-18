@@ -984,9 +984,13 @@ function deleteVoucher(row) {
         if (result.isConfirmed) {
             router.post(`/vouchers/${row.id}/delete`, {}, {
                 preserveScroll: true,
-                onSuccess: () => {
-                    Swal.fire('Terhapus!', `Voucher ${row.code} berhasil dihapus.`, 'success');
-                    selectedVouchers.value = selectedVouchers.value.filter(id => id !== row.id);
+                onSuccess: (page) => {
+                    if (page?.props?.flash?.error) {
+                        Swal.fire('Tidak Dapat Dihapus', page.props.flash.error, 'warning');
+                    } else {
+                        Swal.fire('Terhapus!', page?.props?.flash?.success || `Voucher ${row.code} berhasil dihapus.`, 'success');
+                        selectedVouchers.value = selectedVouchers.value.filter(id => id !== row.id);
+                    }
                 }
             });
         }
@@ -1007,9 +1011,13 @@ function bulkDelete() {
         if (result.isConfirmed) {
             router.post(route('vouchers.bulk-destroy'), { ids: selectedVouchers.value }, {
                 preserveScroll: true,
-                onSuccess: () => {
-                    selectedVouchers.value = [];
-                    Swal.fire('Terhapus!', 'Voucher terpilih berhasil dihapus.', 'success');
+                onSuccess: (page) => {
+                    if (page?.props?.flash?.error) {
+                        Swal.fire('Tidak Dapat Dihapus', page.props.flash.error, 'warning');
+                    } else {
+                        selectedVouchers.value = [];
+                        Swal.fire('Terhapus!', page?.props?.flash?.success || 'Voucher terpilih berhasil dihapus.', 'success');
+                    }
                 }
             });
         }
@@ -1030,9 +1038,13 @@ function purgeAllExpired() {
             const allIds = props.expiredUsers.map(v => v.id);
             router.post(route('vouchers.bulk-destroy'), { ids: allIds }, {
                 preserveScroll: true,
-                onSuccess: () => {
-                    selectedVouchers.value = [];
-                    Swal.fire('Selesai!', 'Seluruh voucher expired berhasil dibersihkan.', 'success');
+                onSuccess: (page) => {
+                    if (page?.props?.flash?.error) {
+                        Swal.fire('Tidak Dapat Dihapus', page.props.flash.error, 'warning');
+                    } else {
+                        selectedVouchers.value = [];
+                        Swal.fire('Selesai!', page?.props?.flash?.success || 'Seluruh voucher expired berhasil dibersihkan.', 'success');
+                    }
                 }
             });
         }

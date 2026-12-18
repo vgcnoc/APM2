@@ -469,7 +469,7 @@
                                     >
                                         {{ voucher.is_active ? 'Disable' : 'Enable' }}
                                     </button>
-                                    <button v-if="can('vouchers_delete')" @click="deleteVoucher(voucher.id)" class="text-red-600 hover:text-red-900 font-semibold text-xs px-2 py-1">Hapus</button>
+                                    <button v-if="can('vouchers_delete') && (!isResellerPortal || voucher.status !== 'used')" @click="deleteVoucher(voucher.id)" class="text-red-600 hover:text-red-900 font-semibold text-xs px-2 py-1">Hapus</button>
                                 </div>
                             </td>
                         </tr>
@@ -1613,6 +1613,7 @@ const submitBulkForm = () => {
 const deleteVoucher = (id) => {
     Swal.fire({
         title: 'Hapus Voucher?',
+        text: 'Voucher belum terpakai dari saldo reseller akan otomatis mengembalikan saldo modal. Voucher terpakai / expired / tunai tidak mengembalikan saldo.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#d33',
@@ -1621,8 +1622,12 @@ const deleteVoucher = (id) => {
     }).then((result) => {
         if (result.isConfirmed) {
             router.post(route('vouchers.destroy.post', id), {}, {
-                onSuccess: () => {
-                    Swal.fire('Terhapus!', 'Voucher berhasil dihapus.', 'success');
+                onSuccess: (page) => {
+                    if (page?.props?.flash?.error) {
+                        Swal.fire('Tidak Dapat Dihapus', page.props.flash.error, 'warning');
+                    } else {
+                        Swal.fire('Terhapus!', page?.props?.flash?.success || 'Voucher berhasil dihapus.', 'success');
+                    }
                 }
             });
         }
@@ -1632,6 +1637,7 @@ const deleteVoucher = (id) => {
 const bulkDelete = () => {
     Swal.fire({
         title: 'Hapus ' + selectedVouchers.value.length + ' Voucher?',
+        text: 'Voucher belum terpakai dari saldo reseller akan otomatis mengembalikan saldo modal. Voucher terpakai / expired / tunai tidak mengembalikan saldo.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#d33',
@@ -1640,9 +1646,13 @@ const bulkDelete = () => {
     }).then((result) => {
         if (result.isConfirmed) {
             router.post(route('vouchers.bulk-destroy'), { ids: selectedVouchers.value }, {
-                onSuccess: () => {
-                    selectedVouchers.value = [];
-                    Swal.fire('Terhapus!', 'Voucher berhasil dihapus.', 'success');
+                onSuccess: (page) => {
+                    if (page?.props?.flash?.error) {
+                        Swal.fire('Tidak Dapat Dihapus', page.props.flash.error, 'warning');
+                    } else {
+                        selectedVouchers.value = [];
+                        Swal.fire('Terhapus!', page?.props?.flash?.success || 'Voucher berhasil dihapus.', 'success');
+                    }
                 }
             });
         }
