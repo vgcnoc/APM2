@@ -3,9 +3,9 @@
         <!-- Top Navbar (Modern, Cerdas, Anti-Wrap) -->
         <nav class="apm-topbar bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl shadow-xs border-b border-gray-200/70 dark:border-gray-800/90 sticky top-0 z-50 transition-colors print:hidden">
             <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-                <div class="flex justify-between items-center h-16 gap-2 sm:gap-4">
-                    <!-- Sisi Kiri: Hamburger Mobile, Logo & Tier Badge -->
-                    <div class="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
+                <div class="flex justify-between items-center h-16 gap-3 lg:gap-5">
+                    <!-- Sisi Kiri: Hamburger Mobile & Logo -->
+                    <div class="flex items-center gap-2 sm:gap-3 shrink-0">
                         <button
                             @click="toggleMobileMenu"
                             type="button"
@@ -21,34 +21,18 @@
                             </svg>
                         </button>
 
-                        <Link href="/client-area/dashboard" class="flex-shrink-0 flex items-center gap-2.5 group">
+                        <Link href="/client-area/dashboard" class="flex-shrink-0 flex items-center gap-2 group">
                             <AppLogo context="navbar" :prefer-company-logo="true" />
-                            <div class="hidden xl:flex items-center pl-2.5 border-l border-gray-200 dark:border-gray-700">
-                                <span
-                                    v-if="isMasterBiller"
-                                    class="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2.5 py-1 rounded-full border border-amber-200/80 dark:border-amber-800/60 leading-none whitespace-nowrap shadow-2xs"
-                                >
-                                    <span>👑</span>
-                                    <span>Master Biller</span>
-                                </span>
-                                <span
-                                    v-else
-                                    class="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 rounded-full border border-emerald-200/80 dark:border-emerald-800/60 leading-none whitespace-nowrap shadow-2xs"
-                                >
-                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                                    <span>Area Mitra</span>
-                                </span>
-                            </div>
                         </Link>
                     </div>
 
-                    <!-- Menu Utama Desktop: Segmented Glass Rail (Ringkas, Seimbang, Anti-Wrap) -->
-                    <div class="hidden md:flex items-center justify-center flex-1 min-w-0">
+                    <!-- Menu Utama Desktop: Segmented Glass Rail (Ringkas, Seimbang, Tanpa Tabrakan) -->
+                    <div class="hidden md:flex items-center justify-center shrink-0">
                         <div class="inline-flex items-center gap-0.5 lg:gap-1 p-1 rounded-2xl bg-slate-100/90 dark:bg-slate-800/85 border border-slate-200/70 dark:border-slate-700/70 shadow-2xs">
                             <!-- 1. Dashboard -->
                             <Link
                                 href="/client-area/dashboard"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
+                                class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
                                 :class="isDashboardActive
                                     ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 font-bold shadow-xs ring-1 ring-slate-200/70 dark:ring-slate-700'
                                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-gray-900/40 font-medium'"
@@ -63,7 +47,7 @@
                             <Link
                                 v-if="canPayBills"
                                 href="/client-area/biller"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
+                                class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
                                 :class="isBillerActive
                                     ? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 font-bold shadow-xs ring-1 ring-emerald-200/70 dark:ring-emerald-800/60'
                                     : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-white/60 dark:hover:bg-gray-900/40 font-medium'"
@@ -75,11 +59,11 @@
                             </Link>
 
                             <!-- 3. Voucher (Dropdown) -->
-                            <div v-if="canSellVouchers" class="relative" ref="voucherDropdownRef">
+                            <div v-if="canSellVouchers" class="relative shrink-0" ref="voucherDropdownRef">
                                 <button
                                     type="button"
                                     @click="toggleMenu('voucher')"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
+                                    class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
                                     :class="isVoucherActive
                                         ? 'bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-400 font-bold shadow-xs ring-1 ring-indigo-200/70 dark:ring-indigo-800/60'
                                         : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white/60 dark:hover:bg-gray-900/40 font-medium'"
@@ -167,11 +151,11 @@
                             </div>
 
                             <!-- 4. Keuangan (Dropdown Tagihan, Kasbon & Mutasi) -->
-                            <div class="relative" ref="financeDropdownRef">
+                            <div class="relative shrink-0" ref="financeDropdownRef">
                                 <button
                                     type="button"
                                     @click="toggleMenu('finance')"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
+                                    class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
                                     :class="isBillingActive
                                         ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 font-bold shadow-xs ring-1 ring-blue-200/70 dark:ring-blue-800/60'
                                         : 'text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white/60 dark:hover:bg-gray-900/40 font-medium'"
@@ -224,11 +208,11 @@
                             </div>
 
                             <!-- 5. Mitra Affiliate (Dropdown Terpadu) -->
-                            <div v-if="canAccessAffiliate" class="relative" ref="affiliateDropdownRef">
+                            <div v-if="canAccessAffiliate" class="relative shrink-0" ref="affiliateDropdownRef">
                                 <button
                                     type="button"
                                     @click="toggleMenu('affiliate')"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
+                                    class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
                                     :class="isAffiliateActive
                                         ? 'bg-white dark:bg-gray-900 text-violet-600 dark:text-violet-400 font-bold shadow-xs ring-1 ring-violet-200/70 dark:ring-violet-800/60'
                                         : 'text-slate-600 dark:text-slate-300 hover:text-violet-600 dark:hover:text-violet-400 hover:bg-white/60 dark:hover:bg-gray-900/40 font-medium'"
@@ -237,7 +221,6 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
                                     </svg>
                                     <span>Affiliate</span>
-                                    <span class="hidden lg:inline-flex px-1.5 py-0.5 rounded-md text-[9px] font-extrabold bg-violet-100 dark:bg-violet-900/60 text-violet-700 dark:text-violet-300 leading-none">+Komisi</span>
                                     <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="openMenu === 'affiliate' ? 'rotate-180 text-violet-600 dark:text-violet-400' : 'text-slate-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                                     </svg>
@@ -288,23 +271,11 @@
 
                     <!-- Sisi Kanan: Utilitas, Switcher & Profile -->
                     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 relative">
-                        <!-- Quick Video Tutorial (Desktop) -->
-                        <button
-                            v-if="canSellVouchers"
-                            type="button"
-                            @click="openLayoutTutorialModal"
-                            class="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition whitespace-nowrap cursor-pointer"
-                            title="Tonton Video Tutorial Voucher"
-                        >
-                            <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                            <span>Tutorial</span>
-                        </button>
-
-                        <!-- Quick Switcher to Admin ISP Panel -->
+                        <!-- Quick Switcher to Admin ISP Panel (Desktop Lebar) -->
                         <Link
                             v-if="isAdmin"
                             href="/switch-portal/staff"
-                            class="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition whitespace-nowrap"
+                            class="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition whitespace-nowrap"
                             title="Beralih ke Panel Utama Admin ISP"
                         >
                             <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -320,14 +291,14 @@
                             <button
                                 type="button"
                                 @click="toggleMenu('user')"
-                                class="flex items-center gap-2 focus:outline-none hover:bg-slate-100/80 dark:hover:bg-gray-800 p-1 pr-2 rounded-xl transition-colors cursor-pointer border border-transparent hover:border-slate-200/70 dark:hover:border-gray-700"
+                                class="flex items-center gap-2 focus:outline-none hover:bg-slate-100/80 dark:hover:bg-gray-800 p-1 lg:pr-2 rounded-xl transition-colors cursor-pointer border border-transparent hover:border-slate-200/70 dark:hover:border-gray-700"
                             >
                                 <img
-                                    class="h-8 w-8 rounded-full object-cover ring-2 ring-blue-500/25 shadow-2xs"
+                                    class="h-8 w-8 rounded-full object-cover ring-2 ring-blue-500/25 shadow-2xs shrink-0"
                                     :src="'https://ui-avatars.com/api/?name='+encodeURIComponent($page.props.auth?.user?.name || 'User')+'&color=4F46E5&background=EEF2FF'"
                                     :alt="$page.props.auth?.user?.name || 'User'"
                                 />
-                                <div class="hidden md:flex flex-col items-start text-left max-w-[115px]">
+                                <div class="hidden lg:flex flex-col items-start text-left max-w-[100px]">
                                     <span class="text-xs font-bold text-gray-800 dark:text-gray-100 truncate w-full leading-tight">
                                         {{ $page.props.auth?.user?.name || 'User' }}
                                     </span>
@@ -336,7 +307,7 @@
                                     </span>
                                 </div>
                                 <svg
-                                    class="w-3.5 h-3.5 text-gray-400 transition-transform duration-200 hidden sm:block"
+                                    class="w-3.5 h-3.5 text-gray-400 transition-transform duration-200 hidden lg:block"
                                     :class="openMenu === 'user' ? 'rotate-180' : ''"
                                     fill="none"
                                     stroke="currentColor"

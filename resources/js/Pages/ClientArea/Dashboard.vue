@@ -4,9 +4,9 @@
     <ClientAreaLayout>
         <div class="space-y-6 pb-10">
             <!-- Header Section: Sederhana & Elegan -->
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-gray-200/60">
-                <div>
-                    <div class="flex items-center gap-2 mb-1.5">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-3 border-b border-gray-200/60">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2 mb-1.5">
                         <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
                             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                             Reseller Aktif
@@ -21,6 +21,9 @@
                         <span class="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200/70">
                             🏪 {{ reseller.outlet_name || reseller.customer?.name || $page.props.auth.user.name }}
                         </span>
+                        <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-gray-500 bg-white border border-gray-200/80 px-2.5 py-0.5 rounded-full">
+                            📅 {{ new Date().toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) }}
+                        </span>
                     </div>
                     <h1 class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight leading-snug">
                         Selamat Datang, {{ reseller.customer?.name || $page.props.auth.user.name }}
@@ -29,21 +32,21 @@
                         Kelola stok voucher, pantau saldo modal, dan cetak voucher pelanggan dengan mudah.
                     </p>
                 </div>
-                
-                <div class="flex flex-wrap items-center gap-2.5">
+
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
                     <Link
                         v-if="affiliate_summary"
                         href="/affiliate/booking/create"
-                        class="bg-violet-600 hover:bg-violet-700 text-white rounded-xl px-3.5 py-2 text-xs font-bold shadow-sm shadow-violet-500/20 flex items-center gap-1.5 transition-colors cursor-pointer"
+                        class="bg-violet-600 hover:bg-violet-700 text-white rounded-xl px-3.5 py-2 text-xs font-bold shadow-sm shadow-violet-500/20 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                         title="Daftarkan atau booking pelanggan internet baru dan dapatkan komisi affiliate"
                     >
                         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
-                        <span>Booking Pelanggan Baru</span>
+                        <span>Booking Pelanggan</span>
                     </Link>
                     <button
                         type="button"
                         @click="openTutorialModal"
-                        class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl px-3.5 py-2 text-xs font-bold shadow-2xs flex items-center gap-2 transition-colors cursor-pointer"
+                        class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl px-3.5 py-2 text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                         title="Tonton atau download video tutorial generate voucher"
                     >
                         <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
@@ -52,16 +55,12 @@
                     <button
                         type="button"
                         @click="openOutletModal"
-                        class="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 rounded-xl px-3.5 py-2 text-xs font-bold shadow-2xs flex items-center gap-2 transition-colors cursor-pointer"
+                        class="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 rounded-xl px-3.5 py-2 text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                         title="Atur nama konter/outlet yang tampil pada kartu voucher"
                     >
                         <span>🏪</span>
-                        <span>{{ reseller.outlet_name ? 'Ubah Nama Konter' : 'Atur Nama Konter / Outlet' }}</span>
+                        <span>{{ reseller.outlet_name ? 'Ubah Nama Konter' : 'Atur Nama Konter' }}</span>
                     </button>
-                    <div class="bg-white border border-gray-200/80 rounded-xl px-3.5 py-2 text-xs font-medium text-gray-600 shadow-sm flex items-center gap-2">
-                        <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                        <span>{{ new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }) }}</span>
-                    </div>
                 </div>
             </div>
 
