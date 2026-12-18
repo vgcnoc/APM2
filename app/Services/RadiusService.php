@@ -303,36 +303,74 @@ class RadiusService
     }
 
     /**
-     * Cek apakah username/kode sudah dipakai oleh voucher lain, ONT pelanggan (PPPoE/Hotspot), atau radcheck.
+     * Cek detail bentrok username secara case-insensitive terhadap Voucher lain, ONT pelanggan (PPPoE/Hotspot), dan radcheck.
+     * Mengembalikan pesan alasan penolakan jika sudah terpakai, atau null jika aman digunakan.
      */
-    public function isUsernameTakenAcrossSystem(string $username): bool
-    {
+    public function findUsernameCollisionDetail(
+        string $username,
+        ?int $ignoreVoucherId = null,
+        ?int $ignoreOntId = null,
+        ?string $ownVoucherUsername = null
+    ): ?string {
         $username = trim($username);
         if ($username === '') {
-            return true;
-        }
-        $lower = strtolower($username);
-        if (Voucher::withoutGlobalScopes()
-            ->where(fn ($q) => $q->whereRaw('LOWER(TRIM(COALESCE(code, ""))) = ?', [$lower])
-                ->orWhereRaw('LOWER(TRIM(COALESCE(username, ""))) = ?', [$lower]))
-            ->exists()) {
-            return true;
-        }
-        if (\App\Models\Ont::withoutGlobalScopes()
-            ->where(fn ($q) => $q->whereRaw('LOWER(TRIM(COALESCE(pppoe_user, ""))) = ?', [$lower])
-                ->orWhereRaw('LOWER(TRIM(COALESCE(hotspot_user, ""))) = ?', [$lower]))
-            ->exists()) {
-            return true;
-        }
-        try {
-            if ($this->enabled() && RadCheck::whereRaw('LOWER(TRIM(username)) = ?', [$lower])->exists()) {
-                return true;
-            }
-        } catch (\Throwable $e) {
-            // Abaikan jika koneksi RADIUS tidak tersedia saat testing/dev
+            return 'Username / kode voucher tidak boleh kosong.';
         }
 
-        return false;
+        $lower = strtolower($username);
+
+        $existingVoucher = Voucher::withoutGlobalScopes()
+            ->when($ignoreVoucherId, fn ($q) => $q->where('id', '!=', $ignoreVoucherId))
+            ->where(function ($q) use ($lower) {
+                $q->whereRaw('LOWER(TRIM(COALESCE(code, ""))) = ?', [$lower])
+                  ->orWhereRaw('LOWER(TRIM(COALESCE(username, ""))) = ?', [$lower]);
+            })
+            ->first(['id', 'code', 'username']);
+
+        if ($existingVoucher) {
+            return "Username/Kode '{$username}' sudah digunakan oleh voucher lain ({$existingVoucher->code}). Silakan gunakan username lain.";
+        }
+
+        $existingOnt = \App\Models\Ont::withoutGlobalScopes()
+            ->with('customer:id,name,customer_code')
+            ->when($ignoreOntId, fn ($q) => $q->where('id', '!=', $ignoreOntId))
+            ->where(function ($q) use ($lower) {
+                $q->whereRaw('LOWER(TRIM(COALESCE(pppoe_user, ""))) = ?', [$lower])
+                  ->orWhereRaw('LOWER(TRIM(COALESCE(hotspot_user, ""))) = ?', [$lower]);
+            })
+            ->first(['id', 'customer_id', 'pppoe_user', 'hotspot_user']);
+
+        if ($existingOnt) {
+            $custLabel = $existingOnt->customer
+                ? "{$existingOnt->customer->name} ({$existingOnt->customer->customer_code})"
+                : 'pelanggan aktif';
+            return "Username/Kode '{$username}' sudah terpakai sebagai akun PPPoE/Hotspot {$custLabel}. Sistem menolak duplikasi agar koneksi pelanggan tidak terganggu.";
+        }
+
+        $isSameOwnUsername = $ownVoucherUsername !== null && strtolower(trim($ownVoucherUsername)) === $lower;
+        if (!$isSameOwnUsername) {
+            try {
+                if ($this->enabled() && RadCheck::whereRaw('LOWER(TRIM(username)) = ?', [$lower])->exists()) {
+                    return "Username/Kode '{$username}' sudah terdaftar di sistem RADIUS (radcheck). Silakan gunakan username lain.";
+                }
+            } catch (\Throwable $e) {
+                // Abaikan jika koneksi RADIUS tidak tersedia saat testing/dev
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Cek apakah username/kode sudah dipakai oleh voucher lain, ONT pelanggan (PPPoE/Hotspot), atau radcheck.
+     */
+    public function isUsernameTakenAcrossSystem(
+        string $username,
+        ?int $ignoreVoucherId = null,
+        ?int $ignoreOntId = null,
+        ?string $ownVoucherUsername = null
+    ): bool {
+        return $this->findUsernameCollisionDetail($username, $ignoreVoucherId, $ignoreOntId, $ownVoucherUsername) !== null;
     }
 
     /**

@@ -1707,25 +1707,11 @@ class VoucherController extends Controller
             if (!empty($validated['username'])) {
                 // Bersihkan spasi dan ubah ke uppercase agar tidak error di captive portal mikrotik
                 $username = strtoupper(preg_replace('/\s+/', '', $validated['username']));
-                // Validasi agar custom username tidak menduplikasi voucher yang sudah ada secara global
-                $exists = Voucher::withoutGlobalScopes()->where(function ($q) use ($username) {
-                    $q->where('code', $username)->orWhere('username', $username);
-                })->exists();
-
-                if ($exists) {
+                // Validasi ketat agar tidak menduplikasi voucher lain, akun ONT PPPoE/Hotspot pelanggan, atau radcheck
+                if ($collisionMsg = app(RadiusService::class)->findUsernameCollisionDetail($username)) {
                     return redirect()->back()->withErrors([
-                        'username' => "Username/Kode '{$username}' sudah digunakan oleh voucher lain. Silakan gunakan username lain."
+                        'username' => $collisionMsg,
                     ])->withInput();
-                }
-                // Validasi agar tidak bertabrakan dengan akun ONT PPPoE/Hotspot pelanggan atau VizBillRadius radcheck
-                try {
-                    if (app(RadiusService::class)->isUsernameTakenAcrossSystem($username)) {
-                        return redirect()->back()->withErrors([
-                            'username' => "Username/Kode '{$username}' sudah digunakan oleh voucher lain atau akun PPPoE/Hotspot pelanggan di sistem RADIUS."
-                        ])->withInput();
-                    }
-                } catch (\Throwable $e) {
-                    // Radius DB offline atau unconfigured, lanjutkan
                 }
             } else {
                 $prefix = $isFree ? 'FREE-' : 'V-';
@@ -3237,11 +3223,19 @@ class VoucherController extends Controller
         }
 
         $validated = $request->validate([
+            'username' => 'required|string|min:3|max:50',
             'password' => 'required|string|min:3|max:50',
             'buyer_name' => 'nullable|string|max:100',
             'buyer_phone' => 'nullable|string|max:30',
             'voucher_profile_id' => 'required|exists:voucher_profiles,id',
         ]);
+
+        $newUsername = strtoupper(preg_replace('/\s+/', '', (string) $validated['username']));
+        if (strlen($newUsername) < 3) {
+            return redirect()->back()->withErrors([
+                'username' => 'Username / Kode Voucher minimal 3 karakter (tanpa spasi).'
+            ])->withInput();
+        }
 
         $profile = VoucherProfile::findOrFail($validated['voucher_profile_id']);
         if ($profile->is_customer_free || $profile->duration === 'Mengikuti Pelanggan' || $profile->name === 'Hotspot Gratis Pelanggan') {
@@ -3250,21 +3244,22 @@ class VoucherController extends Controller
             ])->withInput();
         }
 
+        $radiusSvc = app(RadiusService::class);
+        $oldUsername = (string) ($voucher->username ?: $voucher->code ?: '');
+        if ($collisionMsg = $radiusSvc->findUsernameCollisionDetail($newUsername, $voucher->id, null, $oldUsername)) {
+            return redirect()->back()->withErrors([
+                'username' => $collisionMsg,
+            ])->withInput();
+        }
+
         $voucher->update([
+            'code' => $newUsername,
+            'username' => $newUsername,
             'password' => trim($validated['password']),
             'buyer_name' => !empty($validated['buyer_name']) ? trim($validated['buyer_name']) : null,
             'buyer_phone' => !empty($validated['buyer_phone']) ? trim($validated['buyer_phone']) : null,
             'voucher_profile_id' => $profile->id,
         ]);
-
-        // Sinkronkan profil & voucher ke VizBillRadius (cek bentrok PPPoE/Hotspot pelanggan agar admin langsung tahu)
-        $radiusSvc = app(RadiusService::class);
-        if ($voucher->username && $radiusSvc->isProtectedCustomerCredentialForVoucher($voucher->loadMissing('profile'), $voucher->username)) {
-            return redirect()->back()->with(
-                'warning',
-                "Data voucher {$voucher->code} tersimpan di database ({$profile->name}), namun sinkronisasi VizBillRadius dilewati karena kode '{$voucher->username}' bentrok dengan akun PPPoE/Hotspot pelanggan aktif. Hapus voucher ini dan buat ulang memakai kode lain agar RADIUS & durasi {$profile->name} aktif."
-            );
-        }
 
         try {
             $voucher->load('profile');

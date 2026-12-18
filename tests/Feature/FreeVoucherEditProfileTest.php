@@ -96,6 +96,13 @@ class FreeVoucherEditProfileTest extends TestCase
             $t->string('payment_method')->nullable()->default('free');
             $t->timestamps();
         });
+        Schema::create('customers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable()->default(1);
+            $t->string('name');
+            $t->string('customer_code')->nullable();
+            $t->timestamps();
+        });
         Schema::create('onts', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('company_id')->nullable()->default(1);
@@ -131,7 +138,7 @@ class FreeVoucherEditProfileTest extends TestCase
             'is_customer_free' => false,
         ]);
 
-        $voucher = Voucher::create([
+        $voucher = Voucher::withoutEvents(fn () => Voucher::create([
             'company_id' => 1,
             'voucher_profile_id' => $freeCrew->id,
             'sell_price' => 0,
@@ -142,16 +149,17 @@ class FreeVoucherEditProfileTest extends TestCase
             'is_active' => true,
             'is_free' => true,
             'payment_method' => 'free',
-        ]);
+        ]));
 
-        $radiusMock = Mockery::mock(RadiusService::class);
+        $radiusMock = Mockery::mock(RadiusService::class)->makePartial();
+        $radiusMock->shouldReceive('enabled')->andReturn(false);
         $radiusMock->shouldReceive('guard')->andReturnNull();
-        $radiusMock->shouldReceive('isProtectedCustomerCredentialForVoucher')->once()->andReturn(false);
         $radiusMock->shouldReceive('ensureVoucherProfileGroupSynced')->once();
         $radiusMock->shouldReceive('syncVouchers')->once();
         $this->app->instance(RadiusService::class, $radiusMock);
 
         $request = Request::create("/vouchers/free/{$voucher->id}/update", 'POST', [
+            'username' => 'HELI30D',
             'password' => 'HELI521',
             'buyer_name' => 'RESELLER HELI',
             'buyer_phone' => '08123456789',
@@ -167,7 +175,7 @@ class FreeVoucherEditProfileTest extends TestCase
         $this->assertNull($response->getSession()->get('warning'));
     }
 
-    public function test_update_free_voucher_warns_when_username_collides_with_customer_pppoe(): void
+    public function test_update_free_voucher_rejects_duplicate_or_customer_colliding_username(): void
     {
         $thirtyDays = VoucherProfile::create([
             'name' => '30 DAYS',
@@ -176,7 +184,34 @@ class FreeVoucherEditProfileTest extends TestCase
             'is_customer_free' => false,
         ]);
 
-        $voucher = Voucher::create([
+        DB::table('customers')->insert([
+            'id' => 261,
+            'company_id' => 1,
+            'name' => 'HELI',
+            'customer_code' => 'CUS-001261',
+        ]);
+        DB::table('onts')->insert([
+            'company_id' => 1,
+            'ont_id' => 'V2167',
+            'customer_id' => 261,
+            'pppoe_user' => 'SAKKIA',
+            'hotspot_user' => 'SAKKIA',
+        ]);
+
+        Voucher::withoutEvents(fn () => Voucher::create([
+            'company_id' => 1,
+            'voucher_profile_id' => $thirtyDays->id,
+            'sell_price' => 0,
+            'code' => 'EXISTING1',
+            'username' => 'EXISTING1',
+            'password' => 'EXISTING1',
+            'status' => 'available',
+            'is_active' => true,
+            'is_free' => true,
+            'payment_method' => 'free',
+        ]));
+
+        $voucher = Voucher::withoutEvents(fn () => Voucher::create([
             'company_id' => 1,
             'voucher_profile_id' => $thirtyDays->id,
             'sell_price' => 0,
@@ -187,23 +222,86 @@ class FreeVoucherEditProfileTest extends TestCase
             'is_active' => true,
             'is_free' => true,
             'payment_method' => 'free',
-        ]);
+        ]));
 
-        $radiusMock = Mockery::mock(RadiusService::class);
-        $radiusMock->shouldReceive('guard')->andReturnNull();
-        $radiusMock->shouldReceive('isProtectedCustomerCredentialForVoucher')->once()->andReturn(true);
+        $radiusMock = Mockery::mock(RadiusService::class)->makePartial();
+        $radiusMock->shouldReceive('enabled')->andReturn(false);
         $radiusMock->shouldNotReceive('syncVouchers');
         $this->app->instance(RadiusService::class, $radiusMock);
 
-        $request = Request::create("/vouchers/free/{$voucher->id}/update", 'POST', [
+        // 1. Keeping conflicting customer username must be rejected
+        $resCustomerCollision = (new VoucherController())->updateFree(Request::create("/vouchers/free/{$voucher->id}/update", 'POST', [
+            'username' => 'SAKKIA',
             'password' => 'SAKKI521',
             'buyer_name' => 'RESELLER HELI',
             'voucher_profile_id' => $thirtyDays->id,
+        ]), $voucher);
+
+        $this->assertTrue($resCustomerCollision->getSession()->has('errors'));
+        $this->assertSame('SAKKIA', $voucher->fresh()->username);
+
+        // 2. Changing to another voucher's username must also be rejected (case-insensitive)
+        $resVoucherCollision = (new VoucherController())->updateFree(Request::create("/vouchers/free/{$voucher->id}/update", 'POST', [
+            'username' => ' existing1 ',
+            'password' => 'SAKKI521',
+            'voucher_profile_id' => $thirtyDays->id,
+        ]), $voucher);
+
+        $this->assertTrue($resVoucherCollision->getSession()->has('errors'));
+        $this->assertSame('SAKKIA', $voucher->fresh()->username);
+    }
+
+    public function test_update_free_voucher_can_rename_username_safely_without_removing_protected_customer_radius(): void
+    {
+        $thirtyDays = VoucherProfile::create([
+            'name' => '30 DAYS',
+            'price' => 30000,
+            'duration' => '30d',
+            'is_customer_free' => false,
         ]);
 
-        $response = (new VoucherController())->updateFree($request, $voucher);
+        DB::table('onts')->insert([
+            'company_id' => 1,
+            'ont_id' => 'V2167',
+            'customer_id' => 261,
+            'pppoe_user' => 'SAKKIA',
+            'hotspot_user' => 'SAKKIA',
+        ]);
 
-        $this->assertNotNull($response->getSession()->get('warning'));
+        $voucher = Voucher::withoutEvents(fn () => Voucher::create([
+            'company_id' => 1,
+            'voucher_profile_id' => $thirtyDays->id,
+            'sell_price' => 0,
+            'code' => 'SAKKIA',
+            'username' => 'SAKKIA',
+            'password' => 'SAKKI521',
+            'status' => 'used',
+            'is_active' => true,
+            'is_free' => true,
+            'payment_method' => 'free',
+        ]));
+
+        $radiusMock = Mockery::mock(RadiusService::class)->makePartial();
+        $radiusMock->shouldReceive('enabled')->andReturn(false);
+        $radiusMock->shouldReceive('guard')->andReturnNull();
+        $radiusMock->shouldReceive('ensureVoucherProfileGroupSynced')->once();
+        $radiusMock->shouldReceive('syncVouchers')->once();
+        $radiusMock->shouldNotReceive('removeUser');
+        $radiusMock->shouldNotReceive('disconnect');
+        $this->app->instance(RadiusService::class, $radiusMock);
+
+        $response = (new VoucherController())->updateFree(Request::create("/vouchers/free/{$voucher->id}/update", 'POST', [
+            'username' => ' heli30 ',
+            'password' => 'HELI521',
+            'buyer_name' => 'RESELLER HELI',
+            'voucher_profile_id' => $thirtyDays->id,
+        ]), $voucher);
+
+        $fresh = $voucher->fresh();
+        $this->assertSame('HELI30', $fresh->code);
+        $this->assertSame('HELI30', $fresh->username);
+        $this->assertSame('HELI521', $fresh->password);
+        $this->assertNotNull($response->getSession()->get('success'));
     }
 
     public function test_store_blocks_voucher_username_already_used_by_ont_pppoe(): void

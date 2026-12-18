@@ -18,6 +18,7 @@ class VoucherObserver
         $this->radius->guard(function (RadiusService $radius) use ($voucher) {
             $oldUsername = $voucher->getOriginal('username');
             if ($oldUsername && $oldUsername !== $voucher->username && !$radius->isProtectedCustomerCredentialForVoucher($voucher, $oldUsername)) {
+                $radius->disconnect($oldUsername);
                 $radius->removeUser($oldUsername);
             }
             $radius->syncVouchers([$voucher]);

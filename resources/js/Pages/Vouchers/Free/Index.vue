@@ -1401,11 +1401,14 @@
                                     </div>
                                     <input 
                                         v-model="singleForm.username" 
+                                        @input="singleForm.username = (singleForm.username || '').toUpperCase().replace(/\s+/g, '')"
                                         type="text" 
                                         placeholder="Contoh: FREE-ABC123" 
-                                        class="w-full border-gray-300 rounded-xl text-sm font-mono uppercase focus:ring-emerald-500 focus:border-emerald-500" 
+                                        :class="singleForm.errors.username ? 'border-red-500 focus:ring-red-200 focus:border-red-500' : 'border-gray-300 focus:ring-emerald-500 focus:border-emerald-500'"
+                                        class="w-full rounded-xl text-sm font-mono uppercase" 
                                         required
                                     >
+                                    <p v-if="singleForm.errors.username" class="text-[11px] font-semibold text-red-600 mt-1">{{ singleForm.errors.username }}</p>
                                 </div>
 
                                 <div v-if="singleForm.login_type === 'username_password'">
@@ -1427,6 +1430,7 @@
                                         class="w-full border-gray-300 rounded-xl text-sm font-mono focus:ring-emerald-500 focus:border-emerald-500" 
                                         required
                                     >
+                                    <p v-if="singleForm.errors.password" class="text-[11px] font-semibold text-red-600 mt-1">{{ singleForm.errors.password }}</p>
                                 </div>
                             </div>
 
@@ -1586,15 +1590,36 @@
 
                     <!-- Form Edit -->
                     <form @submit.prevent="submitEditForm" class="mt-5 space-y-4">
-                        <!-- 1. Username / Kode (Readonly Info) -->
-                        <div class="bg-gray-50 rounded-2xl p-3 border border-gray-200 flex items-center justify-between">
-                            <div>
-                                <div class="text-[10px] font-bold uppercase tracking-wider text-gray-500">Username / Kode Voucher</div>
-                                <div class="text-sm font-mono font-bold text-gray-900 mt-0.5">{{ editingVoucher.username || editingVoucher.code }}</div>
+                        <!-- 1. Username / Kode (Editable + Validasi Duplikasi) -->
+                        <div>
+                            <div class="flex justify-between items-center mb-1.5">
+                                <div class="flex items-center gap-2">
+                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider">
+                                        Username / Kode Voucher <span class="text-red-500">*</span>
+                                    </label>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                        🎁 Gratis (Rp 0)
+                                    </span>
+                                </div>
+                                <button 
+                                    type="button" 
+                                    @click="editForm.username = 'FREE-' + getRandomChars(6)" 
+                                    class="text-xs text-teal-600 hover:text-teal-800 font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                    <span>Acak Kode</span>
+                                </button>
                             </div>
-                            <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                🎁 Gratis (Rp 0)
-                            </span>
+                            <input 
+                                v-model="editForm.username" 
+                                @input="editForm.username = (editForm.username || '').toUpperCase().replace(/\s+/g, '')"
+                                type="text" 
+                                :class="editForm.errors.username ? 'border-red-500 focus:ring-red-200 focus:border-red-500' : 'border-gray-300 focus:ring-teal-500 focus:border-teal-500'"
+                                class="w-full rounded-xl text-sm font-mono uppercase shadow-2xs" 
+                                required
+                            >
+                            <p v-if="editForm.errors.username" class="text-[11px] font-semibold text-red-600 mt-1">{{ editForm.errors.username }}</p>
+                            <p class="text-[11px] text-gray-500 mt-1">Sistem menolak otomatis jika username sama dengan voucher lain atau akun PPPoE/Hotspot pelanggan.</p>
                         </div>
 
                         <!-- 2. Password Hotspot -->
@@ -1615,10 +1640,12 @@
                             <input 
                                 v-model="editForm.password" 
                                 type="text" 
-                                class="w-full border-gray-300 rounded-xl text-sm font-mono focus:ring-teal-500 focus:border-teal-500 shadow-2xs" 
+                                :class="editForm.errors.password ? 'border-red-500 focus:ring-red-200 focus:border-red-500' : 'border-gray-300 focus:ring-teal-500 focus:border-teal-500'"
+                                class="w-full rounded-xl text-sm font-mono shadow-2xs" 
                                 required
                             >
-                            <p class="text-[11px] text-gray-500 mt-1">Perubahan sandi akan otomatis disinkronkan ke VizBillRadius radcheck.</p>
+                            <p v-if="editForm.errors.password" class="text-[11px] font-semibold text-red-600 mt-1">{{ editForm.errors.password }}</p>
+                            <p class="text-[11px] text-gray-500 mt-1">Perubahan username &amp; sandi akan otomatis disinkronkan ke VizBillRadius radcheck.</p>
                         </div>
 
                         <!-- 3. Profil Voucher Gratis -->
@@ -1648,6 +1675,7 @@
                                     {{ editingVoucher.profile.name }} &bull; Durasi: {{ editingVoucher.profile.duration || 'Unlimited' }} &bull; Rate: {{ editingVoucher.profile.limit_rate || 'Default' }}
                                 </option>
                             </select>
+                            <p v-if="editForm.errors.voucher_profile_id" class="text-[11px] font-semibold text-red-600 mt-1">{{ editForm.errors.voucher_profile_id }}</p>
                         </div>
 
                         <!-- 4. Nama Pembeli / Penerima -->
@@ -2474,6 +2502,7 @@ const resetVoucherMac = (voucher) => {
 const showEditModal = ref(false);
 const editingVoucher = ref(null);
 const editForm = useForm({
+    username: '',
     password: '',
     buyer_name: '',
     buyer_phone: '',
@@ -2484,6 +2513,7 @@ const openEditModal = (voucher) => {
     editingVoucher.value = voucher;
     editForm.reset();
     editForm.clearErrors();
+    editForm.username = voucher.username || voucher.code || '';
     editForm.password = voucher.password || '';
     editForm.buyer_name = voucher.buyer_name || '';
     editForm.buyer_phone = voucher.buyer_phone || '';
@@ -2520,6 +2550,16 @@ const submitEditForm = () => {
                 timer: 2200,
                 showConfirmButton: false
             });
+        },
+        onError: (errors) => {
+            const firstError = Object.values(errors || {})[0];
+            if (firstError) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Username / Data Ditolak',
+                    text: firstError,
+                });
+            }
         }
     });
 };
@@ -2698,6 +2738,16 @@ const submitSingleForm = () => {
                 title: 'Berhasil Dibuat',
                 text: `Voucher gratis ${singleForm.username} berhasil di-generate.`,
             });
+        },
+        onError: (errors) => {
+            const firstError = Object.values(errors || {})[0];
+            if (firstError) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Username / Data Ditolak',
+                    text: firstError,
+                });
+            }
         }
     });
 };
