@@ -263,8 +263,8 @@ class ResellerController extends Controller
         $password = $validated['password'];
 
         $customer = $reseller->customer;
-        $name = $customer ? $customer->name : 'Reseller ' . $reseller->id;
-        $phone = $customer ? $customer->phone : null;
+        $name = mb_substr(trim((string) ($customer?->name ?: ('Reseller ' . $reseller->id))), 0, 255);
+        $phone = User::sanitizePhone($customer?->phone);
 
         $existingUser = User::where('email', $email)->first();
 
@@ -404,24 +404,7 @@ class ResellerController extends Controller
      */
     public static function normalizeWaPhone(?string $phone): string
     {
-        if ($phone === null) {
-            return '';
-        }
-
-        $digits = preg_replace('/\D+/', '', trim($phone));
-        if ($digits === '') {
-            return '';
-        }
-
-        if (str_starts_with($digits, '0062')) {
-            $digits = substr($digits, 2);
-        } elseif (str_starts_with($digits, '0')) {
-            $digits = '62' . substr($digits, 1);
-        } elseif (str_starts_with($digits, '8')) {
-            $digits = '62' . $digits;
-        }
-
-        return $digits;
+        return CustomerController::normalizeWaPhone($phone);
     }
 
     /**
@@ -552,7 +535,7 @@ class ResellerController extends Controller
                 &$wasActivated
             ) {
                 $customer = $reseller->customer;
-                $resellerName = $customer?->name ?: ($reseller->user?->name ?: ('Reseller ' . $reseller->id));
+                $resellerName = mb_substr(trim((string) ($customer?->name ?: ($reseller->user?->name ?: ('Reseller ' . $reseller->id)))), 0, 255);
                 $role = Role::firstOrCreate(['name' => 'reseller']);
 
                 if ($mode === 'create_and_send') {
@@ -575,7 +558,7 @@ class ResellerController extends Controller
                             'email' => $email,
                             'password' => Hash::make($password),
                             'is_active' => true,
-                            'phone' => $reseller->user->phone ?: $normalizedPhone,
+                            'phone' => User::sanitizePhone($reseller->user->phone) ?: User::sanitizePhone($normalizedPhone),
                         ]);
 
                         if (method_exists($reseller->user, 'hasRole') && !$reseller->user->hasRole('reseller')) {
@@ -632,7 +615,7 @@ class ResellerController extends Controller
                                 'is_active' => true,
                             ];
                             if (empty($existingUser->phone)) {
-                                $updateUser['phone'] = $customer?->phone ?: $normalizedPhone;
+                                $updateUser['phone'] = User::sanitizePhone($customer?->phone) ?: User::sanitizePhone($normalizedPhone);
                             }
                             if (empty($existingUser->role) || $existingUser->role === 'customer') {
                                 $updateUser['role'] = 'reseller';
@@ -649,7 +632,7 @@ class ResellerController extends Controller
                                 'name' => $resellerName,
                                 'email' => $email,
                                 'password' => Hash::make($password),
-                                'phone' => $customer?->phone ?: $normalizedPhone,
+                                'phone' => User::sanitizePhone($customer?->phone) ?: User::sanitizePhone($normalizedPhone),
                                 'role' => 'reseller',
                                 'is_active' => true,
                             ]);

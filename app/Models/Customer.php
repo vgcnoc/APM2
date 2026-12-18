@@ -815,9 +815,18 @@ class Customer extends Model
                     $user = \App\Models\User::find($customer->user_id);
                     if ($user) {
                         $userUpdates = [];
-                        if ($customer->wasChanged('name')) $userUpdates['name'] = $customer->name;
-                        if ($customer->wasChanged('email') && $customer->email) $userUpdates['email'] = $customer->email;
-                        if ($customer->wasChanged('phone') && $customer->phone) $userUpdates['phone'] = $customer->phone;
+                        if ($customer->wasChanged('name')) {
+                            $userUpdates['name'] = mb_substr(trim((string) $customer->name) ?: ('Pelanggan #' . $customer->id), 0, 255);
+                        }
+                        if ($customer->wasChanged('email') && $customer->email) {
+                            $userUpdates['email'] = $customer->email;
+                        }
+                        if ($customer->wasChanged('phone')) {
+                            $sanitizedPhone = \App\Models\User::sanitizePhone($customer->phone);
+                            if ($sanitizedPhone !== null) {
+                                $userUpdates['phone'] = $sanitizedPhone;
+                            }
+                        }
                         if (!empty($userUpdates)) {
                             $user->update($userUpdates);
                         }

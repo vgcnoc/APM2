@@ -46,6 +46,38 @@ class User extends Authenticatable
         'is_gps_enabled',
     ];
 
+    /**
+     * Extract and clamp the primary phone number so multi-number strings do not exceed DB column width.
+     */
+    public static function sanitizePhone(?string $raw, int $maxLength = 20): ?string
+    {
+        $raw = trim((string) $raw);
+        if ($raw === '') {
+            return null;
+        }
+
+        $parts = preg_split('/[\r\n,;|\/&]+/', $raw) ?: [$raw];
+        $chosen = '';
+        foreach ($parts as $part) {
+            $part = trim($part);
+            if ($part === '') {
+                continue;
+            }
+            $hasPlus = str_starts_with($part, '+');
+            $digits = preg_replace('/[^0-9]/', '', $part);
+            if ($digits !== '') {
+                $chosen = ($hasPlus ? '+' : '') . $digits;
+                break;
+            }
+        }
+
+        if ($chosen === '') {
+            return null;
+        }
+
+        return substr($chosen, 0, max(1, $maxLength));
+    }
+
     protected $hidden = [
         'password',
         'remember_token',
@@ -81,6 +113,15 @@ class User extends Authenticatable
 
     protected static function booted(): void
     {
+        static::saving(function (self $u) {
+            if ($u->phone !== null && strlen((string) $u->phone) > 20) {
+                $u->phone = self::sanitizePhone((string) $u->phone, 20);
+            }
+            if ($u->name !== null && mb_strlen((string) $u->name) > 255) {
+                $u->name = mb_substr((string) $u->name, 0, 255);
+            }
+        });
+
         $clearCaches = function (self $u) {
             self::$empPosCache = null;
             self::$spatieFirstRoleCache = null;

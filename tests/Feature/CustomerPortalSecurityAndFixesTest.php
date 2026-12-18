@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\CustomerAreaController;
+use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerIsolationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PaymentGatewayController;
@@ -592,5 +593,84 @@ class CustomerPortalSecurityAndFixesTest extends TestCase
             $blocked = $e->getStatusCode() === 403;
         }
         $this->assertTrue($blocked);
+    }
+
+    public function test_user_sanitize_phone_and_create_account_handle_multi_number_customer_phone(): void
+    {
+        $this->assertSame('085794782898', User::sanitizePhone('085794782898, 08588136696334'));
+        $this->assertSame('+6285794782898', User::sanitizePhone(' +62 857-9478-2898 / 08123456789 '));
+        $this->assertSame('12345678901234567890', User::sanitizePhone('1234567890123456789012345'));
+        $this->assertNull(User::sanitizePhone('   '));
+        $this->assertSame('6285794782898', CustomerController::normalizeWaPhone('085794782898, 08588136696334'));
+
+        $admin = User::create([
+            'company_id' => 1,
+            'name' => 'Super Admin',
+            'email' => 'admin-phone-test@test.local',
+            'role' => 'admin',
+            'password' => bcrypt('secret'),
+        ]);
+        $this->be($admin);
+
+        Schema::create('voucher_profiles', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable()->default(1);
+            $t->string('name');
+            $t->boolean('is_customer_free')->default(false);
+            $t->timestamps();
+        });
+        Schema::create('vouchers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable()->default(1);
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->unsignedBigInteger('voucher_profile_id')->nullable();
+            $t->string('username')->nullable();
+            $t->string('password')->nullable();
+            $t->boolean('is_free')->default(false);
+            $t->timestamps();
+        });
+
+        $pkg = InternetPackage::create(['company_id' => 1, 'name' => 'Home 10M', 'speed_mbps' => 10, 'price' => 150000]);
+        $customer = Customer::create([
+            'company_id' => 1,
+            'package_id' => $pkg->id,
+            'customer_code' => 'CUS-001261',
+            'name' => 'HELI',
+            'email' => 'heli@gmail.com',
+            'phone' => '085794782898, 08588136696334',
+            'status' => 'active',
+        ]);
+
+        $controller = new CustomerController();
+        $req = Request::create("/customers/{$customer->id}/create-account", 'POST', [
+            'email' => 'heli@gmail.com',
+            'password' => 'secret123',
+            'send_wa' => '0',
+        ]);
+        $req->setLaravelSession(app('session.store'));
+        $req->setUserResolver(fn () => $admin);
+
+        $res = $controller->createAccount($req, $customer);
+        $this->assertSame(302, $res->getStatusCode());
+
+        $customer->refresh();
+        $this->assertNotNull($customer->user_id);
+        $user = User::findOrFail($customer->user_id);
+        $this->assertSame('085794782898', $user->phone);
+        $this->assertLessThanOrEqual(20, strlen((string) $user->phone));
+
+        $flash = session('client_account_created');
+        $this->assertIsArray($flash);
+        $this->assertSame('6285794782898', $flash['phone']);
+
+        // quickUpdate with two numbers must keep users.phone <= 20 chars
+        $quReq = Request::create("/customers/{$customer->id}/quick-update", 'PATCH', [
+            'phone' => '085881366963, 085794782898',
+        ]);
+        $quReq->setUserResolver(fn () => $admin);
+        $quRes = $controller->quickUpdate($quReq, $customer);
+        $this->assertSame(200, $quRes->getStatusCode());
+        $this->assertSame('085881366963', $user->fresh()->phone);
+        $this->assertSame('085881366963, 085794782898', $customer->fresh()->phone);
     }
 }

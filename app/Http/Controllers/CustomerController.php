@@ -3907,8 +3907,8 @@ class CustomerController extends Controller
                             $resellerUser = \App\Models\User::firstOrCreate(
                                 ['email' => $email],
                                 [
-                                    'name' => $customer->name,
-                                    'phone' => $customer->phone,
+                                    'name' => mb_substr(trim((string) $customer->name) ?: ('Reseller ' . $customer->id), 0, 255),
+                                    'phone' => User::sanitizePhone($customer->phone),
                                     'password' => \Illuminate\Support\Facades\Hash::make($password),
                                     'role' => 'reseller',
                                     'area_id' => $customer->area_id,
@@ -4156,8 +4156,9 @@ class CustomerController extends Controller
                 if (empty($existingUser->company_id) && !empty($customer->company_id)) {
                     $updateData['company_id'] = $customer->company_id;
                 }
-                if (empty($existingUser->phone) && !empty($customer->phone)) {
-                    $updateData['phone'] = $customer->phone;
+                $sanitizedPhone = User::sanitizePhone($customer->phone);
+                if (empty($existingUser->phone) && $sanitizedPhone !== null) {
+                    $updateData['phone'] = $sanitizedPhone;
                 }
                 if (!empty($password)) {
                     $updateData['password'] = bcrypt($password);
@@ -4174,9 +4175,9 @@ class CustomerController extends Controller
             DB::transaction(function () use ($customer, $email, $password) {
                 $user = User::create([
                     'company_id' => $customer->company_id,
-                    'name' => $customer->name,
+                    'name' => mb_substr(trim((string) $customer->name) ?: ('Pelanggan #' . $customer->id), 0, 255),
                     'email' => $email,
-                    'phone' => $customer->phone,
+                    'phone' => User::sanitizePhone($customer->phone),
                     'password' => bcrypt($password),
                     'role' => 'customer',
                     'is_active' => true,
@@ -4240,14 +4241,8 @@ class CustomerController extends Controller
             $hotspotPassword
         );
 
-        // Format nomor HP WhatsApp pelanggan
-        $rawPhone = $customer->phone ?? '';
-        $cleanPhone = preg_replace('/[^0-9]/', '', (string)$rawPhone);
-        if (str_starts_with($cleanPhone, '0')) {
-            $cleanPhone = '62' . substr($cleanPhone, 1);
-        } elseif (str_starts_with($cleanPhone, '8')) {
-            $cleanPhone = '62' . $cleanPhone;
-        }
+        // Format nomor HP WhatsApp pelanggan (ambil nomor pertama yang valid bila ada beberapa nomor)
+        $cleanPhone = self::normalizeWaPhone($customer->phone);
 
         $waSent = false;
         $waStatusMessage = '';
@@ -4430,7 +4425,8 @@ class CustomerController extends Controller
             return '';
         }
 
-        $digits = preg_replace('/\D+/', '', trim($phone));
+        $primaryPhone = User::sanitizePhone($phone, 25) ?? '';
+        $digits = preg_replace('/\D+/', '', $primaryPhone);
         if ($digits === '') {
             return '';
         }
@@ -4729,7 +4725,7 @@ class CustomerController extends Controller
                             'email' => $email,
                             'password' => \Illuminate\Support\Facades\Hash::make($password),
                             'is_active' => true,
-                            'phone' => $customer->user->phone ?: $normalizedPhone,
+                            'phone' => User::sanitizePhone($customer->user->phone) ?: User::sanitizePhone($normalizedPhone),
                         ]);
 
                         if (method_exists($customer->user, 'hasRole') && !$customer->user->hasRole('customer')) {
@@ -4758,7 +4754,7 @@ class CustomerController extends Controller
                         $existingUser->update([
                             'password' => \Illuminate\Support\Facades\Hash::make($password),
                             'is_active' => true,
-                            'phone' => $existingUser->phone ?: $normalizedPhone,
+                            'phone' => User::sanitizePhone($existingUser->phone) ?: User::sanitizePhone($normalizedPhone),
                         ]);
 
                         $customer->update([
@@ -4767,10 +4763,10 @@ class CustomerController extends Controller
                         ]);
                     } else {
                         $user = User::create([
-                            'name' => $customer->name,
+                            'name' => mb_substr(trim((string) $customer->name) ?: ('Pelanggan #' . $customer->id), 0, 255),
                             'email' => $email,
                             'password' => \Illuminate\Support\Facades\Hash::make($password),
-                            'phone' => $customer->phone ?: $normalizedPhone,
+                            'phone' => User::sanitizePhone($customer->phone) ?: User::sanitizePhone($normalizedPhone),
                             'role' => 'customer',
                             'is_active' => true,
                         ]);
@@ -6850,7 +6846,7 @@ class CustomerController extends Controller
                     if ($rawPhone !== '') {
                         // A. Sinkronkan ke akun user login (users) jika ada user_id
                         if ($customer->user_id) {
-                            User::where('id', $customer->user_id)->update(['phone' => $rawPhone]);
+                            User::where('id', $customer->user_id)->update(['phone' => User::sanitizePhone($rawPhone)]);
                             // Sinkronkan ke semua langganan pelanggan yang memakai user_id yang sama
                             Customer::where('user_id', $customer->user_id)
                                 ->where('id', '!=', $customer->id)
