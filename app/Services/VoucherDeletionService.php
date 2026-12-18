@@ -222,6 +222,7 @@ class VoucherDeletionService
                 }
 
                 $deletedTargets[] = [
+                    'voucher' => $locked,
                     'id' => $locked->id,
                     'code' => $locked->code,
                     'username' => $locked->username ?: $locked->code,
@@ -244,7 +245,7 @@ class VoucherDeletionService
                     continue;
                 }
                 try {
-                    if (!$this->radius->isActiveCustomerPppoeUsername($uname)) {
+                    if (!$this->radius->isProtectedCustomerCredentialForVoucher($item['voucher'], $uname)) {
                         $this->radius->disconnect($uname);
                         $this->radius->removeUser($uname);
                     }

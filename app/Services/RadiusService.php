@@ -235,15 +235,57 @@ class RadiusService
      */
     public function isActiveCustomerPppoeUsername(?string $username, ?int $ignoreOntId = null): bool
     {
-        $username = trim((string) $username);
+        $username = strtolower(trim((string) $username));
         if ($username === '') {
             return false;
         }
 
         return \App\Models\Ont::withoutGlobalScopes()
-            ->where('pppoe_user', $username)
+            ->whereRaw('LOWER(TRIM(COALESCE(pppoe_user, ""))) = ?', [$username])
             ->when($ignoreOntId, fn ($q) => $q->where('id', '!=', $ignoreOntId))
             ->exists();
+    }
+
+    /**
+     * Cek apakah username dipakai oleh akun PPPoE maupun Hotspot/Member pelanggan aktif di tabel ONT.
+     */
+    public function isActiveCustomerCredentialUsername(?string $username, ?int $ignoreOntId = null): bool
+    {
+        $username = strtolower(trim((string) $username));
+        if ($username === '') {
+            return false;
+        }
+
+        return \App\Models\Ont::withoutGlobalScopes()
+            ->where(function ($q) use ($username) {
+                $q->whereRaw('LOWER(TRIM(COALESCE(pppoe_user, ""))) = ?', [$username])
+                  ->orWhereRaw('LOWER(TRIM(COALESCE(hotspot_user, ""))) = ?', [$username]);
+            })
+            ->when($ignoreOntId, fn ($q) => $q->where('id', '!=', $ignoreOntId))
+            ->exists();
+    }
+
+    /**
+     * Cek apakah username pada voucher menabrak kredensial pelanggan aktif (PPPoE atau Hotspot/Member paket bulanan)
+     * sehingga aksi sync/disconnect/kick/hapus pada voucher tidak boleh menyentuh akun pelanggan di RADIUS.
+     */
+    public function isProtectedCustomerCredentialForVoucher(Voucher $voucher, ?string $overrideUsername = null): bool
+    {
+        $target = trim((string) ($overrideUsername ?? $voucher->username ?? $voucher->code ?? ''));
+        if ($target === '') {
+            return false;
+        }
+
+        if ($this->isActiveCustomerPppoeUsername($target)) {
+            return true;
+        }
+
+        $isCustomerOntFreeVoucher = !empty($voucher->customer_id) || (bool) ($voucher->profile?->is_customer_free);
+        if (!$isCustomerOntFreeVoucher && $this->isActiveCustomerCredentialUsername($target)) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
@@ -269,18 +311,21 @@ class RadiusService
         if ($username === '') {
             return true;
         }
+        $lower = strtolower($username);
         if (Voucher::withoutGlobalScopes()
-            ->where(fn ($q) => $q->where('code', $username)->orWhere('username', $username))
+            ->where(fn ($q) => $q->whereRaw('LOWER(TRIM(COALESCE(code, ""))) = ?', [$lower])
+                ->orWhereRaw('LOWER(TRIM(COALESCE(username, ""))) = ?', [$lower]))
             ->exists()) {
             return true;
         }
         if (\App\Models\Ont::withoutGlobalScopes()
-            ->where(fn ($q) => $q->where('pppoe_user', $username)->orWhere('hotspot_user', $username))
+            ->where(fn ($q) => $q->whereRaw('LOWER(TRIM(COALESCE(pppoe_user, ""))) = ?', [$lower])
+                ->orWhereRaw('LOWER(TRIM(COALESCE(hotspot_user, ""))) = ?', [$lower]))
             ->exists()) {
             return true;
         }
         try {
-            if ($this->enabled() && RadCheck::where('username', $username)->exists()) {
+            if ($this->enabled() && RadCheck::whereRaw('LOWER(TRIM(username)) = ?', [$lower])->exists()) {
                 return true;
             }
         } catch (\Throwable $e) {
@@ -702,9 +747,9 @@ class RadiusService
             if (!$voucher->username) {
                 continue;
             }
-            // Jangan pernah menimpa/menghapus/memblokir akun PPPoE aktif milik pelanggan
-            if ($voucher->is_free && $this->isActiveCustomerPppoeUsername($voucher->username)) {
-                Log::warning("[VizBillRadius] syncVouchers melewati '{$voucher->username}' karena sama dengan akun PPPoE pelanggan.");
+            // Jangan pernah menimpa/menghapus/memblokir akun PPPoE/Hotspot aktif milik pelanggan
+            if ($this->isProtectedCustomerCredentialForVoucher($voucher)) {
+                Log::warning("[VizBillRadius] syncVouchers melewati '{$voucher->username}' karena sama dengan akun PPPoE/Hotspot pelanggan.");
                 continue;
             }
             if ($voucher->customer_id && $voucher->customer?->connection_disabled) {

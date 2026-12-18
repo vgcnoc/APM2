@@ -515,11 +515,11 @@ class VoucherController extends Controller
                         if (!$radius) {
                             $radius = app(RadiusService::class);
                         }
-                        if ($voucher->username) {
+                        if ($voucher->username && !$radius->isProtectedCustomerCredentialForVoucher($voucher, $voucher->username)) {
                             $radius->disconnect($voucher->username);
                             $radius->removeUser($voucher->username);
                         }
-                        if ($voucher->code && $voucher->code !== $voucher->username) {
+                        if ($voucher->code && $voucher->code !== $voucher->username && !$radius->isProtectedCustomerCredentialForVoucher($voucher, $voucher->code)) {
                             $radius->disconnect($voucher->code);
                             $radius->removeUser($voucher->code);
                         }
@@ -535,19 +535,22 @@ class VoucherController extends Controller
                     }
 
                     // Enforce Shared Users Cerdas: Jangan sampai perangkat aktif melebihi batas kuota profil!
+                    // Lewati bila kode voucher sama dengan kredensial PPPoE/Hotspot pelanggan (mis. paket 5 device)
                     if ($userAccts && $voucher->profile) {
-                        $sharedLimit = max(1, (int) ($voucher->profile->shared_users ?? 1));
-                        $onlineSessions = $userAccts->filter(fn ($acct) => empty($acct->acctstoptime))->sortByDesc('acctstarttime');
-                        if ($onlineSessions->count() > $sharedLimit) {
-                            try {
-                                if (!$radius) {
-                                    $radius = app(RadiusService::class);
-                                }
-                                $excessSessions = $onlineSessions->slice($sharedLimit);
-                                foreach ($excessSessions as $excess) {
-                                    $radius->disconnectSession($excess->radacctid);
-                                }
-                            } catch (\Throwable $e) {}
+                        if (!$radius) {
+                            $radius = app(RadiusService::class);
+                        }
+                        if (!$radius->isProtectedCustomerCredentialForVoucher($voucher)) {
+                            $sharedLimit = max(1, (int) ($voucher->profile->shared_users ?? 1));
+                            $onlineSessions = $userAccts->filter(fn ($acct) => empty($acct->acctstoptime))->sortByDesc('acctstarttime');
+                            if ($onlineSessions->count() > $sharedLimit) {
+                                try {
+                                    $excessSessions = $onlineSessions->slice($sharedLimit);
+                                    foreach ($excessSessions as $excess) {
+                                        $radius->disconnectSession($excess->radacctid);
+                                    }
+                                } catch (\Throwable $e) {}
+                            }
                         }
                     }
                 }
@@ -2147,8 +2150,11 @@ class VoucherController extends Controller
         $voucher->save(); // This triggers Radius sync via VoucherObserver
 
         if (!$voucher->is_active) {
-            // Kick user if they are currently online
-            app(\App\Services\RadiusService::class)->disconnect($voucher->username);
+            // Kick user if they are currently online (kecuali jika kode menabrak kredensial pelanggan aktif)
+            $radius = app(\App\Services\RadiusService::class);
+            if ($voucher->username && !$radius->isProtectedCustomerCredentialForVoucher($voucher, $voucher->username)) {
+                $radius->disconnect($voucher->username);
+            }
         }
 
         $status = $voucher->is_active ? 'diaktifkan' : 'dinonaktifkan';
@@ -2441,10 +2447,10 @@ class VoucherController extends Controller
         $radius = app(RadiusService::class);
         foreach ($vouchersToDelete as $v) {
             try {
-                if ($v->username) {
+                if ($v->username && !$radius->isProtectedCustomerCredentialForVoucher($v, $v->username)) {
                     $radius->removeUser($v->username);
                 }
-                if ($v->code && $v->code !== $v->username) {
+                if ($v->code && $v->code !== $v->username && !$radius->isProtectedCustomerCredentialForVoucher($v, $v->code)) {
                     $radius->removeUser($v->code);
                 }
             } catch (\Throwable $e) {}
@@ -2485,11 +2491,11 @@ class VoucherController extends Controller
 
         try {
             $radius = app(RadiusService::class);
-            if ($voucher->username) {
+            if ($voucher->username && !$radius->isProtectedCustomerCredentialForVoucher($voucher, $voucher->username)) {
                 $radius->disconnect($voucher->username);
                 $radius->removeUser($voucher->username);
             }
-            if ($voucher->code && $voucher->code !== $voucher->username) {
+            if ($voucher->code && $voucher->code !== $voucher->username && !$radius->isProtectedCustomerCredentialForVoucher($voucher, $voucher->code)) {
                 $radius->disconnect($voucher->code);
                 $radius->removeUser($voucher->code);
             }
@@ -3251,12 +3257,12 @@ class VoucherController extends Controller
             'voucher_profile_id' => $profile->id,
         ]);
 
-        // Sinkronkan profil & voucher ke VizBillRadius (cek bentrok PPPoE pelanggan agar admin langsung tahu)
+        // Sinkronkan profil & voucher ke VizBillRadius (cek bentrok PPPoE/Hotspot pelanggan agar admin langsung tahu)
         $radiusSvc = app(RadiusService::class);
-        if ($voucher->username && $radiusSvc->isActiveCustomerPppoeUsername($voucher->username)) {
+        if ($voucher->username && $radiusSvc->isProtectedCustomerCredentialForVoucher($voucher->loadMissing('profile'), $voucher->username)) {
             return redirect()->back()->with(
                 'warning',
-                "Data voucher {$voucher->code} tersimpan di database ({$profile->name}), namun sinkronisasi VizBillRadius dilewati karena kode '{$voucher->username}' bentrok dengan akun PPPoE pelanggan aktif. Hapus voucher ini dan buat ulang memakai kode lain agar RADIUS & durasi {$profile->name} aktif."
+                "Data voucher {$voucher->code} tersimpan di database ({$profile->name}), namun sinkronisasi VizBillRadius dilewati karena kode '{$voucher->username}' bentrok dengan akun PPPoE/Hotspot pelanggan aktif. Hapus voucher ini dan buat ulang memakai kode lain agar RADIUS & durasi {$profile->name} aktif."
             );
         }
 

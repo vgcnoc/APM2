@@ -146,7 +146,7 @@ class FreeVoucherEditProfileTest extends TestCase
 
         $radiusMock = Mockery::mock(RadiusService::class);
         $radiusMock->shouldReceive('guard')->andReturnNull();
-        $radiusMock->shouldReceive('isActiveCustomerPppoeUsername')->once()->with('HELI30D')->andReturn(false);
+        $radiusMock->shouldReceive('isProtectedCustomerCredentialForVoucher')->once()->andReturn(false);
         $radiusMock->shouldReceive('ensureVoucherProfileGroupSynced')->once();
         $radiusMock->shouldReceive('syncVouchers')->once();
         $this->app->instance(RadiusService::class, $radiusMock);
@@ -191,7 +191,7 @@ class FreeVoucherEditProfileTest extends TestCase
 
         $radiusMock = Mockery::mock(RadiusService::class);
         $radiusMock->shouldReceive('guard')->andReturnNull();
-        $radiusMock->shouldReceive('isActiveCustomerPppoeUsername')->once()->with('SAKKIA')->andReturn(true);
+        $radiusMock->shouldReceive('isProtectedCustomerCredentialForVoucher')->once()->andReturn(true);
         $radiusMock->shouldNotReceive('syncVouchers');
         $this->app->instance(RadiusService::class, $radiusMock);
 
@@ -237,5 +237,47 @@ class FreeVoucherEditProfileTest extends TestCase
 
         $this->assertSame(0, Voucher::where('code', 'SAKKIA')->count());
         $this->assertTrue($response->getSession()->has('errors'));
+    }
+
+    public function test_deleting_conflicting_voucher_does_not_disconnect_or_remove_customer_hotspot_from_radius(): void
+    {
+        $thirtyDays = VoucherProfile::create([
+            'name' => '30 DAYS',
+            'price' => 30000,
+            'duration' => '30d',
+            'is_customer_free' => false,
+        ]);
+
+        DB::table('onts')->insert([
+            'company_id' => 1,
+            'ont_id' => 'V2167',
+            'customer_id' => 261,
+            'pppoe_user' => null,
+            'hotspot_user' => 'SAKKIA',
+        ]);
+
+        $voucher = Voucher::withoutEvents(fn () => Voucher::create([
+            'company_id' => 1,
+            'voucher_profile_id' => $thirtyDays->id,
+            'sell_price' => 0,
+            'code' => 'SAKKIA',
+            'username' => 'SAKKIA',
+            'password' => 'SAKKI521',
+            'status' => 'used',
+            'is_active' => true,
+            'is_free' => true,
+            'payment_method' => 'free',
+        ]));
+
+        $radiusMock = Mockery::mock(RadiusService::class)->makePartial();
+        $radiusMock->shouldReceive('enabled')->andReturn(true);
+        $radiusMock->shouldNotReceive('disconnect');
+        $radiusMock->shouldNotReceive('removeUser');
+
+        $svc = new \App\Services\VoucherDeletionService($radiusMock);
+        $result = $svc->deleteVouchers(collect([$voucher]), auth()->user(), 'admin');
+
+        $this->assertTrue($result['success']);
+        $this->assertSame(0, Voucher::where('id', $voucher->id)->count());
     }
 }
