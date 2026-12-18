@@ -2582,7 +2582,9 @@ class DashboardController extends Controller
         }
 
         $ids = $request->input('ids'); // array ID voucher yang dipilih, atau kosong/null untuk hapus SEMUA expired
-        $query = Voucher::where('status', 'expired');
+        $query = app(\App\Services\VoucherDeletionAccess::class)
+            ->scope(Voucher::query(), $user, (string) session('login_portal', ''))
+            ->where('status', 'expired');
 
         if (is_array($ids) && count($ids) > 0) {
             $query->whereIn('id', $ids);
@@ -2634,6 +2636,12 @@ class DashboardController extends Controller
     {
         $user = auth()->user();
         if (!$user || (!$user->isAdmin() && !$user->can('vouchers_delete') && !$user->can('vouchers_free_delete'))) {
+            return response()->json(['success' => false, 'message' => 'Forbidden'], 403);
+        }
+
+        if (!app(\App\Services\VoucherDeletionAccess::class)
+            ->scope(Voucher::query(), $user, (string) session('login_portal', ''))
+            ->whereKey($voucher->getKey())->exists()) {
             return response()->json(['success' => false, 'message' => 'Forbidden'], 403);
         }
 
