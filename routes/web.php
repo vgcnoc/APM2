@@ -488,6 +488,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('materials/bulk-destroy', [MaterialController::class, 'bulkDestroy'])->name('materials.bulk-destroy');
     Route::post('materials/{material}/update', [MaterialController::class, 'update'])->name('materials.update.post');
     Route::post('materials/{material}/add-stock', [MaterialController::class, 'addStock'])->name('materials.add-stock');
+    Route::post('materials/{material}/send-to-ont', [MaterialController::class, 'sendToOnt'])->name('materials.send-to-ont');
     Route::post('materials/{material}/delete', [MaterialController::class, 'destroy'])->name('materials.destroy.post');
 
     // FTTH Mapping

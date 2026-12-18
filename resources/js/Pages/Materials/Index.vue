@@ -318,14 +318,15 @@
                                     <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100">
                                         {{ item.category || 'Lainnya' }}
                                     </span>
-                                    <div v-if="item.category?.toLowerCase().includes('ont') || item.name?.toLowerCase().includes('ont')" class="mt-1.5 flex flex-wrap gap-1">
-                                        <Link 
-                                            :href="`/onts?create=1&brand_new=${encodeURIComponent(item.name)}`" 
-                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 transition-all shadow-2xs"
-                                            title="Daftarkan Serial Number (SN) unit fisik baru perangkat ini ke Data ONT"
+                                    <div v-if="isOntMaterial(item)" class="mt-1.5 flex flex-wrap gap-1">
+                                        <button
+                                            type="button"
+                                            @click="openSendToOntModal(item)"
+                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-purple-600 hover:bg-purple-700 text-white border border-purple-700/30 transition-all shadow-2xs cursor-pointer"
+                                            title="Kirim unit / daftarkan Serial Number perangkat ONT ini langsung ke Data ONT"
                                         >
-                                            <span>➕ Daftarkan SN ONT &rarr;</span>
-                                        </Link>
+                                            <span>📤 Kirim ke Data ONT</span>
+                                        </button>
                                     </div>
                                 </td>
                                 <td class="py-4 px-6 text-right">
@@ -367,6 +368,17 @@
                                 </td>
                                 <td class="py-4 px-6 text-right">
                                     <div class="flex items-center justify-end gap-2">
+                                        <button
+                                            v-if="isOntMaterial(item)"
+                                            type="button"
+                                            @click="openSendToOntModal(item)"
+                                            title="Kirim ke Data ONT (Input / Generate SN)"
+                                            class="p-1.5 text-purple-600 hover:text-purple-800 rounded-lg hover:bg-purple-50 transition-colors inline-flex items-center justify-center"
+                                        >
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+                                            </svg>
+                                        </button>
                                         <button 
                                             type="button" 
                                             @click="openStatusModalFor(item)" 
@@ -1024,6 +1036,171 @@
                 </form>
             </div>
         </div>
+
+        <!-- Modal Kirim ke Data ONT -->
+        <div v-if="showSendToOntModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div class="absolute inset-0 bg-gray-900/50 backdrop-blur-sm" @click="closeSendToOntModal"></div>
+            <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto animate-fade-in-up">
+                <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-white z-10">
+                    <div>
+                        <h3 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+                            <span class="p-1.5 rounded-lg bg-purple-100 text-purple-700 text-sm">📤</span>
+                            Kirim ke Data ONT
+                        </h3>
+                        <p class="text-[11px] text-gray-500 mt-0.5">Daftarkan unit ONT dari stok gudang agar tampil di menu Data ONT &amp; Penugasan Instalasi.</p>
+                    </div>
+                    <button type="button" @click="closeSendToOntModal" class="text-gray-400 hover:text-gray-600">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <form @submit.prevent="submitSendToOnt" class="p-6 space-y-4">
+                    <div class="p-3.5 bg-purple-50/70 border border-purple-200/80 rounded-xl flex items-start justify-between gap-3">
+                        <div>
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-purple-600">Material ONT</p>
+                            <p class="text-sm font-bold text-gray-900 mt-0.5">{{ sendToOntTarget?.name }}</p>
+                            <p class="text-xs text-purple-800 mt-1">
+                                Stok Area Terpilih:
+                                <strong class="font-mono">{{ formatNumber(selectedSendAreaStock) }} unit</strong>
+                            </p>
+                        </div>
+                        <Link
+                            v-if="sendToOntTarget"
+                            :href="`/onts?create=1&brand_new=${encodeURIComponent(sendToOntTarget.name)}`"
+                            class="text-[11px] font-semibold text-purple-700 hover:text-purple-900 underline shrink-0"
+                        >
+                            Form Lengkap 1 Unit &rarr;
+                        </Link>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1 uppercase">Cabang / Area Gudang Sumber <span class="text-red-500">*</span></label>
+                        <select v-model="sendToOntForm.area_id" class="w-full text-sm px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500" required>
+                            <option value="" disabled>-- Pilih Area --</option>
+                            <option v-for="area in areas" :key="area.id" :value="area.id">
+                                {{ area.name }} (Stok: {{ formatNumber(getAreaStockForSend(sendToOntTarget, area.id)) }} unit)
+                            </option>
+                        </select>
+                        <p v-if="sendToOntForm.errors.area_id" class="text-xs text-red-600 mt-1">{{ sendToOntForm.errors.area_id }}</p>
+                        <p v-else-if="sendToOntForm.area_id && selectedSendAreaStock < 1" class="text-xs text-amber-600 mt-1 font-medium">
+                            Stok area ini 0 unit. Pilih area lain yang masih memiliki stok atau tambahkan stok terlebih dahulu.
+                        </p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 mb-1 uppercase">Merk / Brand ONT</label>
+                            <input type="text" v-model="sendToOntForm.brand" class="w-full text-sm px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500" placeholder="Cth: ONT cmc">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 mb-1 uppercase">Model / Tipe (Opsional)</label>
+                            <input type="text" v-model="sendToOntForm.model" class="w-full text-sm px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500" placeholder="Cth: XPON / EPON / GPON">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1 uppercase">Status Awal di Data ONT <span class="text-red-500">*</span></label>
+                        <select v-model="sendToOntForm.status" class="w-full text-sm px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500">
+                            <option value="Sudah Set">Sudah Set (Langsung Siap &amp; Muncul di Penugasan Instalasi)</option>
+                            <option value="Belum Set/Baru Input">Belum Set/Baru Input (Perlu di-setting dulu di Menu Data ONT)</option>
+                        </select>
+                        <p v-if="sendToOntForm.errors.status" class="text-xs text-red-600 mt-1">{{ sendToOntForm.errors.status }}</p>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1.5 uppercase">Metode Pendaftaran SN</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                @click="sendToOntForm.mode = 'manual'"
+                                class="px-3 py-2 rounded-xl border text-xs font-bold transition-all"
+                                :class="sendToOntForm.mode === 'manual' ? 'bg-purple-600 text-white border-purple-600 shadow-xs' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'"
+                            >
+                                ⌨️ Input SN Manual
+                            </button>
+                            <button
+                                type="button"
+                                @click="sendToOntForm.mode = 'auto'"
+                                class="px-3 py-2 rounded-xl border text-xs font-bold transition-all"
+                                :class="sendToOntForm.mode === 'auto' ? 'bg-purple-600 text-white border-purple-600 shadow-xs' : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'"
+                            >
+                                ⚡ Auto-Generate SN
+                            </button>
+                        </div>
+                    </div>
+
+                    <div v-if="sendToOntForm.mode === 'manual'">
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-bold text-gray-700 uppercase">Daftar Serial Number (SN) <span class="text-red-500">*</span></label>
+                            <span class="text-[11px] font-bold" :class="parsedManualSns.length > Math.floor(selectedSendAreaStock) ? 'text-red-600' : 'text-purple-700'">
+                                {{ parsedManualSns.length }} / {{ Math.floor(selectedSendAreaStock) }} unit
+                            </span>
+                        </div>
+                        <textarea
+                            v-model="sendToOntForm.sn_list"
+                            rows="4"
+                            class="w-full text-xs font-mono px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500"
+                            placeholder="Masukkan 1 SN per baris atau pisahkan dengan koma (contoh:&#10;CI0T12345678&#10;CI0T12345679)"
+                        ></textarea>
+                        <p class="text-[11px] text-gray-400 mt-1">Bisa paste banyak SN sekaligus (1 baris = 1 unit ONT).</p>
+                        <p v-if="sendToOntForm.errors.sn_list" class="text-xs text-red-600 mt-1 font-medium">{{ sendToOntForm.errors.sn_list }}</p>
+                    </div>
+
+                    <div v-else>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-bold text-gray-700 uppercase">Jumlah Unit Dikirim <span class="text-red-500">*</span></label>
+                            <button
+                                v-if="Math.floor(selectedSendAreaStock) > 0"
+                                type="button"
+                                @click="sendToOntForm.quantity = Math.floor(selectedSendAreaStock)"
+                                class="text-[11px] font-bold text-purple-700 hover:underline"
+                            >
+                                Pilih Semua ({{ Math.floor(selectedSendAreaStock) }})
+                            </button>
+                        </div>
+                        <input
+                            type="number"
+                            v-model.number="sendToOntForm.quantity"
+                            min="1"
+                            :max="Math.max(1, Math.floor(selectedSendAreaStock))"
+                            class="w-full text-sm font-mono px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500"
+                        >
+                        <p class="text-[11px] text-gray-500 mt-1">
+                            Sistem membuatkan SN sementara (<code class="text-purple-700">AUTO-...</code>) agar unit langsung tercatat di Data ONT dan SN aslinya bisa diedit nanti.
+                        </p>
+                        <p v-if="sendToOntForm.errors.quantity" class="text-xs text-red-600 mt-1 font-medium">{{ sendToOntForm.errors.quantity }}</p>
+                    </div>
+
+                    <p v-if="sendToOntForm.errors.material" class="text-xs text-red-600 p-2.5 bg-red-50 rounded-lg border border-red-100">
+                        {{ sendToOntForm.errors.material }}
+                    </p>
+
+                    <div class="pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
+                        <Link href="/onts" class="text-xs font-semibold text-gray-500 hover:text-purple-700">
+                            Buka Menu Data ONT &rarr;
+                        </Link>
+                        <div class="flex items-center gap-2">
+                            <button type="button" @click="closeSendToOntModal" class="px-4 py-2 text-xs font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition">
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                :disabled="sendToOntForm.processing || selectedSendAreaStock < 1 || (sendToOntForm.mode === 'manual' ? parsedManualSns.length < 1 : (Number(sendToOntForm.quantity) || 0) < 1)"
+                                class="px-5 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+                            >
+                                <svg v-if="sendToOntForm.processing" class="animate-spin h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                                </svg>
+                                {{ sendToOntForm.processing ? 'Mengirim...' : 'Kirim ke Data ONT' }}
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
     </AppLayout>
 </template>
 
@@ -1439,6 +1616,93 @@ const submitAddStock = () => {
             onSuccess: () => closeAddStockModal(),
         });
     }
+};
+
+// ── Kirim Material ONT ke Data ONT ──
+const showSendToOntModal = ref(false);
+const sendToOntTarget = ref(null);
+
+const sendToOntForm = useForm({
+    area_id: '',
+    brand: '',
+    model: '',
+    status: 'Sudah Set',
+    mode: 'manual',
+    sn_list: '',
+    quantity: 1,
+});
+
+const isOntMaterial = (item) => {
+    if (!item) return false;
+    const cat = String(item.category || '').toLowerCase();
+    const name = String(item.name || '').toLowerCase();
+    return cat.includes('ont') || name.includes('ont') || cat.includes('modem') || name.includes('modem') || !!item.requires_sn;
+};
+
+const getAreaStockForSend = (item, areaId) => {
+    if (!item) return 0;
+    if (Array.isArray(item.stocks) && item.stocks.length > 0) {
+        const match = item.stocks.find(s => String(s.area_id) === String(areaId));
+        return match ? Math.max(0, Number(match.stock) || 0) : 0;
+    }
+    return Math.max(0, Number(item.scoped_stock !== undefined ? item.scoped_stock : item.stock) || 0);
+};
+
+const selectedSendAreaStock = computed(() => {
+    if (!sendToOntTarget.value || !sendToOntForm.area_id) return 0;
+    return getAreaStockForSend(sendToOntTarget.value, sendToOntForm.area_id);
+});
+
+const parsedManualSns = computed(() => {
+    return String(sendToOntForm.sn_list || '')
+        .split(/[\r\n,]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+});
+
+const openSendToOntModal = (item) => {
+    sendToOntTarget.value = item;
+    sendToOntForm.reset();
+    sendToOntForm.clearErrors();
+
+    let defaultArea = '';
+    if (filterArea.value && getAreaStockForSend(item, filterArea.value) > 0) {
+        defaultArea = Number(filterArea.value);
+    } else if (Array.isArray(item.stocks) && item.stocks.length > 0) {
+        const bestStock = [...item.stocks].sort((a, b) => (Number(b.stock) || 0) - (Number(a.stock) || 0))[0];
+        if (bestStock && (Number(bestStock.stock) || 0) > 0) {
+            defaultArea = bestStock.area_id;
+        }
+    }
+    if (!defaultArea && props.areas?.length === 1) {
+        defaultArea = props.areas[0].id;
+    } else if (!defaultArea && filterArea.value) {
+        defaultArea = Number(filterArea.value);
+    }
+
+    sendToOntForm.area_id = defaultArea;
+    sendToOntForm.brand = item.name || '';
+    sendToOntForm.model = '';
+    sendToOntForm.status = 'Sudah Set';
+    sendToOntForm.mode = 'manual';
+    sendToOntForm.sn_list = '';
+    sendToOntForm.quantity = 1;
+    showSendToOntModal.value = true;
+};
+
+const closeSendToOntModal = () => {
+    showSendToOntModal.value = false;
+    sendToOntTarget.value = null;
+    sendToOntForm.reset();
+    sendToOntForm.clearErrors();
+};
+
+const submitSendToOnt = () => {
+    if (!sendToOntTarget.value) return;
+    sendToOntForm.post(`/materials/${sendToOntTarget.value.id}/send-to-ont`, {
+        preserveScroll: true,
+        onSuccess: () => closeSendToOntModal(),
+    });
 };
 
 const submit = () => {

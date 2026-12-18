@@ -701,4 +701,156 @@ class MaterialController extends Controller
 
         return redirect()->route('materials.index')->with('success', "Berhasil menambahkan stok masuk untuk {$material->name}.");
     }
+
+    /**
+     * Kirim unit ONT dari Data Material / Barang langsung ke Menu Data ONT (single atau batch SN).
+     * Catatan: Stok gudang area tidak dipotong karena unit ONT berstatus gudang (customer_id = null)
+     * tetap terhitung dalam stok gudang sampai terpasang ke pelanggan atau dinyatakan rusak.
+     */
+    public function sendToOnt(Request $request, Material $material)
+    {
+        $user = auth()->user();
+        $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('materials_view_all');
+        $hasActionPerm = !$user || $isGlobal || $user->can('network_ont_create') || $user->can('materials_edit') || $user->can('materials_add_stock');
+
+        if (!$hasActionPerm) {
+            return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk mengirim material ke Data ONT.');
+        }
+
+        $nameLower = strtolower((string) $material->name);
+        $catLower = strtolower((string) $material->category);
+        $isOntMaterial = str_contains($nameLower, 'ont') || str_contains($catLower, 'ont')
+            || str_contains($nameLower, 'modem') || str_contains($catLower, 'modem')
+            || (bool) $material->requires_sn;
+
+        if (!$isOntMaterial) {
+            return redirect()->back()->withErrors(['material' => 'Hanya material kategori/perangkat ONT yang dapat dikirim ke Data ONT.']);
+        }
+
+        $validated = $request->validate([
+            'area_id' => 'required|exists:areas,id',
+            'brand' => 'nullable|string|max:100',
+            'model' => 'nullable|string|max:100',
+            'status' => 'required|in:Sudah Set,Belum Set/Baru Input',
+            'mode' => 'required|in:manual,auto',
+            'sn_list' => 'nullable|string',
+            'quantity' => 'nullable|integer|min:1|max:500',
+        ], [
+            'area_id.required' => 'Area / Gudang tujuan wajib dipilih.',
+            'status.in' => 'Status awal ONT harus Sudah Set atau Belum Set/Baru Input.',
+        ]);
+
+        $areaId = (int) $validated['area_id'];
+        $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
+
+        if (!$isGlobal && !empty($accessibleAreas) && !in_array($areaId, array_map('intval', $accessibleAreas), true)) {
+            return redirect()->back()->with('error', 'Anda tidak memiliki wewenang untuk mengirim ONT pada area ini.');
+        }
+
+        $sns = [];
+        if ($validated['mode'] === 'manual') {
+            $rawLines = preg_split('/[\r\n,]+/', (string) ($validated['sn_list'] ?? ''));
+            $sns = array_values(array_filter(array_map('trim', $rawLines), fn ($v) => $v !== ''));
+            if (empty($sns)) {
+                return redirect()->back()->withErrors(['sn_list' => 'Masukkan minimal 1 Serial Number (SN).'])->withInput();
+            }
+            if (count($sns) > 500) {
+                return redirect()->back()->withErrors(['sn_list' => 'Maksimal 500 SN per pengiriman.'])->withInput();
+            }
+            $counts = array_count_values($sns);
+            $dupsInInput = array_keys(array_filter($counts, fn ($c) => $c > 1));
+            if (!empty($dupsInInput)) {
+                return redirect()->back()->withErrors(['sn_list' => 'Terdapat SN ganda di input: ' . implode(', ', array_slice($dupsInInput, 0, 5))])->withInput();
+            }
+            $existingSns = \App\Models\Ont::withoutGlobalScopes()
+                ->whereIn('serial_number', $sns)
+                ->pluck('serial_number')
+                ->all();
+            if (!empty($existingSns)) {
+                return redirect()->back()->withErrors(['sn_list' => 'Serial Number berikut sudah terdaftar di Data ONT: ' . implode(', ', array_slice($existingSns, 0, 5))])->withInput();
+            }
+        } else {
+            $qty = (int) ($validated['quantity'] ?? 0);
+            if ($qty < 1) {
+                return redirect()->back()->withErrors(['quantity' => 'Jumlah unit minimal 1.'])->withInput();
+            }
+        }
+
+        $requestedCount = $validated['mode'] === 'manual' ? count($sns) : (int) $validated['quantity'];
+        $area = \App\Models\Area::find($areaId);
+        $areaName = $area?->name ?? "Area #{$areaId}";
+        $brand = trim((string) ($validated['brand'] ?? '')) ?: $material->name;
+        $model = trim((string) ($validated['model'] ?? '')) ?: null;
+        $actorName = $user?->name ?? 'System';
+
+        $createdCount = \Illuminate\Support\Facades\DB::transaction(function () use (
+            $material,
+            $areaId,
+            $areaName,
+            $brand,
+            $model,
+            $validated,
+            $requestedCount,
+            $sns,
+            $actorName,
+            $user
+        ) {
+            $lockedMat = Material::whereKey($material->id)->lockForUpdate()->firstOrFail();
+            $hasAreaRows = \App\Models\MaterialStock::where('material_id', $lockedMat->id)->exists();
+
+            if ($hasAreaRows) {
+                $areaStockRow = \App\Models\MaterialStock::where('material_id', $lockedMat->id)
+                    ->where('area_id', $areaId)
+                    ->lockForUpdate()
+                    ->first();
+                $availableStock = (float) ($areaStockRow?->stock ?? 0);
+            } else {
+                $availableStock = (float) ($lockedMat->stock ?? 0);
+            }
+
+            $maxAllowed = (int) floor(max(0, $availableStock));
+            if ($maxAllowed < 1) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'area_id' => "Stok {$lockedMat->name} di {$areaName} kosong (0 unit).",
+                ]);
+            }
+            if ($requestedCount > $maxAllowed) {
+                $errField = $validated['mode'] === 'manual' ? 'sn_list' : 'quantity';
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    $errField => "Jumlah unit dikirim ({$requestedCount}) melebihi stok tersedia di {$areaName} ({$maxAllowed} unit).",
+                ]);
+            }
+
+            $finalSns = $sns;
+            if ($validated['mode'] === 'auto') {
+                $finalSns = [];
+                $dateTag = date('ymd');
+                for ($i = 0; $i < $requestedCount; $i++) {
+                    do {
+                        $candidate = 'AUTO-' . strtoupper(\Illuminate\Support\Str::random(6)) . '-' . $dateTag . '-' . ($i + 1);
+                    } while (\App\Models\Ont::withoutGlobalScopes()->where('serial_number', $candidate)->exists() || in_array($candidate, $finalSns, true));
+                    $finalSns[] = $candidate;
+                }
+            }
+
+            foreach ($finalSns as $sn) {
+                \App\Models\Ont::create([
+                    'company_id' => $lockedMat->company_id ?? $user?->company_id ?? 1,
+                    'area_id' => $areaId,
+                    'brand' => $brand,
+                    'model' => $model,
+                    'serial_number' => $sn,
+                    'status' => $validated['status'],
+                    'description' => "Dikirim dari Data Material: {$lockedMat->name} (Area: {$areaName}) oleh {$actorName}",
+                ]);
+            }
+
+            return count($finalSns);
+        });
+
+        return redirect()->back()->with(
+            'success',
+            "Berhasil mengirim {$createdCount} unit {$brand} ({$validated['status']}) ke Menu Data ONT untuk area {$areaName}."
+        );
+    }
 }
