@@ -113,6 +113,118 @@ export function buildOpenVpnClientCommand({ osVersion, endpoint, index = 0, nas 
     return `/interface ovpn-client add disabled=${index === 0 ? 'no' : 'yes'} connect-to=${quote(endpoint)} port=1195 name="VIZBILL-VPN-${index + 1}" profile=VIZBILLVPN user=${quote(nas.vpn_user)} password=${quote(nas.vpn_password)} mode=ip add-default-route=no ${tlsAndTransport} comment=${quote('OpenVPN NAS billing; IP tunnel: ' + nas.vpn_ip)};`;
 }
 
+// Active/standby only: both endpoints assign the same NAS IP and gateway.
+// Never bring up both tunnels. Stick to a healthy backup rather than flap back.
+export function buildVpnFailoverWatchdog({ gateway, sourceIp, interfaceNames }) {
+    if (!isIpAddress(gateway) || !isIpAddress(sourceIp) || interfaceNames.length < 1
+        || interfaceNames.some(name => !/^VIZBILL-VPN-(\d+|BACKUP-L2TP)$/.test(name))) {
+        throw new Error('Konfigurasi watchdog VPN tidak valid.');
+    }
+    return [
+        '{',
+        ':global vizbillVpnCooldown',
+        ':global vizbillVpnFailures',
+        ':if ([:typeof $vizbillVpnCooldown] != "num") do={ :set vizbillVpnCooldown 3 }',
+        ':if ([:typeof $vizbillVpnFailures] != "num") do={ :set vizbillVpnFailures 0 }',
+        `:local vpnNames {${interfaceNames.map(quote).join(';')}}`,
+        ':local activeIndex -1',
+        ':local enabledCount 0',
+        ':local ordinal 0',
+        ':foreach vpnName in=$vpnNames do={',
+        '  :local ids [/interface find where name=$vpnName]',
+        '  :if ([:len $ids] != 1) do={ :error "VIZBILL failover: interface hilang/duplikat; periksa konfigurasi" }',
+        '  :if ([/interface get $ids disabled] = false) do={',
+        '    :if ($activeIndex = -1) do={ :set activeIndex $ordinal }',
+        '    :set enabledCount ($enabledCount + 1)',
+        '  }',
+        '  :set ordinal ($ordinal + 1)',
+        '}',
+        `:local routeIds [/ip route find where comment="STATIC ROUTE BY VIZBILL" and dst-address=${gateway}/32]`,
+        ':if ([:len $routeIds] != 1) do={ :error "VIZBILL failover: route RADIUS hilang/duplikat" }',
+        ':if ([/ip route get $routeIds disabled] = true) do={ :error "VIZBILL failover: route dinonaktifkan admin; tidak diubah" }',
+        ':if ($activeIndex = -1) do={ :set activeIndex 0 }',
+        ':local activeName ($vpnNames->$activeIndex)',
+        ':if ($enabledCount != 1) do={',
+        '  :foreach vpnName in=$vpnNames do={ :if ($vpnName != $activeName) do={ /interface disable [find where name=$vpnName] } }',
+        '  /interface enable [find where name=$activeName]',
+        '  :set vizbillVpnCooldown 3',
+        '  :set vizbillVpnFailures 0',
+        '}',
+        '/ip route set $routeIds gateway=$activeName',
+        ':if ($vizbillVpnCooldown > 0) do={',
+        '  :set vizbillVpnCooldown ($vizbillVpnCooldown - 1)',
+        '} else={',
+        '  :local pingResult 0',
+        '  :if ([/interface get [find where name=$activeName] running] = true) do={',
+        `    :do { :set pingResult [/ping address=${gateway} src-address=${sourceIp} interface=$activeName count=3 interval=500ms] } on-error={ :set pingResult 0 }`,
+        '  }',
+        '  :if ($pingResult > 0) do={ :set vizbillVpnFailures 0 } else={ :set vizbillVpnFailures ($vizbillVpnFailures + 1) }',
+        '  :if (($vizbillVpnFailures >= 2) && ([:len $vpnNames] > 1)) do={',
+        '    :local nextIndex (($activeIndex + 1) % [:len $vpnNames])',
+        '    :local nextName ($vpnNames->$nextIndex)',
+        '    /interface disable [find where name=$activeName]',
+        '    /ip route set $routeIds gateway=$nextName',
+        '    /interface enable [find where name=$nextName]',
+        '    :set vizbillVpnCooldown 3',
+        '    :set vizbillVpnFailures 0',
+        '    :log warning ("VIZBILL VPN FAILOVER -> " . $nextName)',
+        '  }',
+        '}',
+        '}',
+    ].join('\n');
+}
+
+export function buildVpnFailoverOnlyScript({ nas, osVersion, gateway, endpoints, hostname }) {
+    if (!nas?.vpn_user || !nas?.vpn_password || !isIpAddress(nas.vpn_ip)
+        || !isIpAddress(gateway) || gateway.includes(':') || nas.vpn_ip.includes(':')
+        || endpoints.length !== 2 || endpoints[0] === endpoints[1]) {
+        throw new Error('Failover VPN memerlukan dua endpoint berbeda dan kredensial/IP NAS lengkap.');
+    }
+    const profile = getRouterOsProfile(osVersion);
+    const versionPattern = profile.major === 6 ? '^6[.]'
+        : profile.messageAuth ? '^7[.](1[5-9]|[2-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)'
+            : '^7[.]([0-9]|1[0-4])([.]|[a-z]| |$)';
+    const watchdog = buildVpnFailoverWatchdog({ gateway, sourceIp: nas.vpn_ip, interfaceNames: ['VIZBILL-VPN-1', 'VIZBILL-VPN-2'] });
+    const backupCommand = buildOpenVpnClientCommand({ osVersion, endpoint: endpoints[1], index: 1, nas });
+    const source = `:global vizbillVpnCooldown; :set vizbillVpnCooldown 3; :global vizbillVpnFailures; :set vizbillVpnFailures 0;`;
+    return [
+        '# VIZBILL FAILOVER VPN SAJA - UTAMA AKTIF, BACKUP SIAGA',
+        '# Simpan backup; jalankan melalui Winbox lokal/MAC. Bukan Force Script.',
+        '# Tidak menghapus VPN utama, akun pelanggan, RADIUS, firewall, atau profil.',
+        '# Pemeriksaan 20 detik, 2 kegagalan berurutan; jeda TLS 60 detik setelah pindah.',
+        '# Tidak otomatis kembali ke utama selama backup sehat. Internet pengguna tidak dijamin tanpa jeda.',
+        '{',
+        ':local version [/system resource get version];',
+        `:if (!($version ~ ${quote(versionPattern)})) do={ :error "Batal: kelompok RouterOS tidak sesuai; belum ada perubahan" };`,
+        ':local primaryIds [/interface ovpn-client find where name="VIZBILL-VPN-1"];',
+        ':if ([:len $primaryIds] != 1) do={ :error "Batal: VPN utama VIZBILL-VPN-1 tidak ditemukan; belum ada perubahan" };',
+        `:if ([/interface ovpn-client get $primaryIds user] != ${quote(nas.vpn_user)}) do={ :error "Batal: akun NAS tidak sesuai router; belum ada perubahan" };`,
+        ':local primaryHost [/interface ovpn-client get $primaryIds connect-to];',
+        `:if (($primaryHost != ${quote(endpoints[0])}) && ($primaryHost != ${quote(hostname || endpoints[0])})) do={ :error "Batal: endpoint VPN utama berbeda; belum ada perubahan" };`,
+        ':if ([:len [/ppp profile find where name="VIZBILLVPN"]] != 1) do={ :error "Batal: profil VIZBILLVPN tidak ditemukan; belum ada perubahan" };',
+        `:local routeIds [/ip route find where comment="STATIC ROUTE BY VIZBILL" and dst-address=${gateway}/32];`,
+        ':if ([:len $routeIds] != 1) do={ :error "Batal: route RADIUS VIZBILL tidak sesuai; belum ada perubahan" };',
+        ':local backupIds [/interface ovpn-client find where name="VIZBILL-VPN-2"];',
+        ':if ([:len $backupIds] > 1) do={ :error "Batal: VPN backup duplikat; belum ada perubahan" };',
+        ':if ([:len $backupIds] = 1) do={',
+        `  :if (([/interface ovpn-client get $backupIds connect-to] != ${quote(endpoints[1])}) || ([/interface ovpn-client get $backupIds user] != ${quote(nas.vpn_user)})) do={ :error "Batal: VIZBILL-VPN-2 bukan backup NAS ini; belum ada perubahan" };`,
+        '};',
+        ':local schedulerIds [/system scheduler find where name="vizbillfailovervpn"];',
+        ':if ([:len $schedulerIds] > 1) do={ :error "Batal: scheduler failover duplikat; belum ada perubahan" };',
+        // All validation precedes the first write. Preserve primary settings and current backup state.
+        `:if ([:len $backupIds] = 0) do={ ${backupCommand} } else={ /interface ovpn-client set $backupIds password=${quote(nas.vpn_password)} };`,
+        source,
+        `:if ([:len $schedulerIds] = 0) do={ /system scheduler add name=vizbillfailovervpn interval=20s start-time=startup policy=read,write,test on-event=${quote(watchdog)} } else={ /system scheduler set $schedulerIds interval=20s policy=read,write,test on-event=${quote(watchdog)} };`,
+        ':put "VIZBILL: backup VPN dan watchdog terpasang. Uji perpindahan dari Winbox lokal sebelum mengandalkannya.";',
+        '}',
+        '# Pemulihan manual (jalankan melalui Winbox lokal/MAC):',
+        '# /system scheduler disable [find where name="vizbillfailovervpn"]',
+        '# /interface ovpn-client disable [find where name="VIZBILL-VPN-2"]',
+        '# /ip route set [find where comment="STATIC ROUTE BY VIZBILL"] gateway=VIZBILL-VPN-1',
+        '# /interface ovpn-client enable [find where name="VIZBILL-VPN-1"]',
+    ].join('\n');
+}
+
 // Web Proxy redirect syntax differs across RouterOS versions:
 // - ROS 6: action=deny redirect-to="URL"
 // - ROS 7.10+: action=redirect action-data="URL"
@@ -144,6 +256,7 @@ export function buildRouterOsScript({
     apiPort,
     footerTitle = 'KREDENSI AKSES API VIZBILL:',
     force = false,
+    failoverOnly = false,
 }) {
     if (!nasItem) return '';
 
@@ -157,6 +270,10 @@ export function buildRouterOsScript({
     const endpoints = vpn?.endpoints?.length ? vpn.endpoints : [publicHost];
     const backup = vpn?.backup || null;
     const backupOn = Boolean(vpnOn && backup?.enabled && backup?.l2tp_enabled && backup?.endpoint && backup?.ipsec_secret);
+    if (failoverOnly) {
+        if (!vpnOn || force) throw new Error('Pilih mode VPN dan nonaktifkan Force untuk membuat script failover saja.');
+        return buildVpnFailoverOnlyScript({ nas: nasItem, osVersion, gateway: radiusIp, endpoints, hostname });
+    }
     const pool = clientPool || {
         name: 'VIZBILLPOOL',
         network: '10.200.192.0/20',
@@ -279,32 +396,11 @@ export function buildRouterOsScript({
         L.push(`/ip route add dst-address=${radiusIp}/${radiusHostMask} gateway=VIZBILL-VPN-1 comment="STATIC ROUTE BY VIZBILL";`);
         L.push(``);
 
-        const failover = [
-            `{`,
-            `:global vizbillVpnIndex`,
-            `:local targetIP "${radiusIp}"`,
-            `:local srcIP "${nasItem.vpn_ip}"`,
-            `:local vpnIfaces [/interface find name~"^VIZBILL-VPN-"]`,
-            `:local vpnCount [:len $vpnIfaces]`,
-            `:if ($vpnCount > 0) do={`,
-            `  :if ([:typeof $vizbillVpnIndex] != "num") do={ :set vizbillVpnIndex 0 }`,
-            `  :local pingResult 0`,
-            `  :do { :set pingResult [/ping $targetIP count=5 src-address=$srcIP] } on-error={ :set pingResult 0 }`,
-            `  :if (($pingResult = 0) && ($vpnCount > 1)) do={`,
-            `    :set vizbillVpnIndex (($vizbillVpnIndex + 1) % $vpnCount)`,
-            `    :local selectedIface ($vpnIfaces->$vizbillVpnIndex)`,
-            `    :local selectedName [/interface get $selectedIface name]`,
-            `    :foreach i in=$vpnIfaces do={ /interface set $i disabled=yes }`,
-            `    /interface set $selectedIface disabled=no`,
-            `    /ip route set [find comment="STATIC ROUTE BY VIZBILL"] gateway=$selectedName`,
-            `    :log warning ("VIZBILL VPN FAILOVER -> " . $selectedName)`,
-            `  }`,
-            `} else={ :log error "NO VIZBILL-VPN INTERFACE FOUND" }`,
-            `}`,
-        ].join('\n');
-
-        L.push(`### 9. SCHEDULER FAILOVER VPN (CEK TIAP 1 MENIT; BERI WAKTU TLS TERSAMBUNG) ###`);
-        L.push(`/system scheduler add interval=1m name=vizbillfailovervpn start-time=startup policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon on-event=${quote(failover)};`);
+        const failover = buildVpnFailoverWatchdog({ gateway: radiusIp, sourceIp: nasItem.vpn_ip,
+            interfaceNames: [...endpoints.map((_, i) => `VIZBILL-VPN-${i + 1}`), ...(backupOn ? ['VIZBILL-VPN-BACKUP-L2TP'] : [])] });
+        L.push(`### 9. SCHEDULER FAILOVER VPN (20 DETIK, 2 KEGAGALAN; JEDA TLS 60 DETIK) ###`);
+        L.push(`:global vizbillVpnCooldown; :set vizbillVpnCooldown 3; :global vizbillVpnFailures; :set vizbillVpnFailures 0;`);
+        L.push(`/system scheduler add interval=20s name=vizbillfailovervpn start-time=startup policy=read,write,test on-event=${quote(failover)};`);
         L.push(``);
     }
 

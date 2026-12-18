@@ -731,6 +731,11 @@
                         Akun pelanggan tidak dihapus; profil dan pool diperbarui di tempat. Ini bukan reset seluruh router.
                     </div>
 
+                    <div v-if="isFailoverOnly" role="status" class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
+                        <strong>Failover VPN saja:</strong> tambah backup siaga dan watchdog tanpa membangun ulang konfigurasi pelanggan.
+                        Paste melalui Winbox lokal/MAC. Dua tunnel tidak aktif bersamaan; tetap di backup selama sehat.
+                        Tombol ini menyiapkan script, bukan menjalankannya di router. Uji perpindahan setelah pemasangan.
+                    </div>
                     <!-- Script Textarea -->
                     <div class="relative">
                         <textarea 
@@ -751,6 +756,10 @@
                     </Link>
 
                     <div class="flex flex-wrap items-center justify-end gap-2">
+                        <button v-if="props.vpn?.enabled && props.vpn?.endpoints?.length === 2" type="button" @click="toggleFailoverScript" :aria-pressed="isFailoverOnly"
+                            class="px-4 py-2 text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100">
+                            {{ isFailoverOnly ? 'Kembali ke Script Normal' : 'Failover VPN Saja' }}
+                        </button>
                         <button type="button" @click="toggleForceScript" :aria-pressed="isForceScript"
                             class="px-4 py-2 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl hover:bg-rose-100 transition-colors dark:text-rose-200 dark:bg-rose-950/40 dark:border-rose-800">
                             {{ isForceScript ? 'Kembali ke Script Normal' : 'Force Script' }}
@@ -1014,6 +1023,7 @@ const scriptOsVersion = ref(defaultRouterOsVersion);
 const generatedRouterScript = ref('');
 const isScriptCopied = ref(false);
 const isForceScript = ref(false);
+const isFailoverOnly = ref(false);
 
 function rosEscape(src) {
     if (!src) return '';
@@ -1047,11 +1057,20 @@ function buildRouterScript() {
             apiPort: routerItem.api_port || 8728,
             footerTitle: 'KREDENSI AKSES API VIZBILL:',
             force: isForceScript.value,
+            failoverOnly: isFailoverOnly.value,
         });
     } catch (error) {
         isForceScript.value = false;
-        Swal.fire({ icon: 'error', title: 'Force Script tidak dapat dibuat', text: error.message });
+        isFailoverOnly.value = false;
+        generatedRouterScript.value = '';
+        Swal.fire({ icon: 'error', title: 'Script tidak dapat dibuat', text: error.message });
     }
+}
+
+function toggleFailoverScript() {
+    isFailoverOnly.value = !isFailoverOnly.value;
+    isForceScript.value = false;
+    buildRouterScript();
 }
 
 async function toggleForceScript() {
@@ -1073,6 +1092,7 @@ async function toggleForceScript() {
     });
     if (!result.isConfirmed || !isScriptModalOpen.value || activeScriptRouter.value !== target) return;
     isForceScript.value = true;
+    isFailoverOnly.value = false;
     buildRouterScript();
 }
 
@@ -1080,6 +1100,7 @@ function openScriptModal(routerData) {
     activeScriptRouter.value = routerData;
     isScriptCopied.value = false;
     isForceScript.value = false;
+    isFailoverOnly.value = false;
     scriptOsVersion.value = defaultRouterOsVersion;
     buildRouterScript();
     isScriptModalOpen.value = true;
