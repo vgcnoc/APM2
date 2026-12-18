@@ -4,7 +4,7 @@
  * Keep these settings aligned with the VIZBILL TCP/1195 server.
  * https://help.mikrotik.com/docs/spaces/ROS/pages/2031655/OpenVPN
  */
-export const defaultRouterOsVersion = 'v7-modern';
+export const defaultRouterOsVersion = 'auto';
 
 // Verified against MikroTik's release announcements, not a live update feed.
 // https://mikrotik.com/download/changelogs?channelFilter=&versionFilter=
@@ -16,38 +16,80 @@ export const routerOsReleaseSnapshot = Object.freeze({
     latestTesting: '7.26rc2',
 });
 
-// Group by actual emitted commands, not by every RouterOS release.
-// 7.15 introduced the RADIUS parameter; newer OpenVPN features are not used
-// by this server, so 7.17/7.20/etc. do not require separate script options.
+// Group by actual emitted commands, plus universal 'auto' runtime detection in RouterOS script.
 export const routerOsProfiles = Object.freeze([
     Object.freeze({
-        value: 'v7-modern', label: 'RouterOS v7.15 ke atas (termasuk 7.20)',
-        major: 7, messageAuth: true, experimental: false,
+        value: 'auto',
+        label: 'Otomatis — Semua Versi RouterOS v6 & v7 (Cerdas Auto-Detect)',
+        major: null,
+        minorRange: null,
+        autoDetect: true,
+        messageAuth: null,
+        experimental: false,
+        note: `Cerdas mendeteksi versi RouterOS langsung di router (/system resource get version) saat script di-paste: cocok untuk SEMUA versi ROS v6.x maupun v7.0–${routerOsReleaseSnapshot.latestStable}+ (otomatis menyesuaikan OpenVPN cipher/protocol, Message-Authenticator RADIUS 7.15+, dan sintaks Web Proxy).`,
+    }),
+    Object.freeze({
+        value: 'v7-modern',
+        label: 'RouterOS v7.15 ke atas (termasuk 7.20 – 7.25+)',
+        major: 7,
+        autoDetect: false,
+        messageAuth: true,
+        experimental: false,
         note: `OpenVPN TCP/1195, AES-256-CBC + SHA1. Balasan RADIUS wajib menyertakan Message-Authenticator (ROS 7.15+). TLS-crypt/GCM tidak diaktifkan karena server VPS belum menggunakannya. Mencakup Stable ${routerOsReleaseSnapshot.latestStable} dan Long-term ${routerOsReleaseSnapshot.latestLongTerm}; Beta/RC hanya untuk pengujian/lab.`,
     }),
     Object.freeze({
-        value: 'v7-legacy', label: 'RouterOS v7.0 – v7.14',
-        major: 7, messageAuth: false, experimental: false,
+        value: 'v7-legacy',
+        label: 'RouterOS v7.0 – v7.14',
+        major: 7,
+        autoDetect: false,
+        messageAuth: false,
+        experimental: false,
         note: 'OpenVPN TCP/1195 (default TCP, kompatibel v7.0–v7.14), AES-256-CBC + SHA1. Web Proxy otomatis menyesuaikan sintaks v7.0–v7.9 maupun v7.10–v7.14. Tanpa parameter require-message-auth yang baru tersedia di ROS 7.15.',
     }),
     Object.freeze({
-        value: 'v6', label: 'RouterOS v6 (Legacy)', major: 6, minor: null,
-        messageAuth: false, experimental: false,
-        note: 'OpenVPN TCP dengan sintaks khusus ROS 6 (cipher=aes256, tanpa protocol/verify-server-certificate). Catatan: jika server OpenVPN VPS mewajibkan TLS 1.2, gunakan IP Publik langsung atau upgrade router ke ROS v7.',
+        value: 'v6',
+        label: 'RouterOS v6.44 – v6.49+ (Long-Term / OpenVPN TLS 1.2)',
+        major: 6,
+        minorRange: 'modern',
+        autoDetect: false,
+        messageAuth: false,
+        experimental: false,
+        note: 'OpenVPN TCP dengan sintaks khusus ROS 6 (cipher=aes256, tanpa protocol/verify-server-certificate) dan dukungan TLS 1.2 (v6.44+). Web Proxy memakai action=deny redirect-to.',
+    }),
+    Object.freeze({
+        value: 'v6-legacy',
+        label: 'RouterOS v6.0 – v6.43 (Legacy / API MD5 / Tanpa TLS 1.2)',
+        major: 6,
+        minorRange: 'legacy',
+        autoDetect: false,
+        messageAuth: false,
+        experimental: false,
+        note: 'Sintaks ROS v6 lawas (cipher=aes256, API MD5 challenge otomatis didukung server). Catatan: OpenVPN server VPS mewajibkan TLS 1.2 (baru ada di ROS 6.44+); untuk v6.0–v6.43 disarankan pakai mode IP Publik langsung atau upgrade router ke v6.49.x/v7.',
     }),
 ]);
 
 export function getRouterOsProfile(osVersion) {
-    // Preserve the old generic selection when an existing page retains state.
-    let value = osVersion === 'v7' ? defaultRouterOsVersion : osVersion;
-    // Accept prior per-minor IDs without expanding the visible dropdown.
-    const legacyMinor = /^v7-(0|[1-9]\d*)$/.exec(value);
-    if (legacyMinor) {
-        const minor = Number(legacyMinor[1]);
+    let value = osVersion === 'v7' ? 'v7-modern'
+        : osVersion === 'universal' ? 'auto'
+        : osVersion === 'v6-modern' ? 'v6'
+        : osVersion;
+
+    const legacyMinorV7 = /^v7-(0|[1-9]\d*)$/.exec(value);
+    if (legacyMinorV7) {
+        const minor = Number(legacyMinorV7[1]);
         if (minor <= routerOsReleaseSnapshot.latestStableMinor) {
             value = minor >= 15 ? 'v7-modern' : 'v7-legacy';
         }
     }
+
+    const minorV6 = /^v6-(0|[1-9]\d*)$/.exec(value);
+    if (minorV6) {
+        const minor = Number(minorV6[1]);
+        if (minor <= 49) {
+            value = minor >= 44 ? 'v6' : 'v6-legacy';
+        }
+    }
+
     if (value === 'v7-26rc2') {
         const modern = routerOsProfiles.find(item => item.value === 'v7-modern');
         return Object.freeze({
@@ -57,9 +99,25 @@ export function getRouterOsProfile(osVersion) {
             note: 'TESTING: belum stabil; hanya untuk pengujian/lab. ' + modern.note,
         });
     }
+
     const profile = routerOsProfiles.find(item => item.value === value);
-    if (!profile) throw new Error('Pilih RouterOS v6 atau kelompok v7 yang tersedia sebelum membuat script VPN.');
+    if (!profile) throw new Error('Pilih RouterOS v6, v7, atau mode Otomatis yang tersedia sebelum membuat script VPN.');
     return profile;
+}
+
+export function getVersionGuardPattern(osVersion) {
+    const profile = getRouterOsProfile(osVersion);
+    if (profile.autoDetect) {
+        return '^([6789])[.]';
+    }
+    if (profile.major === 6) {
+        return profile.minorRange === 'legacy'
+            ? '^6[.]([0-9]|[1-3][0-9]|4[0-3])([.]|[a-z]| |$)'
+            : '^6[.](4[4-9]|[5-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)';
+    }
+    return profile.messageAuth
+        ? '^7[.](1[5-9]|[2-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)'
+        : '^7[.]([0-9]|1[0-4])([.]|[a-z]| |$)';
 }
 
 export function rosEscape(value) {
@@ -99,18 +157,39 @@ function extractHostname(urlOrHost) {
 
 export function buildOpenVpnClientCommand({ osVersion, endpoint, index = 0, nas }) {
     const profile = getRouterOsProfile(osVersion);
+    const base = `/interface ovpn-client add disabled=${index === 0 ? 'no' : 'yes'} connect-to=${quote(endpoint)} port=1195 name="VIZBILL-VPN-${index + 1}" profile=VIZBILLVPN user=${quote(nas.vpn_user)} password=${quote(nas.vpn_password)} mode=ip add-default-route=no`;
+    const comment = `comment=${quote('OpenVPN NAS billing; IP tunnel: ' + nas.vpn_ip)};`;
+
+    if (profile.autoDetect) {
+        const cmdV6 = `${base} cipher=aes256 auth=sha1 certificate=none ${comment}`;
+        const cmdV70 = `${base} cipher=aes256-cbc auth=sha1 certificate=none ${comment}`;
+        const cmdV74 = `${base} protocol=tcp cipher=aes256-cbc auth=sha1 certificate=none ${comment}`;
+        const cmdV714 = `${base} protocol=tcp cipher=aes256-cbc auth=sha1 certificate=none verify-server-certificate=no ${comment}`;
+        return `{ :local _v [/system resource get version]; :if (\$_v ~ "^6[.]") do={ :if (\$_v ~ "^6[.]([0-9]|[1-3][0-9]|4[0-3])([.]|[a-z]| |\\\$)") do={ :log warning "VIZBILL: RouterOS < 6.44 tidak mendukung OpenVPN TLS 1.2 (upgrade ke 6.44+ atau pakai IP Publik)" }; [[:parse ${quote(cmdV6)}]] } else={ :if (\$_v ~ "^(7[.](1[4-9]|[2-9][0-9]+)|[89][.])") do={ [[:parse ${quote(cmdV714)}]] } else={ :if (\$_v ~ "^7[.]([4-9]|1[0-3])([.]|[a-z]| |\\\$)") do={ [[:parse ${quote(cmdV74)}]] } else={ [[:parse ${quote(cmdV70)}]] } } } }`;
+    }
+
     let tlsAndTransport;
     if (profile.major === 6) {
-        // ROS 6 has no protocol or verify-server-certificate parameter on ovpn-client.
         tlsAndTransport = 'cipher=aes256 auth=sha1 certificate=none';
     } else if (profile.messageAuth) {
-        // ROS 7.15+ supports protocol=tcp, aes256-cbc, and verify-server-certificate=no.
         tlsAndTransport = 'protocol=tcp cipher=aes256-cbc auth=sha1 certificate=none verify-server-certificate=no';
     } else {
-        // ROS 7.0-7.14: protocol was added in 7.4 (default TCP) and verify-server-certificate defaults to no.
         tlsAndTransport = 'cipher=aes256-cbc auth=sha1 certificate=none';
     }
-    return `/interface ovpn-client add disabled=${index === 0 ? 'no' : 'yes'} connect-to=${quote(endpoint)} port=1195 name="VIZBILL-VPN-${index + 1}" profile=VIZBILLVPN user=${quote(nas.vpn_user)} password=${quote(nas.vpn_password)} mode=ip add-default-route=no ${tlsAndTransport} comment=${quote('OpenVPN NAS billing; IP tunnel: ' + nas.vpn_ip)};`;
+    return `${base} ${tlsAndTransport} ${comment}`;
+}
+
+export function buildRadiusAddCommand({ osVersion = defaultRouterOsVersion, radiusIp, radiusIsIp, vpnOn, nasItem, secret }) {
+    const profile = getRouterOsProfile(osVersion);
+    const base = `/radius add address=${radiusIsIp ? radiusIp : quote(radiusIp)}${vpnOn ? ` src-address=${nasItem.vpn_ip}` : ''} comment="VIZBILLRADIUS" authentication-port=1812 accounting-port=1813 secret="${secret}" service=ppp,hotspot timeout=3s`;
+
+    if (profile.autoDetect) {
+        const modern = `${base} require-message-auth=yes-for-request-resp;`;
+        const legacy = `${base};`;
+        return `{ :local _v [/system resource get version]; :if (\$_v ~ "^(7[.](1[5-9]|[2-9][0-9]+)|[89][.])") do={ [[:parse ${quote(modern)}]] } else={ [[:parse ${quote(legacy)}]] } }`;
+    }
+
+    return `${base}${profile.messageAuth ? ' require-message-auth=yes-for-request-resp' : ''};`;
 }
 
 // Active/standby only: both endpoints assign the same NAS IP and gateway.
@@ -180,10 +259,7 @@ export function buildVpnFailoverOnlyScript({ nas, osVersion, gateway, endpoints,
         || endpoints.length !== 2 || endpoints[0] === endpoints[1]) {
         throw new Error('Failover VPN memerlukan dua endpoint berbeda dan kredensial/IP NAS lengkap.');
     }
-    const profile = getRouterOsProfile(osVersion);
-    const versionPattern = profile.major === 6 ? '^6[.]'
-        : profile.messageAuth ? '^7[.](1[5-9]|[2-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)'
-            : '^7[.]([0-9]|1[0-4])([.]|[a-z]| |$)';
+    const versionPattern = getVersionGuardPattern(osVersion);
     const watchdog = buildVpnFailoverWatchdog({ gateway, sourceIp: nas.vpn_ip, interfaceNames: ['VIZBILL-VPN-1', 'VIZBILL-VPN-2'] });
     const backupCommand = buildOpenVpnClientCommand({ osVersion, endpoint: endpoints[1], index: 1, nas });
     const source = `:global vizbillVpnCooldown; :set vizbillVpnCooldown 3; :global vizbillVpnFailures; :set vizbillVpnFailures 0;`;
@@ -229,12 +305,16 @@ export function buildVpnFailoverOnlyScript({ nas, osVersion, gateway, endpoints,
 // - ROS 6: action=deny redirect-to="URL"
 // - ROS 7.10+: action=redirect action-data="URL"
 // - ROS 7.0-7.14 (v7-legacy): tries action=redirect action-data first, falls back to action=deny redirect-to.
+// - auto: picks action=redirect on 7.10+, action=deny redirect-to on v6 / 7.0-7.9 cleanly at runtime.
 export function buildProxyRedirectCommand({ isolirUrl, publicIp, osVersion = defaultRouterOsVersion }) {
     const profile = getRouterOsProfile(osVersion);
     const dstFilter = isIpAddress(publicIp) ? ` dst-address=!${publicIp}` : '';
     const v6Cmd = `/ip proxy access add action=deny redirect-to=${quote(isolirUrl)} comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL"${dstFilter} local-port=8097;`;
     const v7Cmd = `/ip proxy access add action=redirect action-data=${quote(isolirUrl)} comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL"${dstFilter} local-port=8097;`;
 
+    if (profile.autoDetect) {
+        return `{ :local _v [/system resource get version]; :if (\$_v ~ "^(7[.](1[0-9]|[2-9][0-9]+)|[89][.])") do={ [[:parse ${quote(v7Cmd)}]] } else={ [[:parse ${quote(v6Cmd)}]] } }`;
+    }
     if (profile.major === 6) {
         return v6Cmd;
     }
@@ -299,7 +379,7 @@ export function buildRouterOsScript({
     L.push(`# COPY PASTE ALL SCRIPTS TO THE NEW MIKROTIK TERMINAL`);
     L.push(`# VIZBILL RADIUS - ${osProfile.label} - Router: ${name}`);
     L.push(`# ${osProfile.note}`);
-    L.push(`# Periksa versi router dengan /system resource print; pilih kelompok yang mencakup versi router.`);
+    L.push(`# Periksa versi router dengan /system resource print; pilih Otomatis untuk deteksi cerdas v6 & v7.`);
     L.push(`#############################################################`);
     L.push(`/system identity set name=${quote(name)};`);
     L.push(`/ip dns set allow-remote-requests=yes;`);
@@ -318,7 +398,7 @@ export function buildRouterOsScript({
     L.push(`/radius incoming set accept=yes port=${coaPort};`);
     L.push(`/radius rem [find comment~"APM2RADIUS"];`);
     L.push(`/radius rem [find comment~"VIZBILLRADIUS"];`);
-    L.push(`/radius add address=${radiusIsIp ? radiusIp : quote(radiusIp)}${vpnOn ? ` src-address=${nasItem.vpn_ip}` : ''} comment="VIZBILLRADIUS" authentication-port=1812 accounting-port=1813 secret="${secret}" service=ppp,hotspot timeout=3s${osProfile.messageAuth ? ' require-message-auth=yes-for-request-resp' : ''};`);
+    L.push(buildRadiusAddCommand({ osVersion, radiusIp, radiusIsIp, vpnOn, nasItem, secret }));
     L.push(``);
 
     L.push(`### 3. IP POOL PELANGGAN ###`);
@@ -335,7 +415,7 @@ export function buildRouterOsScript({
     ];
     L.push(`:do {`);
     hotspotCommands.forEach(cmd => {
-        L.push(osProfile.major === 6 ? `  [[:parse ${quote(cmd)}]]` : `  ${cmd}`);
+        L.push(osProfile.major === 6 || osProfile.autoDetect ? `  [[:parse ${quote(cmd)}]]` : `  ${cmd}`);
     });
     L.push(`} on-error={ :log warning "VIZBILL: Konfigurasi Hotspot dilewati (paket/profile tidak aktif)" }`);
     L.push(``);
@@ -370,6 +450,9 @@ export function buildRouterOsScript({
 
     if (vpnOn) {
         L.push(`### 7. VPN OPENVPN UTAMA${backupOn ? ' + L2TP/IPSEC CADANGAN' : ''} KE SERVER VIZBILL ###`);
+        if (osProfile.major === 6 && osProfile.minorRange === 'legacy') {
+            L.push(`# PERHATIAN ROS v6.0-v6.43: OpenVPN server mewajibkan TLS 1.2 (baru tersedia di ROS 6.44+). Jika gagal konek, upgrade ke 6.49.x atau pakai mode IP Publik.`);
+        }
         L.push(`/system scheduler rem [find name~"apm2failovervpn"];`);
         L.push(`/system scheduler rem [find name~"vizbillfailovervpn"];`);
         L.push(`/interface l2tp-client remove [find name~"APM2-VPN"];`);
@@ -414,6 +497,7 @@ export function buildRouterOsScript({
     const script = L.join('\n');
     return force ? buildForceRouterScript({ script, nas: nasItem, osVersion }) : script;
 }
+
 // Force rebuild reserved integration entries only. Subscriber accounts and
 // profile/pool bindings are preserved; preflight errors stop the outer block.
 export function buildForceRouterScript({ script, nas, osVersion }) {
@@ -459,10 +543,7 @@ export function buildForceRouterScript({ script, nas, osVersion }) {
             const upsert = ':if ([:len ' + selector + '] = 0) do={ ' + menu + ' add name=' + quote(name) + ' ' + settings + ' } else={ ' + menu + ' set ' + selector + ' ' + settings + ' };';
             return indent + (parseWrap ? `[[:parse ${quote(upsert)}]]` : upsert);
         });
-    const versionPattern = profile.major === 6 ? '^6[.]'
-        : profile.messageAuth
-            ? '^7[.](1[5-9]|[2-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)'
-            : '^7[.]([0-9]|1[0-4])([.]|[a-z]| |$)';
+    const versionPattern = getVersionGuardPattern(osVersion);
     const vpnNames = quote('^VIZBILL-VPN-([0-9]+|BACKUP-L2TP)$');
     return [
         '# FORCE SCRIPT VIZBILL - HAPUS ENTRI INTEGRASI LAMA DAN PASANG KONFIGURASI BARU',

@@ -29,13 +29,26 @@ class RouterOsApiClient
         stream_set_timeout($socket, (int) ceil($resolvedTimeout) + 1);
         $this->socket = $socket;
 
-        $reply = $this->command('/login', ['name' => $user, 'password' => $password]);
-
-        // RouterOS < 6.43 mengembalikan challenge (=ret=) yang harus dijawab dengan MD5
-        $challenge = $reply['done']['ret'] ?? null;
-        if ($challenge) {
-            $response = '00' . md5(chr(0) . $password . pack('H*', $challenge));
-            $this->command('/login', ['name' => $user, 'response' => $response]);
+        try {
+            $reply = $this->command('/login', ['name' => $user, 'password' => $password]);
+            // RouterOS < 6.43 mengembalikan challenge (=ret=) yang harus dijawab dengan MD5
+            $challenge = $reply['done']['ret'] ?? null;
+            if ($challenge) {
+                $response = '00' . md5(chr(0) . $password . pack('H*', $challenge));
+                $this->command('/login', ['name' => $user, 'response' => $response]);
+            }
+        } catch (RuntimeException $e) {
+            // Beberapa RouterOS v6 lawas menolak parameter password langsung di /login pertama; fallback ke challenge kosong.
+            if (str_contains(strtolower($e->getMessage()), 'cannot log in') || str_contains(strtolower($e->getMessage()), 'invalid')) {
+                $legacyReply = $this->command('/login');
+                $challenge = $legacyReply['done']['ret'] ?? null;
+                if ($challenge) {
+                    $response = '00' . md5(chr(0) . $password . pack('H*', $challenge));
+                    $this->command('/login', ['name' => $user, 'response' => $response]);
+                    return;
+                }
+            }
+            throw $e;
         }
     }
 
