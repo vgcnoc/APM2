@@ -351,7 +351,7 @@ const submitHotspotCredentials = async () => {
 // Video Tutorial Modal Portal Pelanggan
 const showTutorialModal = ref(false);
 const tutorialVideoRef = ref(null);
-const tutorialVideoUrl = '/tutorials/tutorial-portal-pelanggan-vizbill.mp4?v=1';
+const tutorialVideoUrl = '/tutorials/tutorial-portal-pelanggan-vizbill.mp4?v=2';
 const tutorialDownloadUrl = '/my/tutorial/download';
 const tutorialChapters = [
     { stamp: '00:28', time: 27.97, label: '1. Login & Navigasi' },
