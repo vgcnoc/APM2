@@ -53,7 +53,11 @@ class HandleInertiaRequests extends Middleware
                                 'has_package' => !empty($customer->package_id),
                             ];
                         }
-                    } elseif ($user->role === 'reseller' || $loginPortal === 'reseller') {
+                    } elseif (
+                        in_array(strtolower(trim((string) $user->role)), ['reseller', 'biller'], true)
+                        || $loginPortal === 'reseller'
+                        || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller']))
+                    ) {
                         $resellerRec = \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
                         $customer = \App\Models\Customer::withoutGlobalScopes()
                             ->where('user_id', $user->id)

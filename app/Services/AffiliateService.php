@@ -1012,13 +1012,21 @@ class AffiliateService
         return Customer::where('sales_id', $user->id)
             ->notPureReseller()
             ->whereHas('invoices', function ($q) use ($overdueOnly, $todayEnd) {
-                $q->whereIn('status', ['unpaid', 'partial']);
+                $q->whereIn('status', ['unpaid', 'partial', 'overdue'])
+                  ->where('is_reseller_balance', false)
+                  ->where(function ($mq) {
+                      $mq->whereNull('invoice_number')->orWhere('invoice_number', 'not like', 'INV-MIG-%');
+                  });
                 if ($overdueOnly) {
                     $q->whereNotNull('due_date')->where('due_date', '<=', $todayEnd);
                 }
             })
             ->with(['package', 'invoices' => function ($q) use ($overdueOnly, $todayEnd) {
-                $q->whereIn('status', ['unpaid', 'partial']);
+                $q->whereIn('status', ['unpaid', 'partial', 'overdue'])
+                  ->where('is_reseller_balance', false)
+                  ->where(function ($mq) {
+                      $mq->whereNull('invoice_number')->orWhere('invoice_number', 'not like', 'INV-MIG-%');
+                  });
                 if ($overdueOnly) {
                     $q->whereNotNull('due_date')->where('due_date', '<=', $todayEnd);
                 }

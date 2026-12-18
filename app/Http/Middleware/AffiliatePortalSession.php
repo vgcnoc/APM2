@@ -14,7 +14,26 @@ class AffiliatePortalSession
             return $next($request);
         }
 
-        if ($request->routeIs('affiliate.*', 'logout', 'profile.password.update')) {
+        if ($request->routeIs('affiliate.*', 'logout', 'profile.password.update', 'switch-portal.staff')) {
+            return $next($request);
+        }
+
+        // Mitra reseller/biller aktif yang merangkap role sales/affiliate tetap diizinkan mengakses Client Area & Vouchers
+        if (AffiliateService::isResellerPartner($request->user()) && $request->routeIs(
+            'client-area.*',
+            'vouchers.index',
+            'vouchers.store',
+            'vouchers.online',
+            'vouchers.offline',
+            'vouchers.expired',
+            'vouchers.print',
+            'vouchers.toggle-status',
+            'vouchers.kick',
+            'vouchers.renew',
+            'vouchers.settle-kasbon',
+            'vouchers.assign-buyer',
+            'payment-gateway.*'
+        )) {
             return $next($request);
         }
 

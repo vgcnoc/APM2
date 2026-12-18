@@ -155,7 +155,7 @@
             <div class="flex items-center gap-2 shrink-0 flex-wrap">
                 <!-- Bulk Delete Selected -->
                 <button 
-                    v-if="selectedVouchers.length > 0" 
+                    v-if="canDeleteExpired && selectedVouchers.length > 0" 
                     @click="bulkDelete" 
                     class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all animate-in fade-in"
                 >
@@ -165,7 +165,7 @@
 
                 <!-- Purge All Expired Button -->
                 <button 
-                    v-if="filteredData.length > 0 && selectedVouchers.length === 0" 
+                    v-if="canDeleteExpired && filteredData.length > 0 && selectedVouchers.length === 0" 
                     @click="purgeAllExpired" 
                     class="px-3.5 py-2 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-colors"
                     title="Bersihkan semua voucher expired dari sistem"
@@ -369,6 +369,7 @@
 
                                     <!-- Delete Button -->
                                     <button
+                                        v-if="canDeleteExpired"
                                         :id="`btn-delete-${row.id}`"
                                         @click="deleteVoucher(row)"
                                         class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-300 transition-colors shadow-2xs"
@@ -583,6 +584,7 @@
                         </button>
 
                         <button 
+                            v-if="canDeleteExpired"
                             @click="deleteVoucher(selectedDetailRow); showDetailModal = false"
                             class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-2xs"
                         >
@@ -776,6 +778,17 @@ const isClientArea = computed(() => {
 });
 
 const layoutComponent = computed(() => isClientArea.value ? ClientAreaLayout : AppLayout);
+
+const canDeleteExpired = computed(() => {
+    const u = page.props.auth?.user;
+    const role = String(u?.role || '').toLowerCase();
+    const spatieRoles = Array.isArray(u?.roles) ? u.roles : [];
+    const isAdmin = ['admin', 'super admin', 'superadmin', 'super-admin'].includes(role)
+        || spatieRoles.some(r => ['admin', 'super admin', 'superadmin', 'super-admin'].includes(String(typeof r === 'string' ? r : (r?.name || '')).toLowerCase()));
+    if (isAdmin && !isClientArea.value) return true;
+    const perms = Array.isArray(u?.permissions) ? u.permissions : [];
+    return perms.includes('vouchers_delete') || perms.includes('vouchers_free_delete');
+});
 
 const refreshing = ref(false);
 const search = ref('');

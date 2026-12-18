@@ -90,8 +90,18 @@ import { usePage } from '@inertiajs/vue3';
 
 const page = usePage();
 const layoutComponent = computed(() => {
-    return page.props.auth?.user?.role === 'reseller' || page.props.auth?.user?.role === 'customer' 
-        ? ClientAreaLayout 
+    const user = page.props.auth?.user;
+    const role = String(user?.role || '').toLowerCase();
+    const portal = String(user?.login_portal || '').toLowerCase();
+    const spatieRoles = Array.isArray(user?.roles) ? user.roles : [];
+    const hasResellerRole = spatieRoles.some(r => ['reseller', 'biller'].includes(String(typeof r === 'string' ? r : (r?.name || '')).toLowerCase()));
+    const hasAdmin = ['admin', 'super admin', 'superadmin', 'super-admin'].includes(role)
+        || spatieRoles.some(r => ['admin', 'super admin', 'superadmin', 'super-admin'].includes(String(typeof r === 'string' ? r : (r?.name || '')).toLowerCase()));
+
+    if (hasAdmin && portal !== 'reseller') return AppLayout;
+
+    return ['reseller', 'biller', 'customer'].includes(role) || hasResellerRole || portal === 'reseller'
+        ? ClientAreaLayout
         : AppLayout;
 });
 import DataTable from '@/Components/DataTable.vue';

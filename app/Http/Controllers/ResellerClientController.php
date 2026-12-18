@@ -153,7 +153,11 @@ class ResellerClientController extends Controller
      */
     private function isResellerActive(?Reseller $reseller): bool
     {
-        return (bool) ($reseller && $reseller->is_active && $reseller->status !== 'pending');
+        if (!$reseller || !$reseller->is_active) {
+            return false;
+        }
+
+        return !in_array(strtolower(trim((string) ($reseller->status ?? 'active'))), ['pending', 'rejected', 'suspended'], true);
     }
 
     /**
@@ -245,15 +249,18 @@ class ResellerClientController extends Controller
     /**
      * Dapatkan saluran pembayaran aktif untuk modal Top Up Saldo Mandiri.
      */
-    private function getTopUpPaymentChannels($user): array
+    private function getTopUpPaymentChannels($user, ?int $companyId = null, int $amount = 50000): array
     {
+        $targetCompanyId = $companyId ?: $user?->company_id;
         try {
-            $channels = app(\App\Services\PaymentGatewayService::class)->getAvailableChannels($user?->company_id);
+            $channels = app(\App\Services\PaymentGatewayService::class)->getAvailableChannels($targetCompanyId, max(10000, $amount));
             if (!empty($channels)) {
                 return array_values(array_map(fn ($ch) => [
                     'id' => $ch['code'],
                     'name' => $ch['name'],
                     'desc' => $ch['description'] ?? 'Pembayaran otomatis',
+                    'fee' => isset($ch['fee']) ? (int) $ch['fee'] : null,
+                    'group' => $ch['group'] ?? null,
                 ], $channels));
             }
         } catch (\Throwable $e) {
@@ -287,7 +294,9 @@ class ResellerClientController extends Controller
             ->where(function ($q) {
                 $q->whereNull('status')->orWhere('status', '!=', 'pending');
             })
-            ->where('tier', '!=', 'master')
+            ->where(function ($q) {
+                $q->whereNull('tier')->orWhere('tier', '!=', 'master');
+            })
             ->where(function ($q) use ($staffRoles) {
                 $q->whereDoesntHave('user')
                   ->orWhereHas('user', function ($u) use ($staffRoles) {
@@ -449,6 +458,11 @@ class ResellerClientController extends Controller
             ];
         }
 
+        $minDeposit = $reseller->isMaster()
+            ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000))
+            : (int) Setting::get('reseller_min_deposit', 20000);
+        $resellerCompanyId = (int) ($reseller->company_id ?: ($user->company_id ?: 1));
+
         return Inertia::render('ClientArea/Dashboard', [
             'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
             'is_master' => $reseller->isMaster(),
@@ -458,10 +472,10 @@ class ResellerClientController extends Controller
             'downlines' => $this->getDownlinesData($reseller),
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
-            'min_deposit' => $reseller->isMaster() ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000)) : (int) Setting::get('reseller_min_deposit', 20000),
+            'min_deposit' => $minDeposit,
             'override_fee_amount' => $this->resolveOverrideFee($reseller),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
-            'payment_channels' => $this->getTopUpPaymentChannels($user),
+            'payment_channels' => $this->getTopUpPaymentChannels($user, $resellerCompanyId, $minDeposit),
             'vouchers' => $vouchers,
             'profiles' => $profiles,
             'income' => $income,
@@ -542,6 +556,11 @@ class ResellerClientController extends Controller
             'total_count' => (int) ResellerTransaction::where('reseller_id', $reseller->id)->count(),
         ];
 
+        $minDeposit = $reseller->isMaster()
+            ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000))
+            : (int) Setting::get('reseller_min_deposit', 20000);
+        $resellerCompanyId = (int) ($reseller->company_id ?: ($user->company_id ?: 1));
+
         return Inertia::render('ClientArea/Billing', [
             'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
             'is_master' => $reseller->isMaster(),
@@ -550,10 +569,10 @@ class ResellerClientController extends Controller
             'downlines' => $this->getDownlinesData($reseller),
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? $txSummary['total_royalty'] : 0,
-            'min_deposit' => $reseller->isMaster() ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000)) : (int) Setting::get('reseller_min_deposit', 20000),
+            'min_deposit' => $minDeposit,
             'override_fee_amount' => $this->resolveOverrideFee($reseller),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
-            'payment_channels' => $this->getTopUpPaymentChannels($user),
+            'payment_channels' => $this->getTopUpPaymentChannels($user, $resellerCompanyId, $minDeposit),
             'invoices' => $invoices,
             'transactions' => $transactions,
             'tx_summary' => $txSummary,
@@ -595,8 +614,8 @@ class ResellerClientController extends Controller
             ]);
         }
         
-        // Validasi hak akses profil voucher reseller
-        if ($user->voucherProfiles()->exists() && !$user->voucherProfiles()->where('voucher_profiles.id', $profile->id)->exists()) {
+        // Validasi hak akses profil voucher reseller (pivot + fallback allowed_voucher_profile_ids)
+        if (!VoucherProfile::isAllowedForResellerUser($user, (int) $profile->id)) {
             return redirect()->back()->withErrors([
                 'error' => "Akun Anda tidak memiliki hak akses untuk menjual profil voucher '{$profile->name}'."
             ]);
@@ -727,7 +746,7 @@ class ResellerClientController extends Controller
 
         try {
             \DB::transaction(function () use ($reseller, $totalCost, $costPerVoucher, $margin, $validated, $profile, $vouchers) {
-                $lockedReseller = \App\Models\Reseller::lockForUpdate()->find($reseller->id);
+                $lockedReseller = \App\Models\Reseller::withoutGlobalScopes()->lockForUpdate()->find($reseller->id);
                 if ($lockedReseller->balance < $totalCost) {
                     throw new \Exception('Saldo Anda tidak mencukupi untuk generate ' . $validated['qty'] . ' voucher.');
                 }
@@ -774,6 +793,9 @@ class ResellerClientController extends Controller
         $user = auth()->user();
         $reseller = $this->getOrCreateReseller($user);
         if (!$reseller) {
+            if ($user->customer) {
+                return redirect()->route('customer-area.dashboard');
+            }
             return redirect()->route('dashboard')->with('error', 'Akun Anda tidak memiliki hak akses sebagai reseller.');
         }
 
@@ -819,6 +841,11 @@ class ResellerClientController extends Controller
                 return $this->resolvePackageResellerFee($p->customer, (float) $p->amount, $feeConfig);
             });
 
+        $minDeposit = $reseller->isMaster()
+            ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000))
+            : (int) Setting::get('reseller_min_deposit', 20000);
+        $resellerCompanyId = (int) ($reseller->company_id ?: ($user->company_id ?: 1));
+
         return Inertia::render('ClientArea/Biller', [
             'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
             'is_master' => $reseller->isMaster(),
@@ -827,13 +854,13 @@ class ResellerClientController extends Controller
             'downlines' => $this->getDownlinesData($reseller),
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
-            'min_deposit' => $reseller->isMaster() ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000)) : (int) Setting::get('reseller_min_deposit', 20000),
+            'min_deposit' => $minDeposit,
             'biller_fee_mode' => $feeConfig['mode'],
             'biller_default_fee' => $feeConfig['default_package_fee'],
             'biller_admin_fee' => $feeConfig['effective_admin_fee'],
             'override_fee_amount' => $this->resolveOverrideFee($reseller),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
-            'payment_channels' => $this->getTopUpPaymentChannels($user),
+            'payment_channels' => $this->getTopUpPaymentChannels($user, $resellerCompanyId, $minDeposit),
             'recentPayments' => $recentPayments,
             'totalTransactionsAmount' => $totalTransactionsAmount,
             'totalTransactionsCount' => $totalTransactionsCount,
@@ -1191,7 +1218,8 @@ class ResellerClientController extends Controller
             // Lock kedua akun reseller secara deterministik berdasarkan urutan ID agar bebas deadlock & race condition
             $firstId = min((int) $reseller->id, $targetId);
             $secondId = max((int) $reseller->id, $targetId);
-            $lockedRows = Reseller::with(['customer', 'user'])
+            $lockedRows = Reseller::withoutGlobalScopes()
+                ->with(['customer', 'user'])
                 ->whereIn('id', [$firstId, $secondId])
                 ->orderBy('id')
                 ->lockForUpdate()

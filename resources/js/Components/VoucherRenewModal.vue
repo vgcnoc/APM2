@@ -62,7 +62,7 @@
                             class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                         >
                             <option v-for="p in availableProfiles" :key="p.id" :value="p.id">
-                                {{ p.name }} ({{ p.duration || '-' }}) - Rp {{ formatRupiah(p.price) }}
+                                {{ p.name }} ({{ p.duration || '-' }}) - {{ isResellerPortal ? ('Modal Rp ' + formatRupiah(Math.max(0, Number(p.price || 0) - Number(p.fee_reseller || 0)))) : ('Rp ' + formatRupiah(p.price)) }}
                             </option>
                         </select>
                         <p v-if="form.errors.voucher_profile_id" class="text-[11px] text-rose-500 font-semibold mt-1">

@@ -167,8 +167,8 @@
                     <option value="available">Tersedia</option>
                     <option value="used">Digunakan</option>
                     <option v-if="!isReseller" value="kasbon">⏳ Kasbon / Belum Lunas</option>
-                    <option v-if="can('voucher_free_filter_connection')" value="online">🟢 Sesi Online</option>
-                    <option v-if="can('voucher_free_filter_connection')" value="offline">🔴 Sesi Offline</option>
+                    <option value="online">🟢 Sesi Online</option>
+                    <option value="offline">🔴 Sesi Offline</option>
                     <option value="expired">Expired</option>
                 </select>
 
@@ -462,6 +462,7 @@
                                         <span>{{ voucher.buyer_name ? 'Kirim WA' : '+ Nama/WA' }}</span>
                                     </button>
                                     <button 
+                                        v-if="isClientArea || can('voucher_monitoring_btn_toggle') || can('menu_vouchers')"
                                         @click="toggleStatus(voucher)" 
                                         :disabled="toggling === voucher.id"
                                         :class="voucher.is_active ? 'text-orange-600 hover:text-orange-900' : 'text-emerald-600 hover:text-emerald-900'"
@@ -750,7 +751,7 @@
                                             💳
                                         </div>
                                         <div>
-                                            <p class="text-xs font-bold text-slate-900 dark:text-slate-100">{{ currentReseller?.customer?.name || $page.props.auth.user.name }}</p>
+                                            <p class="text-xs font-bold text-slate-900 dark:text-slate-100">{{ currentReseller?.outlet_name || currentReseller?.customer?.name || $page.props.auth.user.name }}</p>
                                             <p class="text-[10px] text-indigo-700 dark:text-indigo-300">Biaya otomatis memotong Saldo Reseller</p>
                                         </div>
                                     </div>
@@ -925,7 +926,7 @@
                                         💳
                                     </div>
                                     <div>
-                                        <p class="text-xs font-bold text-slate-900 dark:text-slate-100">Akun: {{ currentReseller?.customer?.name || $page.props.auth.user.name }}</p>
+                                        <p class="text-xs font-bold text-slate-900 dark:text-slate-100">Akun: {{ currentReseller?.outlet_name || currentReseller?.customer?.name || $page.props.auth.user.name }}</p>
                                         <p class="text-[11px] text-indigo-700 dark:text-indigo-300 font-medium">Pembayaran batch otomatis memotong Saldo Reseller Anda</p>
                                     </div>
                                 </div>

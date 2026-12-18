@@ -1111,13 +1111,14 @@ _Terima kasih atas pembayaran Anda. Simpan bukti ini sebagai tanda terima sah._`
 // Top Up Modal State
 const showTopUpModal = ref(false);
 const showGuideAccordion = ref(false);
-const topUpForm = useForm({
-    amount: props.is_master ? Math.max(2000000, Number(props.min_deposit || 2000000)) : Math.max(20000, Number(props.min_deposit || 20000)),
-    channel: 'QRIS',
-});
 const effectiveMinDeposit = computed(() => {
     if (props.min_deposit && Number(props.min_deposit) > 0) return Number(props.min_deposit);
     return props.is_master ? 2000000 : 20000;
+});
+
+const topUpForm = useForm({
+    amount: effectiveMinDeposit.value,
+    channel: props.payment_channels?.[0]?.id || 'QRIS',
 });
 
 const effectiveMaxDeposit = computed(() => props.is_master ? 50000000 : 10000000);

@@ -103,7 +103,7 @@ Route::middleware(['auth'])->group(function () {
     // Switch kembali ke panel Admin / Staf untuk admin yang sedang login sebagai reseller
     Route::get('/switch-portal/staff', function (\Illuminate\Http\Request $request) {
         $user = auth()->user();
-        if (!$user || !($user->isAdmin() || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin'])))) {
+        if (!$user || !($user->isAdmin() || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin'])))) {
             abort(403);
         }
         $request->session()->forget('login_portal');

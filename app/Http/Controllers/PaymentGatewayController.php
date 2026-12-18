@@ -92,7 +92,7 @@ class PaymentGatewayController extends Controller
             'channel' => 'nullable|string|max:30',
         ]);
 
-        $invoice = Invoice::with('customer.reseller')->findOrFail($validated['invoice_id']);
+        $invoice = Invoice::withoutGlobalScopes()->with('customer.reseller')->findOrFail($validated['invoice_id']);
         $this->authorizeInvoiceAccess($request, $invoice);
 
         if ($invoice->status === 'cancelled') {
@@ -139,14 +139,19 @@ class PaymentGatewayController extends Controller
     public function topUpReseller(Request $request)
     {
         $user = auth()->user();
-        $reseller = Reseller::where('user_id', $user->id)->first()
-            ?: ($user->customer?->reseller);
+        $reseller = Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
+        if (!$reseller) {
+            $customer = \App\Models\Customer::withoutGlobalScopes()->where('user_id', $user->id)->first(['id']);
+            if ($customer) {
+                $reseller = Reseller::withoutGlobalScopes()->where('customer_id', $customer->id)->first();
+            }
+        }
 
         if (!$reseller) {
             return back()->with('error', 'Akun Anda tidak terdaftar sebagai reseller.');
         }
 
-        if (!$reseller->is_active || $reseller->status === 'pending') {
+        if (!$reseller->is_active || in_array(strtolower((string) $reseller->status), ['pending', 'rejected', 'suspended'], true)) {
             return back()->with('error', 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.');
         }
 
@@ -157,15 +162,26 @@ class PaymentGatewayController extends Controller
         $maxDeposit = $reseller->isMaster() ? 50000000 : 10000000;
 
         $validated = $request->validate([
-            'amount' => "required|numeric|min:{$minDeposit}|max:{$maxDeposit}",
-            'channel' => 'nullable|string|max:20',
+            'amount' => "required|integer|min:{$minDeposit}|max:{$maxDeposit}",
+            'channel' => 'nullable|string|max:30',
         ], [
+            'amount.integer' => 'Nominal pengisian saldo harus berupa bilangan bulat Rupiah.',
             'amount.min' => 'Minimal pengisian saldo untuk ' . ($reseller->isMaster() ? 'Master Biller' : 'Mitra Loket') . ' adalah Rp ' . number_format($minDeposit, 0, ',', '.') . '.',
             'amount.max' => 'Maksimal pengisian saldo per transaksi adalah Rp ' . number_format($maxDeposit, 0, ',', '.') . '.',
         ]);
 
-        $channels = $this->pgService->getAvailableChannels($user->company_id, (int) round((float) $validated['amount']));
-        $channel = $validated['channel'] ?: ($channels[0]['code'] ?? 'BRIVA');
+        $resellerCompanyId = (int) ($reseller->company_id ?: ($user->company_id ?: 1));
+        $channels = $this->pgService->getAvailableChannels($resellerCompanyId, (int) $validated['amount']);
+        $allowedCodes = collect($channels)->pluck('code')->map(fn ($c) => strtoupper(trim((string) $c)))->filter()->values()->all();
+        $requestedChannel = !empty($validated['channel']) ? strtoupper(trim((string) $validated['channel'])) : null;
+
+        if ($requestedChannel !== null && !empty($allowedCodes) && !in_array($requestedChannel, $allowedCodes, true)) {
+            return back()->withErrors([
+                'channel' => "Saluran pembayaran '{$requestedChannel}' sedang tidak aktif atau tidak tersedia.",
+            ])->withInput();
+        }
+
+        $channel = $requestedChannel ?: ($channels[0]['code'] ?? 'BRIVA');
 
         try {
             $result = $this->pgService->createResellerTopUp($reseller, (float) $validated['amount'], $channel);
@@ -185,7 +201,7 @@ class PaymentGatewayController extends Controller
         }
 
         // Redirect langsung ke halaman pembayaran untuk invoice yang baru dibuat
-        $invoiceId = $result['invoice_id'] ?? (!empty($result['reference']) ? Invoice::where('payment_ref', $result['reference'])->value('id') : null);
+        $invoiceId = $result['invoice_id'] ?? (!empty($result['reference']) ? Invoice::withoutGlobalScopes()->where('payment_ref', $result['reference'])->value('id') : null);
         if ($invoiceId) {
             return redirect()->route('payment-gateway.pay', $invoiceId);
         }
@@ -322,10 +338,11 @@ class PaymentGatewayController extends Controller
     /**
      * Halaman Pembayaran / Checkout (User Terautentikasi)
      */
-    public function pay(Request $request, Invoice $invoice)
+    public function pay(Request $request, int $invoice)
     {
-        $this->authorizeInvoiceAccess($request, $invoice);
-        return $this->renderPayPage($request, $invoice, false);
+        $inv = Invoice::withoutGlobalScopes()->findOrFail($invoice);
+        $this->authorizeInvoiceAccess($request, $inv);
+        return $this->renderPayPage($request, $inv, false);
     }
 
     /**
@@ -422,9 +439,11 @@ class PaymentGatewayController extends Controller
     /**
      * Cek status pembayaran langsung ke API Payment Gateway (Duitku /transactionStatus)
      */
-    public function checkStatus(Request $request, Invoice $invoice)
+    public function checkStatus(Request $request, int $invoice)
     {
-        $this->authorizeInvoiceAccess($request, $invoice);
+        $inv = Invoice::withoutGlobalScopes()->findOrFail($invoice);
+        $this->authorizeInvoiceAccess($request, $inv);
+        $invoice = $inv;
         if ($invoice->status === 'cancelled') {
             if ($request->wantsJson()) {
                 return response()->json(['paid' => false, 'status' => 'CANCELLED', 'message' => 'Tagihan ini telah dibatalkan.'], 422);
@@ -566,7 +585,8 @@ class PaymentGatewayController extends Controller
         Log::info('[PaymentGateway Webhook] Received:', $request->all());
 
         $data = $request->all();
-        $refCandidate = $data['reference'] ?? $request->reference ?? $request->transaction_id ?? $request->pay_id ?? $request->trx_id ?? null;
+        $nestedData = is_array($data['data'] ?? null) ? $data['data'] : [];
+        $refCandidate = $data['reference'] ?? $request->reference ?? $request->transaction_id ?? $request->pay_id ?? $request->trx_id ?? ($nestedData['id'] ?? null) ?? ($data['id'] ?? null);
         $orderCandidate = $data['merchantOrderId'] ?? $data['merchant_ref'] ?? $request->order_id ?? $request->external_id ?? $request->unique_code ?? null;
         $companyId = null;
 

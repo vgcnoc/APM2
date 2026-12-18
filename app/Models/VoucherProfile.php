@@ -120,6 +120,18 @@ class VoucherProfile extends Model
             ->get();
     }
 
+    /**
+     * Cek apakah sebuah ID profil voucher boleh dijual oleh akun reseller tertentu.
+     */
+    public static function isAllowedForResellerUser(?User $user, int $profileId): bool
+    {
+        if (!$user || $profileId <= 0) {
+            return false;
+        }
+
+        return static::allowedForResellerUser($user)->contains('id', $profileId);
+    }
+
     protected $appends = [
         'reseller_buy_price',
         'reseller_margin',

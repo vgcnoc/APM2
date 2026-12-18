@@ -77,8 +77,8 @@ class AuthController extends Controller
 
             // 2. Portal Mitra Biller & Reseller
             if ($portal === 'reseller') {
-                $canAccessReseller = in_array($userRole, ['reseller', 'admin', 'superadmin', 'super admin', 'super-admin'], true)
-                    || (method_exists($user, 'hasRole') && ($user->hasRole('reseller') || $user->hasRole('admin') || $user->hasRole('super admin') || $user->hasRole('super-admin')))
+                $canAccessReseller = in_array($userRole, ['reseller', 'biller', 'admin', 'superadmin', 'super admin', 'super-admin'], true)
+                    || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller', 'admin', 'super admin', 'superadmin', 'super-admin']))
                     || \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists();
 
                 if (!$canAccessReseller) {
@@ -135,8 +135,8 @@ class AuthController extends Controller
                 $isStaff = in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
                     || (method_exists($user, 'hasRole') && ($user->hasRole('admin') || $user->hasRole('super admin')));
 
-                $isReseller = ($userRole === 'reseller')
-                    || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
+                $isReseller = in_array($userRole, ['reseller', 'biller'], true)
+                    || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller']))
                     || \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->exists();
 
                 // OPSI A: Jika akun adalah Reseller murni (tidak berlangganan paket internet rumah), tolak login di portal pelanggan
@@ -194,8 +194,8 @@ class AuthController extends Controller
             $isEmployeeResigned = $employee && ($employee->status === 'resigned');
             $isEmployeeActive = $employee && ($employee->status === 'active' || empty($employee->status));
 
-            $isReseller = ($userRole === 'reseller')
-                || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))
+            $isReseller = in_array($userRole, ['reseller', 'biller'], true)
+                || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller']))
                 || \App\Models\Reseller::where('user_id', $user->id)->exists();
 
             $isCustomer = ($userRole === 'customer')

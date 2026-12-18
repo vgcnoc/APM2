@@ -77,9 +77,8 @@ class DashboardController extends Controller
         );
 
         if (!$isAdminOrStaff && auth()->check() && (
-            auth()->user()->role === 'reseller' || 
-            auth()->user()->role === 'customer' || 
-            (method_exists(auth()->user(), 'hasRole') && (auth()->user()->hasRole('customer') || auth()->user()->hasRole('reseller')))
+            in_array(strtolower(trim((string) auth()->user()->role)), ['reseller', 'biller', 'customer'], true) ||
+            (method_exists(auth()->user(), 'hasAnyRole') && auth()->user()->hasAnyRole(['customer', 'reseller', 'biller']))
         )) {
             $user = auth()->user();
             $customer = $user->customer ?: \App\Models\Customer::where('user_id', $user->id)->first();
@@ -98,10 +97,10 @@ class DashboardController extends Controller
             }
 
             // Fallback to role-based routing if no record found
-            if ($user->role === 'reseller' || (method_exists($user, 'hasRole') && $user->hasRole('reseller'))) {
+            if (in_array(strtolower(trim((string) $user->role)), ['reseller', 'biller'], true) || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['reseller', 'biller']))) {
                 return redirect()->route('client-area.dashboard');
             }
-            if ($user->role === 'customer' || (method_exists($user, 'hasRole') && $user->hasRole('customer'))) {
+            if (strtolower(trim((string) $user->role)) === 'customer' || (method_exists($user, 'hasRole') && $user->hasRole('customer'))) {
                 return redirect()->route('customer-area.dashboard');
             }
         }

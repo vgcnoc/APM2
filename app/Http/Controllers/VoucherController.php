@@ -399,7 +399,11 @@ class VoucherController extends Controller
      */
     public static function checkAndExpireVouchers(bool $force = true): int
     {
-        if (!$force && !\Illuminate\Support\Facades\Cache::add('vouchers:auto_expire_check_lock', 1, 45)) {
+        $lockCompany = session('active_company_id');
+        if (!$lockCompany || $lockCompany === 'all') {
+            $lockCompany = auth()->user()?->company_id ?: 'global';
+        }
+        if (!$force && !\Illuminate\Support\Facades\Cache::add("vouchers:auto_expire_check_lock:{$lockCompany}", 1, 45)) {
             return 0;
         }
 
@@ -591,16 +595,32 @@ class VoucherController extends Controller
         // Jalankan pengecekan voucher expired terlebih dahulu (dithrottle 45s pada GET)
         self::checkAndExpireVouchers(false);
 
-        // Online Usernames dari RADIUS
+        // Online Usernames dari RADIUS (normalisasi lowercase + trim + tanpa @realm)
         $onlineUsernames = (function() {
             try {
-                return \App\Models\Radius\RadAcct::online()->pluck('username')->toArray();
+                $raw = \App\Models\Radius\RadAcct::online()->pluck('username')->toArray();
+                $norm = [];
+                foreach ($raw as $u) {
+                    $clean = trim((string) $u);
+                    if ($clean === '') {
+                        continue;
+                    }
+                    $norm[] = $clean;
+                    $norm[] = strtolower($clean);
+                    $atPos = strpos($clean, '@');
+                    if ($atPos !== false && $atPos > 0) {
+                        $base = substr($clean, 0, $atPos);
+                        $norm[] = $base;
+                        $norm[] = strtolower($base);
+                    }
+                }
+                return array_values(array_unique($norm));
             } catch (\Exception $e) {
                 return [];
             }
         })();
 
-        $query = Voucher::with(['profile', 'reseller.customer.areaModel', 'customer.areaModel']);
+        $query = Voucher::with(['profile', 'reseller.customer.areaModel', 'reseller.user', 'customer.areaModel']);
         $this->applyPaidVoucherFilter($query);
 
         if ($request->filled('profile_id')) {
@@ -609,13 +629,21 @@ class VoucherController extends Controller
 
         if ($request->filled('status')) {
             if ($request->status === 'online') {
-                $query->whereIn('vouchers.username', $onlineUsernames);
+                if (empty($onlineUsernames)) {
+                    $query->whereRaw('1 = 0');
+                } else {
+                    $lowerOnline = array_values(array_unique(array_map('strtolower', $onlineUsernames)));
+                    $query->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(COALESCE(vouchers.username, "")))'), $lowerOnline);
+                }
             } elseif ($request->status === 'offline') {
-                $query->where('vouchers.status', 'used')
-                    ->where(function ($q) use ($onlineUsernames) {
-                        $q->whereNotIn('vouchers.username', $onlineUsernames)
+                $query->where('vouchers.status', 'used');
+                if (!empty($onlineUsernames)) {
+                    $lowerOnline = array_values(array_unique(array_map('strtolower', $onlineUsernames)));
+                    $query->where(function ($q) use ($lowerOnline) {
+                        $q->whereNotIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(COALESCE(vouchers.username, "")))'), $lowerOnline)
                           ->orWhereNull('vouchers.username');
                     });
+                }
             } elseif ($request->status === 'kasbon') {
                 $query->where('vouchers.payment_method', 'kasbon')
                     ->whereNull('vouchers.kasbon_paid_at');
@@ -758,17 +786,17 @@ class VoucherController extends Controller
             })
             ->count();
 
-        // Nominal omset dari voucher terpakai / terjual (berbayar)
+        // Nominal omset dari voucher terpakai / terjual (berbayar) - prioritaskan snapshot sell_price
         $totalNominalUsed = (float) (clone $statsBase)->where('vouchers.status', 'used')
             ->where('vouchers.is_free', false)
-            ->join('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
-            ->sum('voucher_profiles.price');
+            ->leftJoin('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
+            ->sum(\Illuminate\Support\Facades\DB::raw('COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0)'));
 
-        // Nominal potensi dari voucher yang tersedia (berbayar)
+        // Nominal potensi dari voucher yang tersedia (berbayar) - prioritaskan snapshot sell_price
         $totalNominalAvailable = (float) (clone $statsBase)->where('vouchers.status', 'available')
             ->where('vouchers.is_free', false)
-            ->join('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
-            ->sum('voucher_profiles.price');
+            ->leftJoin('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
+            ->sum(\Illuminate\Support\Facades\DB::raw('COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0)'));
 
         $stats = [
             'total' => $totalCount,
@@ -801,35 +829,42 @@ class VoucherController extends Controller
             'onlineUsernames' => $onlineUsernames,
             'usageStats' => (function() use ($vouchers) {
                 try {
-                    $usernames = $vouchers->pluck('username')->filter()->unique()->values()->toArray();
-                    if (empty($usernames)) return (object)[];
+                    $rawUsernames = $vouchers->pluck('username')->filter()->unique()->values()->all();
+                    $lowerUsernames = array_values(array_unique(array_map(fn ($u) => strtolower(trim((string) $u)), $rawUsernames)));
+                    if (empty($lowerUsernames)) return (object)[];
 
                     $stats = [];
                     $nowTs = now();
-                    $records = \App\Models\Radius\RadAcct::whereIn('username', $usernames)
+                    $records = \App\Models\Radius\RadAcct::whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(username))'), $lowerUsernames)
                         ->select(['username', 'acctstarttime', 'acctstoptime', 'acctsessiontime'])
                         ->toBase()
                         ->get();
 
+                    $normMap = [];
+                    foreach ($rawUsernames as $ru) {
+                        $normMap[strtolower(trim((string) $ru))] = $ru;
+                    }
+
                     foreach ($records as $record) {
-                        $user = $record->username;
-                        if (!isset($stats[$user])) {
-                            $stats[$user] = (object)[
-                                'first_login' => null,
-                                'total_time' => 0,
-                            ];
-                        }
-
-                        if ($record->acctstarttime) {
-                            if (!$stats[$user]->first_login || $record->acctstarttime < $stats[$user]->first_login) {
-                                $stats[$user]->first_login = $record->acctstarttime;
+                        $lKey = strtolower(trim((string) $record->username));
+                        $keys = array_values(array_unique(array_filter([$record->username, $normMap[$lKey] ?? null, $lKey])));
+                        foreach ($keys as $k) {
+                            if (!isset($stats[$k])) {
+                                $stats[$k] = (object)[
+                                    'first_login' => null,
+                                    'total_time' => 0,
+                                ];
                             }
-                        }
-
-                        if (is_null($record->acctstoptime) && $record->acctstarttime) {
-                            $stats[$user]->total_time += max(0, $nowTs->diffInSeconds(\Carbon\Carbon::parse($record->acctstarttime)));
-                        } else {
-                            $stats[$user]->total_time += (int) ($record->acctsessiontime ?? 0);
+                            if ($record->acctstarttime) {
+                                if (!$stats[$k]->first_login || $record->acctstarttime < $stats[$k]->first_login) {
+                                    $stats[$k]->first_login = $record->acctstarttime;
+                                }
+                            }
+                            if (is_null($record->acctstoptime) && $record->acctstarttime) {
+                                $stats[$k]->total_time += max(0, $nowTs->diffInSeconds(\Carbon\Carbon::parse($record->acctstarttime)));
+                            } else {
+                                $stats[$k]->total_time += (int) ($record->acctsessiontime ?? 0);
+                            }
                         }
                     }
 
@@ -1482,13 +1517,25 @@ class VoucherController extends Controller
         return $reseller;
     }
 
+    private function hasAdminPrivileges($user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+        $adminRoles = ['admin', 'super admin', 'superadmin', 'super-admin', 'demo'];
+        $role = strtolower(trim((string) ($user->role ?? '')));
+        return $user->isAdmin()
+            || in_array($role, $adminRoles, true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole($adminRoles));
+    }
+
     private function isResellerPortalActor($user, ?bool $isAdminLike = null): bool
     {
         if (!$user) {
             return false;
         }
 
-        $isAdminLike ??= ($user->isAdmin() || in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo']));
+        $isAdminLike ??= $this->hasAdminPrivileges($user);
         $userRole = strtolower(trim((string) ($user->role ?? '')));
 
         if (session('login_portal') === 'reseller') {
@@ -1545,14 +1592,19 @@ class VoucherController extends Controller
                 || session('login_portal') === 'reseller';
 
             if ($isAdminLike || $isResellerRole) {
+                $masterOverrides = $isAdminLike ? [
+                    'tier' => 'master',
+                    'can_sell_vouchers' => true,
+                    'can_pay_bills' => true,
+                ] : [];
                 $reseller = \App\Models\Reseller::withoutGlobalScopes()->firstOrCreate(
                     ['user_id' => $user->id],
-                    [
+                    array_merge([
                         'company_id' => $user->company_id ?: 1,
                         'customer_id' => $user->customer?->id ?? null,
                         'balance' => $isAdminLike ? 5000000 : 0,
                         'is_active' => true,
-                    ]
+                    ], $masterOverrides)
                 );
             }
         }
@@ -1693,7 +1745,7 @@ class VoucherController extends Controller
             if ($isResellerUser && $profile->price <= 0) {
                 return redirect()->back()->withErrors(['voucher_profile_id' => 'Paket voucher gratis tidak dapat dijual oleh reseller.'])->withInput();
             }
-            if ($isResellerUser && $user->voucherProfiles()->exists() && !$user->voucherProfiles()->where('voucher_profiles.id', $profile->id)->exists()) {
+            if ($isResellerUser && !VoucherProfile::isAllowedForResellerUser($user, (int) $profile->id)) {
                 return redirect()->back()->withErrors(['voucher_profile_id' => "Akun Anda tidak memiliki hak akses untuk menjual profil voucher '{$profile->name}'."])->withInput();
             }
             if ($profile->price <= 0) {
@@ -1837,7 +1889,7 @@ class VoucherController extends Controller
         if ($isResellerUser && $profile->price <= 0) {
             return redirect()->back()->withErrors(['voucher_profile_id' => 'Paket voucher gratis tidak dapat dijual oleh reseller.'])->withInput();
         }
-        if ($isResellerUser && $user->voucherProfiles()->exists() && !$user->voucherProfiles()->where('voucher_profiles.id', $profile->id)->exists()) {
+        if ($isResellerUser && !VoucherProfile::isAllowedForResellerUser($user, (int) $profile->id)) {
             return redirect()->back()->withErrors(['voucher_profile_id' => "Akun Anda tidak memiliki hak akses untuk menjual profil voucher '{$profile->name}'."])->withInput();
         }
         if ($profile->price <= 0) {
@@ -2123,14 +2175,48 @@ class VoucherController extends Controller
         return redirect()->back()->with('success', $result['message']);
     }
 
+    private function authorizeVoucherMutation($user, Voucher $voucher, array $staffPermissions = ['menu_vouchers'], string $forbiddenMsg = 'Anda tidak memiliki hak akses untuk mengubah voucher ini.'): void
+    {
+        if (!$user) {
+            abort(403, $forbiddenMsg);
+        }
+
+        $isAdminLike = $this->hasAdminPrivileges($user);
+        $inResellerPortal = session('login_portal') === 'reseller';
+        $hasStaffPerm = $isAdminLike;
+        if (!$hasStaffPerm) {
+            foreach ($staffPermissions as $perm) {
+                if ($user->can($perm)) {
+                    $hasStaffPerm = true;
+                    break;
+                }
+            }
+        }
+
+        if ($hasStaffPerm && !$inResellerPortal) {
+            return;
+        }
+
+        $actorReseller = $this->resolveActorReseller($user);
+        if (
+            !$actorReseller
+            || !$actorReseller->is_active
+            || in_array(strtolower((string) ($actorReseller->status ?? 'active')), ['pending', 'rejected', 'suspended'], true)
+            || !$actorReseller->canSellVouchers()
+            || (int) $voucher->reseller_id !== (int) $actorReseller->id
+        ) {
+            abort(403, $forbiddenMsg);
+        }
+    }
+
     public function toggleStatus(Voucher $voucher)
     {
-        $user = auth()->user();
-        $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo']));
-        $actorReseller = $this->resolveActorReseller($user);
-        if (!$isAdminLike && (!$actorReseller || (int) $voucher->reseller_id !== (int) $actorReseller->id)) {
-            abort(403, 'Anda tidak memiliki hak akses untuk mengubah status voucher ini.');
-        }
+        $this->authorizeVoucherMutation(
+            auth()->user(),
+            $voucher,
+            ['menu_vouchers', 'menu_vouchers_monitoring', 'voucher_monitoring_btn_toggle'],
+            'Anda tidak memiliki hak akses untuk mengubah status voucher ini.'
+        );
 
         $voucher->is_active = !$voucher->is_active;
         $voucher->save(); // This triggers Radius sync via VoucherObserver
@@ -2176,12 +2262,12 @@ class VoucherController extends Controller
 
     public function assignBuyer(Request $request, Voucher $voucher)
     {
-        $user = auth()->user();
-        $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo']));
-        $actorReseller = $this->resolveActorReseller($user);
-        if (!$isAdminLike && (!$actorReseller || (int) $voucher->reseller_id !== (int) $actorReseller->id)) {
-            abort(403, 'Anda tidak memiliki hak akses untuk mengubah voucher ini.');
-        }
+        $this->authorizeVoucherMutation(
+            auth()->user(),
+            $voucher,
+            ['menu_vouchers', 'menu_vouchers_monitoring'],
+            'Anda tidak memiliki hak akses untuk mengubah voucher ini.'
+        );
 
         $validated = $request->validate([
             'buyer_name' => 'nullable|string|max:100',
@@ -2264,6 +2350,13 @@ class VoucherController extends Controller
                 $vouchers->push($v);
             }
         } else {
+            $printUser = auth()->user();
+            $printAdmin = $this->hasAdminPrivileges($printUser);
+            $printResellerPortal = $this->isResellerPortalActor($printUser, $printAdmin);
+            if ($resp = $this->authorizeVoucherAccess($printUser, $printResellerPortal, $printAdmin)) {
+                return $resp;
+            }
+
             $rawIds = $request->input('ids');
             if (is_string($rawIds)) {
                 $ids = array_filter(explode(',', $rawIds));
@@ -2675,8 +2768,9 @@ class VoucherController extends Controller
     public function kickSession(Voucher $voucher)
     {
         $user = auth()->user();
-        $hasStaffPermission = $user && (
-            $user->isAdmin()
+        $inResellerPortal = session('login_portal') === 'reseller';
+        $hasStaffPermission = $user && !$inResellerPortal && (
+            $this->hasAdminPrivileges($user)
             || $user->can('voucher_monitoring_btn_kick')
             || $user->can('menu_vouchers_monitoring')
             || $user->can('menu_vouchers')
@@ -2685,7 +2779,13 @@ class VoucherController extends Controller
         $actorLabel = 'Admin/Staf';
         if (!$hasStaffPermission) {
             $reseller = $this->getOrCreateReseller($user);
-            if (!$reseller || !$reseller->is_active || (int) $voucher->reseller_id !== (int) $reseller->id) {
+            if (
+                !$reseller
+                || !$reseller->is_active
+                || in_array(strtolower((string) ($reseller->status ?? 'active')), ['pending', 'rejected', 'suspended'], true)
+                || !$reseller->canSellVouchers()
+                || (int) $voucher->reseller_id !== (int) $reseller->id
+            ) {
                 abort(403, 'Anda hanya dapat melakukan kick pada voucher milik akun reseller Anda sendiri.');
             }
             $actorLabel = 'Reseller #' . $reseller->id;
@@ -2847,7 +2947,7 @@ class VoucherController extends Controller
                     'voucher_profile_id' => 'Paket voucher gratis tidak dapat dijual/diperpanjang oleh reseller.'
                 ]);
             }
-            if ($user->voucherProfiles()->exists() && !$user->voucherProfiles()->where('voucher_profiles.id', $profile->id)->exists()) {
+            if (!VoucherProfile::isAllowedForResellerUser($user, (int) $profile->id)) {
                 return redirect()->back()->withErrors([
                     'voucher_profile_id' => "Akun Anda tidak memiliki hak akses untuk paket voucher '{$profile->name}'."
                 ]);

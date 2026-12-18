@@ -1501,6 +1501,12 @@ class PermissionRegistry
                 'menu_vouchers_free', 'vouchers_free_print', 'voucher_free_filter_connection', 'voucher_free_color_indicator',
                 'menu_vouchers_monitoring', 'voucher_monitoring_card_stats', 'voucher_monitoring_tab_online', 'voucher_monitoring_tab_offline', 'voucher_monitoring_filter',
             ],
+            'biller' => [
+                'menu_dashboard',
+                'menu_vouchers', 'vouchers_create', 'vouchers_print',
+                'menu_vouchers_free', 'vouchers_free_print', 'voucher_free_filter_connection', 'voucher_free_color_indicator',
+                'menu_vouchers_monitoring', 'voucher_monitoring_card_stats', 'voucher_monitoring_tab_online', 'voucher_monitoring_tab_offline', 'voucher_monitoring_filter',
+            ],
             'manager' => [
                 'menu_dashboard', 'dashboard_card_stats', 'dashboard_card_tickets', 'dashboard_card_revenue', 'dashboard_card_infra', 'dashboard_view_stats', 'dashboard_view_charts', 'dashboard_filter_area', 'dashboard_btn_refresh',
                 'menu_infrastructure_work_orders', 'menu_rollout_progress', 'infra_wo_card_stats', 'infra_wo_tab_info', 'infra_wo_tab_materials', 'infra_wo_tab_qc', 'infra_wo_tab_photos', 'infra_wo_tab_logs', 'infra_wo_filter', 'infrastructure_work_orders_view_all', 'infrastructure_work_orders_reschedule',

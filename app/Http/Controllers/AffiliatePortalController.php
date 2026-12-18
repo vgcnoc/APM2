@@ -91,6 +91,10 @@ class AffiliatePortalController extends Controller
 
         $customerIds = $rawCustomers->pluck('id')->toArray();
         $unpaidInvoicesByCust = Invoice::whereIn('customer_id', $customerIds)
+            ->where('is_reseller_balance', false)
+            ->where(function ($mq) {
+                $mq->whereNull('invoice_number')->orWhere('invoice_number', 'not like', 'INV-MIG-%');
+            })
             ->whereIn('status', ['unpaid', 'partial', 'overdue'])
             ->orderBy('due_date', 'asc')
             ->get()
@@ -345,10 +349,11 @@ class AffiliatePortalController extends Controller
             'next_payout_date' => $nextPayoutDate,
             'has_unpaid_customers' => $overdueCustomers->isNotEmpty(), // HANYA tagihan lewat jatuh tempo yang menahan pencairan dana
             'has_overdue_customers' => $overdueCustomers->isNotEmpty(),
-            'unpaid_customers_count' => $allUnpaidCount,
+            'unpaid_customers_count' => $overdueCustomers->count(),
+            'all_unpaid_customers_count' => $allUnpaidCount,
             'overdue_customers_count' => $overdueCustomers->count(),
-            'total_unpaid_amount' => (float) $allUnpaidCustomers->sum('total_unpaid_amount'),
-            'unpaid_customers' => $allUnpaidCustomers,
+            'total_unpaid_amount' => (float) $overdueCustomers->sum('total_unpaid_amount'),
+            'unpaid_customers' => $overdueCustomers,
             'overdue_customers' => $overdueCustomers,
             'prorata_customers_count' => $prorataCount,
             'prorata_running_count' => $prorataRunningCount,

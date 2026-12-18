@@ -150,7 +150,7 @@ class PaymentGatewayService
 
         $isProduction = ($config['environment'] ?? 'sandbox') === 'production';
         $safeAmount = max(10000, $amount);
-        $cacheKey = 'duitku_channels_' . md5($config['merchant_id'] . '|' . ($isProduction ? 'prod' : 'sb'));
+        $cacheKey = 'duitku_channels_' . md5($config['merchant_id'] . '|' . ($isProduction ? 'prod' : 'sb') . '|' . $safeAmount);
 
         return Cache::remember($cacheKey, 600, function () use ($config, $isProduction, $safeAmount) {
             $endpoint = $isProduction
@@ -438,27 +438,30 @@ class PaymentGatewayService
 
             if ($response->successful()) {
                 $data = $response->json('data');
-                $invoice->update([
-                    'payment_ref' => $data['reference'] ?? $referenceId,
-                    'payment_url' => $data['checkout_url'] ?? null,
-                    'payment_channel' => $channel,
-                    'payment_gateway_payload' => json_encode($data)
-                ]);
-
-                return [
+                $normalized = [
                     'success' => true,
                     'provider' => 'tripay',
-                    'reference' => $data['reference'],
-                    'merchant_ref' => $data['merchant_ref'],
+                    'reference' => $data['reference'] ?? $referenceId,
+                    'merchant_ref' => $data['merchant_ref'] ?? $referenceId,
                     'payment_method' => $data['payment_name'] ?? $channel,
+                    'channel_code' => $channel,
                     'checkout_url' => $data['checkout_url'] ?? null,
                     'qr_string' => $data['qr_string'] ?? null,
                     'qr_url' => $data['qr_url'] ?? null,
                     'pay_code' => $data['pay_code'] ?? null,
-                    'amount' => $data['amount'],
-                    'expired_time' => $data['expired_time'],
+                    'amount' => $data['amount'] ?? $amount,
+                    'expired_time' => $data['expired_time'] ?? null,
                     'instructions' => $data['instructions'] ?? [],
+                    'raw' => $data,
                 ];
+                $invoice->update([
+                    'payment_ref' => $normalized['reference'],
+                    'payment_url' => $normalized['checkout_url'],
+                    'payment_channel' => $channel,
+                    'payment_gateway_payload' => json_encode($normalized),
+                ]);
+
+                return $normalized;
             }
 
             Log::warning('[PaymentGateway] Tripay create failed: ' . $response->body());
@@ -508,22 +511,26 @@ class PaymentGatewayService
 
             if ($response->successful()) {
                 $data = $response->json();
-                $invoice->update([
-                    'payment_ref' => $payload['transaction_details']['order_id'],
-                    'payment_url' => $data['redirect_url'] ?? null,
-                    'payment_channel' => $channel,
-                    'payment_gateway_payload' => json_encode($data)
-                ]);
-
-                return [
+                $normalized = [
                     'success' => true,
                     'provider' => 'midtrans',
                     'reference' => $payload['transaction_details']['order_id'],
+                    'payment_method' => $channel,
+                    'channel_code' => $channel,
                     'token' => $data['token'] ?? null,
                     'checkout_url' => $data['redirect_url'] ?? null,
                     'amount' => $amount,
                     'instructions' => [],
+                    'raw' => $data,
                 ];
+                $invoice->update([
+                    'payment_ref' => $normalized['reference'],
+                    'payment_url' => $normalized['checkout_url'],
+                    'payment_channel' => $channel,
+                    'payment_gateway_payload' => json_encode($normalized),
+                ]);
+
+                return $normalized;
             }
             Log::warning('[PaymentGateway] Midtrans create failed: ' . $response->body());
         } catch (\Exception $e) {
@@ -569,18 +576,13 @@ class PaymentGatewayService
 
             if ($response->successful()) {
                 $data = $response->json();
-                $invoice->update([
-                    'payment_ref' => $data['id'] ?? $externalId,
-                    'payment_url' => $data['invoice_url'] ?? null,
-                    'payment_channel' => $channel,
-                    'payment_gateway_payload' => json_encode($data)
-                ]);
-
-                return [
+                $normalized = [
                     'success' => true,
                     'provider' => 'xendit',
                     'reference' => $data['id'] ?? $externalId,
                     'merchant_ref' => $externalId,
+                    'payment_method' => $channel,
+                    'channel_code' => $channel,
                     'checkout_url' => $data['invoice_url'] ?? null,
                     'amount' => $amount,
                     'instructions' => [
@@ -588,7 +590,16 @@ class PaymentGatewayService
                         'Pilih metode pembayaran (QRIS, VA Bank, E-Wallet, atau Gerai Retail).',
                         'Selesaikan pembayaran sesuai instruksi di halaman Xendit.'
                     ],
+                    'raw' => $data,
                 ];
+                $invoice->update([
+                    'payment_ref' => $normalized['reference'],
+                    'payment_url' => $normalized['checkout_url'],
+                    'payment_channel' => $channel,
+                    'payment_gateway_payload' => json_encode($normalized),
+                ]);
+
+                return $normalized;
             }
             Log::warning('[PaymentGateway] Xendit create failed: ' . $response->body());
         } catch (\Exception $e) {
@@ -980,23 +991,27 @@ class PaymentGatewayService
                 $res = $response->json();
                 $data = $res['Data'] ?? [];
                 if (($res['Status'] ?? 0) === 200 && !empty($data)) {
-                    $invoice->update([
-                        'payment_ref' => (string) ($data['TransactionId'] ?? $data['SessionID'] ?? $referenceId),
-                        'payment_url' => $data['Url'] ?? null,
-                        'payment_channel' => $channel,
-                        'payment_gateway_payload' => json_encode($data)
-                    ]);
-
-                    return [
+                    $normalized = [
                         'success' => true,
                         'provider' => 'ipaymu',
                         'reference' => (string) ($data['TransactionId'] ?? $data['SessionID'] ?? $referenceId),
+                        'payment_method' => $channel,
+                        'channel_code' => $channel,
                         'pay_code' => $data['PaymentNo'] ?? null,
                         'qr_string' => $data['QrString'] ?? null,
                         'checkout_url' => $data['Url'] ?? null,
                         'amount' => $amount,
                         'instructions' => [],
+                        'raw' => $data,
                     ];
+                    $invoice->update([
+                        'payment_ref' => $normalized['reference'],
+                        'payment_url' => $normalized['checkout_url'],
+                        'payment_channel' => $channel,
+                        'payment_gateway_payload' => json_encode($normalized),
+                    ]);
+
+                    return $normalized;
                 }
             }
             Log::warning('[PaymentGateway] iPaymu create failed: ' . $response->body());
@@ -1053,24 +1068,28 @@ class PaymentGatewayService
                 $res = $response->json();
                 if (($res['success'] ?? false) === true) {
                     $data = $res['data'] ?? [];
-                    $invoice->update([
-                        'payment_ref' => (string) ($data['pay_id'] ?? $uniqueCode),
-                        'payment_url' => $data['checkout_url'] ?? null,
-                        'payment_channel' => $channel,
-                        'payment_gateway_payload' => json_encode($data)
-                    ]);
-
-                    return [
+                    $normalized = [
                         'success' => true,
                         'provider' => 'paydisini',
                         'reference' => (string) ($data['pay_id'] ?? $uniqueCode),
                         'merchant_ref' => $uniqueCode,
+                        'payment_method' => $channel,
+                        'channel_code' => $channel,
                         'pay_code' => $data['virtual_account'] ?? null,
                         'qr_string' => $data['qr_content'] ?? null,
                         'checkout_url' => $data['checkout_url'] ?? null,
                         'amount' => $amount,
                         'instructions' => [],
+                        'raw' => $data,
                     ];
+                    $invoice->update([
+                        'payment_ref' => $normalized['reference'],
+                        'payment_url' => $normalized['checkout_url'],
+                        'payment_channel' => $channel,
+                        'payment_gateway_payload' => json_encode($normalized),
+                    ]);
+
+                    return $normalized;
                 }
             }
             Log::warning('[PaymentGateway] Paydisini create failed: ' . $response->body());
@@ -1113,17 +1132,12 @@ class PaymentGatewayService
                 $res = $response->json();
                 $data = $res['data'] ?? [];
                 if (!empty($data['link'])) {
-                    $invoice->update([
-                        'payment_ref' => (string) ($data['id'] ?? $referenceId),
-                        'payment_url' => $data['link'] ?? null,
-                        'payment_channel' => $channel,
-                        'payment_gateway_payload' => json_encode($data)
-                    ]);
-
-                    return [
+                    $normalized = [
                         'success' => true,
                         'provider' => 'mayar',
                         'reference' => (string) ($data['id'] ?? $referenceId),
+                        'payment_method' => $channel,
+                        'channel_code' => $channel,
                         'checkout_url' => $data['link'] ?? null,
                         'amount' => $amount,
                         'instructions' => [
@@ -1131,7 +1145,16 @@ class PaymentGatewayService
                             'Pilih metode pembayaran yang tersedia di Mayar.',
                             'Selesaikan pembayaran sebelum batas waktu berakhir.'
                         ],
+                        'raw' => $data,
                     ];
+                    $invoice->update([
+                        'payment_ref' => $normalized['reference'],
+                        'payment_url' => $normalized['checkout_url'],
+                        'payment_channel' => $channel,
+                        'payment_gateway_payload' => json_encode($normalized),
+                    ]);
+
+                    return $normalized;
                 }
             }
             Log::warning('[PaymentGateway] Mayar create failed: ' . $response->body());

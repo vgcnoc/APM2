@@ -82,7 +82,7 @@ const icons = {
         <div class="sales-sidebar-footer">
             <Link 
                 v-if="isAdminOrStaff" 
-                href="/" 
+                href="/switch-portal/staff" 
                 class="sales-admin-return"
                 title="Kembali ke Panel Utama Admin ISP"
                 @click="$emit('navigate')"

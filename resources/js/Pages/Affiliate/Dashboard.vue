@@ -896,7 +896,7 @@
                             </p>
                         </div>
                         <Link
-                            href="/affiliate/dashboard?tab=customers&subtab=unpaid"
+                            href="/affiliate/dashboard?tab=customers&subtab=overdue"
                             class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition-colors shrink-0 inline-flex items-center"
                         >
                             Bantu Tagih Pelanggan &rarr;

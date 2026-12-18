@@ -470,7 +470,7 @@
                                 href="/vouchers"
                                 @click="closeAllMenus"
                                 class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                                :class="$page.url === '/vouchers' ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 font-bold' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800'"
+                                :class="$page.url === '/vouchers' || $page.url.startsWith('/vouchers?') ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 font-bold' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800'"
                             >
                                 <span class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">🎫</span>
                                 <span>Semua Voucher</span>
@@ -819,9 +819,15 @@ const canPayBills = computed(() => {
 const canAccessAffiliate = computed(() => {
     if (isAdmin.value) return true;
     const role = String(page.props.auth?.user?.role || '').toLowerCase();
+    const roles = (page.props.auth?.user?.roles || []).map((r) => String(typeof r === 'string' ? r : (r?.name || '')).toLowerCase());
     const rf = page.props.auth?.user?.reseller_features;
-    if (['affiliate', 'sales', 'reseller', 'biller'].includes(role)) return true;
-    return Boolean(rf && (rf.is_active === undefined || rf.is_active));
+
+    if (rf) {
+        return rf.is_active === undefined ? true : Boolean(rf.is_active);
+    }
+
+    return ['affiliate', 'sales', 'reseller', 'biller'].includes(role)
+        || roles.some((r) => ['affiliate', 'sales', 'reseller', 'biller'].includes(r));
 });
 
 const isMasterBiller = computed(() => {

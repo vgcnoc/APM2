@@ -2140,7 +2140,7 @@ class CustomerController extends Controller
      */
     private function authorizeCustomerStaffAction(Request $request, array $allowedPermissions = []): void
     {
-        $user = $request->user();
+        $user = $request->user() ?? auth()->user();
         if (!$user) {
             abort(403, 'Anda tidak memiliki akses untuk aksi ini.');
         }
@@ -2154,7 +2154,7 @@ class CustomerController extends Controller
         }
 
         // Tolak portal non-staf (pelanggan, reseller, afiliasi) dan akun non-staf murni
-        $loginPortal = (string) $request->session()->get('login_portal', '');
+        $loginPortal = $request->hasSession() ? (string) $request->session()->get('login_portal', '') : '';
         if (in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true) || in_array($roleLower, ['customer', 'reseller', 'affiliate', 'biller'], true)) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengubah data pelanggan.');
         }
@@ -2167,6 +2167,61 @@ class CustomerController extends Controller
             }
             abort(403, 'Anda tidak memiliki izin untuk melakukan tindakan ini pada data pelanggan.');
         }
+    }
+
+    /**
+     * Cegah IDOR pada halaman detail & cetak pelanggan:
+     * - Admin & staf berizin menu pelanggan diperbolehkan (kecuali sedang di portal eksternal)
+     * - Sales/afiliator/mitra hanya boleh melihat booking miliknya sendiri (sales_id = user.id)
+     * - Teknisi/surveyor hanya boleh melihat pelanggan yang ditugaskan kepadanya
+     */
+    private function authorizeCustomerReadAccess(Request $request, Customer $customer): void
+    {
+        $user = $request->user() ?? auth()->user();
+        if (!$user) {
+            abort(403, 'Anda tidak memiliki akses ke data pelanggan ini.');
+        }
+
+        $roleLower = strtolower(trim((string) $user->role));
+        $loginPortal = $request->hasSession() ? (string) $request->session()->get('login_portal', '') : '';
+
+        $isAdmin = $user->isAdmin()
+            || in_array($roleLower, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin']));
+        if ($isAdmin && !in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true)) {
+            return;
+        }
+
+        if ((int) $customer->user_id === (int) $user->id || (int) $customer->sales_id === (int) $user->id) {
+            return;
+        }
+
+        if (in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true)
+            || in_array($roleLower, ['customer', 'pelanggan', 'reseller', 'biller', 'affiliate', 'sales'], true)) {
+            abort(403, 'Anda tidak memiliki akses untuk melihat data pelanggan ini.');
+        }
+
+        $readPermissions = [
+            'menu_customers_all', 'menu_customers_active', 'menu_customers_booking',
+            'menu_customers_survey', 'menu_customers_installed', 'menu_customers_isolir',
+            'menu_customers_terminated', 'customers_all_view_all', 'customers_all_view_area',
+            'customers_booking_view', 'customers_booking_print',
+        ];
+        if (method_exists($user, 'can')) {
+            foreach ($readPermissions as $perm) {
+                if ($user->can($perm)) {
+                    return;
+                }
+            }
+        }
+
+        $isAssignedTech = $customer->technicianSchedules()->where('technician_id', $user->id)->exists()
+            || $customer->surveys()->where('surveyor_id', $user->id)->exists();
+        if ($isAssignedTech) {
+            return;
+        }
+
+        abort(403, 'Anda tidak memiliki akses untuk melihat data pelanggan ini.');
     }
 
     /**
@@ -3408,6 +3463,7 @@ class CustomerController extends Controller
      */
     public function printBooking(Customer $customer)
     {
+        $this->authorizeCustomerReadAccess(request(), $customer);
         $customer->load(['package', 'areaModel', 'sales.employee']);
 
         $company = [
@@ -3427,6 +3483,7 @@ class CustomerController extends Controller
      */
     public function printPsb(Customer $customer)
     {
+        $this->authorizeCustomerReadAccess(request(), $customer);
         $customer->load(['package', 'areaModel', 'sales.employee', 'ont.odp.odc.olt', 'psbReceiver', 'psbIncome']);
 
         $company = [
@@ -3788,13 +3845,19 @@ class CustomerController extends Controller
             $validated['tax_bhp'] = 0;
             $validated['tax_uso'] = 0;
         } else {
-            $globalPpn = (float) \App\Models\Setting::get('tax_ppn', '11');
+            $globalPpn = max(0.0, (float) \App\Models\Setting::get('tax_ppn', '0'));
             $inputPpn = $request->input('tax_ppn');
             $validated['tax_ppn'] = ($inputPpn !== null && is_numeric($inputPpn) && $canToggleTax)
-                ? (float) $inputPpn
-                : ($globalPpn > 0 ? $globalPpn : 11);
-            $validated['tax_bhp'] = (float) ($request->input('tax_bhp') ?? \App\Models\Setting::get('tax_bhp', '0'));
-            $validated['tax_uso'] = (float) ($request->input('tax_uso') ?? \App\Models\Setting::get('tax_uso', '0'));
+                ? max(0.0, (float) $inputPpn)
+                : $globalPpn;
+            $globalBhp = max(0.0, (float) \App\Models\Setting::get('tax_bhp', '0'));
+            $globalUso = max(0.0, (float) \App\Models\Setting::get('tax_uso', '0'));
+            $validated['tax_bhp'] = ($canToggleTax && $request->has('tax_bhp') && is_numeric($request->input('tax_bhp')))
+                ? max(0.0, (float) $request->input('tax_bhp'))
+                : $globalBhp;
+            $validated['tax_uso'] = ($canToggleTax && $request->has('tax_uso') && is_numeric($request->input('tax_uso')))
+                ? max(0.0, (float) $request->input('tax_uso'))
+                : $globalUso;
         }
 
         $isPureReseller = !empty($validated['is_reseller']) && empty($validated['package_id']);
@@ -3902,6 +3965,7 @@ class CustomerController extends Controller
      */
     public function show(Customer $customer): Response
     {
+        $this->authorizeCustomerReadAccess(request(), $customer);
         $customer->load([
             'package',
             'areaModel',
@@ -4911,6 +4975,7 @@ class CustomerController extends Controller
      */
     public function edit(Customer $customer): Response
     {
+        $this->authorizeCustomerStaffAction(request(), ['customers_all_edit', 'customers_active_edit', 'customers_booking_edit', 'customers_survey_edit', 'customers_installed_edit', 'menu_customers_all', 'menu_customers_active']);
         $customer->load(['ont.odp', 'package']);
         
         $areas = \App\Models\Area::orderBy('name')->pluck('name')->all();

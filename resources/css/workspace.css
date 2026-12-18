@@ -134,6 +134,15 @@
         box-shadow: var(--ws-shadow);
     }
 
+    html.dark .workspace-ui .workspace-content :is(tbody, thead, tr, td)[class~="bg-white"] {
+        background-color: var(--ws-surface) !important;
+    }
+
+    html.dark .workspace-ui .workspace-content [class*="bg-gradient-"][class*="to-white"] {
+        background: var(--ws-surface) !important;
+        border-color: var(--ws-border) !important;
+    }
+
     .workspace-ui :is(h1, h2, h3, h4, h5, h6):not(.text-white):not([class~="text-white"]):not([class~="!text-white"]) { color: var(--ws-heading); letter-spacing: -.025em; }
     .workspace-ui :is(.text-gray-900, .text-slate-900, .text-gray-800, .text-slate-800) { color: var(--ws-heading) !important; }
     .workspace-ui :is(.text-gray-700, .text-slate-700, .text-gray-600, .text-slate-600) { color: var(--ws-text); }

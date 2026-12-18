@@ -56,8 +56,8 @@ onUnmounted(() => desktopMedia?.removeEventListener('change', closeMenuOnDesktop
                 </div>
                 <div class="sales-topbar-actions">
                     <Link 
-                        v-if="isAdminOrStaff"
-                        href="/" 
+                        v-if="isAdminOrStaff" 
+                        href="/switch-portal/staff" 
                         class="sales-admin-switch"
                         title="Kembali ke Panel Utama Admin ISP"
                     >

@@ -35,7 +35,7 @@
             <!-- 3 Ringkasan KPI Cards -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
                 <!-- Total Kasbon Belum Lunas -->
-                <div :class="total_unpaid_kasbon > 0 ? 'bg-gradient-to-br from-rose-50/60 via-amber-50/30 to-white border-rose-200/80' : 'bg-white border-gray-200/80'" class="rounded-2xl border p-4 sm:p-5 min-w-0 shadow-sm">
+                <div :class="total_unpaid_kasbon > 0 ? 'bg-gradient-to-br from-rose-50/60 via-amber-50/30 to-white dark:from-rose-950/30 dark:via-slate-900 dark:to-slate-900 border-rose-200/80 dark:border-rose-800/60' : 'bg-white dark:bg-slate-900 border-gray-200/80 dark:border-slate-700'" class="rounded-2xl border p-4 sm:p-5 min-w-0 shadow-sm">
                     <div class="flex items-center justify-between gap-2 mb-3">
                         <span class="text-[11px] font-bold uppercase tracking-wider truncate" :class="total_unpaid_kasbon > 0 ? 'text-rose-700' : 'text-gray-500'">Hutang Kasbon Saldo</span>
                         <div class="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0" :class="total_unpaid_kasbon > 0 ? 'bg-rose-100 text-rose-600 border-rose-200' : 'bg-emerald-50 text-emerald-600 border-emerald-100'">
@@ -153,7 +153,7 @@
                                     <th class="px-5 py-3.5 text-right text-xs font-bold uppercase tracking-wider text-gray-500">Nominal</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-gray-100 bg-white text-xs">
+                            <tbody class="divide-y divide-gray-100 dark:divide-slate-800 bg-white dark:bg-slate-900 text-xs">
                                 <tr v-for="tx in (transactions?.data || [])" :key="tx.id" class="hover:bg-slate-50/70 transition-colors">
                                     <td class="px-5 py-3.5 whitespace-nowrap">
                                         <div class="font-mono font-bold text-gray-900">{{ tx.reference_id || ('TRX-' + tx.id) }}</div>
@@ -265,7 +265,7 @@
                                 <th class="px-5 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-gray-500">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-100 bg-white text-xs">
+                        <tbody class="divide-y divide-gray-100 dark:divide-slate-800 bg-white dark:bg-slate-900 text-xs">
                             <tr v-for="inv in invoices.data" :key="inv.id" class="hover:bg-slate-50/70 transition-colors">
                                 <!-- No. Invoice -->
                                 <td class="px-5 py-4 whitespace-nowrap">
@@ -385,10 +385,10 @@
         <Teleport to="body">
             <div v-if="showTopUpModal" class="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4">
                 <div class="absolute inset-0 bg-gray-900/60 backdrop-blur-sm" @click="showTopUpModal = false"></div>
-                <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-fade-in-up">
+                <div class="relative bg-white dark:bg-slate-900 dark:text-slate-100 border border-gray-100 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-fade-in-up">
                     
                     <!-- Header Modal Top Up -->
-                    <div class="p-4 sm:p-6 border-b border-gray-100 bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-white flex items-center justify-between shrink-0">
+                    <div class="p-4 sm:p-6 border-b border-gray-100 dark:border-slate-800 bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-white dark:from-blue-950/40 dark:via-slate-900 dark:to-slate-900 flex items-center justify-between shrink-0">
                         <div class="flex items-center gap-3 min-w-0">
                             <div class="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
@@ -683,7 +683,7 @@ const submitTopUp = () => {
             Swal.fire({
                 icon: 'error',
                 title: 'Gagal',
-                text: errors.amount || errors.error || 'Terjadi kesalahan saat memproses top up.',
+                text: errors.amount || errors.channel || errors.error || 'Terjadi kesalahan saat memproses top up.',
             });
         }
     });

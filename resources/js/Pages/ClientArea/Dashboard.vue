@@ -65,7 +65,7 @@
             </div>
 
             <!-- Alert Banner Jika Ada Kasbon Belum Lunas -->
-            <div v-if="total_unpaid_kasbon > 0" class="bg-gradient-to-r from-rose-50 via-amber-50 to-orange-50 border border-rose-200/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs animate-fade-in-up">
+            <div v-if="total_unpaid_kasbon > 0" class="bg-gradient-to-r from-rose-50 via-amber-50 to-orange-50 dark:from-rose-950/60 dark:via-slate-900 dark:to-amber-950/40 border border-rose-200/80 dark:border-rose-800/60 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs animate-fade-in-up">
                 <div class="flex items-start sm:items-center gap-3.5">
                     <div class="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-rose-500/20">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
@@ -324,7 +324,7 @@
                 </div>
 
                 <!-- Tagihan Kasbon Saldo -->
-                <div :class="total_unpaid_kasbon > 0 ? 'bg-rose-50/40 border-rose-200/80 hover:border-rose-300' : 'bg-white border-gray-200/80'" class="rounded-2xl border p-5 shadow-sm hover:shadow-md transition-all duration-200 group">
+                <div :class="total_unpaid_kasbon > 0 ? 'bg-rose-50/40 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-800/60 hover:border-rose-300' : 'bg-white dark:bg-slate-900 border-gray-200/80 dark:border-slate-700'" class="rounded-2xl border p-5 shadow-sm hover:shadow-md transition-all duration-200 group">
                     <div class="flex items-center justify-between mb-3">
                         <span class="text-[11px] font-bold uppercase tracking-wider" :class="total_unpaid_kasbon > 0 ? 'text-rose-700' : 'text-gray-500'">Hutang Kasbon</span>
                         <div class="w-9 h-9 rounded-xl flex items-center justify-center border group-hover:scale-105 transition-transform" :class="total_unpaid_kasbon > 0 ? 'bg-rose-100 text-rose-600 border-rose-200' : 'bg-emerald-50 text-emerald-600 border-emerald-100'">
@@ -384,7 +384,7 @@
                 </div>
 
                 <!-- Keuntungan Bersih Voucher (Laba) (Jika Jual Voucher Aktif) -->
-                <div v-if="canSellVouchers" class="bg-gradient-to-br from-emerald-50/50 via-white to-white rounded-2xl border border-emerald-200/80 p-5 shadow-sm hover:shadow-md transition-all duration-200 group">
+                <div v-if="canSellVouchers" class="bg-gradient-to-br from-emerald-50/50 via-white to-white dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/50 p-5 shadow-sm hover:shadow-md transition-all duration-200 group">
                     <div class="flex items-center justify-between mb-3">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800">Keuntungan Bersih Voucher</span>
                         <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200 group-hover:scale-105 transition-transform shadow-xs">
@@ -559,7 +559,7 @@
             </div>
 
             <!-- INFO JIKA KEDUA LAYANAN (VOUCHER & LOKET BAYAR) MASIH DITUTUP -->
-            <div v-if="!canSellVouchers && !canPayBills" class="rounded-3xl border border-amber-200 bg-amber-50/90 p-6 sm:p-7 text-amber-950 shadow-xs">
+            <div v-if="!canSellVouchers && !canPayBills" class="rounded-3xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/90 dark:bg-amber-950/30 p-6 sm:p-7 text-amber-950 dark:text-amber-100 shadow-xs">
                 <div class="flex items-start gap-3.5">
                     <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl shrink-0">🔒</div>
                     <div>
@@ -1011,7 +1011,7 @@
                                         <th scope="col" class="py-3 pl-3 pr-4 sm:pr-6 text-right text-[11px] font-bold uppercase tracking-wider text-gray-500">Aksi</th>
                                     </tr>
                                 </thead>
-                                <tbody class="divide-y divide-gray-100 bg-white">
+                                <tbody class="divide-y divide-gray-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
                                     <tr v-for="voucher in (vouchers?.data || [])" :key="voucher.id" class="hover:bg-slate-50/70 transition-colors" :class="{ 'bg-indigo-50/30': selectedVouchers.includes(voucher.id) }">
                                         <td class="py-3 pl-4 pr-3 text-center sm:pl-6">
                                             <input 
@@ -1146,10 +1146,10 @@
         <Teleport to="body">
             <div v-if="showKasbonModal" class="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
                 <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-sm" @click="showKasbonModal = false"></div>
-                <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-fade-in-up my-auto z-10">
+                <div class="relative bg-white dark:bg-slate-900 dark:text-slate-100 border border-gray-100 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-fade-in-up my-auto z-10">
                     
                     <!-- Header Modal -->
-                    <div class="p-5 sm:p-6 border-b border-gray-100 bg-gradient-to-r from-rose-50/70 via-amber-50/50 to-white flex items-center justify-between shrink-0">
+                    <div class="p-5 sm:p-6 border-b border-gray-100 dark:border-slate-800 bg-gradient-to-r from-rose-50/70 via-amber-50/50 to-white dark:from-rose-950/40 dark:via-slate-900 dark:to-slate-900 flex items-center justify-between shrink-0">
                         <div class="flex items-center gap-3">
                             <div class="w-10 h-10 rounded-2xl bg-rose-600 text-white flex items-center justify-center shadow-md shadow-rose-500/20 shrink-0">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
@@ -1186,9 +1186,9 @@
                         </div>
 
                         <!-- Tabel Invoice Kasbon -->
-                        <div class="border border-gray-100 rounded-2xl overflow-hidden shadow-2xs">
-                            <table class="min-w-full divide-y divide-gray-100">
-                                <thead class="bg-gray-50/80">
+                        <div class="border border-gray-100 dark:border-slate-800 rounded-2xl overflow-x-auto shadow-2xs">
+                            <table class="min-w-full divide-y divide-gray-100 dark:divide-slate-800">
+                                <thead class="bg-gray-50/80 dark:bg-slate-800/80">
                                     <tr>
                                         <th class="px-4 py-3 text-left text-[11px] font-bold text-gray-500 uppercase">No. Invoice & Tanggal</th>
                                         <th class="px-4 py-3 text-left text-[11px] font-bold text-gray-500 uppercase">Jatuh Tempo</th>
@@ -1197,7 +1197,7 @@
                                         <th class="px-4 py-3 text-center text-[11px] font-bold text-gray-500 uppercase">Aksi</th>
                                     </tr>
                                 </thead>
-                                <tbody class="bg-white divide-y divide-gray-100 text-xs">
+                                <tbody class="bg-white dark:bg-slate-900 divide-y divide-gray-100 dark:divide-slate-800 text-xs">
                                     <tr v-for="inv in unpaid_kasbon_invoices" :key="inv.id" class="hover:bg-gray-50/50">
                                         <td class="px-4 py-3">
                                             <div class="font-bold text-gray-900 font-mono">{{ inv.invoice_number }}</div>
@@ -1248,9 +1248,9 @@
         <Teleport to="body">
             <div v-if="showTransferModal" class="fixed inset-0 z-[115] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
                 <div class="fixed inset-0 bg-gray-900/65 backdrop-blur-sm" @click="showTransferModal = false"></div>
-                <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-fade-in-up my-auto z-10">
+                <div class="relative bg-white dark:bg-slate-900 dark:text-slate-100 border border-gray-100 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-fade-in-up my-auto z-10">
                     <!-- Header -->
-                    <div class="p-5 sm:p-6 border-b border-amber-100 bg-gradient-to-r from-amber-50 via-yellow-50/50 to-white flex items-center justify-between shrink-0">
+                    <div class="p-5 sm:p-6 border-b border-amber-100 dark:border-slate-800 bg-gradient-to-r from-amber-50 via-yellow-50/50 to-white dark:from-amber-950/40 dark:via-slate-900 dark:to-slate-900 flex items-center justify-between shrink-0">
                         <div class="flex items-center gap-3">
                             <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-yellow-500 text-slate-950 flex items-center justify-center text-lg font-black shadow-md shadow-amber-500/20 shrink-0">
                                 💸
@@ -1408,8 +1408,8 @@
         <Teleport to="body">
             <div v-if="showTopUpModal" class="fixed inset-0 z-[130] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
                 <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-sm" @click="showTopUpModal = false"></div>
-                <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-fade-in-up my-auto z-10 border border-gray-100">
-                    <div class="p-5 sm:p-6 border-b border-gray-100 bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-white flex items-center justify-between shrink-0">
+                <div class="relative bg-white dark:bg-slate-900 dark:text-slate-100 rounded-3xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-fade-in-up my-auto z-10 border border-gray-100 dark:border-slate-800">
+                    <div class="p-5 sm:p-6 border-b border-gray-100 dark:border-slate-800 bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-white dark:from-blue-950/40 dark:via-slate-900 dark:to-slate-900 flex items-center justify-between shrink-0">
                         <div class="flex items-center gap-3">
                             <div class="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
@@ -1505,26 +1505,30 @@
 
                             <!-- Metode Pembayaran -->
                             <div>
-                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-2">Metode Pembayaran</label>
-                                <div class="grid grid-cols-2 gap-2">
+                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 mb-2">Metode Pembayaran</label>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                     <label 
                                         v-for="ch in paymentChannels" 
                                         :key="ch.id"
-                                        :class="topUpForm.channel === ch.id ? 'border-blue-600 bg-blue-50/60 ring-2 ring-blue-500/30' : 'border-gray-200 bg-white hover:border-gray-300'"
+                                        :class="topUpForm.channel === ch.id ? 'border-blue-600 bg-blue-50/60 dark:bg-blue-950/40 ring-2 ring-blue-500/30' : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-gray-300'"
                                         class="p-3 rounded-xl border flex items-center gap-2.5 cursor-pointer transition"
                                     >
                                         <input 
                                             type="radio" 
                                             v-model="topUpForm.channel" 
                                             :value="ch.id" 
-                                            class="text-blue-600 focus:ring-blue-500 h-4 w-4 border-gray-300"
+                                            class="text-blue-600 focus:ring-blue-500 h-4 w-4 border-gray-300 shrink-0"
                                         />
-                                        <div>
-                                            <div class="text-xs font-bold text-gray-900">{{ ch.name }}</div>
-                                            <div class="text-[10px] text-gray-500">{{ ch.desc }}</div>
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex items-center justify-between gap-1">
+                                                <div class="text-xs font-bold text-gray-900 dark:text-slate-100 truncate">{{ ch.name }}</div>
+                                                <span v-if="ch.fee !== null && ch.fee !== undefined" class="text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-400 shrink-0">+Rp {{ Number(ch.fee).toLocaleString('id-ID') }}</span>
+                                            </div>
+                                            <div class="text-[10px] text-gray-500 dark:text-slate-400">{{ ch.desc }}</div>
                                         </div>
                                     </label>
                                 </div>
+                                <p v-if="topUpForm.errors.channel" class="text-[11px] font-semibold text-rose-600 mt-1">{{ topUpForm.errors.channel }}</p>
                             </div>
 
                             <!-- PANDUAN PENGISIAN, SYARAT & KETENTUAN LENGKAP -->
@@ -1628,7 +1632,7 @@
         <!-- MODAL BERI NAMA & KIRIM WHATSAPP -->
         <Teleport to="body">
             <div v-if="showBuyerModal" class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 backdrop-blur-sm p-4 overflow-y-auto">
-                <div class="relative bg-white border border-gray-200 rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-fade-in-up">
+                <div class="relative bg-white dark:bg-slate-900 dark:text-slate-100 border border-gray-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-fade-in-up">
                     
                     <!-- HEADER -->
                     <div class="px-6 py-4 bg-gradient-to-r from-emerald-800 to-teal-900 text-white flex justify-between items-center shrink-0">
@@ -1643,113 +1647,116 @@
                                 <p class="text-xs text-emerald-100">Beri nama pembeli & kirim rincian login ke WhatsApp</p>
                             </div>
                         </div>
-                        <button @click="closeBuyerModal" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 hover:text-white flex items-center justify-center transition-colors cursor-pointer">
+                        <button type="button" @click="closeBuyerModal" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 hover:text-white flex items-center justify-center transition-colors cursor-pointer">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                         </button>
                     </div>
 
-                    <!-- BODY -->
-                    <div class="p-6 overflow-y-auto space-y-4">
-                        <!-- Info Voucher Card -->
-                        <div class="bg-gray-50 rounded-xl p-3.5 border border-gray-200">
-                            <div class="flex justify-between items-start">
+                    <!-- BODY & FOOTER IN FORM -->
+                    <form @submit.prevent="sendViaWhatsApp" class="flex flex-col flex-1 overflow-hidden min-h-0">
+                        <div class="p-6 overflow-y-auto space-y-4 flex-1">
+                            <!-- Info Voucher Card -->
+                            <div class="bg-gray-50 dark:bg-slate-800/80 rounded-xl p-3.5 border border-gray-200 dark:border-slate-700">
+                                <div class="flex justify-between items-start">
+                                    <div>
+                                        <span class="text-[11px] font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider">Voucher Dipilih</span>
+                                        <div class="text-lg font-mono font-extrabold text-gray-900 dark:text-white mt-0.5">{{ selectedVoucherForBuyer?.code }}</div>
+                                        <div v-if="selectedVoucherForBuyer?.password && selectedVoucherForBuyer?.password !== selectedVoucherForBuyer?.code" class="text-xs text-gray-600 dark:text-slate-300 font-mono">
+                                            Password: <strong class="text-indigo-600 dark:text-indigo-400">{{ selectedVoucherForBuyer?.password }}</strong>
+                                        </div>
+                                    </div>
+                                    <div class="text-right">
+                                        <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                                            {{ selectedVoucherForBuyer?.profile?.name || '-' }}
+                                        </span>
+                                        <div class="text-xs font-semibold text-gray-600 dark:text-slate-300 mt-1">
+                                            {{ selectedVoucherForBuyer?.profile?.duration || '-' }}
+                                        </div>
+                                        <div class="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                                            Rp {{ Number(selectedVoucherForBuyer?.sell_price ?? selectedVoucherForBuyer?.profile?.price ?? 0).toLocaleString('id-ID') }}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Input Nama & WhatsApp -->
+                            <div class="space-y-3">
                                 <div>
-                                    <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Voucher Dipilih</span>
-                                    <div class="text-lg font-mono font-extrabold text-gray-900 mt-0.5">{{ selectedVoucherForBuyer?.code }}</div>
-                                    <div v-if="selectedVoucherForBuyer?.password && selectedVoucherForBuyer?.password !== selectedVoucherForBuyer?.code" class="text-xs text-gray-600 font-mono">
-                                        Password: <strong class="text-indigo-600">{{ selectedVoucherForBuyer?.password }}</strong>
-                                    </div>
-                                </div>
-                                <div class="text-right">
-                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-100 text-indigo-700">
-                                        {{ selectedVoucherForBuyer?.profile?.name || '-' }}
-                                    </span>
-                                    <div class="text-xs font-semibold text-gray-600 mt-1">
-                                        {{ selectedVoucherForBuyer?.profile?.duration || '-' }}
-                                    </div>
-                                    <div class="text-xs font-bold text-emerald-600 mt-0.5">
-                                        Rp {{ Number(selectedVoucherForBuyer?.profile?.price || 0).toLocaleString('id-ID') }}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Input Nama & WhatsApp -->
-                        <div class="space-y-3">
-                            <div>
-                                <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
-                                    Nama Pembeli <span class="text-red-500">*</span>
-                                </label>
-                                <input 
-                                    v-model="buyerForm.buyer_name" 
-                                    type="text" 
-                                    placeholder="Contoh: Budi Santoso" 
-                                    class="w-full border-gray-300 rounded-xl text-sm focus:ring-emerald-500 focus:border-emerald-500" 
-                                    required
-                                />
-                                <p class="text-[11px] text-gray-400 mt-1">Jika pembeli lupa kodenya, Anda bisa mencari langsung dengan nama ini di menu Semua Voucher.</p>
-                            </div>
-
-                            <div>
-                                <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
-                                    No. WhatsApp Pembeli
-                                </label>
-                                <div class="relative">
+                                    <label class="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                                        Nama Pembeli <span class="text-red-500">*</span>
+                                    </label>
                                     <input 
-                                        v-model="buyerForm.buyer_phone" 
+                                        v-model="buyerForm.buyer_name" 
                                         type="text" 
-                                        placeholder="Contoh: 081234567890 atau 6281234567890" 
-                                        class="w-full border-gray-300 rounded-xl text-sm focus:ring-emerald-500 focus:border-emerald-500" 
+                                        placeholder="Contoh: Budi Santoso" 
+                                        class="w-full border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-xl text-sm focus:ring-emerald-500 focus:border-emerald-500" 
+                                        required
                                     />
+                                    <p v-if="buyerForm.errors.buyer_name" class="text-[11px] font-semibold text-rose-600 mt-1">{{ buyerForm.errors.buyer_name }}</p>
+                                    <p class="text-[11px] text-gray-400 mt-1">Jika pembeli lupa kodenya, Anda bisa mencari langsung dengan nama ini di menu Semua Voucher.</p>
                                 </div>
-                                <p class="text-[11px] text-gray-400 mt-1">Jika diisi, WhatsApp akan langsung terbuka ke nomor pembeli.</p>
+
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                                        No. WhatsApp Pembeli
+                                    </label>
+                                    <div class="relative">
+                                        <input 
+                                            v-model="buyerForm.buyer_phone" 
+                                            type="text" 
+                                            placeholder="Contoh: 081234567890 atau 6281234567890" 
+                                            class="w-full border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 rounded-xl text-sm focus:ring-emerald-500 focus:border-emerald-500" 
+                                        />
+                                    </div>
+                                    <p v-if="buyerForm.errors.buyer_phone" class="text-[11px] font-semibold text-rose-600 mt-1">{{ buyerForm.errors.buyer_phone }}</p>
+                                    <p class="text-[11px] text-gray-400 mt-1">Jika diisi, WhatsApp akan langsung terbuka ke nomor pembeli.</p>
+                                </div>
+                            </div>
+
+                            <!-- Preview Pesan WhatsApp -->
+                            <div class="bg-emerald-50/60 dark:bg-emerald-950/30 rounded-xl p-3.5 border border-emerald-200 dark:border-emerald-900/50">
+                                <div class="flex justify-between items-center mb-1.5">
+                                    <span class="text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                                        <span>💬 Preview Pesan WhatsApp</span>
+                                    </span>
+                                    <button 
+                                        type="button" 
+                                        @click="copyWaMessage" 
+                                        class="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:text-emerald-900 flex items-center gap-1 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-emerald-300 dark:border-emerald-700 transition-colors cursor-pointer"
+                                    >
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+                                        <span>Salin Teks</span>
+                                    </button>
+                                </div>
+                                <pre class="text-[11px] text-gray-700 dark:text-slate-200 font-sans whitespace-pre-wrap bg-white/80 dark:bg-slate-900/80 p-2.5 rounded-lg border border-emerald-100 dark:border-emerald-900/40 max-h-40 overflow-y-auto leading-relaxed">{{ previewWaMessage }}</pre>
                             </div>
                         </div>
 
-                        <!-- Preview Pesan WhatsApp -->
-                        <div class="bg-emerald-50/60 rounded-xl p-3.5 border border-emerald-200">
-                            <div class="flex justify-between items-center mb-1.5">
-                                <span class="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
-                                    <span>💬 Preview Pesan WhatsApp</span>
-                                </span>
+                        <!-- FOOTER -->
+                        <div class="px-6 py-4 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900 flex flex-col sm:flex-row justify-between items-center gap-2 shrink-0">
+                            <button type="button" @click="closeBuyerModal" class="w-full sm:w-auto px-4 py-2 border border-gray-300 dark:border-slate-700 rounded-xl text-xs font-bold text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+                                Tutup
+                            </button>
+                            <div class="flex items-center gap-2 w-full sm:w-auto">
                                 <button 
                                     type="button" 
-                                    @click="copyWaMessage" 
-                                    class="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 flex items-center gap-1 bg-white px-2 py-0.5 rounded border border-emerald-300 transition-colors cursor-pointer"
+                                    @click="saveBuyerOnly" 
+                                    :disabled="buyerForm.processing"
+                                    class="flex-1 sm:flex-initial px-4 py-2.5 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
                                 >
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
-                                    <span>Salin Teks</span>
+                                    {{ buyerForm.processing ? 'Menyimpan...' : 'Hanya Simpan Nama' }}
+                                </button>
+                                <button 
+                                    type="submit" 
+                                    :disabled="buyerForm.processing"
+                                    class="flex-1 sm:flex-initial px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-200 dark:shadow-none hover:shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                                >
+                                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981z"/></svg>
+                                    <span>Kirim ke WhatsApp</span>
                                 </button>
                             </div>
-                            <pre class="text-[11px] text-gray-700 font-sans whitespace-pre-wrap bg-white/80 p-2.5 rounded-lg border border-emerald-100 max-h-40 overflow-y-auto leading-relaxed">{{ previewWaMessage }}</pre>
                         </div>
-                    </div>
-
-                    <!-- FOOTER -->
-                    <div class="px-6 py-4 border-t border-gray-200 bg-gray-50 flex flex-col sm:flex-row justify-between items-center gap-2 shrink-0">
-                        <button type="button" @click="closeBuyerModal" class="w-full sm:w-auto px-4 py-2 border border-gray-300 rounded-xl text-xs font-bold text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer">
-                            Tutup
-                        </button>
-                        <div class="flex items-center gap-2 w-full sm:w-auto">
-                            <button 
-                                type="button" 
-                                @click="saveBuyerOnly" 
-                                :disabled="buyerForm.processing"
-                                class="flex-1 sm:flex-initial px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
-                            >
-                                {{ buyerForm.processing ? 'Menyimpan...' : 'Hanya Simpan Nama' }}
-                            </button>
-                            <button 
-                                type="button" 
-                                @click="sendViaWhatsApp" 
-                                :disabled="buyerForm.processing"
-                                class="flex-1 sm:flex-initial px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-200 hover:shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-                            >
-                                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981z"/></svg>
-                                <span>Kirim ke WhatsApp</span>
-                            </button>
-                        </div>
-                    </div>
+                    </form>
 
                 </div>
             </div>
@@ -1807,7 +1814,7 @@
                     <div class="p-6 overflow-y-auto space-y-5 bg-white dark:bg-slate-900">
                         
                         <!-- TAB 1: SINGLE VOUCHER -->
-                        <form v-if="activeGeneratorTab === 'single'" @submit.prevent="submitSingleForm" class="space-y-4">
+                        <form id="reseller-single-gen-form" v-if="activeGeneratorTab === 'single'" @submit.prevent="submitSingleForm" class="space-y-4">
                             <!-- 1. PILIH PROFIL -->
                             <div>
                                 <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
@@ -1987,7 +1994,7 @@
                         </form>
 
                         <!-- TAB 2: BULK VOUCHER -->
-                        <form v-else @submit.prevent="submitBulkForm" class="space-y-4">
+                        <form id="reseller-bulk-gen-form" v-else @submit.prevent="submitBulkForm" class="space-y-4">
                             <!-- 1. PILIH PROFIL -->
                             <div>
                                 <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">
@@ -2101,8 +2108,8 @@
                         <div>
                             <button 
                                 v-if="activeGeneratorTab === 'single'"
-                                type="button" 
-                                @click="submitSingleForm"
+                                type="submit" 
+                                form="reseller-single-gen-form"
                                 :disabled="singleForm.processing || !singleForm.voucher_profile_id || !singleForm.username || (getProfileResellerCost(selectedSingleProfile) > (reseller.balance || 0))"
                                 class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                             >
@@ -2112,8 +2119,8 @@
 
                             <button 
                                 v-else
-                                type="button" 
-                                @click="submitBulkForm"
+                                type="submit" 
+                                form="reseller-bulk-gen-form"
                                 :disabled="bulkForm.processing || !bulkForm.voucher_profile_id || !bulkForm.amount || (getTotalBulkCost > (reseller.balance || 0))"
                                 class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                             >
@@ -2130,8 +2137,8 @@
         <Teleport to="body">
             <div v-if="showOutletModal" class="fixed inset-0 z-[120] flex items-center justify-center p-4">
                 <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-sm" @click="showOutletModal = false"></div>
-                <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden z-10 animate-fade-in-up">
-                    <div class="p-5 border-b border-gray-100 bg-gradient-to-r from-indigo-50/80 to-white flex items-center justify-between">
+                <div class="relative bg-white dark:bg-slate-900 dark:text-slate-100 border border-gray-100 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-md overflow-hidden z-10 animate-fade-in-up">
+                    <div class="p-5 border-b border-gray-100 dark:border-slate-800 bg-gradient-to-r from-indigo-50/80 to-white dark:from-indigo-950/40 dark:to-slate-900 flex items-center justify-between">
                         <div class="flex items-center gap-3">
                             <div class="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-lg shadow-sm">
                                 🏪
@@ -2453,8 +2460,13 @@ const isAmountAboveMax = computed(() => {
 });
 
 const openTopUpModal = () => {
+    topUpForm.clearErrors();
     if (!topUpForm.amount || Number(topUpForm.amount) < effectiveMinDeposit.value) {
         topUpForm.amount = effectiveMinDeposit.value;
+    }
+    const availableIds = paymentChannels.value.map((ch) => ch.id);
+    if (availableIds.length > 0 && !availableIds.includes(topUpForm.channel)) {
+        topUpForm.channel = availableIds[0];
     }
     showTopUpModal.value = true;
 };
@@ -2900,7 +2912,7 @@ const previewWaMessage = computed(() => {
     const buyerName = buyerForm.buyer_name ? buyerForm.buyer_name.trim() : 'Kak';
     const profileName = v.profile?.name || 'Paket Hotspot';
     const duration = v.profile?.duration ? ` (${v.profile.duration})` : '';
-    const price = Number(v.profile?.price || 0).toLocaleString('id-ID');
+    const price = Number(v.sell_price ?? v.profile?.price ?? 0).toLocaleString('id-ID');
 
     let credText = '';
     if (v.password && v.password !== v.username && v.password !== v.code) {
@@ -2940,12 +2952,23 @@ const saveBuyerOnly = () => {
                 timer: 1500,
                 showConfirmButton: false
             });
+        },
+        onError: (errors) => {
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal Menyimpan',
+                text: Object.values(errors || {})[0] || 'Gagal menyimpan data pembeli voucher.',
+            });
         }
     });
 };
 
 const sendViaWhatsApp = () => {
     if (!selectedVoucherForBuyer.value) return;
+    if (!String(buyerForm.buyer_name || '').trim()) {
+        buyerForm.setError('buyer_name', 'Nama pembeli wajib diisi.');
+        return;
+    }
     const v = selectedVoucherForBuyer.value;
     const cleanPhone = formatWaPhone(buyerForm.buyer_phone);
     const message = previewWaMessage.value;
@@ -2959,6 +2982,13 @@ const sendViaWhatsApp = () => {
         onSuccess: () => {
             closeBuyerModal();
             window.open(waUrl, '_blank');
+        },
+        onError: (errors) => {
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal Mengirim',
+                text: Object.values(errors || {})[0] || 'Gagal menyimpan data pembeli sebelum mengirim WhatsApp.',
+            });
         }
     });
 };
