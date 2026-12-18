@@ -421,9 +421,8 @@ export function buildRouterOsScript({
     L.push(``);
 
     L.push(`### 5. PPP PROFILE ###`);
-    ['APM2RADIUS', 'APM2RADIUS-Short', 'APM2RADIUS-Long'].forEach(p => L.push(`/ppp profile remove [find name="${p}"];`));
-    profiles.forEach(p => L.push(`/ppp profile remove [find name="${p.name}"];`));
-    profiles.forEach(p => L.push(`/ppp profile add name=${p.name} insert-queue-before=first local-address=${pool.local_address} remote-address=${quote(pool.name)} only-one=default;`));
+    ['APM2RADIUS', 'APM2RADIUS-Short', 'APM2RADIUS-Long'].forEach(p => L.push(`:do { /ppp profile remove [find name="${p}"]; } on-error={};`));
+    profiles.forEach(p => L.push(`:if ([:len [/ppp profile find name=${quote(p.name)}]] = 0) do={ /ppp profile add name=${p.name} insert-queue-before=first local-address=${pool.local_address} remote-address=${quote(pool.name)} only-one=default } else={ /ppp profile set [/ppp profile find name=${quote(p.name)}] insert-queue-before=first local-address=${pool.local_address} remote-address=${quote(pool.name)} only-one=default };`));
     L.push(``);
 
     L.push(`### 6. SISTEM ISOLIR (WEB PROXY REDIRECT) ###`);
@@ -529,6 +528,7 @@ export function buildForceRouterScript({ script, nas, osVersion }) {
             const trimmed = line.trim();
             const parseWrap = /^\[\[:parse "(.+)"\]\]$/.exec(trimmed);
             const inner = parseWrap ? unescapeRos(parseWrap[1]) : trimmed;
+            if (inner.startsWith(':do { /ppp profile remove ')) return false;
             return !menus.some(menu => inner.startsWith(menu + ' remove ') || inner.startsWith(menu + ' rem '));
         })
         .map(line => {

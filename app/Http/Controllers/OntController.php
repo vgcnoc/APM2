@@ -383,8 +383,9 @@ class OntController extends Controller
         $oldPortNumber = $ont->port_number;
         $newOdpId = array_key_exists('odp_id', $validated) ? $validated['odp_id'] : $ont->odp_id;
         $newPortNumber = array_key_exists('port_number', $validated) ? $validated['port_number'] : $ont->port_number;
+        $pendingRadiusSync = null;
 
-        DB::transaction(function () use ($ont, $validated, $oldOdpId, $oldPortNumber, $newOdpId, $newPortNumber) {
+        DB::transaction(function () use ($ont, $validated, $oldOdpId, $oldPortNumber, $newOdpId, $newPortNumber, &$pendingRadiusSync) {
             $lockedOnt = Ont::where('id', $ont->id)->lockForUpdate()->first();
             if (!$lockedOnt) return;
 
@@ -527,7 +528,7 @@ class OntController extends Controller
                         $customer->update($custSync);
                     }
 
-                    // Sinkronisasi server RADIUS MikroTik jika kredensial PPPoE/Hotspot diperbarui di Data ONT
+                    // Siapkan sinkronisasi RADIUS di luar transaksi DB agar tidak menahan lock tabel saat kontak NAS
                     if (
                         array_key_exists('pppoe_user', $validated)
                         || array_key_exists('pppoe_password', $validated)
@@ -538,14 +539,10 @@ class OntController extends Controller
                     ) {
                         $newPppoeUser = $lockedOnt->pppoe_user;
                         $customer->setRelation('ont', $lockedOnt);
-                        try {
-                            app(\App\Services\RadiusService::class)->syncCustomer(
-                                $customer,
-                                array_values(array_unique(array_filter([$oldPppoeUser, $oldHotspotUser])))
-                            );
-                        } catch (\Throwable $e) {
-                            \Illuminate\Support\Facades\Log::warning('[RADIUS] ONT update PPPoE sync error: ' . $e->getMessage());
-                        }
+                        $pendingRadiusSync = [
+                            'customer' => $customer,
+                            'stale' => array_values(array_unique(array_filter([$oldPppoeUser, $oldHotspotUser]))),
+                        ];
 
                         if ($oldPppoeUser !== $newPppoeUser) {
                             \App\Models\AuditLog::createLog(
@@ -575,6 +572,17 @@ class OntController extends Controller
                 }
             }
         });
+
+        if ($pendingRadiusSync) {
+            try {
+                app(\App\Services\RadiusService::class)->syncCustomer(
+                    $pendingRadiusSync['customer'],
+                    $pendingRadiusSync['stale']
+                );
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[RADIUS] ONT update PPPoE sync error: ' . $e->getMessage());
+            }
+        }
 
         return redirect()->route('onts.index')
             ->with('success', 'Data ONT berhasil diperbarui.');

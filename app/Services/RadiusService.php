@@ -1754,6 +1754,7 @@ class RadiusService
                 }
             }
 
+            $coaPairs = [];
             foreach ($targets as $targetUser) {
                 $tKey = mb_strtolower($targetUser);
                 if (!empty($coaAckUsers[$tKey])) {
@@ -1763,38 +1764,32 @@ class RadiusService
                     if (!empty($apiKickedNasIds[$nasId])) {
                         continue;
                     }
-                    try {
-                        if ($this->sendDisconnectToNas($entry['nas'], $targetUser)) {
-                            $summary['coa_kicked']++;
-                            $coaAckUsers[$tKey] = true;
-                        }
-                    } catch (\Throwable $e) {
-                        Log::warning("[RADIUS] CoA sendDisconnectToNas error {$customerLabel}: " . $e->getMessage());
-                    }
+                    $coaPairs[] = ['nas' => $entry['nas'], 'username' => $targetUser, 'key' => $tKey];
                 }
+            }
+            foreach ($this->runConcurrentDisconnectPairs($coaPairs, $customerLabel) as $ackedKey) {
+                $summary['coa_kicked']++;
+                $coaAckUsers[$ackedKey] = true;
             }
         }
 
         // Jika belum ada sesi yang terputus di NAS prioritas dan masih ada NAS company lain (roaming Hotspot),
-        // jalankan fallback RouterOS API (cookie-first) lalu CoA ke NAS tersisa.
+        // jalankan fallback RouterOS API (cookie-first) lalu CoA paralel ke NAS tersisa.
         if ($summary['coa_kicked'] === 0 && $summary['api_kicked'] === 0 && !empty($fallbackNasTargets)) {
             $kickViaRouterApi($fallbackNasTargets);
 
             if ($summary['api_kicked'] === 0 && $this->enabled()) {
+                $fallbackPairs = [];
                 foreach ($targets as $targetUser) {
+                    $tKey = mb_strtolower($targetUser);
                     foreach ($fallbackNasTargets as $nasId => $entry) {
                         if (!empty($apiKickedNasIds[$nasId])) {
                             continue;
                         }
-                        try {
-                            if ($this->sendDisconnectToNas($entry['nas'], $targetUser)) {
-                                $summary['coa_kicked']++;
-                            }
-                        } catch (\Throwable $e) {
-                            Log::warning("[RADIUS] Fallback CoA error {$customerLabel}: " . $e->getMessage());
-                        }
+                        $fallbackPairs[] = ['nas' => $entry['nas'], 'username' => $targetUser, 'key' => $tKey];
                     }
                 }
+                $summary['coa_kicked'] += count($this->runConcurrentDisconnectPairs($fallbackPairs, $customerLabel));
             }
         }
 
@@ -1830,6 +1825,80 @@ class RadiusService
         ]);
 
         return $summary;
+    }
+
+    /**
+     * Send RADIUS CoA Disconnect-Request packets concurrently across multiple (NAS, username) pairs.
+     *
+     * @param array<int, array{nas: Nas, username: string, key: string}> $pairs
+     * @return array<int, string> List of matched lowercase username keys that returned Disconnect-ACK
+     */
+    private function runConcurrentDisconnectPairs(array $pairs, string $customerLabel): array
+    {
+        if (empty($pairs)) {
+            return [];
+        }
+
+        $ackedKeys = [];
+        $validJobs = [];
+        foreach ($pairs as $pair) {
+            /** @var Nas $nas */
+            $nas = $pair['nas'];
+            $ip = $nas->vpn_ip ?: $nas->nasname;
+            if (!$ip || $ip === '0.0.0.0' || str_contains($ip, '/')) {
+                continue;
+            }
+            $validJobs[] = [
+                'nas' => $nas,
+                'ip' => $ip,
+                'port' => $nas->coa_port ?: 3799,
+                'username' => $pair['username'],
+                'key' => $pair['key'],
+            ];
+        }
+
+        if (empty($validJobs)) {
+            return [];
+        }
+
+        if (count($validJobs) === 1 || static::class !== self::class) {
+            foreach ($validJobs as $job) {
+                try {
+                    if ($this->sendDisconnectToNas($job['nas'], $job['username'], null, $job['ip'])) {
+                        $ackedKeys[] = $job['key'];
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("[RADIUS] CoA sendDisconnectToNas error {$customerLabel}: " . $e->getMessage());
+                }
+            }
+            return $ackedKeys;
+        }
+
+        $radclient = config('radius.radclient', '/usr/bin/radclient');
+        try {
+            $poolResults = Process::pool(function (\Illuminate\Process\Pool $pool) use ($validJobs, $radclient) {
+                foreach ($validJobs as $idx => $job) {
+                    $attrs = "User-Name = \"" . addslashes($job['username']) . "\"\n";
+                    $pool->as((string) $idx)
+                        ->timeout(4)
+                        ->input($attrs)
+                        ->command([$radclient, '-r', '1', '-t', '1', "{$job['ip']}:{$job['port']}", 'disconnect', $job['nas']->secret]);
+                }
+            })->start()->wait();
+
+            foreach ($validJobs as $idx => $job) {
+                $res = $poolResults[(string) $idx] ?? null;
+                $ok = $res && $res->successful() && str_contains($res->output(), 'Disconnect-ACK');
+                if ($ok) {
+                    $ackedKeys[] = $job['key'];
+                    Log::info("[RADIUS] Disconnect {$job['username']} pada NAS {$job['ip']}:{$job['port']} BERHASIL (Disconnect-ACK).");
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning("[RADIUS] CoA pool error {$customerLabel}: " . $e->getMessage());
+        }
+
+        return $ackedKeys;
     }
 
     /**
