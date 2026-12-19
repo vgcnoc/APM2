@@ -35,11 +35,11 @@ class ProjectInvoiceController extends Controller
             return;
         }
 
-        if (method_exists($user, 'can') && $user->can('menu_project_invoices')) {
+        if (($permission === null || $permission === 'menu_project_invoices') && method_exists($user, 'can') && $user->can('menu_project_invoices')) {
             return;
         }
 
-        abort(403, 'Akses terbatas. Modul Invoice Proyek hanya dapat diakses oleh akun HRD, Finance, dan Administrator.');
+        abort(403, 'Akses terbatas. Anda tidak memiliki izin yang diperlukan pada modul Invoice Proyek.');
     }
 
     /**

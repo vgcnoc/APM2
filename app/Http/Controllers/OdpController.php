@@ -176,6 +176,11 @@ class OdpController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin() && !$user->can('network_odp_create')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menambahkan data ODP.');
+        }
+
         $validated = $request->validate([
             'odc_id' => 'required|exists:odcs,id',
             'area_id' => 'required|exists:areas,id',
@@ -269,6 +274,18 @@ class OdpController extends Controller
 
     public function update(Request $request, Odp $odp): RedirectResponse
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin()) {
+            if (!$user->can('network_odp_edit')) {
+                abort(403, 'Anda tidak memiliki hak akses untuk mengubah data ODP.');
+            }
+            $scopedCheck = Odp::where('id', $odp->id);
+            DataScopeService::applyOdpScope($scopedCheck, $user);
+            if (!$scopedCheck->exists()) {
+                abort(403, 'Data ODP berada di luar wilayah akses Anda.');
+            }
+        }
+
         if ($request->has('parent_odp_id') && ($request->input('parent_odp_id') === '' || $request->input('parent_odp_id') === 'null')) {
             $request->merge(['parent_odp_id' => null]);
         }
@@ -322,7 +339,9 @@ class OdpController extends Controller
             }
         }
 
-        $odp->update($validated);
+        DB::transaction(function () use ($odp, $validated) {
+            $odp->update($validated);
+        });
 
         return redirect()->route('odps.index')
             ->with('success', 'Data ODP berhasil diperbarui.');
@@ -330,6 +349,18 @@ class OdpController extends Controller
 
     public function destroy(Odp $odp): RedirectResponse
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin()) {
+            if (!$user->can('network_odp_delete') && !$user->can('network_odp_delete_all')) {
+                abort(403, 'Anda tidak memiliki hak akses untuk menghapus data ODP.');
+            }
+            $scopedCheck = Odp::where('id', $odp->id);
+            DataScopeService::applyOdpScope($scopedCheck, $user);
+            if (!$scopedCheck->exists()) {
+                abort(403, 'Data ODP berada di luar wilayah akses Anda.');
+            }
+        }
+
         DB::transaction(function () use ($odp) {
             // Kembalikan ONT yang terhubung menjadi unassigned
             foreach ($odp->onts as $ont) {

@@ -511,17 +511,19 @@ Route::middleware(['auth'])->group(function () {
     Route::post('materials/{material}/delete', [MaterialController::class, 'destroy'])->name('materials.destroy.post');
 
     // FTTH Mapping
-    Route::get('ftth', [\App\Http\Controllers\FtthController::class, 'index'])->name('ftth.index');
-    Route::get('ftth/{design}', [\App\Http\Controllers\FtthController::class, 'show'])->name('ftth.show');
-    Route::get('ftth/api/map-data', [\App\Http\Controllers\FtthController::class, 'mapData'])->name('ftth.map-data');
-    Route::post('ftth', [\App\Http\Controllers\FtthController::class, 'store'])->name('ftth.store');
-    Route::post('ftth/{design}/update', [\App\Http\Controllers\FtthController::class, 'update'])->name('ftth.update.post');
-    Route::post('ftth/{design}/review', [\App\Http\Controllers\FtthController::class, 'submitReview'])->name('ftth.submit-review');
-    Route::get('ftth/{design}/export', [\App\Http\Controllers\FtthController::class, 'exportPdf'])->name('ftth.export');
-    Route::post('ftth/{design}/delete', [\App\Http\Controllers\FtthController::class, 'destroy'])->name('ftth.destroy.post');
-    Route::post('ftth/cable-routes', [\App\Http\Controllers\FtthController::class, 'storeCableRoute'])->name('ftth.cable-routes.store');
-    Route::post('ftth/devices', [\App\Http\Controllers\FtthController::class, 'storeDevice'])->name('ftth.devices.store');
-    Route::post('ftth/devices/{device}/position', [\App\Http\Controllers\FtthController::class, 'updateDevicePosition'])->name('ftth.devices.position');
+    Route::middleware(['company_module:network', 'permission:menu_ftth|ftth_manage'])->group(function () {
+        Route::get('ftth', [\App\Http\Controllers\FtthController::class, 'index'])->name('ftth.index');
+        Route::get('ftth/api/map-data', [\App\Http\Controllers\FtthController::class, 'mapData'])->name('ftth.map-data');
+        Route::get('ftth/{design}', [\App\Http\Controllers\FtthController::class, 'show'])->name('ftth.show');
+        Route::post('ftth', [\App\Http\Controllers\FtthController::class, 'store'])->name('ftth.store');
+        Route::post('ftth/{design}/update', [\App\Http\Controllers\FtthController::class, 'update'])->name('ftth.update.post');
+        Route::post('ftth/{design}/review', [\App\Http\Controllers\FtthController::class, 'submitReview'])->name('ftth.submit-review');
+        Route::get('ftth/{design}/export', [\App\Http\Controllers\FtthController::class, 'exportPdf'])->name('ftth.export');
+        Route::post('ftth/{design}/delete', [\App\Http\Controllers\FtthController::class, 'destroy'])->name('ftth.destroy.post');
+        Route::post('ftth/cable-routes', [\App\Http\Controllers\FtthController::class, 'storeCableRoute'])->name('ftth.cable-routes.store');
+        Route::post('ftth/devices', [\App\Http\Controllers\FtthController::class, 'storeDevice'])->name('ftth.devices.store');
+        Route::post('ftth/devices/{device}/position', [\App\Http\Controllers\FtthController::class, 'updateDevicePosition'])->name('ftth.devices.position');
+    });
 
     Route::post('material-transactions/bulk-destroy', [MaterialTransactionController::class, 'bulkDestroy'])->name('material-transactions.bulk-destroy');
     Route::resource('material-transactions', MaterialTransactionController::class)->except(['destroy']);
@@ -534,26 +536,32 @@ Route::middleware(['auth'])->group(function () {
     Route::get('material-mutations', [\App\Http\Controllers\MaterialMutationController::class, 'index'])->name('material-mutations.index');
 
     // ── INVENTORY & LOGISTIK (NEW SYSTEM) ─────────────────────
-    Route::get('produk/check-duplicate', [\App\Http\Controllers\ProductController::class, 'checkDuplicate'])->name('produk.check-duplicate');
-    Route::resource('produk', \App\Http\Controllers\ProductController::class)->except(['create', 'edit']);
+    Route::middleware(['permission:menu_products|products_create|products_edit|products_delete|menu_materials'])->group(function () {
+        Route::get('produk/check-duplicate', [\App\Http\Controllers\ProductController::class, 'checkDuplicate'])->name('produk.check-duplicate');
+        Route::resource('produk', \App\Http\Controllers\ProductController::class)->except(['create', 'edit']);
+    });
     Route::get('order-toko/{id}/print', [\App\Http\Controllers\PurchaseOrderController::class, 'print'])->name('order-toko.print');
     Route::resource('order-toko', \App\Http\Controllers\PurchaseOrderController::class)->except(['create', 'show', 'edit']);
     Route::post('order-toko/{id}/send-ont', [\App\Http\Controllers\PurchaseOrderController::class, 'sendOnt'])->name('order-toko.send-ont');
     Route::resource('stok-in-out', \App\Http\Controllers\StockInOutController::class)->only(['index', 'store', 'destroy']);
-    Route::get('warehouse-stocks/print', [\App\Http\Controllers\WarehouseStockController::class, 'print'])->name('warehouse-stocks.print');
-    Route::get('warehouse-stocks', [\App\Http\Controllers\WarehouseStockController::class, 'index'])->name('warehouse-stocks.index');
-    Route::delete('warehouse-stocks/{id}', [\App\Http\Controllers\WarehouseStockController::class, 'destroy'])->name('warehouse-stocks.destroy');
+    Route::middleware(['permission:menu_warehouse_stocks|warehouse_stocks_edit|warehouse_stocks_delete|menu_materials'])->group(function () {
+        Route::get('warehouse-stocks/print', [\App\Http\Controllers\WarehouseStockController::class, 'print'])->name('warehouse-stocks.print');
+        Route::get('warehouse-stocks', [\App\Http\Controllers\WarehouseStockController::class, 'index'])->name('warehouse-stocks.index');
+        Route::delete('warehouse-stocks/{id}', [\App\Http\Controllers\WarehouseStockController::class, 'destroy'])->name('warehouse-stocks.destroy');
+    });
 
     // ── Serah Terima & Request Material Lapangan ───────────────
-    Route::get('material-handovers', [\App\Http\Controllers\MaterialHandoverController::class, 'index'])->name('material-handovers.index');
-    Route::put('material-handovers/{transaction}', [\App\Http\Controllers\MaterialHandoverController::class, 'update'])->name('material-handovers.update');
-    Route::post('material-handovers/{transaction}/receive', [\App\Http\Controllers\MaterialHandoverController::class, 'receive'])->name('material-handovers.receive');
-    Route::post('material-handovers/{transaction}/reject-handover', [\App\Http\Controllers\MaterialHandoverController::class, 'rejectHandover'])->name('material-handovers.reject-handover');
-    Route::post('material-handovers/return', [\App\Http\Controllers\MaterialHandoverController::class, 'storeReturn'])->name('material-handovers.store-return');
-    Route::post('material-handovers/request', [\App\Http\Controllers\MaterialHandoverController::class, 'storeRequest'])->name('material-handovers.store-request');
-    Route::post('material-handovers/{transaction}/approve-request', [\App\Http\Controllers\MaterialHandoverController::class, 'approveRequest'])->name('material-handovers.approve-request');
-    Route::post('material-handovers/{transaction}/reject-request', [\App\Http\Controllers\MaterialHandoverController::class, 'rejectRequest'])->name('material-handovers.reject-request');
-    Route::post('material-handovers/dismantles/{dismantle}/receive', [\App\Http\Controllers\MaterialHandoverController::class, 'receiveDismantle'])->name('material-handovers.receive-dismantle');
+    Route::middleware(['permission:menu_material_handovers|material_handover_btn_create_return|material_handover_btn_create_request|material_handover_btn_receive|material_handover_btn_approve_request|material_handover_btn_reject_handover|material_handover_btn_reject_request'])->group(function () {
+        Route::get('material-handovers', [\App\Http\Controllers\MaterialHandoverController::class, 'index'])->name('material-handovers.index');
+        Route::put('material-handovers/{transaction}', [\App\Http\Controllers\MaterialHandoverController::class, 'update'])->name('material-handovers.update');
+        Route::post('material-handovers/{transaction}/receive', [\App\Http\Controllers\MaterialHandoverController::class, 'receive'])->name('material-handovers.receive');
+        Route::post('material-handovers/{transaction}/reject-handover', [\App\Http\Controllers\MaterialHandoverController::class, 'rejectHandover'])->name('material-handovers.reject-handover');
+        Route::post('material-handovers/return', [\App\Http\Controllers\MaterialHandoverController::class, 'storeReturn'])->name('material-handovers.store-return');
+        Route::post('material-handovers/request', [\App\Http\Controllers\MaterialHandoverController::class, 'storeRequest'])->name('material-handovers.store-request');
+        Route::post('material-handovers/{transaction}/approve-request', [\App\Http\Controllers\MaterialHandoverController::class, 'approveRequest'])->name('material-handovers.approve-request');
+        Route::post('material-handovers/{transaction}/reject-request', [\App\Http\Controllers\MaterialHandoverController::class, 'rejectRequest'])->name('material-handovers.reject-request');
+        Route::post('material-handovers/dismantles/{dismantle}/receive', [\App\Http\Controllers\MaterialHandoverController::class, 'receiveDismantle'])->name('material-handovers.receive-dismantle');
+    });
 
 
 

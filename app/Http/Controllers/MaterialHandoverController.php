@@ -210,11 +210,36 @@ class MaterialHandoverController extends Controller
         ]);
     }
 
+    private function authorizeHandoverAction(array $permissions, array $roles = [], string $message = 'Anda tidak memiliki hak akses untuk melakukan aksi serah terima material ini.'): void
+    {
+        $user = auth()->user();
+        if (!$user || $user->isAdmin()) {
+            return;
+        }
+        foreach ($roles as $role) {
+            if ($user->hasRole($role)) {
+                return;
+            }
+        }
+        foreach ($permissions as $perm) {
+            if ($user->can($perm)) {
+                return;
+            }
+        }
+        abort(403, $message);
+    }
+
     /**
      * Konfirmasi Penerimaan Serah Terima oleh Karyawan Gudang / Kepala Teknisi.
      */
     public function receive(Request $request, MaterialTransaction $transaction)
     {
+        $this->authorizeHandoverAction(
+            ['material_handover_btn_receive'],
+            ['kepala teknisi', 'gudang', 'inventory'],
+            'Anda tidak memiliki hak akses untuk menerima serah terima material.'
+        );
+
         $validated = $request->validate([
             'notes' => 'nullable|string|max:500',
             'items' => 'required|array|min:1',
@@ -295,6 +320,12 @@ class MaterialHandoverController extends Controller
      */
     public function receiveDismantle(Request $request, \App\Models\CustomerMaterialDismantle $dismantle)
     {
+        $this->authorizeHandoverAction(
+            ['material_handover_btn_receive'],
+            ['kepala teknisi', 'gudang', 'inventory'],
+            'Anda tidak memiliki hak akses untuk menerima serah terima material bongkaran.'
+        );
+
         $validated = $request->validate([
             'disposition' => 'required|in:scrap,restocked,reconditioned',
             'notes' => 'nullable|string|max:500',
@@ -325,6 +356,12 @@ class MaterialHandoverController extends Controller
      */
     public function rejectHandover(Request $request, MaterialTransaction $transaction)
     {
+        $this->authorizeHandoverAction(
+            ['material_handover_btn_reject_handover', 'material_handover_btn_receive'],
+            ['kepala teknisi', 'gudang', 'inventory'],
+            'Anda tidak memiliki hak akses untuk menolak serah terima material.'
+        );
+
         $validated = $request->validate([
             'reason' => 'required|string|min:3|max:500',
         ]);
@@ -339,6 +376,12 @@ class MaterialHandoverController extends Controller
      */
     public function storeReturn(Request $request)
     {
+        $this->authorizeHandoverAction(
+            ['material_handover_btn_create_return', 'menu_material_handovers'],
+            ['teknisi', 'kepala teknisi', 'gudang', 'inventory'],
+            'Anda tidak memiliki hak akses untuk mengajukan pengembalian material.'
+        );
+
         $validated = $request->validate([
             'source_type' => 'required|string|in:installation,instalasi,pgs,pgk,pgj,rollout_odc,rollout_odp,rollout_odc_odp,network_maintenance,maintenance,cbp,manual',
             'source_id' => 'nullable|integer',
@@ -372,6 +415,12 @@ class MaterialHandoverController extends Controller
      */
     public function storeRequest(Request $request)
     {
+        $this->authorizeHandoverAction(
+            ['material_handover_btn_create_request', 'menu_material_handovers'],
+            ['teknisi', 'kepala teknisi', 'gudang', 'inventory'],
+            'Anda tidak memiliki hak akses untuk mengajukan permintaan material.'
+        );
+
         $validated = $request->validate([
             'source_type' => 'required|string|in:installation,instalasi,pgs,pgk,pgj,rollout_odc,rollout_odp,rollout_odc_odp,network_maintenance,maintenance,cbp,manual',
             'source_id' => 'nullable|integer',
@@ -422,6 +471,12 @@ class MaterialHandoverController extends Controller
      */
     public function approveRequest(Request $request, MaterialTransaction $transaction)
     {
+        $this->authorizeHandoverAction(
+            ['material_handover_btn_approve_request'],
+            ['kepala teknisi'],
+            'Anda tidak memiliki hak akses untuk menyetujui permintaan material.'
+        );
+
         $validated = $request->validate([
             'notes' => 'nullable|string|max:500',
         ]);
@@ -436,6 +491,12 @@ class MaterialHandoverController extends Controller
      */
     public function rejectRequest(Request $request, MaterialTransaction $transaction)
     {
+        $this->authorizeHandoverAction(
+            ['material_handover_btn_reject_request', 'material_handover_btn_approve_request'],
+            ['kepala teknisi'],
+            'Anda tidak memiliki hak akses untuk menolak permintaan material.'
+        );
+
         $validated = $request->validate([
             'reason' => 'required|string|min:3|max:500',
         ]);
@@ -450,6 +511,12 @@ class MaterialHandoverController extends Controller
      */
     public function update(Request $request, MaterialTransaction $transaction)
     {
+        $this->authorizeHandoverAction(
+            ['material_handover_btn_create_return', 'material_handover_btn_create_request', 'material_handover_btn_receive', 'material_handover_btn_approve_request'],
+            ['kepala teknisi', 'gudang', 'inventory'],
+            'Anda tidak memiliki hak akses untuk mengubah data serah terima material.'
+        );
+
         $validated = $request->validate([
             'source_type' => 'required|string|in:installation,instalasi,pgs,pgk,pgj,rollout_odc,rollout_odp,rollout_odc_odp,network_maintenance,maintenance,cbp,manual',
             'source_reference' => 'nullable|string|max:100',

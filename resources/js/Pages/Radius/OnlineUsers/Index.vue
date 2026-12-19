@@ -221,6 +221,12 @@
                                                 PPPoE
                                             </span>
                                             <span 
+                                                v-else-if="user.user_type === 'hotspot'" 
+                                                class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200/60"
+                                            >
+                                                Hotspot Gratis
+                                            </span>
+                                            <span 
                                                 v-else-if="user.user_type === 'voucher'" 
                                                 class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-amber-50 text-amber-700 border border-amber-200/60"
                                             >

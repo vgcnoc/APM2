@@ -109,12 +109,14 @@ class NetworkRadarController extends Controller
             ->whereNotNull('longitude')
             ->with(['area:id,name'])
             ->withCount('odps');
+        DataScopeService::applyOdcScope($odcQuery, $user);
         $odcs = $odcQuery->get();
 
         $odpQuery = Odp::select('id', 'name', 'latitude', 'longitude', 'address', 'odc_id', 'area_id', 'total_ports', 'used_ports', 'status')
             ->whereNotNull('latitude')
             ->whereNotNull('longitude')
             ->with(['odc:id,name', 'area:id,name']);
+        DataScopeService::applyOdpScope($odpQuery, $user);
         $odps = $odpQuery->get();
 
         $cycleEnd = Carbon::now()->endOfMonth();
@@ -142,15 +144,14 @@ class NetworkRadarController extends Controller
                       ->orderBy('due_date', 'asc');
                 }
             ]);
+        DataScopeService::applyCustomerScope($customerQuery, $user);
 
         $customers = $customerQuery->get()
             ->map(function ($customer) use ($today) {
                 return $this->formatCustomerRadarData($customer, $today);
             });
 
-        $areas = \App\Models\Area::select('id', 'name')
-            ->orderBy('name')
-            ->get()
+        $areas = DataScopeService::getScopedAreas($user, 'network_radar')
             ->map(function ($a) {
                 $odpAvg = Odp::where('area_id', $a->id)
                     ->whereNotNull('latitude')
@@ -205,6 +206,11 @@ class NetworkRadarController extends Controller
      */
     public function nearby(Request $request)
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin() && !$user->can('menu_network_radar') && !$user->can('menu_network_map')) {
+            abort(403, 'Anda tidak memiliki hak akses ke menu Radar Tikor Jaringan.');
+        }
+
         $request->validate([
             'lat' => 'required|numeric',
             'lng' => 'required|numeric',
@@ -253,6 +259,8 @@ class NetworkRadarController extends Controller
                 ->limit(1000)
                 ->with(['odc:id,name', 'area:id,name']);
 
+            DataScopeService::applyOdpScope($odpQuery, $user);
+
             if ($targetArea) {
                 $odpQuery->where('area_id', $targetArea->id);
             } elseif ($areaId) {
@@ -287,6 +295,8 @@ class NetworkRadarController extends Controller
                 ->with(['area:id,name'])
                 ->withCount('odps');
 
+            DataScopeService::applyOdcScope($odcQuery, $user);
+
             if ($targetArea) {
                 $odcQuery->where('area_id', $targetArea->id);
             } elseif ($areaId) {
@@ -309,6 +319,7 @@ class NetworkRadarController extends Controller
             $today = Carbon::today()->toDateString();
 
             $customerQuery = Customer::select('id', 'name', 'customer_code', 'phone', 'latitude', 'longitude', 'address', 'is_reseller', 'status', 'service_status', 'area_id', 'area', 'package_id')
+                ->excludeTerminatedAndPencabutan()
                 ->selectRaw("$haversine AS distance_km", [$lat, $lng, $lat])
                 ->whereNotNull('latitude')
                 ->whereNotNull('longitude')
@@ -333,6 +344,8 @@ class NetworkRadarController extends Controller
                           ->orderBy('due_date', 'asc');
                     }
                 ]);
+
+            DataScopeService::applyCustomerScope($customerQuery, $user);
 
             if ($targetArea) {
                 $customerQuery->where(function ($cq) use ($targetArea) {

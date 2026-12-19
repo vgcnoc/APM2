@@ -104,11 +104,26 @@ class ProfitSharingController extends Controller
         ]);
     }
 
+    private function authorizeManage(): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(401);
+        }
+        $role = strtolower(trim((string) ($user->role ?? '')));
+        if ($user->isAdmin() || in_array($role, ['admin', 'super admin', 'superadmin', 'finance'], true) || $user->can('profit_sharing_manage')) {
+            return;
+        }
+        abort(403, 'Anda tidak memiliki hak akses untuk mengelola skema, kemitraan, atau payout bagi hasil.');
+    }
+
     /**
      * Simpan / Perbarui Skema Kerjasama
      */
     public function storeScheme(Request $request)
     {
+        $this->authorizeManage();
+
         $validated = $request->validate([
             'id' => 'nullable|integer',
             'name' => 'required|string|max:191',
@@ -163,6 +178,8 @@ class ProfitSharingController extends Controller
      */
     public function deleteScheme(ProfitSharingScheme $scheme)
     {
+        $this->authorizeManage();
+
         if ($scheme->partnerships()->exists()) {
             return redirect()->back()->with('error', "Skema '{$scheme->name}' tidak dapat dihapus karena masih digunakan oleh kemitraan aktif.");
         }
@@ -178,6 +195,8 @@ class ProfitSharingController extends Controller
      */
     public function storePartnership(Request $request)
     {
+        $this->authorizeManage();
+
         $validated = $request->validate([
             'id' => 'nullable|integer',
             'scheme_id' => 'required|exists:profit_sharing_schemes,id',
@@ -220,6 +239,8 @@ class ProfitSharingController extends Controller
      */
     public function deletePartnership(ProfitSharingPartnership $partnership)
     {
+        $this->authorizeManage();
+
         $name = $partnership->partner_name;
         $partnership->delete();
 
@@ -231,6 +252,8 @@ class ProfitSharingController extends Controller
      */
     public function saveSettlement(Request $request)
     {
+        $this->authorizeManage();
+
         $validated = $request->validate([
             'partnership_id' => 'required|exists:profit_sharing_partnerships,id',
             'month' => 'required|integer|between:1,12',
@@ -249,6 +272,8 @@ class ProfitSharingController extends Controller
      */
     public function updateSettlementStatus(Request $request, ProfitSharingSettlement $settlement)
     {
+        $this->authorizeManage();
+
         $validated = $request->validate([
             'status' => 'required|in:draft,approved,paid',
             'payment_reference' => 'nullable|string|max:191',

@@ -168,6 +168,10 @@ class InternetPackageController extends Controller
 
     public function store(Request $request)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('internet_packages_create')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menambahkan paket internet.');
+        }
+
         $validated = $request->validate($this->getValidationRules());
         
         $effectivePrice = (!empty($validated['is_promo']) && isset($validated['promo_price']) && is_numeric($validated['promo_price']))
@@ -197,6 +201,10 @@ class InternetPackageController extends Controller
 
     public function update(Request $request, InternetPackage $internetPackage)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('internet_packages_edit')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengubah paket internet.');
+        }
+
         $activeId = session('active_company_id');
         $companyId = ($activeId && $activeId !== 'all') ? (int) $activeId : (auth()->check() && auth()->user()->company_id ? (int) auth()->user()->company_id : 1);
         if ($internetPackage->company_id && (int) $internetPackage->company_id !== (int) $companyId) {
@@ -228,6 +236,10 @@ class InternetPackageController extends Controller
 
     public function destroy(InternetPackage $internetPackage)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('internet_packages_delete')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menghapus paket internet.');
+        }
+
         $activeId = session('active_company_id');
         $companyId = ($activeId && $activeId !== 'all') ? (int) $activeId : (auth()->check() && auth()->user()->company_id ? (int) auth()->user()->company_id : 1);
         if ($internetPackage->company_id && (int) $internetPackage->company_id !== (int) $companyId) {

@@ -86,6 +86,10 @@ class RouterController extends Controller
 
     public function store(Request $request)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('routers_create')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menambahkan router.');
+        }
+
         $useVpn = $request->boolean('use_vpn', (bool) config('radius.vpn.enabled'));
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -137,6 +141,10 @@ class RouterController extends Controller
 
     public function update(Request $request, Router $router)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('routers_edit')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengubah router.');
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'area_id' => 'nullable',
@@ -171,6 +179,10 @@ class RouterController extends Controller
 
     public function destroy(Router $router)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('routers_delete')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menghapus router.');
+        }
+
         $nas = $router->nas;
         $router->delete();
         if ($nas && !Router::where('nas_id', $nas->id)->exists()) {

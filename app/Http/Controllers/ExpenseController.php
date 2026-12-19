@@ -87,6 +87,10 @@ class ExpenseController extends Controller
             return back()->with('error', 'Pengeluaran Order Toko terikat dengan inventori material. Harap hapus atau ubah melalui menu Order Toko.');
         }
 
+        if (stripos((string) $expense->description, 'Pencairan Gaji') !== false || stripos((string) $expense->description, 'Pembayaran Gaji') !== false) {
+            return back()->with('error', 'Pengeluaran pencairan gaji terikat dengan modul Penggajian (Payroll). Kelola pembatalan melalui menu Penggajian agar status slip gaji tetap sinkron.');
+        }
+
         $amountFormatted = number_format($expense->amount, 0, ',', '.');
         $desc = $expense->description;
         $expenseId = $expense->id;

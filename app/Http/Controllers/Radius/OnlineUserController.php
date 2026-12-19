@@ -57,26 +57,51 @@ class OnlineUserController extends Controller
 
         $usernames = $onlineUsers->pluck('username')->unique()->filter()->values()->all();
 
-        // Customer mapping
+        // Customer mapping (bungkus dalam closure agar CompanyScope tetap aktif & indeks PPPoE + Hotspot + Customer Code)
         $customerMap = collect();
         if (!empty($usernames)) {
-            $customerMap = \App\Models\Customer::whereIn('customer_code', $usernames)
-                ->orWhereHas('ont', fn ($q) => $q->whereIn('pppoe_user', $usernames)->orWhereIn('hotspot_user', $usernames))
+            $matchedCustomers = \App\Models\Customer::where(function ($q) use ($usernames) {
+                    $q->whereIn('customer_code', $usernames)
+                        ->orWhereHas('ont', fn ($oq) => $oq->whereIn('pppoe_user', $usernames)->orWhereIn('hotspot_user', $usernames));
+                })
                 ->with(['package:id,name', 'areaModel:id,name', 'ont:id,customer_id,pppoe_user,hotspot_user'])
-                ->get()
-                ->keyBy(function ($c) {
-                    return $c->ont?->pppoe_user ?: ($c->ont?->hotspot_user ?: $c->customer_code);
-                });
+                ->get();
+
+            foreach ($matchedCustomers as $c) {
+                $keys = array_filter([
+                    $c->ont?->pppoe_user,
+                    $c->ont?->hotspot_user,
+                    $c->customer_code,
+                ]);
+                foreach ($keys as $k) {
+                    $k = trim((string) $k);
+                    if ($k !== '') {
+                        $customerMap->put($k, $c);
+                        $customerMap->put(strtolower($k), $c);
+                    }
+                }
+            }
         }
 
-        // Voucher mapping
+        // Voucher mapping (bungkus dalam closure agar CompanyScope tetap aktif & indeks code + username)
         $voucherMap = collect();
         if (!empty($usernames)) {
-            $voucherMap = \App\Models\Voucher::whereIn('code', $usernames)
-                ->orWhereIn('username', $usernames)
+            $matchedVouchers = \App\Models\Voucher::where(function ($q) use ($usernames) {
+                    $q->whereIn('code', $usernames)
+                        ->orWhereIn('username', $usernames);
+                })
                 ->with(['profile:id,name'])
-                ->get()
-                ->keyBy(fn ($v) => $v->code ?: $v->username);
+                ->get();
+
+            foreach ($matchedVouchers as $v) {
+                foreach (array_filter([$v->code, $v->username]) as $k) {
+                    $k = trim((string) $k);
+                    if ($k !== '') {
+                        $voucherMap->put($k, $v);
+                        $voucherMap->put(strtolower($k), $v);
+                    }
+                }
+            }
         }
 
         $onlineUsers->getCollection()->transform(function ($u) use ($nasMap, $customerMap, $voucherMap) {
@@ -86,16 +111,20 @@ class OnlineUserController extends Controller
             if ($effectiveStart = $u->effectiveStartTime()) {
                 $u->setAttribute('acctstarttime', $effectiveStart);
             }
-            
-            $customer = $customerMap->get($u->username);
+
+            $lookupKey = trim((string) $u->username);
+            $customer = $customerMap->get($lookupKey) ?? $customerMap->get(strtolower($lookupKey));
             if ($customer) {
                 $u->setAttribute('customer_name', $customer->name);
                 $u->setAttribute('customer_id', $customer->id);
                 $u->setAttribute('customer_code', $customer->customer_code ?: ($customer->customer_id ?? ('CUST-' . $customer->id)));
                 $u->setAttribute('package_name', $customer->package?->name);
                 $u->setAttribute('area_name', $customer->areaModel?->name ?: $customer->area);
-                $u->setAttribute('user_type', 'pppoe');
-            } elseif ($voucher = $voucherMap->get($u->username)) {
+                $isHotspotMatch = $customer->ont?->hotspot_user
+                    && strcasecmp(trim((string) $customer->ont->hotspot_user), $lookupKey) === 0
+                    && strcasecmp(trim((string) ($customer->ont->pppoe_user ?? '')), $lookupKey) !== 0;
+                $u->setAttribute('user_type', $isHotspotMatch ? 'hotspot' : 'pppoe');
+            } elseif ($voucher = ($voucherMap->get($lookupKey) ?? $voucherMap->get(strtolower($lookupKey)))) {
                 $u->setAttribute('voucher_code', $voucher->code);
                 $u->setAttribute('profile_name', $voucher->profile?->name);
                 $u->setAttribute('user_type', 'voucher');
@@ -123,6 +152,17 @@ class OnlineUserController extends Controller
      */
     public function disconnect(Request $request, RadiusService $radiusService): RedirectResponse
     {
+        $user = $request->user();
+        if ($user && !$user->isAdmin()
+            && !$user->can('radius_online_users_disconnect')
+            && !$user->can('customers_active_suspend')
+            && !$user->can('voucher_monitoring_btn_kick')
+            && !$user->can('menu_routers')
+            && !$user->can('menu_radius_nas')
+        ) {
+            abort(403, 'Anda tidak memiliki hak akses untuk memutus sesi pengguna online.');
+        }
+
         $validated = $request->validate([
             'username' => 'required|string',
             'code' => 'nullable|string',

@@ -453,6 +453,10 @@ class WarehouseStockController extends Controller
 
     public function destroy($id)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('warehouse_stocks_delete') && !auth()->user()->can('materials_delete')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menghapus barang dari stok gudang.');
+        }
+
         try {
             \Illuminate\Support\Facades\DB::transaction(function () use ($id) {
                 $material = Material::findOrFail($id);

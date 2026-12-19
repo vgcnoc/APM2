@@ -112,6 +112,10 @@ class ProductController extends Controller
 
     public function store(Request $request)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('products_create') && !auth()->user()->can('materials_create')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menambahkan produk katalog.');
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'category' => 'required|string|max:255',
@@ -227,6 +231,10 @@ class ProductController extends Controller
 
     public function update(Request $request, $id)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('products_edit') && !auth()->user()->can('materials_edit')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengubah produk katalog.');
+        }
+
         $product = Material::findOrFail($id);
 
         $validated = $request->validate([
@@ -306,27 +314,30 @@ class ProductController extends Controller
 
     public function destroy($id)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('products_delete') && !auth()->user()->can('materials_delete')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menghapus produk katalog.');
+        }
+
         try {
             \Illuminate\Support\Facades\DB::transaction(function () use ($id) {
                 $product = Material::findOrFail($id);
 
                 $itemIds = \App\Models\MaterialTransactionItem::where('material_id', $id)->pluck('id');
                 if ($itemIds->isNotEmpty()) {
-                    $normalizedName = trim(preg_replace('/^test\s+/i', '', trim($product->name)));
-                    $replacement = Material::where('id', '!=', $product->id)
-                        ->where('id', '>', 260)
-                        ->where(function ($q) {
-                            $q->where('is_active', true)->orWhereNull('is_active');
-                        })
-                        ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($normalizedName)])
-                        ->first();
+                    $replacement = \App\Services\MaterialService::findByName($product->name, $product->id);
+                    if (!$replacement) {
+                        $normalizedName = trim(preg_replace('/^test\s+/i', '', trim($product->name)));
+                        $replacement = Material::where('id', '!=', $product->id)
+                            ->where('id', '>', 260)
+                            ->where(function ($q) {
+                                $q->where('is_active', true)->orWhereNull('is_active');
+                            })
+                            ->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($normalizedName)])
+                            ->first();
+                    }
 
                     if ($replacement) {
-                        \App\Models\MaterialTransactionItem::whereIn('id', $itemIds)->update([
-                            'material_id' => $replacement->id,
-                        ]);
-                        $product->stocks()->delete();
-                        $product->delete();
+                        \App\Services\MaterialService::mergeMaterials($replacement, $product);
                     } else {
                         $product->update([
                             'is_active' => false,

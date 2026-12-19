@@ -160,6 +160,10 @@ class OdcController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('network_odc_create')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menambahkan data ODC.');
+        }
+
         $validated = $request->validate([
             'olt_id' => 'required|exists:olts,id',
             'pon_port' => 'nullable|integer|min:1',
@@ -256,6 +260,10 @@ class OdcController extends Controller
 
     public function update(Request $request, Odc $odc): RedirectResponse
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('network_odc_edit')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengubah data ODC.');
+        }
+
         if ($request->has('parent_odc_id') && ($request->input('parent_odc_id') === '' || $request->input('parent_odc_id') === 'null')) {
             $request->merge(['parent_odc_id' => null]);
         }
@@ -343,12 +351,17 @@ class OdcController extends Controller
 
     public function bulkDestroy(Request $request): RedirectResponse
     {
-        if (auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('network_odc_delete_all')) {
-            return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk menghapus massal data ODC.');
-        }
-
         $ids = $request->input('ids', []);
         $isAll = $request->boolean('all', false);
+
+        if (auth()->check() && !auth()->user()->isAdmin()) {
+            if ($isAll && !auth()->user()->can('network_odc_delete_all')) {
+                return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk menghapus semua data ODC.');
+            }
+            if (!$isAll && !auth()->user()->can('network_odc_delete') && !auth()->user()->can('network_odc_delete_all')) {
+                return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk menghapus data ODC.');
+            }
+        }
 
         $query = Odc::query();
 

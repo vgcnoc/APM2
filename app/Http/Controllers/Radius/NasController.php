@@ -80,6 +80,10 @@ class NasController extends Controller
 
     public function store(Request $request, NasManagementService $manager)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('radius_nas_create')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menambahkan server NAS.');
+        }
+
         $nas = $manager->create($this->validated($request), $request->boolean('use_vpn', (bool) config('radius.vpn.enabled')));
         $state = app(NasConfigurationService::class)->afterMutation();
 
@@ -101,6 +105,10 @@ class NasController extends Controller
 
     public function update(Request $request, Nas $nas, NasManagementService $manager)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('radius_nas_edit')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengubah server NAS.');
+        }
+
         $this->authorizeNas($nas);
         $manager->update($nas, $this->validated($request));
         $state = app(NasConfigurationService::class)->afterMutation();
@@ -109,6 +117,10 @@ class NasController extends Controller
 
     public function destroy(Nas $nas, NasManagementService $manager)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('radius_nas_delete')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menghapus server NAS.');
+        }
+
         $this->authorizeNas($nas);
 
         // Hapus otomatis rekaman Router yang terhubung dengan NAS ini agar sinkron dengan menu Data Router
@@ -125,6 +137,10 @@ class NasController extends Controller
 
     public function regenerate(Nas $nas, NasManagementService $manager)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('radius_nas_edit')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengatur ulang kredensial NAS.');
+        }
+
         $this->authorizeNas($nas);
         $manager->regenerate($nas);
         $state = app(NasConfigurationService::class)->afterMutation();

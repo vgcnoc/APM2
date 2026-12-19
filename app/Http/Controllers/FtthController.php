@@ -15,12 +15,47 @@ use App\Models\Olt;
 use App\Models\Ont;
 use App\Services\DataScopeService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class FtthController extends Controller
 {
+    private function authorizeFtth(bool $requireManage = false, ?FtthDesign $design = null, ?int $targetAreaId = null): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(403, 'Silakan login terlebih dahulu.');
+        }
+
+        if ($requireManage) {
+            if (!$user->isAdmin() && !$user->can('ftth_manage')) {
+                abort(403, 'Anda tidak memiliki hak akses untuk mengelola desain FTTH.');
+            }
+        } else {
+            if (!$user->isAdmin() && !$user->can('menu_ftth') && !$user->can('ftth_manage')) {
+                abort(403, 'Anda tidak memiliki hak akses ke modul FTTH.');
+            }
+        }
+
+        if ($design !== null) {
+            $scopedDesignQuery = FtthDesign::where('id', $design->id);
+            DataScopeService::applyFtthScope($scopedDesignQuery, $user);
+            if (!$scopedDesignQuery->exists()) {
+                abort(403, 'Desain FTTH berada di luar wilayah akses Anda.');
+            }
+        }
+
+        if ($targetAreaId !== null && !$user->isAdmin() && !$user->can('ftth_view_all')) {
+            $accessibleAreaIds = $user->getAccessibleAreaIds();
+            if (!in_array((int) $targetAreaId, array_map('intval', $accessibleAreaIds), true)) {
+                abort(403, 'Area yang dipilih berada di luar wilayah akses Anda.');
+            }
+        }
+    }
+
     public function index(Request $request)
     {
+        $this->authorizeFtth(false);
         $user = $request->user();
         $areas = DataScopeService::getScopedAreas($user, 'ftth');
 
@@ -36,13 +71,18 @@ class FtthController extends Controller
         DataScopeService::applyCustomerScope($customerQuery, $user);
         DataScopeService::applyFtthScope($designQuery, $user);
 
+        $scopedDesignIds = (clone $designQuery)->pluck('id');
+        $totalCableMeters = $scopedDesignIds->isEmpty()
+            ? 0
+            : (float) FtthCableRoute::whereIn('design_id', $scopedDesignIds)->sum('distance');
+
         // Summary stats
         $summary = [
             'olts' => $oltQuery->count(),
             'odcs' => $odcQuery->count(),
             'odps' => $odpQuery->count(),
             'customers' => $customerQuery->count(),
-            'total_cable_km' => round(FtthCableRoute::sum('distance') / 1000, 1),
+            'total_cable_km' => round($totalCableMeters / 1000, 1),
             'materials' => Material::count(),
             'areas' => $areas->count(),
             'designs' => (clone $designQuery)->count(),
@@ -78,6 +118,7 @@ class FtthController extends Controller
      */
     public function mapData(Request $request)
     {
+        $this->authorizeFtth(false);
         $user = $request->user();
         $areaId = $request->area_id;
 
@@ -103,8 +144,10 @@ class FtthController extends Controller
             $customersQuery->where('area_id', $areaId);
         }
 
-        // Cable routes
-        $routesQuery = FtthCableRoute::query();
+        // Cable routes (dibatasi pada design yang termasuk scope user)
+        $scopedDesignIdsQuery = FtthDesign::query()->select('id');
+        DataScopeService::applyFtthScope($scopedDesignIdsQuery, $user);
+        $routesQuery = FtthCableRoute::whereIn('design_id', $scopedDesignIdsQuery);
         if ($request->design_id) {
             $routesQuery->where('design_id', $request->design_id);
         }
@@ -123,6 +166,7 @@ class FtthController extends Controller
      */
     public function show(FtthDesign $design)
     {
+        $this->authorizeFtth(false, $design);
         $design->load(['area', 'area.olts', 'area.odcs', 'area.odps', 'area.customers']);
         $devices = FtthDesignDevice::where('design_id', $design->id)->get();
         $routes = FtthCableRoute::where('design_id', $design->id)->get();
@@ -141,6 +185,8 @@ class FtthController extends Controller
      */
     public function store(Request $request)
     {
+        $this->authorizeFtth(true);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'area_id' => 'required|exists:areas,id',
@@ -148,6 +194,8 @@ class FtthController extends Controller
             'pic' => 'nullable|string|max:255',
             'slack_percentage' => 'nullable|numeric|min:0|max:100',
         ]);
+
+        $this->authorizeFtth(true, null, (int) $validated['area_id']);
 
         $validated['status'] = 'draft';
         $validated['created_by'] = auth()->id();
@@ -162,6 +210,8 @@ class FtthController extends Controller
      */
     public function update(Request $request, FtthDesign $design)
     {
+        $this->authorizeFtth(true, $design);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'area_id' => 'required|exists:areas,id',
@@ -170,6 +220,8 @@ class FtthController extends Controller
             'status' => 'nullable|string',
             'slack_percentage' => 'nullable|numeric|min:0|max:100',
         ]);
+
+        $this->authorizeFtth(true, $design, (int) $validated['area_id']);
 
         $design->update($validated);
 
@@ -181,7 +233,15 @@ class FtthController extends Controller
      */
     public function destroy(FtthDesign $design)
     {
-        $design->delete();
+        $this->authorizeFtth(true, $design);
+
+        DB::transaction(function () use ($design) {
+            FtthDesignDevice::where('design_id', $design->id)->delete();
+            FtthCableRoute::where('design_id', $design->id)->delete();
+            FtthDesignMaterial::where('design_id', $design->id)->delete();
+            $design->delete();
+        });
+
         return redirect()->route('ftth.index')->with('success', 'Perancangan berhasil dihapus.');
     }
 
@@ -190,6 +250,8 @@ class FtthController extends Controller
      */
     public function submitReview(Request $request, FtthDesign $design)
     {
+        $this->authorizeFtth(true, $design);
+
         $validated = $request->validate([
             'status' => 'required|string',
             'materials' => 'array',
@@ -228,6 +290,8 @@ class FtthController extends Controller
      */
     public function storeCableRoute(Request $request)
     {
+        $this->authorizeFtth(true);
+
         $validated = $request->validate([
             'design_id' => 'required|exists:ftth_designs,id',
             'start_type' => 'nullable|string',
@@ -241,12 +305,14 @@ class FtthController extends Controller
             'route_type' => 'nullable|string',
         ]);
 
+        $design = FtthDesign::findOrFail($validated['design_id']);
+        $this->authorizeFtth(true, $design);
+
         $route = FtthCableRoute::create($validated);
 
-        // Update design total distance
-        $design = FtthDesign::find($validated['design_id']);
+        // Update design total distance via SQL aggregate
         $design->update([
-            'total_distance' => $design->cableRoutes->sum('distance'),
+            'total_distance' => (float) $design->cableRoutes()->sum('distance'),
         ]);
 
         return response()->json(['success' => true, 'route' => $route]);
@@ -257,6 +323,8 @@ class FtthController extends Controller
      */
     public function storeDevice(Request $request)
     {
+        $this->authorizeFtth(true);
+
         $validated = $request->validate([
             'design_id' => 'required|exists:ftth_designs,id',
             'device_type' => 'required|string',
@@ -268,6 +336,9 @@ class FtthController extends Controller
             'status' => 'nullable|string',
         ]);
 
+        $design = FtthDesign::findOrFail($validated['design_id']);
+        $this->authorizeFtth(true, $design);
+
         $device = FtthDesignDevice::create($validated);
 
         return response()->json(['success' => true, 'device' => $device]);
@@ -278,6 +349,9 @@ class FtthController extends Controller
      */
     public function updateDevicePosition(Request $request, FtthDesignDevice $device)
     {
+        $design = FtthDesign::find($device->design_id);
+        $this->authorizeFtth(true, $design);
+
         $validated = $request->validate([
             'latitude' => 'required|numeric',
             'longitude' => 'required|numeric',
@@ -289,6 +363,7 @@ class FtthController extends Controller
     }
     public function exportPdf(FtthDesign $design)
     {
+        $this->authorizeFtth(false, $design);
         $design->load(['area', 'materials.material']);
         $devices = FtthDesignDevice::where('design_id', $design->id)->get();
         $routes = FtthCableRoute::where('design_id', $design->id)->get();

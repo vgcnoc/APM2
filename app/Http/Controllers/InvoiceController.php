@@ -788,6 +788,8 @@ class InvoiceController extends Controller
      */
     public function savePromiseSignature(Request $request, Invoice $invoice)
     {
+        $this->authorizeInvoiceAction('invoices_promise', $invoice);
+
         $request->validate([
             'customer_signature' => 'nullable|string',
             'collector_signature' => 'nullable|string',
@@ -897,11 +899,17 @@ class InvoiceController extends Controller
 
     public function update(Request $request, Invoice $invoice)
     {
+        $this->authorizeInvoiceAction('invoices_edit', $invoice);
+
         $request->validate([
             'amount' => 'required|numeric|min:0',
             'due_date' => 'required|date',
             'issued_date' => 'required|date',
         ]);
+
+        if ($invoice->status === 'paid' && abs((float) $request->amount - (float) $invoice->amount) > 0.01) {
+            return back()->with('error', 'Nominal tagihan yang sudah LUNAS tidak dapat diubah langsung. Lakukan rollback/batal pembayaran terlebih dahulu agar catatan kas tetap sinkron.');
+        }
 
         $oldDueDate = $invoice->due_date?->format('Y-m-d');
         $oldIssuedDate = $invoice->issued_date?->format('Y-m-d');
@@ -1049,6 +1057,8 @@ class InvoiceController extends Controller
 
     public function stopPermanen(Request $request, Invoice $invoice, \App\Services\RadiusService $radius)
     {
+        $this->authorizeInvoiceAction('invoices_stop_permanen', $invoice);
+
         $request->validate([
             'reason' => 'nullable|string',
             'notes' => 'nullable|string',

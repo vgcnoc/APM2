@@ -94,6 +94,10 @@ class OltController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('network_olt_create')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menambahkan data OLT.');
+        }
+
         if (!$request->has('area_ids') && $request->filled('area_id')) {
             $request->merge(['area_ids' => [$request->input('area_id')]]);
         }
@@ -156,6 +160,10 @@ class OltController extends Controller
 
     public function update(Request $request, Olt $olt): RedirectResponse
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('network_olt_edit')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengubah data OLT.');
+        }
+
         if (!$request->has('area_ids') && $request->filled('area_id')) {
             $request->merge(['area_ids' => [$request->input('area_id')]]);
         }
@@ -312,22 +320,38 @@ class OltController extends Controller
             }
         }
 
-        $olts = $query->get();
+        $olts = $query->withCount('odcs')->get();
         $count = $olts->count();
 
         if ($count === 0) {
             return redirect()->back()->with('error', 'Tidak ada data OLT yang ditemukan untuk dihapus.');
         }
 
-        DB::transaction(function () use ($olts) {
-            foreach ($olts as $olt) {
-                // Delete pons
+        $deletableOlts = $olts->filter(fn ($olt) => (int) $olt->odcs_count === 0);
+        $skippedOlts = $olts->filter(fn ($olt) => (int) $olt->odcs_count > 0);
+
+        if ($deletableOlts->isEmpty()) {
+            return redirect()->back()->with(
+                'error',
+                'Semua OLT yang dipilih masih memiliki ODC yang terhubung. Hapus atau pindahkan ODC terlebih dahulu.'
+            );
+        }
+
+        DB::transaction(function () use ($deletableOlts) {
+            foreach ($deletableOlts as $olt) {
                 $olt->pons()->delete();
                 $olt->delete();
             }
         });
 
+        $deletedCount = $deletableOlts->count();
+        $skippedCount = $skippedOlts->count();
+        $message = "Berhasil menghapus {$deletedCount} data OLT.";
+        if ($skippedCount > 0) {
+            $message .= " ({$skippedCount} OLT dilewati karena masih memiliki ODC terhubung.)";
+        }
+
         return redirect()->route('olts.index')
-            ->with('success', "Berhasil menghapus {$count} data OLT.");
+            ->with('success', $message);
     }
 }

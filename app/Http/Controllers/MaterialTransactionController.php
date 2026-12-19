@@ -471,11 +471,21 @@ class MaterialTransactionController extends Controller
 
     public function registerOnt(Request $request, MaterialTransactionItem $item)
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin()
+            && !$user->can('material_transactions_create')
+            && !$user->can('material_transactions_edit')
+            && !$user->can('network_ont_create')
+            && !$user->can('purchase_orders_send_ont')
+        ) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mendaftarkan ONT dari transaksi material.');
+        }
+
         $item->load(['transaction', 'material']);
-        
+
         $sns = [];
         if ($request->filled('sn_list')) {
-            $sns = array_filter(array_map('trim', preg_split('/[\n,]+/', $request->sn_list)));
+            $sns = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\n,]+/', $request->sn_list)))));
             if (count($sns) > $item->quantity) {
                 return back()->withErrors(['sn_list' => 'Jumlah Serial Number (' . count($sns) . ') melebihi jumlah kuantitas barang (' . $item->quantity . ').']);
             }
@@ -486,36 +496,65 @@ class MaterialTransactionController extends Controller
             }
         }
 
+        // Lindungi ONT yang masih aktif terpasang di pelanggan agar tidak tertimpa/ter-reset oleh input SN duplikat
+        $conflictingSns = [];
         foreach ($sns as $sn) {
-            $areaId = $item->transaction->area_id;
-
-            $existing = \App\Models\Ont::where('serial_number', $sn)->first();
-            if (!$existing) {
-                \App\Models\Ont::create([
-                    'serial_number' => $sn,
-                    'brand' => $item->material->name,
-                    'status' => 'Belum Set/Baru Input',
-                    'material_transaction_item_id' => $item->id,
-                    'area_id' => $areaId,
-                    'description' => "Pengambilan dari Gudang oleh: " . $item->transaction->technician_name . " (Tujuan: " . $item->transaction->purpose . ") pada " . $item->transaction->date,
-                ]);
-            } else {
-                $existing->update([
-                    'status' => 'Belum Set/Baru Input',
-                    'material_transaction_item_id' => $item->id,
-                    'area_id' => $areaId,
-                    'description' => "Pengambilan Ulang dari Gudang oleh: " . $item->transaction->technician_name . " (Tujuan: " . $item->transaction->purpose . ") pada " . $item->transaction->date,
-                ]);
+            $existing = \App\Models\Ont::where('serial_number', $sn)->with('customer:id,name,customer_code')->first();
+            if ($existing && !empty($existing->customer_id)) {
+                $custLabel = $existing->customer
+                    ? "{$existing->customer->name} ({$existing->customer->customer_code})"
+                    : "Pelanggan #{$existing->customer_id}";
+                $conflictingSns[] = "{$sn} (masih terpasang pada {$custLabel})";
             }
         }
 
-        $item->update(['is_registered_to_ont' => true]);
+        if (!empty($conflictingSns)) {
+            return back()->withErrors([
+                'sn_list' => 'Gagal mendaftarkan ONT karena Serial Number sudah terpasang di pelanggan aktif: ' . implode(', ', $conflictingSns) . '.',
+            ]);
+        }
+
+        DB::transaction(function () use ($sns, $item) {
+            foreach ($sns as $sn) {
+                $areaId = $item->transaction->area_id;
+
+                $existing = \App\Models\Ont::where('serial_number', $sn)->first();
+                if (!$existing) {
+                    \App\Models\Ont::create([
+                        'serial_number' => $sn,
+                        'brand' => $item->material->name,
+                        'status' => 'Belum Set/Baru Input',
+                        'material_transaction_item_id' => $item->id,
+                        'area_id' => $areaId,
+                        'description' => "Pengambilan dari Gudang oleh: " . $item->transaction->technician_name . " (Tujuan: " . $item->transaction->purpose . ") pada " . $item->transaction->date,
+                    ]);
+                } else {
+                    $existing->update([
+                        'status' => 'Belum Set/Baru Input',
+                        'material_transaction_item_id' => $item->id,
+                        'area_id' => $areaId,
+                        'description' => "Pengambilan Ulang dari Gudang oleh: " . $item->transaction->technician_name . " (Tujuan: " . $item->transaction->purpose . ") pada " . $item->transaction->date,
+                    ]);
+                }
+            }
+
+            $item->update(['is_registered_to_ont' => true]);
+        });
 
         return back()->with('success', count($sns) . ' perangkat berhasil didaftarkan ke Menu ONT.');
     }
 
     public function resetOnt(MaterialTransactionItem $item)
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin()
+            && !$user->can('material_transactions_edit')
+            && !$user->can('network_ont_edit')
+            && !$user->can('purchase_orders_send_ont')
+        ) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mereset status pendaftaran ONT.');
+        }
+
         $item->update(['is_registered_to_ont' => false]);
         return back()->with('success', 'Status pendaftaran ONT berhasil direset. Silakan daftarkan ulang jika diperlukan.');
     }

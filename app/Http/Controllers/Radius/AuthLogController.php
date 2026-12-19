@@ -170,10 +170,12 @@ class AuthLogController extends Controller
                 }
             }
 
-            // 2. Cari via Customer langsung (customer_code, email, atau phone)
-            $directCustomers = Customer::whereIn('customer_code', $usernames)
-                ->orWhereIn('email', $usernames)
-                ->orWhereIn('phone', $usernames)
+            // 2. Cari via Customer langsung (bungkus dalam closure agar CompanyScope tetap aktif)
+            $directCustomers = Customer::where(function ($q) use ($usernames) {
+                    $q->whereIn('customer_code', $usernames)
+                        ->orWhereIn('email', $usernames)
+                        ->orWhereIn('phone', $usernames);
+                })
                 ->with(['package:id,name,speed_mbps,price', 'area:id,name'])
                 ->get(['id', 'name', 'customer_code', 'email', 'package_id', 'area_id', 'status', 'phone']);
 

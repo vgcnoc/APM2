@@ -161,8 +161,27 @@ class OntController extends Controller
         ]);
     }
 
+    private function authorizeOntAction(array $permissions, string $message): void
+    {
+        $user = auth()->user();
+        if (!$user || $user->isAdmin()) {
+            return;
+        }
+        foreach ($permissions as $perm) {
+            if ($user->can($perm)) {
+                return;
+            }
+        }
+        abort(403, $message);
+    }
+
     public function store(Request $request): RedirectResponse
     {
+        $this->authorizeOntAction(
+            ['network_ont_create', 'customers_installed_edit', 'customers_activation_edit'],
+            'Anda tidak memiliki hak akses untuk menambahkan data ONT.'
+        );
+
         $validated = $request->validate([
             'ont_id' => 'nullable|string|max:100|unique:onts,ont_id',
             'area_id' => 'nullable|exists:areas,id',
@@ -287,6 +306,11 @@ class OntController extends Controller
 
     public function update(Request $request, Ont $ont): RedirectResponse
     {
+        $this->authorizeOntAction(
+            ['network_ont_edit', 'customers_installed_edit', 'customers_activation_edit'],
+            'Anda tidak memiliki hak akses untuk mengubah data ONT.'
+        );
+
         $validated = $request->validate([
             'ont_id' => "nullable|string|max:100|unique:onts,ont_id,{$ont->id}",
             'area_id' => 'nullable|exists:areas,id',
@@ -778,11 +802,16 @@ class OntController extends Controller
         $ont = null;
 
         if ($search) {
-            $ont = Ont::withFullTopology()
-                ->where('ont_id', $search)
-                ->orWhere('serial_number', $search)
-                ->orWhere('mac_address', $search)
-                ->first();
+            $ontQuery = Ont::withFullTopology()
+                ->where(function ($q) use ($search) {
+                    $q->where('ont_id', $search)
+                        ->orWhere('serial_number', $search)
+                        ->orWhere('mac_address', $search);
+                });
+            if (auth()->check()) {
+                DataScopeService::applyOntScope($ontQuery, auth()->user());
+            }
+            $ont = $ontQuery->first();
 
             if ($ont) {
                 $ont->load([
@@ -833,6 +862,10 @@ class OntController extends Controller
      */
     public function updatePppoeSettings(Request $request): JsonResponse
     {
+        $this->authorizeOntAction(
+            ['network_ont_edit', 'network_ont_create', 'settings_manage'],
+            'Anda tidak memiliki hak akses untuk mengubah pengaturan generator PPPoE.'
+        );
         $validated = $request->validate([
             'pppoe_prefix' => 'nullable|string|max:50',
             'pppoe_format' => 'required|in:sequential,random_numeric,random_alphanumeric',

@@ -7,6 +7,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\CustomerBillingPrice;
 use App\Services\DataPrivacyMaskingService;
+use App\Services\DataScopeService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -54,8 +55,15 @@ class TaxReportController extends Controller
                 $q->latest('id');
             }])
             ->whereHas('invoices', $paidInvoiceScope)
-            ->whereNotIn('service_status', ['gratis', 'free_home'])
+            ->where(function ($q) {
+                $q->whereNull('service_status')
+                  ->orWhereNotIn('service_status', ['gratis', 'free_home']);
+            })
             ->orderBy('name');
+
+        if (auth()->check()) {
+            DataScopeService::applyCustomerScope($query, auth()->user());
+        }
 
         // Apply Data Privacy Masking filter if active for this account
         DataPrivacyMaskingService::applyCustomerFilter($query, 'customers.id', null, 'tax_report');
@@ -82,8 +90,14 @@ class TaxReportController extends Controller
                 $q->latest('id');
             }])
             ->whereHas('invoices', $paidInvoiceScope)
-            ->whereNotIn('service_status', ['gratis', 'free_home']);
+            ->where(function ($q) {
+                $q->whereNull('service_status')
+                  ->orWhereNotIn('service_status', ['gratis', 'free_home']);
+            });
 
+        if (auth()->check()) {
+            DataScopeService::applyCustomerScope($activeCustomersQuery, auth()->user());
+        }
         DataPrivacyMaskingService::applyCustomerFilter($activeCustomersQuery, 'customers.id', null, 'tax_report');
         $activeCustomers = $activeCustomersQuery->get();
 
@@ -147,8 +161,15 @@ class TaxReportController extends Controller
                 $q->latest('id');
             }])
             ->whereHas('invoices', $paidInvoiceScope)
-            ->whereNotIn('service_status', ['gratis', 'free_home'])
+            ->where(function ($q) {
+                $q->whereNull('service_status')
+                  ->orWhereNotIn('service_status', ['gratis', 'free_home']);
+            })
             ->orderBy('name');
+
+        if (auth()->check()) {
+            DataScopeService::applyCustomerScope($query, auth()->user());
+        }
 
         // Apply Data Privacy Masking filter to print view as well
         DataPrivacyMaskingService::applyCustomerFilter($query, 'customers.id', null, 'tax_report');
