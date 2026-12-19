@@ -332,4 +332,86 @@ class PayrollAuditFixesTest extends TestCase
         $this->expectException(HttpException::class);
         app(PayrollController::class)->disburse($req, $company2User);
     }
+
+    public function test_employee_who_is_also_customer_or_reseller_remains_in_payroll_while_pure_portal_accounts_stay_excluded(): void
+    {
+        $admin = User::findOrFail(DB::table('users')->insertGetId([
+            'company_id' => 1,
+            'name' => 'Super Admin',
+            'email' => 'superadmin@test.local',
+            'role' => 'admin',
+            'is_active' => true,
+        ]));
+
+        // Karyawan yang juga pelanggan & punya secondary role 'customer'
+        $staffCustId = DB::table('users')->insertGetId([
+            'company_id' => 1,
+            'name' => 'Sandi Maintenance',
+            'email' => 'sandi@test.local',
+            'role' => 'maintenance',
+            'is_active' => true,
+            'base_salary' => 1850000,
+        ]);
+        DB::table('employees')->insert([
+            'company_id' => 1,
+            'name' => 'Sandi Maintenance',
+            'email' => 'sandi@test.local',
+            'status' => 'active',
+            'base_salary' => 1850000,
+        ]);
+        DB::table('customers')->insert([
+            'company_id' => 1,
+            'user_id' => $staffCustId,
+            'name' => 'SANDI MAINTENANCE',
+        ]);
+        $custRoleId = DB::table('roles')->insertGetId(['company_id' => 1, 'name' => 'customer', 'guard_name' => 'web']);
+        DB::table('model_has_roles')->insert([
+            'role_id' => $custRoleId,
+            'model_type' => User::class,
+            'model_id' => $staffCustId,
+        ]);
+
+        // Karyawan yang juga reseller
+        $staffResId = DB::table('users')->insertGetId([
+            'company_id' => 1,
+            'name' => 'Riski Reseller Staff',
+            'email' => 'riski@test.local',
+            'role' => 'teknisi',
+            'is_active' => true,
+            'base_salary' => 1650000,
+        ]);
+        DB::table('resellers')->insert([
+            'company_id' => 1,
+            'user_id' => $staffResId,
+            'name' => 'Riski Reseller',
+        ]);
+
+        // Pelanggan murni (bukan karyawan) -> harus tetap tidak masuk payroll
+        $pureCustId = DB::table('users')->insertGetId([
+            'company_id' => 1,
+            'name' => 'Pelanggan Biasa',
+            'email' => 'cust@test.local',
+            'role' => 'customer',
+            'is_active' => true,
+            'base_salary' => 0,
+        ]);
+        DB::table('customers')->insert([
+            'company_id' => 1,
+            'user_id' => $pureCustId,
+            'name' => 'Pelanggan Biasa',
+        ]);
+
+        $this->actingAs($admin);
+        \Illuminate\Support\Facades\Cache::put('payroll_autosync_lock_c1_2026-12', 1, 180);
+        $indexReq = Request::create('/payroll', 'GET', ['month' => 12, 'year' => 2026]);
+        $indexReq->headers->set('X-Inertia', 'true');
+        $payload = json_decode(app(PayrollController::class)->index($indexReq)->toResponse($indexReq)->getContent(), true);
+        $users = collect($payload['props']['users']);
+
+        $this->assertNotNull($users->firstWhere('id', $staffCustId));
+        $this->assertSame(1850000, (int) $users->firstWhere('id', $staffCustId)['base_salary']);
+        $this->assertNotNull($users->firstWhere('id', $staffResId));
+        $this->assertSame(1650000, (int) $users->firstWhere('id', $staffResId)['base_salary']);
+        $this->assertNull($users->firstWhere('id', $pureCustId));
+    }
 }

@@ -239,23 +239,10 @@ class IncentiveDeductionController extends Controller
             ->concat(Deduction::whereMonth('deduction_date', $month)->whereYear('deduction_date', $year)->pluck('user_id'))
             ->unique()->filter()->values();
 
-        $excludedRoles = ['customer', 'pelanggan', 'reseller', 'superadmin', 'super admin', 'toko', 'demo', 'affiliate', 'mitra', 'affiliator'];
         $usersQuery = User::forCurrentCompany()->with('area')->where('is_active', true)
-            ->excludeTokoAndDemo()
-            ->where(function($q) use ($excludedRoles, $existingUserIds) {
-                $q->where(function($sub) use ($excludedRoles) {
-                    $sub->whereNotIn('role', $excludedRoles)
-                        ->whereDoesntHave('roles', function($rq) use ($excludedRoles) {
-                            $rq->whereIn('name', $excludedRoles);
-                        })
-                        ->whereDoesntHave('customer')
-                        ->whereDoesntHave('reseller')
-                        ->where(function($sq) {
-                            $sq->where('role', '!=', 'sales')
-                              ->orWhere('base_salary', '>', 0)
-                              ->orWhereHas('employee')
-                              ->orWhereHas('payrolls');
-                        });
+            ->where(function($q) use ($existingUserIds) {
+                $q->where(function($sub) {
+                    \App\Http\Controllers\PayrollController::applyStaffPayrollScope($sub);
                 })->orWhereIn('id', $existingUserIds);
             })
             ->orderBy('name');

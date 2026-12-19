@@ -39,6 +39,40 @@ class PayrollController extends Controller
         }
     }
 
+    public static function applyStaffPayrollScope($query): void
+    {
+        $portalOnlyRoles = ['customer', 'pelanggan', 'reseller', 'affiliate', 'mitra', 'affiliator', 'sales'];
+        $systemExcludedRoles = ['superadmin', 'super admin', 'toko', 'demo'];
+
+        $query->excludeTokoAndDemo()
+            ->whereNotIn('role', $systemExcludedRoles)
+            ->whereDoesntHave('roles', function ($q) use ($systemExcludedRoles) {
+                $q->whereIn('name', $systemExcludedRoles);
+            })
+            ->where(function ($q) {
+                $q->where('role', '!=', 'admin')
+                    ->orWhere(function ($sub) {
+                        $sub->where('name', 'not like', '%super admin%')
+                            ->where('name', 'not like', '%superadmin%')
+                            ->where('email', 'not like', '%superadmin%');
+                    });
+            })
+            ->where(function ($q) use ($portalOnlyRoles) {
+                // Karyawan resmi (punya data Employee, gaji pokok > 0, atau riwayat payroll) tetap masuk penggajian meskipun juga berstatus pelanggan/reseller
+                $q->whereHas('employee')
+                    ->orWhere('base_salary', '>', 0)
+                    ->orWhereHas('payrolls')
+                    ->orWhere(function ($sub) use ($portalOnlyRoles) {
+                        $sub->whereNotIn('role', $portalOnlyRoles)
+                            ->whereDoesntHave('roles', function ($rq) use ($portalOnlyRoles) {
+                                $rq->whereIn('name', $portalOnlyRoles);
+                            })
+                            ->whereDoesntHave('customer')
+                            ->whereDoesntHave('reseller');
+                    });
+            });
+    }
+
     /**
      * Hitung rincian BPJS Kesehatan & Ketenagakerjaan untuk seorang karyawan.
      */
@@ -160,8 +194,6 @@ class PayrollController extends Controller
         $authUser = auth()->user();
         $isSuperAdmin = $authUser && ($authUser->isAdmin() || $authUser->hasRole('admin'));
 
-        $excludedRoles = ['customer', 'pelanggan', 'reseller', 'superadmin', 'super admin', 'toko', 'demo', 'affiliate', 'mitra', 'affiliator'];
-
         $usersQuery = User::forCurrentCompany()->where(function($q) use ($month, $year) {
                 $q->where('is_active', true)
                   ->orWhereHas('incentives', function($iq) use ($month, $year) {
@@ -173,30 +205,9 @@ class PayrollController extends Controller
                       $pq->where('month', $month)
                          ->where('year', $year);
                   });
-            })
-            ->excludeTokoAndDemo()
-            ->whereNotIn('role', $excludedRoles)
-            ->whereDoesntHave('roles', function($q) use ($excludedRoles) {
-                $q->whereIn('name', $excludedRoles);
-            })
-            ->whereDoesntHave('customer')
-            ->whereDoesntHave('reseller')
-            ->where(function($q) {
-                // Role sales freelance / mitra tanpa gaji dan tanpa profil karyawan tidak masuk payroll
-                $q->where('role', '!=', 'sales')
-                  ->orWhere('base_salary', '>', 0)
-                  ->orWhereHas('employee')
-                  ->orWhereHas('payrolls');
-            })
-            ->where(function($q) {
-                $q->where('role', '!=', 'admin')
-                  ->orWhere(function($sub) {
-                      $sub->where('name', 'not like', '%super admin%')
-                          ->where('name', 'not like', '%superadmin%')
-                          ->where('email', 'not like', '%superadmin%');
-                  });
-            })
-            ->with([
+            });
+        self::applyStaffPayrollScope($usersQuery);
+        $usersQuery->with([
                 'area:id,name',
                 'employee.area:id,name',
                 'incentives' => function($q) use ($month, $year) {
@@ -976,8 +987,6 @@ class PayrollController extends Controller
             \Illuminate\Support\Facades\Log::warning("[Payroll DisburseAll Auto-Sync] " . $e->getMessage());
         }
 
-        $excludedRoles = ['customer', 'pelanggan', 'reseller', 'superadmin', 'super admin', 'toko', 'demo', 'affiliate', 'mitra', 'affiliator'];
-
         $usersQuery = User::forCurrentCompany()->where(function($q) use ($month, $year) {
                 $q->where('is_active', true)
                   ->orWhereHas('incentives', function($iq) use ($month, $year) {
@@ -989,29 +998,8 @@ class PayrollController extends Controller
                       $pq->where('month', $month)
                          ->where('year', $year);
                   });
-            })
-            ->excludeTokoAndDemo()
-            ->whereNotIn('role', $excludedRoles)
-            ->whereDoesntHave('roles', function($q) use ($excludedRoles) {
-                $q->whereIn('name', $excludedRoles);
-            })
-            ->whereDoesntHave('customer')
-            ->whereDoesntHave('reseller')
-            ->where(function($q) {
-                // Role sales freelance / mitra tanpa gaji dan tanpa profil karyawan tidak masuk payroll
-                $q->where('role', '!=', 'sales')
-                  ->orWhere('base_salary', '>', 0)
-                  ->orWhereHas('employee')
-                  ->orWhereHas('payrolls');
-            })
-            ->where(function($q) {
-                $q->where('role', '!=', 'admin')
-                  ->orWhere(function($sub) {
-                      $sub->where('name', 'not like', '%super admin%')
-                          ->where('name', 'not like', '%superadmin%')
-                          ->where('email', 'not like', '%superadmin%');
-                  });
             });
+        self::applyStaffPayrollScope($usersQuery);
         if (!$isSuperAdmin && !$authUser->can('payroll_view_all')) {
             if ($authUser->can('payroll_view_area') && $authUser->area_id) {
                 $usersQuery->where('area_id', $authUser->area_id);
