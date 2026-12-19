@@ -1097,10 +1097,19 @@ class InvoiceController extends Controller
             );
         }
 
-        // 2. Otomatis buat data CBP / Cabut Perangkat
+        // 2. Otomatis buat data CBP / Cabut Perangkat HANYA jika masih ada perangkat yang belum selesai dicabut
         $existingCbp = \App\Models\CbpRequest::where('customer_id', $customer->id)
             ->whereIn('status', ['pending', 'assigned'])
             ->first();
+
+        if (!$existingCbp && !$customer->needsDeviceDismantleCbp()) {
+            $alreadyDismantled = $customer->hasCompletedDismantleWithoutNewEquipment();
+            $infoMessage = $alreadyDismantled
+                ? "Pelanggan {$customer->name} berhasil dipastikan Stop Permanen. Pencabutan perangkat sudah selesai pada tiket CBP sebelumnya sehingga tidak dibuat tiket CBP baru."
+                : "Pelanggan {$customer->name} berhasil di-Stop Permanen. Tiket CBP tidak dibuat karena tidak ada perangkat/instalasi aktif.";
+
+            return redirect()->back()->with('success', $infoMessage);
+        }
 
         $tunggakanNominal = $invoice->remaining > 0 ? $invoice->remaining : $invoice->amount;
         $tunggakanStr = number_format($tunggakanNominal, 0, ',', '.');

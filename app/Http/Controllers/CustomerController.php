@@ -3395,6 +3395,25 @@ class CustomerController extends Controller
         ]);
 
         if ($targetStatus === 'active') {
+            $openCbps = \App\Models\CbpRequest::where('customer_id', $customer->id)
+                ->whereIn('status', ['pending', 'assigned'])
+                ->get();
+            foreach ($openCbps as $openCbp) {
+                $openCbp->technicians()->detach();
+                $openCbp->update([
+                    'status' => 'canceled',
+                    'assigned_to' => null,
+                    'notes' => ($openCbp->notes ? $openCbp->notes . ' | ' : '') . 'Dibatalkan otomatis karena pelanggan direaktivasi.',
+                ]);
+                \App\Models\AuditLog::createLog(
+                    'Batal Otomatis CBP (Reaktivasi)',
+                    $openCbp,
+                    'open',
+                    'canceled',
+                    "Tiket CBP #{$openCbp->cbp_number} otomatis dibatalkan karena pelanggan {$customer->name} direaktivasi."
+                );
+            }
+
             $radius->guard(function($r) use ($customer) {
                 $r->syncCustomer($customer);
             });
@@ -3422,6 +3441,32 @@ class CustomerController extends Controller
             'status' => 'in_stock',
             'description' => 'Ditarik dari pelanggan ' . $customer->name . ' (' . $customer->customer_code . ') pada ' . now()->format('d/m/Y'),
         ]);
+
+        // Jika sudah tidak ada ONT dan tidak ada material aktif yang menempel, selesaikan otomatis tiket CBP terbuka
+        if (
+            !$customer->ont()->exists()
+            && !$customer->onts()->exists()
+            && !$customer->activeInstalledMaterials()->exists()
+        ) {
+            $openCbps = \App\Models\CbpRequest::where('customer_id', $customer->id)
+                ->whereIn('status', ['pending', 'assigned'])
+                ->get();
+            foreach ($openCbps as $openCbp) {
+                $oldStatus = $openCbp->status;
+                $openCbp->update([
+                    'status' => 'completed',
+                    'completed_at' => now(),
+                    'notes' => trim(($openCbp->notes ? $openCbp->notes . ' ' : '') . "[Otomatis selesai: ONT {$sn} ditarik ke stok gudang]"),
+                ]);
+                \App\Models\AuditLog::createLog(
+                    'Selesai Otomatis CBP (Tarik ONT)',
+                    $openCbp,
+                    $oldStatus,
+                    'completed',
+                    "Tiket CBP #{$openCbp->cbp_number} otomatis diselesaikan karena ONT {$sn} ditarik ke gudang dan tidak ada perangkat aktif tersisa."
+                );
+            }
+        }
 
         return back()->with('success', "Perangkat ONT {$sn} berhasil dilepas dan dikembalikan ke stok gudang.");
     }

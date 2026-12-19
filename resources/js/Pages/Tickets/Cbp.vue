@@ -140,6 +140,7 @@
                         <!-- Status Filter Dropdown -->
                         <select v-model="filterStatus" @change="performSearch" class="px-3 py-2 rounded-xl border border-gray-200 focus:border-red-500 focus:ring-2 focus:ring-red-100 text-xs bg-gray-50/60 font-semibold text-slate-700 cursor-pointer">
                             <option value="">Semua Status</option>
+                            <option value="active">🔥 Belum Selesai / Aktif ({{ counts?.active || 0 }})</option>
                             <option value="not_sent">⏳ Menunggu Disposisi (Belum ke Jadwal)</option>
                             <option value="sent_to_schedule">📅 Sudah Masuk Jadwal CBP</option>
                             <option value="pending">🟡 Semua Pending</option>

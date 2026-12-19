@@ -30,6 +30,7 @@ class CbpRequestController extends Controller
 
         $counts = [
             'all' => (clone $baseCountQuery)->count(),
+            'active' => (clone $baseCountQuery)->whereIn('status', ['pending', 'assigned'])->count(),
             'not_sent' => (clone $baseCountQuery)->where('status', 'pending')->whereNull('sent_to_schedule_at')->count(),
             'sent_to_schedule' => (clone $baseCountQuery)->where('status', 'pending')->whereNotNull('sent_to_schedule_at')->count(),
             'assigned' => (clone $baseCountQuery)->where('status', 'assigned')->count(),
@@ -44,7 +45,9 @@ class CbpRequestController extends Controller
 
         // Filter status
         if ($request->filled('status') && $request->status !== 'all') {
-            if ($request->status === 'not_sent') {
+            if ($request->status === 'active') {
+                $query->whereIn('status', ['pending', 'assigned']);
+            } elseif ($request->status === 'not_sent') {
                 $query->where('status', 'pending')->whereNull('sent_to_schedule_at');
             } elseif ($request->status === 'sent_to_schedule') {
                 $query->where('status', 'pending')->whereNotNull('sent_to_schedule_at');
@@ -96,7 +99,9 @@ class CbpRequestController extends Controller
             });
         }
 
-        $cbpRequests = $query->latest('id')
+        $cbpRequests = $query
+            ->orderByRaw("CASE WHEN status IN ('pending', 'assigned') THEN 0 ELSE 1 END ASC")
+            ->latest('id')
             ->paginate($request->per_page ?? 15)
             ->withQueryString();
 
@@ -361,7 +366,9 @@ class CbpRequestController extends Controller
             });
         }
 
-        $cbpRequests = $query->latest('id')
+        $cbpRequests = $query
+            ->orderByRaw("CASE WHEN status = 'assigned' THEN 0 ELSE 1 END ASC")
+            ->latest('id')
             ->paginate($request->per_page ?? 15)
             ->withQueryString();
 
@@ -399,16 +406,19 @@ class CbpRequestController extends Controller
 
         $customer = \App\Models\Customer::findOrFail($validated['customer_id']);
 
-        // Pastikan pelanggan benar-benar memiliki perangkat fisik / pernah terpasang
-        $hasEquipment = $customer->ont()->exists()
-            || $customer->onts()->exists()
-            || !empty($customer->activation_date)
-            || $customer->activeInstalledMaterials()->exists()
-            || $customer->installedMaterials()->exists()
-            || $customer->technicianSchedules()->where('type', 'installation')->where('status', 'completed')->exists();
+        $existingOpenCbp = CbpRequest::where('customer_id', $customer->id)
+            ->whereIn('status', ['pending', 'assigned'])
+            ->first();
+        if ($existingOpenCbp) {
+            return redirect()->back()->with('error', "Pelanggan {$customer->name} ({$customer->customer_code}) masih memiliki tiket CBP aktif ({$existingOpenCbp->cbp_number}).");
+        }
 
-        if (!$hasEquipment) {
-            return redirect()->back()->with('error', 'Pelanggan ' . $customer->name . ' (' . $customer->customer_code . ') belum pernah dipasang perangkat (tidak ada ONT / aktivasi). Tiket Cabut Perangkat tidak dapat dibuat.');
+        // Pastikan pelanggan benar-benar masih memiliki perangkat yang belum selesai dicabut
+        if (!$customer->needsDeviceDismantleCbp()) {
+            $errMsg = $customer->hasCompletedDismantleWithoutNewEquipment()
+                ? "Pencabutan perangkat pelanggan {$customer->name} ({$customer->customer_code}) sudah selesai pada CBP sebelumnya dan belum ada pemasangan perangkat baru."
+                : "Pelanggan {$customer->name} ({$customer->customer_code}) belum pernah dipasang perangkat (tidak ada ONT / aktivasi). Tiket Cabut Perangkat tidak dapat dibuat.";
+            return redirect()->back()->with('error', $errMsg);
         }
 
         // Stop Permanen the customer
@@ -1125,16 +1135,21 @@ class CbpRequestController extends Controller
             $customer = $cbp->customer;
             $oldCustomerStatus = $customer->status;
 
-            // Periksa apakah pelanggan masih memiliki invoice yang belum lunas
+            // Periksa apakah pelanggan masih memiliki invoice bulanan yang belum lunas
             $hasUnpaidInvoice = \App\Models\Invoice::where('customer_id', $customer->id)
-                ->whereIn('status', ['unpaid', 'partially_paid'])
+                ->where('is_reseller_balance', false)
+                ->whereIn('status', ['unpaid', 'partial', 'partially_paid', 'overdue'])
                 ->exists();
 
             $newStatus = $hasUnpaidInvoice ? 'suspended' : 'active';
+            $currentServiceStatus = strtolower(trim((string) ($customer->service_status ?? '')));
+            $newServiceStatus = in_array($currentServiceStatus, ['gratis', 'free_home'], true)
+                ? $currentServiceStatus
+                : ($newStatus === 'suspended' ? 'isolir' : 'berbayar');
 
             $customer->update([
                 'status' => $newStatus,
-                'service_status' => $newStatus,
+                'service_status' => $newServiceStatus,
                 'notes' => ($customer->notes ? $customer->notes . "\n" : '') . "Reaktivasi: Pembatalan CBP #{$cbp->cbp_number} pada " . now()->format('d/m/Y H:i') . " ({$reason})",
             ]);
 

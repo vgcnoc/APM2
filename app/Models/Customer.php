@@ -760,6 +760,83 @@ class Customer extends Model
     }
 
     /**
+     * Apakah pelanggan sudah menyelesaikan pencabutan (CBP completed)
+     * dan BELUM memiliki perangkat baru / instalasi baru setelahnya.
+     */
+    public function hasCompletedDismantleWithoutNewEquipment(): bool
+    {
+        if (
+            $this->ont()->exists()
+            || $this->onts()->exists()
+            || $this->activeInstalledMaterials()->exists()
+        ) {
+            return false;
+        }
+
+        if (!static::hasCbpRequestsTable($this->getConnectionName())) {
+            return false;
+        }
+
+        $latestCompletedCbp = $this->cbpRequests()
+            ->where('status', 'completed')
+            ->orderByDesc('completed_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if (!$latestCompletedCbp) {
+            return false;
+        }
+
+        $completedAt = $latestCompletedCbp->completed_at ?? $latestCompletedCbp->updated_at ?? $latestCompletedCbp->created_at;
+
+        if ($completedAt) {
+            $hasNewerInstall = $this->technicianSchedules()
+                ->where('type', 'installation')
+                ->whereIn('status', ['completed', 'done'])
+                ->where(function ($q) use ($completedAt) {
+                    $q->where('created_at', '>', $completedAt)
+                      ->orWhere('scheduled_date', '>', \Carbon\Carbon::parse($completedAt)->toDateString());
+                })
+                ->exists();
+
+            if ($hasNewerInstall) {
+                return false;
+            }
+
+            if (!empty($this->activation_date)) {
+                try {
+                    if (\Carbon\Carbon::parse($this->activation_date)->toDateString() > \Carbon\Carbon::parse($completedAt)->toDateString()) {
+                        return false;
+                    }
+                } catch (\Throwable $e) {
+                    // abaikan format tanggal tidak valid
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Apakah pelanggan masih memiliki perangkat fisik / instalasi yang perlu dicabut melalui tiket CBP.
+     */
+    public function needsDeviceDismantleCbp(): bool
+    {
+        $hasEquipmentHistoryOrCurrent = $this->ont()->exists()
+            || $this->onts()->exists()
+            || !empty($this->activation_date)
+            || $this->activeInstalledMaterials()->exists()
+            || $this->installedMaterials()->exists()
+            || $this->technicianSchedules()->where('type', 'installation')->whereIn('status', ['completed', 'done'])->exists();
+
+        if (!$hasEquipmentHistoryOrCurrent) {
+            return false;
+        }
+
+        return !$this->hasCompletedDismantleWithoutNewEquipment();
+    }
+
+    /**
      * Bersihkan flag isolir/cuti sementara ketika pelanggan beralih ke status berhenti permanen.
      */
     public function clearTransientSuspensionFields(): void
@@ -968,18 +1045,11 @@ class Customer extends Model
             }
 
             // 4. Otomatis buat tiket Cabut Perangkat (CBP) jika status menjadi terminated / berhenti
-            // HANYA jika pelanggan BENAR-BENAR MEMILIKI PERANGKAT FISIK YANG PERNAH DIPASANG (ONT / Material / Aktivasi)
+            // HANYA jika pelanggan masih memiliki perangkat yang belum selesai dicabut
             if (($customer->wasChanged('status') && $customer->status === 'terminated') ||
                 ($customer->wasChanged('service_status') && $customer->service_status === 'berhenti')) {
-                
-                $hasEquipment = $customer->ont()->exists()
-                    || $customer->onts()->exists()
-                    || !empty($customer->activation_date)
-                    || $customer->activeInstalledMaterials()->exists()
-                    || $customer->installedMaterials()->exists()
-                    || $customer->technicianSchedules()->where('type', 'installation')->where('status', 'completed')->exists();
 
-                if ($hasEquipment) {
+                if ($customer->needsDeviceDismantleCbp()) {
                     $hasCbp = \App\Models\CbpRequest::where('customer_id', $customer->id)
                         ->whereIn('status', ['pending', 'assigned'])
                         ->exists();

@@ -1204,27 +1204,34 @@ class OperationalDailyProgressController extends Controller
             $techniciansStr = !empty($techNames) ? implode(', ', array_unique($techNames)) : 'Belum Ditugaskan';
 
             $isDone = ($cbp->status === 'completed') || !empty($cbp->completed_at);
-            $completedDateStr = $cbp->completed_at ? Carbon::parse($cbp->completed_at)->toDateString() : null;
+            $completedRef = $cbp->completed_at ?: ($isDone ? $cbp->updated_at : null);
+            $completedDateStr = $completedRef ? Carbon::parse($completedRef)->toDateString() : null;
             $isInProgress = ($cbp->status === 'in_progress');
-            $isRescheduled = ($cbp->status === 'rescheduled') || (!empty($cbp->reschedule_count) && $cbp->reschedule_count > 0 && !empty($cbp->rescheduled_at) && Carbon::parse($cbp->rescheduled_at)->isSameDay($date));
+            $isRescheduled = !$isDone && (
+                ($cbp->status === 'rescheduled') ||
+                (!empty($cbp->reschedule_count) && $cbp->reschedule_count > 0 && !empty($cbp->rescheduled_at) && Carbon::parse($cbp->rescheduled_at)->isSameDay($date))
+            );
             $isAssigned = ($cbp->status === 'assigned');
 
-            // ATURAN INTEGRITAS: Jika tiket CBP sudah selesai sebelum tanggal filter $date, JANGAN TAMPILKAN LAGI, KECUALI reschedule!
-            if ($isDone && $completedDateStr && $completedDateStr < $date && !$isRescheduled) {
+            // ATURAN INTEGRITAS: Jika tiket CBP sudah selesai sebelum tanggal filter $date, JANGAN TAMPILKAN LAGI!
+            if ($isDone && $completedDateStr && $completedDateStr < $date) {
                 continue;
             }
 
-            // Jika belum selesai, tapi pelanggan sudah memiliki tiket CBP lain yang SUDAH SELESAI dibuat dan diselesaikan pada/setelahnya (duplikat):
+            // Jika masih terbuka (pending/assigned), tapi pelanggan sudah pernah menyelesaikan CBP tanpa pemasangan perangkat baru (duplikat/ghost), jangan tampilkan lagi:
             if (!$isDone && $cbp->customer_id) {
-                $hasCompletedOther = CbpRequest::where('customer_id', $cbp->customer_id)
+                if ($cust && $cust->hasCompletedDismantleWithoutNewEquipment()) {
+                    continue;
+                }
+
+                $hasCompletedAfter = CbpRequest::where('customer_id', $cbp->customer_id)
                     ->where('id', '!=', $cbp->id)
                     ->where('status', 'completed')
-                    ->where('created_at', '>=', $cbp->created_at)
                     ->whereNotNull('completed_at')
                     ->where('completed_at', '>=', $cbp->created_at)
                     ->exists();
-                if ($hasCompletedOther) {
-                    continue; // Pelanggan sudah selesai dicabut sebelumnya, jangan ditampilkan lagi!
+                if ($hasCompletedAfter) {
+                    continue;
                 }
             }
 
