@@ -57,6 +57,10 @@ class WorkScheduleController extends Controller
             'off' => 'Libur',
             'leave' => 'Cuti',
             'sick' => 'Sakit',
+            'sick_with_cert' => 'Sakit',
+            'sick_no_cert' => 'Sakit',
+            'permit' => 'Izin',
+            'alpha' => 'Alpha',
         ];
 
         $availability = $technicians->mapWithKeys(function ($technician) use ($schedulesByEmployee, $labels) {
@@ -194,18 +198,19 @@ class WorkScheduleController extends Controller
         $totalEmployees = $employees->count();
         $totalSchedules = 0;
         $totalOff = 0;
+        $totalLeave = 0;
         $shiftCounts = [];
 
         foreach ($schedules as $sched) {
-            if ($sched->status === 'off' || empty($sched->shift_id)) {
-                $totalOff++;
-            } else {
+            $st = strtolower((string) ($sched->status ?? ''));
+            if ($st === 'work' && !empty($sched->shift_id)) {
                 $totalSchedules++;
                 $shiftName = $sched->shift?->name ?: 'Shift Lain';
-                if (!isset($shiftCounts[$shiftName])) {
-                    $shiftCounts[$shiftName] = 0;
-                }
-                $shiftCounts[$shiftName]++;
+                $shiftCounts[$shiftName] = ($shiftCounts[$shiftName] ?? 0) + 1;
+            } elseif ($st === 'off' || ($st === '' && empty($sched->shift_id))) {
+                $totalOff++;
+            } else {
+                $totalLeave++;
             }
         }
 
@@ -279,9 +284,41 @@ class WorkScheduleController extends Controller
                 'totalEmployees' => $totalEmployees,
                 'totalSchedules' => $totalSchedules,
                 'totalOff' => $totalOff,
+                'totalLeave' => $totalLeave,
                 'shiftCounts' => $shiftCounts,
             ],
         ]);
+    }
+
+    /**
+     * Helper terpadu membatasi query Employee sesuai scope Jadwal Roster (all, area, own).
+     */
+    protected function scopedEmployeeQuery(?\App\Models\User $user, bool $activeOnly = true)
+    {
+        $query = $activeOnly ? Employee::activeOnly() : Employee::query();
+        return \App\Services\DataScopeService::applyWorkScheduleEmployeeScope($query, $user);
+    }
+
+    /**
+     * Ambil daftar tanggal yang terkunci SK Mutasi agar tidak tertimpa generator / copy / lanjutan bulan.
+     */
+    protected function mutationLockedDatesMap(string $startStr, string $endStr): array
+    {
+        return WorkSchedule::whereBetween('date', [$startStr, $endStr])
+            ->where('notes', 'like', 'SK Mutasi %')
+            ->get(['employee_id', 'date'])
+            ->groupBy('employee_id')
+            ->map(fn ($rows) => $rows->map(fn ($r) => $r->date->format('Y-m-d'))->flip()->toArray())
+            ->toArray();
+    }
+
+    /**
+     * Ambil ID shift default yang valid & aktif (tanpa hardcode ID 1 yang bisa tidak ada).
+     */
+    protected function resolveFallbackShiftId(): ?int
+    {
+        return Shift::where('is_active', true)->orderBy('id')->value('id')
+            ?? Shift::orderBy('id')->value('id');
     }
 
     /**
@@ -295,60 +332,73 @@ class WorkScheduleController extends Controller
         }
 
         $request->validate([
-            'month' => 'required|string',
+            'month' => 'required|date_format:Y-m',
             'changes' => 'required|array',
             'changes.*.employee_id' => 'required|integer',
             'changes.*.date' => 'required|date_format:Y-m-d',
             'changes.*.shift_id' => 'nullable',
-            'changes.*.status' => 'nullable|string',
-            'changes.*.notes' => 'nullable|string',
+            'changes.*.status' => 'nullable|string|max:30',
+            'changes.*.notes' => 'nullable|string|max:255',
         ]);
 
         $scopeLevel = \App\Services\DataScopeService::getScopeLevel($user, 'work_schedules');
-        if ($scopeLevel === 'area') {
-            $allowedEmpIds = Employee::whereIn('area_id', $user->getAccessibleAreaIds())->pluck('id')->toArray();
-            foreach ($request->changes as $change) {
-                if (!in_array($change['employee_id'], $allowedEmpIds)) {
-                    abort(403, 'Anda hanya dapat mengubah jadwal karyawan pada area/cabang Anda.');
-                }
-            }
-        } elseif ($scopeLevel === 'own') {
-            $ownEmpId = $user->employee?->id ?? Employee::where('email', $user->email)->value('id');
-            foreach ($request->changes as $change) {
-                if ($change['employee_id'] != $ownEmpId) {
-                    abort(403, 'Anda hanya dapat mengubah jadwal kerja Anda sendiri.');
-                }
+        $allowedEmpLookup = array_flip(
+            $this->scopedEmployeeQuery($user, false)->pluck('id')->toArray()
+        );
+
+        foreach ($request->changes as $change) {
+            if (!isset($allowedEmpLookup[(int) $change['employee_id']])) {
+                abort(
+                    403,
+                    $scopeLevel === 'own'
+                        ? 'Anda hanya dapat mengubah jadwal kerja Anda sendiri.'
+                        : 'Anda tidak berhak mengubah jadwal karyawan di luar area/cabang Anda.'
+                );
             }
         }
 
-        DB::transaction(function () use ($request) {
+        $validShifts = Shift::pluck('id')->flip()->toArray();
+        $leaveOrOffStatuses = ['off', 'sick', 'sick_with_cert', 'sick_no_cert', 'permit', 'leave', 'alpha'];
+
+        DB::transaction(function () use ($request, $validShifts, $leaveOrOffStatuses) {
             foreach ($request->changes as $change) {
-                $employeeId = $change['employee_id'];
+                $employeeId = (int) $change['employee_id'];
                 $date = $change['date'];
-                $shiftId = !empty($change['shift_id']) && $change['shift_id'] !== 'OFF' ? (int) $change['shift_id'] : null;
-                $status = $change['status'] ?? ($shiftId ? 'work' : 'off');
+                $rawShiftId = $change['shift_id'] ?? null;
+                $shiftId = (!empty($rawShiftId) && $rawShiftId !== 'OFF') ? (int) $rawShiftId : null;
+                $status = strtolower(trim((string) ($change['status'] ?? '')));
 
-                if ($change['shift_id'] === 'OFF') {
+                if ($rawShiftId === 'OFF') {
                     $shiftId = null;
-                    $status = (!empty($change['status']) && $change['status'] !== 'work') ? $change['status'] : 'off';
+                    $status = ($status !== '' && $status !== 'work') ? $status : 'off';
                 }
 
-                // Jika benar-benar kosong dan status bukan off, hapus record
-                if ($change['shift_id'] === null && empty($status)) {
+                // Kosongkan cell
+                if ($rawShiftId === null && $status === '') {
                     WorkSchedule::where('employee_id', $employeeId)->where('date', $date)->delete();
-                } else {
-                    WorkSchedule::updateOrCreate(
-                        [
-                            'employee_id' => $employeeId,
-                            'date' => $date,
-                        ],
-                        [
-                            'shift_id' => $shiftId,
-                            'status' => $status,
-                            'notes' => $change['notes'] ?? null,
-                        ]
-                    );
+                    continue;
                 }
+
+                if (in_array($status, $leaveOrOffStatuses, true)) {
+                    $shiftId = null;
+                } else {
+                    if (!$shiftId || !isset($validShifts[$shiftId])) {
+                        continue;
+                    }
+                    $status = 'work';
+                }
+
+                WorkSchedule::updateOrCreate(
+                    [
+                        'employee_id' => $employeeId,
+                        'date' => $date,
+                    ],
+                    [
+                        'shift_id' => $shiftId,
+                        'status' => $status,
+                        'notes' => $change['notes'] ?? null,
+                    ]
+                );
             }
         });
 
@@ -369,7 +419,7 @@ class WorkScheduleController extends Controller
         }
 
         $request->validate([
-            'month' => 'required|string',
+            'month' => 'required|date_format:Y-m',
             'start_date' => 'nullable|date_format:Y-m-d',
             'end_date' => 'nullable|date_format:Y-m-d',
             'employee_ids' => 'required|array',
@@ -383,24 +433,16 @@ class WorkScheduleController extends Controller
         ]);
 
         $scopeLevel = \App\Services\DataScopeService::getScopeLevel($user, 'work_schedules');
-        if ($scopeLevel === 'area') {
-            $allowedEmpIds = Employee::whereIn('area_id', $user->getAccessibleAreaIds())->pluck('id')->toArray();
-            $filtered = array_intersect($request->employee_ids, $allowedEmpIds);
-            if (empty($filtered)) {
-                return back()->with('error', 'Tidak ada karyawan dalam area Anda yang dipilih.');
-            }
-            $request->merge(['employee_ids' => array_values($filtered)]);
-        } elseif ($scopeLevel === 'own') {
-            $ownEmpId = $user->employee?->id ?? Employee::where('email', $user->email)->value('id');
-            if (!in_array($ownEmpId, $request->employee_ids)) {
-                return back()->with('error', 'Anda hanya dapat meng-generate jadwal untuk diri Anda sendiri.');
-            }
-            $request->merge(['employee_ids' => [$ownEmpId]]);
+        $allowedEmpIds = $this->scopedEmployeeQuery($user, true)->pluck('id')->toArray();
+        $filtered = array_values(array_intersect(array_map('intval', $request->employee_ids), $allowedEmpIds));
+        if (empty($filtered)) {
+            $msg = $scopeLevel === 'own'
+                ? 'Anda hanya dapat meng-generate jadwal untuk diri Anda sendiri.'
+                : 'Tidak ada karyawan aktif yang valid dalam area/scope Anda.';
+            return back()->with('error', $msg);
         }
 
-        $month = $request->month;
-        $currentMonth = Carbon::parse($month . '-01');
-
+        $currentMonth = Carbon::createFromFormat('Y-m-d', $request->month . '-01');
         $startDate = $request->filled('start_date') ? Carbon::parse($request->start_date) : $currentMonth->copy()->startOfMonth();
         $endDate = $request->filled('end_date') ? Carbon::parse($request->end_date) : $currentMonth->copy()->endOfMonth();
 
@@ -409,10 +451,21 @@ class WorkScheduleController extends Controller
         }
 
         $patternType = $request->pattern_type ?? 'cycle';
-        $pattern = $request->pattern_days ?? [];
+        $pattern = array_values($request->pattern_days ?? []);
         $patternLen = count($pattern);
-        $startOffset = (int) ($request->start_offset ?? $request->offset ?? 0);
-        $defaultShiftId = !empty($request->default_shift_id) ? (int) $request->default_shift_id : (Shift::first()?->id ?? 1);
+        $startOffset = max(0, (int) ($request->start_offset ?? $request->offset ?? 0));
+        $validShiftIds = Shift::pluck('id')->flip()->toArray();
+        $fallbackShiftId = $this->resolveFallbackShiftId();
+
+        $reqDefaultShift = !empty($request->default_shift_id) ? (int) $request->default_shift_id : null;
+        $defaultShiftId = ($reqDefaultShift && isset($validShiftIds[$reqDefaultShift]))
+            ? $reqDefaultShift
+            : $fallbackShiftId;
+
+        if (!$defaultShiftId) {
+            return back()->with('error', 'Belum ada Master Shift aktif. Silakan tambah shift kerja terlebih dahulu.');
+        }
+
         $isStagger = (bool) $request->stagger;
         $overwriteMode = $request->input('overwrite_mode', 'all'); // 'all', 'empty_only', 'preserve_off'
 
@@ -420,22 +473,49 @@ class WorkScheduleController extends Controller
             return back()->with('error', 'Pola shift tidak boleh kosong.');
         }
 
+        $startStr = $startDate->format('Y-m-d');
+        $endStr = $endDate->format('Y-m-d');
+        $mutationLockedDates = $this->mutationLockedDatesMap($startStr, $endStr);
+
         try {
-            DB::transaction(function () use ($request, $startDate, $endDate, $patternType, $pattern, $patternLen, $startOffset, $defaultShiftId, $isStagger, $overwriteMode) {
-                // Pastikan hanya memproses karyawan aktif
-                $selectedEmployees = Employee::activeOnly()->whereIn('id', $request->employee_ids)->get()->keyBy('id');
+            DB::transaction(function () use (
+                $filtered,
+                $startDate,
+                $endDate,
+                $startStr,
+                $endStr,
+                $patternType,
+                $pattern,
+                $patternLen,
+                $startOffset,
+                $defaultShiftId,
+                $reqDefaultShift,
+                $validShiftIds,
+                $isStagger,
+                $overwriteMode,
+                $mutationLockedDates
+            ) {
+                $selectedEmployees = Employee::activeOnly()->whereIn('id', $filtered)->get()->keyBy('id');
                 $employeeIds = $selectedEmployees->keys()->toArray();
+
+                $existingMap = WorkSchedule::whereIn('employee_id', $employeeIds)
+                    ->whereBetween('date', [$startStr, $endStr])
+                    ->get(['employee_id', 'date', 'shift_id', 'status'])
+                    ->groupBy('employee_id')
+                    ->map(fn ($rows) => $rows->keyBy(fn ($r) => $r->date->format('Y-m-d')));
 
                 foreach ($employeeIds as $empIdx => $empId) {
                     $curEmp = $selectedEmployees[$empId] ?? null;
-                    $empDefaultShiftId = (!empty($request->default_shift_id) && (int) $request->default_shift_id > 0)
-                        ? (int) $request->default_shift_id
-                        : ($curEmp?->shift_id ?: $defaultShiftId);
+                    $empShiftCandidate = ($reqDefaultShift && isset($validShiftIds[$reqDefaultShift]))
+                        ? $reqDefaultShift
+                        : (($curEmp?->shift_id && isset($validShiftIds[$curEmp->shift_id])) ? (int) $curEmp->shift_id : $defaultShiftId);
+
+                    $empExisting = $existingMap->get($empId, collect());
+                    $lockedForEmp = $mutationLockedDates[$empId] ?? [];
 
                     $curDate = $startDate->copy();
                     $dayIndex = 0;
 
-                    // Hitung fase / offset awal
                     $initialOffset = $startOffset + ($isStagger ? ($empIdx % ($patternLen ?: 7)) : 0);
                     if ($patternLen > 0) {
                         $initialOffset = $initialOffset % $patternLen;
@@ -443,17 +523,22 @@ class WorkScheduleController extends Controller
 
                     while ($curDate->lte($endDate)) {
                         $dateStr = $curDate->format('Y-m-d');
-                        $dayOfWeek = $curDate->dayOfWeek; // 0 = Sun, 1 = Mon ... 6 = Sat
+                        $dayOfWeek = $curDate->dayOfWeek; // 0 = Sun ... 6 = Sat
 
-                        // Proteksi Overwrite Mode
+                        if (isset($lockedForEmp[$dateStr])) {
+                            $curDate->addDay();
+                            $dayIndex++;
+                            continue;
+                        }
+
                         if ($overwriteMode !== 'all') {
-                            $existing = WorkSchedule::where('employee_id', $empId)->where('date', $dateStr)->first();
+                            $existing = $empExisting->get($dateStr);
                             if ($overwriteMode === 'empty_only' && $existing) {
                                 $curDate->addDay();
                                 $dayIndex++;
                                 continue;
                             }
-                            if ($overwriteMode === 'preserve_off' && $existing && ($existing->status === 'off' || empty($existing->shift_id))) {
+                            if ($overwriteMode === 'preserve_off' && $existing && ($existing->status !== 'work' || empty($existing->shift_id))) {
                                 $curDate->addDay();
                                 $dayIndex++;
                                 continue;
@@ -461,13 +546,11 @@ class WorkScheduleController extends Controller
                         }
 
                         if ($patternType === 'weekly_6_1') {
-                            // Pola 6 Kerja : 1 Libur
                             $offDayOfWeek = $isStagger ? (($empIdx + $startOffset) % 7) : 0;
                             $isOff = ($dayOfWeek === $offDayOfWeek);
-                            $targetShiftId = $isOff ? null : $empDefaultShiftId;
+                            $targetShiftId = $isOff ? null : $empShiftCandidate;
                             $targetStatus = $isOff ? 'off' : 'work';
                         } elseif ($patternType === 'weekly_5_2') {
-                            // Pola 5 Kerja : 2 Libur
                             if ($isStagger) {
                                 $firstOff = (($empIdx * 2) + $startOffset) % 7;
                                 $secondOff = ($firstOff + 1) % 7;
@@ -475,10 +558,9 @@ class WorkScheduleController extends Controller
                             } else {
                                 $isOff = ($dayOfWeek === 0 || $dayOfWeek === 6);
                             }
-                            $targetShiftId = $isOff ? null : $empDefaultShiftId;
+                            $targetShiftId = $isOff ? null : $empShiftCandidate;
                             $targetStatus = $isOff ? 'off' : 'work';
                         } else {
-                            // Pola Roster Siklus / Bergilir
                             $cycleIdx = ($initialOffset + $dayIndex) % $patternLen;
                             $val = $pattern[$cycleIdx];
                             $isOff = ($val === 'OFF' || empty($val));
@@ -486,9 +568,8 @@ class WorkScheduleController extends Controller
                             $targetStatus = $isOff ? 'off' : 'work';
                         }
 
-                        // Verifikasi shift_id valid jika work
-                        if ($targetShiftId && !Shift::where('id', $targetShiftId)->exists()) {
-                            $targetShiftId = $empDefaultShiftId;
+                        if ($targetStatus === 'work' && (!$targetShiftId || !isset($validShiftIds[$targetShiftId]))) {
+                            $targetShiftId = $empShiftCandidate;
                         }
 
                         WorkSchedule::updateOrCreate(
@@ -499,6 +580,7 @@ class WorkScheduleController extends Controller
                             [
                                 'shift_id' => $targetShiftId,
                                 'status' => $targetStatus,
+                                'notes' => null,
                             ]
                         );
 
@@ -527,98 +609,97 @@ class WorkScheduleController extends Controller
         }
 
         $request->validate([
-            'month' => 'required|string',
+            'month' => 'required|date_format:Y-m',
         ]);
 
-        $targetMonth = Carbon::parse($request->month . '-01');
+        $targetMonth = Carbon::createFromFormat('Y-m-d', $request->month . '-01');
         $prevMonth = $targetMonth->copy()->subMonth();
         $daysInTarget = $targetMonth->daysInMonth;
 
         $startDatePrev = $prevMonth->copy()->startOfMonth()->format('Y-m-d');
         $endDatePrev = $prevMonth->copy()->endOfMonth()->format('Y-m-d');
 
-        // Ambil riwayat jadwal bulan lalu diurutkan ASC
-        $prevQuery = WorkSchedule::whereBetween('date', [$startDatePrev, $endDatePrev]);
-
-        $scopeLevel = \App\Services\DataScopeService::getScopeLevel($user, 'work_schedules');
-        if ($scopeLevel === 'area') {
-            $accessibleAreas = $user->getAccessibleAreaIds();
-            $prevQuery->whereHas('employee', fn($eq) => $eq->whereIn('area_id', $accessibleAreas)->activeOnly());
-        } elseif ($scopeLevel === 'own') {
-            $ownEmpId = $user->employee?->id ?? Employee::where('email', $user->email)->value('id');
-            $prevQuery->where('employee_id', $ownEmpId);
-        } else {
-            $prevQuery->whereHas('employee', fn($eq) => $eq->activeOnly());
-        }
-
-        $prevSchedules = $prevQuery->orderBy('date', 'asc')
-            ->get()
-            ->groupBy('employee_id');
-
-        // Pastikan memproses seluruh Karyawan Aktif yang sesuai hak akses data
-        $employeeQuery = Employee::with('shift')->activeOnly();
-        \App\Services\DataScopeService::applyWorkScheduleEmployeeScope($employeeQuery, $user);
-        $activeEmployees = $employeeQuery->get();
+        $activeEmployees = $this->scopedEmployeeQuery($user, true)->with('shift')->get();
 
         if ($activeEmployees->isEmpty()) {
             return back()->with('error', 'Tidak ditemukan karyawan aktif untuk dilanjutkan jadwalnya.');
         }
 
-        // Kumpulkan tanggal yang sudah terkunci oleh SK Mutasi pada bulan target agar tidak tertimpa jadwal bulan lalu
+        $fallbackShiftId = $this->resolveFallbackShiftId();
+        if (!$fallbackShiftId) {
+            return back()->with('error', 'Belum ada Master Shift aktif. Silakan tambah shift kerja terlebih dahulu.');
+        }
+
+        $validShiftIds = Shift::pluck('id')->flip()->toArray();
+
+        $prevSchedules = WorkSchedule::whereBetween('date', [$startDatePrev, $endDatePrev])
+            ->whereIn('employee_id', $activeEmployees->pluck('id'))
+            ->orderBy('date', 'asc')
+            ->get()
+            ->groupBy('employee_id');
+
         $targetStartStr = $targetMonth->copy()->startOfMonth()->format('Y-m-d');
         $targetEndStr = $targetMonth->copy()->endOfMonth()->format('Y-m-d');
-        $mutationLockedDates = WorkSchedule::whereBetween('date', [$targetStartStr, $targetEndStr])
-            ->where('notes', 'like', 'SK Mutasi %')
-            ->get(['employee_id', 'date'])
-            ->groupBy('employee_id')
-            ->map(fn($rows) => $rows->map(fn($r) => $r->date->format('Y-m-d'))->flip()->toArray())
-            ->toArray();
+        $mutationLockedDates = $this->mutationLockedDatesMap($targetStartStr, $targetEndStr);
 
-        DB::transaction(function () use ($activeEmployees, $prevSchedules, $targetMonth, $daysInTarget, $mutationLockedDates) {
+        DB::transaction(function () use (
+            $activeEmployees,
+            $prevSchedules,
+            $targetMonth,
+            $prevMonth,
+            $daysInTarget,
+            $mutationLockedDates,
+            $validShiftIds,
+            $fallbackShiftId
+        ) {
+            $sundaysInPrevMonth = 0;
+            $cur = $prevMonth->copy()->startOfMonth();
+            $endPrev = $cur->copy()->endOfMonth();
+            while ($cur->lte($endPrev)) {
+                if ($cur->dayOfWeek === 0) {
+                    $sundaysInPrevMonth++;
+                }
+                $cur->addDay();
+            }
+
             foreach ($activeEmployees as $emp) {
                 $empId = $emp->id;
                 $schedList = $prevSchedules->get($empId);
                 $lockedForEmp = $mutationLockedDates[$empId] ?? [];
+                $empDefaultShiftId = ($emp->shift_id && isset($validShiftIds[$emp->shift_id]))
+                    ? (int) $emp->shift_id
+                    : $fallbackShiftId;
 
-                // Jika karyawan memiliki jadwal bulan lalu, lanjutkan polanya secara presisi
                 if ($schedList && $schedList->isNotEmpty()) {
-                    // Analisis karakteristik jadwal bulan lalu karyawan
                     $sundayOffCount = 0;
                     $saturdayOffCount = 0;
-                    $totalOffCount = 0;
+                    $routineOffCount = 0;
                     $activeShifts = [];
-                    $sequence = [];
+                    $schedByDate = $schedList->keyBy(fn ($r) => $r->date->format('Y-m-d'));
 
                     foreach ($schedList as $sc) {
                         $dow = $sc->date->dayOfWeek;
-                        if ($sc->status === 'off' || empty($sc->shift_id)) {
-                            $totalOffCount++;
+                        $st = strtolower((string) ($sc->status ?? ''));
+                        $isRoutineOff = ($st === 'off') || ($st === '' && empty($sc->shift_id));
+
+                        if ($isRoutineOff) {
+                            $routineOffCount++;
                             if ($dow === 0) $sundayOffCount++;
                             if ($dow === 6) $saturdayOffCount++;
-                            $sequence[] = 'OFF';
-                        } else {
-                            $activeShifts[] = $sc->shift_id;
-                            $sequence[] = (int) $sc->shift_id;
+                        } elseif (!empty($sc->shift_id) && isset($validShiftIds[$sc->shift_id])) {
+                            $activeShifts[] = (int) $sc->shift_id;
                         }
                     }
 
-                    $sundaysInPrevMonth = 0;
-                    $cur = $schedList->first()->date->copy()->startOfMonth();
-                    $endPrev = $cur->copy()->endOfMonth();
-                    while ($cur->lte($endPrev)) {
-                        if ($cur->dayOfWeek === 0) $sundaysInPrevMonth++;
-                        $cur->addDay();
-                    }
-
                     $isWeekly5_2 = ($sundayOffCount >= ($sundaysInPrevMonth - 1)) && ($saturdayOffCount >= ($sundaysInPrevMonth - 1));
-                    $isWeekly6_1 = ($sundayOffCount >= ($sundaysInPrevMonth - 1)) && ($totalOffCount <= ($sundaysInPrevMonth + 2));
+                    $isWeekly6_1 = ($sundayOffCount >= ($sundaysInPrevMonth - 1)) && ($routineOffCount <= ($sundaysInPrevMonth + 2));
 
-                    $mostFrequentShiftId = !empty($activeShifts) 
-                        ? (int) array_search(max(array_count_values($activeShifts)), array_count_values($activeShifts))
-                        : ($emp->shift_id ?: 1);
+                    $shiftFreq = !empty($activeShifts) ? array_count_values($activeShifts) : [];
+                    $mostFrequentShiftId = !empty($shiftFreq)
+                        ? (int) array_search(max($shiftFreq), $shiftFreq)
+                        : $empDefaultShiftId;
 
                     if ($isWeekly5_2) {
-                        // Pola 5-2: Senin-Jumat Kerja, Sabtu-Minggu Libur
                         for ($d = 1; $d <= $daysInTarget; $d++) {
                             $dateObj = $targetMonth->copy()->day($d);
                             $dateStr = $dateObj->format('Y-m-d');
@@ -633,32 +714,51 @@ class WorkScheduleController extends Controller
                                 [
                                     'shift_id' => $isWeekend ? null : $mostFrequentShiftId,
                                     'status' => $isWeekend ? 'off' : 'work',
+                                    'notes' => null,
                                 ]
                             );
                         }
                     } elseif ($isWeekly6_1) {
-                        // Pola 6-1: Senin-Sabtu Kerja, Minggu Libur
                         for ($d = 1; $d <= $daysInTarget; $d++) {
                             $dateObj = $targetMonth->copy()->day($d);
                             $dateStr = $dateObj->format('Y-m-d');
                             if (isset($lockedForEmp[$dateStr])) {
                                 continue;
                             }
-                            $dow = $dateObj->dayOfWeek;
-                            $isSunday = ($dow === 0);
+                            $isSunday = ($dateObj->dayOfWeek === 0);
 
                             WorkSchedule::updateOrCreate(
                                 ['employee_id' => $empId, 'date' => $dateStr],
                                 [
                                     'shift_id' => $isSunday ? null : $mostFrequentShiftId,
                                     'status' => $isSunday ? 'off' : 'work',
+                                    'notes' => null,
                                 ]
                             );
                         }
                     } else {
-                        // Pola Roster Bergilir / Rotasi Siklus (seperti CS atau teknisi 24/7)
-                        $detectedPeriod = null;
+                        // Bangun urutan per hari kalender (tanpa mengubah sakit/izin tanpa shift menjadi OFF palsu)
+                        $sequence = [];
+                        $dCursor = $prevMonth->copy()->startOfMonth();
+                        while ($dCursor->lte($endPrev)) {
+                            $dStr = $dCursor->format('Y-m-d');
+                            $sc = $schedByDate->get($dStr);
+                            if ($sc) {
+                                $st = strtolower((string) ($sc->status ?? ''));
+                                if ($st === 'off' || ($st === '' && empty($sc->shift_id))) {
+                                    $sequence[] = 'OFF';
+                                } elseif (!empty($sc->shift_id) && isset($validShiftIds[$sc->shift_id])) {
+                                    $sequence[] = (int) $sc->shift_id;
+                                } else {
+                                    // Sakit/Izin tanpa shift_id pada bulan lalu tidak memutus rotasi shift utama
+                                    $sequence[] = $mostFrequentShiftId;
+                                }
+                            }
+                            $dCursor->addDay();
+                        }
+
                         $seqLen = count($sequence);
+                        $detectedPeriod = null;
 
                         for ($p = 2; $p <= 10; $p++) {
                             if ($seqLen >= $p * 2) {
@@ -678,8 +778,10 @@ class WorkScheduleController extends Controller
 
                         if ($detectedPeriod) {
                             $cyclePattern = array_slice($sequence, $seqLen - $detectedPeriod, $detectedPeriod);
-                        } else {
+                        } elseif ($seqLen > 0) {
                             $cyclePattern = array_slice($sequence, max(0, $seqLen - 7));
+                        } else {
+                            $cyclePattern = [$mostFrequentShiftId];
                         }
 
                         $pLen = count($cyclePattern);
@@ -694,19 +796,19 @@ class WorkScheduleController extends Controller
                                 continue;
                             }
                             $isOff = ($val === 'OFF' || empty($val));
+                            $resolvedShift = (!$isOff && isset($validShiftIds[(int) $val])) ? (int) $val : $mostFrequentShiftId;
 
                             WorkSchedule::updateOrCreate(
                                 ['employee_id' => $empId, 'date' => $dateStr],
                                 [
-                                    'shift_id' => $isOff ? null : (int) $val,
+                                    'shift_id' => $isOff ? null : $resolvedShift,
                                     'status' => $isOff ? 'off' : 'work',
+                                    'notes' => null,
                                 ]
                             );
                         }
                     }
                 } else {
-                    // Karyawan belum memiliki jadwal bulan lalu: buatkan jadwal standar sesuai shift default & posisi
-                    $empShiftId = $emp->shift_id ?: (Shift::where('is_active', true)->first()?->id ?? 1);
                     $pos = strtolower(trim($emp->position ?? ''));
                     $is5_2 = str_contains($pos, 'admin') || str_contains($pos, 'finance') || str_contains($pos, 'manager');
 
@@ -722,8 +824,9 @@ class WorkScheduleController extends Controller
                         WorkSchedule::updateOrCreate(
                             ['employee_id' => $empId, 'date' => $dateStr],
                             [
-                                'shift_id' => $isOff ? null : $empShiftId,
+                                'shift_id' => $isOff ? null : $empDefaultShiftId,
                                 'status' => $isOff ? 'off' : 'work',
+                                'notes' => null,
                             ]
                         );
                     }
@@ -745,29 +848,25 @@ class WorkScheduleController extends Controller
         }
 
         $request->validate([
-            'from_month' => 'required|string',
-            'to_month' => 'required|string',
+            'from_month' => 'required|date_format:Y-m',
+            'to_month' => 'required|date_format:Y-m',
         ]);
 
-        $fromMonth = Carbon::parse($request->from_month . '-01');
-        $toMonth = Carbon::parse($request->to_month . '-01');
+        if ($request->from_month === $request->to_month) {
+            return back()->with('error', 'Bulan sumber dan bulan tujuan tidak boleh sama.');
+        }
+
+        $fromMonth = Carbon::createFromFormat('Y-m-d', $request->from_month . '-01');
+        $toMonth = Carbon::createFromFormat('Y-m-d', $request->to_month . '-01');
 
         $startFrom = $fromMonth->copy()->startOfMonth()->format('Y-m-d');
         $endFrom = $fromMonth->copy()->endOfMonth()->format('Y-m-d');
 
-        $sourceQuery = WorkSchedule::whereBetween('date', [$startFrom, $endFrom])
-            ->whereHas('employee', fn($eq) => $eq->activeOnly());
+        $allowedEmpIds = $this->scopedEmployeeQuery($user, true)->pluck('id')->toArray();
 
-        $scopeLevel = \App\Services\DataScopeService::getScopeLevel($user, 'work_schedules');
-        if ($scopeLevel === 'area') {
-            $accessibleAreas = $user->getAccessibleAreaIds();
-            $sourceQuery->whereHas('employee', fn($eq) => $eq->whereIn('area_id', $accessibleAreas)->activeOnly());
-        } elseif ($scopeLevel === 'own') {
-            $ownEmpId = $user->employee?->id ?? Employee::where('email', $user->email)->value('id');
-            $sourceQuery->where('employee_id', $ownEmpId);
-        }
-
-        $sourceSchedules = $sourceQuery->get();
+        $sourceSchedules = WorkSchedule::whereBetween('date', [$startFrom, $endFrom])
+            ->whereIn('employee_id', $allowedEmpIds)
+            ->get();
 
         if ($sourceSchedules->isEmpty()) {
             return back()->with('error', 'Bulan sumber (' . $fromMonth->translatedFormat('F Y') . ') belum memiliki jadwal.');
@@ -776,14 +875,11 @@ class WorkScheduleController extends Controller
         $daysInTarget = $toMonth->daysInMonth;
         $toStartStr = $toMonth->copy()->startOfMonth()->format('Y-m-d');
         $toEndStr = $toMonth->copy()->endOfMonth()->format('Y-m-d');
-        $mutationLockedDates = WorkSchedule::whereBetween('date', [$toStartStr, $toEndStr])
-            ->where('notes', 'like', 'SK Mutasi %')
-            ->get(['employee_id', 'date'])
-            ->groupBy('employee_id')
-            ->map(fn($rows) => $rows->map(fn($r) => $r->date->format('Y-m-d'))->flip()->toArray())
-            ->toArray();
+        $mutationLockedDates = $this->mutationLockedDatesMap($toStartStr, $toEndStr);
+        $validShiftIds = Shift::pluck('id')->flip()->toArray();
+        $fallbackShiftId = $this->resolveFallbackShiftId();
 
-        DB::transaction(function () use ($sourceSchedules, $toMonth, $daysInTarget, $mutationLockedDates) {
+        DB::transaction(function () use ($sourceSchedules, $toMonth, $daysInTarget, $mutationLockedDates, $validShiftIds, $fallbackShiftId) {
             foreach ($sourceSchedules as $source) {
                 $dayNumber = (int) $source->date->format('j');
                 if ($dayNumber <= $daysInTarget) {
@@ -792,10 +888,24 @@ class WorkScheduleController extends Controller
                         continue;
                     }
 
-                    // Jangan salin status sakit/izin/cuti/alpha masa lalu ke bulan baru (kembalikan ke shift kerja atau off)
-                    $isPastExcuse = in_array($source->status, ['sick', 'sick_no_cert', 'permit', 'leave', 'alpha']);
-                    $status = $isPastExcuse ? ($source->shift_id ? 'work' : 'off') : $source->status;
-                    $notes = $isPastExcuse ? null : $source->notes;
+                    // Jangan salin status sakit/izin/cuti/alpha masa lalu ke bulan baru
+                    $isPastExcuse = in_array($source->status, ['sick', 'sick_with_cert', 'sick_no_cert', 'permit', 'leave', 'alpha'], true);
+                    $sourceShiftValid = !empty($source->shift_id) && isset($validShiftIds[$source->shift_id]);
+                    $resolvedShiftId = $sourceShiftValid ? (int) $source->shift_id : null;
+
+                    if ($isPastExcuse) {
+                        $status = $resolvedShiftId ? 'work' : 'off';
+                        $notes = null;
+                    } else {
+                        $status = $source->status ?: ($resolvedShiftId ? 'work' : 'off');
+                        if ($status === 'work' && !$resolvedShiftId) {
+                            $resolvedShiftId = $fallbackShiftId;
+                            if (!$resolvedShiftId) {
+                                $status = 'off';
+                            }
+                        }
+                        $notes = $source->notes;
+                    }
 
                     WorkSchedule::updateOrCreate(
                         [
@@ -803,7 +913,7 @@ class WorkScheduleController extends Controller
                             'date' => $targetDate,
                         ],
                         [
-                            'shift_id' => $source->shift_id,
+                            'shift_id' => $status === 'work' ? $resolvedShiftId : null,
                             'status' => $status,
                             'notes' => $notes,
                         ]
@@ -826,50 +936,63 @@ class WorkScheduleController extends Controller
         }
 
         $request->validate([
-            'month' => 'required|string',
-            'scope' => 'nullable|string', // 'all', 'employee', 'date_range', 'single_day', 'branch', 'shift'
+            'month' => 'required|date_format:Y-m',
+            'scope' => 'nullable|string|in:all,employee,date_range,single_day,branch,shift',
             'employee_ids' => 'nullable|array',
             'start_date' => 'nullable|date_format:Y-m-d',
             'end_date' => 'nullable|date_format:Y-m-d',
             'date' => 'nullable|date_format:Y-m-d',
             'shift_id' => 'nullable',
-            'branch' => 'nullable|string',
+            'branch' => 'nullable',
         ]);
 
-        $targetMonth = Carbon::parse($request->month . '-01');
+        $scope = $request->input('scope', 'all');
+
+        if ($scope === 'employee' && empty($request->employee_ids)) {
+            return back()->with('error', 'Pilih minimal 1 karyawan untuk dihapus jadwalnya.');
+        }
+        if ($scope === 'date_range') {
+            if (!$request->filled('start_date') || !$request->filled('end_date')) {
+                return back()->with('error', 'Rentang tanggal mulai dan selesai wajib diisi.');
+            }
+            if ($request->start_date > $request->end_date) {
+                return back()->with('error', 'Tanggal mulai tidak boleh lebih besar dari tanggal selesai.');
+            }
+        }
+        if ($scope === 'single_day' && !$request->filled('date')) {
+            return back()->with('error', 'Tanggal wajib diisi untuk hapus jadwal harian.');
+        }
+        if ($scope === 'branch' && !$request->filled('branch')) {
+            return back()->with('error', 'Cabang / Area wajib dipilih terlebih dahulu.');
+        }
+        if ($scope === 'shift' && !$request->filled('shift_id')) {
+            return back()->with('error', 'Shift wajib dipilih terlebih dahulu.');
+        }
+
+        $targetMonth = Carbon::createFromFormat('Y-m-d', $request->month . '-01');
         $startDate = $targetMonth->copy()->startOfMonth()->format('Y-m-d');
         $endDate = $targetMonth->copy()->endOfMonth()->format('Y-m-d');
 
-        $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
-        $query = WorkSchedule::query()->where('company_id', $activeCompanyId);
-        $scope = $request->input('scope', 'all');
+        $allowedEmpIds = $this->scopedEmployeeQuery($user, false)->pluck('id')->toArray();
+        $query = WorkSchedule::query()->whereIn('employee_id', $allowedEmpIds);
 
-        $scopeLevel = \App\Services\DataScopeService::getScopeLevel($user, 'work_schedules');
-        if ($scopeLevel === 'area') {
-            $accessibleAreas = $user->getAccessibleAreaIds();
-            $query->whereHas('employee', fn($eq) => $eq->whereIn('area_id', $accessibleAreas));
-        } elseif ($scopeLevel === 'own') {
-            $ownEmpId = $user->employee?->id ?? Employee::where('email', $user->email)->value('id');
-            $query->where('employee_id', $ownEmpId);
-        }
-
-        if ($scope === 'date_range' && $request->filled('start_date') && $request->filled('end_date')) {
+        if ($scope === 'date_range') {
             $query->whereBetween('date', [$request->start_date, $request->end_date]);
-        } elseif ($scope === 'single_day' && $request->filled('date')) {
+        } elseif ($scope === 'single_day') {
             $query->where('date', $request->date);
         } else {
             $query->whereBetween('date', [$startDate, $endDate]);
         }
 
-        if (!empty($request->employee_ids)) {
-            $query->whereIn('employee_id', $request->employee_ids);
+        if ($scope === 'employee' || !empty($request->employee_ids)) {
+            $query->whereIn('employee_id', array_map('intval', $request->employee_ids));
         }
 
-        if ($request->filled('branch')) {
-            $branch = $request->branch;
+        if ($scope === 'branch' || $request->filled('branch')) {
+            $branch = (string) $request->branch;
             $query->whereHas('employee', function ($eq) use ($branch) {
                 if (is_numeric($branch)) {
-                    $eq->where('area_id', $branch);
+                    $eq->where('area_id', (int) $branch);
                 } else {
                     $eq->where('branch', $branch)
                        ->orWhereHas('area', function ($aq) use ($branch) {
@@ -879,10 +1002,16 @@ class WorkScheduleController extends Controller
             });
         }
 
-        if ($request->filled('shift_id')) {
+        if ($scope === 'shift' || $request->filled('shift_id')) {
             if ($request->shift_id === 'OFF') {
                 $query->where(function ($sq) {
-                    $sq->whereNull('shift_id')->orWhere('status', 'off');
+                    $sq->where('status', 'off')
+                       ->orWhere(function ($q2) {
+                           $q2->whereNull('shift_id')
+                              ->where(function ($q3) {
+                                  $q3->whereNull('status')->orWhere('status', '');
+                              });
+                       });
                 });
             } else {
                 $query->where('shift_id', (int) $request->shift_id);
@@ -906,11 +1035,12 @@ class WorkScheduleController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:100',
-            'pattern_data' => 'required|array',
-            'description' => 'nullable|string',
+            'pattern_data' => 'required|array|min:1',
+            'description' => 'nullable|string|max:500',
         ]);
 
         $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
+        $validated['name'] = trim($validated['name']);
         $validated['company_id'] = $activeCompanyId;
         RosterPattern::create($validated);
 
@@ -945,13 +1075,24 @@ class WorkScheduleController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:100',
-            'start_time' => 'required|string|max:10',
-            'end_time' => 'required|string|max:10',
+            'start_time' => 'required|regex:/^\d{2}:\d{2}(:\d{2})?$/',
+            'end_time' => 'required|regex:/^\d{2}:\d{2}(:\d{2})?$/',
             'color' => 'nullable|string|max:30',
             'description' => 'nullable|string',
         ]);
 
+        $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
+        $start = substr($validated['start_time'], 0, 5);
+        $end = substr($validated['end_time'], 0, 5);
+
+        $validated['company_id'] = $activeCompanyId;
+        $validated['name'] = trim($validated['name']);
+        $validated['start_time'] = $start;
+        $validated['end_time'] = $end;
+        $validated['is_night_shift'] = $end < $start;
+        $validated['color'] = $validated['color'] ?? 'blue';
         $validated['is_active'] = true;
+
         Shift::create($validated);
 
         return back()->with('success', 'Shift baru berhasil ditambahkan!');

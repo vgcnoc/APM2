@@ -107,13 +107,16 @@
                     <div>
                         <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Hari Libur</div>
                         <div class="text-2xl font-bold text-slate-800 leading-none mt-1">{{ stats.totalOff }}</div>
+                        <div v-if="stats.totalLeave > 0" class="text-[10px] font-semibold text-amber-600 mt-1">
+                            +{{ stats.totalLeave }} Izin/Sakit/Cuti
+                        </div>
                     </div>
                 </div>
 
                 <!-- Card 4: Shift Terbanyak -->
                 <div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm flex flex-col justify-center">
                     <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Shift Terbanyak</div>
-                    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                    <div class="flex flex-wrap items-center gap-1.5 py-0.5">
                         <template v-if="Object.keys(stats.shiftCounts || {}).length > 0">
                             <span
                                 v-for="(count, shiftName) in topShifts"
@@ -255,7 +258,7 @@
                         <template v-if="hasPermission('work_schedules_manage')">
                             <!-- Copy Bulan -->
                             <button
-                                @click="openCopyModal = true"
+                                @click="openCopyScheduleModal"
                                 type="button"
                                 class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition active:scale-95 shadow-2xs"
                             >
@@ -295,7 +298,7 @@
 
                             <!-- Hapus Jadwal Cerdas -->
                             <button
-                                @click="openClearScheduleModal = true"
+                                @click="openClearModal"
                                 type="button"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-100 hover:text-rose-700 rounded-xl transition active:scale-95 shadow-2xs"
                             >
@@ -325,9 +328,24 @@
                             <span>{{ shift.name }} ({{ shift.start_time }}-{{ shift.end_time }})</span>
                         </span>
 
-                        <!-- Badge OFF -->
+                        <!-- Badge OFF & Status Khusus -->
                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-600 border border-rose-200">
                             OFF
+                        </span>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-900 border border-emerald-300">
+                            SAKIT (SD)
+                        </span>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                            SAKIT (TS)
+                        </span>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-100 text-purple-900 border border-purple-300">
+                            IZIN
+                        </span>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-100 text-teal-900 border border-teal-300">
+                            CUTI
+                        </span>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-900 border border-rose-400">
+                            ALPHA
                         </span>
                     </div>
 
@@ -387,7 +405,7 @@
                                     v-for="day in days"
                                     :key="day.date"
                                     :class="[
-                                        'px-1 py-2 min-w-[58px] border-r border-slate-200/70 last:border-r-0 group/col relative',
+                                        'px-1 py-2 min-w-[68px] border-r border-slate-200/70 last:border-r-0 group/col relative',
                                         day.is_sunday ? 'bg-rose-50/40 text-rose-600 font-bold' : '',
                                         day.is_today ? 'bg-blue-50/60 ring-1 ring-blue-400/30' : ''
                                     ]"
@@ -470,7 +488,7 @@
                                             v-if="getSchedule(emp.id, day.date)"
                                             :class="[
                                                 getCellBadgeClass(getSchedule(emp.id, day.date)),
-                                                'inline-flex items-center justify-center px-1.5 py-1 rounded-md text-[10px] font-bold tracking-tight text-center leading-none max-w-[54px] truncate shadow-2xs'
+                                                'inline-block max-w-[64px] truncate align-middle px-1.5 py-1 rounded-md text-[10px] font-bold tracking-tight text-center leading-none shadow-2xs'
                                             ]"
                                         >
                                             {{ getScheduleLabel(getSchedule(emp.id, day.date)) }}
@@ -544,7 +562,7 @@
 
                     <!-- Option Sakit (Surat Dokter) -->
                     <button
-                        @click="selectShiftForActiveCell('OFF', 'sick', 'Sakit (Surat Dokter)')"
+                        @click="selectShiftForActiveCell('OFF', 'sick', '[Sakit Surat Dokter]')"
                         type="button"
                         class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition"
                     >
@@ -557,7 +575,7 @@
 
                     <!-- Option Sakit (Tanpa Surat Dokter) -->
                     <button
-                        @click="selectShiftForActiveCell('OFF', 'sick', 'Sakit (Tanpa Surat Dokter)')"
+                        @click="selectShiftForActiveCell('OFF', 'sick_no_cert', '[Sakit Tanpa Surat]')"
                         type="button"
                         class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 transition"
                     >
@@ -570,7 +588,7 @@
 
                     <!-- Option Izin Tidak Masuk -->
                     <button
-                        @click="selectShiftForActiveCell('OFF', 'leave', 'Izin Tidak Masuk')"
+                        @click="selectShiftForActiveCell('OFF', 'permit', '[Izin Tidak Masuk]')"
                         type="button"
                         class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-purple-50 text-purple-800 hover:bg-purple-100 transition"
                     >
@@ -583,7 +601,7 @@
 
                     <!-- Option Cuti Tahunan -->
                     <button
-                        @click="selectShiftForActiveCell('OFF', 'leave', 'Cuti Tahunan')"
+                        @click="selectShiftForActiveCell('OFF', 'leave', '[Cuti Tahunan]')"
                         type="button"
                         class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-50 text-teal-800 hover:bg-teal-100 transition"
                     >
@@ -596,7 +614,7 @@
 
                     <!-- Option Alpha / Mangkir -->
                     <button
-                        @click="selectShiftForActiveCell('OFF', 'alpha', 'Alpha / Mangkir')"
+                        @click="selectShiftForActiveCell('OFF', 'alpha', '[Alpha / Mangkir]')"
                         type="button"
                         class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-800 hover:bg-red-100 transition"
                     >
@@ -1518,7 +1536,7 @@
 
                 <button
                     type="button"
-                    @click="contextActionSetOff('sick', 'Sakit (Surat Dokter)')"
+                    @click="contextActionSetOff('sick', '[Sakit Surat Dokter]')"
                     class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-emerald-800 hover:bg-emerald-50 text-[11px] font-semibold transition"
                 >
                     <span>🩺</span>
@@ -1527,7 +1545,7 @@
 
                 <button
                     type="button"
-                    @click="contextActionSetOff('sick', 'Sakit (Tanpa Surat Dokter)')"
+                    @click="contextActionSetOff('sick_no_cert', '[Sakit Tanpa Surat]')"
                     class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-amber-800 hover:bg-amber-50 text-[11px] font-semibold transition"
                 >
                     <span>💊</span>
@@ -1536,7 +1554,7 @@
 
                 <button
                     type="button"
-                    @click="contextActionSetOff('leave', 'Izin Tidak Masuk')"
+                    @click="contextActionSetOff('permit', '[Izin Tidak Masuk]')"
                     class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-purple-800 hover:bg-purple-50 text-[11px] font-semibold transition"
                 >
                     <span>📝</span>
@@ -1545,10 +1563,28 @@
 
                 <button
                     type="button"
+                    @click="contextActionSetOff('leave', '[Cuti Tahunan]')"
+                    class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-teal-800 hover:bg-teal-50 text-[11px] font-semibold transition"
+                >
+                    <span>🏖️</span>
+                    <span>Set Cuti Tahunan</span>
+                </button>
+
+                <button
+                    type="button"
+                    @click="contextActionSetOff('alpha', '[Alpha / Mangkir]')"
+                    class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-[11px] font-semibold transition"
+                >
+                    <span>❌</span>
+                    <span>Set Alpha (Mangkir)</span>
+                </button>
+
+                <button
+                    type="button"
                     @click="contextActionSetOff('off', 'Libur Rutin')"
                     class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-slate-700 hover:bg-slate-100 font-medium transition"
                 >
-                    <span class="text-sm">🏖️</span>
+                    <span class="text-sm">🌙</span>
                     <span>Set Jadi Libur (OFF)</span>
                 </button>
 
@@ -1595,11 +1631,12 @@ const hasPermission = (...permissions) => {
     try {
         const user = page.props.auth?.user;
         if (!user) return false;
-        if (user.role === 'admin' || user.role === 'Super Admin') return true;
+        const primaryRole = String(user.role || '').toLowerCase();
+        if (primaryRole === 'admin' || primaryRole === 'super admin' || primaryRole === 'super_admin') return true;
         let roles = [];
         if (Array.isArray(user.roles)) roles = user.roles;
         else if (user.roles) roles = Object.values(user.roles);
-        if (roles.includes('admin') || roles.includes('Super Admin')) return true;
+        if (roles.some(r => ['admin', 'super admin', 'super_admin'].includes(String(r).toLowerCase()))) return true;
         let perms = [];
         if (Array.isArray(user.permissions)) perms = user.permissions;
         else if (user.permissions) perms = Object.values(user.permissions);
@@ -1788,11 +1825,21 @@ const quickClearEmployee = (emp) => {
             employee_ids: [emp.id],
         }, {
             preserveScroll: true,
-            onSuccess: () => {
-                if (localMap.value[emp.id]) {
+            onSuccess: (pg) => {
+                pendingChanges.value = {};
+                if (pg?.props?.schedulesMap) {
+                    localMap.value = JSON.parse(JSON.stringify(pg.props.schedulesMap));
+                } else if (localMap.value[emp.id]) {
                     delete localMap.value[emp.id];
                 }
-            }
+            },
+            onError: (errors) => {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal Mengosongkan Jadwal',
+                    text: Object.values(errors).flat().join(', ') || 'Terjadi kesalahan saat menghapus jadwal karyawan.',
+                });
+            },
         });
     }
 };
@@ -1805,6 +1852,19 @@ const quickClearDate = (date, dayNum, dayName) => {
             date: date,
         }, {
             preserveScroll: true,
+            onSuccess: (pg) => {
+                pendingChanges.value = {};
+                if (pg?.props?.schedulesMap) {
+                    localMap.value = JSON.parse(JSON.stringify(pg.props.schedulesMap));
+                }
+            },
+            onError: (errors) => {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal Mengosongkan Tanggal',
+                    text: Object.values(errors).flat().join(', ') || 'Terjadi kesalahan saat menghapus jadwal harian.',
+                });
+            },
         });
     }
 };
@@ -1913,15 +1973,25 @@ const getSchedule = (empId, date) => {
     return localMap.value?.[empId]?.[date] || null;
 };
 
+const parseLocalYmd = (dateStr) => {
+    if (!dateStr || typeof dateStr !== 'string') return null;
+    const parts = dateStr.slice(0, 10).split('-').map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+    return new Date(parts[0], parts[1] - 1, parts[2]);
+};
+
+const isSickSchedule = (st, nt) => st === 'sick' || st === 'sick_with_cert' || st === 'sick_no_cert' || nt.includes('sakit');
+
 const getScheduleLabel = (sched) => {
     if (!sched) return '';
     const st = (sched.status || '').toLowerCase();
     const nt = (sched.notes || '').toLowerCase();
-    if (st === 'sick' || nt.includes('sakit')) return 'SAKIT';
-    if (st === 'leave' && nt.includes('cuti')) return 'CUTI';
-    if (st === 'permit' || nt.includes('izin') || st === 'leave') return 'IZIN';
+    if (isSickSchedule(st, nt)) return 'SAKIT';
     if (st === 'alpha' || nt.includes('alpha') || nt.includes('mangkir')) return 'ALPHA';
-    if (sched.status === 'off' || sched.shift_id === null) return 'OFF';
+    if (st === 'permit' || nt.includes('[izin') || nt.includes('izin tidak masuk')) return 'IZIN';
+    if (st === 'leave' && nt.includes('izin') && !nt.includes('cuti')) return 'IZIN';
+    if (st === 'leave' || nt.includes('cuti')) return 'CUTI';
+    if (st === 'off' || sched.shift_id === null) return 'OFF';
     return sched.shift_name || 'Shift';
 };
 
@@ -1929,21 +1999,21 @@ const getCellBadgeClass = (sched) => {
     if (!sched) return '';
     const st = (sched.status || '').toLowerCase();
     const nt = (sched.notes || '').toLowerCase();
-    if (st === 'sick' || nt.includes('sakit')) {
-        return nt.includes('tanpa surat')
+    if (isSickSchedule(st, nt)) {
+        return (st === 'sick_no_cert' || nt.includes('tanpa surat') || nt.includes('tanpa dokter'))
             ? 'bg-amber-100 text-amber-900 border border-amber-300 font-extrabold'
             : 'bg-emerald-100 text-emerald-900 border border-emerald-300 font-extrabold';
-    }
-    if (st === 'leave' && nt.includes('cuti')) {
-        return 'bg-teal-100 text-teal-900 border border-teal-300 font-extrabold';
-    }
-    if (st === 'permit' || nt.includes('izin') || st === 'leave') {
-        return 'bg-purple-100 text-purple-900 border border-purple-300 font-extrabold';
     }
     if (st === 'alpha' || nt.includes('alpha') || nt.includes('mangkir')) {
         return 'bg-rose-100 text-rose-900 border border-rose-400 font-extrabold';
     }
-    if (sched.status === 'off' || sched.shift_id === null) {
+    if (st === 'permit' || nt.includes('[izin') || nt.includes('izin tidak masuk') || (st === 'leave' && nt.includes('izin') && !nt.includes('cuti'))) {
+        return 'bg-purple-100 text-purple-900 border border-purple-300 font-extrabold';
+    }
+    if (st === 'leave' || nt.includes('cuti')) {
+        return 'bg-teal-100 text-teal-900 border border-teal-300 font-extrabold';
+    }
+    if (st === 'off' || sched.shift_id === null) {
         return 'bg-rose-50 text-rose-600 border border-rose-200/80 font-bold';
     }
     const color = sched.shift_color || 'blue';
@@ -1985,16 +2055,17 @@ const getCellTooltip = (emp, date) => {
     if (!sched) return `${emp.name} (${date}): Belum ada jadwal`;
     const st = (sched.status || '').toLowerCase();
     const nt = (sched.notes || '').toLowerCase();
-    if (st === 'sick' || nt.includes('sakit')) return `${emp.name} (${date}): Sakit - ${sched.notes || 'Istirahat Sakit'}`;
-    if (st === 'leave' && nt.includes('cuti')) return `${emp.name} (${date}): Cuti - ${sched.notes || 'Cuti Tahunan'}`;
-    if (st === 'permit' || nt.includes('izin') || st === 'leave') return `${emp.name} (${date}): Izin - ${sched.notes || 'Izin Tidak Masuk'}`;
-    if (sched.status === 'off' || sched.shift_id === null) return `${emp.name} (${date}): Hari Libur (OFF) - ${sched.notes || 'Libur Rutin'}`;
-    return `${emp.name} (${date}): ${sched.shift_name}`;
+    if (isSickSchedule(st, nt)) return `${emp.name} (${date}): Sakit - ${sched.notes || 'Istirahat Sakit'}`;
+    if (st === 'alpha' || nt.includes('alpha') || nt.includes('mangkir')) return `${emp.name} (${date}): Alpha / Mangkir - ${sched.notes || 'Tanpa Keterangan'}`;
+    if (st === 'permit' || nt.includes('[izin') || nt.includes('izin tidak masuk') || (st === 'leave' && nt.includes('izin') && !nt.includes('cuti'))) return `${emp.name} (${date}): Izin - ${sched.notes || 'Izin Tidak Masuk'}`;
+    if (st === 'leave' || nt.includes('cuti')) return `${emp.name} (${date}): Cuti - ${sched.notes || 'Cuti Tahunan'}`;
+    if (st === 'off' || sched.shift_id === null) return `${emp.name} (${date}): Hari Libur (OFF) - ${sched.notes || 'Libur Rutin'}`;
+    return `${emp.name} (${date}): ${sched.shift_name || 'Shift Kerja'}`;
 };
 
 const formatLocalDate = (dateStr) => {
-    if (!dateStr) return '';
-    const d = new Date(dateStr);
+    const d = parseLocalYmd(dateStr);
+    if (!d) return '';
     return d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 };
 
@@ -2010,12 +2081,29 @@ const saveBatchChanges = () => {
 
     router.post(route('work-schedules.save-batch'), payload, {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (pg) => {
             pendingChanges.value = {};
             isSaving.value = false;
+            if (pg?.props?.schedulesMap) {
+                localMap.value = JSON.parse(JSON.stringify(pg.props.schedulesMap));
+            }
+            Swal.fire({
+                icon: 'success',
+                title: 'Tersimpan!',
+                text: pg?.props?.flash?.success || 'Perubahan jadwal kerja berhasil disimpan.',
+                timer: 2000,
+                showConfirmButton: false,
+                toast: true,
+                position: 'top-end',
+            });
         },
-        onError: () => {
+        onError: (errors) => {
             isSaving.value = false;
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal Menyimpan Jadwal',
+                text: Object.values(errors).flat().join(', ') || 'Terjadi kesalahan saat menyimpan perubahan jadwal.',
+            });
         }
     });
 };
@@ -2094,6 +2182,19 @@ const continueFromPrevMonth = () => {
             month: currentMonthStr.value,
         }, {
             preserveScroll: true,
+            onSuccess: (pg) => {
+                pendingChanges.value = {};
+                if (pg?.props?.schedulesMap) {
+                    localMap.value = JSON.parse(JSON.stringify(pg.props.schedulesMap));
+                }
+            },
+            onError: (errors) => {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal Melanjutkan Roster',
+                    text: Object.values(errors).flat().join(', ') || 'Terjadi kesalahan saat melanjutkan roster bulan lalu.',
+                });
+            },
         });
     }
 };
@@ -2108,6 +2209,12 @@ const clearStartDate = ref(props.days?.[0]?.date || `${currentMonthStr.value}-01
 const clearEndDate = ref(props.days?.[props.days.length - 1]?.date || `${currentMonthStr.value}-28`);
 const clearBranch = ref('');
 const clearShiftId = ref('');
+
+const openClearModal = () => {
+    clearStartDate.value = props.days?.[0]?.date || `${currentMonthStr.value}-01`;
+    clearEndDate.value = props.days?.[props.days.length - 1]?.date || `${currentMonthStr.value}-28`;
+    openClearScheduleModal.value = true;
+};
 
 const filteredClearEmployees = computed(() => {
     if (!clearEmployeeSearch.value) return props.employees;
@@ -2132,6 +2239,18 @@ const toggleSelectAllClearEmployees = () => {
 };
 
 const submitClearSchedule = () => {
+    if (clearScope.value === 'date_range' && (!clearStartDate.value || !clearEndDate.value || clearStartDate.value > clearEndDate.value)) {
+        Swal.fire({ icon: 'error', title: 'Rentang Tanggal Tidak Valid', text: 'Tanggal mulai harus lebih kecil atau sama dengan tanggal selesai.' });
+        return;
+    }
+    if (clearScope.value === 'branch' && !clearBranch.value) {
+        Swal.fire({ icon: 'error', title: 'Area Belum Dipilih', text: 'Silakan pilih cabang/area terlebih dahulu.' });
+        return;
+    }
+    if (clearScope.value === 'shift' && !clearShiftId.value) {
+        Swal.fire({ icon: 'error', title: 'Shift Belum Dipilih', text: 'Silakan pilih shift terlebih dahulu.' });
+        return;
+    }
     isClearing.value = true;
     router.post(route('work-schedules.reset-month'), {
         month: currentMonthStr.value,
@@ -2228,12 +2347,11 @@ const openGenerateScheduleModal = () => {
 };
 
 const genDurationDays = computed(() => {
-    if (!genStartDate.value || !genEndDate.value) return 0;
-    const start = new Date(genStartDate.value);
-    const end = new Date(genEndDate.value);
-    if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) return 0;
+    const start = parseLocalYmd(genStartDate.value);
+    const end = parseLocalYmd(genEndDate.value);
+    if (!start || !end || start > end) return 0;
     const diffTime = Math.abs(end - start);
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+    return Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1;
 });
 
 const genTotalSlotCount = computed(() => {
@@ -2417,13 +2535,27 @@ const submitCreatePattern = () => {
         pattern_data: patternForm.days,
     }, {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (pg) => {
             patternForm.name = '';
             patternForm.days = [props.shifts[0]?.id || 1, props.shifts[0]?.id || 1, 'OFF'];
             isSavingPattern.value = false;
+            Swal.fire({
+                icon: 'success',
+                title: 'Pola Roster Disimpan!',
+                text: pg?.props?.flash?.success || 'Pola roster baru berhasil ditambahkan.',
+                timer: 2000,
+                showConfirmButton: false,
+                toast: true,
+                position: 'top-end',
+            });
         },
-        onError: () => {
+        onError: (errors) => {
             isSavingPattern.value = false;
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal Menyimpan Pola',
+                text: Object.values(errors).flat().join(', ') || 'Terjadi kesalahan validasi pola roster.',
+            });
         }
     });
 };
@@ -2432,6 +2564,13 @@ const deletePattern = (patternId) => {
     if (confirm('Hapus pola roster ini?')) {
         router.delete(route('work-schedules.patterns.destroy', patternId), {
             preserveScroll: true,
+            onError: (errors) => {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal Menghapus Pola',
+                    text: Object.values(errors).flat().join(', ') || 'Terjadi kesalahan saat menghapus pola roster.',
+                });
+            },
         });
     }
 };
@@ -2441,6 +2580,15 @@ const openCopyModal = ref(false);
 const isCopying = ref(false);
 const copySourceMonth = ref('');
 
+const openCopyScheduleModal = () => {
+    if (!copySourceMonth.value && currentMonthStr.value) {
+        const [yr, mo] = currentMonthStr.value.split('-').map(Number);
+        const prev = new Date(yr, mo - 2, 1);
+        copySourceMonth.value = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+    }
+    openCopyModal.value = true;
+};
+
 const submitCopyMonth = () => {
     if (!copySourceMonth.value) return;
     isCopying.value = true;
@@ -2449,12 +2597,21 @@ const submitCopyMonth = () => {
         to_month: currentMonthStr.value,
     }, {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (pg) => {
             openCopyModal.value = false;
             isCopying.value = false;
+            pendingChanges.value = {};
+            if (pg?.props?.schedulesMap) {
+                localMap.value = JSON.parse(JSON.stringify(pg.props.schedulesMap));
+            }
         },
-        onError: () => {
+        onError: (errors) => {
             isCopying.value = false;
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal Menyalin Bulan',
+                text: Object.values(errors).flat().join(', ') || 'Terjadi kesalahan saat menyalin jadwal bulan.',
+            });
         }
     });
 };
@@ -2473,13 +2630,27 @@ const submitAddShift = () => {
     isSavingShift.value = true;
     router.post(route('work-schedules.quick-shift'), newShiftForm, {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (pg) => {
             openAddShiftModal.value = false;
             isSavingShift.value = false;
             newShiftForm.name = '';
+            Swal.fire({
+                icon: 'success',
+                title: 'Shift Ditambahkan!',
+                text: pg?.props?.flash?.success || 'Shift kerja baru berhasil ditambahkan.',
+                timer: 2000,
+                showConfirmButton: false,
+                toast: true,
+                position: 'top-end',
+            });
         },
-        onError: () => {
+        onError: (errors) => {
             isSavingShift.value = false;
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal Menambah Shift',
+                text: Object.values(errors).flat().join(', ') || 'Terjadi kesalahan validasi data shift.',
+            });
         }
     });
 };

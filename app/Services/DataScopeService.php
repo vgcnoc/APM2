@@ -26,6 +26,12 @@ class DataScopeService
     protected static array $scopeMemo = [];
     protected static ?array $areaDictMemo = null;
 
+    public static function clearCache(): void
+    {
+        self::$scopeMemo = [];
+        self::$areaDictMemo = null;
+    }
+
     public static function getAreaDictionary(): array
     {
         if (self::$areaDictMemo === null) {
