@@ -851,7 +851,7 @@
                             <input 
                                 type="number" 
                                 v-model="form.amount" 
-                                min="1000"
+                                :min="Math.min(1000, Math.max(1, Number(selectedInvoice.effective_remaining || 1)))"
                                 :max="selectedInvoice.effective_remaining"
                                 class="block w-full border-gray-200 bg-gray-50 focus:bg-white rounded-xl font-bold text-lg px-4 py-2.5" 
                                 required 
@@ -912,12 +912,15 @@
                         </div>
                     </form>
                 </div>
+                <div v-if="Object.keys(form.errors).length > 0" class="bg-rose-50 px-4 py-2.5 sm:px-6 border-t border-rose-200 text-xs text-rose-700 font-semibold space-y-0.5 shrink-0">
+                    <p v-for="(err, key) in form.errors" :key="'collect-err-' + key">{{ err }}</p>
+                </div>
                 <div class="bg-gray-50 px-4 py-3 sm:px-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0 border-t border-gray-100">
                     <button type="button" @click="showModal = false" class="w-full inline-flex justify-center rounded-xl border border-gray-300 shadow-sm px-4 py-2 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 sm:w-auto">
                         Batal
                     </button>
-                    <button type="button" @click="submitCollection" :disabled="form.processing" class="w-full inline-flex justify-center rounded-xl border border-transparent shadow-sm px-4 py-2 bg-indigo-600 text-sm font-medium text-white hover:bg-indigo-700 sm:w-auto">
-                        Catat Penerimaan
+                    <button type="button" @click="submitCollection" :disabled="form.processing" class="w-full inline-flex justify-center rounded-xl border border-transparent shadow-sm px-4 py-2 bg-indigo-600 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50 sm:w-auto">
+                        {{ form.processing ? 'Memproses...' : 'Catat Penerimaan' }}
                     </button>
                 </div>
             </div>
@@ -1559,8 +1562,9 @@ const setPaymentType = (type) => {
     if (type === 'full') {
         form.amount = selectedInvoice.value ? selectedInvoice.value.effective_remaining : '';
     } else {
-        if (selectedInvoice.value && (form.amount >= selectedInvoice.value.effective_remaining || !form.amount)) {
-            form.amount = Math.max(1000, Math.floor(selectedInvoice.value.effective_remaining / 2));
+        const rem = Number(selectedInvoice.value?.effective_remaining || 0);
+        if (selectedInvoice.value && (Number(form.amount) >= rem || !form.amount)) {
+            form.amount = Math.max(1, Math.min(rem, Math.max(Math.min(1000, rem), Math.floor(rem / 2))));
         }
     }
 };
@@ -1573,6 +1577,7 @@ const remainingAfterPartial = computed(() => {
 
 const openModal = (inv) => {
     selectedInvoice.value = inv;
+    form.clearErrors();
     paymentType.value = 'full';
     form.amount = inv.effective_remaining;
     form.notes = 'Terima dana tagihan pelanggan';

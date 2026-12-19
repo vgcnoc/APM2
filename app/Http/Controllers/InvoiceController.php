@@ -991,6 +991,9 @@ class InvoiceController extends Controller
             'billing_isolated_at' => null,
             'billing_isolation_pending' => false,
         ]);
+        if (\Illuminate\Support\Facades\Schema::hasColumn('customers', 'billing_manual_active_at')) {
+            $customer->forceFill(['billing_manual_active_at' => now()])->saveQuietly();
+        }
 
         try {
             $radius->syncCustomer($customer);

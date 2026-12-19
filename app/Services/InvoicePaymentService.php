@@ -104,7 +104,7 @@ class InvoicePaymentService
                 $action = $request->input('internet_action');
                 if (in_array($action, ['on', 'off'], true)) {
                     $before = $customer->fresh()->status;
-                    $state = $this->isolation->setConnectionForBilling($customer, $action === 'on', deferSync: true);
+                    $state = $this->isolation->setConnectionForBilling($customer, $action === 'on', deferSync: true, exemptCurrentOverdue: $action === 'on');
                     $after = $customer->fresh()->status;
                     if ($before !== $after) {
                         AuditLog::createLog($action === 'on' ? 'Nyalakan Internet (Pembayaran)' : 'Matikan Internet (Pembayaran)',

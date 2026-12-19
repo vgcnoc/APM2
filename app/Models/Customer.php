@@ -101,6 +101,7 @@ class Customer extends Model
             'connection_access_pending' => 'boolean',
             'connection_disable_state' => 'array',
             'billing_isolated_at' => 'datetime',
+            'billing_manual_active_at' => 'datetime',
             'billing_isolation_pending' => 'boolean',
         ];
     }

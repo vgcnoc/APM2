@@ -1154,11 +1154,17 @@
                                 </div>
 
                                 <!-- Live Kalkulasi Sisa Tagihan -->
-                                <div v-if="paymentMode === 'partial'" class="mt-2.5 p-2.5 bg-amber-50/80 border border-amber-200 rounded-xl flex items-center justify-between text-xs">
-                                    <div class="text-amber-800 font-medium">Sisa tagihan setelah cicilan ini:</div>
-                                    <div class="font-bold font-mono" :class="remainingAfterPay > 0 ? 'text-amber-900' : 'text-emerald-700'">
-                                        {{ formatCurrency(Math.max(0, remainingAfterPay)) }}
-                                        <span v-if="remainingAfterPay <= 0" class="text-[10px] text-emerald-600 block text-right font-sans font-normal">(Akan Lunas)</span>
+                                <div v-if="paymentMode === 'partial'" class="mt-2.5 p-2.5 rounded-xl flex items-center justify-between text-xs border"
+                                    :class="remainingAfterPay < 0 ? 'bg-indigo-50/80 border-indigo-200' : 'bg-amber-50/80 border-amber-200'">
+                                    <div :class="remainingAfterPay < 0 ? 'text-indigo-800 font-medium' : 'text-amber-800 font-medium'">
+                                        {{ remainingAfterPay < 0 ? 'Kelebihan bayar setelah cicilan ini:' : 'Sisa tagihan setelah cicilan ini:' }}
+                                    </div>
+                                    <div class="font-bold font-mono" :class="remainingAfterPay > 0 ? 'text-amber-900' : (remainingAfterPay < 0 ? 'text-indigo-700' : 'text-emerald-700')">
+                                        {{ remainingAfterPay < 0 ? '+' + formatCurrency(Math.abs(remainingAfterPay)) : formatCurrency(Math.max(0, remainingAfterPay)) }}
+                                        <span v-if="remainingAfterPay === 0" class="text-[10px] text-emerald-600 block text-right font-sans font-normal">(Akan Lunas)</span>
+                                        <span v-else-if="remainingAfterPay < 0" class="text-[10px] text-indigo-600 block text-right font-sans font-normal">
+                                            {{ (selectedInvoice?.customer?.unpaid_count || 1) > 1 ? '(Alokasi ke tagihan lain)' : '(Overpaid / Lebih Bayar)' }}
+                                        </span>
                                     </div>
                                 </div>
 
@@ -1338,12 +1344,18 @@
                             </div>
                         </div>
 
+                        <!-- Validation / Error Notice near Footer (always visible without scrolling up) -->
+                        <div v-if="paymentValidationError || Object.keys(paymentForm.errors).length > 0" class="px-4 sm:px-6 py-2.5 bg-rose-50 border-t border-rose-200 text-xs text-rose-700 font-semibold space-y-0.5">
+                            <p v-if="paymentValidationError">{{ paymentValidationError }}</p>
+                            <p v-for="(err, key) in paymentForm.errors" :key="'footer-err-' + key">{{ err }}</p>
+                        </div>
+
                         <!-- Footer -->
                         <div class="px-4 sm:px-6 py-3.5 border-t border-gray-100 bg-gray-50/50 flex flex-wrap items-center justify-end gap-2.5">
                             <button type="button" @click="closePaymentModal" class="px-5 py-2.5 text-sm font-bold text-gray-600 hover:bg-gray-200 bg-gray-100 rounded-xl transition-colors cursor-pointer">
                                 Batal
                             </button>
-                            <button type="submit" :disabled="paymentForm.processing" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold transition-all shadow-sm shadow-indigo-200 flex items-center gap-2 cursor-pointer">
+                            <button type="submit" :disabled="paymentForm.processing || Boolean(paymentValidationError)" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-sm font-bold transition-all shadow-sm shadow-indigo-200 flex items-center gap-2 cursor-pointer">
                                 <svg v-if="paymentForm.processing" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
@@ -2958,10 +2970,45 @@ const paymentForm = useForm({
     internet_action: 'on', // 'on' | 'off'
 });
 
+function generateRequestUuid() {
+    if (typeof globalThis.crypto?.randomUUID === 'function') {
+        return globalThis.crypto.randomUUID();
+    }
+    const bytes = new Uint8Array(16);
+    if (typeof globalThis.crypto?.getRandomValues === 'function') {
+        globalThis.crypto.getRandomValues(bytes);
+    } else {
+        for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 const remainingAfterPay = computed(() => {
     const totalRemaining = Number(selectedInvoice.value?.remaining || selectedInvoice.value?.amount || 0);
     const paying = Number(paymentForm.amount) || 0;
     return totalRemaining - paying;
+});
+
+const paymentValidationError = computed(() => {
+    if (!showPaymentModal.value || !selectedInvoice.value) return '';
+    const amount = Number(paymentForm.amount);
+    if (!Number.isFinite(amount) || amount < 1) {
+        return 'Nominal pembayaran harus diisi minimal Rp 1.';
+    }
+    if (paymentForm.method === 'transfer' && Array.isArray(props.payment_banks) && props.payment_banks.length > 0 && !paymentForm.selected_bank) {
+        return 'Pilih rekening bank tujuan transfer terlebih dahulu.';
+    }
+    return '';
+});
+
+watch(remainingAfterPay, (nextRem, prevRem) => {
+    if (!showPaymentModal.value || !selectedInvoice.value) return;
+    if (prevRem > 0 && nextRem <= 0 && paymentForm.internet_action === 'off') {
+        paymentForm.internet_action = 'on';
+    }
 });
 
 function setPaymentMode(mode) {
@@ -2977,9 +3024,9 @@ function setPaymentMode(mode) {
         if (!paymentForm.amount || paymentForm.amount <= 0 || paymentForm.amount >= totalRemaining) {
             paymentForm.amount = Math.max(1, Math.round(totalRemaining / 2));
         }
-        // Jika pelanggan saat ini suspended, defaultkan 'off' (tetap isolir sampai lunas),
-        // namun admin tetap dapat memilih 'on' secara bebas
-        if (selectedInvoice.value.customer?.status === 'suspended') {
+        // Jika pelanggan saat ini suspended dan cicilan masih menyisakan tagihan,
+        // defaultkan 'off' (tetap isolir), namun admin tetap bebas memilih 'on'.
+        if (selectedInvoice.value.customer?.status === 'suspended' && (totalRemaining - (Number(paymentForm.amount) || 0)) > 0) {
             paymentForm.internet_action = 'off';
         } else {
             paymentForm.internet_action = 'on';
@@ -3019,7 +3066,7 @@ function removeProofFile() {
 function openPaymentModal(invoice, mode = 'full') {
     if (paymentForm.processing) return;
     selectedInvoice.value = invoice;
-    paymentForm.request_key = globalThis.crypto.randomUUID();
+    paymentForm.request_key = generateRequestUuid();
     paymentForm.clearErrors();
     paymentForm.payment_date = toLocalDateString(new Date());
     paymentForm.method = 'cash';
@@ -3043,7 +3090,7 @@ function closePaymentModal() {
 }
 
 function submitPayment() {
-    if (paymentForm.processing || !selectedInvoice.value) return;
+    if (paymentForm.processing || !selectedInvoice.value || paymentValidationError.value) return;
     paymentForm.transform((data) => {
         let notes = data.notes;
         if (data.method === 'transfer' && data.selected_bank) {
@@ -3057,6 +3104,11 @@ function submitPayment() {
     }).post(`/invoices/${selectedInvoice.value.id}/pay`, {
         preserveScroll: true,
         forceFormData: true,
+        onError: (errors) => {
+            if (errors?.request_key) {
+                paymentForm.request_key = generateRequestUuid();
+            }
+        },
         onSuccess: () => {
             // Inertia clears processing after this callback; allow the successful modal to close.
             showPaymentModal.value = false;

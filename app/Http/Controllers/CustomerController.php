@@ -8954,6 +8954,9 @@ class CustomerController extends Controller
             'billing_isolated_at' => now(),
             'billing_isolation_pending' => false,
         ]);
+        if (\Illuminate\Support\Facades\Schema::hasColumn('customers', 'billing_manual_active_at')) {
+            $customer->forceFill(['billing_manual_active_at' => null])->saveQuietly();
+        }
 
         try {
             $radius->syncCustomer($customer);
@@ -8987,10 +8990,10 @@ class CustomerController extends Controller
 
         $hasDue = app(\App\Services\BillingIsolationService::class)->hasDueBalance($customer);
         $promiseDate = $request->input('promise_date');
+        $hasManualActiveCol = \Illuminate\Support\Facades\Schema::hasColumn('customers', 'billing_manual_active_at');
 
-        // Jika pelanggan masih memiliki tunggakan, berikan dispensasi janji bayar
-        // (default hari ini sampai 23:59 WIB jika tidak ditentukan) agar tidak langsung terisolir ulang oleh cron scheduler 1 menit kemudian
-        if ($hasDue) {
+        // Jika ada tanggal janji bayar eksplisit, simpan pada tagihan terbuka; jika tidak, tandai pembebasan isolir manual.
+        if ($hasDue && ($promiseDate || !$hasManualActiveCol)) {
             $promiseDate = $promiseDate ?: now()->toDateString();
             \App\Models\Invoice::where('customer_id', $customer->id)
                 ->where('is_reseller_balance', false)
@@ -9006,6 +9009,9 @@ class CustomerController extends Controller
             'billing_isolated_at' => null,
             'billing_isolation_pending' => false,
         ]);
+        if ($hasManualActiveCol) {
+            $customer->forceFill(['billing_manual_active_at' => ($hasDue && !$promiseDate) ? now() : null])->saveQuietly();
+        }
 
         try {
             $radius->syncCustomer($customer);
