@@ -138,6 +138,14 @@ class PaymentGatewayController extends Controller
                 ->with('error', 'Tagihan ini telah dibatalkan atau tidak dapat dibayar melalui portal.');
         }
 
+        if ($cutiBlockMsg = app(\App\Services\CutiBillingService::class)->paymentBlockMessage($invoice->customer)) {
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $cutiBlockMsg], 422);
+            }
+            return redirect()->route('payment-gateway.pay', $invoice->id)
+                ->with('error', $cutiBlockMsg);
+        }
+
         if ($invoice->status === 'paid' || $invoice->remaining <= 0) {
             if ($request->wantsJson()) {
                 return response()->json(['success' => true, 'paid' => true, 'message' => 'Tagihan ini sudah lunas.']);
@@ -448,6 +456,9 @@ class PaymentGatewayController extends Controller
 
         if ($inv->status === 'cancelled' || str_starts_with(strtoupper((string) $inv->invoice_number), 'INV-MIG-')) {
             return redirect()->to($signedPayUrl)->with('error', 'Tagihan ini telah dibatalkan atau tidak dapat dibayar.');
+        }
+        if ($cutiBlockMsg = app(\App\Services\CutiBillingService::class)->paymentBlockMessage($inv->customer)) {
+            return redirect()->to($signedPayUrl)->with('error', $cutiBlockMsg);
         }
         if ($inv->status === 'paid' || $inv->remaining <= 0) {
             return redirect()->to($signedPayUrl)->with('info', 'Tagihan ini sudah lunas.');

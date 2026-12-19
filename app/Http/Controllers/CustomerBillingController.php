@@ -334,7 +334,7 @@ class CustomerBillingController extends Controller
                 ->whereHas('customer', function ($c) use ($tabType) {
                     $c->whereNotIn('service_status', ['gratis', 'free_home']);
                     if ($tabType !== 'paid') {
-                        $c->excludeTerminatedAndPencabutan();
+                        $c->excludeTerminatedAndPencabutan()->excludeActiveCuti();
                     }
                 });
 
@@ -786,6 +786,12 @@ class CustomerBillingController extends Controller
             if ($lockedInvoice->status === 'cancelled') {
                 DB::rollBack();
                 return back()->with('error', 'Tagihan ini sudah dibatalkan dan tidak dapat menerima pembayaran.');
+            }
+
+            $customerModel = \App\Models\Customer::withoutGlobalScopes()->find($lockedInvoice->customer_id);
+            if ($cutiBlockMsg = app(\App\Services\CutiBillingService::class)->paymentBlockMessage($customerModel)) {
+                DB::rollBack();
+                return back()->with('error', $cutiBlockMsg);
             }
 
             $verifiedPaid = (float) $lockedInvoice->payments()->where('status', 'verified')->sum('amount');

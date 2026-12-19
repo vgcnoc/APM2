@@ -705,10 +705,19 @@
 
                     <!-- Grup 1: Penagihan & Keuangan -->
                     <div class="py-1">
+                        <!-- Info Pembayaran Dibekukan Saat Cuti -->
+                        <div
+                            v-if="activeDropdownRow.customer?.is_on_active_cuti && ['unpaid', 'partial', 'overdue'].includes(activeDropdownRow.status)"
+                            class="mx-3 my-1.5 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-800"
+                        >
+                            <div class="font-bold">⏸️ Pembayaran Dibekukan (Masa Cuti)</div>
+                            <div class="text-[10px] text-amber-700 mt-0.5">Tidak ada penagihan selama Stop Sementara. Klik <b>Lanjut Langganan</b> terlebih dahulu untuk mengaktifkan layanan dan menagih sisa waktu pakai.</div>
+                        </div>
+
                         <!-- Bayar Lunas / Lunasi Sisa -->
                         <button 
                             v-can="'invoices_pay'"
-                            v-if="activeDropdownRow.status === 'unpaid' || activeDropdownRow.status === 'partial' || activeDropdownRow.status === 'overdue'"
+                            v-if="!activeDropdownRow.customer?.is_on_active_cuti && (activeDropdownRow.status === 'unpaid' || activeDropdownRow.status === 'partial' || activeDropdownRow.status === 'overdue')"
                             type="button" 
                             @click="openPaymentModal(activeDropdownRow, 'full'); closeDropdown()"
                             class="w-full px-4 py-2 text-left flex items-center gap-2.5 text-emerald-800 hover:bg-emerald-50 transition-colors font-medium cursor-pointer"
@@ -725,7 +734,7 @@
                         <!-- Bayar Sebagian (Cicil) -->
                         <button 
                             v-can="'invoices_pay'"
-                            v-if="activeDropdownRow.status === 'unpaid' || activeDropdownRow.status === 'partial' || activeDropdownRow.status === 'overdue'"
+                            v-if="!activeDropdownRow.customer?.is_on_active_cuti && (activeDropdownRow.status === 'unpaid' || activeDropdownRow.status === 'partial' || activeDropdownRow.status === 'overdue')"
                             type="button" 
                             @click="openPaymentModal(activeDropdownRow, 'partial'); closeDropdown()"
                             class="w-full px-4 py-2 text-left flex items-center gap-2.5 text-amber-800 hover:bg-amber-50 transition-colors font-medium cursor-pointer"
@@ -1903,7 +1912,7 @@
                                         ]"
                                     >
                                         <span>⚡ 1 Bulan</span>
-                                        <span class="text-[10px] font-normal" :class="activeCutiPreset === 1 ? 'text-amber-100' : 'text-gray-400'">(30 Hari)</span>
+                                        <span class="text-[10px] font-normal" :class="activeCutiPreset === 1 ? 'text-amber-100' : 'text-gray-400'">(Kalender)</span>
                                     </button>
                                     <button 
                                         type="button" 
@@ -1914,7 +1923,7 @@
                                         ]"
                                     >
                                         <span>2 Bulan</span>
-                                        <span class="text-[10px] font-normal" :class="activeCutiPreset === 2 ? 'text-amber-100' : 'text-gray-400'">(60 Hari)</span>
+                                        <span class="text-[10px] font-normal" :class="activeCutiPreset === 2 ? 'text-amber-100' : 'text-gray-400'">(Kalender)</span>
                                     </button>
                                     <button 
                                         type="button" 
@@ -1925,7 +1934,7 @@
                                         ]"
                                     >
                                         <span>3 Bulan</span>
-                                        <span class="text-[10px] font-normal" :class="activeCutiPreset === 3 ? 'text-amber-100' : 'text-gray-400'">(90 Hari)</span>
+                                        <span class="text-[10px] font-normal" :class="activeCutiPreset === 3 ? 'text-amber-100' : 'text-gray-400'">(Kalender)</span>
                                     </button>
                                 </div>
                             </div>
@@ -1972,9 +1981,9 @@
                                     <span>Masa Cuti: {{ calculatedCutiDays }} Hari (s/d {{ formatStopDisplayDate(stopSementaraForm.end_date) }})</span>
                                 </div>
                                 <ul class="list-disc list-inside text-[11px] text-amber-800 space-y-0.5">
-                                    <li>Layanan internet dinonaktifkan sementara di RADIUS.</li>
-                                    <li>Tagihan bulanan baru tidak akan diterbitkan selama masa cuti.</li>
-                                    <li>Layanan dapat dilanjutkan kembali kapan saja melalui menu Aksi.</li>
+                                    <li>Layanan internet dinonaktifkan di RADIUS pada tanggal mulai cuti (jika jadwal masa depan, internet tetap menyala sampai tanggal mulai tiba).</li>
+                                    <li>Selama cuti <b>tidak ada pembayaran & tidak terbit tagihan penuh</b> (biaya masa cuti Rp 0).</li>
+                                    <li>Hanya hari internet aktif yang dipakai sebelum/sesudah cuti yang ditagihkan otomatis (prorata harian).</li>
                                 </ul>
                             </div>
                         </div>
@@ -3373,7 +3382,7 @@ const calculatedCutiDays = computed(() => {
     try {
         const start = new Date(stopSementaraForm.start_date + 'T00:00:00');
         const end = new Date(stopSementaraForm.end_date + 'T00:00:00');
-        const diff = Math.ceil((end - start) / (1000 * 60 * 60 * 24));
+        const diff = Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
         return diff > 0 ? diff : 0;
     } catch {
         return 0;

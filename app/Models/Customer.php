@@ -333,6 +333,14 @@ class Customer extends Model
     }
 
     /**
+     * Riwayat periode Stop Sementara (Cuti Berlangganan)
+     */
+    public function cutiPeriods(): HasMany
+    {
+        return $this->hasMany(CustomerCutiPeriod::class);
+    }
+
+    /**
      * Riwayat Permintaan CBP / Cabut Perangkat
      */
     public function cbpRequests(): HasMany
@@ -554,6 +562,19 @@ class Customer extends Model
     }
 
     /**
+     * Kecualikan pelanggan yang sedang dalam masa Stop Sementara (Cuti aktif).
+     */
+    public function scopeExcludeActiveCuti($query)
+    {
+        $today = now(config('billing.timezone', 'Asia/Jakarta'))->toDateString();
+        return $query->where(function ($q) use ($today) {
+            $q->where('status', '!=', 'suspended')
+              ->orWhereNull('suspend_end')
+              ->orWhereDate('suspend_end', '<', $today);
+        });
+    }
+
+    /**
      * Scope untuk menyaring pelanggan yang memiliki layanan internet
      * (Pelanggan Internet Biasa MAUPUN Pelanggan Internet + Reseller Voucher),
      * dan mengecualikan Khusus Reseller Voucher Murni (tanpa paket internet).
@@ -689,8 +710,37 @@ class Customer extends Model
      */
     public function isCurrentlyIsolated(): bool
     {
-        return strtolower(trim((string) ($this->status ?? ''))) === 'suspended'
+        return (strtolower(trim((string) ($this->status ?? ''))) === 'suspended' && empty($this->suspend_end))
             || strtolower(trim((string) ($this->service_status ?? ''))) === 'isolir';
+    }
+
+    public function isOnActiveCuti(?\Carbon\CarbonInterface $now = null): bool
+    {
+        if (strtolower(trim((string) ($this->status ?? ''))) !== 'suspended' || empty($this->suspend_end)) {
+            return false;
+        }
+
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $localNow = ($now ? \Carbon\CarbonImmutable::instance($now) : now())->setTimezone($tz);
+        $end = \Carbon\CarbonImmutable::parse(substr((string) $this->suspend_end, 0, 10), $tz)->endOfDay();
+
+        return $end->gte($localNow);
+    }
+
+    public function hasScheduledCuti(?\Carbon\CarbonInterface $now = null): bool
+    {
+        if (strtolower(trim((string) ($this->status ?? ''))) !== 'active'
+            || empty($this->suspend_start)
+            || empty($this->suspend_end)) {
+            return false;
+        }
+
+        $tz = config('billing.timezone', 'Asia/Jakarta');
+        $localToday = ($now ? \Carbon\CarbonImmutable::instance($now) : now())->setTimezone($tz)->startOfDay();
+        $start = \Carbon\CarbonImmutable::parse(substr((string) $this->suspend_start, 0, 10), $tz)->startOfDay();
+        $end = \Carbon\CarbonImmutable::parse(substr((string) $this->suspend_end, 0, 10), $tz)->startOfDay();
+
+        return $start->gt($localToday) && $end->gte($start);
     }
 
     public function isInPencabutanOrTerminated(): bool
@@ -729,12 +779,17 @@ class Customer extends Model
 
             if (in_array($normalizedStatus, self::TERMINATED_STATUSES, true) || $normalizedServiceStatus === 'berhenti') {
                 $customer->clearTransientSuspensionFields();
-            } elseif (
-                $normalizedStatus === 'active'
-                && $normalizedServiceStatus !== 'isolir'
-                && !empty($customer->billing_isolated_at)
-            ) {
-                // Jika status pelanggan aktif (bukan isolir), pastikan timestamp billing_isolated_at lama ikut dibersihkan
+            } elseif ($normalizedStatus === 'active' && $normalizedServiceStatus !== 'isolir') {
+                // Jika status pelanggan aktif (bukan isolir), pastikan timestamp isolir dan cuti lama dibersihkan (kecuali jadwal cuti mendatang)
+                if (!empty($customer->billing_isolated_at)) {
+                    $customer->billing_isolated_at = null;
+                }
+                if (!$customer->hasScheduledCuti()) {
+                    $customer->suspend_start = null;
+                    $customer->suspend_end = null;
+                }
+            } elseif ($normalizedStatus === 'suspended' && !empty($customer->suspend_end)) {
+                // Pelanggan Stop Sementara (Cuti) tidak boleh menyimpan flag isolir tunggakan
                 $customer->billing_isolated_at = null;
             }
 

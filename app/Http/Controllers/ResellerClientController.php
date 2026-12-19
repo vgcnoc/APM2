@@ -891,6 +891,7 @@ class ResellerClientController extends Controller
 
         $customers = \App\Models\Customer::with(['package', 'areaModel'])
             ->excludeTerminatedAndPencabutan()
+            ->excludeActiveCuti()
             ->where(function ($q) use ($query) {
                 $q->where('customer_code', 'like', "%{$query}%")
                   ->orWhere('name', 'like', "%{$query}%")
@@ -1007,6 +1008,9 @@ class ResellerClientController extends Controller
         if ($customer->isInPencabutanOrTerminated()) {
             return back()->with('error', 'Pelanggan sedang dalam status berhenti / progress pencabutan sehingga tagihan tidak dapat dibayar melalui loket.');
         }
+        if ($cutiBlockMsg = app(\App\Services\CutiBillingService::class)->paymentBlockMessage($customer)) {
+            return back()->with('error', $cutiBlockMsg);
+        }
         $customer->loadMissing(['areaModel', 'package']);
 
         $resellerDisplayName = $this->resolveResellerDisplayName($reseller, $user);
@@ -1036,6 +1040,10 @@ class ResellerClientController extends Controller
             if ($customer->isInPencabutanOrTerminated()) {
                 \Illuminate\Support\Facades\DB::rollBack();
                 return back()->with('error', 'Pelanggan sedang dalam status berhenti / progress pencabutan sehingga tagihan tidak dapat dibayar melalui loket.');
+            }
+            if ($cutiBlockMsg = app(\App\Services\CutiBillingService::class)->paymentBlockMessage($customer)) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', $cutiBlockMsg);
             }
             $customer->loadMissing(['areaModel', 'package']);
             $wasIsolatedBefore = $customer->status === 'suspended'

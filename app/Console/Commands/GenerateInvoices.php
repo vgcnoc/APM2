@@ -54,6 +54,7 @@ class GenerateInvoices extends Command
             ->with('package')
             ->get();
 
+        $cutiBilling = app(\App\Services\CutiBillingService::class);
         $count = 0;
 
         foreach ($customers as $customer) {
@@ -117,6 +118,11 @@ class GenerateInvoices extends Command
                 continue;
             }
 
+            // Jika pelanggan sedang dalam masa cuti / Stop Sementara aktif (s/d endOfDay), jangan terbitkan tagihan baru selama cuti
+            if ($customer->isOnActiveCuti($today)) {
+                continue;
+            }
+
             // Hitung tunggakan aktif riil (abaikan invoice migrasi historis, dibatalkan, atau top-up reseller)
             $unpaidCount = Invoice::where('customer_id', $customer->id)
                 ->whereIn('status', ['unpaid', 'partial', 'overdue'])
@@ -127,13 +133,49 @@ class GenerateInvoices extends Command
                 })
                 ->count();
 
-            // Jika pelanggan sudah memiliki >= 2 tagihan tertunggak, jangan buat tagihan baru
-            if ($unpaidCount >= 2) {
-                continue;
+            $taxPpn = (float) ($customer->tax_ppn ?? $globalTaxPpn);
+
+            // Jika bulan sebelumnya terlewati karena cuti dan menyisakan hari aktif setelah lanjut langganan, terbitkan tagihan proratanya
+            $prevMonthDate = $today->copy()->subMonthNoOverflow();
+            $prevMonthSummary = $cutiBilling->activeDaysSummaryForMonth($customer, $prevMonthDate->year, $prevMonthDate->month);
+            if ($prevMonthSummary['has_cuti'] && $prevMonthSummary['days_used'] > 0 && $unpaidCount < 2) {
+                $prevExists = Invoice::where('customer_id', $customer->id)
+                    ->where('is_reseller_balance', false)
+                    ->where(fn ($q) => $q->whereNull('invoice_number')->orWhere('invoice_number', 'not like', 'INV-MIG-%'))
+                    ->where('status', '!=', 'cancelled')
+                    ->where('period_month', $prevMonthDate->month)
+                    ->where('period_year', $prevMonthDate->year)
+                    ->exists();
+
+                if (!$prevExists) {
+                    $prevAmount = $cutiBilling->calculateProrataAmountWithTax(
+                        $customer,
+                        $prevMonthSummary['days_used'],
+                        $prevMonthSummary['days_in_month'],
+                    );
+                    if ($prevAmount > 0) {
+                        Invoice::create([
+                            'company_id' => $customer->company_id ?: 1,
+                            'customer_id' => $customer->id,
+                            'billing_type' => 'prorata',
+                            'billing_cycle' => $effectiveCycle,
+                            'period_month' => $prevMonthDate->month,
+                            'period_year' => $prevMonthDate->year,
+                            'amount' => $prevAmount,
+                            'due_date' => $dueDateTime,
+                            'issued_date' => $today,
+                            'is_prorata' => true,
+                            'status' => 'unpaid',
+                            'notes' => "Tagihan Sisa Waktu Aktif (Prorata {$prevMonthSummary['days_used']}/{$prevMonthSummary['days_in_month']} hr: bulan Stop Sementara {$prevMonthDate->format('m/Y')})",
+                        ]);
+                        $count++;
+                        $unpaidCount++;
+                    }
+                }
             }
 
-            // Jika pelanggan dalam masa cuti / Stop Sementara (memiliki suspend_end aktif), jangan buat tagihan baru
-            if ($customer->status === 'suspended' && !empty($customer->suspend_end) && \Carbon\Carbon::parse($customer->suspend_end)->isFuture()) {
+            // Jika pelanggan sudah memiliki >= 2 tagihan tertunggak, jangan buat tagihan baru
+            if ($unpaidCount >= 2) {
                 continue;
             }
 
@@ -142,22 +184,32 @@ class GenerateInvoices extends Command
                 continue;
             }
 
-            $amount = CustomerBillingPrice::monthly($customer);
-            if ($amount <= 0) {
+            $currSummary = $cutiBilling->activeDaysSummaryForMonth($customer, $today->year, $today->month);
+            if ($currSummary['has_cuti'] && $currSummary['days_used'] <= 0) {
                 continue;
             }
 
-            // Hanya PPN yang ditambahkan ke invoice tagihan pelanggan
-            $taxPpn = (float) ($customer->tax_ppn ?? $globalTaxPpn);
-            if ($taxPpn > 0) {
-                $amount = $amount + ($amount * ($taxPpn / 100));
+            $isCutiProrata = $currSummary['has_cuti'] && $currSummary['days_used'] < $currSummary['days_in_month'];
+            if ($isCutiProrata) {
+                $amount = $cutiBilling->calculateProrataAmountWithTax($customer, $currSummary['days_used'], $currSummary['days_in_month']);
+                if ($amount <= 0) {
+                    continue;
+                }
+            } else {
+                $amount = CustomerBillingPrice::monthly($customer);
+                if ($amount <= 0) {
+                    continue;
+                }
+                if ($taxPpn > 0) {
+                    $amount = $amount + ($amount * ($taxPpn / 100));
+                }
+                $amount = (int) round($amount);
             }
-            $amount = (int) round($amount);
 
-            Invoice::create([
+            $invoicePayload = [
                 'company_id' => $customer->company_id ?: 1,
                 'customer_id' => $customer->id,
-                'billing_type' => $customer->billing_type ?: $globalBillingType,
+                'billing_type' => $isCutiProrata ? 'prorata' : ($customer->billing_type ?: $globalBillingType),
                 'billing_cycle' => $effectiveCycle,
                 'period_month' => $today->month,
                 'period_year' => $today->year,
@@ -165,7 +217,13 @@ class GenerateInvoices extends Command
                 'due_date' => $dueDateTime,
                 'issued_date' => $today,
                 'status' => 'unpaid',
-            ]);
+            ];
+            if ($isCutiProrata) {
+                $invoicePayload['is_prorata'] = true;
+                $invoicePayload['notes'] = "Tagihan Pemakaian Aktif (Prorata {$currSummary['days_used']}/{$currSummary['days_in_month']} hr: bulan Stop Sementara {$today->format('m/Y')})";
+            }
+
+            Invoice::create($invoicePayload);
             $count++;
         }
 

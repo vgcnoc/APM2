@@ -443,6 +443,9 @@ class InvoiceController extends Controller
                         'identity_photo_url' => $invoice->customer->identity_photo ? (str_starts_with($invoice->customer->identity_photo, 'http') ? $invoice->customer->identity_photo : asset('storage/' . $invoice->customer->identity_photo)) : null,
                         'house_photo_url' => $invoice->customer->house_photo ? (str_starts_with($invoice->customer->house_photo, 'http') ? $invoice->customer->house_photo : asset('storage/' . $invoice->customer->house_photo)) : ($invoice->customer->ont?->photo_customer ? asset('storage/' . $invoice->customer->ont->photo_customer) : null),
                         'status' => $invoice->customer->status,
+                        'suspend_start' => $invoice->customer->suspend_start ? $invoice->customer->suspend_start->format('Y-m-d') : null,
+                        'suspend_end' => $invoice->customer->suspend_end ? $invoice->customer->suspend_end->format('Y-m-d') : null,
+                        'is_on_active_cuti' => $invoice->customer->isOnActiveCuti(),
                         'has_open_cbp' => (bool) ($invoice->customer->has_open_cbp ?? false),
                         'unpaid_count' => $invoice->customer->unpaid_invoices_count ?? 0,
                         'total_unpaid' => max(0, (float) ($invoice->customer->total_unpaid_amount ?? 0) - (float) ($invoice->customer->partial_paid_amount ?? 0)),
@@ -925,7 +928,7 @@ class InvoiceController extends Controller
         return back()->with('success', 'Tagihan berhasil dihapus.');
     }
 
-    public function stopSementara(Request $request, Invoice $invoice, \App\Services\RadiusService $radius)
+    public function stopSementara(Request $request, Invoice $invoice, \App\Services\CutiBillingService $cutiBilling)
     {
         $this->authorizeInvoiceAction('invoices_stop_sementara', $invoice);
         $request->validate([
@@ -936,80 +939,98 @@ class InvoiceController extends Controller
         ]);
 
         $customer = $invoice->customer;
-        if ($customer && $customer->status !== 'terminated') {
-            $oldStatus = $customer->status;
-            $reason = $request->input('reason') ?: $request->input('notes') ?: 'Cuti berlangganan sementara';
-            $customerNotes = $customer->notes;
-            if ($reason) {
-                $cutiTag = "[Cuti {$request->start_date} s/d {$request->end_date}: {$reason}]";
-                $customerNotes = $customerNotes ? $customerNotes . " | " . $cutiTag : $cutiTag;
-            }
-
-            $customer->update([
-                'status' => 'suspended',
-                'suspend_start' => $request->start_date,
-                'suspend_end' => $request->end_date,
-                'notes' => $customerNotes,
-            ]);
-            $radius->guard(fn($r) => $r->syncCustomer($customer));
-            $accounts = $radius->customerAccounts($customer);
-            foreach (array_keys($accounts) as $username) {
-                $radius->guard(fn($r) => $r->disconnect($username));
-            }
-
-            \App\Models\AuditLog::createLog(
-                'Stop Sementara (Cuti) Layanan',
-                $customer,
-                $oldStatus,
-                'suspended',
-                "Layanan pelanggan di-Stop Sementara / Cuti ({$request->start_date} s/d {$request->end_date}) Alasan: {$reason} dari invoice #{$invoice->invoice_number} oleh " . (auth()->user()?->name ?? 'Petugas')
-            );
+        if (!$customer || $customer->isInPencabutanOrTerminated()) {
+            return redirect()->back()->with('error', 'Pelanggan tidak ditemukan atau sedang dalam status berhenti/pencabutan.');
         }
-        return redirect()->back()->with('success', 'Pelanggan ' . ($customer?->name ?? '') . ' berhasil di-Stop Sementara (Cuti) mulai ' . $request->start_date . ' sampai ' . $request->end_date . '.');
+
+        $oldStatus = $customer->status;
+        $reason = $request->input('reason') ?: $request->input('notes') ?: 'Cuti berlangganan sementara';
+        $result = $cutiBilling->startOrUpdateCuti(
+            $customer,
+            $request->start_date,
+            $request->end_date,
+            $reason,
+            auth()->user(),
+            true,
+        );
+
+        $actionLog = !empty($result['scheduled'])
+            ? "Jadwal Stop Sementara / Cuti ({$request->start_date} s/d {$request->end_date}) disimpan; layanan tetap aktif hingga {$request->start_date}"
+            : "Layanan pelanggan di-Stop Sementara / Cuti ({$request->start_date} s/d {$request->end_date}) Alasan: {$reason} dari invoice #{$invoice->invoice_number} oleh " . (auth()->user()?->name ?? 'Petugas');
+
+        \App\Models\AuditLog::createLog(
+            'Stop Sementara (Cuti) Layanan',
+            $customer,
+            $oldStatus,
+            $customer->status,
+            $actionLog
+        );
+
+        $msg = !empty($result['scheduled'])
+            ? "Jadwal Stop Sementara (Cuti) pelanggan {$customer->name} berhasil dicatat untuk {$request->start_date} s/d {$request->end_date}."
+            : "Pelanggan {$customer->name} berhasil di-Stop Sementara (Cuti) mulai {$request->start_date} sampai {$request->end_date}. Biaya cuti Rp 0 & tagihan bulan berjalan telah disesuaikan ke hari pakai aktif.";
+
+        return redirect()->back()->with('success', $msg);
     }
 
     /**
      * Lanjutkan kembali layanan pelanggan (Selesai Cuti / Buka Isolir)
      */
-    public function lanjutkanLangganan(Request $request, Invoice $invoice, \App\Services\RadiusService $radius)
+    public function lanjutkanLangganan(Request $request, Invoice $invoice, \App\Services\RadiusService $radius, \App\Services\CutiBillingService $cutiBilling)
     {
+        $user = auth()->user();
+        if (!$user) {
+            abort(403, 'Akses tidak diizinkan.');
+        }
+        $perm = $invoice->customer?->suspend_end ? 'invoices_stop_sementara' : 'customers_active_suspend';
+        if (!$this->isInvoiceAdmin($user) && !$user->can($perm) && !$user->can('invoices_stop_sementara') && !$user->can('customers_active_suspend')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk melanjutkan langganan / membuka isolir.');
+        }
+        $this->authorizeInvoiceAction($user->can('invoices_stop_sementara') ? 'invoices_stop_sementara' : 'customers_active_suspend', $invoice);
+
         $customer = $invoice->customer;
         if (!$customer) {
             return redirect()->back()->with('error', 'Data pelanggan tidak ditemukan.');
         }
 
-        if ($customer->status !== 'suspended') {
+        if ($customer->status !== 'suspended' && !$customer->hasScheduledCuti()) {
             return redirect()->back()->with('info', "Pelanggan {$customer->name} sudah dalam status aktif.");
         }
 
         $wasCuti = !empty($customer->suspend_end);
-        $oldSuspendEnd = $customer->suspend_end;
+        $oldSuspendEnd = $customer->suspend_end?->format('Y-m-d');
 
-        $customer->update([
-            'status' => 'active',
-            'suspend_start' => null,
-            'suspend_end' => null,
-            'billing_isolated_at' => null,
-            'billing_isolation_pending' => false,
-        ]);
-        if (\Illuminate\Support\Facades\Schema::hasColumn('customers', 'billing_manual_active_at')) {
-            $customer->forceFill(['billing_manual_active_at' => now()])->saveQuietly();
-        }
-
-        try {
-            $radius->syncCustomer($customer);
-            $accounts = $radius->customerAccounts($customer);
-            foreach (array_keys($accounts) as $username) {
-                $radius->disconnect($username);
+        if ($wasCuti) {
+            $resumeResult = $cutiBilling->resumeFromCuti($customer, now($cutiBilling->timezone()), $user, true);
+            $customer->refresh();
+        } else {
+            $hasDue = app(\App\Services\BillingIsolationService::class)->hasDueBalance($customer);
+            $customer->update([
+                'status' => 'active',
+                'suspend_start' => null,
+                'suspend_end' => null,
+                'billing_isolated_at' => null,
+                'billing_isolation_pending' => false,
+            ]);
+            if (\Illuminate\Support\Facades\Schema::hasColumn('customers', 'billing_manual_active_at')) {
+                $customer->forceFill(['billing_manual_active_at' => $hasDue ? now() : null])->saveQuietly();
             }
-        } catch (\Throwable $e) {
-            \Log::warning('[RADIUS] Lanjutkan langganan sync error: ' . $e->getMessage());
+
+            try {
+                $radius->syncCustomer($customer);
+                $accounts = $radius->customerAccounts($customer);
+                foreach (array_keys($accounts) as $username) {
+                    $radius->disconnect($username);
+                }
+            } catch (\Throwable $e) {
+                \Log::warning('[RADIUS] Lanjutkan langganan sync error: ' . $e->getMessage());
+            }
         }
 
         $actionTitle = $wasCuti ? 'Lanjut Berlangganan (Selesai Cuti)' : 'Buka Isolir Layanan';
         $logDetail = $wasCuti
-            ? "Masa cuti selesai / dilanjutkan kembali (sebelumnya terjadwal s/d " . ($oldSuspendEnd ?: '-') . ") oleh " . (auth()->user()?->name ?? 'Petugas')
-            : "Layanan dibuka dari isolir oleh " . (auth()->user()?->name ?? 'Petugas');
+            ? "Masa cuti selesai / dilanjutkan kembali (sebelumnya terjadwal s/d " . ($oldSuspendEnd ?: '-') . ") oleh " . ($user->name ?? 'Petugas')
+            : "Layanan dibuka dari isolir oleh " . ($user->name ?? 'Petugas');
 
         \App\Models\AuditLog::createLog(
             $actionTitle,
@@ -1020,7 +1041,7 @@ class InvoiceController extends Controller
         );
 
         $msg = $wasCuti
-            ? "Layanan internet pelanggan {$customer->name} berhasil dilanjutkan kembali. Masa cuti telah selesai."
+            ? "Layanan internet pelanggan {$customer->name} berhasil dilanjutkan kembali. Sisa pemakaian aktif siap dihitung otomatis sesuai hari pakai."
             : "Isolir layanan pelanggan {$customer->name} berhasil dibuka dan aktif kembali.";
 
         return redirect()->back()->with('success', $msg);

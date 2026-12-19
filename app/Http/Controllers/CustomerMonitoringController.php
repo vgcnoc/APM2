@@ -150,8 +150,9 @@ class CustomerMonitoringController extends Controller
         $applyCustomerFilter($stopSementaraCutiQuery);
         $stopSementaraCutiCount = $stopSementaraCutiQuery->count();
 
-        // Terisolir karena tunggakan tagihan
+        // Terisolir karena tunggakan tagihan (tidak termasuk pelanggan yang sedang cuti)
         $stopKarenaTunggakanQuery = Customer::excludeTerminatedAndPencabutan()->where('status', 'suspended')
+            ->whereNull('suspend_end')
             ->where(function ($q) use ($today) {
                 $q->whereNotNull('billing_isolated_at')
                   ->orWhereHas('invoices', function ($iq) use ($today) {
@@ -385,10 +386,18 @@ class CustomerMonitoringController extends Controller
             'promise_date' => 'nullable|date',
         ]);
 
+        if (!empty($customer->suspend_end)) {
+            $cutiBilling = app(\App\Services\CutiBillingService::class);
+            $cutiBilling->resumeFromCuti($customer, now($cutiBilling->timezone()), auth()->user(), true);
+            \App\Models\AuditLog::createLog('Lanjut Berlangganan (Selesai Cuti)', $customer, 'suspended', 'active', 'Menyelesaikan masa cuti melalui Monitoring Pelanggan');
+            return back()->with('success', "Masa cuti untuk {$customer->name} ({$customer->customer_code}) selesai dan layanan diaktifkan kembali.");
+        }
+
         $hasDue = app(\App\Services\BillingIsolationService::class)->hasDueBalance($customer);
         $promiseDate = $request->input('promise_date');
+        $hasManualActiveCol = \Illuminate\Support\Facades\Schema::hasColumn('customers', 'billing_manual_active_at');
 
-        if ($hasDue) {
+        if ($hasDue && ($promiseDate || !$hasManualActiveCol)) {
             $promiseDate = $promiseDate ?: now()->toDateString();
             Invoice::where('customer_id', $customer->id)
                 ->where('is_reseller_balance', false)
@@ -404,6 +413,9 @@ class CustomerMonitoringController extends Controller
             'billing_isolated_at' => null,
             'billing_isolation_pending' => false,
         ]);
+        if ($hasManualActiveCol) {
+            $customer->forceFill(['billing_manual_active_at' => ($hasDue && !$promiseDate) ? now() : null])->saveQuietly();
+        }
 
         try {
             $radius->syncCustomer($customer);
@@ -448,10 +460,22 @@ class CustomerMonitoringController extends Controller
 
         $startDate = $request->start_date ?: Carbon::today()->toDateString();
 
+        if ($request->filled('end_date')) {
+            app(\App\Services\CutiBillingService::class)->startOrUpdateCuti(
+                $customer,
+                $startDate,
+                $request->end_date,
+                $request->input('notes') ?: 'Stop Sementara / Cuti dari Monitoring Pelanggan',
+                auth()->user(),
+                true,
+            );
+            return back()->with('success', "Pelanggan {$customer->name} ({$customer->customer_code}) berhasil dijadwalkan Stop Sementara / Cuti ({$startDate} s/d {$request->end_date}).");
+        }
+
         $customer->update([
             'status' => 'suspended',
-            'suspend_start' => $startDate,
-            'suspend_end' => $request->end_date ?: null,
+            'suspend_start' => null,
+            'suspend_end' => null,
             'billing_isolated_at' => now(),
             'billing_isolation_pending' => false,
         ]);

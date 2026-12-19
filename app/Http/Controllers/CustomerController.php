@@ -5210,8 +5210,13 @@ class CustomerController extends Controller
             }
         }
 
-        DB::transaction(function () use ($customer, $validated, $request) {
+        $hadCuti = !empty($customer->suspend_end);
+        DB::transaction(function () use ($customer, $validated, $request, $hadCuti) {
             $customer->update($validated);
+            if ($hadCuti && ($validated['status'] ?? null) === 'active') {
+                $cutiBilling = app(\App\Services\CutiBillingService::class);
+                $cutiBilling->resumeFromCuti($customer, now($cutiBilling->timezone()), auth()->user(), false);
+            }
             
             // Sync email login if account exists and email changed
             if ($customer->user_id && isset($validated['email'])) {
@@ -8957,7 +8962,7 @@ class CustomerController extends Controller
 
         $customer->update([
             'status' => 'suspended',
-            'suspend_start' => now()->toDateString(),
+            'suspend_start' => null,
             'suspend_end' => null,
             'billing_isolated_at' => now(),
             'billing_isolation_pending' => false,
@@ -8995,6 +9000,13 @@ class CustomerController extends Controller
         $request->validate([
             'promise_date' => 'nullable|date',
         ]);
+
+        if (!empty($customer->suspend_end)) {
+            $cutiBilling = app(\App\Services\CutiBillingService::class);
+            $cutiBilling->resumeFromCuti($customer, now($cutiBilling->timezone()), auth()->user(), true);
+            \App\Models\AuditLog::createLog('Lanjut Berlangganan (Selesai Cuti)', $customer, 'suspended', 'active', 'Menyelesaikan masa cuti berlangganan');
+            return redirect()->back()->with('success', "Masa cuti pelanggan {$customer->name} selesai dan koneksi diaktifkan kembali.");
+        }
 
         $hasDue = app(\App\Services\BillingIsolationService::class)->hasDueBalance($customer);
         $promiseDate = $request->input('promise_date');

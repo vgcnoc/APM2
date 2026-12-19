@@ -57,7 +57,10 @@ class BillingIsolationService
                 $due = $this->hasDueBalance($customer);
                 $unpaidPastDeadline = $this->hasDueBalance($customer, respectOverrides: false);
                 $hasManualActiveCol = $this->hasManualActiveColumn();
-                if ($customer->status === 'active' && $due) {
+                if ($customer->status === 'active' && !empty($customer->suspend_start) && !empty($customer->suspend_end)
+                    && app(CutiBillingService::class)->activateScheduledCutiIfDue($customer)) {
+                    Log::info('[BILLING] Scheduled Stop Sementara (Cuti) activated', ['customer_id' => $customer->id]);
+                } elseif ($customer->status === 'active' && $due) {
                     $changes = ['status' => 'suspended', 'billing_isolated_at' => now(), 'billing_isolation_pending' => true];
                     if ($hasManualActiveCol) $changes['billing_manual_active_at'] = null;
                     $customer->forceFill($changes)->saveQuietly();
@@ -66,29 +69,16 @@ class BillingIsolationService
                     $changes = ['status' => 'active', 'billing_isolated_at' => null, 'billing_isolation_pending' => true];
                     if ($hasManualActiveCol) $changes['billing_manual_active_at'] = null;
                     $customer->forceFill($changes)->saveQuietly();
-                } elseif ($customer->status === 'suspended' && $customer->suspend_end && \Carbon\Carbon::parse($customer->suspend_end)->endOfDay()->isPast()) {
-                    if (!$due) {
-                        $changes = [
-                            'status' => 'active',
-                            'suspend_start' => null,
-                            'suspend_end' => null,
-                            'billing_isolated_at' => null,
-                            'billing_isolation_pending' => true,
-                        ];
-                        if ($hasManualActiveCol) $changes['billing_manual_active_at'] = null;
-                        $customer->forceFill($changes)->saveQuietly();
-                        Log::info('[BILLING] Cuti stop sementara ended, auto resumed to active', ['customer_id' => $customer->id]);
-                    } else {
-                        $changes = [
-                            'suspend_start' => null,
-                            'suspend_end' => null,
-                            'billing_isolated_at' => now(),
-                            'billing_isolation_pending' => true,
-                        ];
-                        if ($hasManualActiveCol) $changes['billing_manual_active_at'] = null;
-                        $customer->forceFill($changes)->saveQuietly();
-                        Log::info('[BILLING] Cuti stop sementara ended with due balance, transitioned to isolated', ['customer_id' => $customer->id]);
-                    }
+                } elseif ($customer->status === 'suspended' && $customer->suspend_end && \Carbon\Carbon::parse($customer->suspend_end->format('Y-m-d'), $this->schedule->timezone())->endOfDay()->isPast()) {
+                    app(CutiBillingService::class)->resumeFromCuti(
+                        $customer,
+                        now($this->schedule->timezone()),
+                        null,
+                        false,
+                        true,
+                    );
+                    $customer->refresh();
+                    Log::info('[BILLING] Cuti stop sementara ended, auto resumed with grace isolation date', ['customer_id' => $customer->id]);
                 } elseif ($customer->status === 'active' && !$unpaidPastDeadline && $hasManualActiveCol && $customer->billing_manual_active_at) {
                     $customer->forceFill(['billing_manual_active_at' => null])->saveQuietly();
                 }
@@ -114,9 +104,8 @@ class BillingIsolationService
             if ($customer->status !== 'suspended') return;
             if ($customer->connection_disabled || $customer->service_status === 'isolir') return;
             // Suspensi otomatis atau isolir manual tanpa batas akhir diaktifkan kembali jika seluruh tunggakan sudah lunas.
-            // Jika ada tanggal batas akhir cuti/stop sementara (suspend_end) di masa depan, tetap ditangguhkan.
-            $hasFutureEnd = $customer->suspend_end && \Carbon\Carbon::parse($customer->suspend_end)->isFuture();
-            if ($hasFutureEnd || $this->hasDueBalance($customer, respectOverrides: false)) return;
+            // Jika ada tanggal batas akhir cuti/stop sementara (suspend_end) hingga hari ini atau masa depan, tetap ditangguhkan.
+            if ($customer->isOnActiveCuti() || $this->hasDueBalance($customer, respectOverrides: false)) return;
             $changes = ['status' => 'active', 'suspend_start' => null, 'suspend_end' => null,
                 'billing_isolated_at' => null, 'billing_isolation_pending' => true];
             if ($hasManualActiveCol) $changes['billing_manual_active_at'] = null;

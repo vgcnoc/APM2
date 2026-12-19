@@ -427,7 +427,7 @@
                                         title="Buka Isolir / Aktifkan Layanan"
                                     >
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                        Buka Isolir
+                                        {{ cust.suspend_end ? 'Lanjut Langganan' : 'Buka Isolir' }}
                                     </button>
 
                                     <!-- Link ke Invoice -->
@@ -692,7 +692,7 @@
                                         title="Buka Isolir & Aktifkan Kembali Koneksi Internet"
                                     >
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                        Buka Isolir
+                                        {{ cust.suspend_end ? 'Lanjut Langganan' : 'Buka Isolir' }}
                                     </button>
 
                                     <!-- Cabut Perangkat / CBP -->

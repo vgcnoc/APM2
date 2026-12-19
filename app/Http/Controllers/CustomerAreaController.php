@@ -1090,6 +1090,9 @@ class CustomerAreaController extends Controller
         if (!$customer || $this->isTerminatedCustomer($customer)) {
             return back()->with('error', 'Akun Anda tidak terhubung ke profil pelanggan aktif.');
         }
+        if ($cutiBlockMsg = app(\App\Services\CutiBillingService::class)->paymentBlockMessage($customer)) {
+            return back()->with('error', $cutiBlockMsg);
+        }
 
         $validated = $request->validate([
             'invoice_id' => ['required', 'integer'],

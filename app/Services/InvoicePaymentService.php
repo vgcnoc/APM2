@@ -42,6 +42,12 @@ class InvoicePaymentService
                     ]);
                 }
 
+                if ($cutiBlockMsg = app(CutiBillingService::class)->paymentBlockMessage($customer)) {
+                    throw ValidationException::withMessages([
+                        'amount' => $cutiBlockMsg,
+                    ]);
+                }
+
                 if ($request->filled('request_key')) {
                     $inserted = DB::table('invoice_payment_requests')->insertOrIgnore([
                         'request_key' => strtolower($request->input('request_key')),
