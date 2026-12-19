@@ -651,8 +651,27 @@ class NetworkDataController extends Controller
         $baseQuery = Customer::where('status', 'terminated');
         DataScopeService::applyCustomerScope($baseQuery, $user, 'network_data');
 
-        // Global KPI Counts for Quick Filter Cards
+        // KPI Counts mengikuti cakupan wilayah / ODC / ODP yang aktif (tetapi independen dari card status_cbp / port_status agar kartu tetap interaktif)
         $countsQuery = clone $baseQuery;
+        if (!empty($areaId)) {
+            $countsQuery->where(function ($q) use ($areaId) {
+                $q->where('area_id', $areaId)
+                  ->orWhereHas('ont.odp', function ($odpq) use ($areaId) {
+                      $odpq->where('area_id', $areaId);
+                  });
+            });
+        }
+        if (!empty($odcId)) {
+            $countsQuery->whereHas('ont.odp', function ($odpq) use ($odcId) {
+                $odpq->where('odc_id', $odcId);
+            });
+        }
+        if (!empty($odpId)) {
+            $countsQuery->whereHas('ont', function ($oq) use ($odpId) {
+                $oq->where('odp_id', $odpId);
+            });
+        }
+
         $totalTerminated = (clone $countsQuery)->count();
 
         $portOccupied = (clone $countsQuery)->whereHas('ont')->where(function ($q) {
@@ -700,7 +719,8 @@ class NetworkDataController extends Controller
                   ->orWhere('phone', 'like', "%{$search}%")
                   ->orWhere('address', 'like', "%{$search}%")
                   ->orWhereHas('ont', function ($oq) use ($search) {
-                      $oq->where('sn', 'like', "%{$search}%")
+                      $oq->where('serial_number', 'like', "%{$search}%")
+                         ->orWhere('ont_id', 'like', "%{$search}%")
                          ->orWhereHas('odp', function ($odpq) use ($search) {
                              $odpq->where('name', 'like', "%{$search}%");
                          });
@@ -804,10 +824,14 @@ class NetworkDataController extends Controller
                 $query->orderBy('customers.customer_code', 'asc');
                 break;
             case 'odp_name':
-                $query->leftJoin('onts', 'onts.customer_id', '=', 'customers.id')
-                      ->leftJoin('odps', 'odps.id', '=', 'onts.odp_id')
-                      ->orderBy('odps.name', 'asc')
-                      ->select('customers.*');
+                $query->orderBy(
+                    Odp::select('odps.name')
+                        ->join('onts', 'onts.odp_id', '=', 'odps.id')
+                        ->whereColumn('onts.customer_id', 'customers.id')
+                        ->orderBy('onts.id', 'desc')
+                        ->limit(1),
+                    'asc'
+                );
                 break;
             case 'latest':
             default:

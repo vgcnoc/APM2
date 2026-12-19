@@ -53,6 +53,15 @@ const showAdvancedFilter = ref(
     )
 );
 
+// Dynamic ODC list (filtered by selected Area if chosen)
+const filteredOdcs = computed(() => {
+    let list = props.odcs;
+    if (form.area_id) {
+        list = list.filter(o => String(o.area_id) === String(form.area_id));
+    }
+    return list;
+});
+
 // Dynamic ODP list (filtered by selected ODC and/or Area if chosen)
 const filteredOdps = computed(() => {
     let list = props.odps;
@@ -102,6 +111,20 @@ const debouncedSearch = debounce(() => {
 // Watch search with debounce
 watch(() => form.search, () => {
     debouncedSearch();
+});
+
+// Watch Area change to reset stale ODC/ODP if needed
+watch(() => form.area_id, (newVal) => {
+    if (newVal) {
+        if (form.odc_id) {
+            const matchOdc = props.odcs.some(o => String(o.id) === String(form.odc_id) && String(o.area_id) === String(newVal));
+            if (!matchOdc) form.odc_id = '';
+        }
+        if (form.odp_id) {
+            const matchOdp = props.odps.some(o => String(o.id) === String(form.odp_id) && String(o.area_id) === String(newVal));
+            if (!matchOdp) form.odp_id = '';
+        }
+    }
 });
 
 // Watch ODC change to reset ODP if needed
@@ -249,12 +272,12 @@ const exportToCsv = () => {
         `"${(c.address || '').replace(/"/g, '""')}"`,
         `"${c.ont?.odp?.name || '-'}"`,
         `"${c.ont?.port_number || '-'}"`,
-        `"${c.ont?.sn || '-'}"`,
+        `"${c.ont?.serial_number || '-'}"`,
         `"${c.latest_cbp_request ? c.latest_cbp_request.status : 'Belum Ada Tiket'}"`,
         `"${c.latest_cbp_request?.cbp_number || '-'}"`,
         `"${c.latest_cbp_request?.technicians?.map(t => t.name).join(', ') || '-'}"`,
         `"${c.latest_cbp_request?.scheduled_date || '-'}"`,
-        `"${c.latest_cbp_request?.status === 'completed' ? 'Port Siap Digunakan' : 'Port Belum Kosong'}"`,
+        `"${c.latest_cbp_request?.status === 'completed' ? 'Port Siap Digunakan' : (c.ont ? 'Port Belum Kosong' : 'Tanpa ONT Terpasang')}"`,
     ]);
 
     const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
@@ -275,7 +298,7 @@ const printTable = () => {
 <template>
     <Head title="Cabut Perangkat (Stop Permanen)" />
 
-    <AppLayout>
+    <AppLayout title="Cabut Perangkat (Stop Permanen)" subtitle="Monitoring port ODP dan proses pencabutan perangkat pelanggan">
         <template #header>
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                 <div>
@@ -595,7 +618,7 @@ const printTable = () => {
                                 class="w-full py-2 px-2.5 bg-gray-50/70 dark:bg-slate-800/80 border border-gray-200 dark:border-slate-700/80 rounded-xl text-xs text-gray-800 dark:text-slate-200 focus:bg-white dark:focus:bg-slate-800 focus:ring-1 focus:ring-rose-500 transition cursor-pointer"
                             >
                                 <option value="">Semua ODC</option>
-                                <option v-for="odc in odcs" :key="odc.id" :value="String(odc.id)">
+                                <option v-for="odc in filteredOdcs" :key="odc.id" :value="String(odc.id)">
                                     {{ odc.name }}
                                 </option>
                             </select>
@@ -813,7 +836,7 @@ const printTable = () => {
                                                 <span class="text-rose-600 dark:text-rose-400 font-black">Port {{ customer.ont.port_number || '-' }}</span>
                                             </div>
                                             <div class="text-[11px] text-gray-500 dark:text-slate-400 font-mono">
-                                                SN: {{ customer.ont.sn || '-' }}
+                                                SN: {{ customer.ont.serial_number || '-' }}
                                             </div>
                                             <div v-if="customer.ont.odp?.address" class="text-[10px] text-gray-400 dark:text-slate-500 max-w-xs truncate" :title="customer.ont.odp.address">
                                                 📍 {{ customer.ont.odp.address }}
@@ -836,6 +859,9 @@ const printTable = () => {
                                                 </span>
                                                 <span v-else-if="customer.latest_cbp_request.status === 'completed'" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
                                                     ✅ Selesai Dicabut
+                                                </span>
+                                                <span v-else-if="customer.latest_cbp_request.status === 'canceled'" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                                                    ❌ Dibatalkan
                                                 </span>
                                                 <span v-else class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-gray-100 dark:bg-slate-800 text-gray-800 dark:text-slate-300 border border-gray-300 dark:border-slate-700">
                                                     {{ customer.latest_cbp_request.status }}
@@ -869,6 +895,9 @@ const printTable = () => {
                                             <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                                             Perangkat sudah dicabut. Port siap digunakan.
                                         </div>
+                                        <div v-else-if="!customer.ont" class="text-xs text-slate-600 dark:text-slate-400 font-medium bg-slate-50 dark:bg-slate-800/70 p-2 rounded-xl border border-slate-200 dark:border-slate-700">
+                                            Tanpa ONT terpasang — tidak ada port ODP yang terisi.
+                                        </div>
                                         <div v-else class="text-xs text-rose-700 dark:text-rose-300 font-bold bg-rose-50 dark:bg-rose-950/40 p-2 rounded-xl border border-rose-200 dark:border-rose-900/60 space-y-1">
                                             <div class="flex items-center gap-1 text-[11px]">
                                                 <svg class="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
@@ -883,10 +912,21 @@ const printTable = () => {
                                     <!-- Aksi -->
                                     <td class="px-6 py-4 text-right whitespace-nowrap">
                                         <div class="flex items-center justify-end gap-2">
-                                            <Link :href="route('cbp.jadwal')" class="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-bold text-xs rounded-xl border border-indigo-200 dark:border-indigo-800 transition flex items-center gap-1">
+                                            <Link
+                                                v-if="customer.latest_cbp_request && customer.latest_cbp_request.status === 'pending' && !customer.latest_cbp_request.sent_to_schedule_at"
+                                                :href="route('cbp.index', { search: customer.latest_cbp_request.cbp_number })"
+                                                class="px-3 py-1.5 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 font-bold text-xs rounded-xl border border-amber-200 dark:border-amber-800 transition flex items-center gap-1"
+                                            >
+                                                Request CBP &rarr;
+                                            </Link>
+                                            <Link
+                                                v-else-if="customer.latest_cbp_request"
+                                                :href="route('cbp.jadwal', { search: customer.latest_cbp_request.cbp_number, status: customer.latest_cbp_request.status === 'completed' ? 'completed' : undefined })"
+                                                class="px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-bold text-xs rounded-xl border border-indigo-200 dark:border-indigo-800 transition flex items-center gap-1"
+                                            >
                                                 Jadwal CBP &rarr;
                                             </Link>
-                                            <Link v-if="!customer.latest_cbp_request" :href="route('cbp.index')" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition shadow-xs">
+                                            <Link v-if="!customer.latest_cbp_request || (customer.latest_cbp_request.status === 'canceled' && customer.ont)" :href="route('cbp.index', { search: customer.customer_code })" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition shadow-xs">
                                                 Buat CBP
                                             </Link>
                                         </div>

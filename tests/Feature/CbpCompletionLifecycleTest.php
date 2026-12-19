@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\CbpRequestController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\NetworkDataController;
 use App\Http\Controllers\OperationalDailyProgressController;
 use App\Models\Area;
 use App\Models\CbpRequest;
@@ -12,6 +13,7 @@ use App\Models\Customer;
 use App\Models\CustomerInstalledMaterial;
 use App\Models\InternetPackage;
 use App\Models\Invoice;
+use App\Models\Odp;
 use App\Models\Ont;
 use App\Models\TechnicianSchedule;
 use App\Models\User;
@@ -70,8 +72,19 @@ class CbpCompletionLifecycleTest extends TestCase
             $t->string('phone')->nullable();
             $t->string('password')->nullable();
             $t->string('role')->default('admin');
+            $t->boolean('is_active')->default(true);
             $t->unsignedBigInteger('area_id')->nullable();
             $t->text('accessible_areas')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('employees', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->string('email')->nullable();
+            $t->string('phone')->nullable();
+            $t->string('position')->nullable();
+            $t->string('status')->default('active');
             $t->timestamps();
         });
         Schema::create('roles', function (Blueprint $t) {
@@ -111,7 +124,7 @@ class CbpCompletionLifecycleTest extends TestCase
             $t->string('billing_type')->default('postpaid');
             $t->string('billing_cycle')->default('monthly');
             $t->unsignedInteger('billing_day')->default(1);
-            $t->string('status')->default('active');
+            $t->string('status')->nullable()->default('active');
             $t->string('service_status')->default('berbayar');
             $t->date('registration_date')->nullable();
             $t->date('activation_date')->nullable();
@@ -137,14 +150,35 @@ class CbpCompletionLifecycleTest extends TestCase
             $t->string('serial_number')->nullable();
             $t->string('brand')->nullable();
             $t->string('model')->nullable();
-            $t->string('status')->default('active');
+            $t->string('status')->nullable()->default('active');
             $t->text('description')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('odcs', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->string('name');
             $t->timestamps();
         });
         Schema::create('odps', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('odc_id')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
             $t->string('name');
+            $t->integer('total_ports')->default(8);
+            $t->integer('used_ports')->default(0);
+            $t->string('status')->nullable()->default('active');
+            $t->timestamps();
+        });
+        Schema::create('odp_ports', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('odp_id');
+            $t->integer('port_number');
+            $t->string('status')->default('available');
+            $t->text('description')->nullable();
             $t->timestamps();
         });
         Schema::create('customer_installed_materials', function (Blueprint $t) {
@@ -553,5 +587,89 @@ class CbpCompletionLifecycleTest extends TestCase
 
         $cbp2->refresh();
         $this->assertSame('canceled', $cbp2->status);
+    }
+
+    public function test_network_data_terminated_scopes_kpis_to_area_and_searches_by_serial_number(): void
+    {
+        $areaBc2 = Area::create(['company_id' => 1, 'name' => 'BC 2', 'code' => 'BC2']);
+
+        $odpBc2 = Odp::create(['company_id' => 1, 'area_id' => $areaBc2->id, 'name' => 'ODP-BC2-01', 'status' => 'active']);
+        $odpBc3 = Odp::create(['company_id' => 1, 'area_id' => $this->area->id, 'name' => 'ODP-BC3-01', 'status' => 'active']);
+
+        // Pelanggan BC 2 dengan ONT
+        $custBc2 = Customer::create([
+            'company_id' => 1,
+            'customer_code' => 'CUS-BC2-01',
+            'name' => 'Herni BC2',
+            'area_id' => $areaBc2->id,
+            'status' => 'terminated',
+            'service_status' => 'berbayar',
+        ]);
+        Ont::create([
+            'ont_id' => 'V2001',
+            'company_id' => 1,
+            'customer_id' => $custBc2->id,
+            'area_id' => $areaBc2->id,
+            'odp_id' => $odpBc2->id,
+            'port_number' => 7,
+            'serial_number' => 'WHTCA907DOOO',
+            'status' => 'active',
+        ]);
+        CbpRequest::create([
+            'company_id' => 1,
+            'cbp_number' => 'CBP-BC2-0001',
+            'customer_id' => $custBc2->id,
+            'status' => 'pending',
+        ]);
+
+        // Pelanggan BC 3 dengan ONT (untuk memastikan KPI ikut terfilter per wilayah)
+        $custBc3 = Customer::create([
+            'company_id' => 1,
+            'customer_code' => 'CUS-BC3-01',
+            'name' => 'Sri BC3',
+            'area_id' => $this->area->id,
+            'status' => 'terminated',
+            'service_status' => 'berbayar',
+        ]);
+        Ont::create([
+            'ont_id' => 'V2002',
+            'company_id' => 1,
+            'customer_id' => $custBc3->id,
+            'area_id' => $this->area->id,
+            'odp_id' => $odpBc3->id,
+            'port_number' => 4,
+            'serial_number' => 'ZICG2979E4A5',
+            'status' => 'active',
+        ]);
+        CbpRequest::create([
+            'company_id' => 1,
+            'cbp_number' => 'CBP-BC3-0001',
+            'customer_id' => $custBc3->id,
+            'status' => 'assigned',
+        ]);
+
+        $controller = app(NetworkDataController::class);
+        $propsProp = new \ReflectionProperty(\Inertia\Response::class, 'props');
+        $propsProp->setAccessible(true);
+
+        // 1. Filter area BC 2 -> KPI counts harus mengikuti BC 2 (= 1, bukan total global 2)
+        $reqArea = Request::create('/network-data/terminated', 'GET', ['area_id' => $areaBc2->id]);
+        $reqArea->setUserResolver(fn () => $this->admin);
+        $resArea = $controller->terminated($reqArea);
+        $propsArea = $propsProp->getValue($resArea);
+        $this->assertSame(1, $propsArea['counts']['total']);
+        $this->assertSame(1, $propsArea['counts']['port_occupied']);
+        $this->assertSame(1, $propsArea['customers']->total());
+
+        // 2. Search by serial_number + sort odp_name tidak boleh crash kolom 'sn' dan tidak duplikat
+        $reqSearch = Request::create('/network-data/terminated', 'GET', [
+            'search' => 'WHTCA907DOOO',
+            'sort_by' => 'odp_name',
+        ]);
+        $reqSearch->setUserResolver(fn () => $this->admin);
+        $resSearch = $controller->terminated($reqSearch);
+        $propsSearch = $propsProp->getValue($resSearch);
+        $this->assertSame(1, $propsSearch['customers']->total());
+        $this->assertSame('Herni BC2', $propsSearch['customers']->items()[0]->name);
     }
 }
