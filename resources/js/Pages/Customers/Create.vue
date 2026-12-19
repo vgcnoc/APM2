@@ -17,9 +17,21 @@
                             <p class="text-xs sm:text-sm text-gray-500 mt-1">Masukkan data master pelanggan baru ke dalam sistem.</p>
                         </div>
                     </div>
-                    <Link :href="affiliatePortal ? '/affiliate/dashboard' : '/customers/booking'" class="p-1 sm:p-2 text-gray-500 hover:text-gray-600 transition-colors">
-                        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                    </Link>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button
+                            v-if="affiliatePortal"
+                            type="button"
+                            @click="showBookingTutorialModal = true"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-extrabold transition-colors cursor-pointer"
+                            title="Tonton panduan cara mengisi form booking ini"
+                        >
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                            <span>Tutorial Booking</span>
+                        </button>
+                        <Link :href="affiliatePortal ? '/affiliate/dashboard' : '/customers/booking'" class="p-1 sm:p-2 text-gray-500 hover:text-gray-600 transition-colors">
+                            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </Link>
+                    </div>
                 </div>
 
                 <!-- Error Summary -->
@@ -817,6 +829,43 @@
                         <button type="button" @click="showAreaGuideModal = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                             Tutup Panduan
                         </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal Video Tutorial Cara Booking Lengkap -->
+            <div v-if="showBookingTutorialModal" class="fixed inset-0 z-[125] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+                <div class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm" @click="closeBookingTutorialModal"></div>
+                <div class="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[94vh] flex flex-col overflow-hidden my-auto z-10">
+                    <div class="px-5 py-4 bg-gradient-to-r from-violet-950 via-slate-900 to-emerald-950 text-white flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <h3 class="text-sm sm:text-base font-extrabold text-white truncate">Video Tutorial Cara Booking Lengkap (Affiliate)</h3>
+                            <p class="text-[11px] sm:text-xs text-slate-300 truncate">Panduan 7 Bab: Isi Data, Foto KTP, Area BC, GPS, Paket &amp; Komisi (05:23)</p>
+                        </div>
+                        <button type="button" @click="closeBookingTutorialModal" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                    <div class="p-4 sm:p-5 overflow-y-auto space-y-4 bg-slate-50 dark:bg-slate-950">
+                        <div class="rounded-2xl overflow-hidden bg-black shadow-lg aspect-video">
+                            <video ref="bookingVideoRef" src="/tutorials/tutorial-booking-portal-pelanggan-vizbill.mp4?v=1" controls playsinline preload="metadata" class="w-full h-full object-contain bg-black"></video>
+                        </div>
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3 flex flex-wrap gap-2">
+                            <button
+                                v-for="ch in bookingChapters"
+                                :key="ch.time"
+                                type="button"
+                                @click="seekBookingTutorial(ch.time)"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-violet-50 text-slate-700 hover:text-violet-700 dark:bg-slate-800 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 cursor-pointer"
+                            >
+                                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-900/70 text-violet-700 dark:text-violet-300">{{ ch.stamp }}</span>
+                                <span>{{ ch.label }}</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="px-5 py-3.5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                        <button type="button" @click="closeBookingTutorialModal" class="px-4 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer">Tutup</button>
+                        <a href="/my/tutorial-booking/download" download="Tutorial-Cara-Booking-Portal-Pelanggan-VizBill.mp4" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">Download Video (MP4)</a>
                     </div>
                 </div>
             </div>
@@ -1622,6 +1671,27 @@ function submit() {
         }
     });
 }
+
+const showBookingTutorialModal = ref(false);
+const bookingVideoRef = ref(null);
+const bookingChapters = [
+    { stamp: '00:23', time: 23.10, label: '1. 3 Pintasan Buka Booking' },
+    { stamp: '01:07', time: 67.10, label: '2. Personal & KTP' },
+    { stamp: '01:45', time: 104.51, label: '3. Lokasi, BC & Auto GPS' },
+    { stamp: '02:37', time: 157.42, label: '4. Paket, PPN & PSB' },
+    { stamp: '03:25', time: 204.55, label: '5. Lacak Status Pasang' },
+    { stamp: '03:53', time: 232.63, label: '6. Komisi & Prorata' },
+    { stamp: '04:40', time: 280.33, label: '7. Tim & Tarik Saldo' },
+];
+const closeBookingTutorialModal = () => {
+    if (bookingVideoRef.value) bookingVideoRef.value.pause();
+    showBookingTutorialModal.value = false;
+};
+const seekBookingTutorial = (seconds) => {
+    if (!bookingVideoRef.value) return;
+    bookingVideoRef.value.currentTime = seconds;
+    bookingVideoRef.value.play().catch(() => {});
+};
 </script>
 
 <style>

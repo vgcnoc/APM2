@@ -348,23 +348,58 @@ const submitHotspotCredentials = async () => {
     }
 };
 
-// Video Tutorial Modal Portal Pelanggan
-const showTutorialModal = ref(false);
-const tutorialVideoRef = ref(null);
-const tutorialVideoUrl = '/tutorials/tutorial-portal-pelanggan-vizbill.mp4?v=2';
-const tutorialDownloadUrl = '/my/tutorial/download';
-const tutorialChapters = [
-    { stamp: '00:28', time: 27.97, label: '1. Login & Navigasi' },
-    { stamp: '01:09', time: 68.69, label: '2. Paket & Tagihan' },
-    { stamp: '01:49', time: 109.24, label: '3. Bayar QRIS & Bank' },
-    { stamp: '02:26', time: 146.05, label: '4. Gratis 1 User Hotspot' },
-    { stamp: '02:57', time: 176.59, label: '5. Paket 5 Device + Auto-Kick' },
-    { stamp: '04:03', time: 242.96, label: '6. Booking Affiliate' },
-    { stamp: '04:38', time: 277.96, label: '7. Komisi & Pasif Income' },
-    { stamp: '05:21', time: 320.70, label: '8. Support & Keamanan' },
-];
+// Video Tutorial Modal Portal Pelanggan (2 Video Terpisah: Umum & Khusus Booking)
+const TUTORIAL_VIDEOS = {
+    general: {
+        title: 'Video Tutorial Lengkap Portal Pelanggan',
+        subtitle: 'Panduan 8 Bab: Tagihan QRIS, Hotspot Gratis, Paket 5 Device & Affiliate (06:03)',
+        url: '/tutorials/tutorial-portal-pelanggan-vizbill.mp4?v=2',
+        downloadUrl: '/my/tutorial/download',
+        downloadFilename: 'Tutorial-Lengkap-Portal-Pelanggan-VizBill.mp4',
+        chapters: [
+            { stamp: '00:28', time: 27.97, label: '1. Login & Navigasi' },
+            { stamp: '01:09', time: 68.69, label: '2. Paket & Tagihan' },
+            { stamp: '01:49', time: 109.24, label: '3. Bayar QRIS & Bank' },
+            { stamp: '02:26', time: 146.05, label: '4. Gratis 1 User Hotspot' },
+            { stamp: '02:57', time: 176.59, label: '5. Paket 5 Device + Auto-Kick' },
+            { stamp: '04:03', time: 242.96, label: '6. Booking Affiliate' },
+            { stamp: '04:38', time: 277.96, label: '7. Komisi & Pasif Income' },
+            { stamp: '05:21', time: 320.70, label: '8. Support & Keamanan' },
+        ],
+    },
+    booking: {
+        title: 'Video Tutorial Cara Booking Lengkap (Affiliate)',
+        subtitle: 'Panduan Khusus 7 Bab: Buka Form, Personal & KTP, Area BC, Auto GPS, PSB s.d. Cair Komisi (05:23)',
+        url: '/tutorials/tutorial-booking-portal-pelanggan-vizbill.mp4?v=1',
+        downloadUrl: '/my/tutorial-booking/download',
+        downloadFilename: 'Tutorial-Cara-Booking-Portal-Pelanggan-VizBill.mp4',
+        chapters: [
+            { stamp: '00:23', time: 23.10, label: '1. 3 Pintasan Buka Booking' },
+            { stamp: '01:07', time: 67.10, label: '2. Personal & KTP' },
+            { stamp: '01:45', time: 104.51, label: '3. Lokasi, BC & Auto GPS' },
+            { stamp: '02:37', time: 157.42, label: '4. Paket, PPN & PSB' },
+            { stamp: '03:25', time: 204.55, label: '5. Lacak Status Pasang' },
+            { stamp: '03:53', time: 232.63, label: '6. Komisi & Prorata' },
+            { stamp: '04:40', time: 280.33, label: '7. Tim & Tarik Saldo' },
+        ],
+    },
+};
 
-const openTutorialModal = (startTime = null) => {
+const showTutorialModal = ref(false);
+const activeTutorialKey = ref('general');
+const tutorialVideoRef = ref(null);
+const currentTutorial = computed(() => TUTORIAL_VIDEOS[activeTutorialKey.value] || TUTORIAL_VIDEOS.general);
+
+const switchTutorial = (key) => {
+    if (!TUTORIAL_VIDEOS[key]) return;
+    if (tutorialVideoRef.value) {
+        tutorialVideoRef.value.pause();
+    }
+    activeTutorialKey.value = key;
+};
+
+const openTutorialModal = (startTime = null, key = 'general') => {
+    activeTutorialKey.value = TUTORIAL_VIDEOS[key] ? key : 'general';
     showTutorialModal.value = true;
     if (typeof startTime === 'number' && !Number.isNaN(startTime)) {
         setTimeout(() => seekTutorial(startTime), 180);
@@ -989,6 +1024,15 @@ const seekTutorial = (seconds) => {
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <button
+                        type="button"
+                        @click="openTutorialModal(null, 'booking')"
+                        class="px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        title="Tonton video tutorial cara booking lengkap pelanggan baru"
+                    >
+                        <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        <span>Tutorial Booking</span>
+                    </button>
                     <Link
                         v-if="affiliateSummary.is_profile_active"
                         href="/affiliate/booking/create"
@@ -1180,20 +1224,58 @@ const seekTutorial = (seconds) => {
                         </div>
                         <div class="min-w-0">
                             <h3 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
-                                Video Tutorial Lengkap Portal Pelanggan
+                                {{ currentTutorial.title }}
                             </h3>
                             <p class="text-[11px] sm:text-xs text-slate-300 truncate">
-                                Panduan 8 Bab: Tagihan QRIS, Hotspot Gratis, Paket 5 Device &amp; Affiliate (06:03)
+                                {{ currentTutorial.subtitle }}
                             </p>
                         </div>
                     </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            @click="switchTutorial('general')"
+                            class="hidden sm:inline-flex items-center px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer border"
+                            :class="activeTutorialKey === 'general' ? 'bg-indigo-500 text-white border-indigo-400' : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'"
+                        >
+                            1. Portal Umum
+                        </button>
+                        <button
+                            type="button"
+                            @click="switchTutorial('booking')"
+                            class="hidden sm:inline-flex items-center px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer border"
+                            :class="activeTutorialKey === 'booking' ? 'bg-violet-600 text-white border-violet-400' : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'"
+                        >
+                            2. Cara Booking
+                        </button>
+                        <button
+                            type="button"
+                            @click="closeTutorialModal"
+                            class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white/80 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                            aria-label="Tutup modal tutorial"
+                        >
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Video Switcher (Mobile) -->
+                <div class="sm:hidden px-4 pt-3 bg-slate-50 dark:bg-slate-950 flex gap-2">
                     <button
                         type="button"
-                        @click="closeTutorialModal"
-                        class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white/80 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-                        aria-label="Tutup modal tutorial"
+                        @click="switchTutorial('general')"
+                        class="flex-1 py-2 rounded-xl text-xs font-bold border transition-colors"
+                        :class="activeTutorialKey === 'general' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'"
                     >
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        1. Portal Umum
+                    </button>
+                    <button
+                        type="button"
+                        @click="switchTutorial('booking')"
+                        class="flex-1 py-2 rounded-xl text-xs font-bold border transition-colors"
+                        :class="activeTutorialKey === 'booking' ? 'bg-violet-600 text-white border-violet-500' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'"
+                    >
+                        2. Cara Booking
                     </button>
                 </div>
 
@@ -1202,7 +1284,8 @@ const seekTutorial = (seconds) => {
                     <div class="rounded-2xl overflow-hidden bg-black shadow-lg border border-slate-200 dark:border-slate-800 aspect-video">
                         <video
                             ref="tutorialVideoRef"
-                            :src="tutorialVideoUrl"
+                            :key="currentTutorial.url"
+                            :src="currentTutorial.url"
                             controls
                             playsinline
                             preload="metadata"
@@ -1224,7 +1307,7 @@ const seekTutorial = (seconds) => {
                         </div>
                         <div class="flex flex-wrap gap-2">
                             <button
-                                v-for="ch in tutorialChapters"
+                                v-for="ch in currentTutorial.chapters"
                                 :key="ch.time"
                                 type="button"
                                 @click="seekTutorial(ch.time)"
@@ -1251,8 +1334,8 @@ const seekTutorial = (seconds) => {
                             Tutup
                         </button>
                         <a
-                            :href="tutorialDownloadUrl"
-                            download="Tutorial-Lengkap-Portal-Pelanggan-VizBill.mp4"
+                            :href="currentTutorial.downloadUrl"
+                            :download="currentTutorial.downloadFilename"
                             class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-sm shadow-emerald-500/25 transition-all cursor-pointer"
                         >
                             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>

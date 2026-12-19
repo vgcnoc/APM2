@@ -1242,4 +1242,19 @@ class CustomerAreaController extends Controller
             ['Content-Type' => 'video/mp4']
         );
     }
+
+    /**
+     * Download video tutorial khusus cara booking pelanggan baru dari Portal Pelanggan.
+     */
+    public function downloadBookingTutorial()
+    {
+        $path = public_path('tutorials/tutorial-booking-portal-pelanggan-vizbill.mp4');
+        abort_unless(file_exists($path), 404, 'File video tutorial booking belum tersedia.');
+
+        return response()->download(
+            $path,
+            'Tutorial-Cara-Booking-Portal-Pelanggan-VizBill.mp4',
+            ['Content-Type' => 'video/mp4']
+        );
+    }
 }

@@ -682,4 +682,13 @@ class CustomerPortalSecurityAndFixesTest extends TestCase
         $this->assertStringContainsString('video/mp4', (string) $res->headers->get('Content-Type'));
         $this->assertStringContainsString('Tutorial-Lengkap-Portal-Pelanggan-VizBill.mp4', (string) $res->headers->get('Content-Disposition'));
     }
+
+    public function test_customer_portal_booking_tutorial_video_download_serves_mp4(): void
+    {
+        $controller = new CustomerAreaController();
+        $res = $controller->downloadBookingTutorial();
+        $this->assertSame(200, $res->getStatusCode());
+        $this->assertStringContainsString('video/mp4', (string) $res->headers->get('Content-Type'));
+        $this->assertStringContainsString('Tutorial-Cara-Booking-Portal-Pelanggan-VizBill.mp4', (string) $res->headers->get('Content-Disposition'));
+    }
 }
