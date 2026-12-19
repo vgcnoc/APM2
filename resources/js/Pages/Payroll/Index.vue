@@ -195,32 +195,35 @@
 
                 <!-- Table Content -->
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse text-xs min-w-[1080px]">
+                    <table class="w-full text-left border-collapse text-xs min-w-[920px]">
                         <thead>
                             <tr class="bg-slate-50/80 border-b border-slate-100 text-slate-500 font-bold uppercase tracking-wider">
-                                <th class="px-5 py-3.5">Karyawan &amp; Status BPJS</th>
-                                <th class="px-5 py-3.5">Rekening Transfer</th>
-                                <th class="px-5 py-3.5">Gaji Pokok</th>
-                                <th class="px-5 py-3.5">Insentif &amp; Bonus</th>
-                                <th class="px-5 py-3.5">Potongan (BPJS, Absensi &amp; Kasbon)</th>
-                                <th class="px-5 py-3.5">Gaji Bersih (Net)</th>
-                                <th class="px-5 py-3.5 text-center">Status</th>
-                                <th class="px-5 py-3.5 text-right whitespace-nowrap min-w-[280px]">Aksi</th>
+                                <th class="px-3.5 py-3.5">Karyawan &amp; Status BPJS</th>
+                                <th class="px-3.5 py-3.5">Rekening Transfer</th>
+                                <th class="px-3.5 py-3.5">Gaji Pokok</th>
+                                <th class="px-3.5 py-3.5">Insentif &amp; Bonus</th>
+                                <th class="px-3.5 py-3.5">Potongan (BPJS, Absensi &amp; Kasbon)</th>
+                                <th class="px-3.5 py-3.5">Gaji Bersih (Net)</th>
+                                <th class="px-3.5 py-3.5 text-center">Status</th>
+                                <th class="px-3.5 py-3.5 text-right whitespace-nowrap sticky right-0 z-20 bg-slate-50/95 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.08)]">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             <tr v-for="user in filteredUsers" :key="user.id" class="hover:bg-slate-50/70 transition-colors group">
                                 <!-- Karyawan & Status BPJS -->
-                                <td class="px-5 py-4">
-                                    <div class="flex items-start gap-3">
-                                        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-extrabold text-xs shadow-2xs shrink-0 mt-0.5">
+                                <td class="px-3.5 py-3.5">
+                                    <div class="flex items-start gap-2.5">
+                                        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-extrabold text-xs shadow-2xs shrink-0 mt-0.5">
                                             {{ user.name.charAt(0).toUpperCase() }}
                                         </div>
-                                        <div>
-                                            <div class="font-extrabold text-slate-900 text-sm">{{ user.name }}</div>
-                                            <div class="flex items-center gap-1.5 flex-wrap mt-1">
+                                        <div class="min-w-0">
+                                            <div class="font-extrabold text-slate-900 text-xs sm:text-sm leading-snug">{{ user.name }}</div>
+                                            <div class="flex items-center gap-1 flex-wrap mt-1">
                                                 <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 capitalize">
                                                     {{ user.role }}
+                                                </span>
+                                                <span v-if="user.is_staff_active === false" class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200" title="Staf sudah resign/nonaktif — tidak menerima gaji pokok">
+                                                    Resign
                                                 </span>
                                                 <span v-if="user.bpjs_kesehatan" class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200" title="Terdaftar BPJS Kesehatan">
                                                     🛡️ BPJS KS
@@ -234,17 +237,17 @@
                                 </td>
 
                                 <!-- Rekening Transfer -->
-                                <td class="px-5 py-4 whitespace-nowrap">
+                                <td class="px-3.5 py-3.5 whitespace-nowrap">
                                     <div v-if="user.bank_account_number">
                                         <span class="font-bold text-slate-800">{{ user.bank_name || 'Bank' }}</span>
                                         <div class="text-[11px] font-mono text-indigo-700 font-bold">{{ user.bank_account_number }}</div>
-                                        <div class="text-[10px] text-slate-400">a.n {{ user.bank_account_holder }}</div>
+                                        <div class="text-[10px] text-slate-400 truncate max-w-[140px]">a.n {{ user.bank_account_holder }}</div>
                                     </div>
                                     <span v-else class="text-[11px] text-slate-400 italic">Belum disetel</span>
                                 </td>
 
                                 <!-- Gaji Pokok -->
-                                <td class="px-5 py-4 whitespace-nowrap">
+                                <td class="px-3.5 py-3.5 whitespace-nowrap">
                                     <button 
                                         type="button"
                                         @click="openBpjsBankModal(user)" 
@@ -256,13 +259,13 @@
                                         </span>
                                         <svg class="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
                                     </button>
-                                    <span v-if="user.base_salary <= 0" class="text-[10px] text-amber-600 font-medium block">
-                                        Klik untuk isi gaji
+                                    <span v-if="user.base_salary <= 0" class="text-[10px] font-medium block" :class="user.is_staff_active === false ? 'text-slate-400' : 'text-amber-600'">
+                                        {{ user.is_staff_active === false ? 'Nonaktif (insentif saja)' : 'Klik untuk isi gaji' }}
                                     </span>
                                 </td>
 
                                 <!-- Insentif & Bonus -->
-                                <td class="px-5 py-4 whitespace-nowrap">
+                                <td class="px-3.5 py-3.5 whitespace-nowrap">
                                     <div class="flex items-center gap-1.5">
                                         <span class="font-bold text-emerald-600 font-mono">
                                             + Rp {{ formatRupiah(user.total_incentive) }}
@@ -286,9 +289,9 @@
                                 </td>
 
                                 <!-- Potongan (BPJS, Absensi & Kasbon) -->
-                                <td class="px-5 py-4 whitespace-nowrap">
+                                <td class="px-3.5 py-3.5 whitespace-nowrap">
                                     <div class="font-bold text-rose-600 font-mono">
-                                        - Rp {{ formatRupiah(user.total_deduction + (user.bpjs?.total_employee || 0)) }}
+                                        - Rp {{ formatRupiah(Number(user.total_deduction || 0) + Number(user.bpjs?.total_employee || 0)) }}
                                     </div>
                                     <div class="text-[10px] text-slate-500 mt-0.5 flex flex-col gap-0.5 whitespace-nowrap">
                                         <span v-if="user.bpjs?.total_employee > 0" class="text-rose-700 font-semibold">
@@ -304,8 +307,8 @@
                                 </td>
 
                                 <!-- Gaji Bersih (Net) -->
-                                <td class="px-5 py-4 whitespace-nowrap">
-                                    <div class="inline-flex items-center px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-100 shadow-2xs">
+                                <td class="px-3.5 py-3.5 whitespace-nowrap">
+                                    <div class="inline-flex items-center px-2.5 py-1 rounded-xl bg-indigo-50 border border-indigo-100 shadow-2xs">
                                         <span class="text-xs font-black text-indigo-700 font-mono">
                                             Rp {{ formatRupiah(user.net_salary) }}
                                         </span>
@@ -313,7 +316,7 @@
                                 </td>
 
                                 <!-- Status -->
-                                <td class="px-5 py-4 whitespace-nowrap text-center">
+                                <td class="px-3.5 py-3.5 whitespace-nowrap text-center">
                                     <span v-if="user.is_paid" class="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border border-emerald-300">
                                         <span>✓</span>
                                         <span>SUDAH CAIR</span>
@@ -373,14 +376,14 @@
                                 </td>
 
                                 <!-- Aksi -->
-                                <td class="px-5 py-4 whitespace-nowrap text-right min-w-[280px]">
-                                    <div class="flex items-center justify-end gap-1.5">
+                                <td class="px-3.5 py-3.5 text-right sticky right-0 z-10 bg-white group-hover:bg-slate-50 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.08)]">
+                                    <div class="flex flex-wrap items-center justify-end gap-1.5 min-w-[185px] max-w-[235px] ml-auto">
                                         <!-- Tombol Lihat Slip Gaji -->
                                         <button
                                             v-if="can('payroll_btn_print_slip')"
                                             type="button"
                                             @click="openSlipModal(user)"
-                                            class="px-2.5 py-1 text-slate-700 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 rounded-lg text-xs font-bold transition-colors shadow-2xs"
+                                            class="px-2 py-1 text-slate-700 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 rounded-lg text-[11px] font-bold transition-colors shadow-2xs cursor-pointer"
                                             title="Lihat Rincian Slip Gaji"
                                         >
                                             📄 Slip
@@ -391,7 +394,7 @@
                                             v-if="can('payroll_btn_update_bpjs_bank') || can('payroll_btn_settings_bpjs') || can('payroll_manage')"
                                             type="button"
                                             @click="openBpjsBankModal(user)"
-                                            class="px-2.5 py-1 text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg text-xs font-bold transition-colors shadow-2xs flex items-center gap-1"
+                                            class="px-2 py-1 text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-lg text-[11px] font-bold transition-colors shadow-2xs flex items-center gap-1 cursor-pointer"
                                             title="Atur Gaji Pokok, BPJS & Rekening"
                                         >
                                             ⚙️ Gaji/BPJS
@@ -403,7 +406,7 @@
                                                 v-if="can('payroll_incentives') || can('payroll_manage')"
                                                 type="button"
                                                 @click="openManualModal(user, 'incentive')" 
-                                                class="px-2 py-1 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg text-xs font-bold transition-colors shadow-2xs"
+                                                class="px-2 py-1 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg text-[11px] font-bold transition-colors shadow-2xs cursor-pointer"
                                                 title="Tambah Bonus Manual"
                                             >
                                                 +Bonus
@@ -412,7 +415,7 @@
                                                 v-if="can('payroll_deductions') || can('payroll_incentives') || can('payroll_manage')"
                                                 type="button"
                                                 @click="openManualModal(user, 'deduction')" 
-                                                class="px-2 py-1 text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg text-xs font-bold transition-colors shadow-2xs"
+                                                class="px-2 py-1 text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg text-[11px] font-bold transition-colors shadow-2xs cursor-pointer"
                                                 title="Tambah Potongan Kasbon"
                                             >
                                                 -Kasbon
@@ -421,7 +424,7 @@
                                                 v-if="can('payroll_disburse')"
                                                 type="button"
                                                 @click="disburse(user)" 
-                                                class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs transition-all active:scale-95"
+                                                class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
                                                 title="Cairkan Gaji Staf Ini"
                                             >
                                                 ⚡ Cairkan
@@ -677,7 +680,7 @@
                                 <div class="pt-4 mt-4 border-t-2 border-emerald-200/90 flex justify-between items-center">
                                     <span class="font-black text-slate-900 text-xs uppercase tracking-wide">Total Penghasilan Kotor:</span>
                                     <span class="font-black font-mono text-emerald-700 text-base">
-                                        Rp {{ formatRupiah(selectedSlipUser.base_salary + selectedSlipUser.total_incentive) }}
+                                        Rp {{ formatRupiah(Number(selectedSlipUser.base_salary || 0) + Number(selectedSlipUser.total_incentive || 0)) }}
                                     </span>
                                 </div>
                             </div>
@@ -695,15 +698,15 @@
 
                                     <div class="space-y-2 text-xs">
                                         <div v-if="selectedSlipUser.bpjs?.has_kesehatan" class="flex justify-between items-center py-1">
-                                            <span class="text-slate-600 font-medium">BPJS Kesehatan Karyawan (1%):</span>
+                                            <span class="text-slate-600 font-medium">BPJS Kesehatan Karyawan ({{ props.settings?.bpjs_kesehatan_employee_pct ?? 1 }}%):</span>
                                             <span class="font-black text-rose-600 font-mono text-sm">- Rp {{ formatRupiah(selectedSlipUser.bpjs.kesehatan_employee) }}</span>
                                         </div>
                                         <div v-if="selectedSlipUser.bpjs?.has_tk" class="flex justify-between items-center py-1">
-                                            <span class="text-slate-600 font-medium">BPJS TK JHT Karyawan (2%):</span>
+                                            <span class="text-slate-600 font-medium">BPJS TK JHT Karyawan ({{ props.settings?.bpjs_tk_jht_employee_pct ?? 2 }}%):</span>
                                             <span class="font-black text-rose-600 font-mono text-sm">- Rp {{ formatRupiah(selectedSlipUser.bpjs.tk_jht_employee) }}</span>
                                         </div>
                                         <div v-if="selectedSlipUser.bpjs?.has_tk" class="flex justify-between items-center py-1">
-                                            <span class="text-slate-600 font-medium">BPJS TK JP Karyawan (1%):</span>
+                                            <span class="text-slate-600 font-medium">BPJS TK JP Karyawan ({{ props.settings?.bpjs_tk_jp_employee_pct ?? 1 }}%):</span>
                                             <span class="font-black text-rose-600 font-mono text-sm">- Rp {{ formatRupiah(selectedSlipUser.bpjs.tk_jp_employee) }}</span>
                                         </div>
                                         <div v-if="selectedSlipUser.attendance_deduction > 0" class="flex justify-between items-center py-1">
@@ -752,10 +755,10 @@
                                     <span class="font-black text-slate-900 text-xs uppercase tracking-wide">Total Potongan:</span>
                                     <span 
                                         class="font-black font-mono text-base"
-                                        :class="(selectedSlipUser.total_deduction + (selectedSlipUser.bpjs?.total_employee || 0)) > 0 ? 'text-rose-700' : 'text-slate-500'"
+                                        :class="(Number(selectedSlipUser.total_deduction || 0) + Number(selectedSlipUser.bpjs?.total_employee || 0)) > 0 ? 'text-rose-700' : 'text-slate-500'"
                                     >
-                                        <template v-if="(selectedSlipUser.total_deduction + (selectedSlipUser.bpjs?.total_employee || 0)) > 0">
-                                            - Rp {{ formatRupiah(selectedSlipUser.total_deduction + (selectedSlipUser.bpjs?.total_employee || 0)) }}
+                                        <template v-if="(Number(selectedSlipUser.total_deduction || 0) + Number(selectedSlipUser.bpjs?.total_employee || 0)) > 0">
+                                            - Rp {{ formatRupiah(Number(selectedSlipUser.total_deduction || 0) + Number(selectedSlipUser.bpjs?.total_employee || 0)) }}
                                         </template>
                                         <template v-else>
                                             Rp 0
@@ -776,7 +779,7 @@
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 pt-1 text-[11px]">
                                 <div class="flex justify-between">
-                                    <span class="text-purple-800 print:text-slate-700">BPJS Kesehatan Kantor (4%):</span>
+                                    <span class="text-purple-800 print:text-slate-700">BPJS Kesehatan Kantor ({{ props.settings?.bpjs_kesehatan_company_pct ?? 4 }}%):</span>
                                     <span class="font-bold font-mono text-purple-950 print:text-slate-900">Rp {{ formatRupiah(selectedSlipUser.bpjs.kesehatan_company) }}</span>
                                 </div>
                                 <div class="flex justify-between">
@@ -941,7 +944,7 @@
                         <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
                             <label class="flex items-center gap-2 cursor-pointer">
                                 <input type="checkbox" v-model="bpjsBankForm.bpjs_kesehatan" class="w-4 h-4 text-emerald-600 rounded border-gray-300 focus:ring-emerald-500">
-                                <span class="text-xs font-bold text-slate-800">Daftarkan BPJS Kesehatan (1% Karyawan / 4% Kantor)</span>
+                                <span class="text-xs font-bold text-slate-800">Daftarkan BPJS Kesehatan ({{ props.settings?.bpjs_kesehatan_employee_pct ?? 1 }}% Karyawan / {{ props.settings?.bpjs_kesehatan_company_pct ?? 4 }}% Kantor)</span>
                             </label>
                             <div v-if="bpjsBankForm.bpjs_kesehatan">
                                 <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Nomor Kartu BPJS Kesehatan</label>
@@ -1217,7 +1220,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Swal from 'sweetalert2';
@@ -1281,11 +1284,11 @@ const totalPaidCount = computed(() => {
 });
 
 const totalPendingCount = computed(() => {
-    return (props.users || []).filter(u => !u.is_paid).length;
+    return (props.users || []).filter(u => !u.is_paid && u.is_disbursable !== false).length;
 });
 
 const totalPendingNetSalary = computed(() => {
-    return (props.users || []).filter(u => !u.is_paid).reduce((sum, u) => sum + (Number(u.net_salary) || 0), 0);
+    return (props.users || []).filter(u => !u.is_paid && u.is_disbursable !== false).reduce((sum, u) => sum + (Number(u.net_salary) || 0), 0);
 });
 
 const form = useForm({
@@ -1294,15 +1297,15 @@ const form = useForm({
 });
 
 const settingForm = useForm({
-    disbursement_date: props.settings?.disbursement_date || 25,
-    bpjs_kesehatan_employee_pct: props.settings?.bpjs_kesehatan_employee_pct || 1.0,
-    bpjs_kesehatan_company_pct: props.settings?.bpjs_kesehatan_company_pct || 4.0,
-    bpjs_tk_jht_employee_pct: props.settings?.bpjs_tk_jht_employee_pct || 2.0,
-    bpjs_tk_jht_company_pct: props.settings?.bpjs_tk_jht_company_pct || 3.7,
-    bpjs_tk_jp_employee_pct: props.settings?.bpjs_tk_jp_employee_pct || 1.0,
-    bpjs_tk_jp_company_pct: props.settings?.bpjs_tk_jp_company_pct || 2.0,
-    bpjs_tk_jkk_company_pct: props.settings?.bpjs_tk_jkk_company_pct || 0.24,
-    bpjs_tk_jkm_company_pct: props.settings?.bpjs_tk_jkm_company_pct || 0.30,
+    disbursement_date: props.settings?.disbursement_date ?? 25,
+    bpjs_kesehatan_employee_pct: props.settings?.bpjs_kesehatan_employee_pct ?? 1.0,
+    bpjs_kesehatan_company_pct: props.settings?.bpjs_kesehatan_company_pct ?? 4.0,
+    bpjs_tk_jht_employee_pct: props.settings?.bpjs_tk_jht_employee_pct ?? 2.0,
+    bpjs_tk_jht_company_pct: props.settings?.bpjs_tk_jht_company_pct ?? 3.7,
+    bpjs_tk_jp_employee_pct: props.settings?.bpjs_tk_jp_employee_pct ?? 1.0,
+    bpjs_tk_jp_company_pct: props.settings?.bpjs_tk_jp_company_pct ?? 2.0,
+    bpjs_tk_jkk_company_pct: props.settings?.bpjs_tk_jkk_company_pct ?? 0.24,
+    bpjs_tk_jkm_company_pct: props.settings?.bpjs_tk_jkm_company_pct ?? 0.30,
 });
 
 const showSettingsModal = ref(false);
@@ -1607,15 +1610,16 @@ const sendPayslipWhatsApp = (user) => {
     if (user.total_manual_incentive > 0) {
         text += `• Bonus Tambahan: *+Rp ${formatRupiah(user.total_manual_incentive)}*\n`;
     }
-    text += `*Total Penghasilan Kotor: Rp ${formatRupiah(user.base_salary + user.total_incentive)}*\n\n`;
+    text += `*Total Penghasilan Kotor: Rp ${formatRupiah(Number(user.base_salary || 0) + Number(user.total_incentive || 0))}*\n\n`;
 
-    const totPot = user.total_deduction + (user.bpjs?.total_employee || 0);
+    const totPot = Number(user.total_deduction || 0) + Number(user.bpjs?.total_employee || 0);
     text += `*🔻 POTONGAN*\n`;
     if (user.bpjs?.has_kesehatan) {
-        text += `• BPJS Kesehatan (1%): -Rp ${formatRupiah(user.bpjs.kesehatan_employee)}\n`;
+        text += `• BPJS Kesehatan (${props.settings?.bpjs_kesehatan_employee_pct ?? 1}%): -Rp ${formatRupiah(user.bpjs.kesehatan_employee)}\n`;
     }
     if (user.bpjs?.has_tk) {
-        text += `• BPJS Ketenagakerjaan (3%): -Rp ${formatRupiah(user.bpjs.tk_jht_employee + user.bpjs.tk_jp_employee)}\n`;
+        const tkPct = (Number(props.settings?.bpjs_tk_jht_employee_pct ?? 2) + Number(props.settings?.bpjs_tk_jp_employee_pct ?? 1)).toFixed(1).replace(/\.0$/, '');
+        text += `• BPJS Ketenagakerjaan (${tkPct}%): -Rp ${formatRupiah(Number(user.bpjs.tk_jht_employee || 0) + Number(user.bpjs.tk_jp_employee || 0))}\n`;
     }
     if (user.attendance_deduction > 0) {
         text += `• Potongan Absensi: -Rp ${formatRupiah(user.attendance_deduction)}\n`;
@@ -1743,6 +1747,22 @@ const closeManualModal = () => {
 // ── Details Modal & Item Actions ──
 const showDetailsModal = ref(false);
 const selectedDetailsUser = ref(null);
+
+watch(() => props.users, (newUsers) => {
+    if (!Array.isArray(newUsers)) return;
+    if (selectedSlipUser.value) {
+        const updated = newUsers.find(u => u.id === selectedSlipUser.value.id);
+        if (updated) selectedSlipUser.value = updated;
+    }
+    if (selectedDetailsUser.value) {
+        const updated = newUsers.find(u => u.id === selectedDetailsUser.value.id);
+        if (updated) selectedDetailsUser.value = updated;
+    }
+    if (selectedBpjsUser.value) {
+        const updated = newUsers.find(u => u.id === selectedBpjsUser.value.id);
+        if (updated) selectedBpjsUser.value = updated;
+    }
+});
 
 const openDetailsModal = (user) => {
     selectedDetailsUser.value = user;
@@ -1957,7 +1977,8 @@ const disburse = (user) => {
                 year: props.year,
                 provider: activeProv,
                 use_flip: activeProv === 'flip',
-                use_xendit: activeProv === 'xendit'
+                use_xendit: activeProv === 'xendit',
+                use_duitku: activeProv === 'duitku'
             }, {
                 preserveScroll: true,
                 onSuccess: () => {
@@ -2024,12 +2045,14 @@ const disburseAll = () => {
         cancelButtonColor: '#64748b'
     }).then((result) => {
         if (result.isConfirmed) {
+            const targetCount = totalPendingCount.value;
             router.post(route('payroll.disburse-all'), {
                 month: props.month,
                 year: props.year,
                 provider: activeProv,
                 use_flip: activeProv === 'flip',
-                use_xendit: activeProv === 'xendit'
+                use_xendit: activeProv === 'xendit',
+                use_duitku: activeProv === 'duitku'
             }, {
                 preserveScroll: true,
                 onSuccess: () => {
@@ -2038,7 +2061,7 @@ const disburseAll = () => {
                         position: 'top-end',
                         icon: 'success',
                         title: 'Pencairan Massal Selesai!',
-                        text: `Gaji untuk ${totalPendingCount.value} staf berhasil dicairkan.`,
+                        text: `Gaji untuk ${targetCount} staf berhasil diproses.`,
                         showConfirmButton: false,
                         timer: 3500,
                         timerProgressBar: true

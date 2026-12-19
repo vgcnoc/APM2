@@ -15,6 +15,30 @@ use Illuminate\Support\Facades\Log;
 
 class PayrollController extends Controller
 {
+    private function activeCompanyId(): int
+    {
+        $sessionId = session('active_company_id');
+        if ($sessionId) {
+            return (int) $sessionId;
+        }
+        return (int) (auth()->user()?->company_id ?: 1);
+    }
+
+    private function authorizeTargetCompanyUser(User $user): void
+    {
+        $authUser = auth()->user();
+        if (!$authUser) {
+            abort(403);
+        }
+        if (method_exists($authUser, 'isSuperAdmin') && $authUser->isSuperAdmin() && !session('active_company_id')) {
+            return;
+        }
+        $targetCompanyId = (int) ($user->company_id ?: 1);
+        if ($targetCompanyId !== $this->activeCompanyId()) {
+            abort(403, 'Anda tidak memiliki akses ke data karyawan perusahaan lain.');
+        }
+    }
+
     /**
      * Hitung rincian BPJS Kesehatan & Ketenagakerjaan untuk seorang karyawan.
      */
@@ -144,6 +168,10 @@ class PayrollController extends Controller
                       $iq->where('status', 'pending')
                          ->whereMonth('incentive_date', $month)
                          ->whereYear('incentive_date', $year);
+                  })
+                  ->orWhereHas('payrolls', function($pq) use ($month, $year) {
+                      $pq->where('month', $month)
+                         ->where('year', $year);
                   });
             })
             ->excludeTokoAndDemo()
@@ -248,9 +276,18 @@ class PayrollController extends Controller
                 $baseSalary = $isPaid ? (float) $payroll->base_salary : ($isStaffActive ? $rawBaseSalary : 0);
 
                 if ($isPaid) {
-                    $relevantIncentives = $user->incentives->filter(function ($inc) use ($payroll) {
-                        return $inc->payroll_id == $payroll->id || $inc->status === 'paid';
-                    });
+                    $matchedByPayroll = $user->incentives->where('payroll_id', $payroll->id);
+                    if ($matchedByPayroll->isNotEmpty()) {
+                        $relevantIncentives = $matchedByPayroll;
+                    } elseif ((float) $payroll->total_incentive > 0) {
+                        $relevantIncentives = $user->incentives->filter(function ($inc) {
+                            $ref = (string) ($inc->reference_id ?? '');
+                            return $inc->status === 'paid' && is_null($inc->payroll_id) && !str_starts_with($ref, 'exp_');
+                        });
+                    } else {
+                        $relevantIncentives = collect();
+                    }
+
                     if ($relevantIncentives->isNotEmpty()) {
                         $totalManual = (float) $relevantIncentives->where('type', 'manual')->sum('amount');
                         $totalAuto = (float) $relevantIncentives->where('type', '!=', 'manual')->sum('amount');
@@ -260,9 +297,16 @@ class PayrollController extends Controller
                     }
                     $totalIncentive = (float) $payroll->total_incentive;
 
-                    $relevantDeductions = $user->deductions->filter(function ($ded) use ($payroll) {
-                        return $ded->payroll_id == $payroll->id || $ded->status === 'applied';
-                    });
+                    $matchedDedByPayroll = $user->deductions->where('payroll_id', $payroll->id);
+                    if ($matchedDedByPayroll->isNotEmpty()) {
+                        $relevantDeductions = $matchedDedByPayroll;
+                    } elseif ((float) $payroll->total_deduction > 0) {
+                        $relevantDeductions = $user->deductions->filter(function ($ded) {
+                            return $ded->status === 'applied' && is_null($ded->payroll_id);
+                        });
+                    } else {
+                        $relevantDeductions = collect();
+                    }
                     $finalDeduction = (float) $payroll->total_deduction;
                 } else {
                     $pendingIncentives = $user->incentives->where('status', 'pending');
@@ -339,6 +383,8 @@ class PayrollController extends Controller
                     'name' => $user->name,
                     'phone' => $user->phone ?: ($emp ? $emp->phone : null),
                     'role' => $user->role,
+                    'is_staff_active' => $isStaffActive,
+                    'is_disbursable' => $isPaid || $baseSalary > 0 || $totalIncentive > 0 || $finalDeduction > 0,
                     'area_name' => $user->area ? $user->area->name : ($emp && $emp->area ? $emp->area->name : 'Kantor Pusat'),
                     'employee_code' => $emp && !empty($emp->code) ? $emp->code : ('EMP-' . str_pad($user->id, 4, '0', STR_PAD_LEFT)),
                     'position_name' => ($emp && !empty($emp->position)) ? (is_object($emp->position) ? ($emp->position->name ?? ucfirst($user->role)) : (string) $emp->position) : ($user->job_position ?? ucfirst($user->role)),
@@ -502,6 +548,7 @@ class PayrollController extends Controller
         if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_btn_settings_bpjs') && !$authUser->can('payroll_manage') && !$authUser->can('payroll_btn_update_bpjs_bank')) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengubah data Gaji, BPJS & Bank.');
         }
+        $this->authorizeTargetCompanyUser($user);
 
         $validated = $request->validate([
             'base_salary' => 'nullable|numeric|min:0',
@@ -568,6 +615,7 @@ class PayrollController extends Controller
         if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_incentives')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menambah insentif.');
         }
+        $this->authorizeTargetCompanyUser($user);
 
         if ($user->isExemptFromAttendanceAndPayroll()) {
             return back()->with('error', 'Akun Toko dan Demo tidak diberlakukan penggajian atau insentif.');
@@ -625,6 +673,7 @@ class PayrollController extends Controller
         if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_incentives') && !$authUser->can('payroll_deductions') && !$authUser->can('payroll_manage')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menambah potongan.');
         }
+        $this->authorizeTargetCompanyUser($user);
 
         if ($user->isExemptFromAttendanceAndPayroll()) {
             return back()->with('error', 'Akun Toko dan Demo tidak diberlakukan penggajian atau potongan.');
@@ -677,6 +726,7 @@ class PayrollController extends Controller
         if (!$authUser->isAdmin() && !$authUser->hasRole('admin') && !$authUser->can('payroll_disburse')) {
             abort(403, 'Anda tidak memiliki hak akses untuk mencairkan gaji.');
         }
+        $this->authorizeTargetCompanyUser($user);
 
         if ($user->isExemptFromAttendanceAndPayroll()) {
             return back()->with('error', 'Akun Toko dan Demo tidak diberlakukan penggajian.');
@@ -772,7 +822,9 @@ class PayrollController extends Controller
             $periodEnd = Carbon::create($year, $month, 1)->endOfMonth()->endOfDay();
             $expenseDate = $periodEnd->isPast() ? $periodEnd->toDateString() : now()->toDateString();
 
+            $expenseCompanyId = (int) ($user->company_id ?: $this->activeCompanyId());
             $expense = Expense::create([
+                'company_id' => $expenseCompanyId,
                 'amount' => $netSalary,
                 'description' => "Pencairan Gaji & Insentif - {$user->name} (Periode: " . str_pad($month, 2, '0', STR_PAD_LEFT) . "/{$year}) | Transfer: " . now()->format('d/m/Y') . "{$bpjsNotesStr}",
                 'expense_date' => $expenseDate,
@@ -787,6 +839,7 @@ class PayrollController extends Controller
                     'year' => $year
                 ],
                 [
+                    'company_id' => $expenseCompanyId,
                     'base_salary' => $baseSalary,
                     'total_incentive' => $totalIncentive,
                     'total_deduction' => $totalDeduction,
@@ -907,7 +960,7 @@ class PayrollController extends Controller
     {
         $authUser = auth()->user();
         $isSuperAdmin = $authUser && ($authUser->isAdmin() || $authUser->hasRole('admin'));
-        if (!$isSuperAdmin && !$authUser->can('payroll_disburse')) {
+        if (!$isSuperAdmin && !$authUser->can('payroll_disburse') && !$authUser->can('payroll_disburse_all')) {
             abort(403, 'Anda tidak memiliki hak akses untuk mencairkan gaji massal.');
         }
 
@@ -931,6 +984,10 @@ class PayrollController extends Controller
                       $iq->where('status', 'pending')
                          ->whereMonth('incentive_date', $month)
                          ->whereYear('incentive_date', $year);
+                  })
+                  ->orWhereHas('payrolls', function($pq) use ($month, $year) {
+                      $pq->where('month', $month)
+                         ->where('year', $year);
                   });
             })
             ->excludeTokoAndDemo()
@@ -979,9 +1036,6 @@ class PayrollController extends Controller
         $shouldUseFlip = ($provider === 'flip') && ($request->boolean('use_flip') || ($flipService->isEnabled() && Setting::get('flip_auto_disburse_on_approve') === '1') || $request->filled('provider'));
         $shouldUseXendit = ($provider === 'xendit') && ($request->boolean('use_xendit') || ($xenditService->isEnabled() && Setting::get('xendit_auto_disburse_on_approve') === '1') || $request->filled('provider'));
         $shouldUseDuitku = ($provider === 'duitku') && ($request->boolean('use_duitku') || ($duitkuService->isEnabled() && Setting::get('duitku_auto_disburse_on_approve') === '1') || $request->filled('provider'));
-
-        $transferredCount = 0;
-        $transferErrors = [];
 
         $transferredCount = 0;
         $transferErrors = [];
@@ -1043,6 +1097,13 @@ class PayrollController extends Controller
                 }
                 $isStaffActive = $user->is_active && (!$emp || $emp->status !== 'resigned');
                 $baseSalary = $isStaffActive ? $rawBaseSalary : 0;
+
+                // Lewati akun placeholder / tanpa gaji dan tanpa komponen insentif/potongan pada pencairan massal
+                if ($baseSalary <= 0 && $pendingIncentives->isEmpty() && $pendingDeductions->isEmpty()) {
+                    DB::rollBack();
+                    continue;
+                }
+
                 $bpjs = self::calculateBpjs($user, $baseSalary);
                 $netSalary = max(0, $baseSalary + $totalIncentive - $totalDeduction - $bpjs['total_employee']);
 
@@ -1064,7 +1125,9 @@ class PayrollController extends Controller
                 $periodEnd = Carbon::create($year, $month, 1)->endOfMonth()->endOfDay();
                 $expenseDate = $periodEnd->isPast() ? $periodEnd->toDateString() : now()->toDateString();
 
+                $expenseCompanyId = (int) ($user->company_id ?: $this->activeCompanyId());
                 $expense = Expense::create([
+                    'company_id' => $expenseCompanyId,
                     'amount' => $netSalary,
                     'description' => "Pencairan Gaji Batch - {$user->name} (Periode: " . str_pad($month, 2, '0', STR_PAD_LEFT) . "/{$year}) | Transfer: " . now()->format('d/m/Y') . "{$bpjsNotesStr}",
                     'expense_date' => $expenseDate,
@@ -1078,6 +1141,7 @@ class PayrollController extends Controller
                         'year' => $year
                     ],
                     [
+                        'company_id' => $expenseCompanyId,
                         'base_salary' => $baseSalary,
                         'total_incentive' => $totalIncentive,
                         'total_deduction' => $totalDeduction,
@@ -1172,6 +1236,10 @@ class PayrollController extends Controller
 
         if ($disbursedCount === 0 && !empty($transferErrors)) {
             return back()->with('error', 'Gagal mencairkan gaji massal: ' . implode('; ', array_slice($transferErrors, 0, 2)));
+        }
+
+        if ($disbursedCount === 0) {
+            return back()->with('info', 'Tidak ada staf aktif/memiliki komponen gaji atau insentif yang siap dicairkan.');
         }
 
         return back()->with('success', "Berhasil mencairkan gaji massal untuk {$disbursedCount} staf (Total Net: Rp " . number_format($totalNetDisbursed, 0, ',', '.') . "){$extraMsg}. Pengeluaran otomatis dicatat di Buku Kas.");
