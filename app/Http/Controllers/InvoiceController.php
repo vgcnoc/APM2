@@ -239,8 +239,8 @@ class InvoiceController extends Controller
 
         $this->applyBankFilter($baseQuery, $request);
 
-        // Active base excludes terminated customers for regular operational cards
-        $activeBaseQuery = (clone $baseQuery)->whereHas('customer', fn($q) => $q->where('status', '!=', 'terminated'));
+        // Active base excludes terminated / canceled customers and customers in open pencabutan (CBP) for regular operational cards
+        $activeBaseQuery = (clone $baseQuery)->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
 
         // Scope periode aktif untuk seluruh kartu nominal & tab berbasis periode
         $currentPeriodStr = now()->setTimezone(config('billing.timezone', 'Asia/Jakarta'))->format('Y-m');
@@ -256,6 +256,7 @@ class InvoiceController extends Controller
         $prorataBaseQuery = Invoice::where('is_reseller_balance', false)
             ->where('invoice_number', 'not like', 'INV-MIG-%')
             ->where('status', '!=', 'cancelled')
+            ->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan())
             ->whereDoesntHave('customer', fn($q) => $q->whereIn('service_status', ['gratis', 'free_home']));
         \App\Support\InvoiceProrataFilter::only($prorataBaseQuery);
         if (!$hasExplicitDateRange) {
@@ -323,7 +324,7 @@ class InvoiceController extends Controller
             ->where('status', 'verified')
             ->sum('amount');
         
-        $listingCountQuery = clone $baseQuery;
+        $listingCountQuery = clone $activeBaseQuery;
         \App\Support\InvoiceListingPeriod::apply($listingCountQuery, $listingPeriod);
         \App\Support\InvoiceProrataFilter::exclude($listingCountQuery);
 
@@ -348,15 +349,15 @@ class InvoiceController extends Controller
             'piutang' => (clone $periodActiveBaseQuery)->where('status', 'partial')->count(),
             'lunas' => $periodPaidQuery->count(),
             'prorata' => (clone $prorataBaseQuery)->count(),
-            'upgrade' => (clone $baseQuery)->where(function($q) {
+            'upgrade' => (clone $activeBaseQuery)->where(function($q) {
                 $q->whereIn('billing_type', ['upgrade', 'downgrade'])
                   ->orWhere('notes', 'like', '%Upgrade%')
                   ->orWhere('notes', 'like', '%Downgrade%');
             })->count(),
             'janji_bayar' => (clone $activeBaseQuery)->whereNotNull('promise_date')->whereIn('status', ['unpaid', 'partial', 'overdue'])->count(),
-            'terisolir' => (clone $baseQuery)->whereHas('customer', fn($q) => $q->where('status', 'suspended')->whereNull('suspend_end'))->distinct()->count('customer_id'),
-            'stop_sementara' => (clone $baseQuery)->whereHas('customer', fn($q) => $q->where('status', 'suspended')->whereNotNull('suspend_end'))->count(),
-            'stop_permanen' => (clone $baseQuery)->whereHas('customer', fn($q) => $q->where('status', 'terminated'))->count(),
+            'terisolir' => (clone $activeBaseQuery)->whereHas('customer', fn($q) => $q->where('status', 'suspended')->whereNull('suspend_end'))->distinct()->count('customer_id'),
+            'stop_sementara' => (clone $activeBaseQuery)->whereHas('customer', fn($q) => $q->where('status', 'suspended')->whereNotNull('suspend_end'))->count(),
+            'stop_permanen' => (clone $baseQuery)->whereHas('customer', fn($q) => $q->whereIn('status', \App\Models\Customer::TERMINATED_STATUSES)->orWhere('service_status', 'berhenti')->orWhereHas('cbpRequests', fn($cq) => $cq->whereIn('status', \App\Models\Customer::OPEN_CBP_STATUSES)))->count(),
 
             // Amounts for cards (100% sinkron dengan Periode Tagihan & filter aktif)
             'total_unpaid_amount' => (float) (clone $periodActiveBaseQuery)->whereIn('status', ['unpaid', 'overdue'])->sum('amount')
@@ -365,7 +366,7 @@ class InvoiceController extends Controller
             'total_piutang_amount' => $periodPartialRemaining,
             'total_jatuh_tempo_amount' => (float) (clone $overdueActiveQuery)->whereIn('status', ['unpaid', 'overdue'])->sum('amount')
                 + max(0, (float) (clone $overdueActiveQuery)->where('status', 'partial')->sum('amount') - $overduePartialPaidSum),
-            'total_stop_permanen_amount' => (clone $baseQuery)->whereHas('customer', fn($q) => $q->where('status', 'terminated'))->whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('amount'),
+            'total_stop_permanen_amount' => (clone $baseQuery)->whereHas('customer', fn($q) => $q->whereIn('status', \App\Models\Customer::TERMINATED_STATUSES)->orWhere('service_status', 'berhenti')->orWhereHas('cbpRequests', fn($cq) => $cq->whereIn('status', \App\Models\Customer::OPEN_CBP_STATUSES)))->whereIn('status', ['unpaid', 'partial', 'overdue'])->sum('amount'),
         ];
 
         $authUser = $request->user();
@@ -1043,6 +1044,10 @@ class InvoiceController extends Controller
 
         // 1. Update status pelanggan menjadi terminated & putus RADIUS
         $wasAlreadyTerminated = $customer->status === 'terminated';
+        if ($wasAlreadyTerminated && (!empty($customer->billing_isolated_at) || !empty($customer->suspend_start) || !empty($customer->suspend_end))) {
+            $customer->clearTransientSuspensionFields();
+            $customer->saveQuietly();
+        }
         if (!$wasAlreadyTerminated) {
             \App\Services\AffiliateService::handleEarlyTerminationPenalty($customer, now()->toDateString());
 
@@ -1842,6 +1847,7 @@ class InvoiceController extends Controller
 
         if ($tab === 'prorata') {
             \App\Support\InvoiceProrataFilter::only($targetQuery);
+            $targetQuery->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
             if (!request()->filled('start_date') && !request()->filled('end_date')) {
                 \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
             }
@@ -1856,6 +1862,7 @@ class InvoiceController extends Controller
             if ($tab === 'semua') {
                 \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
                 \App\Support\InvoiceProrataFilter::exclude($targetQuery);
+                $targetQuery->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
             } elseif ($tab === 'belum_lunas') {
                 if ($isCurrentPeriod) {
                     \App\Support\UnpaidArrearsFilter::apply($targetQuery, now());
@@ -1864,7 +1871,7 @@ class InvoiceController extends Controller
                     $targetQuery->whereIn('status', ['unpaid', 'partial', 'overdue']);
                 }
                 \App\Support\InvoiceProrataFilter::exclude($targetQuery);
-                $targetQuery->whereHas('customer', fn($q) => $q->where('status', '!=', 'terminated'));
+                $targetQuery->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
             } elseif ($tab === 'jatuh_tempo') {
                 if ($isCurrentPeriod) {
                     \App\Support\UnpaidArrearsFilter::applyCurrentDue($targetQuery, now());
@@ -1874,11 +1881,11 @@ class InvoiceController extends Controller
                         ->whereDoesntHave('payments', fn ($p) => $p->where('status', 'verified')->where('amount', '>', 0));
                     $this->applyOverdueCondition($targetQuery, $today);
                 }
-                $targetQuery->whereHas('customer', fn($q) => $q->where('status', '!=', 'terminated'));
+                $targetQuery->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
             } elseif ($tab === 'piutang') {
                 \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
                 $targetQuery->where('status', 'partial')
-                    ->whereHas('customer', fn($q) => $q->where('status', '!=', 'terminated'));
+                    ->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
             } elseif ($tab === 'lunas') {
                 $targetQuery->where('status', 'paid');
                 \App\Support\InvoiceListingPeriod::apply($targetQuery, $effectivePeriod);
@@ -1887,17 +1894,17 @@ class InvoiceController extends Controller
                     $q->whereIn('billing_type', ['upgrade', 'downgrade'])
                       ->orWhere('notes', 'like', '%Upgrade%')
                       ->orWhere('notes', 'like', '%Downgrade%');
-                });
+                })->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
             } elseif ($tab === 'janji_bayar') {
                 $targetQuery->whereNotNull('promise_date')
                     ->whereIn('status', ['unpaid', 'partial', 'overdue'])
-                    ->whereHas('customer', fn($q) => $q->where('status', '!=', 'terminated'));
+                    ->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
             } elseif ($tab === 'terisolir') {
-                $targetQuery->whereHas('customer', fn($q) => $q->where('status', 'suspended')->whereNull('suspend_end'));
+                $targetQuery->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan()->where('status', 'suspended')->whereNull('suspend_end'));
             } elseif ($tab === 'stop_sementara') {
-                $targetQuery->whereHas('customer', fn($q) => $q->where('status', 'suspended')->whereNotNull('suspend_end'));
+                $targetQuery->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan()->where('status', 'suspended')->whereNotNull('suspend_end'));
             } elseif ($tab === 'stop_permanen') {
-                $targetQuery->whereHas('customer', fn($q) => $q->where('status', 'terminated'));
+                $targetQuery->whereHas('customer', fn($q) => $q->whereIn('status', \App\Models\Customer::TERMINATED_STATUSES)->orWhere('service_status', 'berhenti')->orWhereHas('cbpRequests', fn($cq) => $cq->whereIn('status', \App\Models\Customer::OPEN_CBP_STATUSES)));
             }
         }
     }

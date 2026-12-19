@@ -83,7 +83,7 @@ class TicketController extends Controller
         
         return Inertia::render('Tickets/Index', [
             'tickets' => $tickets,
-            'customers' => fn () => Customer::where('status', 'active')->select('id', 'name', 'customer_code', 'address')->get(),
+            'customers' => fn () => Customer::excludeTerminatedAndPencabutan()->where('status', 'active')->select('id', 'name', 'customer_code', 'address')->get(),
             'technicians' => function () {
                 return User::forAssignment()->where(function($q) {
                     $q->whereHas('roles', fn($r) => $r->whereIn('name', ['teknisi', 'kepala teknisi', 'maintenance', 'teknisi lapangan', 'teknisi tim serbu', 'tim serbu'])->orWhere('name', 'like', '%teknisi%')->orWhere('name', 'like', '%serbu%'))

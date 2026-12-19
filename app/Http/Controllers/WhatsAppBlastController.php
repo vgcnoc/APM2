@@ -39,15 +39,15 @@ class WhatsAppBlastController extends Controller
             'teknisi tim serbu', 'tim serbu', 'technician', 'lead_technician',
         ];
         $stats = [
-            'total_customers' => Customer::count(),
-            'active_customers' => Customer::where('status', 'active')->count(),
-            'isolir_customers' => Customer::where(function ($q) {
+            'total_customers' => Customer::excludeTerminatedAndPencabutan()->count(),
+            'active_customers' => Customer::excludeTerminatedAndPencabutan()->where('status', 'active')->count(),
+            'isolir_customers' => Customer::excludeTerminatedAndPencabutan()->where(function ($q) {
                 $q->where(function ($sub) {
                     $sub->where('status', 'suspended')->whereNull('suspend_end');
                 })->orWhere('status', 'isolir');
             })->count(),
-            'booking_customers' => Customer::where('status', 'booking')->count(),
-            'terminated_customers' => Customer::where('status', 'terminated')->count(),
+            'booking_customers' => Customer::excludeTerminatedAndPencabutan()->where('status', 'booking')->count(),
+            'terminated_customers' => Customer::whereIn('status', Customer::TERMINATED_STATUSES)->orWhere('service_status', 'berhenti')->orWhereHas('cbpRequests', fn($cq) => $cq->whereIn('status', Customer::OPEN_CBP_STATUSES))->count(),
             'total_resellers' => User::forCurrentCompany()->where('role', 'reseller')->where('is_active', true)->count(),
             'total_technicians' => User::forCurrentCompany()->whereIn('role', $technicianRoles)->where('is_active', true)->count(),
         ];
@@ -122,14 +122,23 @@ class WhatsAppBlastController extends Controller
                 ->whereNotNull('phone')
                 ->where('phone', '!=', '');
 
-            if ($targetType === 'isolir') {
+            if ($targetType === 'terminated') {
                 $query->where(function ($q) {
-                    $q->where(function ($sub) {
-                        $sub->where('status', 'suspended')->whereNull('suspend_end');
-                    })->orWhere('status', 'isolir');
+                    $q->whereIn('status', Customer::TERMINATED_STATUSES)
+                      ->orWhere('service_status', 'berhenti')
+                      ->orWhereHas('cbpRequests', fn($cq) => $cq->whereIn('status', Customer::OPEN_CBP_STATUSES));
                 });
-            } elseif ($targetType !== 'all_customers') {
-                $query->where('status', $targetType);
+            } else {
+                $query->excludeTerminatedAndPencabutan();
+                if ($targetType === 'isolir') {
+                    $query->where(function ($q) {
+                        $q->where(function ($sub) {
+                            $sub->where('status', 'suspended')->whereNull('suspend_end');
+                        })->orWhere('status', 'isolir');
+                    });
+                } elseif ($targetType !== 'all_customers') {
+                    $query->where('status', $targetType);
+                }
             }
 
             if ($areaId) {

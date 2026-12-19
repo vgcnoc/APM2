@@ -134,11 +134,12 @@ class ChronicMonitoringController extends Controller
         // Load Customer Models with ONT, ODP, ODC, Area, Package
         $customersById = collect();
         if (!empty($affectedCustomerIds)) {
-            $customersById = Customer::with([
-                'areaModel',
-                'package',
-                'ont.odp.odc.olt',
-            ])->whereIn('id', $affectedCustomerIds)->get()->keyBy('id');
+            $customersById = Customer::excludeTerminatedAndPencabutan()
+                ->with([
+                    'areaModel',
+                    'package',
+                    'ont.odp.odc.olt',
+                ])->whereIn('id', $affectedCustomerIds)->get()->keyBy('id');
         }
 
         // Load Material Dismantles for these customers

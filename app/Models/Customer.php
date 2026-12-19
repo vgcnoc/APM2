@@ -35,6 +35,9 @@ class Customer extends Model
 {
     use HasFactory, \App\Traits\HasDataScope, \App\Traits\BelongsToCompany;
 
+    public const TERMINATED_STATUSES = ['terminated', 'canceled', 'berhenti'];
+    public const OPEN_CBP_STATUSES = ['pending', 'assigned'];
+
     protected $fillable = [
         'company_id',
         'customer_code',
@@ -511,6 +514,45 @@ class Customer extends Model
         return (bool) ($this->is_reseller && empty($this->package_id));
     }
 
+    protected static function hasCbpRequestsTable(?string $connectionName = null): bool
+    {
+        $conn = DB::connection($connectionName);
+        $pdo = $conn->getPdo();
+        $key = $conn->getName() . ':' . ($pdo ? spl_object_id($pdo) : '0');
+        static $cache = [];
+        if (!array_key_exists($key, $cache)) {
+            $cache[$key] = \Illuminate\Support\Facades\Schema::connection($connectionName)->hasTable('cbp_requests');
+        }
+        return $cache[$key];
+    }
+
+    /**
+     * Kecualikan pelanggan yang sedang dalam antrean pencabutan perangkat (CBP pending/assigned).
+     */
+    public function scopeWithoutOpenCbp($query)
+    {
+        if (!static::hasCbpRequestsTable($query->getModel()->getConnectionName())) {
+            return $query;
+        }
+
+        return $query->whereDoesntHave('cbpRequests', function ($q) {
+            $q->whereIn('status', self::OPEN_CBP_STATUSES);
+        });
+    }
+
+    /**
+     * Kecualikan pelanggan yang sudah berhenti permanen / dibatalkan / sedang progress pencabutan.
+     */
+    public function scopeExcludeTerminatedAndPencabutan($query)
+    {
+        return $query->whereNotIn('status', self::TERMINATED_STATUSES)
+            ->where(function ($q) {
+                $q->whereNull('service_status')
+                  ->orWhere('service_status', '!=', 'berhenti');
+            })
+            ->withoutOpenCbp();
+    }
+
     /**
      * Scope untuk menyaring pelanggan yang memiliki layanan internet
      * (Pelanggan Internet Biasa MAUPUN Pelanggan Internet + Reseller Voucher),
@@ -651,15 +693,48 @@ class Customer extends Model
             || strtolower(trim((string) ($this->service_status ?? ''))) === 'isolir';
     }
 
+    public function isInPencabutanOrTerminated(): bool
+    {
+        $status = strtolower(trim((string) ($this->status ?? '')));
+        $serviceStatus = strtolower(trim((string) ($this->service_status ?? '')));
+
+        if (in_array($status, self::TERMINATED_STATUSES, true) || $serviceStatus === 'berhenti') {
+            return true;
+        }
+
+        if (!static::hasCbpRequestsTable($this->getConnectionName())) {
+            return false;
+        }
+
+        return $this->cbpRequests()->whereIn('status', self::OPEN_CBP_STATUSES)->exists();
+    }
+
+    /**
+     * Bersihkan flag isolir/cuti sementara ketika pelanggan beralih ke status berhenti permanen.
+     */
+    public function clearTransientSuspensionFields(): void
+    {
+        $this->billing_isolated_at = null;
+        $this->billing_manual_active_at = null;
+        $this->billing_isolation_pending = false;
+        $this->suspend_start = null;
+        $this->suspend_end = null;
+    }
+
     protected static function booted(): void
     {
         static::saving(function (Customer $customer) {
-            // Jika status pelanggan aktif (bukan isolir), pastikan timestamp billing_isolated_at lama ikut dibersihkan
-            if (
-                strtolower(trim((string) ($customer->status ?? ''))) === 'active'
-                && strtolower(trim((string) ($customer->service_status ?? ''))) !== 'isolir'
+            $normalizedStatus = strtolower(trim((string) ($customer->status ?? '')));
+            $normalizedServiceStatus = strtolower(trim((string) ($customer->service_status ?? '')));
+
+            if (in_array($normalizedStatus, self::TERMINATED_STATUSES, true) || $normalizedServiceStatus === 'berhenti') {
+                $customer->clearTransientSuspensionFields();
+            } elseif (
+                $normalizedStatus === 'active'
+                && $normalizedServiceStatus !== 'isolir'
                 && !empty($customer->billing_isolated_at)
             ) {
+                // Jika status pelanggan aktif (bukan isolir), pastikan timestamp billing_isolated_at lama ikut dibersihkan
                 $customer->billing_isolated_at = null;
             }
 

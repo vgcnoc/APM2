@@ -61,7 +61,11 @@ class AreaMonitoringController extends Controller
             })
             ->where('is_reseller_balance', false)
             ->where('status', '!=', 'cancelled')
-            ->where('invoice_number', 'not like', 'INV-MIG-%');
+            ->where('invoice_number', 'not like', 'INV-MIG-%')
+            ->where(function ($q) {
+                $q->where('status', 'paid')
+                  ->orWhereHas('customer', fn ($cq) => $cq->excludeTerminatedAndPencabutan());
+            });
 
         if ($isAreaRestricted && !empty($userAreaIds)) {
             $invoiceQuery->whereHas('customer', function ($cq) use ($userAreaIds) {
@@ -208,8 +212,13 @@ class AreaMonitoringController extends Controller
         }
 
         // 4. Klasifikasi Customers Lifecycle
+        $openCbpCustomerIds = \App\Models\CbpRequest::whereIn('status', Customer::OPEN_CBP_STATUSES)
+            ->pluck('customer_id')
+            ->flip()
+            ->all();
+
         foreach ($customers as $c) {
-            $category = self::classifyCustomerLifecycle($c, $month, $year);
+            $category = self::classifyCustomerLifecycle($c, $month, $year, isset($openCbpCustomerIds[$c->id]));
             if (!$category) {
                 continue; // Calon pelanggan yang belum diaktivasi tidak dimasukkan ke rekap pelanggan terpasang
             }
@@ -413,7 +422,13 @@ class AreaMonitoringController extends Controller
                 })
                 ->where('is_reseller_balance', false)
                 ->where('status', '!=', 'cancelled')
-                ->where('invoice_number', 'not like', 'INV-MIG-%');
+                ->where('invoice_number', 'not like', 'INV-MIG-%')
+                ->when($category !== 'lunas', function ($iq) {
+                    $iq->where(function ($sub) {
+                        $sub->where('status', 'paid')
+                            ->orWhereHas('customer', fn ($cq) => $cq->excludeTerminatedAndPencabutan());
+                    });
+                });
 
             // Filter Area
             if ($targetArea) {
@@ -533,7 +548,7 @@ class AreaMonitoringController extends Controller
         // Filter Kategori Lifecycle
         if ($category === 'psb') {
             // Sesuai ketentuan: PSB adalah pelanggan yang sudah aktivasi di bulan tersebut
-            $query->whereNotIn('status', ['terminated', 'canceled', 'berhenti'])
+            $query->excludeTerminatedAndPencabutan()
                   ->where(function ($sub) {
                       $sub->whereNull('service_status')->orWhereNotIn('service_status', ['gratis', 'free_home']);
                   })
@@ -566,31 +581,38 @@ class AreaMonitoringController extends Controller
         } elseif ($category === 'stop_permanen') {
             $query->where(function ($q) {
                 $q->whereIn('status', ['terminated', 'berhenti'])
+                  ->orWhere('service_status', 'berhenti')
                   ->orWhere(function ($sub) {
                       $sub->where('status', 'canceled')->whereNotNull('activation_date');
-                  });
+                  })
+                  ->orWhereHas('cbpRequests', fn ($cq) => $cq->whereIn('status', Customer::OPEN_CBP_STATUSES));
             });
         } elseif ($category === 'terisolir') {
-            $query->where(function ($q) {
-                $q->where(function ($sub) {
-                    $sub->whereIn('status', ['suspended', 'isolir'])
-                        ->whereNull('suspend_end');
-                })->orWhere(function ($sub) {
-                    $sub->whereNotNull('billing_isolated_at')
-                        ->whereNull('suspend_end');
+            $query->excludeTerminatedAndPencabutan()
+                ->where(function ($q) {
+                    $q->where(function ($sub) {
+                        $sub->whereIn('status', ['suspended', 'isolir'])
+                            ->whereNull('suspend_end');
+                    })->orWhere(function ($sub) {
+                        $sub->whereNotNull('billing_isolated_at')
+                            ->whereNull('suspend_end');
+                    });
                 });
-            });
         } elseif ($category === 'stop_sementara') {
-            $query->where('status', 'suspended')
+            $query->excludeTerminatedAndPencabutan()
+                  ->where('status', 'suspended')
                   ->whereNotNull('suspend_end');
         } elseif ($category === 'free_home') {
-            $query->where('service_status', 'free_home')
-                  ->whereNotIn('status', ['booking', 'survey', 'installing', 'pending', 'terminated', 'canceled', 'berhenti']);
+            $query->excludeTerminatedAndPencabutan()
+                  ->where('service_status', 'free_home')
+                  ->whereNotIn('status', ['booking', 'survey', 'installing', 'pending']);
         } elseif ($category === 'gratis') {
-            $query->where('service_status', 'gratis')
-                  ->whereNotIn('status', ['booking', 'survey', 'installing', 'pending', 'terminated', 'canceled', 'berhenti']);
+            $query->excludeTerminatedAndPencabutan()
+                  ->where('service_status', 'gratis')
+                  ->whereNotIn('status', ['booking', 'survey', 'installing', 'pending']);
         } elseif ($category === 'aktif') {
-            $query->where('status', 'active')
+            $query->excludeTerminatedAndPencabutan()
+                  ->where('status', 'active')
                   ->where(function ($sub) {
                       $sub->whereNull('service_status')->orWhereNotIn('service_status', ['gratis', 'free_home']);
                   })
@@ -688,9 +710,17 @@ class AreaMonitoringController extends Controller
             ->where('is_reseller_balance', false)
             ->where('status', '!=', 'cancelled')
             ->where('invoice_number', 'not like', 'INV-MIG-%')
+            ->where(function ($q) {
+                $q->where('status', 'paid')
+                  ->orWhereHas('customer', fn ($cq) => $cq->excludeTerminatedAndPencabutan());
+            })
             ->get();
 
         $customers = Customer::select('id', 'area_id', 'area', 'status', 'service_status', 'activation_date', 'registration_date', 'billing_isolated_at', 'suspend_start', 'suspend_end')->get();
+        $openCbpCustomerIds = \App\Models\CbpRequest::whereIn('status', Customer::OPEN_CBP_STATUSES)
+            ->pluck('customer_id')
+            ->flip()
+            ->all();
 
         $areaMap = [];
         foreach ($areas as $a) {
@@ -749,7 +779,7 @@ class AreaMonitoringController extends Controller
         }
 
         foreach ($customers as $c) {
-            $catKey = self::classifyCustomerLifecycle($c, $month, $year);
+            $catKey = self::classifyCustomerLifecycle($c, $month, $year, isset($openCbpCustomerIds[$c->id]));
             if (!$catKey) continue;
 
             $aId = $findAreaId($c);
@@ -856,14 +886,14 @@ class AreaMonitoringController extends Controller
      * - aktif: pelanggan aktif berbayar yang diaktivasi sebelum bulan berjalan
      * - null: calon pelanggan yang belum diaktivasi (booking, survey, installing, pending)
      */
-    public static function classifyCustomerLifecycle($c, int $month, int $year): ?string
+    public static function classifyCustomerLifecycle($c, int $month, int $year, bool $hasOpenCbp = false): ?string
     {
         $status = strtolower($c->status ?? 'active');
         $serviceStatus = strtolower($c->service_status ?? 'berbayar');
 
         // 1. Calon pelanggan yang belum pernah diaktivasi / batal sebelum aktivasi (booking, survey, installing, pending, atau canceled tanpa tgl aktivasi)
         $isCancelledBeforeActivation = ($status === 'canceled' && empty($c->activation_date));
-        if (in_array($status, ['booking', 'survey', 'installing', 'pending']) || $isCancelledBeforeActivation) {
+        if (!$hasOpenCbp && (in_array($status, ['booking', 'survey', 'installing', 'pending']) || $isCancelledBeforeActivation)) {
             // Jika teknisi sudah mengisi tgl aktivasi pada periode berjalan, masuk PSB
             if (!empty($c->activation_date)) {
                 $act = Carbon::parse($c->activation_date);
@@ -874,8 +904,13 @@ class AreaMonitoringController extends Controller
             return null; // Belum/tidak pernah diaktivasi, tidak dihitung di matrix operasional
         }
 
-        // 2. Stop Permanen (Berhenti / Terminated yang memang pelanggan riil / pernah aktif)
-        if (in_array($status, ['terminated', 'berhenti']) || ($status === 'canceled' && !empty($c->activation_date))) {
+        // 2. Stop Permanen (Berhenti / Terminated / Berhenti layanan / Progress Pencabutan CBP)
+        if (
+            in_array($status, ['terminated', 'berhenti'])
+            || $serviceStatus === 'berhenti'
+            || ($status === 'canceled' && !empty($c->activation_date))
+            || $hasOpenCbp
+        ) {
             return 'stop_permanen';
         }
 

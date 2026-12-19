@@ -307,7 +307,7 @@ class DashboardController extends Controller
                             ->where('due_date', '<', $today);
                     });
                 })
-                ->whereHas('customer', fn($q) => $q->where('status', '!=', 'terminated'));
+                ->whereHas('customer', fn($q) => $q->excludeTerminatedAndPencabutan());
 
             $overdueAgg = (clone $overdueInvoiceBase)->selectRaw("
                 COUNT(DISTINCT customer_id) as cust_cnt,

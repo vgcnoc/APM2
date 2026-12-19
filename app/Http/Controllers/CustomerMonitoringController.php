@@ -98,8 +98,8 @@ class CustomerMonitoringController extends Controller
         };
 
         // ── 1. STATS RINGKASAN GLOBAL (KONTEKSTUAL AREA & SEARCH) ──
-        // Pelanggan menunggak (memiliki invoice belum lunas yang telah lewat jatuh tempo dan belum terminated)
-        $menunggakCustomerQuery = Customer::where('status', '!=', 'terminated')
+        // Pelanggan menunggak (memiliki invoice belum lunas yang telah lewat jatuh tempo dan bukan terminated/pencabutan)
+        $menunggakCustomerQuery = Customer::excludeTerminatedAndPencabutan()
             ->whereHas('invoices', function ($q) use ($today) {
                 $q->whereIn('status', ['unpaid', 'partial'])
                   ->where('invoice_number', 'not like', 'INV-MIG-%')
@@ -114,19 +114,19 @@ class CustomerMonitoringController extends Controller
             ->where('invoice_number', 'not like', 'INV-MIG-%')
             ->where('is_reseller_balance', false)
             ->where('due_date', '<', $today)
-            ->whereHas('customer', fn($c) => $c->where('status', '!=', 'terminated'));
+            ->whereHas('customer', fn($c) => $c->excludeTerminatedAndPencabutan());
         $scopeInvoiceArea($nominalMenunggakQuery);
         $applyInvoiceCustomerFilter($nominalMenunggakQuery);
         $totalNominalMenunggak = (float) ($nominalMenunggakQuery
             ->selectRaw("COALESCE(SUM(CASE WHEN (invoices.amount - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.invoice_id = invoices.id AND p.status = 'verified'), 0)) > 0 THEN (invoices.amount - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.invoice_id = invoices.id AND p.status = 'verified'), 0)) ELSE 0 END), 0) as total_remaining")
             ->value('total_remaining') ?? 0);
 
-        // Janji bayar (hanya pelanggan yang belum terminated)
+        // Janji bayar (hanya pelanggan aktif/suspended non-pencabutan)
         $janjiBayarQuery = Invoice::whereIn('status', ['unpaid', 'partial'])
             ->where('invoice_number', 'not like', 'INV-MIG-%')
             ->where('is_reseller_balance', false)
             ->whereNotNull('promise_date')
-            ->whereHas('customer', fn($c) => $c->where('status', '!=', 'terminated'));
+            ->whereHas('customer', fn($c) => $c->excludeTerminatedAndPencabutan());
         $scopeInvoiceArea($janjiBayarQuery);
         $applyInvoiceCustomerFilter($janjiBayarQuery);
 
@@ -138,20 +138,20 @@ class CustomerMonitoringController extends Controller
         $janjiHariIniCount = (clone $janjiBayarQuery)->where('promise_date', '=', $today)->count();
         $janjiMendatangCount = (clone $janjiBayarQuery)->where('promise_date', '>', $today)->count();
 
-        // Pelanggan Terisolir (Status suspended karena isolir tunggakan atau tanpa suspend_end)
-        $terisolirQuery = Customer::where('status', 'suspended')->whereNull('suspend_end');
+        // Pelanggan Terisolir (Status suspended karena isolir tunggakan atau tanpa suspend_end, bukan pencabutan)
+        $terisolirQuery = Customer::excludeTerminatedAndPencabutan()->where('status', 'suspended')->whereNull('suspend_end');
         $scopeCustomerArea($terisolirQuery);
         $applyCustomerFilter($terisolirQuery);
         $terisolirCount = $terisolirQuery->count();
 
-        // Pelanggan Stop Sementara Murni (Cuti langganan resmi dengan suspend_end)
-        $stopSementaraCutiQuery = Customer::where('status', 'suspended')->whereNotNull('suspend_end');
+        // Pelanggan Stop Sementara Murni (Cuti langganan resmi dengan suspend_end, bukan pencabutan)
+        $stopSementaraCutiQuery = Customer::excludeTerminatedAndPencabutan()->where('status', 'suspended')->whereNotNull('suspend_end');
         $scopeCustomerArea($stopSementaraCutiQuery);
         $applyCustomerFilter($stopSementaraCutiQuery);
         $stopSementaraCutiCount = $stopSementaraCutiQuery->count();
 
         // Terisolir karena tunggakan tagihan
-        $stopKarenaTunggakanQuery = Customer::where('status', 'suspended')
+        $stopKarenaTunggakanQuery = Customer::excludeTerminatedAndPencabutan()->where('status', 'suspended')
             ->where(function ($q) use ($today) {
                 $q->whereNotNull('billing_isolated_at')
                   ->orWhereHas('invoices', function ($iq) use ($today) {
@@ -194,7 +194,7 @@ class CustomerMonitoringController extends Controller
             ->where('is_reseller_balance', false)
             ->whereIn('status', ['unpaid', 'partial'])
             ->whereNotNull('promise_date')
-            ->whereHas('customer', fn($c) => $c->where('status', '!=', 'terminated'));
+            ->whereHas('customer', fn($c) => $c->excludeTerminatedAndPencabutan());
 
             if ($search) {
                 $q->where(function ($sub) use ($search) {
@@ -230,6 +230,7 @@ class CustomerMonitoringController extends Controller
                 'areaModel:id,name',
                 'package:id,name,price',
             ])
+            ->excludeTerminatedAndPencabutan()
             ->where('status', 'suspended')
             ->withCount(['invoices as unpaid_count' => function ($sub) {
                 $sub->whereIn('status', ['unpaid', 'partial'])->where('invoice_number', 'not like', 'INV-MIG-%')->where('is_reseller_balance', false);
@@ -271,7 +272,7 @@ class CustomerMonitoringController extends Controller
 
         } else {
             // TAB: SERING MENUNGGAK (DEFAULT)
-            $q = Customer::where('status', '!=', 'terminated')
+            $q = Customer::excludeTerminatedAndPencabutan()
             ->with([
                 'areaModel:id,name',
                 'package:id,name,price',

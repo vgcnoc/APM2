@@ -66,7 +66,7 @@ class CustomerController extends Controller
             $request->merge(['status' => 'terisolir']);
         }
         $baseQuery = Customer::query()
-            ->whereNotIn('status', ['terminated', 'canceled'])
+            ->excludeTerminatedAndPencabutan()
             ->notPureReseller();
 
         // Terapkan pembatasan data pelanggan jika mode penyamaran data aktif untuk akun ini
@@ -198,6 +198,7 @@ class CustomerController extends Controller
         $isolirSummary = null;
         if ($isolirOnly) {
             $activeBase = Customer::query()
+                ->excludeTerminatedAndPencabutan()
                 ->where('status', 'active')
                 ->where(fn ($sub) => $sub->where('connection_disabled', false)->orWhereNull('connection_disabled'))
                 ->notPureReseller();
@@ -205,6 +206,7 @@ class CustomerController extends Controller
             $totalActiveAll = $activeBase->count();
 
             $cutiBase = Customer::query()
+                ->excludeTerminatedAndPencabutan()
                 ->where('status', 'suspended')
                 ->whereNotNull('suspend_end')
                 ->notPureReseller();
@@ -342,6 +344,7 @@ class CustomerController extends Controller
 
         // 2. Query Pelanggan Aktif / Suspended yang memiliki ONT (tanpa voucher) menggunakan toBase() agar ringan & nol beban hidrasi Eloquent
         $customersQuery = Customer::query()
+            ->excludeTerminatedAndPencabutan()
             ->whereIn('status', ['active', 'suspended'])
             ->whereDoesntHave('package', fn ($q) => $q->where('access_mode', 'voucher'))
             ->whereHas('ont')
@@ -815,6 +818,7 @@ class CustomerController extends Controller
         }
 
         $customersQuery = Customer::with(['package', 'areaModel', 'ont.odp'])
+            ->excludeTerminatedAndPencabutan()
             ->whereIn('status', ['active', 'suspended'])
             ->whereDoesntHave('package', fn ($q) => $q->where('access_mode', 'voucher'))
             ->whereHas('ont')
@@ -1505,6 +1509,7 @@ class CustomerController extends Controller
                   ->orWhereNotIn('service_status', ['gratis', 'free_home']);
             })
             ->whereNotIn('status', ['booking', 'survey', 'installing', 'pending', 'terminated', 'canceled', 'berhenti'])
+            ->excludeTerminatedAndPencabutan()
             ->notPureReseller()
             ->when(auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('customers_all_view_all'), function($q) {
                 if (auth()->user()->can('customers_all_view_area')) {
@@ -1908,7 +1913,7 @@ class CustomerController extends Controller
     {
         $baseQuery = Customer::query()
             ->where('service_status', 'gratis')
-            ->whereNotIn('status', ['terminated', 'canceled'])
+            ->excludeTerminatedAndPencabutan()
             ->notPureReseller()
             ->when(auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('customers_all_view_all'), function($q) {
                 if (auth()->user()->can('customers_all_view_area')) {
@@ -2054,7 +2059,7 @@ class CustomerController extends Controller
     {
         $baseQuery = Customer::query()
             ->where('service_status', 'free_home')
-            ->whereNotIn('status', ['terminated', 'canceled'])
+            ->excludeTerminatedAndPencabutan()
             ->when(auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('customers_all_view_all'), function($q) {
                 if (auth()->user()->can('customers_all_view_area')) {
                     $q->whereIn('area_id', auth()->user()->getAccessibleAreaIds());
@@ -2989,6 +2994,7 @@ class CustomerController extends Controller
 
         // 1. Antrean Menunggu Aktivasi Reguler (status installing & sudah diaudit)
         $waitingQuery = Customer::query()
+            ->excludeTerminatedAndPencabutan()
             ->where('status', 'installing')
             ->where('is_audited', true)
             ->notPureReseller();
@@ -3002,12 +3008,14 @@ class CustomerController extends Controller
                   ->orWhere('status', 'active');
             })
             ->whereNotIn('status', ['installing', 'terminated', 'canceled'])
+            ->excludeTerminatedAndPencabutan()
             ->notPureReseller();
         $applyAreaScope($historyQuery);
         \App\Services\DataPrivacyMaskingService::applyCustomerFilter($historyQuery, 'customers.id', null, 'activation');
 
         // 3. Khusus Reseller Voucher (menunggu aktivasi atau riwayat aktivasi reseller)
         $resellerQuery = Customer::query()
+            ->excludeTerminatedAndPencabutan()
             ->where('is_reseller', true)
             ->whereIn('status', ['installing', 'active']);
         $applyAreaScope($resellerQuery);

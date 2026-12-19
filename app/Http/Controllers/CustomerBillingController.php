@@ -331,7 +331,12 @@ class CustomerBillingController extends Controller
                               ->orWhere('billing_type', 'prorata');
                       });
                 })
-                ->whereHas('customer', fn($c) => $c->where('status', '!=', 'terminated')->whereNotIn('service_status', ['gratis', 'free_home']));
+                ->whereHas('customer', function ($c) use ($tabType) {
+                    $c->whereNotIn('service_status', ['gratis', 'free_home']);
+                    if ($tabType !== 'paid') {
+                        $c->excludeTerminatedAndPencabutan();
+                    }
+                });
 
             // Terapkan filter Bulan / Periode (default: Sudah Lunas = bulan berjalan, tab lain = semua tunggakan aktif)
             $this->applyPeriodFilter($q, $tabType, $periodInfo, $hasManualDate);

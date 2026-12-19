@@ -72,6 +72,7 @@ class NetworkMapController extends Controller
     private function mapCustomers(User $user): Builder
     {
         $mapQuery = DataScopeService::applyCustomerScope(Customer::query(), $user)
+            ->excludeTerminatedAndPencabutan()
             ->whereNotNull('latitude')->whereNotNull('longitude')
             ->where('latitude', '!=', 0)->where('longitude', '!=', 0);
 
@@ -112,7 +113,7 @@ class NetworkMapController extends Controller
         $isAdmin = $user && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin');
         $scopeKey = $isAdmin ? 'all' : ('u' . $user->id);
         $maskKey = \App\Services\DataPrivacyMaskingService::isEnabledForUser($user, 'network_map') ? 'm1' : 'm0';
-        $mapCacheKey = "network_map_v1_c{$companyKey}_{$scopeKey}_{$maskKey}";
+        $mapCacheKey = "network_map_v2_c{$companyKey}_{$scopeKey}_{$maskKey}";
 
         if (!$request->boolean('refresh') && Cache::has($mapCacheKey)) {
             $cached = Cache::get($mapCacheKey);

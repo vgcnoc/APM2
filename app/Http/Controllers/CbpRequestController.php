@@ -414,12 +414,19 @@ class CbpRequestController extends Controller
         // Stop Permanen the customer
         if ($customer->status !== 'terminated') {
             \App\Services\AffiliateService::handleEarlyTerminationPenalty($customer, now()->toDateString());
-            $customer->update(['status' => 'terminated']);
+            $customer->update([
+                'status' => 'terminated',
+                'cancel_date' => $customer->cancel_date ?: now()->toDateString(),
+                'cancel_reason' => $customer->cancel_reason ?: ($validated['reason'] ?? 'Request Pencabutan Perangkat (CBP)'),
+            ]);
             $radius->guard(fn($r) => $r->syncCustomer($customer));
             $accounts = $radius->customerAccounts($customer);
             foreach (array_keys($accounts) as $username) {
                 $radius->guard(fn($r) => $r->disconnect($username));
             }
+        } elseif (!empty($customer->billing_isolated_at) || !empty($customer->suspend_start) || !empty($customer->suspend_end)) {
+            $customer->clearTransientSuspensionFields();
+            $customer->saveQuietly();
         }
 
         $validated['created_by'] = auth()->id();

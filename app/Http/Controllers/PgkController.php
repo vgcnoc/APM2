@@ -163,8 +163,9 @@ class PgkController extends Controller
             'tickets' => $tickets,
             'counts' => $counts,
             'customers' => function () use ($user, $companyKey, $scopeKey) {
-                return \Illuminate\Support\Facades\Cache::remember("pgk_customers_dropdown_v1_c{$companyKey}_{$scopeKey}", 60, function () use ($user) {
-                    $customerQuery = Customer::whereIn('status', ['active', 'suspended', 'isolir', 'installing'])
+                return \Illuminate\Support\Facades\Cache::remember("pgk_customers_dropdown_v2_c{$companyKey}_{$scopeKey}", 60, function () use ($user) {
+                    $customerQuery = Customer::excludeTerminatedAndPencabutan()
+                        ->whereIn('status', ['active', 'suspended', 'isolir', 'installing'])
                         ->select('id', 'name', 'customer_code', 'phone', 'address', 'area_id', 'area', 'package_id', 'is_reseller')
                         ->with(['package:id,name', 'areaModel:id,name', 'ont:id,customer_id,serial_number,status,rx_power,odp_id', 'ont.odp:id,name']);
                     DataScopeService::applyCustomerScope($customerQuery, $user);

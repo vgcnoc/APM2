@@ -890,6 +890,7 @@ class ResellerClientController extends Controller
         }
 
         $customers = \App\Models\Customer::with(['package', 'areaModel'])
+            ->excludeTerminatedAndPencabutan()
             ->where(function ($q) use ($query) {
                 $q->where('customer_code', 'like', "%{$query}%")
                   ->orWhere('name', 'like', "%{$query}%")
@@ -1003,6 +1004,9 @@ class ResellerClientController extends Controller
         if (!$customer) {
             return back()->with('error', 'Data pelanggan untuk tagihan ini tidak ditemukan.');
         }
+        if ($customer->isInPencabutanOrTerminated()) {
+            return back()->with('error', 'Pelanggan sedang dalam status berhenti / progress pencabutan sehingga tagihan tidak dapat dibayar melalui loket.');
+        }
         $customer->loadMissing(['areaModel', 'package']);
 
         $resellerDisplayName = $this->resolveResellerDisplayName($reseller, $user);
@@ -1029,6 +1033,10 @@ class ResellerClientController extends Controller
             }
 
             $customer = \App\Models\Customer::whereKey($lockedInvoice->customer_id)->lockForUpdate()->firstOrFail();
+            if ($customer->isInPencabutanOrTerminated()) {
+                \Illuminate\Support\Facades\DB::rollBack();
+                return back()->with('error', 'Pelanggan sedang dalam status berhenti / progress pencabutan sehingga tagihan tidak dapat dibayar melalui loket.');
+            }
             $customer->loadMissing(['areaModel', 'package']);
             $wasIsolatedBefore = $customer->status === 'suspended'
                 || !empty($customer->billing_isolated_at);

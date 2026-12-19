@@ -47,7 +47,8 @@ class GenerateInvoices extends Command
         $dueDateTime = $isolationSchedule->forIssueDate($today, $isolationSettings)
             ->setTimezone($billingTimezone);
 
-        $customers = Customer::whereIn('status', ['active', 'suspended'])
+        $customers = Customer::excludeTerminatedAndPencabutan()
+            ->whereIn('status', ['active', 'suspended'])
             ->notPureReseller()
             ->whereNotIn('service_status', ['gratis', 'free_home'])
             ->with('package')

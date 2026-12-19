@@ -121,6 +121,7 @@ class NetworkRadarController extends Controller
         $today = Carbon::today()->toDateString();
 
         $customerQuery = Customer::select('id', 'name', 'customer_code', 'phone', 'latitude', 'longitude', 'address', 'is_reseller', 'status', 'service_status', 'area_id', 'area', 'package_id')
+            ->excludeTerminatedAndPencabutan()
             ->whereNotNull('latitude')
             ->whereNotNull('longitude')
             ->with([
@@ -157,9 +158,10 @@ class NetworkRadarController extends Controller
                     ->selectRaw('AVG(latitude) as avg_lat, AVG(longitude) as avg_lng, COUNT(*) as cnt')
                     ->first();
 
-                $custCount = Customer::where(function ($q) use ($a) {
-                    $q->where('area_id', $a->id)->orWhere('area', $a->name);
-                })->count();
+                $custCount = Customer::excludeTerminatedAndPencabutan()
+                    ->where(function ($q) use ($a) {
+                        $q->where('area_id', $a->id)->orWhere('area', $a->name);
+                    })->count();
 
                 $odcCount = Odc::where('area_id', $a->id)->count();
 
