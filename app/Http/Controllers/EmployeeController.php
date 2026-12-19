@@ -171,11 +171,72 @@ class EmployeeController extends Controller
         return response()->json($employee->load(['area', 'specialTeams']));
     }
 
+    private function authorizeEmployeeScope(?\App\Models\Employee $employee = null, ?int $targetAreaId = null): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            return;
+        }
+        $scopeLevel = \App\Services\DataScopeService::getScopeLevel($user, 'hr_employees');
+        if ($scopeLevel === 'all') {
+            return;
+        }
+        if ($scopeLevel === 'area') {
+            $accessibleAreas = array_map('intval', $user->getAccessibleAreaIds());
+            if ($employee && $employee->area_id && !in_array((int) $employee->area_id, $accessibleAreas, true)) {
+                abort(403, 'Anda tidak memiliki hak akses untuk mengubah data karyawan di luar area Anda.');
+            }
+            if ($targetAreaId && !in_array($targetAreaId, $accessibleAreas, true)) {
+                abort(403, 'Anda tidak memiliki hak akses untuk menempatkan karyawan di luar area Anda.');
+            }
+        } elseif ($scopeLevel === 'own') {
+            if (!$employee) {
+                abort(403, 'Anda hanya dapat mengelola data diri Anda sendiri.');
+            }
+            $isOwn = ($employee->email === $user->email)
+                || (!empty($user->phone) && $employee->phone === $user->phone)
+                || (strcasecmp((string) $employee->name, (string) $user->name) === 0);
+            if (!$isOwn) {
+                abort(403, 'Anda hanya memiliki hak akses untuk data diri Anda sendiri.');
+            }
+        }
+    }
+
+    private function findLinkedUserForEmployee(\App\Models\Employee $employee): ?\App\Models\User
+    {
+        $email = strtolower(trim((string) ($employee->email ?? '')));
+        if ($email !== '') {
+            $user = \App\Models\User::forCurrentCompany()
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$email])
+                ->first();
+            if ($user) {
+                return $user;
+            }
+        }
+        $phone = trim((string) ($employee->phone ?? ''));
+        if ($phone !== '') {
+            $user = \App\Models\User::forCurrentCompany()
+                ->where('phone', $phone)
+                ->first();
+            if ($user) {
+                return $user;
+            }
+        }
+        $name = strtolower(trim((string) ($employee->name ?? '')));
+        if ($name !== '') {
+            return \App\Models\User::forCurrentCompany()
+                ->whereRaw('LOWER(TRIM(name)) = ?', [$name])
+                ->first();
+        }
+        return null;
+    }
+
     public function store(Request $request)
     {
         if (auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('hr_employees_create')) {
             abort(403, 'Anda tidak memiliki hak akses untuk menambah data karyawan.');
         }
+        $this->authorizeEmployeeScope(null, $request->filled('area_id') ? (int) $request->input('area_id') : null);
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -263,6 +324,7 @@ class EmployeeController extends Controller
         if (auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('hr_employees_update') && !auth()->user()->can('hr_employees_edit')) {
             abort(403, 'Anda tidak memiliki hak akses untuk memperbarui data karyawan.');
         }
+        $this->authorizeEmployeeScope($employee, $request->filled('area_id') ? (int) $request->input('area_id') : null);
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -440,6 +502,28 @@ class EmployeeController extends Controller
             if ($request->filled('employee_type')) {
                 $query->where('employee_type', $request->employee_type);
             }
+            $statusFilter = $request->input('status', 'active');
+            if ($statusFilter === 'active') {
+                $query->where(function ($q) {
+                    $q->where('status', 'active')->orWhereNull('status');
+                });
+            } elseif ($statusFilter === 'resigned') {
+                $query->where('status', 'resigned');
+            }
+            if ($request->filled('tenure')) {
+                $today = \Carbon\Carbon::now()->startOfDay();
+                if ($request->tenure === 'senior') {
+                    $query->whereNotNull('join_date')->where('join_date', '<=', $today->copy()->subYears(3));
+                } elseif ($request->tenure === 'middle') {
+                    $query->whereNotNull('join_date')->whereBetween('join_date', [$today->copy()->subYears(3), $today->copy()->subYear()]);
+                } elseif ($request->tenure === 'junior') {
+                    $query->whereNotNull('join_date')->whereBetween('join_date', [$today->copy()->subYear(), $today->copy()->subMonths(3)]);
+                } elseif ($request->tenure === 'new') {
+                    $query->whereNotNull('join_date')->where('join_date', '>=', $today->copy()->subMonths(3));
+                } elseif ($request->tenure === 'unset') {
+                    $query->whereNull('join_date');
+                }
+            }
         }
 
         $employees = $query->get();
@@ -476,6 +560,7 @@ class EmployeeController extends Controller
         if (auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('hr_employees_resign') && !auth()->user()->can('hr_employees_update')) {
             return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk memproses karyawan resign.');
         }
+        $this->authorizeEmployeeScope($employee);
 
         $validated = $request->validate([
             'resign_date' => 'required|date',
@@ -493,10 +578,10 @@ class EmployeeController extends Controller
                 'resign_notes' => $validated['resign_notes'] ?? null,
             ]);
 
-            // Deactivate associated User login
+            // Deactivate associated User login (match email case-insensitive, phone, atau nama)
             $deactivateUser = $validated['deactivate_user'] ?? true;
-            if ($deactivateUser && !empty($employee->email)) {
-                $user = \App\Models\User::where('email', $employee->email)->first();
+            if ($deactivateUser) {
+                $user = $this->findLinkedUserForEmployee($employee);
                 if ($user && $user->id !== auth()->id() && !$user->hasRole('admin')) {
                     $user->update([
                         'is_active' => false,
@@ -504,6 +589,9 @@ class EmployeeController extends Controller
                     ]);
                 }
             }
+
+            // Lepas dari keanggotaan Tim Khusus agar tidak muncul di matriks presensi khusus
+            \App\Models\SpecialTeamMember::where('employee_id', $employee->id)->delete();
 
             // Clean upcoming work schedules
             $cleanSchedules = $validated['clean_schedules'] ?? true;
@@ -522,6 +610,7 @@ class EmployeeController extends Controller
         if (auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('hr_employees_reactivate') && !auth()->user()->can('hr_employees_update')) {
             return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk mengaktifkan kembali karyawan.');
         }
+        $this->authorizeEmployeeScope($employee);
 
         \DB::transaction(function () use ($employee, $request) {
             $employee->update([
@@ -532,13 +621,11 @@ class EmployeeController extends Controller
             ]);
 
             // Reactivate user if exists
-            if (!empty($employee->email)) {
-                $user = \App\Models\User::where('email', $employee->email)->first();
-                if ($user) {
-                    $user->update([
-                        'is_active' => true,
-                    ]);
-                }
+            $user = $this->findLinkedUserForEmployee($employee);
+            if ($user) {
+                $user->update([
+                    'is_active' => true,
+                ]);
             }
         });
 

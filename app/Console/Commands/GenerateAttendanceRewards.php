@@ -70,17 +70,36 @@ class GenerateAttendanceRewards extends Command
 
         $this->info("Memproses sinkronisasi data presensi & jadwal untuk periode: {$month} ({$monthStart->format('d M Y')} s/d {$monthEnd->format('d M Y')})");
 
-        // 1. Sinkronisasi seluruh potongan absensi otomatis per tanggal dan per kejadian
-        $syncRes = AttendanceCalculatorService::syncMonthlyToPayroll($month);
-        $totalDeductionsCount = (int) ($syncRes['synced_deductions_count'] ?? ($syncRes['synced_deductions'] ?? 0));
+        $companyIds = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('companies')) {
+                $companyIds = \App\Models\Company::where('status', 'active')->pluck('id')->map(fn ($id) => (int) $id)->all();
+            }
+        } catch (\Throwable $ignored) {}
+        if (empty($companyIds)) {
+            $companyIds = [1];
+        }
 
-        // 2. Sinkronisasi seluruh Reward Absen Terbaik secara kanonik (Global, Per Cabang, Maintenance, Tim Khusus)
+        $totalDeductionsCount = 0;
         $totalRewardsCount = 0;
-        if ($isRewardEnabled && !$monthEnd->copy()->endOfDay()->isFuture()) {
-            $rewardRes = AttendanceCalculatorService::syncBestAttendanceRewardsToPayroll($month, null, null);
-            $totalRewardsCount = (int) ($rewardRes['synced_count'] ?? 0);
-            if (!empty($rewardRes['message'])) {
-                $this->info($rewardRes['message']);
+
+        foreach ($companyIds as $companyId) {
+            app()->instance('forced_company_id', $companyId);
+            try {
+                // 1. Sinkronisasi seluruh potongan absensi otomatis per tanggal dan per kejadian (terisolasi per company)
+                $syncRes = AttendanceCalculatorService::syncMonthlyToPayroll($month);
+                $totalDeductionsCount += (int) ($syncRes['synced_deductions_count'] ?? ($syncRes['synced_deductions'] ?? 0));
+
+                // 2. Sinkronisasi seluruh Reward Absen Terbaik secara kanonik per company (Global, Per Cabang, Maintenance, Tim Khusus)
+                if ($isRewardEnabled && !$monthEnd->copy()->endOfDay()->isFuture()) {
+                    $rewardRes = AttendanceCalculatorService::syncBestAttendanceRewardsToPayroll($month, null, null);
+                    $totalRewardsCount += (int) ($rewardRes['synced_count'] ?? 0);
+                    if (!empty($rewardRes['message'])) {
+                        $this->info("[Company #{$companyId}] {$rewardRes['message']}");
+                    }
+                }
+            } finally {
+                app()->forgetInstance('forced_company_id');
             }
         }
 

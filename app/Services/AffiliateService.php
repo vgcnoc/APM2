@@ -196,10 +196,23 @@ class AffiliateService
 
     public static function usesAffiliatePortal(Request $request): bool
     {
-        return $request->user() && (
-            $request->session()->get('login_portal') === 'affiliate'
-            || in_array(strtolower(trim((string) $request->user()->role)), ['sales', 'affiliate'], true)
-        );
+        $user = $request->user();
+        if (!$user) {
+            return false;
+        }
+        $portal = $request->session()->get('login_portal');
+        if ($portal === 'affiliate') {
+            return true;
+        }
+        $role = strtolower(trim((string) $user->role));
+        if ($role === 'affiliate') {
+            return true;
+        }
+        // Karyawan dengan role 'sales' yang login melalui portal staf tetap dapat mengakses panel staf
+        if ($role === 'sales' && $portal !== 'staff') {
+            return true;
+        }
+        return false;
     }
 
     /**

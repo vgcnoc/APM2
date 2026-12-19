@@ -306,10 +306,11 @@ class UserController extends Controller
 
         // Sinkronisasi 2 arah ke Data Karyawan (Employee) jika user ini adalah staf/karyawan
         if ($validated['role'] !== 'customer') {
-            $emp = Employee::where('email', $oldEmail)
-                ->orWhere('email', $user->email)
-                ->orWhereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $oldName))])
-                ->first();
+            $emp = Employee::where(function ($q) use ($oldEmail, $user, $oldName) {
+                $q->where('email', $oldEmail)
+                  ->orWhere('email', $user->email)
+                  ->orWhereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $oldName))]);
+            })->first();
 
             if ($emp) {
                 $empUpdate = [

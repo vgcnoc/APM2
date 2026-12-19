@@ -42,47 +42,81 @@ class AutoEvaluateAttendance extends Command
 
         $this->info("Menjalankan Evaluasi Presensi Cerdas Periode: {$periodDetails['period_label']} ({$month})...");
 
-        // 1. Auto-evaluate absensi yang belum clock-out setelah batas waktu masing-masing shift (7 hari terakhir agar cron tertunda tetap tertangani)
-        $now = Carbon::now('Asia/Jakarta');
-        $lookbackStart = $today->copy()->subDays(7);
-        $attSettings = AttendanceCalculatorService::getAttendanceSettings();
+        $companyIds = [];
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('companies')) {
+                $companyIds = \App\Models\Company::where('status', 'active')->pluck('id')->map(fn ($id) => (int) $id)->all();
+            }
+        } catch (\Throwable $ignored) {}
+        if (empty($companyIds)) {
+            $companyIds = [1];
+        }
 
-        $missingOutCount = 0;
-        $unclosedAttendances = Attendance::with('shift')
-            ->whereBetween('date', [$lookbackStart->format('Y-m-d'), $today->format('Y-m-d')])
-            ->whereNotNull('clock_in')
-            ->whereNull('clock_out')
-            ->get();
+        $totalMissingOut = 0;
+        $totalEmployees = 0;
+        $totalPresent = 0;
+        $totalLate = 0;
+        $totalAlpha = 0;
+        $totalPenalty = 0;
 
-        foreach ($unclosedAttendances as $att) {
-            $deadlineCarbon = AttendanceCalculatorService::resolveCheckoutDeadline($att, $attSettings, null, 'Asia/Jakarta');
-            if ($now->greaterThan($deadlineCarbon)) {
-                $existingNotes = (string) ($att->notes ?? '');
-                if (!str_contains(strtolower($existingNotes), 'auto-closed')) {
-                    $deadlineLabel = $deadlineCarbon->format('H:i');
-                    $autoNote = "Auto-Closed oleh Sistem (Melewati batas checkout {$deadlineLabel} WIB)";
-                    $att->notes = trim($existingNotes) !== '' ? "{$existingNotes} | {$autoNote}" : $autoNote;
-                    $att->save();
+        foreach ($companyIds as $companyId) {
+            app()->instance('forced_company_id', $companyId);
+            try {
+                // 1. Auto-evaluate absensi yang belum clock-out setelah batas waktu masing-masing shift (7 hari terakhir agar cron tertunda tetap tertangani)
+                $now = Carbon::now('Asia/Jakarta');
+                $lookbackStart = $today->copy()->subDays(7);
+                $attSettings = AttendanceCalculatorService::getAttendanceSettings();
+
+                $missingOutCount = 0;
+                $unclosedAttendances = Attendance::with('shift')
+                    ->whereBetween('date', [$lookbackStart->format('Y-m-d'), $today->format('Y-m-d')])
+                    ->whereNotNull('clock_in')
+                    ->whereNull('clock_out')
+                    ->get();
+
+                foreach ($unclosedAttendances as $att) {
+                    $deadlineCarbon = AttendanceCalculatorService::resolveCheckoutDeadline($att, $attSettings, null, 'Asia/Jakarta');
+                    if ($now->greaterThan($deadlineCarbon)) {
+                        $existingNotes = (string) ($att->notes ?? '');
+                        if (!str_contains(strtolower($existingNotes), 'auto-closed')) {
+                            $deadlineLabel = $deadlineCarbon->format('H:i');
+                            $autoNote = "Auto-Closed oleh Sistem (Melewati batas checkout {$deadlineLabel} WIB)";
+                            $att->notes = trim($existingNotes) !== '' ? "{$existingNotes} | {$autoNote}" : $autoNote;
+                            $att->save();
+                        }
+                        $missingOutCount++;
+                    }
                 }
-                $missingOutCount++;
+                $totalMissingOut += $missingOutCount;
+
+                // 2. Kalkulasi Rekapitulasi Periode Awal s/d Akhir Bulan per Perusahaan
+                $employees = Employee::excludeTokoAndDemo()->where(function ($q) {
+                    $q->where('status', 'active')->orWhereNull('status');
+                })->get();
+
+                $attendances = Attendance::with('shift')->whereBetween('date', [$periodDetails['start_date'], $periodDetails['end_date']])->get();
+                $workSchedules = \App\Models\WorkSchedule::whereBetween('date', [$periodDetails['start_date'], $periodDetails['end_date']])->get();
+                $specialAtts = \App\Models\SpecialAttendance::with(['employee', 'team'])->whereBetween('date', [$periodDetails['start_date'], $periodDetails['end_date']])->get();
+                $recap = AttendanceCalculatorService::calculateMonthlyRecap($employees, $attendances, $periodDetails, $attSettings, $workSchedules, $specialAtts);
+
+                $totalEmployees += $employees->count();
+                $totalPresent += $recap->sum('total_present');
+                $totalLate += $recap->sum('total_late');
+                $totalAlpha += $recap->sum('total_alpha');
+                $totalPenalty += $recap->sum('estimated_penalty');
+
+                // 3. Opsional: Sinkronkan ke Payroll (terisolasi per company)
+                if ($this->option('sync-payroll')) {
+                    $this->info("[Company #{$companyId}] Menyinkronkan data potongan ke modul Penggajian (Payroll)...");
+                    $syncRes = AttendanceCalculatorService::syncMonthlyToPayroll($month);
+                    $this->info("[Company #{$companyId}] Sinkronisasi Selesai: {$syncRes['synced_deductions_count']} potongan untuk {$syncRes['affected_employees_count']} karyawan.");
+                }
+            } finally {
+                app()->forgetInstance('forced_company_id');
             }
         }
-        $this->info("Evaluasi Clock-Out (Berbasis Shift): {$missingOutCount} sesi melewati batas absen pulang.");
 
-        // 2. Kalkulasi Rekapitulasi Periode Awal s/d Akhir Bulan
-        $employees = Employee::excludeTokoAndDemo()->where(function ($q) {
-            $q->where('status', 'active')->orWhereNull('status');
-        })->get();
-
-        $attendances = Attendance::with('shift')->whereBetween('date', [$periodDetails['start_date'], $periodDetails['end_date']])->get();
-        $workSchedules = \App\Models\WorkSchedule::whereBetween('date', [$periodDetails['start_date'], $periodDetails['end_date']])->get();
-        $specialAtts = \App\Models\SpecialAttendance::with(['employee', 'team'])->whereBetween('date', [$periodDetails['start_date'], $periodDetails['end_date']])->get();
-        $recap = AttendanceCalculatorService::calculateMonthlyRecap($employees, $attendances, $periodDetails, $attSettings, $workSchedules, $specialAtts);
-
-        $totalPresent = $recap->sum('total_present');
-        $totalLate = $recap->sum('total_late');
-        $totalAlpha = $recap->sum('total_alpha');
-        $totalPenalty = $recap->sum('estimated_penalty');
+        $this->info("Evaluasi Clock-Out (Berbasis Shift): {$totalMissingOut} sesi melewati batas absen pulang.");
 
         $this->table(
             ['Metrik Presensi', 'Nilai'],
@@ -91,20 +125,13 @@ class AutoEvaluateAttendance extends Command
                 ['Total Hari Kalender', $periodDetails['total_calendar_days'] . ' Hari'],
                 ['Total Hari Kerja Sebulan', $periodDetails['total_work_days'] . ' Hari'],
                 ['Hari Kerja Berjalan', $periodDetails['elapsed_work_days'] . ' Hari'],
-                ['Total Karyawan Aktif', $employees->count() . ' Orang'],
+                ['Total Karyawan Aktif', $totalEmployees . ' Orang'],
                 ['Total Hadir', $totalPresent . ' Kali'],
                 ['Total Keterlambatan', $totalLate . ' Kali'],
                 ['Total Alpha (Otomatis)', $totalAlpha . ' Hari'],
                 ['Estimasi Total Penalti / Potongan', 'Rp ' . number_format($totalPenalty, 0, ',', '.')],
             ]
         );
-
-        // 3. Opsional: Sinkronkan ke Payroll
-        if ($this->option('sync-payroll')) {
-            $this->info("Menyinkronkan data potongan ke modul Penggajian (Payroll)...");
-            $syncRes = AttendanceCalculatorService::syncMonthlyToPayroll($month);
-            $this->info("Sinkronisasi Selesai: {$syncRes['synced_deductions_count']} potongan untuk {$syncRes['affected_employees_count']} karyawan.");
-        }
 
         Log::info("AutoEvaluateAttendance selesai untuk periode {$month}.", [
             'total_present' => $totalPresent,

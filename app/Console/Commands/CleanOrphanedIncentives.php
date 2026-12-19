@@ -45,6 +45,11 @@ class CleanOrphanedIncentives extends Command
         $totalNominal = 0;
 
         foreach ($pendingAuto as $inc) {
+            // PENGAMAN: insentif sistem (Target Market, Presensi, Tugas Luar, Reward, Tim Khusus, Affiliate) tidak terkait pelanggan
+            if (Incentive::isProtectedSystemIncentive($inc->reference_id, $inc->description)) {
+                continue;
+            }
+
             $matched = false;
 
             // 1. Cek reference_id (contoh: booking_cust_1177, survey_cust_1177, dll)

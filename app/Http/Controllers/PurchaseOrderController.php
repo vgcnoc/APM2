@@ -187,7 +187,9 @@ class PurchaseOrderController extends Controller
             $orderUserId = !empty($validated['order_user_id']) ? (int) $validated['order_user_id'] : auth()->id();
             $giverUserId = !empty($validated['giver_user_id']) 
                 ? (int) $validated['giver_user_id'] 
-                : \App\Models\User::where('role', 'toko')->orWhere('name', 'TOKO')->value('id');
+                : \App\Models\User::forCurrentCompany()->where(function ($q) {
+                    $q->where('role', 'toko')->orWhere('name', 'TOKO');
+                })->value('id');
 
             $orderUser = $orderUserId ? \App\Models\User::find($orderUserId) : null;
             $giverUser = $giverUserId ? \App\Models\User::find($giverUserId) : null;

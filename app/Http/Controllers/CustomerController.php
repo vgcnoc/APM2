@@ -6703,7 +6703,7 @@ class CustomerController extends Controller
             'package_id' => 'nullable|exists:internet_packages,id',
             'area_id' => 'nullable|exists:areas,id',
             'address' => 'nullable|string',
-            'phone' => 'nullable|string',
+            'phone' => 'nullable|string|max:50',
             'identity_photo' => 'nullable|file|mimes:jpeg,png,jpg,webp,heic|max:15360',
             'remove_identity_photo' => 'nullable',
         ], [
@@ -6769,7 +6769,7 @@ class CustomerController extends Controller
         if (!empty($validated['phone'])) {
             $rawPhone = trim($validated['phone']);
             if ($customer->user_id) {
-                User::where('id', $customer->user_id)->update(['phone' => $rawPhone]);
+                User::where('id', $customer->user_id)->update(['phone' => User::sanitizePhone($rawPhone)]);
                 Customer::where('user_id', $customer->user_id)->where('id', '!=', $customer->id)->update(['phone' => $rawPhone]);
             }
             if (!empty($customer->customer_code)) {

@@ -1633,6 +1633,8 @@ function executeBulkDelete() {
         search: search.value,
         area_id: filterArea.value,
         employee_type: filterType.value,
+        status: statusFilter.value,
+        tenure: filterTenure.value,
     }, {
         preserveScroll: true,
         onSuccess: () => {

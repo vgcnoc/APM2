@@ -195,6 +195,7 @@ class HandleInertiaRequests extends Middleware
                 'tax_bhp' => (float) \App\Models\Setting::get('tax_bhp', '0'),
                 'tax_uso' => (float) \App\Models\Setting::get('tax_uso', '0'),
             ],
+            'active_company_id' => fn () => session('active_company_id') ?: 'all',
             'current_company' => function () use ($request) {
                 $user = $request->user();
                 if (!$user) return null;

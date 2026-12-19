@@ -18,7 +18,7 @@ class TargetMarketController extends Controller
     /**
      * Periksa otorisasi hak akses pengguna secara ketat.
      */
-    private function checkAccess(?Request $request = null, string $permission = 'menu_target_market'): void
+    private function checkAccess(?Request $request = null, string|array $permission = 'menu_target_market'): void
     {
         $user = $request ? $request->user() : auth()->user();
         if (!$user) {
@@ -26,14 +26,22 @@ class TargetMarketController extends Controller
         }
 
         $isSuperAdmin = $user->isAdmin() || $user->hasRole('super-admin') || $user->hasRole('admin');
-        if (!$isSuperAdmin && !$user->can($permission) && !$user->can('target_market_manage')) {
+        $allowedPerms = is_array($permission) ? $permission : [$permission];
+        $hasPerm = false;
+        foreach ($allowedPerms as $p) {
+            if ($user->can($p)) {
+                $hasPerm = true;
+                break;
+            }
+        }
+        if (!$isSuperAdmin && !$hasPerm && !$user->can('target_market_manage')) {
             abort(403, 'Anda tidak memiliki hak akses untuk fitur Target Market ini.');
         }
     }
 
     public function index(Request $request): Response
     {
-        $this->checkAccess($request, 'menu_target_market');
+        $this->checkAccess($request, ['menu_target_market', 'payroll_tab_target']);
 
         $month = (int) $request->query('month', now()->month);
         $year = (int) $request->query('year', now()->year);
@@ -107,7 +115,7 @@ class TargetMarketController extends Controller
         // Master data untuk modal
         $areas = Area::select('id', 'name')->orderBy('name')->get();
         $packages = InternetPackage::select('id', 'name', 'price', 'speed_mbps')->orderBy('price')->get();
-        $employees = User::select('id', 'name', 'role')->orderBy('name')->get();
+        $employees = User::forCurrentCompany()->select('id', 'name', 'role')->orderBy('name')->get();
 
         return Inertia::render('TargetMarket/Index', [
             'month' => $month,

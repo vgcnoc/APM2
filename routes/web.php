@@ -103,7 +103,12 @@ Route::middleware(['auth'])->group(function () {
     // Switch kembali ke panel Admin / Staf untuk admin atau staf yang sedang login di portal mitra/pelanggan
     Route::get('/switch-portal/staff', function (\Illuminate\Http\Request $request) {
         $user = auth()->user();
-        $staffRoles = ['admin', 'super admin', 'superadmin', 'super-admin', 'dispatcher', 'auditor', 'management'];
+        $staffRoles = [
+            'admin', 'super admin', 'superadmin', 'super-admin',
+            'dispatcher', 'auditor', 'management', 'manager',
+            'noc', 'teknisi', 'teknisi-2', 'maintenance', 'kepala teknisi',
+            'cs', 'admin cs', 'finance', 'hrd', 'hrd & finance', 'operator', 'sales',
+        ];
         $userRole = strtolower(trim((string) ($user?->role ?? '')));
         $allowed = $user && (
             $user->isAdmin()
@@ -113,7 +118,7 @@ Route::middleware(['auth'])->group(function () {
         if (!$allowed) {
             abort(403);
         }
-        $request->session()->forget('login_portal');
+        $request->session()->put('login_portal', 'staff');
         return redirect()->route('dashboard');
     })->name('switch-portal.staff');
 
@@ -939,7 +944,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Master Kategori Pengeluaran & Pemasukan ──────────────────
-    Route::middleware(['permission:menu_settings_areas|menu_financial_reports|menu_reseller_reports'])->group(function () {
+    Route::middleware(['permission:menu_settings_areas|menu_income_categories|menu_expense_categories|menu_financial_reports|menu_reseller_reports'])->group(function () {
         Route::resource('settings/expense-categories', \App\Http\Controllers\ExpenseCategoryController::class)->except(['create', 'show', 'edit']);
         Route::post('settings/expense-categories/{expenseCategory}/update', [\App\Http\Controllers\ExpenseCategoryController::class, 'update'])->name('expense-categories.update.post');
         Route::post('settings/expense-categories/{expenseCategory}/delete', [\App\Http\Controllers\ExpenseCategoryController::class, 'destroy'])->name('expense-categories.destroy.post');
@@ -994,7 +999,7 @@ Route::middleware(['auth'])->group(function () {
         })->name('settings.api.token');
     });
 
-    Route::middleware(['role_or_permission:admin|super admin|superadmin|menu_settings_roles'])->group(function () {
+    Route::middleware(['role_or_permission:admin|super admin|superadmin|menu_settings_roles|menu_data_masking|menu_settings_resellers'])->group(function () {
         // Privasi Data & Masking Omset (juga dicek isHoldingSuperAdmin di controller)
         Route::get('/settings/data-masking', [\App\Http\Controllers\DataMaskingController::class, 'index'])->name('settings.data-masking.index');
         Route::post('/settings/data-masking', [\App\Http\Controllers\DataMaskingController::class, 'update'])->name('settings.data-masking.update');
@@ -1022,7 +1027,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Manajemen Role & Hak Akses ─────────────────────────────
-    Route::middleware(['role_or_permission:admin|super admin|superadmin|menu_settings_roles'])->group(function () {
+    Route::middleware(['role_or_permission:admin|super admin|superadmin|menu_settings_roles|menu_data_masking|menu_settings_resellers'])->group(function () {
         Route::resource('settings/roles', \App\Http\Controllers\RoleController::class)->except(['create', 'show', 'edit']);
         Route::post('settings/roles/{role}/update', [\App\Http\Controllers\RoleController::class, 'update'])->name('roles.update.post');
         Route::post('settings/roles/{role}/clone', [\App\Http\Controllers\RoleController::class, 'clone'])->name('roles.clone');

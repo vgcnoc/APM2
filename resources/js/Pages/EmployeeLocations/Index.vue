@@ -506,12 +506,15 @@ const getWhatsAppLink = (phone, name) => {
     return `https://wa.me/${clean}?text=Halo%20${encodeURIComponent(name)},%20kami%20menghubungi%20Anda%20dari%20kantor.`;
 };
 
+let leafletLib = null;
+
 // Initialize Leaflet Map
 const initMap = async () => {
     const container = document.getElementById('employee-tracking-map');
     if (!container || map) return;
 
     const L = await import('leaflet');
+    leafletLib = L;
     await import('leaflet/dist/leaflet.css');
 
     // Default center (Sirnajaya / area Sukabumi)
@@ -613,7 +616,7 @@ const renderEmployeeMarkers = (L) => {
                     </div>
                 </div>
                 <div style="display:flex; gap:4px;">
-                    ${emp.phone && emp.phone !== '-' ? `<a href="https://wa.me/${emp.phone.replace(/[^0-9]/g, '')}" target="_blank" style="flex:1; text-align:center; padding:4px 6px; background:#10b981; color:#fff; font-size:10px; font-weight:700; border-radius:6px; text-decoration:none;">WhatsApp</a>` : ''}
+                    ${emp.phone && emp.phone !== '-' ? `<a href="${getWhatsAppLink(emp.phone, emp.name)}" target="_blank" style="flex:1; text-align:center; padding:4px 6px; background:#10b981; color:#fff; font-size:10px; font-weight:700; border-radius:6px; text-decoration:none;">WhatsApp</a>` : ''}
                     <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" style="flex:1; text-align:center; padding:4px 6px; background:#6366f1; color:#fff; font-size:10px; font-weight:700; border-radius:6px; text-decoration:none;">Google Maps</a>
                 </div>
             </div>
@@ -644,8 +647,8 @@ const fitAllMarkers = () => {
         allLayers.push(officesLayer);
     }
 
-    if (allLayers.length > 0) {
-        const group = new (window.L || Object).featureGroup(
+    if (allLayers.length > 0 && leafletLib) {
+        const group = leafletLib.featureGroup(
             allLayers.flatMap(l => l.getLayers())
         );
         map.fitBounds(group.getBounds(), { padding: [50, 50], maxZoom: 16 });
@@ -684,7 +687,8 @@ const fetchLiveData = async () => {
             serverTime.value = res.data.server_time || serverTime.value;
 
             // Re-render markers on map
-            const L = await import('leaflet');
+            const L = leafletLib || await import('leaflet');
+            leafletLib = L;
             renderEmployeeMarkers(L);
         }
     } catch (e) {

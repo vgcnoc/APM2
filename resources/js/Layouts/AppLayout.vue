@@ -34,6 +34,21 @@
                 </button>
             </div>
 
+            <!-- Mobile Company Switcher for Super Admin Holding -->
+            <div v-if="sidebarOpen && $page.props.all_companies && $page.props.all_companies.length > 1" class="sm:hidden px-3.5 pt-3 pb-1 shrink-0">
+                <select
+                    :value="$page.props.active_company_id || 'all'"
+                    @change="switchCompanyHeader($event.target.value)"
+                    class="w-full text-xs font-bold bg-white dark:bg-gray-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-xl py-2 px-3 shadow-2xs focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                    title="Beralih Tampilan Mitra / Holding"
+                >
+                    <option value="all">🏢 Semua Mitra (Holding)</option>
+                    <option v-for="comp in $page.props.all_companies" :key="comp.id" :value="comp.id">
+                        {{ comp.is_holding ? '⭐ ' + comp.name + ' (Pusat)' : '🏢 ' + comp.name }}
+                    </option>
+                </select>
+            </div>
+
             <!-- Executive Command Search Bar -->
             <div v-if="sidebarOpen" class="px-3.5 pt-3 pb-2.5 shrink-0">
                 <div class="relative group/search">
@@ -475,7 +490,7 @@
                         <!-- Company Switcher for Super Admin Holding -->
                         <div v-if="$page.props.all_companies && $page.props.all_companies.length > 1" class="hidden sm:flex items-center">
                             <select 
-                                :value="$page.props.current_company?.id || 'all'" 
+                                :value="$page.props.active_company_id || 'all'" 
                                 @change="switchCompanyHeader($event.target.value)"
                                 class="text-xs font-bold bg-white dark:bg-gray-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-xl py-1.5 pl-2.5 pr-8 shadow-2xs hover:bg-indigo-50 focus:ring-2 focus:ring-indigo-500 cursor-pointer"
                                 title="Beralih Tampilan Mitra / Holding"
@@ -1499,7 +1514,7 @@ const menuItems = [
         label: 'Master Data',
         theme: 'violet',
         active: (url) => ['/master-data', '/internet-packages', '/vouchers/profiles', '/settings/areas', '/settings/income-categories', '/settings/expense-categories', '/positions', '/shifts', '/settings/master-fees', '/settings/payroll-categories'].some(path => (url || '').startsWith(path)),
-        permission: ['menu_internet_packages', 'menu_vouchers_profiles', 'menu_settings_areas', 'menu_income_categories', 'menu_expense_categories', 'menu_financial_reports', 'menu_hr_positions', 'menu_shifts', 'menu_master_fees', 'menu_payroll_categories'],
+        permission: ['menu_internet_packages', 'menu_vouchers_profiles', 'menu_settings_areas', 'menu_income_categories', 'menu_expense_categories', 'menu_financial_reports', 'menu_reseller_reports', 'menu_hr_positions', 'menu_shifts', 'menu_master_fees', 'menu_payroll_categories'],
     },
     {
         type: 'dropdown',

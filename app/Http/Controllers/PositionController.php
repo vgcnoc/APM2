@@ -46,6 +46,10 @@ class PositionController extends Controller
 
     public function store(Request $request)
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin() && !$user->hasRole('admin') && !$user->can('hr_positions_create')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menambah posisi/jabatan.');
+        }
         $activeCompanyId = Role::resolveActiveCompanyId();
 
         $validated = $request->validate([
@@ -73,6 +77,10 @@ class PositionController extends Controller
 
     public function update(Request $request, Position $position)
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin() && !$user->hasRole('admin') && !$user->can('hr_positions_edit')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk memperbarui posisi/jabatan.');
+        }
         $activeCompanyId = (int) ($position->company_id ?: Role::resolveActiveCompanyId());
 
         $validated = $request->validate([
@@ -138,6 +146,10 @@ class PositionController extends Controller
 
     public function destroy(Position $position)
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin() && !$user->hasRole('admin') && !$user->can('hr_positions_delete')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menghapus posisi/jabatan.');
+        }
         $activeCompanyId = (int) ($position->company_id ?: Role::resolveActiveCompanyId());
         $oldName = strtolower(trim($position->name));
         $position->delete();

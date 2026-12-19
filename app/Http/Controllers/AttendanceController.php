@@ -1549,7 +1549,10 @@ class AttendanceController extends Controller
 
         // CS -> Shift 1-CS
         if (str_contains($pos, 'cs') || str_contains($pos, 'customer service')) {
-            $shift = Shift::where('name', 'like', '%Shift 1-CS%')->orWhere('name', 'like', '%CS%')->first();
+            $shift = Shift::where(function ($q) {
+                $q->where('name', 'like', '%Shift 1-CS%')
+                  ->orWhere('name', 'like', '%CS%');
+            })->first();
             if ($shift) return $shift;
         }
 

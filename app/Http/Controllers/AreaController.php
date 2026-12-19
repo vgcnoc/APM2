@@ -159,12 +159,18 @@ class AreaController extends Controller
         $customersCount = $area->customers()->count();
         $odpsCount = $area->odps()->count();
         $usersCount = $area->users()->count();
+        $employeesCount = \App\Models\Employee::where('area_id', $area->id)->count();
+        $odcsCount = \App\Models\Odc::where('area_id', $area->id)->count();
+        $routersCount = \App\Models\Router::where('area_id', $area->id)->count();
 
-        if ($customersCount > 0 || $odpsCount > 0 || $usersCount > 0) {
+        if ($customersCount > 0 || $odpsCount > 0 || $usersCount > 0 || $employeesCount > 0 || $odcsCount > 0 || $routersCount > 0) {
             $details = [];
             if ($customersCount > 0) $details[] = "{$customersCount} pelanggan";
-            if ($odpsCount > 0) $details[] = "{$odpsCount} ODP";
+            if ($employeesCount > 0) $details[] = "{$employeesCount} karyawan";
             if ($usersCount > 0) $details[] = "{$usersCount} user/teknisi";
+            if ($odpsCount > 0) $details[] = "{$odpsCount} ODP";
+            if ($odcsCount > 0) $details[] = "{$odcsCount} ODC";
+            if ($routersCount > 0) $details[] = "{$routersCount} router";
 
             return redirect()->back()->with('error', "Area '{$area->name}' tidak dapat dihapus karena masih digunakan oleh " . implode(', ', $details) . '. Pindahkan data terkait terlebih dahulu sebelum menghapus.');
         }

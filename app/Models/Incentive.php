@@ -27,6 +27,34 @@ class Incentive extends Model
         return $this->belongsTo(Payroll::class);
     }
 
+    /**
+     * Prefix reference_id insentif sistem yang TIDAK terkait pelanggan
+     * (Target Market, Presensi, Tugas Luar, Reward Absensi Terbaik, Tim Khusus, Komisi Affiliate).
+     */
+    public const SYSTEM_REFERENCE_PREFIXES = [
+        'target_market_',
+        'attendance_',
+        'FIELD_DUTY_',
+        'ATT_',
+        'SPECIAL_',
+        'REWARD_',
+        'aff_',
+    ];
+
+    /**
+     * Apakah insentif ini insentif sistem yang wajib dilindungi dari pembersihan "tanpa pelanggan".
+     */
+    public static function isProtectedSystemIncentive(?string $referenceId, ?string $description = null): bool
+    {
+        $ref = (string) ($referenceId ?? '');
+        foreach (self::SYSTEM_REFERENCE_PREFIXES as $prefix) {
+            if (str_starts_with($ref, $prefix)) {
+                return true;
+            }
+        }
+        return str_contains((string) $description, '[Bonus Target Market]');
+    }
+
     protected static function booted(): void
     {
         static::creating(function (Incentive $incentive) {

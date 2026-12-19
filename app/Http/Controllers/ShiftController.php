@@ -33,7 +33,7 @@ class ShiftController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk membuka Master Shift Kerja.');
         }
 
-        $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
         if ($activeCompanyId !== 1 && Shift::count() === 0) {
             $holdingShifts = Shift::withoutGlobalScopes()->where('company_id', 1)->get();
             foreach ($holdingShifts as $hs) {
@@ -92,7 +92,7 @@ class ShiftController extends Controller
     {
         $this->authorizeManageShift();
 
-        $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',

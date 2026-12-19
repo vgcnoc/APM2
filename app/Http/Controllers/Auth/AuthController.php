@@ -185,7 +185,7 @@ class AuthController extends Controller
 
             // 4. Portal default / Staf & Tim
             $isAdmin = in_array($userRole, ['admin', 'superadmin', 'super admin', 'super-admin'], true)
-                || (method_exists($user, 'hasRole') && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->hasRole('superadmin')));
+                || (method_exists($user, 'hasRole') && ($user->hasRole('admin') || $user->hasRole('super admin') || $user->hasRole('superadmin') || $user->hasRole('super-admin')));
 
             // Verifikasi data karyawan di tabel employees berdasarkan email
             $hasEmployeeTable = \Illuminate\Support\Facades\Schema::hasTable('employees');

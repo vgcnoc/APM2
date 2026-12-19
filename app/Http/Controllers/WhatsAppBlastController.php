@@ -92,6 +92,9 @@ class WhatsAppBlastController extends Controller
      */
     public function logout()
     {
+        if (!auth()->user()?->isSuperAdmin()) {
+            abort(403, 'Hanya Super Admin Holding yang dapat memutus sesi WhatsApp Gateway.');
+        }
         $result = $this->waService->logout();
         return response()->json($result);
     }
@@ -101,6 +104,9 @@ class WhatsAppBlastController extends Controller
      */
     public function restart()
     {
+        if (!auth()->user()?->isSuperAdmin()) {
+            abort(403, 'Hanya Super Admin Holding yang dapat me-restart layanan WhatsApp Gateway.');
+        }
         $result = $this->waService->restart();
         return response()->json($result);
     }

@@ -1220,7 +1220,7 @@ class AttendanceCalculatorService
                     $earlyLeaveMinutes = max($earlyLeaveMinutes, $calcEarlyMins);
                 }
             }
-        } elseif (!$isDinasOrLembur && !$isDispensated && str_contains($notesLower, 'pulang lebih awal')) {
+        } elseif (!$isDinasOrLembur && !$isDispensated && ($att->status === 'early_leave' || str_contains($notesLower, 'pulang lebih awal'))) {
             $isEarlyLeave = true;
         }
 
@@ -2409,11 +2409,14 @@ class AttendanceCalculatorService
             });
             $totalMissingOut = $missingOutAtts->count() + $missingOutSpecials->count();
 
-            // 5. Pulang Cepat (Hanya untuk presensi reguler non-dinas luar / non-lembur yang melebihi toleransi pulang awal)
+            // 5. Pulang Cepat (Hanya untuk presensi reguler non-dinas luar / non-lembur yang melebihi toleransi pulang awal atau ditandai manual early_leave)
             $earlyTolerance = self::resolveEarlyLeaveTolerance();
             $earlyAtts = $empAtts->filter(function ($a) use ($earlyTolerance) {
                 if (in_array($a->attendance_type, ['dinas_luar', 'lembur'], true)) {
                     return false;
+                }
+                if ($a->status === 'early_leave') {
+                    return true;
                 }
                 $earlyMins = (int) ($a->early_leave_minutes ?? 0);
                 if ($earlyMins > $earlyTolerance) {
@@ -2477,17 +2480,46 @@ class AttendanceCalculatorService
                             $empElapsedWorkDays++;
                             $todayCountedInSchedule = true;
                         }
+
+                        // Jika jadwal eksplisit baru dimulai di pertengahan bulan (misal karena SK Mutasi),
+                        // tanggal sebelum $minScheduledDate tetap dihitung sesuai hari kerja standar Senin-Sabtu
+                        $minScheduledDate = $empSchedules->map(function ($s) {
+                            return is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
+                        })->min();
+                        if ($minScheduledDate && $minScheduledDate > $periodDetails['start_date']) {
+                            $preCursor = Carbon::parse($periodDetails['start_date'], 'Asia/Jakarta')->startOfDay();
+                            $minSchedCarbon = Carbon::parse($minScheduledDate, 'Asia/Jakarta')->startOfDay();
+                            $cutoffPreYmd = $periodDetails['effective_cutoff_date'] ?? $todayDate;
+                            while ($preCursor->lt($minSchedCarbon)) {
+                                if (!$preCursor->isSunday()) {
+                                    $empWorkDays++;
+                                    if ($preCursor->format('Y-m-d') <= $cutoffPreYmd) {
+                                        $empElapsedWorkDays++;
+                                    }
+                                }
+                                $preCursor->addDay();
+                            }
+                        }
                     } else {
-                        // Karyawan standar (Senin-Sabtu), kurangi jika ada jadwal OFF / Sakit / Izin
+                        // Karyawan standar (Senin-Sabtu), kurangi jadwal OFF / Sakit / Izin / Cuti yang jatuh pada hari kerja (bukan Minggu & bukan Alpha)
                         $offOrLeaveSchedules = $empSchedules->filter(function ($s) {
-                            return $s->status !== 'work' || empty($s->shift_id);
+                            $st = strtolower((string) ($s->status ?? ''));
+                            if ($st === 'work' && !empty($s->shift_id)) {
+                                return false;
+                            }
+                            if ($st === 'alpha') {
+                                return false;
+                            }
+                            $sDate = is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
+                            return !Carbon::parse($sDate, 'Asia/Jakarta')->isSunday();
                         });
 
                         $empWorkDays = max(0, $totalWorkDays - $offOrLeaveSchedules->count());
 
-                        $elapsedOffDaysCount = $offOrLeaveSchedules->filter(function ($s) use ($todayDate) {
+                        $cutoffYmdOff = $periodDetails['effective_cutoff_date'] ?? $todayDate;
+                        $elapsedOffDaysCount = $offOrLeaveSchedules->filter(function ($s) use ($cutoffYmdOff) {
                             $sDate = is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
-                            return $sDate <= $todayDate;
+                            return $sDate <= $cutoffYmdOff;
                         })->count();
                         $empElapsedWorkDays = max(0, $elapsedWorkDays - $elapsedOffDaysCount);
                     }
@@ -2916,6 +2948,7 @@ class AttendanceCalculatorService
                     $earlyTolSync = self::resolveEarlyLeaveTolerance();
                     $earlyAtts = $empAtts->filter(function ($a) use ($earlyTolSync) {
                         if (in_array($a->attendance_type, ['dinas_luar', 'lembur'], true)) return false;
+                        if ($a->status === 'early_leave') return true;
                         $earlyMins = (int) ($a->early_leave_minutes ?? 0);
                         if ($earlyMins > $earlyTolSync) return true;
                         return str_contains(strtolower($a->notes ?? ''), 'pulang lebih awal');

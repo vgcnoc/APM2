@@ -74,8 +74,8 @@ class SettingController extends Controller
             ['url' => '/internet-packages', 'perms' => ['menu_internet_packages']],
             ['url' => '/vouchers/profiles', 'perms' => ['menu_vouchers_profiles'], 'module_ok' => $hasVouchersModule],
             ['url' => '/settings/areas', 'perms' => ['menu_settings_areas']],
-            ['url' => '/settings/income-categories', 'perms' => ['menu_income_categories', 'menu_settings_areas', 'menu_financial_reports']],
-            ['url' => '/settings/expense-categories', 'perms' => ['menu_expense_categories', 'menu_settings_areas', 'menu_financial_reports']],
+            ['url' => '/settings/income-categories', 'perms' => ['menu_income_categories', 'menu_settings_areas', 'menu_financial_reports', 'menu_reseller_reports']],
+            ['url' => '/settings/expense-categories', 'perms' => ['menu_expense_categories', 'menu_settings_areas', 'menu_financial_reports', 'menu_reseller_reports']],
             ['url' => '/positions', 'perms' => ['menu_hr_positions']],
             ['url' => '/shifts', 'perms' => ['menu_shifts']],
             ['url' => '/settings/master-fees', 'perms' => ['menu_master_fees']],
@@ -100,6 +100,26 @@ class SettingController extends Controller
         if (!$user || !$user->isSuperAdmin()) {
             abort(403, $message);
         }
+    }
+
+    /**
+     * Izinkan Super Admin Holding atau pemegang izin resmi Holding (cegah Mitra membaca/menimpa settings global Holding).
+     */
+    protected function authorizeHoldingSettingPermission(string $permission, string $message): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(403, $message);
+        }
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        $isHoldingContext = ($activeCompanyId === 1);
+        if ($user->isSuperAdmin() && $isHoldingContext) {
+            return;
+        }
+        if ($isHoldingContext && ($user->hasRole('admin') || $user->can($permission))) {
+            return;
+        }
+        abort(403, $message);
     }
 
     public function branding()
@@ -153,6 +173,10 @@ class SettingController extends Controller
 
     public function billing()
     {
+        $this->authorizeHoldingSettingPermission(
+            'menu_settings_billing',
+            'Konfigurasi Billing & Payment Gateway hanya tersedia pada tampilan Holding Pusat.'
+        );
         return Inertia::render('Settings/Billing', [
             'billing_cycle' => Setting::get('billing_cycle', 'anniversary'),
             'billing_type' => Setting::get('billing_type', 'prabayar'),
@@ -185,7 +209,10 @@ class SettingController extends Controller
 
     public function payroll()
     {
-        $this->authorizeSuperAdmin('Hanya Super Admin Holding yang dapat melihat pengaturan gaji & disbursement.');
+        $this->authorizeHoldingSettingPermission(
+            'menu_settings_payroll',
+            'Pengaturan gaji & disbursement hanya dapat diakses oleh admin/staf Holding yang berwenang.'
+        );
         return Inertia::render('Settings/Payroll', [
             'payroll_cutoff_date' => Setting::get('payroll_cutoff_date', '1'),
             'payroll_payment_date' => Setting::get('payroll_payment_date', Setting::get('payroll_disbursement_date', '13')),
@@ -215,7 +242,10 @@ class SettingController extends Controller
 
     public function updatePayroll(Request $request)
     {
-        $this->authorizeSuperAdmin('Hanya Super Admin Holding yang dapat mengubah pengaturan gaji & disbursement.');
+        $this->authorizeHoldingSettingPermission(
+            'menu_settings_payroll',
+            'Pengaturan gaji & disbursement hanya dapat diubah oleh admin/staf Holding yang berwenang.'
+        );
         $request->validate([
             'payroll_cutoff_date' => 'required|integer|min:1|max:28',
             'payroll_payment_date' => 'required|integer|min:1|max:28',
@@ -351,7 +381,10 @@ class SettingController extends Controller
 
     public function attendance()
     {
-        $this->authorizeSuperAdmin('Hanya Super Admin Holding yang dapat melihat pengaturan absensi & penalti.');
+        $this->authorizeHoldingSettingPermission(
+            'menu_settings_attendance',
+            'Pengaturan absensi & penalti hanya dapat diakses oleh admin/staf Holding yang berwenang.'
+        );
         return Inertia::render('Settings/Attendance', [
             'settings' => [
                 'attendance_late_enabled' => Setting::get('attendance_late_enabled', '1') === '1',
@@ -457,7 +490,10 @@ class SettingController extends Controller
 
     public function updateAttendance(Request $request)
     {
-        $this->authorizeSuperAdmin('Hanya Super Admin Holding yang dapat mengubah pengaturan absensi & penalti.');
+        $this->authorizeHoldingSettingPermission(
+            'menu_settings_attendance',
+            'Pengaturan absensi & penalti hanya dapat diubah oleh admin/staf Holding yang berwenang.'
+        );
         $request->validate([
             'attendance_late_enabled' => 'nullable|boolean',
             'attendance_late_amount' => 'required|numeric|min:0',
@@ -753,10 +789,13 @@ class SettingController extends Controller
         ]);
 
         $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
-        $isSuperAdmin = auth()->user()?->isSuperAdmin() ?? false;
-        if ($activeCompanyId > 1 && !$isSuperAdmin) {
-            abort(403, 'Hanya Super Admin Holding yang dapat mengubah konfigurasi billing pusat.');
+        if ($activeCompanyId > 1) {
+            return back()->with('error', 'Pengaturan Billing Pusat bersifat global. Silakan beralih ke tampilan Holding (Pusat) terlebih dahulu untuk mengubahnya.');
         }
+        $this->authorizeHoldingSettingPermission(
+            'menu_settings_billing',
+            'Anda tidak memiliki hak akses untuk mengubah konfigurasi billing pusat.'
+        );
 
         if ($request->has('billing_cycle')) {
             Setting::set('billing_cycle', $request->billing_cycle);
@@ -984,9 +1023,7 @@ class SettingController extends Controller
         $isBranch = $activeCompany && !$activeCompany->is_holding;
 
         if ($isBranch) {
-            if ($request->filled('app_theme')) {
-                Setting::set('app_theme', $request->input('app_theme'));
-            }
+            // Cabang/Mitra hanya memperbarui profil perusahaannya sendiri (jangan menimpa setting global Holding)
             $branchUpdate = [];
             if ($request->has('company_name')) {
                 $compName = trim((string) ($request->company_name ?? ''));

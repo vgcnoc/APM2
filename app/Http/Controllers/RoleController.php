@@ -264,7 +264,15 @@ class RoleController extends Controller
             return redirect()->back()->with('success', "Role Admin terkunci permanen dengan akses penuh.");
         }
 
-        $role->update(['name' => $request->name]);
+        $oldRoleName = strtolower(trim((string) $role->name));
+        $newRoleName = trim((string) $request->name);
+        $role->update(['name' => $newRoleName]);
+
+        if ($oldRoleName !== strtolower($newRoleName)) {
+            $role->users()
+                ->whereRaw('LOWER(TRIM(role)) = ?', [$oldRoleName])
+                ->update(['role' => strtolower($newRoleName)]);
+        }
 
         // PENTING: hanya sinkronkan izin jika payload benar-benar mengirim daftar izin.
         if ($request->exists('permissions') && is_array($request->input('permissions'))) {
@@ -293,6 +301,11 @@ class RoleController extends Controller
         $cId = Role::resolveActiveCompanyId();
         $activeComp = \App\Models\Company::find($cId);
         $isMitra = $cId > 1 || ($activeComp && !$activeComp->is_holding);
+
+        $roleCompanyId = (int) ($role->company_id ?: 1);
+        if ($roleCompanyId !== $cId) {
+            abort(403, 'Anda tidak dapat menduplikasi role milik perusahaan lain.');
+        }
 
         if ($targetName === strtolower($role->name)) {
             return redirect()->back()->with('error', "Nama role tujuan tidak boleh sama persis dengan role sumber.");
@@ -460,6 +473,8 @@ class RoleController extends Controller
         }
 
         $role->delete();
+        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        \Illuminate\Support\Facades\Cache::put('inertia_rbac_ver', time(), 86400);
 
         return redirect()->back()->with('success', "Role berhasil dihapus.");
     }

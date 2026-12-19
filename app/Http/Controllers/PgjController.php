@@ -511,7 +511,9 @@ class PgjController extends Controller
             'tickets' => $tickets,
             'areas' => $areas,
             'counts' => $counts,
-            'materials' => \App\Models\Material::where('is_active', true)->orWhereNull('is_active')->orderBy('name')->get(['id', 'name', 'unit', 'category']),
+            'materials' => \App\Models\Material::where(function ($q) {
+                $q->where('is_active', true)->orWhereNull('is_active');
+            })->orderBy('name')->get(['id', 'name', 'unit', 'category']),
             'filters' => array_merge(
                 $request->only(['search', 'priority', 'segment_type', 'area_id', 'period', 'start_date', 'end_date']),
                 ['status' => $status]

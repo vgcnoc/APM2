@@ -332,7 +332,9 @@ class SpecialAttendanceController extends Controller
         $adminMatrix = [];
         foreach ($teamMembers as $member) {
             $emp = $member->employee;
-            if (!$emp) continue;
+            if (!$emp || $emp->status === 'resigned' || (method_exists($emp, 'isExemptFromAttendanceAndPayroll') && $emp->isExemptFromAttendanceAndPayroll())) {
+                continue;
+            }
 
             $memberAtts = $adminAttendances->get($emp->id, collect());
             $presents = $memberAtts->whereNotNull('clock_in')->count();

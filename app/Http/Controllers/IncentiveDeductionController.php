@@ -96,8 +96,8 @@ class IncentiveDeductionController extends Controller
                     $q->where('status', 'pending')->orWhereNull('status');
                 });
             } elseif ($effectiveStatus === 'disbursed') {
-                $incentivesQuery->whereIn('status', ['disbursed', 'approved', 'paid']);
-                $deductionsQuery->whereIn('status', ['disbursed', 'approved', 'paid']);
+                $incentivesQuery->whereIn('status', ['disbursed', 'approved', 'paid', 'applied']);
+                $deductionsQuery->whereIn('status', ['disbursed', 'approved', 'paid', 'applied']);
             }
         }
 
@@ -196,7 +196,7 @@ class IncentiveDeductionController extends Controller
         } elseif ($tab === 'pending') {
             $allRecords = $allRecords->filter(fn($r) => $r['status'] === 'pending' || empty($r['status']));
         } elseif ($tab === 'disbursed') {
-            $allRecords = $allRecords->filter(fn($r) => in_array($r['status'], ['disbursed', 'approved', 'paid']));
+            $allRecords = $allRecords->filter(fn($r) => in_array($r['status'], ['disbursed', 'approved', 'paid', 'applied']));
         }
 
         $allRecords = $allRecords->sort(function ($a, $b) {
@@ -219,11 +219,11 @@ class IncentiveDeductionController extends Controller
         $countManual = $incentives->where('mode', 'Manual')->count() + $deductions->where('mode', 'Manual')->count();
         
         $countPending = $incentives->where('status', 'pending')->count() + $deductions->filter(fn($d) => $d['status'] === 'pending' || empty($d['status']))->count();
-        $countDisbursed = $incentives->filter(fn($i) => in_array($i['status'], ['disbursed', 'approved', 'paid']))->count()
-            + $deductions->filter(fn($d) => in_array($d['status'], ['disbursed', 'approved', 'paid']))->count();
+        $countDisbursed = $incentives->filter(fn($i) => in_array($i['status'], ['disbursed', 'approved', 'paid', 'applied']))->count()
+            + $deductions->filter(fn($d) => in_array($d['status'], ['disbursed', 'approved', 'paid', 'applied']))->count();
 
         $totalPendingIncentive = $incentives->where('status', 'pending')->sum('amount');
-        $totalDisbursedIncentive = $incentives->filter(fn($i) => in_array($i['status'], ['disbursed', 'approved', 'paid']))->sum('amount');
+        $totalDisbursedIncentive = $incentives->filter(fn($i) => in_array($i['status'], ['disbursed', 'approved', 'paid', 'applied']))->sum('amount');
 
         $perPage = 15;
         $page = \Illuminate\Pagination\Paginator::resolveCurrentPage() ?: 1;

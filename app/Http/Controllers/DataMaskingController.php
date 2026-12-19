@@ -38,8 +38,21 @@ class DataMaskingController extends Controller
 
         $settings = DataPrivacyMaskingService::getSettings();
         
-        $roles = Role::orderBy('name')->pluck('name')->toArray();
-        $users = User::select('id', 'name', 'email', 'role')
+        $cId = \App\Models\Role::resolveActiveCompanyId();
+        $roles = \App\Models\Role::where(function ($q) use ($cId) {
+                if ($cId === 1) {
+                    $q->where('company_id', 1)->orWhereNull('company_id');
+                } else {
+                    $q->where('company_id', $cId);
+                }
+            })
+            ->orderBy('name')
+            ->distinct()
+            ->pluck('name')
+            ->values()
+            ->toArray();
+        $users = User::forCurrentCompany()
+            ->select('id', 'name', 'email', 'role')
             ->orderBy('name')
             ->get();
 

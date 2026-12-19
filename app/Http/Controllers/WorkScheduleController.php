@@ -1039,7 +1039,7 @@ class WorkScheduleController extends Controller
             'description' => 'nullable|string|max:500',
         ]);
 
-        $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
         $validated['name'] = trim($validated['name']);
         $validated['company_id'] = $activeCompanyId;
         RosterPattern::create($validated);
@@ -1081,7 +1081,7 @@ class WorkScheduleController extends Controller
             'description' => 'nullable|string',
         ]);
 
-        $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
         $start = substr($validated['start_time'], 0, 5);
         $end = substr($validated['end_time'], 0, 5);
 

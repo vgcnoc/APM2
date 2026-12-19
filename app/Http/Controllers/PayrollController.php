@@ -18,7 +18,7 @@ class PayrollController extends Controller
     private function activeCompanyId(): int
     {
         $sessionId = session('active_company_id');
-        if ($sessionId) {
+        if ($sessionId && $sessionId !== 'all') {
             return (int) $sessionId;
         }
         return (int) (auth()->user()?->company_id ?: 1);
@@ -30,12 +30,27 @@ class PayrollController extends Controller
         if (!$authUser) {
             abort(403);
         }
-        if (method_exists($authUser, 'isSuperAdmin') && $authUser->isSuperAdmin() && !session('active_company_id')) {
+        $isSuperAdmin = $authUser->isAdmin() || $authUser->hasRole('admin');
+        if ($isSuperAdmin && method_exists($authUser, 'isSuperAdmin') && $authUser->isSuperAdmin() && !session('active_company_id')) {
             return;
         }
         $targetCompanyId = (int) ($user->company_id ?: 1);
         if ($targetCompanyId !== $this->activeCompanyId()) {
             abort(403, 'Anda tidak memiliki akses ke data karyawan perusahaan lain.');
+        }
+
+        // Terapkan isolasi scope area / diri sendiri (selaras dengan index() dan disburseAll())
+        if (!$isSuperAdmin && !$authUser->can('payroll_view_all')) {
+            if ($authUser->can('payroll_view_area') && $authUser->area_id) {
+                $accessibleAreas = method_exists($authUser, 'getAccessibleAreaIds')
+                    ? $authUser->getAccessibleAreaIds()
+                    : [(int) $authUser->area_id];
+                if (!in_array((int) $user->area_id, array_map('intval', $accessibleAreas), true)) {
+                    abort(403, 'Anda tidak memiliki akses penggajian untuk karyawan di luar area Anda.');
+                }
+            } elseif ((int) $user->id !== (int) $authUser->id) {
+                abort(403, 'Anda hanya memiliki akses penggajian untuk data Anda sendiri.');
+            }
         }
     }
 
@@ -592,15 +607,14 @@ class PayrollController extends Controller
 
         $user->update($updateData);
 
-        // Sinkronkan ke data Employee HR jika ada
-        $emp = $user->employee ?: \App\Models\Employee::where('email', $user->email)
-            ->orWhere('name', $user->name)
-            ->orWhere(function($q) use ($user) {
-                if (!empty($user->phone)) {
-                    $q->where('phone', $user->phone);
-                }
-            })
-            ->first();
+        // Sinkronkan ke data Employee HR jika ada (bungkus orWhere agar CompanyScope tetap berlaku)
+        $emp = $user->employee ?: \App\Models\Employee::where(function ($q) use ($user) {
+            $q->where('email', $user->email)
+              ->orWhere('name', $user->name);
+            if (!empty($user->phone)) {
+                $q->orWhere('phone', $user->phone);
+            }
+        })->first();
         if ($emp) {
             $empUpdate = [];
             if ($request->has('base_salary')) {
@@ -1003,6 +1017,9 @@ class PayrollController extends Controller
         if (!$isSuperAdmin && !$authUser->can('payroll_view_all')) {
             if ($authUser->can('payroll_view_area') && $authUser->area_id) {
                 $usersQuery->where('area_id', $authUser->area_id);
+            } else {
+                // Tanpa scope semua/area: hanya boleh mencairkan gaji dirinya sendiri (selaras dengan index())
+                $usersQuery->where('id', $authUser->id);
             }
         }
         $users = $usersQuery->get();
@@ -1452,15 +1469,8 @@ class PayrollController extends Controller
         $totalNominal = 0;
 
         foreach ($pendingAuto as $inc) {
-            // PENGAMAN: Jangan pernah hapus insentif sistem Target Market, Presensi, Tugas Luar, atau Komisi Affiliate
-            $ref = (string) ($inc->reference_id ?? '');
-            if (str_starts_with($ref, 'target_market_')
-                || str_starts_with($ref, 'attendance_')
-                || str_starts_with($ref, 'FIELD_DUTY_')
-                || str_starts_with($ref, 'ATT_')
-                || str_starts_with($ref, 'SPECIAL_')
-                || str_starts_with($ref, 'aff_')
-                || str_contains($inc->description ?? '', '[Bonus Target Market]')) {
+            // PENGAMAN: Jangan pernah hapus insentif sistem (Target Market, Presensi, Tugas Luar, Reward Absensi, Tim Khusus, Affiliate)
+            if (Incentive::isProtectedSystemIncentive($inc->reference_id, $inc->description)) {
                 continue;
             }
 

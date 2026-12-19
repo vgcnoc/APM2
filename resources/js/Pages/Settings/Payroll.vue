@@ -546,7 +546,7 @@
                                         v-model="form.duitku_merchant_code" 
                                         placeholder="Contoh: D12345 atau kode merchant Anda" 
                                         class="w-full bg-slate-800/80 border border-slate-700 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 text-white rounded-xl px-4 py-2.5 text-xs font-mono shadow-sm transition-all"
-                                        required
+                                        :required="activeTab === 'duitku' && form.duitku_disbursement_enabled"
                                     />
                                     <p class="text-[11px] !text-slate-200 mt-1">Ditemukan di Dashboard Duitku &rarr; Profil Merchant / Proyek Anda.</p>
                                 </div>
@@ -578,7 +578,7 @@
                                             v-model="form.duitku_api_key" 
                                             placeholder="Masukkan Duitku API Key Anda..." 
                                             class="w-full bg-slate-800/80 border border-slate-700 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 text-white rounded-xl pl-4 pr-24 py-2.5 text-xs font-mono shadow-sm transition-all"
-                                            required
+                                            :required="activeTab === 'duitku' && form.duitku_disbursement_enabled"
                                         />
                                         <button 
                                             type="button" 

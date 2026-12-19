@@ -2640,7 +2640,10 @@ class DataMigrationService
         array &$runtimePackagesCache = []
     ): string
     {
-        $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
+        $sessionCompany = session('active_company_id');
+        $activeCompanyId = ($sessionCompany && $sessionCompany !== 'all')
+            ? (int) $sessionCompany
+            : (int) (auth()->user()?->company_id ?: 1);
 
         // 1. Resolve area flexibly
         $areaId = $data['area_id'] ?? null;
@@ -4039,7 +4042,10 @@ class DataMigrationService
 
         // Auto Create or Sync User Account
         if (!empty($data['create_user'])) {
-            $activeCompanyId = (int) (session('active_company_id') ?: (auth()->user()?->company_id ?: 1));
+            $sessionCompany = session('active_company_id');
+        $activeCompanyId = ($sessionCompany && $sessionCompany !== 'all')
+            ? (int) $sessionCompany
+            : (int) (auth()->user()?->company_id ?: 1);
             $user = User::forCurrentCompany()->whereRaw('LOWER(email) = ?', [$email])->first();
             $initialPassword = !empty($data['initial_password']) ? $data['initial_password'] : 'password123';
             $mappedRole = !empty($data['position']) ? \App\Http\Controllers\EmployeeController::mapPositionToRole($data['position']) : 'cs';
