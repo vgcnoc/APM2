@@ -55,8 +55,11 @@ class CustomerReportController extends Controller
                   ->orWhereDate('issued_date', '<=', $endDate);
             })
             ->whereHas('customer', function($q) {
-                $q->whereNotIn('status', ['terminated', 'canceled'])
-                  ->whereNotIn('service_status', ['gratis', 'free_home']);
+                $q->where(function ($sq) {
+                    $sq->whereNull('status')->orWhereNotIn('status', ['terminated', 'canceled']);
+                })->where(function ($sq) {
+                    $sq->whereNull('service_status')->orWhereNotIn('service_status', ['gratis', 'free_home']);
+                });
             });
         $applyAreaFilter($piutangActiveQuery, 'customer');
 
@@ -76,7 +79,9 @@ class CustomerReportController extends Controller
             })
             ->whereHas('customer', function($q) {
                 $q->where('status', 'terminated')
-                  ->whereNotIn('service_status', ['gratis', 'free_home']);
+                  ->where(function ($sq) {
+                      $sq->whereNull('service_status')->orWhereNotIn('service_status', ['gratis', 'free_home']);
+                  });
             });
         $applyAreaFilter($piutangTerminatedQuery, 'customer');
 

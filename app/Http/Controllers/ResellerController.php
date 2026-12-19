@@ -141,6 +141,10 @@ class ResellerController extends Controller
      */
     public function update(Request $request, Reseller $reseller)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('resellers_edit')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengubah data kemitraan reseller.');
+        }
+
         $validated = $request->validate([
             'outlet_name' => 'nullable|string|max:120',
             'balance' => 'numeric|min:0',
@@ -210,6 +214,10 @@ class ResellerController extends Controller
      */
     public function toggleTier(Reseller $reseller)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('resellers_edit')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengubah tier reseller.');
+        }
+
         $reseller->loadMissing(['customer', 'user']);
         $displayName = $reseller->outlet_name
             ?: ($reseller->customer?->name ?: ($reseller->user?->name ?: ('Reseller #' . $reseller->id)));
@@ -236,6 +244,10 @@ class ResellerController extends Controller
      */
     public function destroy(Reseller $reseller)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('resellers_delete')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menghapus / mencabut akses reseller.');
+        }
+
         DB::beginTransaction();
         try {
             $name = $reseller->customer?->name ?? $reseller->user?->name ?? ('Reseller #' . $reseller->id);
@@ -254,6 +266,10 @@ class ResellerController extends Controller
      */
     public function createAccount(Request $request, Reseller $reseller)
     {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('resellers_create') && !auth()->user()->can('resellers_edit')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk membuat akun login reseller.');
+        }
+
         $validated = $request->validate([
             'email' => 'required|email',
             'password' => 'required|string|min:6'

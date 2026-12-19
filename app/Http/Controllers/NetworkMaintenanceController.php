@@ -306,6 +306,14 @@ class NetworkMaintenanceController extends Controller
      */
     public function store(Request $request)
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin()
+            && !$user->can('network_maintenance_create')
+            && !$user->can('chronic_monitoring_schedule_maintenance')
+        ) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menambahkan kegiatan pemeliharaan jaringan.');
+        }
+
         if ($request->has('materials')) {
             $mats = $request->input('materials');
             if (is_string($mats)) {
@@ -847,6 +855,19 @@ class NetworkMaintenanceController extends Controller
      */
     public function destroy(NetworkMaintenance $maintenance)
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin()) {
+            if (!$user->can('network_maintenance_delete')) {
+                abort(403, 'Anda tidak memiliki hak akses untuk menghapus kegiatan pemeliharaan jaringan.');
+            }
+            if (!$user->can('operational_progress_view_all')) {
+                $accessibleAreaIds = array_map('intval', $user->getAccessibleAreaIds());
+                if ($maintenance->area_id && !in_array((int) $maintenance->area_id, $accessibleAreaIds, true)) {
+                    abort(403, 'Kegiatan pemeliharaan ini berada di luar wilayah akses Anda.');
+                }
+            }
+        }
+
         try {
             DB::beginTransaction();
 

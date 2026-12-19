@@ -540,10 +540,14 @@ Route::middleware(['auth'])->group(function () {
         Route::get('produk/check-duplicate', [\App\Http\Controllers\ProductController::class, 'checkDuplicate'])->name('produk.check-duplicate');
         Route::resource('produk', \App\Http\Controllers\ProductController::class)->except(['create', 'edit']);
     });
-    Route::get('order-toko/{id}/print', [\App\Http\Controllers\PurchaseOrderController::class, 'print'])->name('order-toko.print');
-    Route::resource('order-toko', \App\Http\Controllers\PurchaseOrderController::class)->except(['create', 'show', 'edit']);
-    Route::post('order-toko/{id}/send-ont', [\App\Http\Controllers\PurchaseOrderController::class, 'sendOnt'])->name('order-toko.send-ont');
-    Route::resource('stok-in-out', \App\Http\Controllers\StockInOutController::class)->only(['index', 'store', 'destroy']);
+    Route::middleware(['permission:menu_purchase_orders|purchase_orders_create|purchase_orders_send_ont|menu_materials'])->group(function () {
+        Route::get('order-toko/{id}/print', [\App\Http\Controllers\PurchaseOrderController::class, 'print'])->name('order-toko.print');
+        Route::resource('order-toko', \App\Http\Controllers\PurchaseOrderController::class)->except(['create', 'show', 'edit']);
+        Route::post('order-toko/{id}/send-ont', [\App\Http\Controllers\PurchaseOrderController::class, 'sendOnt'])->name('order-toko.send-ont');
+    });
+    Route::middleware(['permission:menu_material_transactions|menu_materials|material_transactions_create|materials_add_stock'])->group(function () {
+        Route::resource('stok-in-out', \App\Http\Controllers\StockInOutController::class)->only(['index', 'store', 'destroy']);
+    });
     Route::middleware(['permission:menu_warehouse_stocks|warehouse_stocks_edit|warehouse_stocks_delete|menu_materials'])->group(function () {
         Route::get('warehouse-stocks/print', [\App\Http\Controllers\WarehouseStockController::class, 'print'])->name('warehouse-stocks.print');
         Route::get('warehouse-stocks', [\App\Http\Controllers\WarehouseStockController::class, 'index'])->name('warehouse-stocks.index');
@@ -856,18 +860,20 @@ Route::middleware(['auth'])->group(function () {
     });
     
     // CBP / Cabut Perangkat
-    Route::get('cbp', [\App\Http\Controllers\CbpRequestController::class, 'index'])->name('cbp.index');
-    Route::get('cbp/jadwal', [\App\Http\Controllers\CbpRequestController::class, 'jadwal'])->name('cbp.jadwal');
-    Route::get('cbp/laporan', [\App\Http\Controllers\CbpRequestController::class, 'laporan'])->name('cbp.laporan');
-    Route::post('cbp', [\App\Http\Controllers\CbpRequestController::class, 'store'])->name('cbp.store');
-    Route::post('cbp/{cbp}/assign', [\App\Http\Controllers\CbpRequestController::class, 'assign'])->name('cbp.assign');
-    Route::post('cbp/{cbp}/reschedule', [\App\Http\Controllers\CbpRequestController::class, 'reschedule'])->name('cbp.reschedule');
-    Route::post('cbp/{cbp}/status', [\App\Http\Controllers\CbpRequestController::class, 'updateStatus'])->name('cbp.status');
-    Route::post('cbp/{cbp}/dispatch-schedule', [\App\Http\Controllers\CbpRequestController::class, 'dispatchToSchedule'])->name('cbp.dispatch-schedule');
-    Route::post('cbp/{cbp}/retract-schedule', [\App\Http\Controllers\CbpRequestController::class, 'retractFromSchedule'])->name('cbp.retract-schedule');
-    Route::post('cbp/{cbp}/cancel', [\App\Http\Controllers\CbpRequestController::class, 'cancel'])->name('cbp.cancel');
-    Route::delete('cbp/{cbp}', [\App\Http\Controllers\CbpRequestController::class, 'destroy'])->name('cbp.destroy');
-    Route::post('cbp/bulk-delete', [\App\Http\Controllers\CbpRequestController::class, 'bulkDestroy'])->name('cbp.bulk-destroy');
+    Route::middleware(['permission:menu_cbp|menu_cbp_jadwal|menu_cbp_laporan|cbp_manage|cbp_btn_request|cbp_btn_dispatch|cbp_btn_assign|cbp_btn_report'])->group(function () {
+        Route::get('cbp', [\App\Http\Controllers\CbpRequestController::class, 'index'])->name('cbp.index');
+        Route::get('cbp/jadwal', [\App\Http\Controllers\CbpRequestController::class, 'jadwal'])->name('cbp.jadwal');
+        Route::get('cbp/laporan', [\App\Http\Controllers\CbpRequestController::class, 'laporan'])->name('cbp.laporan');
+        Route::post('cbp', [\App\Http\Controllers\CbpRequestController::class, 'store'])->name('cbp.store');
+        Route::post('cbp/{cbp}/assign', [\App\Http\Controllers\CbpRequestController::class, 'assign'])->name('cbp.assign');
+        Route::post('cbp/{cbp}/reschedule', [\App\Http\Controllers\CbpRequestController::class, 'reschedule'])->name('cbp.reschedule');
+        Route::post('cbp/{cbp}/status', [\App\Http\Controllers\CbpRequestController::class, 'updateStatus'])->name('cbp.status');
+        Route::post('cbp/{cbp}/dispatch-schedule', [\App\Http\Controllers\CbpRequestController::class, 'dispatchToSchedule'])->name('cbp.dispatch-schedule');
+        Route::post('cbp/{cbp}/retract-schedule', [\App\Http\Controllers\CbpRequestController::class, 'retractFromSchedule'])->name('cbp.retract-schedule');
+        Route::post('cbp/{cbp}/cancel', [\App\Http\Controllers\CbpRequestController::class, 'cancel'])->name('cbp.cancel');
+        Route::delete('cbp/{cbp}', [\App\Http\Controllers\CbpRequestController::class, 'destroy'])->name('cbp.destroy');
+        Route::post('cbp/bulk-delete', [\App\Http\Controllers\CbpRequestController::class, 'bulkDestroy'])->name('cbp.bulk-destroy');
+    });
     // Route::resource('schedules', TechnicianScheduleController::class);
 
     // ── Penggajian & Insentif (Payroll) ────────────────────────

@@ -1239,6 +1239,15 @@ class ChronicMonitoringController extends Controller
     {
         $this->assertVisitScope($visit);
 
+        $user = auth()->user();
+        $isAssignedOfficer = $user && $visit->officers()->where('users.id', $user->id)->exists();
+        if ($user && !$user->isAdmin() && !$isAssignedOfficer
+            && !$user->can('chronic_socialization_report')
+            && !$user->can('chronic_socialization_manage')
+        ) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menyimpan laporan kunjungan sosialisasi.');
+        }
+
         if ($request->has('socialization_points') && is_string($request->input('socialization_points'))) {
             $decoded = json_decode($request->input('socialization_points'), true);
             if (is_array($decoded)) {
@@ -1355,6 +1364,15 @@ class ChronicMonitoringController extends Controller
     public function destroyVisit(CustomerSocializationVisit $visit)
     {
         $this->assertVisitScope($visit);
+
+        $user = auth()->user();
+        if ($user && !$user->isAdmin()
+            && !$user->can('chronic_socialization_delete')
+            && !$user->can('chronic_socialization_manage')
+        ) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menghapus data kunjungan sosialisasi.');
+        }
+
         $visit->delete();
         return back()->with('success', 'Data kunjungan sosialisasi berhasil dihapus.');
     }

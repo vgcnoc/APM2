@@ -132,9 +132,12 @@ class StockInOutController extends Controller
                 return (int) $areaId;
             }
 
-            $matchedUser = \App\Models\User::whereRaw('LOWER(TRIM(name)) = ?', [strtolower($cleanTech)])
-                ->when(strlen($cleanTech) >= 3, function ($q) use ($cleanTech) {
-                    $q->orWhere('name', 'like', $cleanTech . '%');
+            $matchedUser = \App\Models\User::forCurrentCompany()
+                ->where(function ($q) use ($cleanTech) {
+                    $q->whereRaw('LOWER(TRIM(name)) = ?', [strtolower($cleanTech)]);
+                    if (strlen($cleanTech) >= 3) {
+                        $q->orWhere('name', 'like', $cleanTech . '%');
+                    }
                 })
                 ->orderByRaw('CASE WHEN LOWER(TRIM(name)) = ? THEN 0 ELSE 1 END', [strtolower($cleanTech)])
                 ->first();
@@ -176,6 +179,15 @@ class StockInOutController extends Controller
 
     public function store(Request $request)
     {
+        $authUser = auth()->user();
+        if ($authUser && !$authUser->isAdmin()
+            && !$authUser->can('material_transactions_create')
+            && !$authUser->can('materials_add_stock')
+            && !$authUser->can('materials_edit')
+        ) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mencatat mutasi stok masuk/keluar.');
+        }
+
         $validated = $request->validate([
             'type' => 'required|in:in,out',
             'date' => 'required|date',
@@ -304,17 +316,24 @@ class StockInOutController extends Controller
 
     public function destroy($id)
     {
+        $user = auth()->user();
+        if ($user && !$user->isAdmin()
+            && !$user->can('material_transactions_delete')
+            && !$user->can('materials_delete')
+        ) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menghapus/membatalkan mutasi stok.');
+        }
+
         $transaction = MaterialTransaction::with('items.material')->findOrFail($id);
 
         if (str_starts_with((string) $transaction->transaction_number, 'PO-') || $transaction->purpose === 'Pembelian Toko / Supplier') {
             return redirect()->back()->with('error', 'Transaksi Order Toko (PO) harus dibatalkan melalui menu Order Toko agar pencatatan keuangan & stok tetap sinkron.');
         }
 
-        $user = auth()->user();
         $isGlobal = !$user || $user->hasRole('admin') || $user->hasRole('super admin') || $user->role === 'admin' || $user->role === 'super admin' || $user->can('material_transactions_view_all') || $user->can('materials_view_all');
         $accessibleAreas = $isGlobal ? [] : ($user ? $user->getAccessibleAreaIds() : []);
 
-        if (!$isGlobal && !empty($accessibleAreas) && $transaction->area_id && !in_array((int) $transaction->area_id, array_map('intval', $accessibleAreas), true)) {
+        if (!$isGlobal && (empty($accessibleAreas) || ($transaction->area_id && !in_array((int) $transaction->area_id, array_map('intval', $accessibleAreas), true)))) {
             return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk membatalkan mutasi pada area ini.');
         }
 

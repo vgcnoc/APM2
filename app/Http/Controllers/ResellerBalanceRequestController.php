@@ -162,8 +162,26 @@ class ResellerBalanceRequestController extends Controller
         ]);
     }
 
+    private function authorizeBalanceManage(string $message = 'Anda tidak memiliki hak akses untuk mengelola saldo atau transaksi reseller.'): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(401);
+        }
+        $role = strtolower(trim((string) ($user->role ?? '')));
+        if ($user->isAdmin()
+            || in_array($role, ['admin', 'super admin', 'superadmin', 'finance'], true)
+            || $user->can('resellers_balance_approve')
+        ) {
+            return;
+        }
+        abort(403, $message);
+    }
+
     public function store(Request $request)
     {
+        $this->authorizeBalanceManage('Anda tidak memiliki hak akses untuk mengisi saldo reseller.');
+
         $isKasbonReq = $request->input('payment_method') === 'kasbon';
         $validated = $request->validate([
             'reseller_id' => 'required|exists:resellers,id',
@@ -269,6 +287,8 @@ class ResellerBalanceRequestController extends Controller
 
     public function approve(Request $request, ResellerBalanceRequest $balanceRequest)
     {
+        $this->authorizeBalanceManage('Anda tidak memiliki hak akses untuk menyetujui permintaan saldo reseller.');
+
         if ($balanceRequest->status !== 'pending') {
             return back()->with('error', 'Hanya permintaan berstatus pending yang bisa disetujui.');
         }
@@ -347,6 +367,8 @@ class ResellerBalanceRequestController extends Controller
 
     public function update(Request $request, ResellerBalanceRequest $balanceRequest)
     {
+        $this->authorizeBalanceManage('Anda tidak memiliki hak akses untuk mengoreksi permintaan saldo reseller.');
+
         $validated = $request->validate([
             'amount' => 'required|numeric|min:1000',
             'payment_method' => 'nullable|in:transfer,kasbon,cash',
@@ -435,6 +457,8 @@ class ResellerBalanceRequestController extends Controller
 
     public function destroy(ResellerBalanceRequest $balanceRequest)
     {
+        $this->authorizeBalanceManage('Anda tidak memiliki hak akses untuk membatalkan atau menghapus permintaan saldo reseller.');
+
         DB::beginTransaction();
         try {
             $balanceRequest = ResellerBalanceRequest::lockForUpdate()->findOrFail($balanceRequest->id);
@@ -495,6 +519,8 @@ class ResellerBalanceRequestController extends Controller
 
     public function reject(Request $request, ResellerBalanceRequest $balanceRequest)
     {
+        $this->authorizeBalanceManage('Anda tidak memiliki hak akses untuk menolak permintaan saldo reseller.');
+
         if ($balanceRequest->reseller) {
             $this->assertResellerInCurrentCompany($balanceRequest->reseller);
         }
@@ -512,6 +538,8 @@ class ResellerBalanceRequestController extends Controller
 
     public function updateTransaction(Request $request, ResellerTransaction $transaction)
     {
+        $this->authorizeBalanceManage('Anda tidak memiliki hak akses untuk mengoreksi mutasi saldo reseller.');
+
         $validated = $request->validate([
             'amount' => 'required|numeric|min:1000',
             'reason' => 'nullable|string',
@@ -583,6 +611,8 @@ class ResellerBalanceRequestController extends Controller
 
     public function destroyTransaction(Request $request, ResellerTransaction $transaction)
     {
+        $this->authorizeBalanceManage('Anda tidak memiliki hak akses untuk menghapus mutasi saldo reseller.');
+
         DB::beginTransaction();
         try {
             $transaction = ResellerTransaction::lockForUpdate()->findOrFail($transaction->id);

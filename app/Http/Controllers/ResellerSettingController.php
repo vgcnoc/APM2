@@ -391,11 +391,25 @@ class ResellerSettingController extends Controller
         return redirect()->back()->with('success', 'Pengaturan pendaftaran mandiri Reseller & Biller berhasil disimpan dengan sempurna.');
     }
 
+    private function authorizePartnerManage(string $message = 'Anda tidak memiliki hak akses untuk mengelola pendaftaran mitra reseller.'): void
+    {
+        $user = auth()->user();
+        if (!$user || $user->isAdmin()) {
+            return;
+        }
+        if ($user->can('resellers_create') || $user->can('resellers_edit') || $user->can('resellers_balance_approve')) {
+            return;
+        }
+        abort(403, $message);
+    }
+
     /**
      * Setujui (Approve) pendaftaran mandiri Mitra Reseller / Biller.
      */
     public function approveReseller(Request $request, Reseller $reseller)
     {
+        $this->authorizePartnerManage('Anda tidak memiliki hak akses untuk menyetujui pendaftaran mitra reseller.');
+
         $validated = $request->validate([
             'initial_balance' => 'nullable|numeric|min:0',
             'notes' => 'nullable|string|max:255',
@@ -472,6 +486,8 @@ class ResellerSettingController extends Controller
      */
     public function rejectReseller(Request $request, Reseller $reseller)
     {
+        $this->authorizePartnerManage('Anda tidak memiliki hak akses untuk menolak pendaftaran mitra reseller.');
+
         $validated = $request->validate([
             'reason' => 'nullable|string|max:500',
         ]);
@@ -568,6 +584,8 @@ class ResellerSettingController extends Controller
      */
     public function storeUser(Request $request)
     {
+        $this->authorizePartnerManage('Anda tidak memiliki hak akses untuk membuat akun mitra reseller.');
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users,email',

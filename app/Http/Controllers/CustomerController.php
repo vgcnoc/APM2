@@ -7115,11 +7115,30 @@ class CustomerController extends Controller
         }
     }
 
+    private function authorizeCustomerInlineAction(array $permissions, string $message): void
+    {
+        $user = auth()->user();
+        if (!$user || $user->isAdmin()) {
+            return;
+        }
+        foreach ($permissions as $perm) {
+            if ($user->can($perm)) {
+                return;
+            }
+        }
+        abort(403, $message);
+    }
+
     /**
      * 2. Update Jadwal Survey Inline
      */
     public function updateSurveySchedule(Request $request, Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerInlineAction(
+            ['customers_survey_assign', 'customers_survey_reschedule', 'customers_survey_edit', 'customers_all_edit'],
+            'Anda tidak memiliki hak akses untuk memperbarui jadwal survey pelanggan.'
+        );
+
         $techIds = $request->input('technician_ids', []);
         if (empty($techIds) && $request->filled('technician_id')) {
             $techIds = [$request->input('technician_id')];
@@ -7173,6 +7192,11 @@ class CustomerController extends Controller
      */
     public function updateSurveyReport(Request $request, Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerInlineAction(
+            ['customers_survey_report', 'customers_survey_edit', 'customers_all_edit'],
+            'Anda tidak memiliki hak akses untuk memperbarui laporan hasil survey pelanggan.'
+        );
+
         $validated = $request->validate([
             'surveyor_id' => 'required|exists:users,id',
             'survey_date' => 'required|date',
@@ -7495,6 +7519,11 @@ class CustomerController extends Controller
      */
     public function updateInstallationSchedule(Request $request, Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerInlineAction(
+            ['customers_installed_assign', 'customers_installed_edit', 'customers_all_edit'],
+            'Anda tidak memiliki hak akses untuk memperbarui jadwal instalasi pelanggan.'
+        );
+
         $techIds = $request->input('technician_ids', []);
         if (empty($techIds) && $request->filled('technician_id')) {
             $techIds = [$request->input('technician_id')];
@@ -7668,6 +7697,11 @@ class CustomerController extends Controller
      */
     public function updateInstallationReport(Request $request, Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerInlineAction(
+            ['customers_installed_report', 'customers_installed_edit', 'customers_all_edit'],
+            'Anda tidak memiliki hak akses untuk memperbarui laporan instalasi pelanggan.'
+        );
+
         $validated = $request->validate([
             'odp_id' => 'required|exists:odps,id',
             'port_number' => 'required|integer',
@@ -7780,6 +7814,11 @@ class CustomerController extends Controller
      */
     public function updateActivation(Request $request, Customer $customer): RedirectResponse
     {
+        $this->authorizeCustomerInlineAction(
+            ['customers_activation_activate', 'customers_active_edit', 'customers_all_edit'],
+            'Anda tidak memiliki hak akses untuk memperbarui konfigurasi aktivasi pelanggan.'
+        );
+
         $validated = $request->validate([
             'activation_date' => 'required|date',
             'service_status' => 'required|in:berbayar,gratis,free_home',

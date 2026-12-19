@@ -332,7 +332,10 @@ class CustomerBillingController extends Controller
                       });
                 })
                 ->whereHas('customer', function ($c) use ($tabType) {
-                    $c->whereNotIn('service_status', ['gratis', 'free_home']);
+                    $c->where(function ($sq) {
+                        $sq->whereNull('service_status')
+                           ->orWhereNotIn('service_status', ['gratis', 'free_home']);
+                    });
                     if ($tabType !== 'paid') {
                         $c->excludeTerminatedAndPencabutan()->excludeActiveCuti();
                     }
@@ -1173,7 +1176,13 @@ class CustomerBillingController extends Controller
                                 ->orWhere('billing_type', 'prorata');
                         });
                 })
-                ->whereHas('customer', fn ($c) => $c->where('status', '!=', 'terminated')->whereNotIn('service_status', ['gratis', 'free_home']));
+                ->whereHas('customer', function ($c) {
+                    $c->where('status', '!=', 'terminated')
+                      ->where(function ($sq) {
+                          $sq->whereNull('service_status')
+                             ->orWhereNotIn('service_status', ['gratis', 'free_home']);
+                      });
+                });
 
             // Terapkan filter Bulan / Periode yang sama dengan halaman utama
             $this->applyPeriodFilter($q, $tabType, $periodInfo, $hasManualDate);

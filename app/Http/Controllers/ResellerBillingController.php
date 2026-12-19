@@ -1191,11 +1191,31 @@ class ResellerBillingController extends Controller
         ]);
     }
 
+    private function authorizeSettlementAction(string $message): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(401);
+        }
+        $role = strtolower(trim((string) ($user->role ?? '')));
+        if ($user->isAdmin()
+            || in_array($role, ['admin', 'super admin', 'superadmin', 'finance'], true)
+            || $user->can('resellers_balance_approve')
+            || $user->can('resellers_billing_collect')
+            || $user->can('resellers_edit')
+        ) {
+            return;
+        }
+        abort(403, $message);
+    }
+
     /**
      * Perusahaan menyetujui / melunasi pembayaran
      */
     public function approve(Request $request, Payment $payment)
     {
+        $this->authorizeSettlementAction('Anda tidak memiliki hak akses untuk menyetujui pelunasan kasbon reseller.');
+
         $payment->loadMissing(['invoice', 'collector']);
         if (!$payment->invoice || !$payment->invoice->is_reseller_balance) {
             abort(404, 'Pembayaran ini bukan setoran kasbon reseller.');
@@ -1265,6 +1285,8 @@ class ResellerBillingController extends Controller
      */
     public function cancel(Request $request, Payment $payment)
     {
+        $this->authorizeSettlementAction('Anda tidak memiliki hak akses untuk membatalkan setoran kasbon reseller.');
+
         $payment->loadMissing('invoice');
         if (!$payment->invoice || !$payment->invoice->is_reseller_balance) {
             abort(404, 'Pembayaran ini bukan setoran kasbon reseller.');
