@@ -877,4 +877,29 @@ class ThreeDomainsAuditFixesTest extends TestCase
             $this->assertSame(403, $e->getStatusCode());
         }
     }
+
+    public function test_ont_store_rejects_duplicate_active_serial_number(): void
+    {
+        $admin = $this->makeUser('admin');
+        Auth::login($admin);
+
+        $cust = Customer::create(['company_id' => 1, 'customer_code' => 'CUS-SN1', 'name' => 'Nanang']);
+        Ont::create([
+            'company_id' => 1,
+            'customer_id' => $cust->id,
+            'serial_number' => 'ZICG276C8B45',
+            'status' => 'active',
+        ]);
+
+        $req = Request::create('/onts', 'POST', [
+            'serial_number' => 'zicg276c8b45',
+            'brand' => 'SIGMA',
+            'status' => 'Sudah Set',
+        ]);
+        $req->setUserResolver(fn () => $admin);
+
+        $resp = (new \App\Http\Controllers\OntController())->store($req);
+        $this->assertTrue($resp->getSession()->has('errors'));
+        $this->assertSame(1, Ont::whereRaw('LOWER(serial_number) = ?', ['zicg276c8b45'])->count());
+    }
 }

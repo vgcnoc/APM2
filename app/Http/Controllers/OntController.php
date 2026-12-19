@@ -215,6 +215,20 @@ class OntController extends Controller
             'description' => 'nullable|string',
         ]);
 
+        $validated['serial_number'] = trim((string) $validated['serial_number']);
+        $dupSn = Ont::whereRaw('LOWER(TRIM(serial_number)) = ?', [strtolower($validated['serial_number'])])
+            ->whereRaw("LOWER(COALESCE(status, '')) NOT IN ('rusak', 'damaged', 'inactive')")
+            ->with('customer:id,name,customer_code')
+            ->first();
+        if ($dupSn) {
+            $ownerInfo = $dupSn->customer
+                ? "pelanggan {$dupSn->customer->name} ({$dupSn->customer->customer_code})"
+                : "unit stok ONT " . ($dupSn->ont_id ?: "#{$dupSn->id}");
+            return back()->withErrors([
+                'serial_number' => "Serial Number '{$validated['serial_number']}' sudah terdaftar pada {$ownerInfo}. Tidak boleh duplikat.",
+            ])->withInput();
+        }
+
         if (empty($validated['customer_id'])) {
             $validated['odp_id'] = null;
             $validated['port_number'] = null;
@@ -343,6 +357,23 @@ class OntController extends Controller
             'tx_power' => 'nullable|numeric',
             'description' => 'nullable|string',
         ]);
+
+        $validated['serial_number'] = trim((string) $validated['serial_number']);
+        if (strcasecmp($validated['serial_number'], trim((string) ($ont->serial_number ?? ''))) !== 0) {
+            $dupSn = Ont::where('id', '!=', $ont->id)
+                ->whereRaw('LOWER(TRIM(serial_number)) = ?', [strtolower($validated['serial_number'])])
+                ->whereRaw("LOWER(COALESCE(status, '')) NOT IN ('rusak', 'damaged', 'inactive')")
+                ->with('customer:id,name,customer_code')
+                ->first();
+            if ($dupSn) {
+                $ownerInfo = $dupSn->customer
+                    ? "pelanggan {$dupSn->customer->name} ({$dupSn->customer->customer_code})"
+                    : "unit stok ONT " . ($dupSn->ont_id ?: "#{$dupSn->id}");
+                return back()->withErrors([
+                    'serial_number' => "Serial Number '{$validated['serial_number']}' sudah terdaftar pada {$ownerInfo}. Tidak boleh duplikat.",
+                ])->withInput();
+            }
+        }
 
         // Hanya kosongkan ODP & port jika request SECARA EKSPLISIT melepas customer_id (bukan saat form Data ONT tidak mengirim field customer_id!)
         if (array_key_exists('customer_id', $validated) && empty($validated['customer_id'])) {
