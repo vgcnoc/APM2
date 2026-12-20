@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\Route;
 */
 
 // ── Public Routes (Tanpa Login) ─────────────────────────────────
+// Verifikasi Keaslian ID Card & Surat Penunjukan Mitra Resmi (Scan QR Code)
+Route::get('/verify-partner/{token}', [\App\Http\Controllers\ResellerClientController::class, 'verifyPartner'])
+    ->name('partner.verify');
 Route::get('/isolir', [\App\Http\Controllers\CustomerIsolationController::class, 'index'])
     ->middleware('throttle:20,1')
     ->name('customer.isolated');
@@ -135,6 +138,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/top-up-balance', [\App\Http\Controllers\PaymentGatewayController::class, 'topUpReseller'])->name('top-up-balance');
         Route::post('/transfer-balance', [\App\Http\Controllers\ResellerClientController::class, 'transferBalance'])->name('transfer-balance');
         Route::get('/tutorial-voucher/download', [\App\Http\Controllers\ResellerClientController::class, 'downloadVoucherTutorial'])->name('tutorial-voucher.download');
+        Route::get('/appointment-letter/print', [\App\Http\Controllers\ResellerClientController::class, 'printAppointmentLetter'])->name('appointment-letter.print');
     });
 
     // Customer Area (Pelanggan)

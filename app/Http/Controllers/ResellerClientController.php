@@ -480,6 +480,7 @@ class ResellerClientController extends Controller
             $request->session()->put('reseller_login_nonce', $loginNonce);
         }
         $voucherPolicyNotice['login_nonce'] = $loginNonce;
+        $officialCredential = \App\Support\ResellerDepositPolicy::buildOfficialCredential($reseller);
         $totalOverrideRoyalty = $reseller->isMaster()
             ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount')
             : 0.0;
@@ -495,6 +496,7 @@ class ResellerClientController extends Controller
             'partner_types' => $partnerTypes,
             'benefit_banner' => $benefitBanner,
             'voucher_policy_notice' => $voucherPolicyNotice,
+            'official_credential' => $officialCredential,
             'can_sell_vouchers' => $reseller->canSellVouchers(),
             'can_pay_bills' => $reseller->canPayBills(),
             'affiliate_summary' => $affiliateSummary,
@@ -1456,5 +1458,44 @@ class ResellerClientController extends Controller
             'Tutorial-Lengkap-Reseller-Biller-VizBill.mp4',
             ['Content-Type' => 'video/mp4']
         );
+    }
+
+    /**
+     * Cetak / Simpan PDF Surat Penunjukan Mitra Resmi (A4 Print-Ready).
+     */
+    public function printAppointmentLetter(Request $request)
+    {
+        $user = auth()->user();
+        $reseller = $this->getOrCreateReseller($user);
+        if (!$reseller || !$this->isResellerActive($reseller)) {
+            return redirect()->route('client-area.dashboard')->with('error', 'Akun kemitraan Anda tidak aktif atau tidak ditemukan.');
+        }
+
+        $credential = \App\Support\ResellerDepositPolicy::buildOfficialCredential($reseller);
+
+        return view('partner.appointment-letter', [
+            'credential' => $credential,
+        ]);
+    }
+
+    /**
+     * Halaman publik verifikasi keaslian ID Card & Surat Penunjukan Mitra Resmi (via Scan QR Code).
+     */
+    public function verifyPartner(string $token)
+    {
+        $reseller = \App\Support\ResellerDepositPolicy::resolveFromVerifyToken($token);
+        if (!$reseller) {
+            return response()->view('partner.verify', [
+                'valid' => false,
+                'credential' => null,
+            ], 404);
+        }
+
+        $credential = \App\Support\ResellerDepositPolicy::buildOfficialCredential($reseller);
+
+        return view('partner.verify', [
+            'valid' => true,
+            'credential' => $credential,
+        ]);
     }
 }

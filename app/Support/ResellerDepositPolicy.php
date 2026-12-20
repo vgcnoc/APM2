@@ -795,4 +795,164 @@ class ResellerDepositPolicy
             'bullets' => $bullets,
         ];
     }
+
+    /**
+     * Buat signature verifikasi QR anti-pemalsuan untuk 1 akun Reseller/Biller.
+     */
+    public static function makeCredentialSignature(Reseller $reseller): string
+    {
+        $created = $reseller->created_at ? $reseller->created_at->format('Ymd') : '20260101';
+        $secret = (string) config('app.key', 'vizbill-partner-verify');
+        return strtoupper(substr(hash_hmac('sha256', "reseller:{$reseller->id}:{$created}", $secret), 0, 8));
+    }
+
+    /**
+     * Validasi token verifikasi publik `{id}-{SIG}` dan kembalikan model Reseller jika sah.
+     */
+    public static function resolveFromVerifyToken(string $token): ?Reseller
+    {
+        if (!preg_match('/^(\d+)-([A-Za-z0-9]{8})$/', trim($token), $m)) {
+            return null;
+        }
+        $id = (int) $m[1];
+        $sig = strtoupper($m[2]);
+
+        $reseller = Reseller::withoutGlobalScopes()
+            ->with(['customer.areaModel', 'user.area', 'master.customer', 'master.user'])
+            ->find($id);
+
+        if (!$reseller) {
+            return null;
+        }
+
+        if (!hash_equals(self::makeCredentialSignature($reseller), $sig)) {
+            return null;
+        }
+
+        return $reseller;
+    }
+
+    /**
+     * Bangun data lengkap ID Card Mitra Resmi & Surat Penunjukan Mitra Resmi (100% live & sinkron).
+     *
+     * @return array<string, mixed>
+     */
+    public static function buildOfficialCredential(Reseller $reseller): array
+    {
+        $reseller->loadMissing(['customer.areaModel', 'user.area', 'master.customer', 'master.user']);
+
+        $partnerType = self::resolvePartnerType($reseller);
+        $partnerLabel = self::getLabel($partnerType);
+        $joinedAt = $reseller->created_at ? $reseller->created_at->copy()->timezone('Asia/Jakarta') : now('Asia/Jakarta');
+        $joinedYear = $joinedAt->format('Y');
+        $romanMonths = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI', 7 => 'VII', 8 => 'VIII', 9 => 'IX', 10 => 'X', 11 => 'XI', 12 => 'XII'];
+        $romanMonth = $romanMonths[(int) $joinedAt->format('n')] ?? 'XII';
+
+        $idPadded = str_pad((string) $reseller->id, 4, '0', STR_PAD_LEFT);
+        $sig = self::makeCredentialSignature($reseller);
+        $verifyToken = "{$reseller->id}-{$sig}";
+        $partnerCode = "VGC-MTR-{$joinedYear}-{$idPadded}";
+        $letterNumber = str_pad((string) $reseller->id, 3, '0', STR_PAD_LEFT) . "/SK-MITRA/VGC/{$romanMonth}/{$joinedYear}";
+
+        $fullName = trim((string) ($reseller->customer?->name ?: $reseller->user?->name ?: "Mitra #{$reseller->id}"));
+        $outletName = trim((string) ($reseller->outlet_name ?: $fullName));
+        $phone = trim((string) ($reseller->customer?->phone ?: $reseller->user?->phone ?: '-'));
+        $email = trim((string) ($reseller->user?->email ?: $reseller->customer?->email ?: '-'));
+        $address = trim((string) ($reseller->customer?->address ?: $reseller->user?->address ?: 'Wilayah Operasional Resmi'));
+        $areaName = trim((string) ($reseller->customer?->areaModel?->name ?: $reseller->user?->area?->name ?: 'Seluruh Wilayah Layanan'));
+
+        $isVerifiedActive = (bool) $reseller->is_active
+            && !in_array((string) ($reseller->status ?? 'active'), ['pending', 'rejected', 'suspended'], true);
+
+        // Identitas Perusahaan (mendukung cabang maupun Holding pusat)
+        $company = $reseller->company_id ? \App\Models\Company::find($reseller->company_id) : null;
+        $isBranch = $company && !$company->is_holding;
+
+        $companyName = $isBranch
+            ? trim((string) ($company->brand_name ?: $company->name))
+            : trim((string) Setting::get('company_name', 'PT. VIRUZS GLOBAL CONNECTION'));
+        if ($companyName === '') {
+            $companyName = 'PT. VIRUZS GLOBAL CONNECTION';
+        }
+
+        $companyAddress = $isBranch
+            ? trim((string) ($company->address ?: Setting::get('company_address', 'Sukabumi, Jawa Barat')))
+            : trim((string) Setting::get('company_address', 'Sukabumi, Jawa Barat'));
+        $companyPhone = $isBranch
+            ? trim((string) ($company->phone ?: Setting::get('company_phone', '088976397034')))
+            : trim((string) Setting::get('company_phone', '088976397034'));
+        $companyEmail = $isBranch
+            ? trim((string) ($company->email ?: Setting::get('company_email', 'admin@viruzs.net')))
+            : trim((string) Setting::get('company_email', 'admin@viruzs.net'));
+        $companyWebsite = $isBranch
+            ? trim((string) ($company->website ?: Setting::get('company_website', 'vizbill.viruzs.net')))
+            : trim((string) Setting::get('company_website', 'vizbill.viruzs.net'));
+
+        $rawLogo = $isBranch
+            ? ($company->logo_url ?: Setting::get('company_logo') ?: Setting::get('app_logo'))
+            : (Setting::get('company_logo') ?: Setting::get('app_logo'));
+        $companyLogoUrl = $rawLogo ? asset('storage/' . ltrim((string) $rawLogo, '/')) : null;
+
+        // Lingkup Wewenang Resmi berdasarkan hak akses live mitra
+        $authorities = [];
+        if ($reseller->isMaster()) {
+            $authorities[] = 'Distributor Resmi & Pembina Jaringan Loket Sub-Reseller (Transfer Saldo P2P Instan).';
+        }
+        if ($reseller->canPayBills()) {
+            $authorities[] = 'Loket Resmi Penerimaan Pembayaran Tagihan Internet Bulanan Pelanggan dengan Bukti Struk Sah.';
+        }
+        if ($reseller->canSellVouchers()) {
+            $authorities[] = 'Agen Resmi Penjualan & Pencetakan Voucher Akses Internet WiFi Hotspot.';
+        }
+        $authorities[] = 'Mitra Pemasaran Resmi untuk Pendaftaran / Booking Pemasangan Pelanggan Internet Baru.';
+
+        $accentMap = [
+            self::TYPE_RESELLER => 'emerald',
+            self::TYPE_BILLER => 'sky',
+            self::TYPE_BILLER_RESELLER => 'indigo',
+            self::TYPE_MASTER_BILLER => 'amber',
+        ];
+
+        $masterName = $reseller->master
+            ? trim((string) ($reseller->master->outlet_name ?: $reseller->master->customer?->name ?: $reseller->master->user?->name ?: ''))
+            : '';
+
+        return [
+            'reseller_id' => $reseller->id,
+            'partner_code' => $partnerCode,
+            'letter_number' => $letterNumber,
+            'verify_token' => $verifyToken,
+            'verify_url' => url('/verify-partner/' . $verifyToken),
+            'print_letter_url' => route('client-area.appointment-letter.print'),
+            'full_name' => $fullName,
+            'outlet_name' => $outletName,
+            'phone' => $phone,
+            'email' => $email,
+            'address' => $address,
+            'area_name' => $areaName,
+            'partner_type' => $partnerType,
+            'partner_label' => $partnerLabel,
+            'accent' => $accentMap[$partnerType] ?? 'indigo',
+            'is_master' => $reseller->isMaster(),
+            'referral_code' => $reseller->isMaster() ? (string) ($reseller->referral_code ?? '') : '',
+            'master_name' => $masterName,
+            'can_pay_bills' => $reseller->canPayBills(),
+            'can_sell_vouchers' => $reseller->canSellVouchers(),
+            'is_verified_active' => $isVerifiedActive,
+            'status_label' => $isVerifiedActive ? 'MITRA RESMI AKTIF' : 'TIDAK AKTIF / DICABUT',
+            'joined_date' => $joinedAt->locale('id')->translatedFormat('d F Y'),
+            'issued_date' => now('Asia/Jakarta')->locale('id')->translatedFormat('d F Y'),
+            'authorities' => $authorities,
+            'company' => [
+                'name' => $companyName,
+                'address' => $companyAddress,
+                'phone' => $companyPhone,
+                'email' => $companyEmail,
+                'website' => $companyWebsite,
+                'logo_url' => $companyLogoUrl,
+                'signer_name' => trim((string) Setting::get('company_director_name', 'Manajemen ' . $companyName)),
+                'signer_title' => trim((string) Setting::get('company_director_title', 'Pimpinan Operasional & Kemitraan')),
+            ],
+        ];
+    }
 }

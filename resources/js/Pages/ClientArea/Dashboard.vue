@@ -52,6 +52,16 @@
                             <span>Booking Pelanggan</span>
                         </Link>
                         <button
+                            v-if="official_credential"
+                            type="button"
+                            @click="openCredentialModal('idcard')"
+                            class="bg-sky-50 hover:bg-sky-100 dark:bg-sky-500/15 dark:hover:bg-sky-500/25 border border-sky-200/80 dark:border-sky-500/30 text-sky-700 dark:text-sky-300 rounded-xl px-3.5 py-2.5 text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                            title="Lihat & unduh ID Card Mitra Resmi serta Surat Penunjukan Mitra Resmi"
+                        >
+                            <svg class="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2"/></svg>
+                            <span>ID Card &amp; Surat Resmi</span>
+                        </button>
+                        <button
                             v-if="voucher_policy_notice?.enabled"
                             type="button"
                             @click="openVoucherPolicyModal"
@@ -2559,6 +2569,366 @@
                 </div>
             </div>
         </Teleport>
+        <!-- Modal ID Card Mitra Resmi & Surat Penunjukan Mitra Resmi -->
+        <Teleport to="body">
+            <div
+                v-if="showCredentialModal && official_credential"
+                class="fixed inset-0 z-[150] flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+                role="dialog"
+                aria-modal="true"
+                aria-label="ID Card & Surat Penunjukan Mitra Resmi"
+            >
+                <div
+                    class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm transition-opacity"
+                    @click="showCredentialModal = false"
+                ></div>
+
+                <div class="relative w-full max-w-4xl max-h-[93vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-700/80 flex flex-col overflow-hidden my-auto z-10 animate-fade-in-up">
+                    <!-- Top Accent Hairline -->
+                    <div class="h-1.5 w-full bg-gradient-to-r from-emerald-500 via-sky-500 to-amber-400 shrink-0"></div>
+
+                    <!-- Modal Header -->
+                    <div class="px-5 py-4 sm:px-6 bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-500 text-slate-950 flex items-center justify-center shadow-lg shrink-0">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h2 class="text-sm sm:text-base font-extrabold tracking-tight text-white">Identitas &amp; Legalitas Mitra Resmi</h2>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/35">
+                                        ✓ Terverifikasi QR
+                                    </span>
+                                </div>
+                                <p class="text-[11px] text-slate-300 truncate mt-0.5">
+                                    {{ official_credential.partner_code }} • {{ official_credential.partner_label }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                            <!-- Tab Switcher -->
+                            <div class="inline-flex p-1 rounded-xl bg-white/10 border border-white/10">
+                                <button
+                                    type="button"
+                                    @click="credentialActiveTab = 'idcard'"
+                                    class="px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer"
+                                    :class="credentialActiveTab === 'idcard' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-200 hover:text-white'"
+                                >
+                                    🪪 ID Card Resmi
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="credentialActiveTab = 'letter'"
+                                    class="px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer"
+                                    :class="credentialActiveTab === 'letter' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-200 hover:text-white'"
+                                >
+                                    📜 Surat Penunjukan
+                                </button>
+                            </div>
+
+                            <button
+                                type="button"
+                                @click="showCredentialModal = false"
+                                class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
+                            >
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Scrollable Content -->
+                    <div class="p-5 sm:p-6 overflow-y-auto flex-1 bg-slate-100/80 dark:bg-slate-950/60">
+                        <!-- TAB 1: ID CARD MITRA RESMI -->
+                        <div v-if="credentialActiveTab === 'idcard'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                            <!-- Visual PVC ID Card Preview -->
+                            <div class="lg:col-span-6 flex justify-center">
+                                <div class="relative w-full max-w-[330px] rounded-[28px] overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950 text-white shadow-2xl border-2" :class="credentialCardBorderClass">
+                                    <!-- Top metallic bar -->
+                                    <div class="h-2 w-full" :class="credentialCardAccentBarClass"></div>
+                                    <!-- Lanyard slot visual -->
+                                    <div class="flex justify-center pt-3">
+                                        <div class="w-16 h-2 rounded-full bg-white/15"></div>
+                                    </div>
+
+                                    <!-- Card Header -->
+                                    <div class="px-5 pt-3 pb-4 flex items-center gap-3 border-b border-white/10">
+                                        <div v-if="official_credential.company?.logo_url" class="w-11 h-11 rounded-xl bg-white p-1.5 flex items-center justify-center shrink-0">
+                                            <img :src="official_credential.company.logo_url" :alt="official_credential.company.name" class="max-w-full max-h-full object-contain" />
+                                        </div>
+                                        <div v-else class="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-yellow-500 text-slate-950 font-black text-sm flex items-center justify-center shrink-0">
+                                            VGC
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div class="text-[9.5px] font-extrabold uppercase tracking-widest text-amber-300">Kartu Identitas Mitra Resmi</div>
+                                            <div class="text-xs font-black text-white uppercase truncate">{{ official_credential.company?.name }}</div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Card Center Profile -->
+                                    <div class="px-5 pt-5 pb-4 text-center space-y-2">
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider bg-emerald-500 text-white shadow-xs">
+                                            ✓ {{ official_credential.status_label }}
+                                        </span>
+
+                                        <div class="w-16 h-16 mx-auto rounded-full bg-gradient-to-br from-amber-400 via-yellow-400 to-emerald-400 text-slate-950 font-black text-xl flex items-center justify-center ring-4 ring-white/15 shadow-lg">
+                                            {{ credentialInitials }}
+                                        </div>
+
+                                        <div>
+                                            <div class="text-base font-black text-white leading-tight">{{ official_credential.full_name }}</div>
+                                            <div class="text-[11px] text-slate-300 font-semibold mt-0.5">Loket: {{ official_credential.outlet_name }}</div>
+                                        </div>
+
+                                        <div>
+                                            <span class="inline-block px-3.5 py-1 rounded-full text-[10.5px] font-black uppercase tracking-wider" :class="credentialTierPillClass">
+                                                {{ official_credential.partner_label }}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Identity Details -->
+                                    <div class="mx-4 p-3 rounded-2xl bg-white/[0.06] border border-white/10 space-y-1.5 text-[11px]">
+                                        <div class="flex justify-between gap-2">
+                                            <span class="text-slate-400 font-semibold">ID Mitra</span>
+                                            <span class="font-mono font-bold text-white">{{ official_credential.partner_code }}</span>
+                                        </div>
+                                        <div class="flex justify-between gap-2">
+                                            <span class="text-slate-400 font-semibold">Wilayah</span>
+                                            <span class="font-bold text-white truncate text-right">{{ official_credential.area_name }}</span>
+                                        </div>
+                                        <div class="flex justify-between gap-2">
+                                            <span class="text-slate-400 font-semibold">WhatsApp</span>
+                                            <span class="font-mono font-bold text-white">{{ official_credential.phone }}</span>
+                                        </div>
+                                        <div class="flex justify-between gap-2">
+                                            <span class="text-slate-400 font-semibold">Aktif Sejak</span>
+                                            <span class="font-bold text-white">{{ official_credential.joined_date }}</span>
+                                        </div>
+                                        <div v-if="official_credential.referral_code" class="flex justify-between gap-2 pt-1 border-t border-white/10">
+                                            <span class="text-amber-300 font-semibold">Ref Master</span>
+                                            <span class="font-mono font-black text-amber-300">{{ official_credential.referral_code }}</span>
+                                        </div>
+                                    </div>
+
+                                    <!-- QR Verification Footer inside Card -->
+                                    <div class="m-4 p-3 rounded-2xl bg-slate-950/75 border border-white/10 flex items-center gap-3">
+                                        <div class="w-16 h-16 rounded-xl bg-white p-1 flex items-center justify-center shrink-0">
+                                            <img v-if="credentialQrDataUrl" :src="credentialQrDataUrl" alt="QR Verifikasi Mitra" class="w-full h-full object-contain" />
+                                            <div v-else class="text-[9px] text-slate-400 font-bold text-center">QR</div>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div class="text-[10px] font-black uppercase tracking-wider text-emerald-300">Scan QR Verifikasi</div>
+                                            <p class="text-[10px] text-slate-300 leading-snug mt-0.5">
+                                                Scan dengan kamera HP untuk cek status resmi &amp; keaslian mitra secara real-time.
+                                            </p>
+                                            <div class="text-[9.5px] font-mono text-slate-400 mt-1 truncate">
+                                                Hotline: {{ official_credential.company?.phone }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Right Column: Authorities & Download Controls -->
+                            <div class="lg:col-span-6 space-y-4">
+                                <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-700/80 space-y-3 shadow-2xs">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                                            Wewenang Resmi Mitra
+                                        </h3>
+                                        <span class="text-[10.5px] font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                                            {{ official_credential.letter_number }}
+                                        </span>
+                                    </div>
+                                    <ul class="space-y-2">
+                                        <li
+                                            v-for="(authText, aIdx) in official_credential.authorities"
+                                            :key="'auth-' + aIdx"
+                                            class="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/25 text-xs text-slate-700 dark:text-slate-200 flex items-start gap-2 leading-relaxed font-medium"
+                                        >
+                                            <span class="text-emerald-600 dark:text-emerald-400 font-black mt-0.5">✓</span>
+                                            <span>{{ authText }}</span>
+                                        </li>
+                                    </ul>
+                                </div>
+
+                                <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-700/80 space-y-3 shadow-2xs">
+                                    <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                                        Unduh &amp; Verifikasi Kredensial
+                                    </h3>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                                        Unduh ID Card resolusi HD (`1000×1560 px`, standar kartu PVC/lanyard) untuk dicetak, dipasang di konter, atau dikirim ke pelanggan sebagai bukti mitra resmi.
+                                    </p>
+
+                                    <div class="space-y-2">
+                                        <button
+                                            type="button"
+                                            @click="handleDownloadIdCard"
+                                            :disabled="downloadingIdCard"
+                                            class="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-sm transition active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+                                        >
+                                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                            <span>{{ downloadingIdCard ? 'Menyiapkan ID Card HD...' : 'Download ID Card Mitra (PNG HD)' }}</span>
+                                        </button>
+
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            <button
+                                                type="button"
+                                                @click="copyVerifyUrl"
+                                                class="py-2 px-3 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30 transition cursor-pointer flex items-center justify-center gap-1.5"
+                                            >
+                                                <span>🔗 Salin Link Verifikasi</span>
+                                            </button>
+                                            <a
+                                                :href="official_credential.verify_url"
+                                                target="_blank"
+                                                rel="noopener"
+                                                class="py-2 px-3 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition flex items-center justify-center gap-1.5"
+                                            >
+                                                <span>🔍 Cek Halaman Publik</span>
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- TAB 2: SURAT PENUNJUKAN MITRA RESMI -->
+                        <div v-else class="space-y-4">
+                            <!-- Formal Paper Preview -->
+                            <div class="bg-white text-slate-900 rounded-2xl border border-slate-300 shadow-md p-6 sm:p-8 max-w-3xl mx-auto space-y-5 font-serif">
+                                <!-- Kop Surat -->
+                                <div class="flex items-center gap-4 pb-3.5 border-b-4 border-double border-slate-900">
+                                    <div v-if="official_credential.company?.logo_url" class="w-16 h-16 flex items-center justify-center shrink-0">
+                                        <img :src="official_credential.company.logo_url" :alt="official_credential.company.name" class="max-w-full max-h-full object-contain" />
+                                    </div>
+                                    <div v-else class="w-14 h-14 rounded-xl bg-slate-900 text-amber-400 font-sans font-black text-lg flex items-center justify-center shrink-0">
+                                        VGC
+                                    </div>
+                                    <div class="flex-1 text-center font-sans">
+                                        <div class="text-base sm:text-lg font-black uppercase tracking-wide text-slate-900">
+                                            {{ official_credential.company?.name }}
+                                        </div>
+                                        <div class="text-[11px] text-slate-600 leading-snug mt-0.5">
+                                            {{ official_credential.company?.address }}<br />
+                                            Telp/WA: {{ official_credential.company?.phone }}
+                                            <span v-if="official_credential.company?.email"> • {{ official_credential.company.email }}</span>
+                                            <span v-if="official_credential.company?.website"> • {{ official_credential.company.website }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Judul Surat -->
+                                <div class="text-center font-sans">
+                                    <div class="text-sm sm:text-base font-black uppercase tracking-wider underline underline-offset-4">
+                                        SURAT PENUNJUKAN MITRA RESMI
+                                    </div>
+                                    <div class="text-xs font-mono font-bold text-slate-600 mt-1">
+                                        Nomor: {{ official_credential.letter_number }}
+                                    </div>
+                                </div>
+
+                                <p class="text-xs sm:text-[13.5px] leading-relaxed text-justify">
+                                    Yang bertanda tangan di bawah ini, Manajemen <strong>{{ official_credential.company?.name }}</strong>, dengan ini menerangkan dan menunjuk secara resmi pihak di bawah ini sebagai Mitra Usaha Resmi kami:
+                                </p>
+
+                                <!-- Tabel Identitas -->
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-xs sm:text-[13px] border-collapse">
+                                        <tbody>
+                                            <tr><td class="py-1 font-bold w-44 sm:w-52">Nama Lengkap Mitra</td><td class="py-1 w-4">:</td><td class="py-1 font-bold">{{ official_credential.full_name }}</td></tr>
+                                            <tr><td class="py-1 font-bold">Nama Konter / Loket</td><td class="py-1">:</td><td class="py-1 font-bold">{{ official_credential.outlet_name }}</td></tr>
+                                            <tr><td class="py-1 font-bold">ID Registrasi Mitra</td><td class="py-1">:</td><td class="py-1 font-mono font-bold">{{ official_credential.partner_code }}</td></tr>
+                                            <tr><td class="py-1 font-bold">Status Kemitraan</td><td class="py-1">:</td><td class="py-1"><span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-sans text-[11px] font-extrabold">{{ official_credential.partner_label }}</span></td></tr>
+                                            <tr><td class="py-1 font-bold">Telepon / WhatsApp</td><td class="py-1">:</td><td class="py-1">{{ official_credential.phone }}</td></tr>
+                                            <tr><td class="py-1 font-bold">Wilayah Layanan</td><td class="py-1">:</td><td class="py-1">{{ official_credential.area_name }}</td></tr>
+                                            <tr><td class="py-1 font-bold">Alamat Usaha</td><td class="py-1">:</td><td class="py-1">{{ official_credential.address }}</td></tr>
+                                            <tr v-if="official_credential.referral_code"><td class="py-1 font-bold">Kode Referral Master</td><td class="py-1">:</td><td class="py-1 font-mono font-bold">{{ official_credential.referral_code }}</td></tr>
+                                            <tr><td class="py-1 font-bold">Terdaftar Sejak</td><td class="py-1">:</td><td class="py-1">{{ official_credential.joined_date }}</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <p class="text-xs sm:text-[13.5px] leading-relaxed text-justify">
+                                    Mitra yang bersangkutan diberikan hak dan wewenang resmi untuk menjalankan operasional layanan sebagai berikut:
+                                </p>
+
+                                <ol class="list-decimal pl-5 space-y-1 text-xs sm:text-[13px] leading-relaxed">
+                                    <li v-for="(authItem, idx) in official_credential.authorities" :key="'l-auth-' + idx">{{ authItem }}</li>
+                                </ol>
+
+                                <div class="p-3 bg-slate-50 border-l-4 border-slate-900 text-[11.5px] leading-relaxed text-slate-700 font-sans">
+                                    <strong>Ketentuan &amp; Keabsahan:</strong> Surat Penunjukan ini berlaku selama status akun Mitra tercatat <strong>AKTIF</strong> pada sistem resmi {{ official_credential.company?.name }}. Keaslian dokumen dapat diverifikasi langsung dengan memindai QR Code di bawah ini.
+                                </div>
+
+                                <!-- QR & Digital Signature -->
+                                <div class="pt-3 flex flex-col sm:flex-row items-center sm:items-end justify-between gap-5">
+                                    <div class="p-2.5 rounded-xl border border-slate-300 bg-slate-50 text-center font-sans w-40">
+                                        <img v-if="credentialQrDataUrl" :src="credentialQrDataUrl" alt="QR Verifikasi Surat" class="w-24 h-24 mx-auto mb-1.5" />
+                                        <div class="text-[9px] font-bold text-slate-600 uppercase leading-tight">
+                                            Scan Verifikasi Resmi<br />
+                                            <span class="font-mono text-slate-900">{{ official_credential.partner_code }}</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="text-center w-60 space-y-1">
+                                        <div class="text-xs">Diterbitkan pada, {{ official_credential.issued_date }}</div>
+                                        <div class="text-xs font-bold">{{ official_credential.company?.name }}</div>
+                                        <div class="py-3 flex justify-center">
+                                            <span class="inline-block border-2 border-blue-700 text-blue-700 bg-blue-50/70 rounded-lg px-3 py-1 font-sans text-[9.5px] font-black uppercase tracking-wider -rotate-3">
+                                                ✓ Terverifikasi Digital<br />{{ official_credential.partner_code }}
+                                            </span>
+                                        </div>
+                                        <div class="text-xs font-bold underline underline-offset-2">{{ official_credential.company?.signer_name }}</div>
+                                        <div class="text-[11px] text-slate-600">{{ official_credential.company?.signer_title }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Modal Footer -->
+                    <div class="px-5 py-3.5 sm:px-6 bg-white dark:bg-slate-900 border-t border-slate-200/85 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button
+                                v-if="credentialActiveTab === 'idcard'"
+                                type="button"
+                                @click="handleDownloadIdCard"
+                                :disabled="downloadingIdCard"
+                                class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
+                            >
+                                <span>📥 {{ downloadingIdCard ? 'Memproses...' : 'Download ID Card (PNG)' }}</span>
+                            </button>
+                            <a
+                                v-else
+                                :href="official_credential.print_letter_url"
+                                target="_blank"
+                                rel="noopener"
+                                class="px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs transition inline-flex items-center gap-1.5"
+                            >
+                                <span>🖨️ Cetak / Simpan PDF (A4 Resmi)</span>
+                            </a>
+                            <button
+                                type="button"
+                                @click="copyVerifyUrl"
+                                class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                            >
+                                🔗 Salin Link Verifikasi
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            @click="showCredentialModal = false"
+                            class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 transition cursor-pointer"
+                        >
+                            Tutup
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
         <!-- Modal Popup Pengumuman Resmi Kebijakan Voucher & Upgrade Level (Otomatis Setelah Login) -->
         <Teleport to="body">
             <div
@@ -2820,6 +3190,7 @@ import { ref, computed, onMounted } from 'vue';
 import { Head, useForm, Link, router, usePage } from '@inertiajs/vue3';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
 import { downloadAllTiersPoster } from '@/Utils/partnerBenefitPoster';
+import { downloadPartnerIdCardPng, generateQrDataUrl } from '@/Utils/partnerCredentialCard';
 import VoucherRenewModal from '@/Components/VoucherRenewModal.vue';
 import Swal from 'sweetalert2';
 
@@ -2904,6 +3275,10 @@ const props = defineProps({
         default: null
     },
     voucher_policy_notice: {
+        type: Object,
+        default: null
+    },
+    official_credential: {
         type: Object,
         default: null
     },
@@ -3036,6 +3411,84 @@ const toggleBenefitBanner = () => {
     if (typeof window !== 'undefined') {
         window.localStorage.setItem('vizbill_partner_benefit_banner_collapsed', benefitBannerCollapsed.value ? '1' : '0');
     }
+};
+
+// ── ID Card Mitra Resmi & Surat Penunjukan Resmi ───────────────
+const showCredentialModal = ref(false);
+const credentialActiveTab = ref('idcard');
+const credentialQrDataUrl = ref('');
+const downloadingIdCard = ref(false);
+
+const credentialInitials = computed(() => {
+    const raw = String(props.official_credential?.full_name || 'M').trim();
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length <= 1) return raw.slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+});
+
+const credentialCardBorderClass = computed(() => {
+    const acc = props.official_credential?.accent || 'indigo';
+    if (acc === 'amber') return 'border-amber-400/60';
+    if (acc === 'emerald') return 'border-emerald-400/60';
+    if (acc === 'sky') return 'border-sky-400/60';
+    return 'border-indigo-400/60';
+});
+
+const credentialCardAccentBarClass = computed(() => {
+    const acc = props.official_credential?.accent || 'indigo';
+    if (acc === 'amber') return 'bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400';
+    if (acc === 'emerald') return 'bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-500';
+    if (acc === 'sky') return 'bg-gradient-to-r from-sky-400 via-cyan-300 to-blue-500';
+    return 'bg-gradient-to-r from-indigo-400 via-violet-400 to-purple-500';
+});
+
+const credentialTierPillClass = computed(() => {
+    const acc = props.official_credential?.accent || 'indigo';
+    if (acc === 'amber') return 'bg-amber-400 text-slate-950';
+    if (acc === 'emerald') return 'bg-emerald-400 text-slate-950';
+    if (acc === 'sky') return 'bg-sky-400 text-slate-950';
+    return 'bg-indigo-400 text-slate-950';
+});
+
+const openCredentialModal = async (tab = 'idcard') => {
+    credentialActiveTab.value = tab;
+    showCredentialModal.value = true;
+    if (!credentialQrDataUrl.value && props.official_credential?.verify_url) {
+        credentialQrDataUrl.value = await generateQrDataUrl(props.official_credential.verify_url, 220);
+    }
+};
+
+const handleDownloadIdCard = async () => {
+    if (!props.official_credential || downloadingIdCard.value) return;
+    downloadingIdCard.value = true;
+    try {
+        await downloadPartnerIdCardPng(props.official_credential);
+        Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'success',
+            title: 'ID Card Mitra Resmi (PNG HD) berhasil diunduh!',
+            showConfirmButton: false,
+            timer: 2600,
+        });
+    } finally {
+        downloadingIdCard.value = false;
+    }
+};
+
+const copyVerifyUrl = () => {
+    const url = props.official_credential?.verify_url || '';
+    if (!url || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    navigator.clipboard.writeText(url).then(() => {
+        Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'success',
+            title: 'Link Verifikasi Resmi Mitra berhasil disalin!',
+            showConfirmButton: false,
+            timer: 2600,
+        });
+    });
 };
 
 // ── Pengumuman Resmi Kebijakan Voucher & Popup Pasca-Login ─────
