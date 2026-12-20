@@ -2842,10 +2842,22 @@
                             <div class="relative w-[700px] h-[990px] mx-auto bg-white text-slate-900 rounded-xl border border-slate-300 shadow-xl overflow-hidden font-serif">
                                 <!-- Kop Surat Resmi Asli PT VIRUZS GLOBAL CONNECTION (Utuh Tanpa Perubahan) -->
                                 <img
-                                    src="/images/kop-surat-viruzs-a4.png"
+                                    src="/images/kop-surat-viruzs-a4.png?v=2"
                                     alt="Kop Surat Resmi PT VIRUZS GLOBAL CONNECTION"
                                     class="absolute inset-0 w-full h-full object-fill pointer-events-none select-none"
                                 />
+
+                                <!-- Logo Aktif Aplikasi (Otomatis Mengikuti Pengaturan Aplikasi) -->
+                                <div
+                                    class="absolute z-20 flex items-center justify-center pointer-events-none select-none"
+                                    style="left: 7.5%; top: 3.2%; width: 38.5%; height: 6.8%;"
+                                >
+                                    <img
+                                        :src="official_credential.company?.logo_url || '/images/logo-viruzs-app.png'"
+                                        :alt="official_credential.company?.name || 'PT VIRUZS GLOBAL CONNECTION'"
+                                        class="max-w-full max-h-full w-auto h-auto object-contain block"
+                                    />
+                                </div>
 
                                 <!-- Zona Isi Surat Presisi A4 (Aman dari Kop Atas & Footer Bawah) -->
                                 <div class="relative z-10 w-full h-full pt-[164px] pb-[144px] px-[66px] flex flex-col">

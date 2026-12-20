@@ -89,6 +89,29 @@
             user-select: none;
         }
 
+        /* Dynamic Application Logo positioned precisely in the original top-left Kop slot */
+        .letterhead-logo-slot {
+            position: absolute;
+            left: 7.5%;
+            top: 3.2%;
+            width: 38.5%;
+            height: 6.8%;
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            user-select: none;
+        }
+        .letterhead-logo-slot img {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            display: block;
+        }
+
         /* Safe Content Container calibrated strictly between Kop Header (45mm) & Footer Ribbon (40mm) */
         .sheet-content {
             position: relative;
@@ -324,10 +347,18 @@
     <div class="sheet">
         <!-- Kop Surat Resmi Asli PT VIRUZS GLOBAL CONNECTION (Utuh Tanpa Perubahan) -->
         <img
-            src="{{ asset('images/kop-surat-viruzs-a4.png') }}"
+            src="{{ asset('images/kop-surat-viruzs-a4.png') }}?v=2"
             alt="Kop Surat Resmi PT VIRUZS GLOBAL CONNECTION"
             class="letterhead-bg"
         >
+
+        <!-- Logo Aktif Aplikasi (Otomatis Mengikuti Logo di Pengaturan Aplikasi) -->
+        <div class="letterhead-logo-slot">
+            <img
+                src="{{ !empty($credential['company']['logo_url']) ? $credential['company']['logo_url'] : asset('images/logo-viruzs-app.png') }}"
+                alt="{{ $credential['company']['name'] ?? 'PT VIRUZS GLOBAL CONNECTION' }}"
+            >
+        </div>
 
         <div class="sheet-content">
             <!-- Judul Dokumen -->
