@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\DataMigrationService;
 use App\Services\InstantExternalMigrationService;
+use App\Services\RadiusService;
 use App\Models\Area;
 use App\Models\Company;
 use App\Models\InternetPackage;
@@ -391,6 +392,23 @@ class DataMigrationController extends Controller
             $validated['rows'],
             $validated['options'] ?? []
         );
+
+        return response()->json($result, ($result['success'] ?? false) ? 200 : 422);
+    }
+
+    /**
+     * 1-Klik Sync seluruh akun & paket perusahaan target ke tabel VizBillRadius saat siap cutover
+     */
+    public function syncRadius(Request $request, RadiusService $radius): JsonResponse
+    {
+        $this->ensureHoldingAccess();
+        if (!$this->hasMigrationPermission('data_migration_execute')) {
+            return response()->json(['message' => 'Akses ditolak.'], 403);
+        }
+
+        @set_time_limit(600);
+        $targetCompanyId = $this->resolveTargetCompanyId($request);
+        $result = $radius->syncAllForCutover($targetCompanyId);
 
         return response()->json($result, ($result['success'] ?? false) ? 200 : 422);
     }

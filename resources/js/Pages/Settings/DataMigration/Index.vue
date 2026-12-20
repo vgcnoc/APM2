@@ -97,6 +97,15 @@
                             >
                                 🗄️ Billing RADIUS Sebelah
                             </button>
+                            <button
+                                type="button"
+                                @click="syncMigrationToRadius"
+                                :disabled="isSyncingRadiusMigration"
+                                class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-md disabled:opacity-50"
+                                title="Sinkronkan seluruh pelanggan & paket perusahaan terpilih ke database RADIUS VizBill sebelum/saat cutover"
+                            >
+                                {{ isSyncingRadiusMigration ? '⏳ Sync RADIUS...' : '🔄 Sync Akun → RADIUS' }}
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -2081,6 +2090,45 @@ function formatDate(dateStr) {
         });
     } catch (e) {
         return dateStr;
+    }
+}
+
+const isSyncingRadiusMigration = ref(false);
+async function syncMigrationToRadius() {
+    const confirm = await Swal.fire({
+        icon: 'question',
+        title: `Sync Data ${targetCompanyLabel.value} ke RADIUS VizBill?`,
+        text: 'Seluruh Paket Layanan, Profil Voucher, Pelanggan (PPPoE/Hotspot), dan Voucher milik perusahaan target akan ditulis ke server RADIUS VizBill sebagai persiapan cutover dari MikroTik/RLRadius.',
+        showCancelButton: true,
+        confirmButtonText: 'Ya, Sync Sekarang',
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#059669',
+    });
+    if (!confirm.isConfirmed) return;
+
+    isSyncingRadiusMigration.value = true;
+    try {
+        const res = await axios.post('/settings/data-migration/sync-radius', {
+            target_company_id: selectedTargetCompanyId.value,
+        });
+        if (res.data?.success) {
+            await Swal.fire({
+                icon: 'success',
+                title: 'RADIUS Siap untuk Cutover!',
+                text: res.data.message + ' Langkah berikutnya: daftarkan router di menu MikroTik & RADIUS → NAS / Router.',
+                confirmButtonColor: '#059669',
+            });
+        } else {
+            throw new Error(res.data?.message || 'Gagal menyinkronkan data ke RADIUS.');
+        }
+    } catch (err) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Gagal Sync RADIUS',
+            text: err.response?.data?.message || err.message,
+        });
+    } finally {
+        isSyncingRadiusMigration.value = false;
     }
 }
 

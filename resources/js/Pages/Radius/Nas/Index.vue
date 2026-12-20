@@ -50,7 +50,17 @@
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2.5 shrink-0">
+                <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <button 
+                        v-if="configuration?.enabled"
+                        type="button"
+                        @click="syncAllToRadius"
+                        :disabled="isSyncingRadius"
+                        class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-extrabold shadow-sm hover:shadow transition-all flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+                        title="Sinkronkan ulang seluruh Paket, Profil Voucher, Pelanggan PPPoE/Hotspot, dan Voucher ke VizBillRadius"
+                    >
+                        <span>{{ isSyncingRadius ? '⏳ Menyinkronkan RADIUS...' : '🔄 Sync Semua Data ke RADIUS' }}</span>
+                    </button>
                     <button 
                         v-if="configuration?.enabled" 
                         type="button" 
@@ -1091,6 +1101,50 @@ function confirmDeleteNas(nasItem) {
 }
 
 const isApplying = ref(false);
+const isSyncingRadius = ref(false);
+
+async function syncAllToRadius() {
+    const confirm = await Swal.fire({
+        title: 'Sync Semua Pelanggan & Paket ke RADIUS?',
+        text: 'Seluruh Paket Internet, Profil Voucher, Akun PPPoE/Hotspot Pelanggan, dan Voucher pada perusahaan aktif akan ditulis ulang ke database VizBillRadius. Aman dijalankan sebelum maupun saat cutover.',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#059669',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Ya, Sync Sekarang',
+        cancelButtonText: 'Batal',
+        customClass: {
+            popup: 'rounded-3xl',
+            confirmButton: 'rounded-xl text-xs font-bold px-4 py-2.5',
+            cancelButton: 'rounded-xl text-xs font-bold px-4 py-2.5',
+        },
+    });
+    if (!confirm.isConfirmed) return;
+
+    isSyncingRadius.value = true;
+    try {
+        const res = await axios.post('/radius/nas/sync-all');
+        if (res.data?.success) {
+            await Swal.fire({
+                icon: 'success',
+                title: 'Sync RADIUS Selesai!',
+                text: res.data.message,
+                confirmButtonColor: '#059669',
+            });
+        } else {
+            throw new Error(res.data?.message || 'Gagal menyinkronkan data ke RADIUS.');
+        }
+    } catch (err) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Gagal Sync RADIUS',
+            text: err?.response?.data?.message || err.message || 'Terjadi kesalahan saat menyinkronkan data ke RADIUS.',
+        });
+    } finally {
+        isSyncingRadius.value = false;
+    }
+}
+
 function applyConfiguration() {
     Swal.fire({
         title: 'Terapkan Konfigurasi NAS?',

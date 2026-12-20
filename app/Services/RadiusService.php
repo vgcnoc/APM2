@@ -2026,39 +2026,86 @@ class RadiusService
     // â”€â”€ Full Sync â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     /**
-     * Sinkron ulang seluruh data ke RADIUS (dipakai saat setup awal / perbaikan).
+     * Sinkron ulang seluruh data ke RADIUS (dipakai saat setup awal / cutover migrasi / perbaikan).
+     * Bila $companyId diberikan (> 0), sinkronisasi diisolasi khusus perusahaan target tersebut.
      *
      * @return array<string,int>
      */
-    public function syncAll(): array
+    public function syncAll(?int $companyId = null): array
     {
-        $stats = ['packages' => 0, 'voucher_profiles' => 0, 'customers' => 0, 'vouchers' => 0];
+        $runner = function (): array {
+            $stats = ['packages' => 0, 'voucher_profiles' => 0, 'customers' => 0, 'vouchers' => 0];
 
-        $this->syncIsolirGroup();
+            $this->syncIsolirGroup();
 
-        foreach (InternetPackage::all() as $package) {
-            $this->syncPackage($package);
-            $stats['packages']++;
-        }
-
-        foreach (VoucherProfile::all() as $profile) {
-            $this->syncVoucherProfile($profile);
-            $stats['voucher_profiles']++;
-        }
-
-        Customer::with('ont')->whereHas('ont')->chunkById(200, function ($customers) use (&$stats) {
-            foreach ($customers as $customer) {
-                $this->syncCustomer($customer);
-                $stats['customers']++;
+            foreach (InternetPackage::all() as $package) {
+                $this->syncPackage($package);
+                $stats['packages']++;
             }
-        });
 
-        Voucher::whereNotNull('username')->chunkById(500, function ($vouchers) use (&$stats) {
-            $this->syncVouchers($vouchers);
-            $stats['vouchers'] += $vouchers->count();
-        });
+            foreach (VoucherProfile::all() as $profile) {
+                $this->syncVoucherProfile($profile);
+                $stats['voucher_profiles']++;
+            }
 
-        return $stats;
+            Customer::with(['ont', 'package'])->whereHas('ont')->chunkById(200, function ($customers) use (&$stats) {
+                foreach ($customers as $customer) {
+                    $this->syncCustomer($customer);
+                    $stats['customers']++;
+                }
+            });
+
+            Voucher::whereNotNull('username')->chunkById(500, function ($vouchers) use (&$stats) {
+                $this->syncVouchers($vouchers);
+                $stats['vouchers'] += $vouchers->count();
+            });
+
+            return $stats;
+        };
+
+        if ($companyId && $companyId > 0) {
+            return \App\Models\Company::scoped($companyId, $runner);
+        }
+
+        return $runner();
+    }
+
+    /**
+     * Eksekusi sinkronisasi massal dengan validasi status layanan RADIUS & format ringkasan hasil.
+     *
+     * @return array{success:bool, message:string, stats?:array<string,int>}
+     */
+    public function syncAllForCutover(?int $companyId = null): array
+    {
+        if (!$this->enabled()) {
+            return [
+                'success' => false,
+                'message' => 'Integrasi VizBillRadius belum diaktifkan pada konfigurasi server (RADIUS_ENABLED=false).',
+            ];
+        }
+
+        $stats = $this->syncAll($companyId);
+        $scopeLabel = ($companyId && $companyId > 0)
+            ? (\App\Models\Company::findSafe($companyId)?->brand_name ?: \App\Models\Company::findSafe($companyId)?->name ?: "Perusahaan #{$companyId}")
+            : 'Seluruh Perusahaan';
+
+        try {
+            \App\Models\AuditLog::createLog(
+                'Bulk Sync RADIUS',
+                new Customer(),
+                null,
+                'synced',
+                "Sync Massal RADIUS ({$scopeLabel}): {$stats['packages']} paket, {$stats['voucher_profiles']} profil voucher, {$stats['customers']} pelanggan, {$stats['vouchers']} voucher."
+            );
+        } catch (\Throwable $e) {
+            Log::warning('[RADIUS Bulk Sync] Gagal catat AuditLog: ' . $e->getMessage());
+        }
+
+        return [
+            'success' => true,
+            'stats' => $stats,
+            'message' => "Sync RADIUS ({$scopeLabel}) selesai: {$stats['customers']} pelanggan, {$stats['packages']} paket, {$stats['voucher_profiles']} profil voucher, dan {$stats['vouchers']} voucher berhasil disinkronkan.",
+        ];
     }
 
     // â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

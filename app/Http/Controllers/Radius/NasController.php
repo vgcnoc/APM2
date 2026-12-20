@@ -7,6 +7,7 @@ use App\Models\Radius\Nas;
 use App\Models\Router;
 use App\Services\NasConfigurationService;
 use App\Services\NasManagementService;
+use App\Services\RadiusService;
 use App\Services\RouterConnectionService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -155,6 +156,43 @@ class NasController extends Controller
 
         $state = $configuration->apply();
         return back()->with($state['success'] ? 'success' : 'error', $state['message']);
+    }
+
+    /**
+     * Sinkronkan seluruh Paket, Profil Voucher, Pelanggan (PPPoE/Hotspot), dan Voucher
+     * ke tabel VizBillRadius (radcheck/radusergroup/radgroupreply) — mendukung cutover pasca migrasi.
+     */
+    public function syncAll(Request $request, RadiusService $radius)
+    {
+        $user = auth()->user();
+        if (!$user || (!$user->isSuperAdmin() && !$user->isAdmin() && !$user->can('menu_radius_nas') && !$user->can('radius_nas_edit'))) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menyinkronkan data ke RADIUS.');
+        }
+
+        @set_time_limit(600);
+
+        $targetCompanyId = null;
+        if ($user->isSuperAdmin()) {
+            $explicit = $request->input('target_company_id');
+            if ($explicit && is_numeric($explicit) && (int) $explicit > 0) {
+                $targetCompanyId = (int) $explicit;
+            } else {
+                $switchId = session('active_company_id');
+                if ($switchId && $switchId !== 'all' && is_numeric($switchId) && (int) $switchId > 0) {
+                    $targetCompanyId = (int) $switchId;
+                }
+            }
+        } else {
+            $targetCompanyId = (int) ($user->company_id ?: 1);
+        }
+
+        $result = $radius->syncAllForCutover($targetCompanyId);
+
+        if ($request->expectsJson() || $request->wantsJson()) {
+            return response()->json($result, ($result['success'] ?? false) ? 200 : 422);
+        }
+
+        return back()->with(($result['success'] ?? false) ? 'success' : 'error', $result['message']);
     }
 
     public function ping(Request $request, Nas $nas, RouterConnectionService $connection)

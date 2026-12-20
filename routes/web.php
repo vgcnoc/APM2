@@ -1056,6 +1056,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/settings/data-migration/mikrotik/import', [\App\Http\Controllers\DataMigrationController::class, 'importMikrotik'])->name('settings.data-migration.mikrotik.import');
         Route::post('/settings/data-migration/freeradius/parse', [\App\Http\Controllers\DataMigrationController::class, 'parseFreeRadius'])->name('settings.data-migration.freeradius.parse');
         Route::post('/settings/data-migration/freeradius/import', [\App\Http\Controllers\DataMigrationController::class, 'importFreeRadius'])->name('settings.data-migration.freeradius.import');
+        Route::post('/settings/data-migration/sync-radius', [\App\Http\Controllers\DataMigrationController::class, 'syncRadius'])->name('settings.data-migration.sync-radius');
     });
 
     // ── Manajemen Role & Hak Akses ─────────────────────────────
@@ -1091,6 +1092,7 @@ Route::middleware(['auth'])->group(function () {
 
         Route::prefix('radius')->name('radius.')->group(function () {
             Route::post('nas/apply', [\App\Http\Controllers\Radius\NasController::class, 'apply'])->name('nas.apply');
+            Route::post('nas/sync-all', [\App\Http\Controllers\Radius\NasController::class, 'syncAll'])->name('nas.sync-all');
             Route::resource('nas', \App\Http\Controllers\Radius\NasController::class)->except(['create', 'show', 'edit']);
             Route::post('nas/{nas}/update', [\App\Http\Controllers\Radius\NasController::class, 'update'])->name('nas.update.post');
             Route::post('nas/{nas}/delete', [\App\Http\Controllers\Radius\NasController::class, 'destroy'])->name('nas.destroy.post');
