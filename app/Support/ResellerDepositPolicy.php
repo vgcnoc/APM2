@@ -559,7 +559,7 @@ class ResellerDepositPolicy
                 'icon' => 'wallet',
                 'title' => 'Minimal Modal Awal',
                 'value' => $types[self::TYPE_MASTER_BILLER]['min_deposit_formatted'],
-                'desc' => 'Saldo utuh 100% menjadi modal distribusi jaringan & transaksi.',
+                'desc' => 'Saldo utuh 100% menjadi modal distribusi jaringan & seluruh transaksi.',
             ],
             [
                 'key' => 'transfer_fee',
@@ -578,11 +578,25 @@ class ResellerDepositPolicy
                 'desc' => 'Masuk otomatis ke dompet setiap kali loket binaan melunasi tagihan internet.',
             ],
             [
-                'key' => 'all_access',
-                'icon' => 'sparkles',
-                'title' => 'Semua Fitur + Affiliate',
+                'key' => 'biller_fee',
+                'icon' => 'cash',
+                'title' => 'Fee Loket Tagihan Bulanan',
                 'value' => $billerFeeFormatted,
-                'desc' => 'Loket tagihan + voucher + ' . $affSummaryValue . ' dari booking pelanggan baru.',
+                'desc' => $billerFeeDesc,
+            ],
+            [
+                'key' => 'voucher_margin',
+                'icon' => 'ticket',
+                'title' => 'Keuntungan Jual Voucher',
+                'value' => $voucherMarginText,
+                'desc' => 'Bisa generate & jual voucher hotspot eceran dengan branding nama konter sendiri.',
+            ],
+            [
+                'key' => 'affiliate',
+                'icon' => 'users',
+                'title' => 'Bonus Affiliate Booking',
+                'value' => $affSummaryValue,
+                'desc' => $affSummaryDesc,
             ],
         ];
 

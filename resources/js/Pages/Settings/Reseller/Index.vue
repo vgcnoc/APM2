@@ -886,7 +886,7 @@
                                             <div class="font-black text-amber-900 truncate">{{ settingsForm.partner_label_master_biller || 'Master Biller' }}</div>
                                             <div class="font-mono text-amber-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}</div>
                                             <div class="text-[10px] text-slate-500 mt-0.5">
-                                                {{ settingsForm.master_transfer_fee_enabled ? (settingsForm.master_transfer_fee_mode === 'fixed' ? ('Fee P2P +Rp ' + formatRupiah(settingsForm.master_transfer_fee_fixed)) : ('Fee P2P +' + settingsForm.master_transfer_fee_percent + '%')) : 'P2P + Royalti Downline' }}
+                                                {{ settingsForm.master_transfer_fee_enabled ? (settingsForm.master_transfer_fee_mode === 'fixed' ? ('Fee P2P +Rp ' + formatRupiah(settingsForm.master_transfer_fee_fixed)) : ('Fee P2P +' + settingsForm.master_transfer_fee_percent + '%')) : 'P2P Instan' }} • Royalti + Loket + Voucher + Affiliate
                                             </div>
                                         </div>
                                     </div>
@@ -2860,7 +2860,9 @@ const handleDownloadAdminPoster = () => {
             highlights: [
                 { key: 'p2p_fee', title: 'Fee Isi Saldo P2P', value: masterP2pLabel, desc: 'Subsidi perusahaan otomatis masuk saldo saat isi saldo ke level bawah.' },
                 { key: 'royalty', title: 'Royalti Downline', value: 'Royalti Pasif/Tagihan', desc: 'Masuk otomatis setiap loket binaan melunasi tagihan pelanggan.' },
-                { key: 'all', title: 'Semua Fitur Aktif', value: billerFeeText, desc: 'Loket tagihan + voucher + jaringan distribusi + affiliate.' },
+                { key: 'biller_fee', title: 'Fee Loket Tagihan', value: billerFeeText, desc: billerFeeDesc },
+                { key: 'voucher', title: 'Jualan Voucher', value: 'Margin Voucher', desc: 'Bisa generate & jual voucher hotspot eceran dengan branding konter.' },
+                { key: 'affiliate', title: 'Bonus Affiliate', value: 'Komisi + Pasif/Bln', desc: 'Komisi pasang baru & pasif bulanan + bonus tim affiliate.' },
             ],
         },
     ];

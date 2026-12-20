@@ -235,11 +235,17 @@ export function downloadSingleTierPoster({
         y += 96;
     }
 
-    // 4 Benefit Highlight Cards (2x2 Grid)
-    const highlights = (tier.highlights || []).slice(0, 4);
-    const cardGap = 24;
+    // Benefit Highlight Cards (2x2 Grid untuk <=4 kartu, 2x3 Grid rapi untuk 6 kartu Master Biller)
+    const highlights = (tier.highlights || []).slice(0, 6);
+    const isSixCards = highlights.length > 4;
+    const footerY = height - (isSixCards ? 196 : 220);
+    const cardGap = isSixCards ? 16 : 24;
     const cardW = (width - 168 - cardGap) / 2;
-    const cardH = 265;
+    const rowsCount = Math.ceil(highlights.length / 2);
+    const availableH = Math.max(360, footerY - y - 24);
+    const cardH = isSixCards
+        ? Math.min(208, Math.floor((availableH - cardGap * (rowsCount - 1)) / rowsCount))
+        : 265;
 
     highlights.forEach((item, idx) => {
         const col = idx % 2;
@@ -247,7 +253,7 @@ export function downloadSingleTierPoster({
         const cx = 84 + col * (cardW + cardGap);
         const cy = y + row * (cardH + cardGap);
 
-        drawRoundedRect(ctx, cx, cy, cardW, cardH, 26);
+        drawRoundedRect(ctx, cx, cy, cardW, cardH, isSixCards ? 22 : 26);
         ctx.fillStyle = 'rgba(30, 41, 59, 0.78)';
         ctx.fill();
         ctx.strokeStyle = idx === 0 || idx === 1 ? palette.border : 'rgba(148, 163, 184, 0.25)';
@@ -255,36 +261,37 @@ export function downloadSingleTierPoster({
         ctx.stroke();
 
         // Top mini bar inside card
-        drawRoundedRect(ctx, cx + 26, cy + 26, 48, 6, 3);
+        drawRoundedRect(ctx, cx + 24, cy + (isSixCards ? 18 : 26), 44, 5, 3);
         ctx.fillStyle = palette.primary;
         ctx.fill();
 
         // Card title
-        ctx.font = `800 19px ${fontSans}`;
+        ctx.font = `800 ${isSixCards ? 16 : 19}px ${fontSans}`;
         ctx.fillStyle = '#94a3b8';
-        ctx.fillText(String(item.title || '').toUpperCase(), cx + 26, cy + 66);
+        ctx.fillText(String(item.title || '').toUpperCase(), cx + 24, cy + (isSixCards ? 48 : 66));
 
         // Card main value
-        ctx.font = `900 32px ${fontSans}`;
+        ctx.font = `900 ${isSixCards ? 25 : 32}px ${fontSans}`;
         ctx.fillStyle = '#ffffff';
-        const valLines = wrapText(ctx, item.value || '-', cardW - 52, 2);
+        const valLines = wrapText(ctx, item.value || '-', cardW - 48, isSixCards ? 1 : 2);
         valLines.forEach((vl, vi) => {
-            ctx.fillText(vl, cx + 26, cy + 112 + vi * 38);
+            ctx.fillText(vl, cx + 24, cy + (isSixCards ? 82 : 112) + vi * (isSixCards ? 30 : 38));
         });
 
         // Card description
-        ctx.font = `500 20px ${fontSans}`;
+        ctx.font = `500 ${isSixCards ? 17 : 20}px ${fontSans}`;
         ctx.fillStyle = '#cbd5e1';
-        const descStartY = cy + 126 + valLines.length * 36;
-        const descLines = wrapText(ctx, item.desc || '', cardW - 52, 3);
+        const descStartY = isSixCards
+            ? cy + 112
+            : cy + 126 + valLines.length * 36;
+        const descLines = wrapText(ctx, item.desc || '', cardW - 48, isSixCards ? 3 : 3);
         descLines.forEach((dl, di) => {
-            ctx.fillText(dl, cx + 26, descStartY + di * 27);
+            ctx.fillText(dl, cx + 24, descStartY + di * (isSixCards ? 22 : 27));
         });
     });
 
     // Footer CTA Box
-    const footerY = height - 220;
-    drawRoundedRect(ctx, 84, footerY, width - 168, 132, 26);
+    drawRoundedRect(ctx, 84, footerY, width - 168, isSixCards ? 124 : 132, 26);
     const footGrad = ctx.createLinearGradient(84, footerY, width - 84, footerY + 132);
     footGrad.addColorStop(0, palette.softBg);
     footGrad.addColorStop(1, 'rgba(30, 41, 59, 0.85)');
@@ -330,7 +337,7 @@ export function downloadAllTiersPoster({
 }) {
     if (!tiers || tiers.length === 0) return;
     const width = 1600;
-    const height = 1040;
+    const height = 1140;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -388,7 +395,7 @@ export function downloadAllTiersPoster({
     const topY = promoText && promoText.trim() !== '' ? 234 : 208;
     const colGap = 22;
     const colW = (width - 144 - colGap * 3) / 4;
-    const colH = 660;
+    const colH = 760;
 
     tiers.slice(0, 4).forEach((tier, idx) => {
         const pal = ACCENT_PALETTES[tier.accent] || ACCENT_PALETTES.indigo;
@@ -441,34 +448,41 @@ export function downloadAllTiersPoster({
         ctx.fillStyle = '#ffffff';
         ctx.fillText(tier.min_deposit_formatted || '-', x + 36, minY + 48);
 
-        // Highlights List (skip min_deposit since already shown as hero pill, show next 3)
-        const listItems = (tier.highlights || []).filter((h) => h.key !== 'min_deposit').slice(0, 3);
-        let iy = minY + 84;
+        // Highlights List (skip min_deposit since already shown as hero pill, support up to 5 items so Master Biller shows ALL benefits!)
+        const listItems = (tier.highlights || []).filter((h) => h.key !== 'min_deposit').slice(0, 5);
+        const startItemY = minY + 78;
+        const availColH = (y + colH - 22) - startItemY;
+        const itemCount = Math.max(1, listItems.length);
+        const isDense = itemCount > 3;
+        const itemGap = isDense ? 10 : 14;
+        const itemH = Math.floor((availColH - itemGap * (itemCount - 1)) / itemCount);
+
+        let iy = startItemY;
         listItems.forEach((item) => {
-            drawRoundedRect(ctx, x + 22, iy, colW - 44, 122, 16);
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+            drawRoundedRect(ctx, x + 20, iy, colW - 40, itemH, isDense ? 13 : 16);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
             ctx.fill();
             ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
             ctx.lineWidth = 1;
             ctx.stroke();
 
-            ctx.font = `700 13px ${fontSans}`;
+            ctx.font = `700 ${isDense ? 12 : 13}px ${fontSans}`;
             ctx.fillStyle = '#94a3b8';
-            ctx.fillText(String(item.title || '').toUpperCase(), x + 36, iy + 24);
+            ctx.fillText(String(item.title || '').toUpperCase(), x + 32, iy + (isDense ? 20 : 26));
 
-            ctx.font = `900 19px ${fontSans}`;
+            ctx.font = `900 ${isDense ? 17 : 20}px ${fontSans}`;
             ctx.fillStyle = pal.text;
-            const vLines = wrapText(ctx, item.value || '-', colW - 72, 1);
-            ctx.fillText(vLines[0] || '-', x + 36, iy + 50);
+            const vLines = wrapText(ctx, item.value || '-', colW - 64, 1);
+            ctx.fillText(vLines[0] || '-', x + 32, iy + (isDense ? 42 : 54));
 
-            ctx.font = `500 14px ${fontSans}`;
+            ctx.font = `500 ${isDense ? 12.5 : 14.5}px ${fontSans}`;
             ctx.fillStyle = '#cbd5e1';
-            const dLines = wrapText(ctx, item.desc || '', colW - 72, 3);
+            const dLines = wrapText(ctx, item.desc || '', colW - 64, isDense ? 2 : 3);
             dLines.forEach((dl, di) => {
-                ctx.fillText(dl, x + 36, iy + 74 + di * 18);
+                ctx.fillText(dl, x + 32, iy + (isDense ? 62 : 80) + di * (isDense ? 16 : 20));
             });
 
-            iy += 134;
+            iy += itemH + itemGap;
         });
     });
 

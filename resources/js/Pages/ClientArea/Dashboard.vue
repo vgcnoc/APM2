@@ -435,8 +435,11 @@
                             </button>
                         </div>
 
-                        <!-- 4 Live Highlight Cards for Selected Tier -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <!-- Live Highlight Cards for Selected Tier (4 cols untuk 4 kartu, 3x2 untuk 6 kartu Master Biller) -->
+                        <div
+                            class="grid grid-cols-1 sm:grid-cols-2 gap-3"
+                            :class="(selectedBenefitTier.highlights?.length || 0) > 4 ? 'lg:grid-cols-3' : 'lg:grid-cols-4'"
+                        >
                             <div
                                 v-for="item in selectedBenefitTier.highlights"
                                 :key="item.key"
