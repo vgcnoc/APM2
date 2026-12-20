@@ -186,6 +186,7 @@
             text-transform: uppercase;
         }
         .badge-income { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
+        .badge-voucher { background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
         .badge-expense { background: #ffe4e6; color: #9f1239; border: 1px solid #fecdd3; }
         .badge-material { background: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe; }
 
@@ -271,9 +272,10 @@
             <div class="card card-blue">
                 <div class="label">Total Pemasukan Kas (Omzet)</div>
                 <div class="value">{{ $rp($summary['total_omzet']) }}</div>
-                <div class="sub">
+                <div class="sub" style="flex-wrap: wrap; gap: 2px 8px;">
                     <span>Pelanggan: {{ $rp($summary['omzet_customer']) }}</span>
                     <span>Reseller: {{ $rp($summary['omzet_reseller']) }}</span>
+                    <span>Voucher System: {{ $rp($summary['omzet_voucher_system'] ?? 0) }}</span>
                     @if(!empty($summary['omzet_manual']))
                     <span>Lainnya: {{ $rp($summary['omzet_manual']) }}</span>
                     @endif
@@ -318,7 +320,7 @@
                 <strong>Filter Aktif:</strong>
                 @if(!empty($filters['search'])) [Cari: "{{ $filters['search'] }}"] @endif
                 @if($filters['type'] && $filters['type'] !== 'all') [Tipe: {{ $filters['type'] === 'income' ? 'Pemasukan Kas' : 'Pengeluaran Kas' }}] @endif
-                @if($filters['category'] && $filters['category'] !== 'all') [Kategori: {{ $filters['category'] === 'material' ? 'Belanja Material (Order Toko)' : ($filters['category'] === 'customer' ? 'Pelanggan Reguler' : ($filters['category'] === 'reseller' ? 'Reseller Voucher' : ($filters['category'] === 'manual_income' ? 'Pemasukan Kas Lainnya' : $filters['category']))) }}] @endif
+                @if($filters['category'] && $filters['category'] !== 'all') [Kategori: {{ $filters['category'] === 'material' ? 'Belanja Material (Order Toko)' : ($filters['category'] === 'customer' ? 'Pelanggan Reguler' : ($filters['category'] === 'reseller' ? 'Reseller Voucher' : ($filters['category'] === 'voucher_system' ? 'Penjualan Voucher System / Hotspot' : ($filters['category'] === 'manual_income' ? 'Pemasukan Kas Lainnya' : $filters['category'])))) }}] @endif
                 @if(!empty($filters['area']) && $filters['area'] !== 'all') [Wilayah: {{ $filters['area'] }}] @endif
                 @if(!empty($filters['date_from']) || !empty($filters['date_to'])) [Tgl: {{ $filters['date_from'] ?: '...' }} s/d {{ $filters['date_to'] ?: '...' }}] @endif
             </div>
@@ -350,7 +352,11 @@
                     <td>{{ \Carbon\Carbon::parse($item['date'])->translatedFormat('d M Y, H:i') }}</td>
                     <td>
                         @if($item['type'] === 'income')
-                            <span class="badge badge-income">Pemasukan ({{ $item['category_name'] }})</span>
+                            @if(!empty($item['is_voucher_system']) || ($item['category'] ?? '') === 'voucher_system')
+                                <span class="badge badge-voucher">{{ $item['category_name'] }}</span>
+                            @else
+                                <span class="badge badge-income">Pemasukan ({{ $item['category_name'] }})</span>
+                            @endif
                         @elseif($item['category_code'] === 'MAT' || !empty($item['po_number']))
                             <span class="badge badge-material">Belanja Material</span>
                         @else

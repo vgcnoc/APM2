@@ -10,6 +10,7 @@ use App\Models\Income;
 use App\Models\IncomeCategory;
 use App\Models\MaterialTransaction;
 use App\Models\User;
+use App\Services\VoucherFinancialService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Carbon\Carbon;
@@ -81,8 +82,14 @@ class FinancialReportController extends Controller
             ->whereBetween('income_date', [$startDate, $endDate])
             ->get();
         $omzetManual = (float) $incomesThisMonth->sum('amount');
-        
-        $totalOmzet = $omzetCustomer + $omzetReseller + $omzetManual;
+
+        // Pemasukan Penjualan Voucher Langsung (Voucher System/Kantor, Hotspot Online Gateway, & Tunai Kantor)
+        // Dijamin ZERO double-counting terhadap omzetReseller (voucher balance & kasbon dikecualikan).
+        $voucherFinancialService = app(VoucherFinancialService::class);
+        $voucherSummary = $voucherFinancialService->getSummary($startDate, $endDate);
+        $omzetVoucherSystem = (float) $voucherSummary['total'];
+
+        $totalOmzet = $omzetCustomer + $omzetReseller + $omzetVoucherSystem + $omzetManual;
 
         // Pengeluaran
         $totalPengeluaran = (float) Expense::whereBetween('expense_date', [$startDate, $endDate])->sum('amount');
@@ -168,6 +175,7 @@ class FinancialReportController extends Controller
                 
             $cCust = (float) $pBln->filter(fn($p) => $p->invoice && !$p->invoice->is_reseller_balance && $p->payment_method !== 'reseller_balance')->sum('amount');
             $cRes = (float) $pBln->filter(fn($p) => $p->invoice && $p->invoice->is_reseller_balance)->sum('amount');
+            $cVoucher = (float) $voucherFinancialService->getSummary($mStart, $mEnd)['total'];
             $cManual = (float) Income::whereBetween('income_date', [$mStart, $mEnd])->sum('amount');
             $cExp = (float) Expense::whereBetween('expense_date', [$mStart, $mEnd])->sum('amount');
             
@@ -175,8 +183,9 @@ class FinancialReportController extends Controller
                 'month' => $mDate->translatedFormat('M Y'),
                 'customer' => $cCust,
                 'reseller' => $cRes,
+                'voucher_system' => $cVoucher,
                 'manual_income' => $cManual,
-                'total_income' => $cCust + $cRes + $cManual,
+                'total_income' => $cCust + $cRes + $cVoucher + $cManual,
                 'expense' => $cExp
             ];
         }
@@ -259,6 +268,10 @@ class FinancialReportController extends Controller
                 'area_id' => $inc->area_id,
                 'area' => $incArea,
             ]);
+        }
+
+        foreach ($voucherFinancialService->getLedgerEntries($startDate, $endDate) as $vEntry) {
+            $ledger->push($vEntry);
         }
         
         $expensesThisMonth = Expense::with(['creator', 'category', 'areaModel', 'materialTransaction.items.material'])
@@ -374,6 +387,9 @@ class FinancialReportController extends Controller
                 if ($filterCategory === 'reseller') {
                     return $item['type'] === 'income' && ($item['category'] ?? '') === 'reseller';
                 }
+                if ($filterCategory === 'voucher_system') {
+                    return $item['type'] === 'income' && (!empty($item['is_voucher_system']) || ($item['category'] ?? '') === 'voucher_system');
+                }
                 if ($filterCategory === 'manual_income') {
                     return $item['type'] === 'income' && !empty($item['is_manual']);
                 }
@@ -444,6 +460,8 @@ class FinancialReportController extends Controller
             'summary' => [
                 'omzet_customer' => $omzetCustomer,
                 'omzet_reseller' => $omzetReseller,
+                'omzet_voucher_system' => $omzetVoucherSystem,
+                'omzet_voucher_breakdown' => $voucherSummary,
                 'omzet_loket_reseller' => $omzetLoketReseller,
                 'total_royalti_override' => $totalRoyaltiOverride,
                 'omzet_manual' => $omzetManual,
@@ -526,7 +544,12 @@ class FinancialReportController extends Controller
             ->whereBetween('income_date', [$startDate, $endDate])
             ->get();
         $omzetManual = (float) $incomesThisMonth->sum('amount');
-        $totalOmzet = $omzetCustomer + $omzetReseller + $omzetManual;
+
+        $voucherFinancialService = app(VoucherFinancialService::class);
+        $voucherSummary = $voucherFinancialService->getSummary($startDate, $endDate);
+        $omzetVoucherSystem = (float) $voucherSummary['total'];
+
+        $totalOmzet = $omzetCustomer + $omzetReseller + $omzetVoucherSystem + $omzetManual;
 
         // Expenses
         $totalPengeluaran = (float) Expense::whereBetween('expense_date', [$startDate, $endDate])->sum('amount');
@@ -650,6 +673,11 @@ class FinancialReportController extends Controller
             ]);
         }
 
+        foreach ($voucherFinancialService->getLedgerEntries($startDate, $endDate) as $vEntry) {
+            $vEntry['po_number'] = null;
+            $ledger->push($vEntry);
+        }
+
         $expensesThisMonth = Expense::with(['creator', 'category', 'areaModel', 'materialTransaction'])
             ->whereBetween('expense_date', [$startDate, $endDate])
             ->get();
@@ -705,6 +733,7 @@ class FinancialReportController extends Controller
                     || str_contains(strtolower($item['po_number'] ?? ''), $searchLower)
                     || str_contains(strtolower($item['area'] ?? ''), $searchLower)
                     || str_contains(strtolower($item['source'] ?? ''), $searchLower)
+                    || str_contains(strtolower($item['reference_no'] ?? ''), $searchLower)
                     || str_contains(strtolower($item['category_name'] ?? ''), $searchLower);
             });
         }
@@ -720,6 +749,9 @@ class FinancialReportController extends Controller
                 }
                 if ($filterCategory === 'reseller') {
                     return $item['type'] === 'income' && ($item['category'] ?? '') === 'reseller';
+                }
+                if ($filterCategory === 'voucher_system') {
+                    return $item['type'] === 'income' && (!empty($item['is_voucher_system']) || ($item['category'] ?? '') === 'voucher_system');
                 }
                 if ($filterCategory === 'manual_income') {
                     return $item['type'] === 'income' && !empty($item['is_manual']);
@@ -761,6 +793,8 @@ class FinancialReportController extends Controller
                 'total_omzet' => $totalOmzet,
                 'omzet_customer' => $omzetCustomer,
                 'omzet_reseller' => $omzetReseller,
+                'omzet_voucher_system' => $omzetVoucherSystem,
+                'omzet_voucher_breakdown' => $voucherSummary,
                 'omzet_manual' => $omzetManual,
                 'total_pengeluaran' => $totalPengeluaran,
                 'pengeluaran_material' => $pengeluaranMaterial,
@@ -859,6 +893,27 @@ class FinancialReportController extends Controller
             $method = strtoupper($payment->payment_method ?: 'TRANSFER');
             $refNo = $payment->invoice?->invoice_number ?? ('PAY-' . $payment->id);
             $materialTransaction = null;
+        } elseif (in_array($prefix, ['vs', 'hvo', 'vcb'], true)) {
+            $receiptData = app(VoucherFinancialService::class)->resolveReceiptData($prefix, $rawId);
+            if (!$receiptData) {
+                abort(404, 'Transaksi voucher tidak ditemukan.');
+            }
+            $type = $receiptData['type'];
+            $docTitle = $receiptData['docTitle'];
+            $docSubtitle = $receiptData['docSubtitle'];
+            $docNumber = $receiptData['docNumber'];
+            $date = $receiptData['date'];
+            $dateTime = $receiptData['dateTime'];
+            $amount = $receiptData['amount'];
+            $categoryName = $receiptData['categoryName'];
+            $categoryCode = $receiptData['categoryCode'];
+            $description = $receiptData['description'];
+            $recipientOrPayer = $receiptData['recipientOrPayer'];
+            $userName = $receiptData['userName'];
+            $areaName = $receiptData['areaName'];
+            $method = $receiptData['method'];
+            $refNo = $receiptData['refNo'];
+            $materialTransaction = $receiptData['materialTransaction'];
         } else {
             abort(404, 'Transaksi tidak valid.');
         }

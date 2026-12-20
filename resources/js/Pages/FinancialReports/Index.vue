@@ -56,6 +56,17 @@
                             <span>Reseller Voucher:</span>
                             <span>Rp {{ formatRupiah(summary?.omzet_reseller || 0) }}</span>
                         </div>
+                        <button
+                            type="button"
+                            @click="filterByVoucherSystem"
+                            class="w-full flex flex-wrap justify-between gap-1 text-left text-violet-100 hover:text-white transition-colors cursor-pointer"
+                            :title="voucherBreakdownTooltip"
+                        >
+                            <span class="underline decoration-dotted underline-offset-2">
+                                Voucher System/Hotspot<span v-if="summary?.omzet_voucher_breakdown?.total_count > 0"> ({{ summary.omzet_voucher_breakdown.total_count }})</span>:
+                            </span>
+                            <span class="font-bold">Rp {{ formatRupiah(summary?.omzet_voucher_system || 0) }}</span>
+                        </button>
                         <div v-if="summary?.omzet_manual > 0" class="flex flex-wrap justify-between gap-1 text-emerald-200 font-semibold border-t border-indigo-400/20 pt-1">
                             <span>Pemasukan Lainnya:</span>
                             <span>Rp {{ formatRupiah(summary?.omzet_manual || 0) }}</span>
@@ -249,6 +260,7 @@
                                 <optgroup label="Sumber Pemasukan">
                                     <option value="customer">👤 Pelanggan Reguler</option>
                                     <option value="reseller">🏷️ Reseller Voucher</option>
+                                    <option value="voucher_system">🎫 Voucher System / Hotspot</option>
                                     <option value="manual_income">💰 Pemasukan Kas Lainnya (Semua)</option>
                                     <option v-for="cat in income_categories" :key="'inc_'+cat.id" :value="cat.id">
                                         {{ cat.code ? '[' + cat.code + '] ' : '' }}{{ cat.name }}
@@ -438,9 +450,14 @@
                                     {{ new Date(item.date).toLocaleDateString('id-ID', {day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute:'2-digit'}) }}
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
-                                    <span v-if="item.type === 'income'" class="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg text-xs font-bold border border-emerald-200">
+                                    <span
+                                        v-if="item.type === 'income'"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border"
+                                        :class="(item.is_voucher_system || item.category === 'voucher_system') ? 'bg-violet-50 text-violet-700 border-violet-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'"
+                                    >
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-                                        <span v-if="item.is_manual">Pemasukan ({{ item.category_name || 'Lainnya' }})</span>
+                                        <span v-if="item.is_voucher_system || item.category === 'voucher_system'">{{ item.category_name || 'Voucher System' }}</span>
+                                        <span v-else-if="item.is_manual">Pemasukan ({{ item.category_name || 'Lainnya' }})</span>
                                         <span v-else>Pemasukan ({{ item.category === 'reseller' ? 'Reseller' : 'Pelanggan' }})</span>
                                     </span>
                                     <span v-else class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border" :class="item.category_code === 'MAT' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-rose-50 text-rose-700 border-rose-200'">
@@ -454,7 +471,7 @@
                                         <span v-if="item.source" class="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
                                             Dari: {{ item.source }}
                                         </span>
-                                        <span v-if="item.payment_method && item.is_manual" class="inline-flex items-center gap-1 text-[10px] font-semibold text-gray-600 bg-gray-100 border border-gray-200 px-1.5 py-0.5 rounded uppercase">
+                                        <span v-if="item.payment_method && (item.is_manual || item.is_voucher_system)" class="inline-flex items-center gap-1 text-[10px] font-semibold text-gray-600 bg-gray-100 border border-gray-200 px-1.5 py-0.5 rounded uppercase">
                                             {{ item.payment_method }}
                                         </span>
                                         <span v-if="item.reference_no" class="inline-flex items-center gap-1 text-[10px] font-mono font-medium text-gray-600 bg-gray-50 border border-gray-200 px-1.5 py-0.5 rounded">
@@ -1180,12 +1197,25 @@ const hasActiveFilters = computed(() => {
 const getCategoryLabel = (val) => {
     if (val === 'customer') return 'Pelanggan Reguler';
     if (val === 'reseller') return 'Reseller Voucher';
+    if (val === 'voucher_system') return 'Voucher System / Hotspot';
     if (val === 'manual_income') return 'Pemasukan Kas Lainnya';
     if (val === 'material') return 'Belanja Material';
     const foundInc = props.income_categories.find(c => String(c.id) === String(val) || String(c.code) === String(val));
     if (foundInc) return foundInc.name;
     const found = props.expense_categories.find(c => String(c.id) === String(val) || String(c.code) === String(val));
     return found ? found.name : val;
+};
+
+const voucherBreakdownTooltip = computed(() => {
+    const b = props.summary?.omzet_voucher_breakdown;
+    if (!b) return 'Klik untuk memfilter Buku Kas Umum ke Penjualan Voucher System / Hotspot';
+    return `Voucher System: Rp ${formatRupiah(b.system_amount || 0)} (${b.system_count || 0}) | Tunai Kantor: Rp ${formatRupiah(b.cash_reseller_amount || 0)} (${b.cash_reseller_count || 0}) | Online Gateway: Rp ${formatRupiah(b.gateway_amount || 0)} (${b.gateway_count || 0}) — Klik untuk filter Buku Kas`;
+});
+
+const filterByVoucherSystem = () => {
+    ledgerFilter.value.type = 'income';
+    ledgerFilter.value.category = 'voucher_system';
+    applyLedgerFilter(true);
 };
 
 const getAreaLabel = (val) => {
@@ -1498,7 +1528,7 @@ const chartOptions = computed(() => ({
         zoom: { enabled: false },
         parentHeightOffset: 0
     },
-    colors: ['#4f46e5', '#10b981', '#059669', '#f43f5e'],
+    colors: ['#4f46e5', '#10b981', '#8b5cf6', '#059669', '#f43f5e'],
     dataLabels: { enabled: false },
     stroke: {
         curve: 'smooth',
@@ -1558,6 +1588,10 @@ const chartSeries = computed(() => [
     {
         name: 'Omzet Reseller',
         data: props.chartData ? props.chartData.map(d => d.reseller) : []
+    },
+    {
+        name: 'Voucher System / Hotspot',
+        data: props.chartData ? props.chartData.map(d => d.voucher_system || 0) : []
     },
     {
         name: 'Pemasukan Lainnya',
