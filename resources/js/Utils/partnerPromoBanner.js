@@ -154,8 +154,8 @@ export function resolveBannerShowcase(credential) {
                     icon: 'fiber',
                     badge: 'WIFI & AFFILIATE',
                     accent: 'emerald',
-                    title: 'Pasang WiFi & Daftar Sales Affiliate',
-                    desc: 'Daftar pasang baru WiFi fiber rumah/usaha & mendaftar menjadi Sales Affiliate resmi.',
+                    title: 'Pasang WiFi & Daftar Jadi Sales Affiliate',
+                    desc: 'Melayani pasang baru WiFi fiber rumah/usaha & terbuka untuk daftar jadi Sales Affiliate resmi.',
                 },
                 {
                     icon: 'network',
@@ -210,8 +210,8 @@ export function resolveBannerShowcase(credential) {
                     icon: 'fiber',
                     badge: 'PASANG & AFFILIATE',
                     accent: 'emerald',
-                    title: 'Pasang WiFi Rumah & Sales Affiliate',
-                    desc: 'Terima pendaftaran pasang baru WiFi fiber rumah/usaha serta mendaftar menjadi Sales Affiliate resmi.',
+                    title: 'Pasang WiFi Rumah & Daftar Jadi Sales Affiliate',
+                    desc: 'Terima pendaftaran pasang baru WiFi fiber rumah/usaha & buka peluang daftar jadi Sales Affiliate.',
                 },
             ],
         };
@@ -252,8 +252,8 @@ export function resolveBannerShowcase(credential) {
                     icon: 'fiber',
                     badge: 'PASANG & AFFILIATE',
                     accent: 'emerald',
-                    title: 'Pasang Baru WiFi & Sales Affiliate',
-                    desc: 'Melayani pendaftaran pasang baru WiFi fiber rumah/toko serta peluang mendaftar menjadi Sales Affiliate.',
+                    title: 'Pasang Baru WiFi & Daftar Jadi Sales Affiliate',
+                    desc: 'Melayani pendaftaran pasang baru WiFi fiber rumah/toko serta ajakan daftar jadi Sales Affiliate.',
                 },
             ],
         };
@@ -294,8 +294,8 @@ export function resolveBannerShowcase(credential) {
                 icon: 'fiber',
                 badge: 'PASANG & AFFILIATE',
                 accent: 'emerald',
-                title: 'Pasang WiFi Rumah & Sales Affiliate',
-                desc: 'Daftar pasang baru WiFi fiber rumah unlimited maupun mendaftar menjadi Sales Affiliate di konter kami.',
+                title: 'Pasang WiFi Rumah & Daftar Jadi Sales Affiliate',
+                desc: 'Daftar pasang baru WiFi fiber rumah unlimited maupun daftar jadi Sales Affiliate di konter kami.',
             },
         ],
     };
