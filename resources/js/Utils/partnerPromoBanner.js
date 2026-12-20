@@ -152,10 +152,10 @@ export function resolveBannerShowcase(credential) {
                 },
                 {
                     icon: 'fiber',
-                    badge: 'FIBER UNLIMITED',
+                    badge: 'WIFI & AFFILIATE',
                     accent: 'emerald',
-                    title: 'Pasang Baru WiFi Rumah',
-                    desc: 'Melayani pendaftaran pasang internet fiber tanpa batas kuota untuk rumah, toko, kafe, & kantor.',
+                    title: 'Pasang WiFi & Daftar Sales Affiliate',
+                    desc: 'Daftar pasang baru WiFi fiber rumah/usaha & mendaftar menjadi Sales Affiliate resmi.',
                 },
                 {
                     icon: 'network',
@@ -208,10 +208,10 @@ export function resolveBannerShowcase(credential) {
                 },
                 {
                     icon: 'fiber',
-                    badge: 'DAFTAR DI SINI',
+                    badge: 'PASANG & AFFILIATE',
                     accent: 'emerald',
-                    title: 'Pasang Baru Internet Fiber',
-                    desc: 'Terima pendaftaran pemasangan jaringan WiFi rumah & usaha unlimited berkecepatan tinggi.',
+                    title: 'Pasang WiFi Rumah & Sales Affiliate',
+                    desc: 'Terima pendaftaran pasang baru WiFi fiber rumah/usaha serta mendaftar menjadi Sales Affiliate resmi.',
                 },
             ],
         };
@@ -250,10 +250,10 @@ export function resolveBannerShowcase(credential) {
                 },
                 {
                     icon: 'fiber',
-                    badge: 'FIBER UNLIMITED',
+                    badge: 'PASANG & AFFILIATE',
                     accent: 'emerald',
-                    title: 'Pendaftaran Pasang Baru',
-                    desc: 'Melayani konsultasi area jaringan & pendaftaran pemasangan WiFi fiber baru untuk rumah atau toko.',
+                    title: 'Pasang Baru WiFi & Sales Affiliate',
+                    desc: 'Melayani pendaftaran pasang baru WiFi fiber rumah/toko serta peluang mendaftar menjadi Sales Affiliate.',
                 },
             ],
         };
@@ -292,10 +292,10 @@ export function resolveBannerShowcase(credential) {
             },
             {
                 icon: 'fiber',
-                badge: 'PASANG DI RUMAH',
+                badge: 'PASANG & AFFILIATE',
                 accent: 'emerald',
-                title: 'Daftar Pasang Baru WiFi Fiber',
-                desc: 'Ingin pasang internet rumah unlimited? Titip pendaftaran pemasangan baru langsung di konter kami.',
+                title: 'Pasang WiFi Rumah & Sales Affiliate',
+                desc: 'Daftar pasang baru WiFi fiber rumah unlimited maupun mendaftar menjadi Sales Affiliate di konter kami.',
             },
         ],
     };
