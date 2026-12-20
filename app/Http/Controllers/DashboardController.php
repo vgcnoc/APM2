@@ -199,7 +199,7 @@ class DashboardController extends Controller
         $scopeKey = $canViewAllAreas ? 'all' : md5(implode(',', $userAccessibleAreaIds));
         $bypassCache = $request->boolean('refresh') || $request->boolean('_refresh');
 
-        $coreCacheKey = "dash_core_v1_c{$companyId}_s{$scopeKey}_a{$selectedAreaId}";
+        $coreCacheKey = "dash_core_v2_c{$companyId}_s{$scopeKey}_a{$selectedAreaId}";
         if ($bypassCache) {
             \Illuminate\Support\Facades\Cache::forget($coreCacheKey);
         }
@@ -492,8 +492,156 @@ class DashboardController extends Controller
                 }
             }
 
+            // ── 9B. Statistik Voucher & Realtime (Ringan & Teragregasi) ──
+            $todayStart = Carbon::now('Asia/Jakarta')->startOfDay();
+            $monthStart = Carbon::now('Asia/Jakarta')->startOfMonth();
+            $chartStart = Carbon::now('Asia/Jakarta')->subDays(13)->startOfDay();
+
+            $voucherAgg = Voucher::query()
+                ->where(function ($q) {
+                    $q->whereNull('is_free')->orWhere('is_free', false);
+                })
+                ->selectRaw("
+                    COUNT(*) as total_vouchers,
+                    COALESCE(SUM(CASE WHEN status = 'unused' THEN 1 ELSE 0 END), 0) as stock_available,
+                    COALESCE(SUM(CASE WHEN status = 'expired' THEN 1 ELSE 0 END), 0) as expired_count,
+                    COALESCE(SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), 0) as printed_today,
+                    COALESCE(SUM(CASE WHEN used_at >= ? THEN 1 ELSE 0 END), 0) as active_today,
+                    COALESCE(SUM(CASE WHEN used_at >= ? THEN COALESCE(sell_price, 0) ELSE 0 END), 0) as revenue_today,
+                    COALESCE(SUM(CASE WHEN used_at >= ? THEN 1 ELSE 0 END), 0) as active_month,
+                    COALESCE(SUM(CASE WHEN used_at >= ? THEN COALESCE(sell_price, 0) ELSE 0 END), 0) as revenue_month
+                ", [$todayStart, $todayStart, $todayStart, $monthStart, $monthStart])
+                ->first();
+
+            $rawVoucherDaily = Voucher::query()
+                ->where(function ($q) {
+                    $q->whereNull('is_free')->orWhere('is_free', false);
+                })
+                ->whereNotNull('used_at')
+                ->where('used_at', '>=', $chartStart)
+                ->selectRaw('DATE(used_at) as dt, COUNT(*) as qty, COALESCE(SUM(sell_price), 0) as total')
+                ->groupBy('dt')
+                ->get()
+                ->keyBy('dt');
+
+            $voucherDailyChart = [];
+            for ($d = 13; $d >= 0; $d--) {
+                $day = Carbon::now('Asia/Jakarta')->subDays($d);
+                $dtKey = $day->format('Y-m-d');
+                $row = $rawVoucherDaily[$dtKey] ?? null;
+                $voucherDailyChart[] = [
+                    'date'  => $dtKey,
+                    'label' => $day->format('d M'),
+                    'qty'   => (int) ($row->qty ?? 0),
+                    'total' => (float) ($row->total ?? 0),
+                ];
+            }
+
+            $voucherStats = [
+                'total_vouchers'  => (int) ($voucherAgg->total_vouchers ?? 0),
+                'stock_available' => (int) ($voucherAgg->stock_available ?? 0),
+                'expired_count'   => (int) ($voucherAgg->expired_count ?? 0),
+                'printed_today'   => (int) ($voucherAgg->printed_today ?? 0),
+                'active_today'    => (int) ($voucherAgg->active_today ?? 0),
+                'revenue_today'   => (float) ($voucherAgg->revenue_today ?? 0),
+                'active_month'    => (int) ($voucherAgg->active_month ?? 0),
+                'revenue_month'   => (float) ($voucherAgg->revenue_month ?? 0),
+                'daily_chart'     => $voucherDailyChart,
+            ];
+
+            // Port ODP capacity
+            $odpPortAgg = $applyInfraArea(Odp::query())
+                ->selectRaw('COALESCE(SUM(total_ports), 0) as total_ports, COALESCE(SUM(used_ports), 0) as used_ports')
+                ->first();
+
+            // Isolated customers count
+            $isolatedCount = (clone $custBase)
+                ->where(function ($q) {
+                    $q->where('status', 'suspended')->orWhereNotNull('billing_isolated_at');
+                })
+                ->excludeTerminatedAndPencabutan()
+                ->count();
+
+            // Billing payments today & this month + 14-day daily chart
+            $payBase = Payment::query()
+                ->where('status', 'verified')
+                ->whereHas('invoice', function ($iq) use ($applyInvoiceArea) {
+                    $iq->where('is_reseller_balance', false);
+                    $applyInvoiceArea($iq);
+                });
+
+            $payAgg = (clone $payBase)
+                ->selectRaw("
+                    COALESCE(SUM(CASE WHEN DATE(payment_date) = ? THEN 1 ELSE 0 END), 0) as today_count,
+                    COALESCE(SUM(CASE WHEN DATE(payment_date) = ? THEN amount ELSE 0 END), 0) as today_revenue,
+                    COALESCE(SUM(CASE WHEN payment_date >= ? THEN 1 ELSE 0 END), 0) as month_count,
+                    COALESCE(SUM(CASE WHEN payment_date >= ? THEN amount ELSE 0 END), 0) as month_revenue
+                ", [$todayDateStr, $todayDateStr, $monthStart->toDateString(), $monthStart->toDateString()])
+                ->first();
+
+            $rawBillingDaily = (clone $payBase)
+                ->where('payment_date', '>=', $chartStart->toDateString())
+                ->selectRaw('DATE(payment_date) as dt, COUNT(*) as qty, COALESCE(SUM(amount), 0) as total')
+                ->groupBy('dt')
+                ->get()
+                ->keyBy('dt');
+
+            $billingDailyChart = [];
+            for ($d = 13; $d >= 0; $d--) {
+                $day = Carbon::now('Asia/Jakarta')->subDays($d);
+                $dtKey = $day->format('Y-m-d');
+                $row = $rawBillingDaily[$dtKey] ?? null;
+                $billingDailyChart[] = [
+                    'date'  => $dtKey,
+                    'label' => $day->format('d M'),
+                    'qty'   => (int) ($row->qty ?? 0),
+                    'total' => (float) ($row->total ?? 0),
+                ];
+            }
+
+            // Realtime RADIUS online & NAS summary (fail-safe)
+            $onlineTotal = 0;
+            $onlinePppoe = 0;
+            $onlineVoucher = 0;
+            $nasTotal = 0;
+            $nasActive = 0;
+            try {
+                $nases = Nas::forCurrentCompany()->get(['id', 'nasname', 'vpn_ip']);
+                $nasTotal = $nases->count();
+                $allowedNasIps = $nases->flatMap(fn ($n) => $n->accountingAddresses())->filter()->values()->all();
+                if (!empty($allowedNasIps)) {
+                    $onlineRows = RadAcct::online()->fresh()
+                        ->whereIn('nasipaddress', $allowedNasIps)
+                        ->get(['username', 'nasipaddress', 'framedprotocol']);
+                    $onlineTotal = $onlineRows->count();
+                    $nasActive = $onlineRows->pluck('nasipaddress')->unique()->count();
+                    $onlinePppoe = $onlineRows->filter(fn ($r) => strcasecmp((string) ($r->framedprotocol ?? ''), 'PPP') === 0 || str_contains((string) $r->username, '@'))->count();
+                    $onlineVoucher = max(0, $onlineTotal - $onlinePppoe);
+                }
+            } catch (\Throwable $e) {
+                $nasTotal = Router::count();
+                $nasActive = $nasTotal;
+            }
+
+            $realtimeStats = [
+                'online_total'          => $onlineTotal,
+                'online_pppoe'          => $onlinePppoe,
+                'online_voucher'        => $onlineVoucher,
+                'nas_total'             => $nasTotal,
+                'nas_active'            => $nasActive,
+                'odp_ports_total'       => (int) ($odpPortAgg->total_ports ?? 0),
+                'odp_ports_used'        => (int) ($odpPortAgg->used_ports ?? 0),
+                'isolated_count'        => (int) $isolatedCount,
+                'billing_today_count'   => (int) ($payAgg->today_count ?? 0),
+                'billing_today_revenue' => (float) ($payAgg->today_revenue ?? 0),
+                'billing_month_count'   => (int) ($payAgg->month_count ?? 0),
+                'billing_month_revenue' => (float) ($payAgg->month_revenue ?? 0),
+                'billing_daily_chart'   => $billingDailyChart,
+            ];
+
             return compact(
                 'customerStats', 'billingStats', 'infraStats', 'ticketStats', 'invoiceStats',
+                'voucherStats', 'realtimeStats',
                 'resellerUnpaidCount', 'resellerUnpaidAmount', 'monthlyRevenue', 'totalRevenue',
                 'avgMonthly', 'totalInvoices', 'newCustomersThisMonth', 'revenueChart',
                 'recentCustomers', 'recentTickets', 'recentActivities', 'packageDistribution',
@@ -522,6 +670,8 @@ class DashboardController extends Controller
             'infraStats'           => $coreData['infraStats'],
             'ticketStats'          => $coreData['ticketStats'],
             'invoiceStats'         => $coreData['invoiceStats'],
+            'voucherStats'         => $coreData['voucherStats'] ?? [],
+            'realtimeStats'        => $coreData['realtimeStats'] ?? [],
             'resellerUnpaidCount'  => $coreData['resellerUnpaidCount'],
             'resellerUnpaidAmount' => $coreData['resellerUnpaidAmount'],
             'monthlyRevenue'       => (float) $coreData['monthlyRevenue'],

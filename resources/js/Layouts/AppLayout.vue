@@ -487,6 +487,12 @@
                     </div>
                 </div>
                     <div class="flex items-center gap-2 sm:gap-3">
+                        <!-- Live Asia/Jakarta Clock (Modern Reference Topbar Style) -->
+                        <div class="hidden xl:flex flex-col items-end pr-2 border-r border-slate-200/80 dark:border-slate-800 leading-tight select-none">
+                            <span class="text-[10px] font-bold text-slate-400 dark:text-slate-400 tracking-wide">Asia/Jakarta</span>
+                            <span class="text-[11.5px] font-bold font-mono text-rose-600 dark:text-rose-400 tabular-nums">{{ liveClockText }}</span>
+                        </div>
+
                         <!-- Company Switcher for Super Admin Holding -->
                         <div v-if="$page.props.all_companies && $page.props.all_companies.length > 1" class="hidden sm:flex items-center">
                             <select 
@@ -1772,7 +1778,34 @@ const restoreSidebarScroll = () => {
     }
 };
 
+// Live Asia/Jakarta Clock for Topbar
+const formatJakartaClock = () => {
+    try {
+        const now = new Date();
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Jakarta',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+        }).formatToParts(now);
+        const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+        return `${map.year}-${map.month}-${map.day} ${map.hour}:${map.minute}:${map.second}`;
+    } catch {
+        return new Date().toISOString().slice(0, 19).replace('T', ' ');
+    }
+};
+const liveClockText = ref(formatJakartaClock());
+let liveClockTimer = null;
+
 onMounted(() => {
+    liveClockTimer = window.setInterval(() => {
+        liveClockText.value = formatJakartaClock();
+    }, 1000);
+
     // onMounted berjalan sinkron setelah DOM dibuat namun SEBELUM browser melukis frame,
     // jadi pemulihan scroll di sini tidak menimbulkan lompatan yang terlihat.
     restoreSidebarScroll();
@@ -1821,6 +1854,11 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    if (liveClockTimer) {
+        clearInterval(liveClockTimer);
+        liveClockTimer = null;
+    }
+
     // Simpan posisi terakhir tepat sebelum layout diganti halaman berikutnya
     saveScrollPosition();
 
