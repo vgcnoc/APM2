@@ -11,86 +11,90 @@
         >
             <div
                 v-if="stats.smart_outage?.detected && !isOutageDismissed"
-                class="mb-6 rounded-2xl bg-gradient-to-r from-rose-500 via-red-600 to-amber-600 p-0.5 shadow-lg shadow-rose-500/20"
+                class="mb-5 rounded-2xl bg-white dark:bg-slate-900 border border-rose-200/90 dark:border-rose-500/30 border-l-4 border-l-rose-500 shadow-sm p-4 md:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
             >
-                <div class="rounded-[14px] bg-white dark:bg-slate-900 p-4 md:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div class="flex items-start sm:items-center gap-3.5 min-w-0">
-                        <div class="relative w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 flex items-center justify-center text-xl shrink-0">
-                            <span :class="isAlarmSoundEnabled ? 'animate-bounce' : ''">⚠️</span>
-                            <!-- Alarm Pulse Indicator -->
-                            <span v-if="isAlarmSoundEnabled" class="absolute -top-1 -right-1 flex h-3.5 w-3.5" title="Alarm Suara Aktif">
-                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                                <span class="relative inline-flex rounded-full h-3.5 w-3.5 bg-rose-600 border border-white text-[8px] text-white font-bold items-center justify-center">🔔</span>
+                <div class="flex items-start sm:items-center gap-3.5 min-w-0">
+                    <div class="relative w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/30 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" :class="isAlarmSoundEnabled ? 'animate-pulse' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                        </svg>
+                        <span v-if="isAlarmSoundEnabled" class="absolute -top-1 -right-1 flex h-3 w-3" title="Alarm Suara Aktif">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-3 w-3 bg-rose-600 border-2 border-white dark:border-slate-900"></span>
+                        </span>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-rose-600 text-white">
+                                Deteksi Cerdas Gangguan
                             </span>
+                            <h3 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
+                                Potensi Gangguan Jalur / ODP Terdeteksi!
+                            </h3>
                         </div>
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-500 text-white shadow-2xs">
-                                    Deteksi Cerdas Gangguan
-                                </span>
-                                <h3 class="text-sm font-black text-slate-900 dark:text-white">
-                                    Potensi Gangguan Jalur / ODP Terdeteksi!
-                                </h3>
-                            </div>
-                            <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">
-                                {{ stats.smart_outage?.summary }}
-                            </p>
-                        </div>
+                        <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                            {{ stats.smart_outage?.summary }}
+                        </p>
                     </div>
-                    <div class="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
-                        <!-- Toggle Suara Alarm -->
-                        <button
-                            @click="toggleAlarmSound"
-                            type="button"
-                            :class="isAlarmSoundEnabled ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800' : 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'"
-                            class="px-3 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer shadow-2xs hover:scale-105 active:scale-95"
-                            :title="isAlarmSoundEnabled ? 'Klik untuk membisukan alarm suara' : 'Klik untuk menyalakan alarm suara'"
-                        >
-                            <span>{{ isAlarmSoundEnabled ? '🔔 Alarm: Nyala' : '🔕 Alarm: Bisu' }}</span>
-                        </button>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                    <!-- Toggle Suara Alarm -->
+                    <button
+                        @click="toggleAlarmSound"
+                        type="button"
+                        :class="isAlarmSoundEnabled ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' : 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold border transition inline-flex items-center gap-1.5 cursor-pointer active:scale-95"
+                        :title="isAlarmSoundEnabled ? 'Klik untuk membisukan alarm suara' : 'Klik untuk menyalakan alarm suara'"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+                        <span>{{ isAlarmSoundEnabled ? 'Alarm: Nyala' : 'Alarm: Bisu' }}</span>
+                    </button>
 
-                        <!-- Tombol Tes Suara Alarm -->
-                        <button
-                            @click="testAlarmSound"
-                            type="button"
-                            class="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer"
-                            title="Uji coba dengarkan bunyi alarm di browser"
-                        >
-                            <span>🔊 Tes</span>
-                        </button>
+                    <!-- Tombol Tes Suara Alarm -->
+                    <button
+                        @click="testAlarmSound"
+                        type="button"
+                        class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 rounded-xl text-xs font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                        title="Uji coba dengarkan bunyi alarm di browser"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
+                        <span>Tes</span>
+                    </button>
 
-                        <button
-                            @click="openOutageModal"
-                            type="button"
-                            class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-md shadow-rose-500/30 active:scale-95 cursor-pointer"
-                        >
-                            <span>🔍 Investigasi ODP</span>
-                        </button>
-                        <button
-                            @click="shareOutageToWhatsApp"
-                            type="button"
-                            class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
-                            title="Kirim laporan gangguan ke WhatsApp Grup NOC / Teknisi"
-                        >
-                            <span>📲 WA Grup</span>
-                        </button>
-                        <button
-                            @click="copyOutageReport"
-                            type="button"
-                            class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
-                            title="Salin Rincian Gangguan"
-                        >
-                            <span>📋 Salin</span>
-                        </button>
-                        <button
-                            @click="dismissOutage"
-                            type="button"
-                            class="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
-                            title="Tutup Notifikasi & Matikan Alarm"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                        </button>
-                    </div>
+                    <button
+                        @click="openOutageModal"
+                        type="button"
+                        class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5 shadow-xs active:scale-95 cursor-pointer"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        <span>Investigasi ODP</span>
+                    </button>
+                    <button
+                        @click="shareOutageToWhatsApp"
+                        type="button"
+                        class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5 shadow-xs active:scale-95 cursor-pointer"
+                        title="Kirim laporan gangguan ke WhatsApp Grup NOC / Teknisi"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                        <span>WA Grup</span>
+                    </button>
+                    <button
+                        @click="copyOutageReport"
+                        type="button"
+                        class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer"
+                        title="Salin Rincian Gangguan"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                        <span>Salin</span>
+                    </button>
+                    <button
+                        @click="dismissOutage"
+                        type="button"
+                        class="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
+                        title="Tutup Notifikasi & Matikan Alarm"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
                 </div>
             </div>
         </transition>
@@ -98,22 +102,22 @@
         <!-- ═══ 1B. TIER-2 WARNING STRIP (Pelanggan Baru Putus <=15m / Sebagian Router NAS Offline) ═══ -->
         <div
             v-if="!stats.smart_outage?.detected && (nasOfflineList.length > 0 || recentSingleDowns.length > 0) && !isWarningDismissed"
-            class="mb-5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs"
+            class="mb-5 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/90 dark:border-amber-500/30 border-l-4 border-l-amber-500 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
         >
             <div class="flex items-center gap-3 min-w-0">
-                <span class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center text-base shrink-0">
-                    📡
+                <span class="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-200/70 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
                 </span>
                 <div class="min-w-0 text-xs">
                     <div class="flex items-center gap-2 flex-wrap">
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500 text-white">
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-amber-500 text-white">
                             Peringatan NOC
                         </span>
-                        <span v-if="recentSingleDowns.length > 0" class="font-bold text-amber-900 dark:text-amber-200">
+                        <span v-if="recentSingleDowns.length > 0" class="font-bold text-slate-900 dark:text-white">
                             {{ recentSingleDowns.length }} pelanggan baru terputus (≤15 menit terakhir)
                         </span>
-                        <span v-if="recentSingleDowns.length > 0 && nasOfflineList.length > 0" class="text-amber-400">·</span>
-                        <span v-if="nasOfflineList.length > 0" class="font-semibold text-amber-800 dark:text-amber-300">
+                        <span v-if="recentSingleDowns.length > 0 && nasOfflineList.length > 0" class="text-slate-300">·</span>
+                        <span v-if="nasOfflineList.length > 0" class="font-semibold text-amber-700 dark:text-amber-300">
                             {{ nasOfflineList.length }} Router NAS offline ({{ nasOfflineList.map(n => n.name).join(', ') }})
                         </span>
                     </div>
@@ -123,58 +127,61 @@
                 <button
                     @click="openOutageModal"
                     type="button"
-                    class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition cursor-pointer shadow-2xs"
+                    class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition cursor-pointer shadow-2xs"
                 >
-                    🔍 Lihat Rincian
+                    Lihat Rincian
                 </button>
                 <button
                     @click="isWarningDismissed = true"
                     type="button"
-                    class="p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/40 rounded-lg transition cursor-pointer"
+                    class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
                     title="Sembunyikan strip peringatan ini"
                 >
-                    ✕
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
             </div>
         </div>
 
         <!-- ═══ 2. COMPREHENSIVE FILTER & LIVE CONTROL BAR ═══ -->
-        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 p-4 md:p-5 mb-6 transition-all">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 md:p-5 mb-5 transition-all">
             <!-- Top Row: Title, Area Context & Auto Refresh Controller -->
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800/80">
                 <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-blue-600 text-white flex items-center justify-center font-black shadow-md shadow-purple-500/20 text-lg shrink-0">
-                        ⚡
+                    <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/30 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                        </svg>
                     </div>
                     <div class="min-w-0">
                         <div class="flex items-center gap-2 flex-wrap">
-                            <h2 class="text-base font-black text-slate-900 dark:text-white">Live Realtime Operations Center</h2>
+                            <h2 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">Live Realtime Operations Center</h2>
                             <span
                                 v-if="activeAreaId !== 'all'"
-                                class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200"
+                                class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30"
                             >
-                                <span class="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse"></span>
-                                📍 {{ currentAreaName }}
+                                <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                                <span>{{ currentAreaName }}</span>
                             </span>
                             <span
                                 v-else
-                                class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200"
+                                class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30"
                             >
-                                🌐 Seluruh Wilayah (Nasional)
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                <span>Seluruh Wilayah (Nasional)</span>
                             </span>
                         </div>
                         <p class="text-xs text-slate-400 mt-0.5 truncate">
-                            Monitoring terintegrasi: Trafik Internet, PPPoE/Hotspot UP-DOWN, Transaksi Saldo, & Penjualan Voucher.
+                            Monitoring terintegrasi: Trafik Internet, PPPoE/Hotspot UP-DOWN, Transaksi Saldo, &amp; Penjualan Voucher.
                         </p>
                     </div>
                 </div>
 
                 <!-- Right: Auto-Refresh Controls with Timer Circle & Refresh Button -->
-                <div class="flex items-center gap-3 shrink-0 flex-wrap sm:flex-nowrap">
+                <div class="flex items-center gap-2 shrink-0 flex-wrap">
                     <!-- Interval Selector -->
-                    <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl text-xs">
-                        <span class="text-[11px] font-bold text-slate-400 px-2 flex items-center gap-1">
-                            <span class="w-2 h-2 rounded-full" :class="pollInterval > 0 ? 'bg-emerald-500 animate-ping' : 'bg-slate-400'"></span>
+                    <div class="inline-flex items-center gap-0.5 bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700 text-xs">
+                        <span class="text-[11px] font-bold text-slate-400 px-2 flex items-center gap-1.5">
+                            <span class="w-1.5 h-1.5 rounded-full" :class="pollInterval > 0 ? 'bg-emerald-500 animate-ping' : 'bg-slate-400'"></span>
                             Auto:
                         </span>
                         <button
@@ -182,22 +189,22 @@
                             :key="opt.value"
                             @click="setPollInterval(opt.value)"
                             type="button"
-                            class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all"
+                            class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all cursor-pointer"
                             :class="pollInterval === opt.value
-                                ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-300 shadow-2xs'
+                                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
                                 : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'"
                         >
                             {{ opt.label }}
                         </button>
                     </div>
 
-                    <!-- Countdown Progress Ring or Counter -->
+                    <!-- Countdown Counter -->
                     <div
                         v-if="pollInterval > 0"
-                        class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-100 dark:border-purple-900/40 text-purple-700 dark:text-purple-300 text-xs font-mono font-bold"
+                        class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50/80 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 text-xs font-mono font-bold tabular-nums"
                         title="Waktu mundur refresh berikutnya"
                     >
-                        <span class="w-1.5 h-1.5 rounded-full bg-purple-600 animate-pulse"></span>
+                        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
                         <span>{{ countdown }}s</span>
                     </div>
 
@@ -206,18 +213,18 @@
                         @click="openOutageModal"
                         type="button"
                         :class="stats.smart_outage?.detected
-                            ? 'bg-rose-600 text-white border-rose-600 shadow-md shadow-rose-500/30 animate-pulse'
+                            ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
                             : ((nasOfflineList.length > 0 || recentSingleDowns.length > 0)
-                                ? 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800')"
-                        class="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition flex items-center gap-1.5 cursor-pointer hover:opacity-90"
+                                ? 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30')"
+                        class="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90"
                         title="Buka Pusat Peringatan & Insiden NOC"
                     >
                         <span
                             class="w-2 h-2 rounded-full"
-                            :class="stats.smart_outage?.detected ? 'bg-white' : ((nasOfflineList.length > 0 || recentSingleDowns.length > 0) ? 'bg-amber-500 animate-ping' : 'bg-emerald-500')"
+                            :class="stats.smart_outage?.detected ? 'bg-white animate-ping' : ((nasOfflineList.length > 0 || recentSingleDowns.length > 0) ? 'bg-amber-500 animate-ping' : 'bg-emerald-500')"
                         ></span>
-                        <span v-if="stats.smart_outage?.detected">🚨 {{ stats.smart_outage.clusters?.length || 1 }} Gangguan</span>
+                        <span v-if="stats.smart_outage?.detected">{{ stats.smart_outage.clusters?.length || 1 }} Gangguan</span>
                         <span v-else-if="recentSingleDowns.length > 0">{{ recentSingleDowns.length }} Baru Putus</span>
                         <span v-else-if="nasOfflineList.length > 0">{{ nasOfflineList.length }} NAS Offline</span>
                         <span v-else>NOC Aman</span>
@@ -227,21 +234,21 @@
                     <button
                         @click="toggleAlarmSound"
                         type="button"
-                        :class="isAlarmSoundEnabled ? 'bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800' : 'bg-slate-100 text-slate-400 border-slate-200 dark:bg-slate-800 dark:text-slate-500 dark:border-slate-700'"
-                        class="p-2 rounded-xl border text-xs font-bold transition flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 shadow-2xs"
+                        :class="isAlarmSoundEnabled ? 'bg-rose-50 text-rose-600 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' : 'bg-slate-100 text-slate-400 border-slate-200 dark:bg-slate-800 dark:text-slate-500 dark:border-slate-700'"
+                        class="p-2 rounded-xl border transition flex items-center justify-center cursor-pointer active:scale-95"
                         :title="isAlarmSoundEnabled ? 'Alarm Suara Gangguan: AKTIF (Klik untuk Bisu)' : 'Alarm Suara Gangguan: BISU (Klik untuk Nyalakan)'"
                     >
-                        <span>{{ isAlarmSoundEnabled ? '🔔' : '🔕' }}</span>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
                     </button>
 
                     <!-- Tombol Tes Sirine Langsung di Toolbar -->
                     <button
                         @click="testAlarmSound"
                         type="button"
-                        class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition flex items-center gap-1 cursor-pointer active:scale-95 shadow-2xs"
+                        class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition inline-flex items-center gap-1 cursor-pointer active:scale-95"
                         title="Uji coba bunyi alarm sirine NOC di browser sekarang"
                     >
-                        <span>🔊</span>
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
                         <span class="hidden xl:inline">Tes</span>
                     </button>
 
@@ -249,11 +256,11 @@
                     <button
                         @click="toggleDesktopNotif"
                         type="button"
-                        :class="isDesktopNotifEnabled ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800' : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'"
-                        class="p-2 rounded-xl border text-xs font-bold transition flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 shadow-2xs"
+                        :class="isDesktopNotifEnabled ? 'bg-indigo-50 text-indigo-600 border-indigo-200/80 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30' : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'"
+                        class="p-2 rounded-xl border transition flex items-center justify-center cursor-pointer active:scale-95"
                         :title="isDesktopNotifEnabled ? 'Notifikasi Desktop: AKTIF (muncul meski tab diminimize)' : 'Aktifkan Notifikasi Desktop agar tetap muncul saat buka aplikasi lain'"
                     >
-                        <span>🖥️</span>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
                     </button>
 
                     <!-- Manual Refresh Button -->
@@ -261,7 +268,7 @@
                         @click="triggerManualRefresh"
                         :disabled="isRefreshing"
                         type="button"
-                        class="px-3.5 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 active:scale-95 shadow-md shadow-purple-500/20 disabled:opacity-70"
+                        class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5 active:scale-95 shadow-xs disabled:opacity-70 cursor-pointer"
                     >
                         <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': isRefreshing }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
@@ -275,11 +282,11 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 pt-4">
                 <!-- 1. Filter Area -->
                 <div>
-                    <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">📍 Wilayah / Area</label>
+                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Wilayah / Area</label>
                     <select
                         v-model="activeAreaId"
                         @change="onFilterChange"
-                        class="w-full text-xs font-bold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-purple-500 focus:border-purple-500 cursor-pointer"
+                        class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
                     >
                         <option value="all">Semua Wilayah</option>
                         <option v-for="area in availableAreas" :key="area.id" :value="area.id">
@@ -290,11 +297,11 @@
 
                 <!-- 2. Filter Router NAS -->
                 <div>
-                    <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">📡 Router NAS</label>
+                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Router NAS</label>
                     <select
                         v-model="activeNasId"
                         @change="onFilterChange"
-                        class="w-full text-xs font-bold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-purple-500 focus:border-purple-500 cursor-pointer"
+                        class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
                     >
                         <option value="all">Semua Router NAS</option>
                         <option v-for="nas in availableNas" :key="nas.id" :value="nas.id">
@@ -305,11 +312,11 @@
 
                 <!-- 3. Filter Layanan (Service) -->
                 <div>
-                    <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">⚙️ Layanan</label>
+                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Layanan</label>
                     <select
                         v-model="activeService"
                         @change="onFilterChange"
-                        class="w-full text-xs font-bold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-purple-500 focus:border-purple-500 cursor-pointer"
+                        class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
                     >
                         <option value="all">Semua Layanan</option>
                         <option value="pppoe">Hanya PPPoE</option>
@@ -320,11 +327,11 @@
 
                 <!-- 4. Filter Status (UP / DOWN / Isolir / Expired) -->
                 <div>
-                    <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">🟢 Status Koneksi</label>
+                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Status Koneksi</label>
                     <select
                         v-model="activeStatus"
                         @change="onFilterChange"
-                        class="w-full text-xs font-bold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-purple-500 focus:border-purple-500 cursor-pointer"
+                        class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
                     >
                         <option value="all">Semua Status</option>
                         <option value="up">Hanya ONLINE (UP)</option>
@@ -336,11 +343,11 @@
 
                 <!-- 5. Filter Periode -->
                 <div>
-                    <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">📅 Periode</label>
+                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Periode</label>
                     <select
                         v-model="activePeriod"
                         @change="onFilterChange"
-                        class="w-full text-xs font-bold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-purple-500 focus:border-purple-500 cursor-pointer"
+                        class="w-full text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-8 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
                     >
                         <option value="today">Hari Ini</option>
                         <option value="24h">24 Jam Terakhir</option>
@@ -351,7 +358,7 @@
 
                 <!-- 6. Live Search Input -->
                 <div>
-                    <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">🔍 Pencarian Cepat</label>
+                    <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Pencarian Cepat</label>
                     <div class="relative">
                         <input
                             v-model="searchKeyword"
@@ -359,7 +366,7 @@
                             @keydown.enter="onFilterChange"
                             type="text"
                             placeholder="Cari Nama/IP/ODP/HP..."
-                            class="w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-7 focus:ring-purple-500 focus:border-purple-500"
+                            class="w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 text-slate-800 dark:text-slate-100 py-2 pl-3 pr-7 focus:ring-indigo-500/20 focus:border-indigo-500"
                         />
                         <button
                             v-if="searchKeyword"
@@ -375,7 +382,7 @@
         </div>
 
         <!-- ═══ 3. TOP SECTION: REALTIME CARD + TRAFIK INTERNET BANDWIDTH LIVE ═══ -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-5">
             <!-- Left: RealtimeWidget Core (6 Cols) -->
             <div class="lg:col-span-6 flex flex-col">
                 <RealtimeWidget
@@ -389,93 +396,102 @@
             </div>
 
             <!-- Right: TRAFIK INTERNET & BANDWIDTH MONITOR (6 Cols) -->
-            <div class="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 p-5 md:p-6 flex flex-col justify-between relative overflow-hidden group">
+            <div class="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-5 md:p-6 flex flex-col justify-between relative overflow-hidden group hover:shadow-md transition-all duration-200">
+                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500"></div>
                 <!-- Top Header: Title & Badges -->
                 <div>
-                    <div class="flex items-center justify-between mb-4">
-                        <div class="flex items-center gap-2.5">
-                            <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-600 text-white flex items-center justify-center font-black text-sm shadow-sm shadow-emerald-500/20">
-                                📶
+                    <div class="flex items-center justify-between gap-3 mb-4">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-500/30 flex items-center justify-center shrink-0">
+                                <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                                </svg>
                             </div>
-                            <div>
-                                <h3 class="text-base font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+                            <div class="min-w-0">
+                                <h3 class="text-base font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
                                     <span>Trafik Jaringan Internet Live</span>
                                     <span
                                         v-if="trafficStats.source_type === 'routeros'"
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 animate-pulse"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70"
                                     >
-                                        ● LIVE MIKROTIK
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                        LIVE MIKROTIK
                                     </span>
                                     <span
                                         v-else-if="trafficStats.source_type === 'radius'"
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200/60 animate-pulse"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200/70"
                                     >
-                                        ● LIVE RADIUS
+                                        <span class="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse"></span>
+                                        LIVE RADIUS
                                     </span>
-                                    <span v-else-if="trafficStats.source_type === 'mixed'" class="text-[9px] font-extrabold text-teal-500">
-                                        ● API + RADIUS
+                                    <span
+                                        v-else-if="trafficStats.source_type === 'mixed'"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-200/70"
+                                    >
+                                        <span class="w-1.5 h-1.5 rounded-full bg-teal-500 animate-pulse"></span>
+                                        API + RADIUS
                                     </span>
                                     <span
                                         v-else
-                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/60"
+                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/60"
                                     >
-                                        ● DATA BELUM TERSEDIA
+                                        DATA BELUM TERSEDIA
                                     </span>
                                 </h3>
-                                <p class="text-[11px] text-slate-400 font-medium">Throughput live bandwidth download (Rx) & upload (Tx)</p>
+                                <p class="text-[11px] text-slate-400 font-medium">Throughput live bandwidth download (Rx) &amp; upload (Tx)</p>
                             </div>
                         </div>
 
-                        <div class="text-right">
-                            <span class="text-xs font-mono font-black text-slate-900 dark:text-white">
-                                {{ metric(trafficStats.total_mbps) }} <span class="text-[10px] text-slate-400 font-normal">Mbps</span>
+                        <div class="text-right shrink-0 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700">
+                            <span class="text-sm font-mono font-black text-slate-900 dark:text-white tabular-nums">
+                                {{ metric(trafficStats.total_mbps) }} <span class="text-[10px] text-slate-400 font-sans font-bold">Mbps</span>
                             </span>
-                            <p class="text-[10px] text-slate-400">Total Throughput</p>
+                            <p class="text-[10px] text-slate-400 font-medium">Total Throughput</p>
                         </div>
                     </div>
 
                     <!-- Bandwidth KPI Cards (Rx / Tx / Peak / Total GB) -->
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
                         <!-- 1. Download (Rx) -->
-                        <div class="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40">
-                            <div class="flex items-center justify-between text-emerald-600 dark:text-emerald-400 text-xs font-bold mb-1">
+                        <div class="dash-pastel-tile dash-tile-emerald !p-3">
+                            <div class="flex items-center justify-between text-emerald-700 dark:text-emerald-300 text-[11px] font-bold mb-1">
                                 <span>↓ Download (Rx)</span>
                                 <span class="w-2 h-2 rounded-full" :class="trafficStats.download_mbps > 0 ? 'bg-emerald-500 animate-ping' : 'bg-slate-400'"></span>
                             </div>
-                            <p class="text-lg font-black text-emerald-700 dark:text-emerald-300 font-mono">
-                                {{ metric(trafficStats.download_mbps) }} <span class="text-[10px] font-bold">Mbps</span>
+                            <p class="text-lg font-black text-emerald-800 dark:text-emerald-200 font-mono tabular-nums">
+                                {{ metric(trafficStats.download_mbps) }} <span class="text-[10px] font-sans font-bold">Mbps</span>
                             </p>
-                            <p class="text-[10px] text-emerald-600/80 mt-0.5">{{ metric(trafficStats.download_gb_today) }} GB RADIUS teramati</p>
+                            <p class="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 mt-0.5 truncate">{{ metric(trafficStats.download_gb_today) }} GB teramati</p>
                         </div>
 
                         <!-- 2. Upload (Tx) -->
-                        <div class="p-3 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-100 dark:border-sky-900/40">
-                            <div class="flex items-center justify-between text-sky-600 dark:text-sky-400 text-xs font-bold mb-1">
+                        <div class="dash-pastel-tile dash-tile-sky !p-3">
+                            <div class="flex items-center justify-between text-sky-700 dark:text-sky-300 text-[11px] font-bold mb-1">
                                 <span>↑ Upload (Tx)</span>
                                 <span class="w-2 h-2 rounded-full" :class="trafficStats.upload_mbps > 0 ? 'bg-sky-500' : 'bg-slate-400'"></span>
                             </div>
-                            <p class="text-lg font-black text-sky-700 dark:text-sky-300 font-mono">
-                                {{ metric(trafficStats.upload_mbps) }} <span class="text-[10px] font-bold">Mbps</span>
+                            <p class="text-lg font-black text-sky-800 dark:text-sky-200 font-mono tabular-nums">
+                                {{ metric(trafficStats.upload_mbps) }} <span class="text-[10px] font-sans font-bold">Mbps</span>
                             </p>
-                            <p class="text-[10px] text-sky-600/80 mt-0.5">{{ metric(trafficStats.upload_gb_today) }} GB RADIUS teramati</p>
+                            <p class="text-[10px] text-sky-700/80 dark:text-sky-300/80 mt-0.5 truncate">{{ metric(trafficStats.upload_gb_today) }} GB teramati</p>
                         </div>
 
                         <!-- 3. Peak Bandwidth -->
-                        <div class="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/40">
-                            <p class="text-xs font-bold text-purple-600 dark:text-purple-400 mb-1">⚡ Puncak Trafik</p>
-                            <p class="text-lg font-black text-purple-700 dark:text-purple-300 font-mono">
-                                {{ metric(trafficStats.peak_mbps_today) }} <span class="text-[10px] font-bold">Mbps</span>
+                        <div class="dash-pastel-tile dash-tile-violet !p-3">
+                            <p class="text-[11px] font-bold text-violet-700 dark:text-violet-300 mb-1">Puncak Trafik</p>
+                            <p class="text-lg font-black text-violet-800 dark:text-violet-200 font-mono tabular-nums">
+                                {{ metric(trafficStats.peak_mbps_today) }} <span class="text-[10px] font-sans font-bold">Mbps</span>
                             </p>
-                            <p class="text-[10px] text-purple-600/80 mt-0.5">Puncak Terukur Hari Ini</p>
+                            <p class="text-[10px] text-violet-700/80 dark:text-violet-300/80 mt-0.5 truncate">Puncak Terukur Hari Ini</p>
                         </div>
 
                         <!-- 4. Total Kuota GB Hari Ini -->
-                        <div class="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/40">
-                            <p class="text-xs font-bold text-amber-600 dark:text-amber-400 mb-1">📦 Total Transfer</p>
-                            <p class="text-lg font-black text-amber-700 dark:text-amber-300 font-mono">
-                                {{ metric(trafficStats.total_gb_today) }} <span class="text-[10px] font-bold">GB</span>
+                        <div class="dash-pastel-tile dash-tile-amber !p-3">
+                            <p class="text-[11px] font-bold text-amber-700 dark:text-amber-300 mb-1">Total Transfer</p>
+                            <p class="text-lg font-black text-amber-800 dark:text-amber-200 font-mono tabular-nums">
+                                {{ metric(trafficStats.total_gb_today) }} <span class="text-[10px] font-sans font-bold">GB</span>
                             </p>
-                            <p class="text-[10px] text-amber-600/80 mt-0.5">{{ dailyUsageLabel }}</p>
+                            <p class="text-[10px] text-amber-700/80 dark:text-amber-300/80 mt-0.5 truncate">{{ dailyUsageLabel }}</p>
                         </div>
                     </div>
 
@@ -554,53 +570,54 @@
         <!-- ═══ 4A. SERVICE STATUS ROW: PPPoE, HOTSPOT / MEMBER, & VOUCHER HOTSPOT ═══ -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-5">
             <!-- 1. PPPoE Online & Down Card -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-sky-500 to-blue-500"></div>
                 <div>
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="flex items-center gap-2">
-                            <div class="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-950 text-sky-600 flex items-center justify-center text-lg">
-                                🏠
+                    <div class="flex items-center justify-between mb-3.5">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-200/70 dark:border-sky-500/30 flex items-center justify-center shrink-0">
+                                <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
                             </div>
                             <div>
-                                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Layanan PPPoE</h4>
-                                <h3 class="text-sm font-black text-slate-900 dark:text-white">Pelanggan PPPoE</h3>
+                                <h4 class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Layanan PPPoE</h4>
+                                <h3 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">Pelanggan PPPoE</h3>
                             </div>
                         </div>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-50 dark:bg-sky-950 text-sky-600 border border-sky-200/60">
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-500/30 tabular-nums">
                             {{ pppoeStats.uptime_rate }}% UP
                         </span>
                     </div>
 
                     <!-- 3 Stat Blocks (ONLINE, OFFLINE, ISOLIR) -->
-                    <div class="grid grid-cols-3 gap-2 mb-3">
-                        <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40 text-center">
-                            <p class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">ONLINE</p>
-                            <p class="text-base font-black text-emerald-700 dark:text-emerald-300 font-mono">{{ pppoeStats.online }}</p>
+                    <div class="grid grid-cols-3 gap-2 mb-3.5">
+                        <div class="dash-pastel-tile dash-tile-emerald !p-2.5 text-center">
+                            <p class="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">ONLINE</p>
+                            <p class="text-base font-black text-emerald-800 dark:text-emerald-200 font-mono tabular-nums">{{ pppoeStats.online }}</p>
                         </div>
-                        <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/40 text-center">
-                            <p class="text-[10px] font-bold text-rose-600 dark:text-rose-400">OFFLINE</p>
-                            <p class="text-base font-black text-rose-700 dark:text-rose-300 font-mono">{{ pppoeStats.down }}</p>
+                        <div class="dash-pastel-tile dash-tile-rose !p-2.5 text-center">
+                            <p class="text-[10px] font-bold text-rose-700 dark:text-rose-300">OFFLINE</p>
+                            <p class="text-base font-black text-rose-800 dark:text-rose-200 font-mono tabular-nums">{{ pppoeStats.down }}</p>
                         </div>
-                        <div class="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-900/40 text-center">
-                            <p class="text-[10px] font-bold text-amber-600 dark:text-amber-400">ISOLIR</p>
-                            <p class="text-base font-black text-amber-700 dark:text-amber-300 font-mono">{{ pppoeStats.isolir }}</p>
+                        <div class="dash-pastel-tile dash-tile-amber !p-2.5 text-center">
+                            <p class="text-[10px] font-bold text-amber-700 dark:text-amber-300">ISOLIR</p>
+                            <p class="text-base font-black text-amber-800 dark:text-amber-200 font-mono tabular-nums">{{ pppoeStats.isolir }}</p>
                         </div>
                     </div>
 
                     <!-- Mini sample list of down PPPoE -->
-                    <div class="space-y-1.5 mb-3">
+                    <div class="space-y-1.5 mb-3.5">
                         <div
                             v-for="item in pppoeDownSample"
                             :key="item.id"
-                            class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-[11px]"
+                            class="px-2.5 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-[11px]"
                         >
                             <div class="min-w-0 pr-2">
                                 <p class="font-bold text-slate-800 dark:text-slate-200 truncate">{{ item.name }}</p>
-                                <p class="text-[10px] text-rose-500 font-medium truncate">{{ item.disconnect_cause }}</p>
+                                <p class="text-[10px] text-rose-600 dark:text-rose-400 font-medium truncate">{{ item.disconnect_cause }}</p>
                             </div>
                             <span class="text-[10px] font-mono text-slate-400 shrink-0">{{ item.time_ago }}</span>
                         </div>
-                        <p v-if="!pppoeDownSample.length" class="text-[11px] text-center text-emerald-600 py-1 font-medium">
+                        <p v-if="!pppoeDownSample.length" class="text-[11px] text-center text-emerald-600 py-1.5 font-semibold">
                             ✓ Seluruh pelanggan PPPoE saat ini online
                         </p>
                     </div>
@@ -609,7 +626,7 @@
                 <button
                     @click="activeModal = 'pppoe_all'"
                     type="button"
-                    class="w-full py-2 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer"
+                    class="w-full py-2 bg-sky-50 hover:bg-sky-100 dark:bg-sky-500/15 dark:hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-500/30 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer"
                 >
                     <span>Rincian PPPoE ({{ pppoeStats.total }})</span>
                     <span>→</span>
@@ -617,53 +634,54 @@
             </div>
 
             <!-- 2. Hotspot Member (Pelanggan Non-Voucher) Card -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-500"></div>
                 <div>
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="flex items-center gap-2">
-                            <div class="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 flex items-center justify-center text-lg">
-                                📶
+                    <div class="flex items-center justify-between mb-3.5">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/30 flex items-center justify-center shrink-0">
+                                <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
                             </div>
                             <div>
-                                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Hotspot / Member</h4>
-                                <h3 class="text-sm font-black text-slate-900 dark:text-white">Pelanggan Hotspot</h3>
+                                <h4 class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Hotspot / Member</h4>
+                                <h3 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">Pelanggan Hotspot</h3>
                             </div>
                         </div>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-950 text-indigo-600 border border-indigo-200/60">
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 tabular-nums">
                             {{ hotspotMemberStats.uptime_rate }}% UP
                         </span>
                     </div>
 
                     <!-- 3 Stat Blocks (ONLINE, OFFLINE, ISOLIR) -->
-                    <div class="grid grid-cols-3 gap-2 mb-3">
-                        <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40 text-center">
-                            <p class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">ONLINE</p>
-                            <p class="text-base font-black text-emerald-700 dark:text-emerald-300 font-mono">{{ hotspotMemberStats.online }}</p>
+                    <div class="grid grid-cols-3 gap-2 mb-3.5">
+                        <div class="dash-pastel-tile dash-tile-emerald !p-2.5 text-center">
+                            <p class="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">ONLINE</p>
+                            <p class="text-base font-black text-emerald-800 dark:text-emerald-200 font-mono tabular-nums">{{ hotspotMemberStats.online }}</p>
                         </div>
-                        <div class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/40 text-center">
-                            <p class="text-[10px] font-bold text-rose-600 dark:text-rose-400">OFFLINE</p>
-                            <p class="text-base font-black text-rose-700 dark:text-rose-300 font-mono">{{ hotspotMemberStats.down }}</p>
+                        <div class="dash-pastel-tile dash-tile-rose !p-2.5 text-center">
+                            <p class="text-[10px] font-bold text-rose-700 dark:text-rose-300">OFFLINE</p>
+                            <p class="text-base font-black text-rose-800 dark:text-rose-200 font-mono tabular-nums">{{ hotspotMemberStats.down }}</p>
                         </div>
-                        <div class="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-900/40 text-center">
-                            <p class="text-[10px] font-bold text-amber-600 dark:text-amber-400">ISOLIR</p>
-                            <p class="text-base font-black text-amber-700 dark:text-amber-300 font-mono">{{ hotspotMemberStats.isolir }}</p>
+                        <div class="dash-pastel-tile dash-tile-amber !p-2.5 text-center">
+                            <p class="text-[10px] font-bold text-amber-700 dark:text-amber-300">ISOLIR</p>
+                            <p class="text-base font-black text-amber-800 dark:text-amber-200 font-mono tabular-nums">{{ hotspotMemberStats.isolir }}</p>
                         </div>
                     </div>
 
                     <!-- Mini sample list of down Hotspot Member -->
-                    <div class="space-y-1.5 mb-3">
+                    <div class="space-y-1.5 mb-3.5">
                         <div
                             v-for="item in hotspotMemberDownSample"
                             :key="item.id"
-                            class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-[11px]"
+                            class="px-2.5 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-[11px]"
                         >
                             <div class="min-w-0 pr-2">
                                 <p class="font-bold text-slate-800 dark:text-slate-200 truncate">{{ item.name }}</p>
-                                <p class="text-[10px] text-rose-500 font-medium truncate">{{ item.disconnect_cause }}</p>
+                                <p class="text-[10px] text-rose-600 dark:text-rose-400 font-medium truncate">{{ item.disconnect_cause }}</p>
                             </div>
                             <span class="text-[10px] font-mono text-slate-400 shrink-0">{{ item.time_ago }}</span>
                         </div>
-                        <p v-if="!hotspotMemberDownSample.length" class="text-[11px] text-center py-1 font-medium" :class="hotspotMemberStats.total > 0 ? 'text-emerald-600' : 'text-slate-400'">
+                        <p v-if="!hotspotMemberDownSample.length" class="text-[11px] text-center py-1.5 font-semibold" :class="hotspotMemberStats.total > 0 ? 'text-emerald-600' : 'text-slate-400'">
                             {{ hotspotMemberStats.total > 0 ? '✓ Seluruh member hotspot saat ini online' : 'Belum ada pelanggan paket Hotspot Member' }}
                         </p>
                     </div>
@@ -672,7 +690,7 @@
                 <button
                     @click="activeModal = 'hotspot_member_all'"
                     type="button"
-                    class="w-full py-2 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer"
+                    class="w-full py-2 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer"
                 >
                     <span>Rincian Hotspot Member ({{ hotspotMemberStats.total }})</span>
                     <span>→</span>
@@ -680,64 +698,64 @@
             </div>
 
             <!-- 3. Voucher Hotspot Online, Offline, Expired & Stok Card -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-violet-500 to-fuchsia-500"></div>
                 <div>
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="flex items-center gap-2">
-                            <div class="w-9 h-9 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-600 flex items-center justify-center text-lg">
-                                🎟️
+                    <div class="flex items-center justify-between mb-3.5">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400 border border-violet-200/70 dark:border-violet-500/30 flex items-center justify-center shrink-0">
+                                <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/></svg>
                             </div>
                             <div>
-                                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Voucher Hotspot</h4>
-                                <h3 class="text-sm font-black text-slate-900 dark:text-white">Sesi &amp; Stok Voucher</h3>
+                                <h4 class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Voucher Hotspot</h4>
+                                <h3 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">Sesi &amp; Stok Voucher</h3>
                             </div>
                         </div>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-50 dark:bg-purple-950 text-purple-600 border border-purple-200/60">
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-200/70 dark:border-violet-500/30 tabular-nums">
                             {{ hotspotStats.uptime_rate }}% UP
                         </span>
                     </div>
 
                     <!-- 4 Stat Blocks (ONLINE, OFFLINE, EXPIRED, STOK) -->
-                    <div class="grid grid-cols-4 gap-1.5 mb-3">
-                        <div class="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40 text-center">
-                            <p class="text-[9px] font-bold text-emerald-600 dark:text-emerald-400">ONLINE</p>
-                            <p class="text-sm font-black text-emerald-700 dark:text-emerald-300 font-mono">{{ hotspotStats.online }}</p>
+                    <div class="grid grid-cols-4 gap-1.5 mb-3.5">
+                        <div class="p-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-500/15 border border-emerald-200/60 dark:border-emerald-500/25 text-center">
+                            <p class="text-[9px] font-bold text-emerald-700 dark:text-emerald-300">ONLINE</p>
+                            <p class="text-sm font-black text-emerald-800 dark:text-emerald-200 font-mono tabular-nums">{{ hotspotStats.online }}</p>
                         </div>
-                        <div class="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 text-center">
+                        <div class="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 text-center">
                             <p class="text-[9px] font-bold text-slate-500 dark:text-slate-400">OFFLINE</p>
-                            <p class="text-sm font-black text-slate-700 dark:text-slate-200 font-mono">{{ hotspotStats.down }}</p>
+                            <p class="text-sm font-black text-slate-700 dark:text-slate-200 font-mono tabular-nums">{{ hotspotStats.down }}</p>
                         </div>
                         <div
                             @click="activeModal = 'expired_vouchers'"
-                            class="px-1.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-100 dark:border-rose-900/40 text-center cursor-pointer hover:bg-rose-100 dark:hover:bg-rose-900/60 transition group"
+                            class="px-1.5 py-2 rounded-xl bg-rose-50/80 dark:bg-rose-500/15 border border-rose-200/60 dark:border-rose-500/25 text-center cursor-pointer hover:bg-rose-100 dark:hover:bg-rose-500/25 transition group"
                             title="Klik untuk kelola & hapus voucher expired"
                         >
-                            <p class="text-[9px] font-bold text-rose-600 dark:text-rose-400 flex items-center justify-center gap-0.5 whitespace-nowrap">
+                            <p class="text-[9px] font-bold text-rose-700 dark:text-rose-300 flex items-center justify-center gap-0.5 whitespace-nowrap">
                                 <span>EXP</span>
-                                <span class="text-[8px] opacity-80 group-hover:scale-110">🗑</span>
                             </p>
-                            <p class="text-sm font-black text-rose-700 dark:text-rose-300 font-mono">{{ stats.expired_voucher_count ?? hotspotStats.expired ?? 0 }}</p>
+                            <p class="text-sm font-black text-rose-800 dark:text-rose-200 font-mono tabular-nums">{{ stats.expired_voucher_count ?? hotspotStats.expired ?? 0 }}</p>
                         </div>
-                        <div class="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/40 text-center">
-                            <p class="text-[9px] font-bold text-indigo-600 dark:text-indigo-400">STOK</p>
-                            <p class="text-sm font-black text-indigo-700 dark:text-indigo-300 font-mono">{{ hotspotStats.available }}</p>
+                        <div class="p-2 rounded-xl bg-indigo-50/80 dark:bg-indigo-500/15 border border-indigo-200/60 dark:border-indigo-500/25 text-center">
+                            <p class="text-[9px] font-bold text-indigo-700 dark:text-indigo-300">STOK</p>
+                            <p class="text-sm font-black text-indigo-800 dark:text-indigo-200 font-mono tabular-nums">{{ hotspotStats.available }}</p>
                         </div>
                     </div>
 
                     <!-- Mini sample list of recent vouchers -->
-                    <div class="space-y-1.5 mb-3">
+                    <div class="space-y-1.5 mb-3.5">
                         <div
                             v-for="item in hotspotSample"
                             :key="item.id"
-                            class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-[11px]"
+                            class="px-2.5 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-[11px]"
                         >
                             <div class="min-w-0 pr-2">
-                                <p class="font-bold text-slate-800 dark:text-slate-200 truncate">{{ item.code }}</p>
-                                <p class="text-[10px] text-purple-600 font-medium truncate">{{ item.package_name }}</p>
+                                <p class="font-bold text-slate-800 dark:text-slate-200 truncate font-mono">{{ item.code }}</p>
+                                <p class="text-[10px] text-violet-600 dark:text-violet-400 font-medium truncate">{{ item.package_name }}</p>
                             </div>
                             <span class="text-[10px] font-mono text-slate-400 shrink-0">{{ item.time_ago }}</span>
                         </div>
-                        <p v-if="!hotspotSample.length" class="text-[11px] text-center text-slate-400 py-1">
+                        <p v-if="!hotspotSample.length" class="text-[11px] text-center text-slate-400 py-1.5">
                             Belum ada sesi voucher aktif atau terpakai
                         </p>
                     </div>
@@ -746,7 +764,7 @@
                 <button
                     @click="activeModal = 'hotspot_all'"
                     type="button"
-                    class="w-full py-2 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer"
+                    class="w-full py-2 bg-violet-50 hover:bg-violet-100 dark:bg-violet-500/15 dark:hover:bg-violet-500/25 text-violet-700 dark:text-violet-300 border border-violet-200/70 dark:border-violet-500/30 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer"
                 >
                     <span>Rincian Voucher ({{ hotspotStats.total }})</span>
                     <span>→</span>
@@ -755,48 +773,49 @@
         </div>
 
         <!-- ═══ 4B. FINANCIAL ROW: ISI SALDO AGEN & PENJUALAN VOUCHER ═══ -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
             <!-- 1. Isi Saldo Reseller Hari Ini Card -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
                 <div>
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="flex items-center gap-2">
-                            <div class="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center text-lg">
-                                💰
+                    <div class="flex items-center justify-between mb-3.5">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-500/30 flex items-center justify-center shrink-0">
+                                <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
                             </div>
                             <div>
-                                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Top Up Agen</h4>
-                                <h3 class="text-sm font-black text-slate-900 dark:text-white">Isi Saldo Hari Ini</h3>
+                                <h4 class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Top Up Agen</h4>
+                                <h3 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">Isi Saldo Hari Ini</h3>
                             </div>
                         </div>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-950 text-emerald-600 border border-emerald-200/60">
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30 tabular-nums">
                             {{ topupStats.today_count }} Top-up
                         </span>
                     </div>
 
                     <!-- Big Stat Topup -->
-                    <div class="p-3 rounded-xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-transparent border border-emerald-500/20 mb-3">
+                    <div class="dash-pastel-tile dash-tile-emerald mb-3.5">
                         <p class="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Total Top-up {{ topupStats.period_label || 'Hari Ini' }}</p>
-                        <p class="text-xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5 font-mono">
+                        <p class="text-xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5 font-mono tabular-nums">
                             {{ topupStats.today_amount_formatted }}
                         </p>
-                        <p class="text-[10px] text-slate-400 mt-1">Akumulasi Sepanjang Waktu: {{ topupStats.total_all_formatted }}</p>
+                        <p class="text-[10.5px] text-slate-500 dark:text-slate-400 mt-1">Akumulasi Sepanjang Waktu: {{ topupStats.total_all_formatted }}</p>
                     </div>
 
                     <!-- Recent top-ups feed -->
-                    <div class="space-y-1.5 mb-3">
+                    <div class="space-y-1.5 mb-3.5">
                         <div
                             v-for="item in topupStats.recent_topups?.slice(0, 2)"
                             :key="item.id"
-                            class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between text-[11px]"
+                            class="px-2.5 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-[11px]"
                         >
                             <div class="min-w-0 pr-2">
                                 <p class="font-bold text-slate-800 dark:text-slate-200 truncate">{{ item.reseller_name }}</p>
                                 <p class="text-[10px] text-slate-400 truncate">{{ item.full_time }}</p>
                             </div>
-                            <span class="text-xs font-bold font-mono text-emerald-600 shrink-0">{{ item.amount_formatted }}</span>
+                            <span class="text-xs font-bold font-mono text-emerald-600 dark:text-emerald-400 shrink-0 tabular-nums">{{ item.amount_formatted }}</span>
                         </div>
-                        <p v-if="!topupStats.recent_topups?.length" class="text-[11px] text-center text-slate-400 py-1">
+                        <p v-if="!topupStats.recent_topups?.length" class="text-[11px] text-center text-slate-400 py-1.5">
                             Belum ada transaksi top-up pada periode ini
                         </p>
                     </div>
@@ -805,7 +824,7 @@
                 <button
                     @click="activeModal = 'topup_details'"
                     type="button"
-                    class="w-full py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1"
+                    class="w-full py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer"
                 >
                     <span>Rincian Isi Saldo</span>
                     <span>→</span>
@@ -813,43 +832,44 @@
             </div>
 
             <!-- 4. Voucher Terjual Hari Ini Card -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500"></div>
                 <div>
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="flex items-center gap-2">
-                            <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-600 flex items-center justify-center text-lg">
-                                📊
+                    <div class="flex items-center justify-between mb-3.5">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-500/30 flex items-center justify-center shrink-0">
+                                <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
                             </div>
                             <div>
-                                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Omset Penjualan</h4>
-                                <h3 class="text-sm font-black text-slate-900 dark:text-white">Voucher Terjual</h3>
+                                <h4 class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Omset Penjualan</h4>
+                                <h3 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">Voucher Terjual</h3>
                             </div>
                         </div>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 dark:bg-amber-950 text-amber-600 border border-amber-200/60">
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/30 tabular-nums">
                             {{ voucherSalesStats.today_count }} Lembar
                         </span>
                     </div>
 
                     <!-- Big Stat Voucher Sales -->
-                    <div class="p-3 rounded-xl bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-transparent border border-amber-500/20 mb-3">
+                    <div class="dash-pastel-tile dash-tile-amber mb-3.5">
                         <p class="text-[11px] font-bold text-amber-700 dark:text-amber-300">Pendapatan Voucher {{ voucherSalesStats.period_label || 'Hari Ini' }}</p>
-                        <p class="text-xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5 font-mono">
+                        <p class="text-xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5 font-mono tabular-nums">
                             {{ voucherSalesStats.today_amount_formatted }}
                         </p>
-                        <p class="text-[10px] text-slate-400 mt-1">{{ voucherSalesStats.today_count }} lembar voucher diaktifkan</p>
+                        <p class="text-[10.5px] text-slate-500 dark:text-slate-400 mt-1">{{ voucherSalesStats.today_count }} lembar voucher diaktifkan</p>
                     </div>
 
                     <!-- Breakdown Pills per profile -->
-                    <div class="flex flex-wrap gap-1.5 mb-3">
+                    <div class="flex flex-wrap gap-1.5 mb-3.5">
                         <span
                             v-for="(bk, idx) in voucherSalesStats.breakdown"
                             :key="idx"
-                            class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-1"
+                            class="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-slate-100/90 dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 text-slate-700 dark:text-slate-300 flex items-center gap-1"
                         >
                             <span>{{ bk.profile_name }}:</span>
-                            <span class="font-mono text-purple-600 dark:text-purple-400">{{ bk.count }}x</span>
+                            <span class="font-mono text-indigo-600 dark:text-indigo-400">{{ bk.count }}x</span>
                         </span>
-                        <p v-if="!voucherSalesStats.breakdown?.length" class="text-[11px] text-center text-slate-400 py-1 w-full">
+                        <p v-if="!voucherSalesStats.breakdown?.length" class="text-[11px] text-center text-slate-400 py-1.5 w-full">
                             Belum ada voucher terjual pada {{ (voucherSalesStats.period_label || 'hari ini').toLowerCase() }}
                         </p>
                     </div>
@@ -858,7 +878,7 @@
                 <button
                     @click="activeModal = 'voucher_details'"
                     type="button"
-                    class="w-full py-2 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1"
+                    class="w-full py-2 bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/30 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer"
                 >
                     <span>Rincian Penjualan Voucher</span>
                     <span>→</span>
@@ -867,75 +887,79 @@
         </div>
 
         <!-- ═══ 5. TABEL AKTIVITAS KONEKSI UP & DOWN TERKINI (LIVE FEED) ═══ -->
-        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 p-5 md:p-6 mb-6">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-5 md:p-6 mb-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-                <div>
-                    <h3 class="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-                        <span>📡 Log Aktivitas Koneksi UP & DOWN Terkini</span>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                            {{ feedTotalItems }} Sesi
-                        </span>
-                    </h3>
-                    <p class="text-xs text-slate-400 mt-0.5">
-                        Keterangan waktu lengkap detik WIB, penyebab disconnect, alamat IP, ODP, dan follow-up WhatsApp langsung.
-                    </p>
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/30 flex items-center justify-center shrink-0">
+                        <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
+                    </div>
+                    <div>
+                        <h3 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
+                            <span>Log Aktivitas Koneksi UP &amp; DOWN Terkini</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 tabular-nums">
+                                {{ feedTotalItems }} Sesi
+                            </span>
+                        </h3>
+                        <p class="text-xs text-slate-400 mt-0.5">
+                            Keterangan waktu lengkap detik WIB, penyebab disconnect, alamat IP, ODP, dan follow-up WhatsApp langsung.
+                        </p>
+                    </div>
                 </div>
 
-                <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-xs text-slate-400 font-medium">Tampilan Cepat:</span>
+                <div class="inline-flex items-center gap-1 flex-wrap bg-slate-100/90 dark:bg-slate-800 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700">
                     <button
                         @click="setTableFilterStatus('all')"
                         type="button"
-                        class="px-2.5 py-1 rounded-lg text-xs font-bold transition"
-                        :class="tableFilterStatus === 'all' ? 'bg-purple-600 text-white shadow-2xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'"
+                        class="px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer"
+                        :class="tableFilterStatus === 'all' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-500 dark:text-slate-300 hover:text-slate-800'"
                     >
                         Semua
                     </button>
                     <button
                         @click="setTableFilterStatus('up')"
                         type="button"
-                        class="px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1"
-                        :class="tableFilterStatus === 'up' ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-slate-100 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400'"
+                        class="px-2.5 py-1 rounded-lg text-xs font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                        :class="tableFilterStatus === 'up' ? 'bg-emerald-600 text-white shadow-xs' : 'text-emerald-600 dark:text-emerald-400 hover:bg-white/70 dark:hover:bg-slate-700'"
                     >
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> UP (Online)
+                        <span class="w-1.5 h-1.5 rounded-full" :class="tableFilterStatus === 'up' ? 'bg-white' : 'bg-emerald-500'"></span> UP (Online)
                     </button>
                     <button
                         @click="setTableFilterStatus('down')"
                         type="button"
-                        class="px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1"
-                        :class="tableFilterStatus === 'down' ? 'bg-rose-600 text-white shadow-2xs' : 'bg-slate-100 dark:bg-slate-800 text-rose-600 dark:text-rose-400'"
+                        class="px-2.5 py-1 rounded-lg text-xs font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                        :class="tableFilterStatus === 'down' ? 'bg-rose-600 text-white shadow-xs' : 'text-rose-600 dark:text-rose-400 hover:bg-white/70 dark:hover:bg-slate-700'"
                     >
-                        <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> DOWN (Offline)
+                        <span class="w-1.5 h-1.5 rounded-full" :class="tableFilterStatus === 'down' ? 'bg-white' : 'bg-rose-500'"></span> DOWN (Offline)
                     </button>
                     <button
                         @click="setTableFilterStatus('isolir')"
                         type="button"
-                        class="px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1"
-                        :class="tableFilterStatus === 'isolir' ? 'bg-amber-600 text-white shadow-2xs' : 'bg-slate-100 dark:bg-slate-800 text-amber-600 dark:text-amber-400'"
+                        class="px-2.5 py-1 rounded-lg text-xs font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                        :class="tableFilterStatus === 'isolir' ? 'bg-amber-500 text-white shadow-xs' : 'text-amber-600 dark:text-amber-400 hover:bg-white/70 dark:hover:bg-slate-700'"
                     >
-                        <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> ISOLIR
+                        <span class="w-1.5 h-1.5 rounded-full" :class="tableFilterStatus === 'isolir' ? 'bg-white' : 'bg-amber-500'"></span> ISOLIR
                     </button>
                     <button
                         @click="setTableFilterStatus('expired')"
                         type="button"
-                        class="px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1"
-                        :class="tableFilterStatus === 'expired' ? 'bg-red-600 text-white shadow-2xs' : 'bg-slate-100 dark:bg-slate-800 text-red-600 dark:text-red-400'"
+                        class="px-2.5 py-1 rounded-lg text-xs font-bold transition inline-flex items-center gap-1 cursor-pointer"
+                        :class="tableFilterStatus === 'expired' ? 'bg-red-600 text-white shadow-xs' : 'text-red-600 dark:text-red-400 hover:bg-white/70 dark:hover:bg-slate-700'"
                     >
-                        <span class="w-1.5 h-1.5 rounded-full bg-red-400"></span> EXPIRED
+                        <span class="w-1.5 h-1.5 rounded-full" :class="tableFilterStatus === 'expired' ? 'bg-white' : 'bg-red-500'"></span> EXPIRED
                     </button>
                 </div>
             </div>
 
             <!-- Table Container -->
-            <div class="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
+            <div class="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800">
                 <table class="w-full text-left text-xs">
-                    <thead class="bg-slate-50 dark:bg-slate-800/80 text-slate-400 uppercase font-bold text-[10px] tracking-wider">
+                    <thead class="bg-slate-50/90 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200/70 dark:border-slate-800">
                         <tr>
                             <th class="py-3 px-4">Status</th>
                             <th class="py-3 px-4">Pelanggan / Kode</th>
                             <th class="py-3 px-4">Waktu Lengkap (WIB)</th>
                             <th class="py-3 px-4">Penyebab Disconnect / Keterangan</th>
-                            <th class="py-3 px-4">Jaringan & Lokasi</th>
+                            <th class="py-3 px-4">Jaringan &amp; Lokasi</th>
                             <th class="py-3 px-4 text-center">Aksi Cepat</th>
                         </tr>
                     </thead>
@@ -949,28 +973,28 @@
                             <td class="py-3 px-4 whitespace-nowrap">
                                 <span
                                     v-if="item.status === 'up'"
-                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30"
                                 >
                                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
                                     <span>ONLINE (UP)</span>
                                 </span>
                                 <span
                                     v-else-if="item.status === 'down'"
-                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/60 dark:border-rose-800/40"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30"
                                 >
                                     <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                                     <span>OFFLINE (DOWN)</span>
                                 </span>
                                 <span
                                     v-else-if="item.status === 'expired'"
-                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/60 dark:border-rose-800/40"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-rose-100/80 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30"
                                 >
                                     <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                                     <span>EXPIRED</span>
                                 </span>
                                 <span
                                     v-else
-                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/40"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/30"
                                 >
                                     <span>ISOLIR</span>
                                 </span>
@@ -980,25 +1004,25 @@
                             <td class="py-3 px-4">
                                 <div class="flex items-center gap-2">
                                     <span
-                                        class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wide shrink-0"
-                                        :class="item.service_type === 'pppoe' ? 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300' : (item.service_type === 'hotspot_member' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300' : 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300')"
+                                        class="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold uppercase tracking-wide shrink-0"
+                                        :class="item.service_type === 'pppoe' ? 'bg-sky-50 text-sky-700 border border-sky-200/70 dark:bg-sky-500/15 dark:text-sky-300' : (item.service_type === 'hotspot_member' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/70 dark:bg-indigo-500/15 dark:text-indigo-300' : 'bg-violet-50 text-violet-700 border border-violet-200/70 dark:bg-violet-500/15 dark:text-violet-300')"
                                     >
                                         {{ item.access_label || item.service_type }}
                                     </span>
                                     <div>
                                         <p class="font-bold text-slate-900 dark:text-white">{{ item.name }}</p>
-                                        <p class="text-[10px] font-mono text-slate-400">{{ item.customer_code }} · {{ item.package_name }}</p>
+                                        <p class="text-[10.5px] font-mono text-slate-400">{{ item.customer_code }} · {{ item.package_name }}</p>
                                     </div>
                                 </div>
                             </td>
 
                             <!-- Waktu Lengkap (WIB) & Waktu Relatif -->
                             <td class="py-3 px-4 whitespace-nowrap">
-                                <p class="font-mono font-bold text-slate-800 dark:text-slate-200 text-xs">
+                                <p class="font-mono font-bold text-slate-800 dark:text-slate-200 text-xs tabular-nums">
                                     {{ item.full_time }}
                                 </p>
-                                <p class="text-[10px] text-slate-400 mt-0.5 font-medium">
-                                    ⏱️ {{ item.time_ago }}
+                                <p class="text-[10.5px] text-slate-400 mt-0.5 font-medium">
+                                    {{ item.time_ago }}
                                 </p>
                             </td>
 
@@ -1006,7 +1030,7 @@
                             <td class="py-3 px-4">
                                 <span
                                     class="inline-block px-2 py-0.5 rounded-md text-[11px] font-medium"
-                                    :class="item.status === 'up' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 font-semibold'"
+                                    :class="item.status === 'up' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 font-semibold'"
                                 >
                                     {{ item.disconnect_cause }}
                                 </span>
@@ -1019,8 +1043,8 @@
                                     <template v-else-if="item.mac_address && item.mac_address !== '-'">MAC: {{ item.mac_address }}</template>
                                     <template v-else>IP: -</template>
                                 </p>
-                                <p class="text-[10px] text-slate-400">
-                                    📍 {{ item.area_name }} · 🗄️ {{ item.odp_name }}
+                                <p class="text-[10.5px] text-slate-400 mt-0.5">
+                                    {{ item.area_name }} · ODP {{ item.odp_name }}
                                 </p>
                             </td>
 
@@ -1030,20 +1054,22 @@
                                     v-if="item.service_type === 'hotspot' && item.status === 'expired'"
                                     @click="deleteFeedVoucher(item)"
                                     type="button"
-                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-sm shadow-rose-500/20 active:scale-95 transition"
+                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30 text-[11px] font-bold active:scale-95 transition cursor-pointer"
                                     title="Hapus Voucher Expired Ini"
                                 >
-                                    <span>🗑️ Hapus</span>
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                    <span>Hapus</span>
                                 </button>
                                 <a
                                     v-else-if="item.whatsapp_url"
                                     :href="item.whatsapp_url"
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold shadow-sm shadow-emerald-500/20 active:scale-95 transition"
+                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 text-[11px] font-bold active:scale-95 transition"
                                     title="Hubungi Pelanggan via WhatsApp"
                                 >
-                                    <span>💬 Hubungi WA</span>
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                                    <span>Hubungi WA</span>
                                 </a>
                                 <span v-else class="text-[10px] text-slate-400">-</span>
                             </td>
@@ -1052,8 +1078,8 @@
                         <!-- Empty state -->
                         <tr v-if="!filteredConnectionFeed.length">
                             <td colspan="6" class="text-center py-10 text-slate-400">
-                                <div class="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto text-xl mb-2">
-                                    🔍
+                                <div class="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto mb-2">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                                 </div>
                                 <p class="font-bold text-xs text-slate-600 dark:text-slate-300">Tidak ada sesi koneksi yang sesuai dengan filter.</p>
                                 <p class="text-[11px] mt-1">Coba ubah kata kunci pencarian atau filter status koneksi di atas.</p>

@@ -1,95 +1,98 @@
 <template>
-    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 p-5 md:p-6 transition-all hover:shadow-md relative overflow-hidden flex flex-col justify-between">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-5 md:p-6 transition-all duration-200 hover:shadow-md relative overflow-hidden flex flex-col justify-between">
+        <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-500"></div>
         <!-- Card Header -->
         <div class="flex items-center justify-between mb-5">
             <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center font-black text-sm shadow-sm shadow-purple-500/20">
-                    ⚡
+                <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/30 flex items-center justify-center shrink-0">
+                    <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
                 </div>
                 <div>
-                    <h3 class="text-lg font-black text-slate-900 dark:text-white tracking-tight">Realtime</h3>
-                    <p class="text-[11px] text-slate-400 dark:text-slate-500 font-medium">Monitoring aktivitas user & billing live</p>
+                    <h3 class="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">Realtime Koneksi &amp; Billing</h3>
+                    <p class="text-[11px] text-slate-400 dark:text-slate-500 font-medium">Monitoring aktivitas sesi user &amp; status tagihan live</p>
                 </div>
             </div>
 
             <div class="flex items-center gap-2">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/50 shadow-2xs">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
                     <span>LIVE</span>
                 </span>
                 <button
                     @click="onRefreshClick"
                     :disabled="isLoading"
-                    class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    class="p-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700 text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                     title="Refresh Data Realtime"
                 >
-                    <svg class="w-4 h-4" :class="{ 'animate-spin text-purple-600': isLoading }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-4 h-4" :class="{ 'animate-spin text-indigo-600': isLoading }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                     </svg>
                 </button>
             </div>
         </div>
 
-        <div class="space-y-6">
+        <div class="space-y-5">
             <!-- ═══ ROW 1: Real Online ═══ -->
             <div class="space-y-2">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-2">
                     <div>
-                        <p class="text-xs font-bold text-slate-500 dark:text-slate-400 tracking-wide uppercase">Real Online</p>
-                        <p class="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5">
-                            {{ formatNumber(currentStats.real_online) }}<span class="text-slate-400 font-semibold text-lg" title="Total pelanggan aktif (tidak termasuk isolir)">/{{ formatNumber(onlineTargetTotal) }}</span>
+                        <p class="text-[11px] font-bold text-slate-400 dark:text-slate-400 tracking-wider uppercase">Real Online</p>
+                        <p class="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5 tabular-nums">
+                            {{ formatNumber(currentStats.real_online) }}<span class="text-slate-400 font-semibold text-base" title="Total pelanggan aktif (tidak termasuk isolir)"> / {{ formatNumber(onlineTargetTotal) }}</span>
                         </p>
                     </div>
                     <span
-                        class="px-3 py-1 rounded-full text-xs font-black bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200/60 dark:border-blue-800/50 shadow-2xs cursor-help"
+                        class="px-3 py-1 rounded-xl text-[11px] font-extrabold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 cursor-help tabular-nums"
                         :title="capacityTooltip"
                     >
                         Kap. {{ formatNumber(currentStats.max_capacity) }}
                     </span>
                 </div>
 
-                <!-- Striped Purple Progress Bar -->
+                <!-- Striped Indigo-Violet Progress Bar (Fixed: solid base + gradient preserved under ::after stripes) -->
                 <div class="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-5 overflow-hidden shadow-inner relative flex items-center">
                     <div
-                        class="h-full bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-500 transition-all duration-700 ease-out flex items-center justify-center relative overflow-hidden striped-bar"
+                        class="h-full bg-indigo-600 bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-500 transition-all duration-700 ease-out flex items-center justify-center relative overflow-hidden striped-bar rounded-full"
                         :style="{ width: `${Math.min(100, Math.max(3, realOnlinePercent))}%` }"
                     >
-                        <span v-if="realOnlinePercent > 10" class="text-[11px] font-black text-white px-2 tracking-wide drop-shadow-sm select-none">
+                        <span v-if="realOnlinePercent > 10" class="relative z-10 text-[11px] font-black text-white px-2 tracking-wide drop-shadow-sm select-none tabular-nums">
                             {{ formatNumber(currentStats.real_online) }}
                         </span>
                     </div>
-                    <span v-if="realOnlinePercent <= 10" class="text-[11px] font-black text-purple-600 dark:text-purple-400 px-2.5">
+                    <span v-if="realOnlinePercent <= 10" class="text-[11px] font-black text-indigo-600 dark:text-indigo-400 px-2.5 tabular-nums">
                         {{ formatNumber(currentStats.real_online) }}
                     </span>
                 </div>
 
                 <!-- Info Sumber Kapasitas (Deteksi Otomatis CPU) -->
-                <div v-if="capacitySummary" class="flex items-center justify-between gap-2 text-[10px] text-slate-400 dark:text-slate-500">
+                <div v-if="capacitySummary" class="flex items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500">
                     <span class="truncate" :title="capacityTooltip">
-                        <span class="font-bold" :class="currentStats.capacity_source === 'router' ? 'text-indigo-500' : 'text-amber-500'">
+                        <span class="font-bold" :class="currentStats.capacity_source === 'router' ? 'text-indigo-600 dark:text-indigo-400' : 'text-amber-600 dark:text-amber-400'">
                             {{ currentStats.capacity_source === 'router' ? 'CPU Router' : 'CPU Server' }}
                         </span>
                         · {{ capacitySummary }}
                     </span>
-                    <span v-if="currentStats.capacity_cpu_load !== null && currentStats.capacity_cpu_load !== undefined" class="shrink-0 font-bold" :class="cpuLoadClass">
+                    <span v-if="currentStats.capacity_cpu_load !== null && currentStats.capacity_cpu_load !== undefined" class="shrink-0 font-bold tabular-nums px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800" :class="cpuLoadClass">
                         Load {{ currentStats.capacity_cpu_load }}%
                     </span>
                 </div>
             </div>
 
             <!-- ═══ ROW 2: Rincian Online & Offline (PPPoE / Hotspot Member / Voucher) ═══ -->
-            <div class="space-y-2.5">
+            <div class="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
                     <div>
-                        <p class="text-xs font-bold text-slate-500 dark:text-slate-400 tracking-wide">
-                            Online: <span class="text-sky-500 font-extrabold">PPPoE</span> · <span class="text-indigo-500 font-extrabold">Member</span> · <span class="text-emerald-500 font-extrabold">Voucher</span>
+                        <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 tracking-wide">
+                            Online: <span class="text-sky-600 dark:text-sky-400 font-extrabold">PPPoE</span> · <span class="text-indigo-600 dark:text-indigo-400 font-extrabold">Member</span> · <span class="text-emerald-600 dark:text-emerald-400 font-extrabold">Voucher</span>
                         </p>
-                        <p class="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5">
-                            {{ formatNumber(onlinePppoeCount) }}<span class="text-slate-400 font-semibold text-lg">/{{ formatNumber(onlineMemberCount) }}/{{ formatNumber(onlineVoucherCount) }}</span>
+                        <p class="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5 tabular-nums">
+                            {{ formatNumber(onlinePppoeCount) }}<span class="text-slate-400 font-semibold text-base"> / {{ formatNumber(onlineMemberCount) }} / {{ formatNumber(onlineVoucherCount) }}</span>
                         </p>
                     </div>
                     <div class="flex items-center gap-2">
-                        <span class="px-2.5 py-1 rounded-full text-xs font-black bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 border border-purple-200/60 dark:border-purple-800/50 shadow-2xs">
+                        <span class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-200/70 dark:border-violet-500/30 tabular-nums">
                             {{ formatNumber(currentStats.pending_count) }} Pending
                         </span>
 
@@ -97,10 +100,10 @@
                         <button
                             @click="openModal('expired')"
                             type="button"
-                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-black text-white bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 shadow-sm shadow-rose-500/20 active:scale-95 transition-all cursor-pointer"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 border border-rose-200/80 dark:border-rose-500/30 active:scale-95 transition-all cursor-pointer tabular-nums"
                             title="Kelola & Hapus Voucher Expired"
                         >
-                            <span>🗑️</span>
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                             <span>{{ formatNumber(currentStats.expired_voucher_count) }} Expired</span>
                         </button>
                     </div>
@@ -115,7 +118,7 @@
                         :style="{ width: `${pppoePercent}%` }"
                         :title="`PPPoE Online: ${formatNumber(onlinePppoeCount)} | Offline: ${formatNumber(offlinePppoeCount)}`"
                     >
-                        <span v-if="pppoePercent > 8" class="text-[10px] font-black text-white px-1 truncate select-none drop-shadow-sm">
+                        <span v-if="pppoePercent > 8" class="relative z-10 text-[10px] font-black text-white px-1 truncate select-none drop-shadow-sm tabular-nums">
                             {{ formatNumber(onlinePppoeCount) }}
                         </span>
                     </div>
@@ -127,7 +130,7 @@
                         :style="{ width: `${memberPercent}%` }"
                         :title="`Hotspot Member Online: ${formatNumber(onlineMemberCount)} | Offline: ${formatNumber(offlineMemberCount)}`"
                     >
-                        <span v-if="memberPercent > 6" class="text-[10px] font-black text-white px-1 truncate select-none drop-shadow-sm">
+                        <span v-if="memberPercent > 6" class="relative z-10 text-[10px] font-black text-white px-1 truncate select-none drop-shadow-sm tabular-nums">
                             {{ formatNumber(onlineMemberCount) }}
                         </span>
                     </div>
@@ -139,7 +142,7 @@
                         :style="{ width: `${voucherPercent}%` }"
                         :title="`Voucher Online: ${formatNumber(onlineVoucherCount)} | Offline: ${formatNumber(offlineVoucherCount)}`"
                     >
-                        <span v-if="voucherPercent > 6" class="text-[10px] font-black text-white px-1 truncate select-none drop-shadow-sm">
+                        <span v-if="voucherPercent > 6" class="relative z-10 text-[10px] font-black text-white px-1 truncate select-none drop-shadow-sm tabular-nums">
                             {{ formatNumber(onlineVoucherCount) }}
                         </span>
                     </div>
@@ -154,24 +157,24 @@
                 </div>
 
                 <!-- 3-Service Compact Online / Offline Breakdown -->
-                <div class="grid grid-cols-3 gap-2 pt-0.5">
-                    <div class="rounded-xl px-2.5 py-1.5 bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/60 dark:border-sky-900/50">
-                        <p class="text-[10px] font-extrabold text-sky-700 dark:text-sky-300 uppercase tracking-wide truncate">PPPoE</p>
-                        <div class="flex items-center justify-between gap-1 mt-0.5 font-mono text-[11px]">
+                <div class="grid grid-cols-3 gap-2.5 pt-0.5">
+                    <div class="dash-pastel-tile dash-tile-sky !py-2 !px-3">
+                        <p class="text-[10px] font-extrabold text-sky-700 dark:text-sky-300 uppercase tracking-wider truncate">PPPoE</p>
+                        <div class="flex items-center justify-between gap-1 mt-1 font-mono text-[11px] tabular-nums">
                             <span class="font-black text-emerald-600 dark:text-emerald-400" title="PPPoE Online">{{ formatNumber(onlinePppoeCount) }} <span class="text-[9px] font-sans font-bold">ON</span></span>
                             <span class="font-bold text-rose-500 dark:text-rose-400" title="PPPoE Offline">{{ formatNumber(offlinePppoeCount) }} <span class="text-[9px] font-sans">OFF</span></span>
                         </div>
                     </div>
-                    <div class="rounded-xl px-2.5 py-1.5 bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-900/50">
-                        <p class="text-[10px] font-extrabold text-indigo-700 dark:text-indigo-300 uppercase tracking-wide truncate">Hotspot / Member</p>
-                        <div class="flex items-center justify-between gap-1 mt-0.5 font-mono text-[11px]">
+                    <div class="dash-pastel-tile dash-tile-indigo !py-2 !px-3">
+                        <p class="text-[10px] font-extrabold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider truncate">Hotspot / Member</p>
+                        <div class="flex items-center justify-between gap-1 mt-1 font-mono text-[11px] tabular-nums">
                             <span class="font-black text-emerald-600 dark:text-emerald-400" title="Hotspot Member Online">{{ formatNumber(onlineMemberCount) }} <span class="text-[9px] font-sans font-bold">ON</span></span>
                             <span class="font-bold text-rose-500 dark:text-rose-400" title="Hotspot Member Offline">{{ formatNumber(offlineMemberCount) }} <span class="text-[9px] font-sans">OFF</span></span>
                         </div>
                     </div>
-                    <div class="rounded-xl px-2.5 py-1.5 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-900/50" :title="`Stok voucher tersedia: ${formatNumber(availableVoucherCount)}`">
-                        <p class="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 uppercase tracking-wide truncate">Voucher</p>
-                        <div class="flex items-center justify-between gap-1 mt-0.5 font-mono text-[11px]">
+                    <div class="dash-pastel-tile dash-tile-emerald !py-2 !px-3" :title="`Stok voucher tersedia: ${formatNumber(availableVoucherCount)}`">
+                        <p class="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider truncate">Voucher</p>
+                        <div class="flex items-center justify-between gap-1 mt-1 font-mono text-[11px] tabular-nums">
                             <span class="font-black text-emerald-600 dark:text-emerald-400" title="Voucher Online">{{ formatNumber(onlineVoucherCount) }} <span class="text-[9px] font-sans font-bold">ON</span></span>
                             <span class="font-bold text-rose-500 dark:text-rose-400" title="Voucher Offline (terpakai tapi tidak aktif)">{{ formatNumber(offlineVoucherCount) }} <span class="text-[9px] font-sans">OFF</span></span>
                         </div>
@@ -180,14 +183,14 @@
             </div>
 
             <!-- ═══ ROW 3: Billing: UNPAID / ISOLIR ═══ -->
-            <div class="space-y-2">
-                <div class="flex items-center justify-between">
+            <div class="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <div class="flex items-center justify-between gap-2">
                     <div>
-                        <p class="text-xs font-bold text-slate-500 dark:text-slate-400 tracking-wide">
-                            Billing: <span class="text-amber-500 font-extrabold uppercase">UNPAID</span>/<span class="text-rose-500 font-extrabold uppercase">ISOLIR</span>
+                        <p class="text-[11px] font-bold text-slate-500 dark:text-slate-400 tracking-wide">
+                            Billing: <span class="text-amber-600 dark:text-amber-400 font-extrabold uppercase">UNPAID</span> / <span class="text-rose-600 dark:text-rose-400 font-extrabold uppercase">ISOLIR</span>
                         </p>
-                        <p class="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5">
-                            {{ formatNumber(currentStats.unpaid_count) }}<span class="text-slate-400 font-semibold text-lg">/{{ formatNumber(currentStats.isolir_count) }}</span>
+                        <p class="text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-0.5 tabular-nums">
+                            {{ formatNumber(currentStats.unpaid_count) }}<span class="text-slate-400 font-semibold text-base"> / {{ formatNumber(currentStats.isolir_count) }}</span>
                         </p>
                     </div>
 
@@ -197,10 +200,10 @@
                             v-can="'dashboard_realtime_btn_unpaid'"
                             @click="openModal('unpaid')"
                             type="button"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black text-white bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 shadow-sm shadow-amber-500/20 active:scale-95 transition-all cursor-pointer"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-200/80 dark:border-amber-500/30 active:scale-95 transition-all cursor-pointer"
                             title="Aksi Pelanggan Unpaid"
                         >
-                            <span>📢</span>
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                             <span>Unpaid</span>
                         </button>
 
@@ -209,16 +212,16 @@
                             v-can="'dashboard_realtime_btn_isolir'"
                             @click="openModal('isolir')"
                             type="button"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black text-white bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 shadow-sm shadow-rose-500/20 active:scale-95 transition-all cursor-pointer"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 border border-rose-200/80 dark:border-rose-500/30 active:scale-95 transition-all cursor-pointer"
                             title="Aksi Pelanggan Isolir"
                         >
-                            <span>📢</span>
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
                             <span>Isolir</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Dual Striped Bar: Orange (Unpaid) + Red (Isolir) -->
+                <!-- Dual Striped Bar: Amber (Unpaid) + Rose (Isolir) -->
                 <div class="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-5 overflow-hidden shadow-inner flex relative items-center">
                     <!-- Unpaid Segment -->
                     <div
@@ -227,7 +230,7 @@
                         :style="{ width: `${unpaidPercent}%` }"
                         :title="`Unpaid Invoices: ${formatNumber(currentStats.unpaid_count)}`"
                     >
-                        <span v-if="unpaidPercent > 5" class="text-[10px] font-black text-white px-1 select-none drop-shadow-sm">
+                        <span v-if="unpaidPercent > 5" class="relative z-10 text-[10px] font-black text-white px-1 select-none drop-shadow-sm tabular-nums">
                             {{ formatNumber(currentStats.unpaid_count) }}
                         </span>
                     </div>
@@ -239,7 +242,7 @@
                         :style="{ width: `${isolirPercent}%` }"
                         :title="`Pelanggan Isolir: ${formatNumber(currentStats.isolir_count)}`"
                     >
-                        <span v-if="isolirPercent > 6" class="text-[10px] font-black text-white px-1 select-none drop-shadow-sm">
+                        <span v-if="isolirPercent > 6" class="relative z-10 text-[10px] font-black text-white px-1 select-none drop-shadow-sm tabular-nums">
                             {{ formatNumber(currentStats.isolir_count) }}
                         </span>
                     </div>
@@ -732,10 +735,18 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .striped-bar {
+    position: relative;
+}
+
+.striped-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
     background-image: repeating-linear-gradient(
         -45deg,
-        rgba(255, 255, 255, 0.2),
-        rgba(255, 255, 255, 0.2) 8px,
+        rgba(255, 255, 255, 0.22),
+        rgba(255, 255, 255, 0.22) 8px,
         rgba(255, 255, 255, 0) 8px,
         rgba(255, 255, 255, 0) 16px
     );
