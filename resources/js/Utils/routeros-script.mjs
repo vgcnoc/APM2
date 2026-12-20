@@ -198,7 +198,7 @@ export function buildOpenVpnClientCommand({ osVersion, endpoint, index = 0, nas 
         const cmdV70 = `${base} cipher=aes256-cbc auth=sha1 certificate=none ${comment}`;
         const cmdV74 = `${base} protocol=tcp cipher=aes256-cbc auth=sha1 certificate=none ${comment}`;
         const cmdV714 = `${base} protocol=tcp cipher=aes256-cbc auth=sha1 certificate=none verify-server-certificate=no ${comment}`;
-        return `{ :local _v [/system resource get version]; :if (\$_v ~ "^6[.]") do={ :if (\$_v ~ "^6[.]([0-9]|[1-3][0-9]|4[0-3])([.]|[a-z]| |\\\$)") do={ :log warning "VIZBILL: RouterOS < 6.44 tidak mendukung OpenVPN TLS 1.2 (upgrade ke 6.44+ atau pakai IP Publik)" }; [[:parse ${quote(cmdV6)}]] } else={ :if (\$_v ~ "^(7[.](1[4-9]|[2-9][0-9]+)|[89][.])") do={ [[:parse ${quote(cmdV714)}]] } else={ :if (\$_v ~ "^7[.]([4-9]|1[0-3])([.]|[a-z]| |\\\$)") do={ [[:parse ${quote(cmdV74)}]] } else={ [[:parse ${quote(cmdV70)}]] } } } }`;
+        return `{ :local vizbillRosVersion [/system resource get version]; :if ($vizbillRosVersion ~ "^6[.]") do={ :if ($vizbillRosVersion ~ "^6[.]([0-9]|[1-3][0-9]|4[0-3])([.]|[a-z]| |\\\$)") do={ :log warning "VIZBILL: RouterOS < 6.44 tidak mendukung OpenVPN TLS 1.2 (upgrade ke 6.44+ atau pakai IP Publik)" }; [[:parse ${quote(cmdV6)}]] } else={ :if ($vizbillRosVersion ~ "^(7[.](1[4-9]|[2-9][0-9]+)|[89][.])") do={ [[:parse ${quote(cmdV714)}]] } else={ :if ($vizbillRosVersion ~ "^7[.]([4-9]|1[0-3])([.]|[a-z]| |\\\$)") do={ [[:parse ${quote(cmdV74)}]] } else={ [[:parse ${quote(cmdV70)}]] } } } }`;
     }
 
     let tlsAndTransport;
@@ -219,7 +219,7 @@ export function buildRadiusAddCommand({ osVersion = defaultRouterOsVersion, radi
     if (profile.autoDetect) {
         const modern = `${base} require-message-auth=yes-for-request-resp;`;
         const legacy = `${base};`;
-        return `{ :local _v [/system resource get version]; :if (\$_v ~ "^(7[.](1[5-9]|[2-9][0-9]+)|[89][.])") do={ [[:parse ${quote(modern)}]] } else={ [[:parse ${quote(legacy)}]] } }`;
+        return `{ :local vizbillRosVersion [/system resource get version]; :if ($vizbillRosVersion ~ "^(7[.](1[5-9]|[2-9][0-9]+)|[89][.])") do={ [[:parse ${quote(modern)}]] } else={ [[:parse ${quote(legacy)}]] } }`;
     }
 
     return `${base}${profile.messageAuth ? ' require-message-auth=yes-for-request-resp' : ''};`;
@@ -346,7 +346,7 @@ export function buildProxyRedirectCommand({ isolirUrl, publicIp, osVersion = def
     const v7Cmd = `/ip proxy access add action=redirect action-data=${quote(isolirUrl)} comment="DENY OTHER THAN THE ISOLIR IP THAT GOES TO THE WEB PROXY BY VIZBILL"${dstFilter} local-port=8097;`;
 
     if (profile.autoDetect) {
-        return `{ :local _v [/system resource get version]; :if (\$_v ~ "^(7[.](1[0-9]|[2-9][0-9]+)|[89][.])") do={ [[:parse ${quote(v7Cmd)}]] } else={ [[:parse ${quote(v6Cmd)}]] } }`;
+        return `{ :local vizbillRosVersion [/system resource get version]; :if ($vizbillRosVersion ~ "^(7[.](1[0-9]|[2-9][0-9]+)|[89][.])") do={ [[:parse ${quote(v7Cmd)}]] } else={ [[:parse ${quote(v6Cmd)}]] } }`;
     }
     if (profile.major === 6) {
         return v6Cmd;
@@ -532,6 +532,7 @@ export function buildRouterOsScript({
     L.push(`#   Username API  : ${rosEscape(apiUser)}`);
     L.push(`#   Password API  : ${rosEscape(apiPass)}`);
 
+    L.push(':put "VIZBILL: konfigurasi selesai. Jalankan Cek Koneksi di aplikasi.";');
     L.push('}');
     const script = L.join('\n');
     return force ? buildForceRouterScript({ script, nas: nasItem, osVersion }) : script;
