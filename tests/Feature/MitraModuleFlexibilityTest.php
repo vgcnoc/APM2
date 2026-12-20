@@ -29,6 +29,7 @@ use App\Models\User;
 use App\Services\AffiliateService;
 use App\Services\AttendanceCalculatorService;
 use App\Services\InstantExternalMigrationService;
+use App\Services\RouterTrafficService;
 use App\Services\TargetMarketService;
 use App\Support\ResellerDepositPolicy;
 use Illuminate\Database\Schema\Blueprint;
@@ -1202,5 +1203,66 @@ class MitraModuleFlexibilityTest extends TestCase
         $mitraAItem = collect($props['companies'])->firstWhere('id', $this->mitraA->id);
         $this->assertSame('mitra_reseller', $mitraAItem['mitra_type']);
         $this->assertSame('Mitra Reseller', $mitraAItem['mitra_type_label']);
+    }
+
+    public function test_live_traffic_and_nas_are_isolated_per_company(): void
+    {
+        if (!Schema::connection('radius')->hasTable('radacct')) {
+            Schema::connection('radius')->create('radacct', function (Blueprint $t) {
+                $t->bigIncrements('radacctid');
+                $t->string('username')->nullable();
+                $t->string('nasipaddress')->nullable();
+                $t->timestamp('acctstarttime')->nullable();
+                $t->timestamp('acctstoptime')->nullable();
+                $t->timestamp('acctupdatetime')->nullable();
+                $t->unsignedBigInteger('acctinputoctets')->default(0);
+                $t->unsignedBigInteger('acctoutputoctets')->default(0);
+                $t->string('callingstationid')->nullable();
+                $t->string('framedipaddress')->nullable();
+                $t->string('acctterminatecause')->nullable();
+            });
+        }
+
+        $holdingNas = Nas::create([
+            'company_id' => $this->holding->id,
+            'nasname' => '10.9.0.10',
+            'shortname' => 'CORE-HOLDING',
+            'vpn_ip' => '10.9.0.10',
+            'api_user' => 'api',
+            'api_password' => 'secret',
+        ]);
+
+        // Seed accounting history & rate delta for Holding NAS
+        $now = now();
+        DB::connection('radius')->table('radacct')->insert([
+            'username' => 'cust-holding',
+            'nasipaddress' => '10.9.0.10',
+            'acctstarttime' => $now->copy()->subMinutes(10),
+            'acctstoptime' => null,
+            'acctupdatetime' => $now->copy()->subSeconds(5),
+            'acctinputoctets' => 100000000,
+            'acctoutputoctets' => 500000000,
+        ]);
+
+        // Saat aktif di Mitra B (0 NAS, 0 Router, 0 Pelanggan), NAS & Traffic wajib kosong (bukan bocor dari Holding)
+        Auth::login($this->mitraBAdmin);
+        session()->forget('active_company_id');
+
+        $this->assertSame(0, Nas::forCurrentCompany()->count());
+
+        $traffic = app(RouterTrafficService::class)->getRealTraffic();
+        $this->assertFalse($traffic['data_available']);
+        $this->assertSame('unavailable', $traffic['source_type']);
+        $this->assertSame(0, $traffic['selected_nas_count']);
+        $this->assertNull($traffic['download_mbps']);
+        $this->assertNull($traffic['upload_mbps']);
+        $this->assertNull($traffic['total_mbps']);
+        $this->assertSame([], $traffic['history']);
+
+        // Saat Holding melihat NAS miliknya, Holding NAS terbaca dengan benar
+        Auth::login($this->superAdmin);
+        session(['active_company_id' => $this->holding->id]);
+        $this->assertSame(1, Nas::forCurrentCompany()->count());
+        $this->assertSame($holdingNas->id, Nas::forCurrentCompany()->first()->id);
     }
 }

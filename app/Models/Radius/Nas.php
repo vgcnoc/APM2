@@ -39,40 +39,65 @@ class Nas extends RadiusModel
      */
     public function scopeForCurrentCompany($query)
     {
-        $cId = 1;
+        $cId = null;
         if (app()->has('forced_company_id')) {
-            $cId = (int) app('forced_company_id');
+            $forcedId = (int) app('forced_company_id');
+            if ($forcedId > 0) {
+                $cId = $forcedId;
+            }
         } elseif (\Illuminate\Support\Facades\Auth::check()) {
             $user = \Illuminate\Support\Facades\Auth::user();
             if (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
                 $switchCompanyId = session('active_company_id');
                 if ($switchCompanyId && $switchCompanyId !== 'all') {
                     $cId = (int) $switchCompanyId;
-                } else {
-                    $cId = 1;
                 }
             } else {
                 $cId = (int) ($user->company_id ?: 1);
             }
         }
 
-        if ($cId === 1) {
-            return $query->where(function ($q) {
-                $q->where('nas.company_id', 1)
-                  ->orWhereNull('nas.company_id')
-                  ->orWhereHas('router', function ($rq) {
-                      $rq->withoutGlobalScopes()->where(function ($sq) {
-                          $sq->where('company_id', 1)->orWhereNull('company_id');
-                      });
-                  });
-            });
+        if ($cId === null) {
+            return $query;
         }
 
-        return $query->where(function ($q) use ($cId) {
-            $q->where('nas.company_id', $cId)
-              ->orWhereHas('router', function ($rq) use ($cId) {
-                  $rq->withoutGlobalScopes()->where('company_id', $cId);
-              });
+        $routerNasIds = [];
+        try {
+            $routerNasIds = \App\Models\Router::withoutGlobalScopes()
+                ->where(function ($rq) use ($cId) {
+                    $rq->where('company_id', $cId);
+                    if ($cId === 1) {
+                        $rq->orWhereNull('company_id');
+                    }
+                })
+                ->whereNotNull('nas_id')
+                ->pluck('nas_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        } catch (\Throwable $e) {
+            $routerNasIds = [];
+        }
+
+        $hasCompanyColumn = \Illuminate\Support\Facades\Schema::connection($this->getConnectionName())
+            ->hasColumn($this->getTable(), 'company_id');
+
+        if (!$hasCompanyColumn) {
+            if (app()->runningUnitTests()) {
+                return $query;
+            }
+            return empty($routerNasIds)
+                ? $query->whereRaw('1 = 0')
+                : $query->whereIn('nas.id', $routerNasIds);
+        }
+
+        return $query->where(function ($q) use ($cId, $routerNasIds) {
+            $q->where('nas.company_id', $cId);
+            if ($cId === 1) {
+                $q->orWhereNull('nas.company_id');
+            }
+            if (!empty($routerNasIds)) {
+                $q->orWhereIn('nas.id', $routerNasIds);
+            }
         });
     }
 

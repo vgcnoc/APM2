@@ -49,7 +49,7 @@ class RouterCapacityService
         $devices = [];
 
         try {
-            $query = Nas::query();
+            $query = Nas::forCurrentCompany();
             if ($nasIds !== null) {
                 $query->whereIn('id', $nasIds ?: [0]);
             }

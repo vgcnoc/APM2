@@ -1337,7 +1337,7 @@ class DashboardController extends Controller
         try {
             if (class_exists(Nas::class)) {
                 $allowedNasIds = app(RouterCapacityService::class)->nasIdsForScope($selectedAreaId, $canViewAllAreas, $userAccessibleAreaIds);
-                $availableNas = Nas::when($allowedNasIds !== null, fn ($q) => $q->whereIn('id', $allowedNasIds))->orderBy('shortname')->get(['id', 'shortname', 'nasname', 'type']);
+                $availableNas = Nas::forCurrentCompany()->when($allowedNasIds !== null, fn ($q) => $q->whereIn('id', $allowedNasIds ?: [0]))->orderBy('shortname')->get(['id', 'shortname', 'nasname', 'type']);
             }
         } catch (\Throwable $e) {}
 
@@ -2208,7 +2208,7 @@ class DashboardController extends Controller
         $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
 
         // Cache dataset dasar per-scope (berbagi antar admin/NOC pada scope yang sama, bukan per user_id)
-        $baseCacheKey = 'realtime_dash_v6_' . md5(json_encode([
+        $baseCacheKey = 'realtime_dash_v7_' . md5(json_encode([
             $companyKey,
             $canViewAllAreas ? 'all' : $userAccessibleAreaIds,
             $areaId,
@@ -2261,12 +2261,17 @@ class DashboardController extends Controller
             // ── 1. Ambil Sesi RADIUS Online & Disconnect Terakhir (Flat toBase, nol hidrasi Eloquent) ──
             $onlineLookup = [];
             $lastDisconnectLookup = [];
-            $scopedNas = Nas::when($allowedNasIds !== null, fn ($q) => $q->whereIn('id', $allowedNasIds))
+            $scopedNas = Nas::forCurrentCompany()
+                ->when($allowedNasIds !== null, fn ($q) => $q->whereIn('id', $allowedNasIds ?: [0]))
                 ->when(is_numeric($nasId), fn ($q) => $q->where('id', (int) $nasId))
                 ->when(!is_numeric($nasId) && !in_array($nasId, [null, '', 'all'], true), fn ($q) => $q->whereRaw('1 = 0'))
                 ->get();
             $nasAddresses = $scopedNas->flatMap(fn ($nas) => $nas->accountingAddresses())->unique()->values()->all();
-            $hasNasScopeFilter = ($allowedNasIds !== null || is_numeric($nasId));
+            $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+            $isScopedToCompany = app()->has('forced_company_id')
+                || (session('active_company_id') && session('active_company_id') !== 'all')
+                || $activeCompanyId > 1;
+            $hasNasScopeFilter = ($allowedNasIds !== null || is_numeric($nasId) || $isScopedToCompany);
             $shouldFilterByNasIp = $hasNasScopeFilter && !empty($nasAddresses);
             $hasEmptyNasScope = $hasNasScopeFilter && empty($nasAddresses);
 

@@ -14,14 +14,38 @@ class RouterTrafficService
     /** @var array<int, int> */
     protected array $preloadedPorts = [];
 
-    /** Null allowed IDs means unrestricted; an empty list deliberately means no NAS. */
+    /** Null allowed IDs means unrestricted within active company; an empty list deliberately means no NAS. */
     public function getRealTraffic($nasId = null, ?array $allowedNasIds = null, bool $forceRefresh = false): array
     {
-        $query = Nas::orderBy('id');
-        if ($allowedNasIds !== null) $query->whereIn('id', $allowedNasIds);
+        $query = Nas::forCurrentCompany()->orderBy('id');
+        if ($allowedNasIds !== null) $query->whereIn('id', $allowedNasIds ?: [0]);
         if (is_numeric($nasId)) $query->where('id', (int) $nasId);
         elseif (!in_array($nasId, [null, '', 'all'], true)) $query->whereRaw('1 = 0');
         $nases = $query->get();
+
+        if ($nases->isEmpty()) {
+            return [
+                'download_mbps' => null,
+                'upload_mbps' => null,
+                'total_mbps' => null,
+                'peak_mbps_today' => null,
+                'download_gb_today' => null,
+                'upload_gb_today' => null,
+                'total_gb_today' => null,
+                'daily_usage_status' => 'unavailable',
+                'history' => [],
+                'source_type' => 'unavailable',
+                'source_label' => 'Belum ada router NAS terdaftar pada perusahaan/area ini.',
+                'data_available' => false,
+                'coverage' => 'unavailable',
+                'measured_nas_ids' => [],
+                'online_nas_ids' => [],
+                'selected_nas_count' => 0,
+                'router_online' => false,
+                'active_ppp_users' => [],
+                'active_hotspot_users' => [],
+            ];
+        }
         $this->preloadedPorts = $nases->isNotEmpty()
             ? Router::whereIn('nas_id', $nases->pluck('id'))->pluck('api_port', 'nas_id')->all()
             : [];
