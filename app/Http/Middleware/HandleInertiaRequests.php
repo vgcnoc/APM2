@@ -231,6 +231,8 @@ class HandleInertiaRequests extends Middleware
                         'address' => $c->address,
                         'logo_url' => $c->logo_url ? asset('storage/' . $c->logo_url) : null,
                         'is_holding' => (bool) $c->is_holding,
+                        'mitra_type' => $c->resolveMitraType(),
+                        'mitra_type_label' => $c->getMitraTypeLabel(),
                         'allowed_modules' => $c->allowed_modules,
                         'features' => $c->getFeatures(),
                         'pg_mode' => $c->getPgMode(),

@@ -12,6 +12,11 @@ class Company extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const MITRA_TYPES = [
+        'mitra_reseller' => 'Mitra Reseller',
+        'pop' => 'POP',
+    ];
+
     protected $fillable = [
         'name',
         'code',
@@ -29,7 +34,23 @@ class Company extends Model
         'max_customers',
         'allowed_modules',
         'is_holding',
+        'mitra_type',
     ];
+
+    public function resolveMitraType(): ?string
+    {
+        if ($this->is_holding) {
+            return null;
+        }
+        $val = $this->mitra_type ?: $this->getOwnSetting('mitra_type');
+        return array_key_exists((string) $val, self::MITRA_TYPES) ? (string) $val : null;
+    }
+
+    public function getMitraTypeLabel(): ?string
+    {
+        $type = $this->resolveMitraType();
+        return $type ? (self::MITRA_TYPES[$type] ?? null) : null;
+    }
 
     protected $casts = [
         'allowed_modules' => 'array',

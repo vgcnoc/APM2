@@ -1139,4 +1139,68 @@ class MitraModuleFlexibilityTest extends TestCase
         $this->assertSame('Promo Khusus Mitra B', $bannerB['promo_text']);
         $this->assertStringContainsString('35.000', json_encode($bannerB));
     }
+
+    public function test_mitra_type_supports_mitra_reseller_and_pop_classification(): void
+    {
+        $migration = require database_path('migrations/2026_12_21_024000_add_mitra_type_to_companies_table.php');
+        $migration->up();
+        $this->assertTrue(Schema::hasColumn('companies', 'mitra_type'));
+
+        $ctrl = new CompanyController();
+
+        // Super Admin Holding menambahkan mitra kategori POP
+        Auth::login($this->superAdmin);
+        $storeReq = Request::create('/settings/companies', 'POST', [
+            'name' => 'POP Jasinga Fiber',
+            'code' => 'POPJ',
+            'brand_name' => 'POP Jasinga',
+            'mitra_type' => 'pop',
+            'admin_name' => 'Admin POP',
+            'admin_email' => 'admin-pop@example.test',
+            'admin_password' => 'secret123',
+        ]);
+        $storeReq->setUserResolver(fn () => $this->superAdmin);
+        $ctrl->store($storeReq);
+
+        $popCompany = Company::where('code', 'POPJ')->firstOrFail();
+        $this->assertSame('pop', $popCompany->resolveMitraType());
+        $this->assertSame('POP', $popCompany->getMitraTypeLabel());
+
+        // Super Admin mengubah Mitra A menjadi Mitra Reseller
+        $updReq = Request::create("/settings/companies/{$this->mitraA->id}/update", 'POST', [
+            'name' => $this->mitraA->name,
+            'code' => $this->mitraA->code,
+            'status' => 'active',
+            'mitra_type' => 'mitra_reseller',
+            'allowed_modules' => $this->mitraA->allowed_modules,
+        ]);
+        $updReq->setUserResolver(fn () => $this->superAdmin);
+        $ctrl->update($updReq, $this->mitraA->fresh());
+        $this->assertSame('mitra_reseller', $this->mitraA->fresh()->resolveMitraType());
+        $this->assertSame('Mitra Reseller', $this->mitraA->fresh()->getMitraTypeLabel());
+
+        // Admin Mitra A sendiri tidak bisa mengubah mitra_type (terkunci oleh Holding)
+        Auth::login($this->mitraAAdmin);
+        $selfUpdReq = Request::create("/settings/companies/{$this->mitraA->id}/update", 'POST', [
+            'name' => $this->mitraA->name,
+            'mitra_type' => 'pop',
+        ]);
+        $selfUpdReq->setUserResolver(fn () => $this->mitraAAdmin);
+        $ctrl->update($selfUpdReq, $this->mitraA->fresh());
+        $this->assertSame('mitra_reseller', $this->mitraA->fresh()->resolveMitraType());
+
+        // Index props mengembalikan available_mitra_types & mitra_type
+        Auth::login($this->superAdmin);
+        $indexResp = $ctrl->index(Request::create('/settings/companies', 'GET')->setUserResolver(fn () => $this->superAdmin));
+        $ref = new \ReflectionProperty($indexResp, 'props');
+        $ref->setAccessible(true);
+        $props = $ref->getValue($indexResp);
+        $this->assertEquals([
+            ['id' => 'mitra_reseller', 'name' => 'Mitra Reseller'],
+            ['id' => 'pop', 'name' => 'POP'],
+        ], $props['available_mitra_types']);
+        $mitraAItem = collect($props['companies'])->firstWhere('id', $this->mitraA->id);
+        $this->assertSame('mitra_reseller', $mitraAItem['mitra_type']);
+        $this->assertSame('Mitra Reseller', $mitraAItem['mitra_type_label']);
+    }
 }

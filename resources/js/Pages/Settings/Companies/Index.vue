@@ -88,10 +88,44 @@
                 </div>
             </div>
 
+            <!-- ── FILTER KATEGORI MITRA (HOLDING) ───────────────────────── -->
+            <div v-if="is_holding_super_admin" class="flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    @click="mitraTypeFilter = 'all'"
+                    class="px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+                    :class="mitraTypeFilter === 'all'
+                        ? 'bg-indigo-600 text-white border-indigo-700 shadow-2xs'
+                        : 'bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 border-gray-200 dark:border-gray-700 hover:bg-slate-50'"
+                >
+                    Semua ({{ companies.length }})
+                </button>
+                <button
+                    type="button"
+                    @click="mitraTypeFilter = 'mitra_reseller'"
+                    class="px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+                    :class="mitraTypeFilter === 'mitra_reseller'
+                        ? 'bg-emerald-600 text-white border-emerald-700 shadow-2xs'
+                        : 'bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 border-gray-200 dark:border-gray-700 hover:bg-emerald-50/60'"
+                >
+                    🤝 Mitra Reseller ({{ countByMitraType('mitra_reseller') }})
+                </button>
+                <button
+                    type="button"
+                    @click="mitraTypeFilter = 'pop'"
+                    class="px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer"
+                    :class="mitraTypeFilter === 'pop'
+                        ? 'bg-sky-600 text-white border-sky-700 shadow-2xs'
+                        : 'bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 border-gray-200 dark:border-gray-700 hover:bg-sky-50/60'"
+                >
+                    📡 POP ({{ countByMitraType('pop') }})
+                </button>
+            </div>
+
             <!-- ── GRID DAFTAR MITRA ───────────────────────────────────── -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div 
-                    v-for="company in companies" 
+                    v-for="company in filteredCompanies" 
                     :key="company.id"
                     class="bg-white dark:bg-gray-800 rounded-2xl border transition-all duration-200 shadow-2xs hover:shadow-md overflow-hidden flex flex-col justify-between"
                     :class="[
@@ -126,6 +160,18 @@
                                             class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"
                                         >
                                             ⭐ PUSAT (HOLDING)
+                                        </span>
+                                        <span
+                                            v-else-if="company.mitra_type === 'mitra_reseller'"
+                                            class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                                        >
+                                            🤝 Mitra Reseller
+                                        </span>
+                                        <span
+                                            v-else-if="company.mitra_type === 'pop'"
+                                            class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800"
+                                        >
+                                            📡 POP
                                         </span>
                                     </div>
                                     <p class="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate">
@@ -383,6 +429,22 @@
                         <div>
                             <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Alamat Kantor Mitra</label>
                             <textarea v-model="createForm.address" rows="2" placeholder="Alamat lengkap operasional mitra" class="input-text w-full text-xs"></textarea>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Jenis / Kategori Mitra</label>
+                                <select v-model="createForm.mitra_type" class="input-text w-full text-xs">
+                                    <option value="">— Pilih Kategori Mitra —</option>
+                                    <option v-for="t in available_mitra_types" :key="t.id" :value="t.id">{{ t.name }}</option>
+                                </select>
+                                <span class="text-[10px] text-slate-600 dark:text-slate-300 font-medium">Pilih klasifikasi kemitraan: Mitra Reseller atau POP</span>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Batas Kuota Pelanggan (Maksimal)</label>
+                                <input v-model="createForm.max_customers" type="number" min="1" placeholder="Kosongkan jika unlimited" class="input-text w-full text-xs" />
+                                <span class="text-[10px] text-slate-600 dark:text-slate-300 font-medium">Kosongkan jika tidak ada batasan kuota</span>
+                            </div>
                         </div>
 
                         <!-- Akun Admin Utama Mitra -->
@@ -647,10 +709,27 @@
                             <textarea v-model="editForm.address" rows="2" placeholder="Alamat lengkap operasional kantor mitra" class="input-text w-full text-xs"></textarea>
                         </div>
 
-                        <div v-if="is_holding_super_admin && !selectedEditCompany?.is_holding">
-                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Batas Kuota Pelanggan (Maksimal)</label>
-                            <input v-model="editForm.max_customers" type="number" min="1" placeholder="Kosongkan jika unlimited" class="input-text w-full text-xs" />
-                            <span class="text-[10px] text-slate-600 dark:text-slate-300 font-medium">Kosongkan jika tidak ada batasan kuota pelanggan untuk mitra ini</span>
+                        <div v-if="!selectedEditCompany?.is_holding" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Jenis / Kategori Mitra</label>
+                                <select
+                                    v-model="editForm.mitra_type"
+                                    :disabled="!is_holding_super_admin"
+                                    class="input-text w-full text-xs"
+                                    :class="!is_holding_super_admin ? 'bg-gray-100 dark:bg-gray-700 cursor-not-allowed opacity-80' : ''"
+                                >
+                                    <option value="">— Pilih Kategori Mitra —</option>
+                                    <option v-for="t in available_mitra_types" :key="t.id" :value="t.id">{{ t.name }}</option>
+                                </select>
+                                <span class="text-[10px] text-slate-600 dark:text-slate-300 font-medium">
+                                    {{ is_holding_super_admin ? 'Klasifikasi mitra: Mitra Reseller atau POP' : 'Kategori mitra dikunci oleh Holding Pusat' }}
+                                </span>
+                            </div>
+                            <div v-if="is_holding_super_admin">
+                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Batas Kuota Pelanggan (Maksimal)</label>
+                                <input v-model="editForm.max_customers" type="number" min="1" placeholder="Kosongkan jika unlimited" class="input-text w-full text-xs" />
+                                <span class="text-[10px] text-slate-600 dark:text-slate-300 font-medium">Kosongkan jika tidak ada batasan kuota pelanggan untuk mitra ini</span>
+                            </div>
                         </div>
 
                         <!-- Rekening Bank Mitra -->
@@ -908,9 +987,23 @@ const props = defineProps({
     active_company_id: { type: [String, Number], default: 'all' },
     available_modules: { type: Array, default: () => [] },
     available_features: { type: Array, default: () => [] },
+    available_mitra_types: { type: Array, default: () => [{ id: 'mitra_reseller', name: 'Mitra Reseller' }, { id: 'pop', name: 'POP' }] },
     available_pg_providers: { type: Array, default: () => [] },
     company_presets: { type: Array, default: () => [] },
 });
+
+const mitraTypeFilter = ref('all');
+
+const filteredCompanies = computed(() => {
+    if (!props.is_holding_super_admin || mitraTypeFilter.value === 'all') {
+        return props.companies;
+    }
+    return props.companies.filter(c => !c.is_holding && c.mitra_type === mitraTypeFilter.value);
+});
+
+function countByMitraType(type) {
+    return props.companies.filter(c => !c.is_holding && c.mitra_type === type).length;
+}
 
 const visibleEditFeatures = computed(() => {
     if (props.is_holding_super_admin) {
@@ -967,6 +1060,7 @@ const createForm = ref({
     email: '',
     address: '',
     max_customers: null,
+    mitra_type: '',
     allowed_modules: ['billing', 'customers', 'tickets', 'attendance'],
     features: buildDefaultFeatures(),
     admin_name: '',
@@ -996,6 +1090,7 @@ function openCreateModal() {
         email: '',
         address: '',
         max_customers: null,
+        mitra_type: '',
         allowed_modules: ['billing', 'customers', 'tickets', 'attendance'],
         features: buildDefaultFeatures(),
         admin_name: '',
@@ -1084,6 +1179,7 @@ const editForm = ref({
     address: '',
     status: 'active',
     max_customers: null,
+    mitra_type: '',
     allowed_modules: [],
     features: buildDefaultFeatures(),
     bank_mode: 'inherit_holding',
@@ -1118,6 +1214,7 @@ function openEditModal(company) {
         address: company.address || '',
         status: company.status || 'active',
         max_customers: company.max_customers,
+        mitra_type: company.mitra_type || '',
         allowed_modules: cleanMods,
         features: buildDefaultFeatures(company.features || {}),
         bank_mode: company.bank_mode || 'inherit_holding',

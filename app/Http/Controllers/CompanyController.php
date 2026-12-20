@@ -83,6 +83,8 @@ class CompanyController extends Controller
                     'max_customers' => $c->max_customers,
                     'allowed_modules' => $c->allowed_modules ?: ['billing', 'customers', 'tickets', 'attendance'],
                     'is_holding' => (bool) $c->is_holding,
+                    'mitra_type' => $c->resolveMitraType(),
+                    'mitra_type_label' => $c->getMitraTypeLabel(),
                     'users_count' => $c->users_count,
                     'customers_count' => $c->customers_count,
                     'invoices_count' => $c->invoices_count,
@@ -147,6 +149,10 @@ class CompanyController extends Controller
                 ['id' => 'data_migration', 'name' => 'Data Migration Center Mandiri', 'desc' => 'Impor massal CSV/Excel, 1-klik tarik MikroTik & migrasi FreeRADIUS mandiri'],
             ],
             'available_features' => Company::featureDefinitions(),
+            'available_mitra_types' => collect(Company::MITRA_TYPES)
+                ->map(fn (string $label, string $id) => ['id' => $id, 'name' => $label])
+                ->values()
+                ->all(),
             'available_pg_providers' => [
                 ['id' => 'tripay', 'name' => 'Tripay (QRIS, VA Bank Lengkap, Retail)'],
                 ['id' => 'midtrans', 'name' => 'Midtrans (Snap PopUp, QRIS, VA)'],
@@ -269,6 +275,7 @@ class CompanyController extends Controller
             'email' => 'nullable|email|max:100',
             'address' => 'nullable|string',
             'max_customers' => 'nullable|integer|min:1',
+            'mitra_type' => 'nullable|in:mitra_reseller,pop',
             'allowed_modules' => 'nullable|array',
             'admin_name' => 'required|string|max:100',
             'admin_email' => 'required|email|max:100|unique:users,email',
@@ -315,6 +322,7 @@ class CompanyController extends Controller
                 'is_holding' => false,
             ]);
 
+            $this->persistMitraType($company, $validated['mitra_type'] ?? null);
             $this->persistCompanySettings($company, $validated);
 
             // Buat Akun Admin Utama untuk Mitra tersebut
@@ -395,6 +403,7 @@ class CompanyController extends Controller
             $rules['code'] = ['required', 'string', 'max:20', 'alpha_dash', Rule::unique('companies', 'code')->ignore($company->id)];
             $rules['status'] = 'required|in:active,suspended,inactive';
             $rules['max_customers'] = 'nullable|integer|min:1';
+            $rules['mitra_type'] = 'nullable|in:mitra_reseller,pop';
             $rules['allowed_modules'] = 'nullable|array';
         }
 
@@ -422,6 +431,7 @@ class CompanyController extends Controller
                 'max_customers' => $validated['max_customers'] ?? null,
                 'allowed_modules' => $company->is_holding ? null : ($validated['allowed_modules'] ?? []),
             ]);
+            $this->persistMitraType($company, $company->is_holding ? null : ($validated['mitra_type'] ?? null));
         } else {
             // Admin Mitra hanya dapat memperbarui profil, kontak, rekening, PG & fitur operasional perusahaan sendiri.
             // Kode unik, status aktif/suspend, kuota pelanggan, dan hak modul berbayar tetap dikunci oleh Holding.
@@ -496,6 +506,19 @@ class CompanyController extends Controller
         \Illuminate\Support\Facades\Cache::forget("inertia_company_{$companyId}");
 
         return redirect()->back()->with('success', "Mitra '{$name}' berhasil dinonaktifkan.");
+    }
+
+    /**
+     * Simpan kategori mitra ('mitra_reseller' | 'pop' | null) dengan aman pada tabel companies atau fallback setting.
+     */
+    protected function persistMitraType(Company $company, ?string $mitraType): void
+    {
+        $normalized = $company->is_holding ? null : ($mitraType && array_key_exists($mitraType, Company::MITRA_TYPES) ? $mitraType : null);
+        if (\Illuminate\Support\Facades\Schema::hasColumn('companies', 'mitra_type')) {
+            $company->update(['mitra_type' => $normalized]);
+        } else {
+            $company->setSetting('mitra_type', $normalized ?? '');
+        }
     }
 
     /**
