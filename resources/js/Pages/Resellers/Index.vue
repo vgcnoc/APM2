@@ -31,6 +31,10 @@ const props = defineProps({
         type: Array,
         default: () => []
     },
+    partnerTypes: {
+        type: Object,
+        default: () => ({})
+    },
     filters: {
         type: Object,
         default: () => ({})
@@ -48,6 +52,33 @@ const props = defineProps({
 const search = ref(props.filters.search || '');
 const tierFilter = ref(props.filters.tier || 'all');
 const statusFilter = ref(props.filters.status || 'all');
+
+const getPartnerTypeKey = (reseller) => {
+    if (!reseller) return 'reseller';
+    if (String(reseller.tier || '').toLowerCase() === 'master') return 'master_biller';
+    const canPay = Boolean(reseller.can_pay_bills);
+    const canVch = Boolean(reseller.can_sell_vouchers);
+    if (canPay && canVch) return 'biller_reseller';
+    if (canPay) return 'biller';
+    return 'reseller';
+};
+
+const getPartnerStatusLabel = (reseller) => {
+    const key = getPartnerTypeKey(reseller);
+    if (props.partnerTypes?.[key]?.label) return props.partnerTypes[key].label;
+    if (key === 'master_biller') return 'Master Biller';
+    if (key === 'biller_reseller') return 'Biller + Reseller';
+    if (key === 'biller') return 'Loket Biller';
+    return 'Reseller Voucher';
+};
+
+const getPartnerBadgeClass = (reseller) => {
+    const key = getPartnerTypeKey(reseller);
+    if (key === 'master_biller') return 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700';
+    if (key === 'biller_reseller') return 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700';
+    if (key === 'biller') return 'bg-sky-100 dark:bg-sky-900/60 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-700';
+    return 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700';
+};
 const balanceFilter = ref(props.filters.balance_filter || 'all');
 const areaFilter = ref(props.filters.area_id || 'all');
 
@@ -1089,12 +1120,9 @@ onUnmounted(() => {
                                                 </span>
                                                 <span v-else class="text-sm text-red-500 font-bold">Tanpa Akun</span>
 
-                                                <!-- Tier Badge -->
-                                                <span v-if="reseller.tier === 'master'" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shadow-2xs">
-                                                    👑 MASTER BILLER
-                                                </span>
-                                                <span v-else class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600">
-                                                    🏪 REGULAR
+                                                <!-- Partner Type / Status Badge -->
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-black border shadow-2xs uppercase" :class="getPartnerBadgeClass(reseller)">
+                                                    {{ reseller.tier === 'master' ? '👑 ' : '🏪 ' }}{{ getPartnerStatusLabel(reseller) }}
                                                 </span>
                                             </div>
 

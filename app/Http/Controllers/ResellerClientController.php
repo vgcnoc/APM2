@@ -460,6 +460,9 @@ class ResellerClientController extends Controller
 
         $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
         $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($reseller);
+        $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType);
+        $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig();
         $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
         $maxDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMax($reseller);
         $topupPresets = \App\Support\ResellerDepositPolicy::getPresetAmounts($reseller->isMaster(), $minDeposit, $maxDeposit);
@@ -468,6 +471,9 @@ class ResellerClientController extends Controller
         return Inertia::render('ClientArea/Dashboard', [
             'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
             'is_master' => $reseller->isMaster(),
+            'partner_type' => $partnerType,
+            'partner_label' => $partnerLabel,
+            'partner_types' => $partnerTypes,
             'can_sell_vouchers' => $reseller->canSellVouchers(),
             'can_pay_bills' => $reseller->canPayBills(),
             'affiliate_summary' => $affiliateSummary,
@@ -564,6 +570,9 @@ class ResellerClientController extends Controller
 
         $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
         $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($reseller);
+        $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType);
+        $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig();
         $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
         $maxDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMax($reseller);
         $topupPresets = \App\Support\ResellerDepositPolicy::getPresetAmounts($reseller->isMaster(), $minDeposit, $maxDeposit);
@@ -572,6 +581,9 @@ class ResellerClientController extends Controller
         return Inertia::render('ClientArea/Billing', [
             'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
             'is_master' => $reseller->isMaster(),
+            'partner_type' => $partnerType,
+            'partner_label' => $partnerLabel,
+            'partner_types' => $partnerTypes,
             'can_sell_vouchers' => $reseller->canSellVouchers(),
             'can_pay_bills' => $reseller->canPayBills(),
             'downlines' => $this->getDownlinesData($reseller),
@@ -855,6 +867,9 @@ class ResellerClientController extends Controller
 
         $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
         $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($reseller);
+        $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType);
+        $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig();
         $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
         $maxDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMax($reseller);
         $topupPresets = \App\Support\ResellerDepositPolicy::getPresetAmounts($reseller->isMaster(), $minDeposit, $maxDeposit);
@@ -863,6 +878,9 @@ class ResellerClientController extends Controller
         return Inertia::render('ClientArea/Biller', [
             'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
             'is_master' => $reseller->isMaster(),
+            'partner_type' => $partnerType,
+            'partner_label' => $partnerLabel,
+            'partner_types' => $partnerTypes,
             'can_sell_vouchers' => $reseller->canSellVouchers(),
             'can_pay_bills' => $reseller->canPayBills(),
             'downlines' => $this->getDownlinesData($reseller),

@@ -74,18 +74,18 @@
                 <div 
                     @click="goToTab('settings', null, 'reseller_min_deposit')"
                     class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm hover:border-emerald-400 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.99] transition-all cursor-pointer group"
-                    title="Klik untuk mengubah ketentuan minimal saldo modal reseller"
+                    title="Klik untuk mengubah minimal saldo & sebutan status 4 jenis akun mitra"
                 >
                     <div class="flex items-center justify-between">
-                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Min. Saldo Reseller</span>
-                        <span class="p-2 bg-emerald-50 text-emerald-700 rounded-xl text-sm font-bold">💳</span>
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-700 truncate">{{ settingsForm.partner_label_reseller || 'Reseller Voucher' }}</span>
+                        <span class="p-2 bg-emerald-50 text-emerald-700 rounded-xl text-sm font-bold shrink-0">🎫</span>
                     </div>
                     <div class="text-xl sm:text-2xl font-black text-emerald-800 mt-2 font-mono group-hover:text-emerald-900 transition-colors">
                         Rp {{ formatRupiah(settingsForm.reseller_min_deposit) }}
                     </div>
-                    <div class="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between">
-                        <span>Syarat modal loket biasa / voucher</span>
-                        <span class="text-emerald-700 opacity-0 group-hover:opacity-100 font-bold transition-opacity">Ubah &rarr;</span>
+                    <div class="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between gap-1">
+                        <span class="truncate">{{ settingsForm.partner_label_biller }}: Rp {{ formatRupiah(settingsForm.biller_regular_min_deposit) }} · {{ settingsForm.partner_label_biller_reseller }}: Rp {{ formatRupiah(settingsForm.biller_reseller_min_deposit) }}</span>
+                        <span class="text-emerald-700 opacity-0 group-hover:opacity-100 font-bold transition-opacity shrink-0">Ubah &rarr;</span>
                     </div>
                 </div>
 
@@ -95,14 +95,14 @@
                     title="Klik untuk mengubah ketentuan minimal saldo modal master biller"
                 >
                     <div class="flex items-center justify-between">
-                        <span class="text-xs font-bold uppercase tracking-wider text-purple-700">Min. Saldo Biller</span>
-                        <span class="p-2 bg-purple-50 text-purple-700 rounded-xl text-sm font-bold">👑</span>
+                        <span class="text-xs font-bold uppercase tracking-wider text-purple-700 truncate">{{ settingsForm.partner_label_master_biller || 'Master Biller' }}</span>
+                        <span class="p-2 bg-purple-50 text-purple-700 rounded-xl text-sm font-bold shrink-0">👑</span>
                     </div>
                     <div class="text-xl sm:text-2xl font-black text-purple-900 mt-2 font-mono group-hover:text-purple-950 transition-colors">
                         Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}
                     </div>
                     <div class="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between">
-                        <span>Syarat modal master biller resmi</span>
+                        <span>Syarat modal distributor &amp; loket resmi</span>
                         <span class="text-purple-700 opacity-0 group-hover:opacity-100 font-bold transition-opacity">Ubah &rarr;</span>
                     </div>
                 </div>
@@ -372,68 +372,192 @@
                         </div>
                     </div>
 
-                    <!-- Section 2: Ketentuan Minimal Pengisian Saldo Awal -->
+                    <!-- Section 2: Ketentuan Minimal Isi Saldo & Sebutan Status 4 Jenis Akun Mitra -->
                     <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-sm border border-slate-200/80 space-y-5">
                         <div class="border-b border-slate-100 pb-3">
                             <h3 class="text-base font-black text-slate-900 flex items-center gap-2">
                                 <span>💰</span>
-                                <span>Ketentuan Minimal Pengisian Saldo Modal Awal</span>
+                                <span>Ketentuan Minimal Isi Saldo &amp; Sebutan Status (4 Jenis Akun Mitra)</span>
                             </h3>
-                            <p class="text-xs text-slate-500 mt-0.5">Besaran saldo modal awal yang harus disetorkan calon mitra untuk dapat mengaktifkan akun dan melayani transaksi</p>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                Atur minimal isi saldo modal awal dan sebutan status resmi untuk masing-masing jenis akun mitra. Setiap perubahan otomatis tersinkron ke Pendaftaran Mandiri, Syarat &amp; Ketentuan, Portal Mitra, Top-Up Online, dan Validasi Payment Gateway.
+                            </p>
                         </div>
 
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <!-- Input Minimal Saldo Reseller (Default 20.000) -->
-                            <div class="p-4 rounded-2xl bg-emerald-50/30 border border-emerald-200/80 space-y-2">
-                                <label for="reseller_min_deposit" class="block text-xs font-extrabold uppercase tracking-wider text-emerald-900">
-                                    Minimal Isi Saldo Reseller (Rp) <span class="text-rose-500">*</span>
-                                </label>
-                                <div class="relative">
-                                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-emerald-700">Rp</span>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <!-- 1. Reseller Voucher (Voucher saja) -->
+                            <div class="p-4 sm:p-5 rounded-2xl bg-emerald-50/40 border border-emerald-200/90 space-y-3">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                        <span>🎫</span> 1. Voucher Saja (Regular)
+                                    </span>
+                                    <strong class="font-mono font-black text-xs text-emerald-800">Rp {{ formatRupiah(settingsForm.reseller_min_deposit) }}</strong>
+                                </div>
+                                <div>
+                                    <label for="partner_label_reseller" class="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-900 mb-1">
+                                        Sebutan Status Akun
+                                    </label>
                                     <input
-                                        id="reseller_min_deposit"
-                                        type="number"
-                                        v-model.number="settingsForm.reseller_min_deposit"
-                                        min="0"
-                                        step="1000"
-                                        required
-                                        placeholder="20000"
-                                        class="w-full pl-10 pr-4 py-2.5 bg-white border border-emerald-300 rounded-xl text-sm font-black font-mono text-emerald-950 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                        id="partner_label_reseller"
+                                        type="text"
+                                        v-model="settingsForm.partner_label_reseller"
+                                        maxlength="60"
+                                        placeholder="Reseller Voucher"
+                                        class="w-full px-3.5 py-2 bg-white border border-emerald-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                                     />
                                 </div>
-                                <div class="flex items-center justify-between text-[11px] text-emerald-800">
-                                    <span>Tampilan Nominal:</span>
-                                    <strong class="font-mono font-black text-xs">Rp {{ formatRupiah(settingsForm.reseller_min_deposit) }}</strong>
+                                <div>
+                                    <label for="reseller_min_deposit" class="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-900 mb-1">
+                                        Minimal Isi Saldo (Rp) <span class="text-rose-500">*</span>
+                                    </label>
+                                    <div class="relative">
+                                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-emerald-700">Rp</span>
+                                        <input
+                                            id="reseller_min_deposit"
+                                            type="number"
+                                            v-model.number="settingsForm.reseller_min_deposit"
+                                            min="0"
+                                            step="1000"
+                                            required
+                                            placeholder="20000"
+                                            class="w-full pl-10 pr-4 py-2.5 bg-white border border-emerald-300 rounded-xl text-sm font-black font-mono text-emerald-950 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                        />
+                                    </div>
                                 </div>
                                 <p class="text-[10.5px] text-slate-500 leading-relaxed">
-                                    Berlaku otomatis di form pendaftaran, syarat &amp; ketentuan, dan batas minimal top-up <strong>Mitra Reseller</strong> (aktif: <strong>Rp {{ formatRupiah(settingsForm.reseller_min_deposit) }}</strong>).
+                                    Berlaku untuk mitra <strong>{{ settingsForm.partner_label_reseller || 'Reseller Voucher' }}</strong> yang fokus menjual &amp; mencetak voucher hotspot eceran.
                                 </p>
                             </div>
 
-                            <!-- Input Minimal Saldo Biller (Default 2.000.000) -->
-                            <div class="p-4 rounded-2xl bg-purple-50/30 border border-purple-200/80 space-y-2">
-                                <label for="biller_min_deposit" class="block text-xs font-extrabold uppercase tracking-wider text-purple-950">
-                                    Minimal Isi Saldo Master Biller (Rp) <span class="text-rose-500">*</span>
-                                </label>
-                                <div class="relative">
-                                    <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-purple-700">Rp</span>
+                            <!-- 2. Loket Biller (Tagihan saja) -->
+                            <div class="p-4 sm:p-5 rounded-2xl bg-sky-50/40 border border-sky-200/90 space-y-3">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-sky-100 text-sky-800 border border-sky-200">
+                                        <span>💳</span> 2. Tagihan Saja (Regular)
+                                    </span>
+                                    <strong class="font-mono font-black text-xs text-sky-800">Rp {{ formatRupiah(settingsForm.biller_regular_min_deposit) }}</strong>
+                                </div>
+                                <div>
+                                    <label for="partner_label_biller" class="block text-[11px] font-extrabold uppercase tracking-wider text-sky-900 mb-1">
+                                        Sebutan Status Akun
+                                    </label>
                                     <input
-                                        id="biller_min_deposit"
-                                        type="number"
-                                        v-model.number="settingsForm.biller_min_deposit"
-                                        min="0"
-                                        step="10000"
-                                        required
-                                        placeholder="2000000"
-                                        class="w-full pl-10 pr-4 py-2.5 bg-white border border-purple-300 rounded-xl text-sm font-black font-mono text-purple-950 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                                        id="partner_label_biller"
+                                        type="text"
+                                        v-model="settingsForm.partner_label_biller"
+                                        maxlength="60"
+                                        placeholder="Loket Biller"
+                                        class="w-full px-3.5 py-2 bg-white border border-sky-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
                                     />
                                 </div>
-                                <div class="flex items-center justify-between text-[11px] text-purple-900">
-                                    <span>Tampilan Nominal:</span>
-                                    <strong class="font-mono font-black text-xs">Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}</strong>
+                                <div>
+                                    <label for="biller_regular_min_deposit" class="block text-[11px] font-extrabold uppercase tracking-wider text-sky-900 mb-1">
+                                        Minimal Isi Saldo (Rp) <span class="text-rose-500">*</span>
+                                    </label>
+                                    <div class="relative">
+                                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-sky-700">Rp</span>
+                                        <input
+                                            id="biller_regular_min_deposit"
+                                            type="number"
+                                            v-model.number="settingsForm.biller_regular_min_deposit"
+                                            min="0"
+                                            step="5000"
+                                            required
+                                            placeholder="200000"
+                                            class="w-full pl-10 pr-4 py-2.5 bg-white border border-sky-300 rounded-xl text-sm font-black font-mono text-sky-950 focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                                        />
+                                    </div>
                                 </div>
                                 <p class="text-[10.5px] text-slate-500 leading-relaxed">
-                                    Berlaku otomatis di form pendaftaran, syarat &amp; ketentuan, dan batas minimal top-up <strong>Master Biller</strong> (aktif: <strong>Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}</strong>).
+                                    Berlaku untuk mitra <strong>{{ settingsForm.partner_label_biller || 'Loket Biller' }}</strong> yang fokus melayani pembayaran tagihan bulanan pelanggan.
+                                </p>
+                            </div>
+
+                            <!-- 3. Biller + Reseller (Tagihan + Voucher) -->
+                            <div class="p-4 sm:p-5 rounded-2xl bg-indigo-50/40 border border-indigo-200/90 space-y-3">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                        <span>🌟</span> 3. Tagihan + Voucher (Regular)
+                                    </span>
+                                    <strong class="font-mono font-black text-xs text-indigo-800">Rp {{ formatRupiah(settingsForm.biller_reseller_min_deposit) }}</strong>
+                                </div>
+                                <div>
+                                    <label for="partner_label_biller_reseller" class="block text-[11px] font-extrabold uppercase tracking-wider text-indigo-900 mb-1">
+                                        Sebutan Status Akun
+                                    </label>
+                                    <input
+                                        id="partner_label_biller_reseller"
+                                        type="text"
+                                        v-model="settingsForm.partner_label_biller_reseller"
+                                        maxlength="60"
+                                        placeholder="Biller + Reseller"
+                                        class="w-full px-3.5 py-2 bg-white border border-indigo-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label for="biller_reseller_min_deposit" class="block text-[11px] font-extrabold uppercase tracking-wider text-indigo-900 mb-1">
+                                        Minimal Isi Saldo (Rp) <span class="text-rose-500">*</span>
+                                    </label>
+                                    <div class="relative">
+                                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-indigo-700">Rp</span>
+                                        <input
+                                            id="biller_reseller_min_deposit"
+                                            type="number"
+                                            v-model.number="settingsForm.biller_reseller_min_deposit"
+                                            min="0"
+                                            step="5000"
+                                            required
+                                            placeholder="300000"
+                                            class="w-full pl-10 pr-4 py-2.5 bg-white border border-indigo-300 rounded-xl text-sm font-black font-mono text-indigo-950 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                        />
+                                    </div>
+                                </div>
+                                <p class="text-[10.5px] text-slate-500 leading-relaxed">
+                                    Berlaku untuk mitra <strong>{{ settingsForm.partner_label_biller_reseller || 'Biller + Reseller' }}</strong> yang aktif melayani tagihan bulanan sekaligus jualan voucher.
+                                </p>
+                            </div>
+
+                            <!-- 4. Master Biller (Distributor P2P) -->
+                            <div class="p-4 sm:p-5 rounded-2xl bg-purple-50/40 border border-purple-200/90 space-y-3">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-purple-100 text-purple-800 border border-purple-200">
+                                        <span>👑</span> 4. Distributor &amp; Downline (Master)
+                                    </span>
+                                    <strong class="font-mono font-black text-xs text-purple-900">Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}</strong>
+                                </div>
+                                <div>
+                                    <label for="partner_label_master_biller" class="block text-[11px] font-extrabold uppercase tracking-wider text-purple-950 mb-1">
+                                        Sebutan Status Akun
+                                    </label>
+                                    <input
+                                        id="partner_label_master_biller"
+                                        type="text"
+                                        v-model="settingsForm.partner_label_master_biller"
+                                        maxlength="60"
+                                        placeholder="Master Biller"
+                                        class="w-full px-3.5 py-2 bg-white border border-purple-300 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label for="biller_min_deposit" class="block text-[11px] font-extrabold uppercase tracking-wider text-purple-950 mb-1">
+                                        Minimal Isi Saldo (Rp) <span class="text-rose-500">*</span>
+                                    </label>
+                                    <div class="relative">
+                                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-purple-700">Rp</span>
+                                        <input
+                                            id="biller_min_deposit"
+                                            type="number"
+                                            v-model.number="settingsForm.biller_min_deposit"
+                                            min="0"
+                                            step="10000"
+                                            required
+                                            placeholder="1000000"
+                                            class="w-full pl-10 pr-4 py-2.5 bg-white border border-purple-300 rounded-xl text-sm font-black font-mono text-purple-950 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                                        />
+                                    </div>
+                                </div>
+                                <p class="text-[10.5px] text-slate-500 leading-relaxed">
+                                    Berlaku untuk <strong>{{ settingsForm.partner_label_master_biller || 'Master Biller' }}</strong> dengan hak distribusi saldo P2P, kode referral, &amp; royalti pasif.
                                 </p>
                             </div>
                         </div>
@@ -623,7 +747,7 @@
                     <div class="text-xs text-amber-950 space-y-1 flex-1">
                         <strong class="font-extrabold text-sm block">Daftar Calon Mitra Menunggu Persetujuan ({{ pendingResellers?.length || 0 }} Pendaftar)</strong>
                         <p class="leading-relaxed text-amber-900/90">
-                            Calon mitra di bawah ini telah mengisi formulir pendaftaran mandiri melalui halaman login. Silakan verifikasi data calon mitra, pastikan setoran saldo modal awal (<strong>Rp {{ formatRupiah(settingsForm.reseller_min_deposit) }}</strong> untuk Reseller / <strong>Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}</strong> untuk Biller) telah dipenuhi, lalu klik tombol <strong>Approve &amp; Aktifkan</strong>.
+                            Calon mitra di bawah ini telah mengisi formulir pendaftaran mandiri melalui halaman login. Silakan verifikasi data calon mitra, pastikan setoran saldo modal awal sesuai tipe kemitraan (<strong>{{ settingsForm.partner_label_reseller }}</strong>: Rp {{ formatRupiah(settingsForm.reseller_min_deposit) }}, <strong>{{ settingsForm.partner_label_biller }}</strong>: Rp {{ formatRupiah(settingsForm.biller_regular_min_deposit) }}, <strong>{{ settingsForm.partner_label_biller_reseller }}</strong>: Rp {{ formatRupiah(settingsForm.biller_reseller_min_deposit) }}, <strong>{{ settingsForm.partner_label_master_biller }}</strong>: Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}) telah dipenuhi, lalu klik tombol <strong>Approve &amp; Aktifkan</strong>.
                         </p>
                     </div>
                 </div>
@@ -670,8 +794,8 @@
 
                                     <!-- Tipe Kemitraan & Min Deposit -->
                                     <td class="px-5 py-4">
-                                        <span class="px-2.5 py-1 rounded-full text-[11px] font-black inline-flex items-center gap-1 border shadow-2xs" :class="p.tier === 'master' ? 'bg-purple-100 text-purple-800 border-purple-200' : 'bg-emerald-100 text-emerald-800 border-emerald-200'">
-                                            <span>{{ p.tier === 'master' ? '👑' : '🏪' }}</span>
+                                        <span class="px-2.5 py-1 rounded-full text-[11px] font-black inline-flex items-center gap-1 border shadow-2xs" :class="p.partner_type === 'master_biller' || p.tier === 'master' ? 'bg-purple-100 text-purple-800 border-purple-200' : (p.partner_type === 'biller_reseller' ? 'bg-indigo-100 text-indigo-800 border-indigo-200' : (p.partner_type === 'biller' ? 'bg-sky-100 text-sky-800 border-sky-200' : 'bg-emerald-100 text-emerald-800 border-emerald-200'))">
+                                            <span>{{ p.partner_type === 'master_biller' || p.tier === 'master' ? '👑' : (p.partner_type === 'biller_reseller' ? '🚀' : (p.partner_type === 'biller' ? '💳' : '🏪')) }}</span>
                                             <span>{{ p.tier_label }}</span>
                                         </span>
                                         <div class="text-[10.5px] text-slate-500 mt-1">
@@ -853,8 +977,8 @@
                                             <div>
                                                 <div class="text-sm font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
                                                     <span>{{ user.name }}</span>
-                                                    <span v-if="user.reseller" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
-                                                        {{ user.reseller.tier === 'master' ? 'Master Biller' : 'Mitra Reseller' }}
+                                                    <span v-if="user.reseller" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border" :class="getPartnerBadgeClass(user.reseller)">
+                                                        {{ resolvePartnerStatusLabel(user.reseller) }}
                                                     </span>
                                                     <span v-if="user.is_unlinked_reseller" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200" title="Data reseller aktif dari pelanggan/sistem lama yang belum ditautkan ke akun login User. Klik Edit untuk membuatkan akun login.">
                                                         Belum Ada Akun Login
@@ -2053,7 +2177,7 @@
                                         Saldo Modal Awal (Rp)
                                     </label>
                                     <span class="text-[11px] text-slate-400">
-                                        Min rekomendasi: Rp {{ formatRupiah(createResellerForm.tier === 'master' ? settingsForm.biller_min_deposit : settingsForm.reseller_min_deposit) }}
+                                        Min rekomendasi ({{ resolveCreatePartnerLabel }}): Rp {{ formatRupiah(resolveCreateMinDeposit) }}
                                     </span>
                                 </div>
                                 <input
@@ -2235,10 +2359,20 @@ const props = defineProps({
             reseller_registration_enabled: true,
             biller_registration_enabled: true,
             reseller_min_deposit: 20000,
-            biller_min_deposit: 2000000,
+            biller_regular_min_deposit: 200000,
+            biller_reseller_min_deposit: 300000,
+            biller_min_deposit: 1000000,
+            partner_label_reseller: 'Reseller Voucher',
+            partner_label_biller: 'Loket Biller',
+            partner_label_biller_reseller: 'Biller + Reseller',
+            partner_label_master_biller: 'Master Biller',
             reseller_registration_require_approval: true,
             reseller_registration_terms: '',
         }),
+    },
+    partnerTypes: {
+        type: Object,
+        default: () => ({}),
     },
     areas: {
         type: Array,
@@ -2248,23 +2382,46 @@ const props = defineProps({
     filters: Object,
 });
 
-const buildDefaultTermsText = (resellerMin = 20000, billerMin = 2000000) => {
+const buildDefaultTermsText = (
+    resellerMin = 20000,
+    billerRegularMin = 200000,
+    billerResellerMin = 300000,
+    masterBillerMin = 1000000,
+    labels = {}
+) => {
     const rFmt = 'Rp ' + Number(resellerMin || 0).toLocaleString('id-ID');
-    const bFmt = 'Rp ' + Number(billerMin || 0).toLocaleString('id-ID');
+    const bFmt = 'Rp ' + Number(billerRegularMin || 0).toLocaleString('id-ID');
+    const brFmt = 'Rp ' + Number(billerResellerMin || 0).toLocaleString('id-ID');
+    const mFmt = 'Rp ' + Number(masterBillerMin || 0).toLocaleString('id-ID');
+    const lR = labels.reseller || 'Reseller Voucher';
+    const lB = labels.biller || 'Loket Biller';
+    const lBR = labels.biller_reseller || 'Biller + Reseller';
+    const lM = labels.master_biller || 'Master Biller';
+
     return `1. Calon mitra wajib mengisi data identitas diri dan lokasi konter/toko/loket usaha secara benar dan valid.
-2. Pendaftaran Mitra Reseller (Voucher & Eceran) memiliki ketentuan minimal pengisian saldo modal awal ${rFmt}.
-3. Pendaftaran Master Biller (Loket Pembayaran) memiliki ketentuan minimal pengisian saldo modal awal ${bFmt}.
-4. Setiap pendaftaran mandiri melalui sistem wajib melalui proses verifikasi dan persetujuan (approval) resmi dari Administrator.
-5. Akun kemitraan bebas dari iuran bulanan dan saldo modal dapat langsung digunakan melayani transaksi setelah akun disetujui.
-6. Mitra wajib menjaga kerahasiaan kredensial akun dan mematuhi etika operasional serta tarif resmi yang berlaku.`;
+2. Ketentuan minimal pengisian saldo modal awal berdasarkan jenis kemitraan:
+   - ${lR} (Voucher saja): minimal ${rFmt}.
+   - ${lB} (Tagihan saja): minimal ${bFmt}.
+   - ${lBR} (Tagihan & Voucher): minimal ${brFmt}.
+   - ${lM} (Distributor & Loket Resmi): minimal ${mFmt}.
+3. Setiap pendaftaran mandiri melalui sistem wajib melalui proses verifikasi dan persetujuan (approval) resmi dari Administrator.
+4. Akun kemitraan bebas dari iuran bulanan dan saldo modal dapat langsung digunakan melayani transaksi setelah akun disetujui.
+5. Mitra wajib menjaga kerahasiaan kredensial akun dan mematuhi etika operasional serta tarif resmi yang berlaku.`;
 };
 
-const syncTermsNominalText = (rawTerms, resellerMin, billerMin) => {
+const syncTermsNominalText = (rawTerms, resellerMin, billerRegularMin, billerResellerMin, masterBillerMin, labels = {}) => {
     if (!rawTerms || !String(rawTerms).trim()) {
-        return buildDefaultTermsText(resellerMin, billerMin);
+        return buildDefaultTermsText(resellerMin, billerRegularMin, billerResellerMin, masterBillerMin, labels);
     }
     const rFmt = 'Rp ' + Number(resellerMin || 0).toLocaleString('id-ID');
-    const bFmt = 'Rp ' + Number(billerMin || 0).toLocaleString('id-ID');
+    const bFmt = 'Rp ' + Number(billerRegularMin || 0).toLocaleString('id-ID');
+    const brFmt = 'Rp ' + Number(billerResellerMin || 0).toLocaleString('id-ID');
+    const mFmt = 'Rp ' + Number(masterBillerMin || 0).toLocaleString('id-ID');
+    const lR = String(labels.reseller || 'Reseller Voucher').toLowerCase();
+    const lB = String(labels.biller || 'Loket Biller').toLowerCase();
+    const lBR = String(labels.biller_reseller || 'Biller + Reseller').toLowerCase();
+    const lM = String(labels.master_biller || 'Master Biller').toLowerCase();
+
     return String(rawTerms)
         .split(/\r?\n/)
         .map((line) => {
@@ -2273,10 +2430,16 @@ const syncTermsNominalText = (rawTerms, resellerMin, billerMin) => {
             if (!mentionsDeposit || !/Rp\s*[\d\.\,]+/i.test(line)) {
                 return line;
             }
-            if (lower.includes('master biller') || lower.includes('master reseller') || (lower.includes('biller') && !lower.includes('mitra reseller'))) {
+            if (lower.includes('master') || lower.includes(lM) || lower.includes('distributor')) {
+                return line.replace(/Rp\s*[\d\.\,]+/i, mFmt);
+            }
+            if (lower.includes('tagihan & voucher') || lower.includes('biller + reseller') || lower.includes('biller+reseller') || lower.includes(lBR)) {
+                return line.replace(/Rp\s*[\d\.\,]+/i, brFmt);
+            }
+            if (lower.includes('tagihan saja') || lower.includes('loket biller') || lower.includes(lB)) {
                 return line.replace(/Rp\s*[\d\.\,]+/i, bFmt);
             }
-            if (lower.includes('reseller')) {
+            if (lower.includes('reseller') || lower.includes('voucher saja') || lower.includes(lR)) {
                 return line.replace(/Rp\s*[\d\.\,]+/i, rFmt);
             }
             return line;
@@ -2327,7 +2490,13 @@ const settingsForm = useForm({
     reseller_registration_enabled: props.settings?.reseller_registration_enabled ?? true,
     biller_registration_enabled: props.settings?.biller_registration_enabled ?? true,
     reseller_min_deposit: props.settings?.reseller_min_deposit ?? 20000,
-    biller_min_deposit: props.settings?.biller_min_deposit ?? 2000000,
+    biller_regular_min_deposit: props.settings?.biller_regular_min_deposit ?? 200000,
+    biller_reseller_min_deposit: props.settings?.biller_reseller_min_deposit ?? 300000,
+    biller_min_deposit: props.settings?.biller_min_deposit ?? 1000000,
+    partner_label_reseller: props.settings?.partner_label_reseller || 'Reseller Voucher',
+    partner_label_biller: props.settings?.partner_label_biller || 'Loket Biller',
+    partner_label_biller_reseller: props.settings?.partner_label_biller_reseller || 'Biller + Reseller',
+    partner_label_master_biller: props.settings?.partner_label_master_biller || 'Master Biller',
     biller_fee_mode: props.settings?.biller_fee_mode ?? 'potong_paket',
     biller_default_package_fee: props.settings?.biller_default_package_fee ?? 2500,
     biller_admin_fee: props.settings?.biller_admin_fee ?? 2500,
@@ -2335,15 +2504,69 @@ const settingsForm = useForm({
     reseller_registration_terms: syncTermsNominalText(
         props.settings?.reseller_registration_terms,
         props.settings?.reseller_min_deposit ?? 20000,
-        props.settings?.biller_min_deposit ?? 2000000
+        props.settings?.biller_regular_min_deposit ?? 200000,
+        props.settings?.biller_reseller_min_deposit ?? 300000,
+        props.settings?.biller_min_deposit ?? 1000000,
+        {
+            reseller: props.settings?.partner_label_reseller || 'Reseller Voucher',
+            biller: props.settings?.partner_label_biller || 'Loket Biller',
+            biller_reseller: props.settings?.partner_label_biller_reseller || 'Biller + Reseller',
+            master_biller: props.settings?.partner_label_master_biller || 'Master Biller',
+        }
     ),
 });
 
+const currentPartnerLabels = computed(() => ({
+    reseller: settingsForm.partner_label_reseller || 'Reseller Voucher',
+    biller: settingsForm.partner_label_biller || 'Loket Biller',
+    biller_reseller: settingsForm.partner_label_biller_reseller || 'Biller + Reseller',
+    master_biller: settingsForm.partner_label_master_biller || 'Master Biller',
+}));
+
+const resolvePartnerTypeKey = (res) => {
+    if (!res) return 'reseller';
+    if (String(res.tier || '').toLowerCase() === 'master') return 'master_biller';
+    const canPay = res.can_pay_bills !== undefined && res.can_pay_bills !== null ? Boolean(res.can_pay_bills) : Boolean(settingsForm.reseller_feature_billing_enabled);
+    const canVch = res.can_sell_vouchers !== undefined && res.can_sell_vouchers !== null ? Boolean(res.can_sell_vouchers) : Boolean(settingsForm.reseller_feature_vouchers_enabled);
+    if (canPay && canVch) return 'biller_reseller';
+    if (canPay) return 'biller';
+    return 'reseller';
+};
+
+const resolvePartnerStatusLabel = (res) => {
+    const key = resolvePartnerTypeKey(res);
+    return currentPartnerLabels.value[key] || 'Reseller Voucher';
+};
+
+const getPartnerBadgeClass = (res) => {
+    const key = resolvePartnerTypeKey(res);
+    if (key === 'master_biller') return 'bg-purple-100 text-purple-800 border-purple-300';
+    if (key === 'biller_reseller') return 'bg-indigo-100 text-indigo-800 border-indigo-300';
+    if (key === 'biller') return 'bg-sky-100 text-sky-800 border-sky-300';
+    return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+};
+
 watch(
-    () => [settingsForm.reseller_min_deposit, settingsForm.biller_min_deposit],
-    ([rMin, bMin]) => {
-        if (rMin === '' || rMin === null || bMin === '' || bMin === null) return;
-        const synced = syncTermsNominalText(settingsForm.reseller_registration_terms, rMin, bMin);
+    () => [
+        settingsForm.reseller_min_deposit,
+        settingsForm.biller_regular_min_deposit,
+        settingsForm.biller_reseller_min_deposit,
+        settingsForm.biller_min_deposit,
+        settingsForm.partner_label_reseller,
+        settingsForm.partner_label_biller,
+        settingsForm.partner_label_biller_reseller,
+        settingsForm.partner_label_master_biller,
+    ],
+    ([rMin, bRegMin, bResMin, mMin]) => {
+        if (rMin === '' || rMin === null || mMin === '' || mMin === null) return;
+        const synced = syncTermsNominalText(
+            settingsForm.reseller_registration_terms,
+            rMin,
+            bRegMin ?? 200000,
+            bResMin ?? 300000,
+            mMin,
+            currentPartnerLabels.value
+        );
         if (synced !== settingsForm.reseller_registration_terms) {
             settingsForm.reseller_registration_terms = synced;
         }
@@ -2355,11 +2578,20 @@ watch(
     (newSettings) => {
         if (!newSettings) return;
         settingsForm.reseller_min_deposit = newSettings.reseller_min_deposit ?? 20000;
-        settingsForm.biller_min_deposit = newSettings.biller_min_deposit ?? 2000000;
+        settingsForm.biller_regular_min_deposit = newSettings.biller_regular_min_deposit ?? 200000;
+        settingsForm.biller_reseller_min_deposit = newSettings.biller_reseller_min_deposit ?? 300000;
+        settingsForm.biller_min_deposit = newSettings.biller_min_deposit ?? 1000000;
+        settingsForm.partner_label_reseller = newSettings.partner_label_reseller || 'Reseller Voucher';
+        settingsForm.partner_label_biller = newSettings.partner_label_biller || 'Loket Biller';
+        settingsForm.partner_label_biller_reseller = newSettings.partner_label_biller_reseller || 'Biller + Reseller';
+        settingsForm.partner_label_master_biller = newSettings.partner_label_master_biller || 'Master Biller';
         settingsForm.reseller_registration_terms = syncTermsNominalText(
             newSettings.reseller_registration_terms,
             settingsForm.reseller_min_deposit,
-            settingsForm.biller_min_deposit
+            settingsForm.biller_regular_min_deposit,
+            settingsForm.biller_reseller_min_deposit,
+            settingsForm.biller_min_deposit,
+            currentPartnerLabels.value
         );
     },
     { deep: true }
@@ -2397,7 +2629,10 @@ const setRegistrationPreset = (mode) => {
 const resetTermsToDefault = () => {
     settingsForm.reseller_registration_terms = buildDefaultTermsText(
         settingsForm.reseller_min_deposit,
-        settingsForm.biller_min_deposit
+        settingsForm.biller_regular_min_deposit,
+        settingsForm.biller_reseller_min_deposit,
+        settingsForm.biller_min_deposit,
+        currentPartnerLabels.value
     );
 };
 
@@ -2835,17 +3070,37 @@ const generateRandomPassword = () => {
     createResellerForm.password = res;
 };
 
+const getMinDepositByFlags = (tier, canPay, canVch) => {
+    if (tier === 'master') return Number(settingsForm.biller_min_deposit ?? 1000000);
+    if (canPay && canVch) return Number(settingsForm.biller_reseller_min_deposit ?? 300000);
+    if (canPay) return Number(settingsForm.biller_regular_min_deposit ?? 200000);
+    return Number(settingsForm.reseller_min_deposit ?? 20000);
+};
+
+const resolveCreatePartnerLabel = computed(() => {
+    const key = resolvePartnerTypeKey({
+        tier: createResellerForm.tier,
+        can_pay_bills: createResellerForm.can_pay_bills,
+        can_sell_vouchers: createResellerForm.can_sell_vouchers,
+    });
+    return currentPartnerLabels.value[key] || 'Reseller Voucher';
+});
+
+const resolveCreateMinDeposit = computed(() =>
+    getMinDepositByFlags(createResellerForm.tier, createResellerForm.can_pay_bills, createResellerForm.can_sell_vouchers)
+);
+
 const openCreateResellerModal = () => {
     createResellerForm.name = '';
     createResellerForm.email = '';
     createResellerForm.phone = '';
     createResellerForm.password = 'reseller123';
     createResellerForm.tier = 'regular';
-    createResellerForm.balance = Number(settingsForm.reseller_min_deposit ?? props.settings?.reseller_min_deposit ?? 20000);
-    createResellerForm.override_fee = '';
-    createResellerForm.area_id = '';
     createResellerForm.can_sell_vouchers = Boolean(props.settings?.reseller_feature_vouchers_enabled ?? false);
     createResellerForm.can_pay_bills = Boolean(props.settings?.reseller_feature_billing_enabled ?? true);
+    createResellerForm.balance = getMinDepositByFlags('regular', createResellerForm.can_pay_bills, createResellerForm.can_sell_vouchers);
+    createResellerForm.override_fee = '';
+    createResellerForm.area_id = '';
     createResellerForm.voucher_profile_ids = [];
     createResellerForm.clearErrors();
     limitVouchers.value = false;
@@ -2853,14 +3108,13 @@ const openCreateResellerModal = () => {
 };
 
 watch(
-    () => createResellerForm.tier,
-    (newTier, oldTier) => {
-        if (!showCreateResellerModal.value || newTier === oldTier) return;
-        const rMin = Number(settingsForm.reseller_min_deposit ?? props.settings?.reseller_min_deposit ?? 20000);
-        const bMin = Number(settingsForm.biller_min_deposit ?? props.settings?.biller_min_deposit ?? 2000000);
-        const prevDefault = oldTier === 'master' ? bMin : rMin;
+    () => [createResellerForm.tier, createResellerForm.can_pay_bills, createResellerForm.can_sell_vouchers],
+    ([newTier, newPay, newVch], [oldTier, oldPay, oldVch]) => {
+        if (!showCreateResellerModal.value) return;
+        const prevDefault = getMinDepositByFlags(oldTier, oldPay, oldVch);
+        const nextDefault = getMinDepositByFlags(newTier, newPay, newVch);
         if (!createResellerForm.balance || Number(createResellerForm.balance) === prevDefault) {
-            createResellerForm.balance = newTier === 'master' ? bMin : rMin;
+            createResellerForm.balance = nextDefault;
         }
     }
 );

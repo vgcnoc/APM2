@@ -303,7 +303,7 @@
                                         {{ $page.props.auth?.user?.name || 'User' }}
                                     </span>
                                     <span class="text-[10px] font-medium text-slate-400 dark:text-slate-400 leading-tight truncate w-full">
-                                        {{ isMasterBiller ? 'Master Biller' : 'Mitra Reseller' }}
+                                        {{ partnerStatusLabel }}
                                     </span>
                                 </div>
                                 <svg
@@ -327,7 +327,7 @@
                                     <div class="mt-2 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold"
                                         :class="isMasterBiller ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300' : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'">
                                         <span class="w-1.5 h-1.5 rounded-full" :class="isMasterBiller ? 'bg-amber-500' : 'bg-blue-500'"></span>
-                                        {{ isMasterBiller ? 'Master Biller & Distributor' : 'Mitra Reseller' }}
+                                        {{ partnerStatusLabel }}
                                     </div>
                                 </div>
 
@@ -407,7 +407,7 @@
                                 <p class="text-xs font-extrabold text-slate-900 dark:text-white truncate">{{ $page.props.auth?.user?.name }}</p>
                                 <p class="text-[11px] font-semibold inline-flex items-center gap-1 truncate" :class="isMasterBiller ? 'text-amber-600 dark:text-amber-400' : 'text-indigo-600 dark:text-indigo-400'">
                                     <svg v-if="isMasterBiller" class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>
-                                    <span>{{ isMasterBiller ? 'Master Biller' : 'Mitra Reseller' }}</span>
+                                    <span>{{ partnerStatusLabel }}</span>
                                 </p>
                             </div>
                         </div>
@@ -870,6 +870,17 @@ const canAccessAffiliate = computed(() => {
 const isMasterBiller = computed(() => {
     if (page.props.is_master !== undefined) return Boolean(page.props.is_master);
     return String(page.props.auth?.user?.reseller_features?.tier || '').toLowerCase() === 'master';
+});
+
+const partnerStatusLabel = computed(() => {
+    if (page.props.partner_label) return String(page.props.partner_label);
+    if (page.props.auth?.user?.reseller_features?.partner_label) {
+        return String(page.props.auth.user.reseller_features.partner_label);
+    }
+    if (isMasterBiller.value) return 'Master Biller';
+    if (canPayBills.value && canSellVouchers.value) return 'Biller + Reseller';
+    if (canPayBills.value) return 'Loket Biller';
+    return 'Reseller Voucher';
 });
 
 const hasPersonalPackage = computed(() => {

@@ -674,7 +674,7 @@
                             <!-- Quick Chips Presets -->
                             <div v-if="selectedReseller" class="flex items-center justify-between text-[11px] mt-1.5 px-1">
                                 <span class="text-gray-500 dark:text-slate-400">
-                                    Ketentuan Min. {{ selectedReseller.is_master ? 'Master Biller' : 'Mitra Reseller' }}:
+                                    Ketentuan Min. {{ selectedReseller.partner_label || (selectedReseller.is_master ? 'Master Biller' : 'Reseller Voucher') }}:
                                     <strong class="font-mono text-indigo-600 dark:text-indigo-400">Rp {{ formatRupiah(selectedResellerMinDeposit) }}</strong>
                                 </span>
                             </div>
@@ -1145,13 +1145,25 @@ const selectedReseller = computed(() => {
 });
 
 const selectedResellerMinDeposit = computed(() => {
+    if (selectedReseller.value?.min_deposit !== undefined && selectedReseller.value?.min_deposit !== null) {
+        return Number(selectedReseller.value.min_deposit);
+    }
+    const pType = selectedReseller.value?.partner_type;
+    if (pType && props.deposit_policy?.partner_types?.[pType]?.min_deposit !== undefined) {
+        return Number(props.deposit_policy.partner_types[pType].min_deposit);
+    }
     if (selectedReseller.value?.is_master) {
-        return Number(props.deposit_policy?.biller_min_deposit ?? 2000000);
+        return Number(props.deposit_policy?.biller_min_deposit ?? 1000000);
     }
     return Number(props.deposit_policy?.reseller_min_deposit ?? 20000);
 });
 
 const adminTopUpPresets = computed(() => {
+    const pType = selectedReseller.value?.partner_type;
+    const typePresets = pType ? props.deposit_policy?.partner_types?.[pType]?.presets : null;
+    if (Array.isArray(typePresets) && typePresets.length > 0) {
+        return typePresets;
+    }
     if (selectedReseller.value?.is_master) {
         const masterPresets = props.deposit_policy?.master_presets;
         if (Array.isArray(masterPresets) && masterPresets.length > 0) {

@@ -99,10 +99,14 @@ class HandleInertiaRequests extends Middleware
                         }
                     }
                     if ($resellerObj) {
+                        $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($resellerObj);
                         $resellerFeatures = [
                             'can_sell_vouchers' => (bool) $resellerObj->canSellVouchers(),
                             'can_pay_bills' => (bool) $resellerObj->canPayBills(),
                             'tier' => $resellerObj->tier,
+                            'partner_type' => $partnerType,
+                            'partner_label' => \App\Support\ResellerDepositPolicy::getLabel($partnerType),
+                            'min_deposit' => \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($resellerObj),
                             'is_active' => (bool) ($resellerObj->is_active && $resellerObj->status !== 'pending'),
                         ];
                     }

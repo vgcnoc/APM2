@@ -646,12 +646,12 @@
                                             </button>
                                         </div>
                                         <p class="text-[11px] text-rose-800 mt-1 leading-snug">
-                                            Sistem menolak pengisian di bawah batas minimum. Syarat minimal pengisian saldo modal untuk <strong>{{ is_master ? 'Master Biller & Distributor' : 'Mitra Loket' }}</strong> adalah <strong>Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong>.
+                                            Sistem menolak pengisian di bawah batas minimum. Syarat minimal pengisian saldo modal untuk <strong>{{ partnerDisplayLabel }}</strong> adalah <strong>Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong>.
                                         </p>
                                     </div>
                                 </div>
                                 <span v-else class="text-[11px] text-gray-500 mt-1 block">
-                                    Minimal pengisian saldo ({{ is_master ? 'Master Biller' : 'Mitra Loket' }}): <strong class="text-gray-800">Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong>
+                                    Minimal pengisian saldo ({{ partnerDisplayLabel }}): <strong class="text-gray-800">Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong>
                                 </span>
                             </div>
 
@@ -704,21 +704,13 @@
                                             <span>Ketentuan Minimal Saldo Modal:</span>
                                         </div>
                                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
-                                            <div class="p-2.5 rounded-xl bg-white border border-indigo-100 shadow-2xs">
-                                                <div class="font-bold text-amber-900 flex items-center gap-1">
-                                                    <span>👑</span>
-                                                    <span>Master Biller &amp; Loket Resmi</span>
+                                            <div v-for="pt in partnerTypesList" :key="pt.type" class="p-2.5 rounded-xl bg-white border shadow-2xs" :class="pt.type === activePartnerType ? 'border-indigo-400 ring-1 ring-indigo-200' : 'border-indigo-100'">
+                                                <div class="font-bold text-slate-800 flex items-center justify-between gap-1">
+                                                    <span class="truncate">{{ pt.label }}</span>
+                                                    <span v-if="pt.type === activePartnerType" class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[9px] font-black uppercase shrink-0">Akun Anda</span>
                                                 </div>
-                                                <div class="font-black text-indigo-700 font-mono mt-0.5">Min: Rp {{ Number(billerMinDepositDisplay).toLocaleString('id-ID') }}</div>
-                                                <p class="text-[10px] text-slate-500 mt-0.5">Wajib minimal Rp {{ Number(billerMinDepositDisplay).toLocaleString('id-ID') }} karena Master Biller memiliki hak menyalurkan modal instan ke loket binaan (P2P) dan melayani transaksi warga volume tinggi.</p>
-                                            </div>
-                                            <div class="p-2.5 rounded-xl bg-white border border-indigo-100 shadow-2xs">
-                                                <div class="font-bold text-emerald-900 flex items-center gap-1">
-                                                    <span>🏪</span>
-                                                    <span>Mitra Loket Biasa / Reseller</span>
-                                                </div>
-                                                <div class="font-black text-emerald-700 font-mono mt-0.5">Min: Rp {{ Number(resellerMinDepositDisplay).toLocaleString('id-ID') }}</div>
-                                                <p class="text-[10px] text-slate-500 mt-0.5">Minimal pengisian ringan untuk melayani transaksi loket warga setempat.</p>
+                                                <div class="font-black text-indigo-700 font-mono mt-0.5">Min: Rp {{ Number(pt.min_deposit || 0).toLocaleString('id-ID') }}</div>
+                                                <p class="text-[10px] text-slate-500 mt-0.5">{{ pt.description }}</p>
                                             </div>
                                         </div>
                                     </div>
@@ -857,6 +849,18 @@ const props = defineProps({
     topup_presets: {
         type: Array,
         default: () => []
+    },
+    partner_type: {
+        type: String,
+        default: ''
+    },
+    partner_label: {
+        type: String,
+        default: ''
+    },
+    partner_types: {
+        type: Object,
+        default: () => ({})
     },
     biller_fee_mode: {
         type: String,
@@ -1149,8 +1153,28 @@ const effectiveMinDeposit = computed(() => {
         : Math.max(1000, Number(props.reseller_min_deposit ?? 20000));
 });
 
-const billerMinDepositDisplay = computed(() => Number(props.biller_min_deposit ?? (props.is_master ? effectiveMinDeposit.value : 2000000)));
-const resellerMinDepositDisplay = computed(() => Number(props.reseller_min_deposit ?? (!props.is_master ? effectiveMinDeposit.value : 20000)));
+const activePartnerType = computed(() => {
+    if (props.partner_type) return props.partner_type;
+    return props.is_master ? 'master_biller' : 'biller';
+});
+
+const partnerDisplayLabel = computed(() => {
+    if (props.partner_label) return props.partner_label;
+    return props.partner_types?.[activePartnerType.value]?.label || (props.is_master ? 'Master Biller' : 'Loket Biller');
+});
+
+const partnerTypesList = computed(() => {
+    const order = ['reseller', 'biller', 'biller_reseller', 'master_biller'];
+    if (props.partner_types && Object.keys(props.partner_types).length > 0) {
+        return order.map((k) => props.partner_types[k]).filter(Boolean);
+    }
+    return [
+        { type: 'reseller', label: 'Reseller Voucher', min_deposit: 20000, description: 'Penjualan voucher hotspot eceran.' },
+        { type: 'biller', label: 'Loket Biller', min_deposit: 200000, description: 'Loket pembayaran tagihan bulanan.' },
+        { type: 'biller_reseller', label: 'Biller + Reseller', min_deposit: 300000, description: 'Loket tagihan bulanan + voucher.' },
+        { type: 'master_biller', label: 'Master Biller', min_deposit: 1000000, description: 'Distributor P2P & royalti pasif.' },
+    ];
+});
 
 const topUpForm = useForm({
     amount: effectiveMinDeposit.value,
@@ -1222,7 +1246,7 @@ const submitTopUp = () => {
         Swal.fire({
             icon: 'warning',
             title: 'Nominal Ditolak',
-            html: `<div class="text-sm">Nominal pengisian saldo Anda <b>Rp ${(Number(topUpForm.amount) || 0).toLocaleString('id-ID')}</b> berada di bawah batas minimum.<br><br>Batas minimum pengisian saldo modal untuk <b>${props.is_master ? 'Master Biller' : 'Mitra Loket'}</b> adalah <b>Rp ${effectiveMinDeposit.value.toLocaleString('id-ID')}</b>.</div>`,
+            html: `<div class="text-sm">Nominal pengisian saldo Anda <b>Rp ${(Number(topUpForm.amount) || 0).toLocaleString('id-ID')}</b> berada di bawah batas minimum.<br><br>Batas minimum pengisian saldo modal untuk <b>${partnerDisplayLabel.value}</b> adalah <b>Rp ${effectiveMinDeposit.value.toLocaleString('id-ID')}</b>.</div>`,
             confirmButtonText: `Pasang Rp ${effectiveMinDeposit.value.toLocaleString('id-ID')}`,
             showCancelButton: true,
             cancelButtonText: 'Batal',

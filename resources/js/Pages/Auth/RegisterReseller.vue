@@ -20,13 +20,25 @@ const props = defineProps({
         type: Boolean,
         default: true,
     },
+    featureVouchersEnabled: {
+        type: Boolean,
+        default: true,
+    },
+    featureBillingEnabled: {
+        type: Boolean,
+        default: true,
+    },
     minDepositRegular: {
         type: Number,
         default: 20000,
     },
     minDepositMaster: {
         type: Number,
-        default: 2000000,
+        default: 1000000,
+    },
+    partnerTypes: {
+        type: Object,
+        default: () => ({}),
     },
     requireApproval: {
         type: Boolean,
@@ -42,19 +54,72 @@ const props = defineProps({
     },
 });
 
-// Tentukan default tier berdasarkan status aktif di pengaturan
-const initialTier = computed(() => {
-    if (props.resellerRegistrationEnabled) return 'regular';
-    if (props.billerRegistrationEnabled) return 'master';
-    return 'regular';
+const availablePartnerOptions = computed(() => {
+    const pt = props.partnerTypes || {};
+    const options = [];
+    if (props.resellerRegistrationEnabled) {
+        if (props.featureVouchersEnabled) {
+            options.push({
+                partner_type: 'reseller',
+                tier: 'regular',
+                icon: '🎫',
+                label: pt.reseller?.label || 'Reseller Voucher',
+                description: pt.reseller?.description || 'Fokus melayani penjualan & cetak voucher WiFi hotspot eceran.',
+                min_deposit: Number(pt.reseller?.min_deposit ?? props.minDepositRegular ?? 20000),
+                accent: 'emerald',
+                badge: null,
+            });
+        }
+        if (props.featureBillingEnabled) {
+            options.push({
+                partner_type: 'biller',
+                tier: 'regular',
+                icon: '💳',
+                label: pt.biller?.label || 'Loket Biller',
+                description: pt.biller?.description || 'Loket resmi pembayaran tagihan internet bulanan warga.',
+                min_deposit: Number(pt.biller?.min_deposit ?? 200000),
+                accent: 'sky',
+                badge: null,
+            });
+        }
+        if (props.featureBillingEnabled && props.featureVouchersEnabled) {
+            options.push({
+                partner_type: 'biller_reseller',
+                tier: 'regular',
+                icon: '🌟',
+                label: pt.biller_reseller?.label || 'Biller + Reseller',
+                description: pt.biller_reseller?.description || 'Layanan lengkap: loket bayar tagihan bulanan + jual voucher hotspot.',
+                min_deposit: Number(pt.biller_reseller?.min_deposit ?? 300000),
+                accent: 'indigo',
+                badge: 'Komplit',
+            });
+        }
+    }
+    if (props.billerRegistrationEnabled) {
+        options.push({
+            partner_type: 'master_biller',
+            tier: 'master',
+            icon: '👑',
+            label: pt.master_biller?.label || 'Master Biller',
+            description: pt.master_biller?.description || 'Bina warung loket binaan, transfer saldo downline, & nikmati royalti pasif tiap transaksi.',
+            min_deposit: Number(pt.master_biller?.min_deposit ?? props.minDepositMaster ?? 1000000),
+            accent: 'purple',
+            badge: 'Distributor',
+        });
+    }
+    return options;
 });
 
+// Tentukan default pilihan pertama yang tersedia
+const initialOption = computed(() => availablePartnerOptions.value[0] || { partner_type: 'reseller', tier: 'regular' });
+
 const isAnyRegistrationEnabled = computed(() => {
-    return props.resellerRegistrationEnabled || props.billerRegistrationEnabled;
+    return availablePartnerOptions.value.length > 0;
 });
 
 const form = useForm({
-    tier: initialTier.value,
+    tier: initialOption.value.tier,
+    partner_type: initialOption.value.partner_type,
     master_referral_code: props.defaultRefCode || '',
     name: '',
     store_name: '',
@@ -66,6 +131,15 @@ const form = useForm({
     area_id: '',
     terms: false,
 });
+
+const selectedPartnerOption = computed(() => {
+    return availablePartnerOptions.value.find((o) => o.partner_type === form.partner_type) || initialOption.value;
+});
+
+const selectPartnerOption = (opt) => {
+    form.partner_type = opt.partner_type;
+    form.tier = opt.tier;
+};
 
 onMounted(() => {
     if (typeof document !== 'undefined') {
@@ -195,69 +269,61 @@ const submit = () => {
                                 Pilih Tipe Kemitraan <span class="text-rose-500">*</span>
                             </label>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                
-                                <!-- Option 1: Mitra Loket Biasa (Reseller) -->
-                                <div 
-                                    v-if="resellerRegistrationEnabled"
-                                    @click="form.tier = 'regular'" 
+                                <div
+                                    v-for="opt in availablePartnerOptions"
+                                    :key="opt.partner_type"
+                                    @click="selectPartnerOption(opt)"
                                     :class="[
                                         'p-4 rounded-2xl border-2 cursor-pointer transition-all relative flex flex-col justify-between',
-                                        form.tier === 'regular' 
-                                            ? 'border-emerald-500 bg-emerald-50/50 ring-2 ring-emerald-200' 
+                                        form.partner_type === opt.partner_type
+                                            ? (opt.accent === 'purple'
+                                                ? 'border-purple-600 bg-purple-50/50 ring-2 ring-purple-200'
+                                                : opt.accent === 'indigo'
+                                                    ? 'border-indigo-500 bg-indigo-50/50 ring-2 ring-indigo-200'
+                                                    : opt.accent === 'sky'
+                                                        ? 'border-sky-500 bg-sky-50/50 ring-2 ring-sky-200'
+                                                        : 'border-emerald-500 bg-emerald-50/50 ring-2 ring-emerald-200')
                                             : 'border-gray-200 bg-white hover:border-gray-300'
                                     ]"
                                 >
                                     <div class="flex items-start justify-between mb-2">
-                                        <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg font-bold">
-                                            🏪
+                                        <div
+                                            class="w-9 h-9 rounded-xl flex items-center justify-center text-lg font-bold"
+                                            :class="opt.accent === 'purple' ? 'bg-purple-100 text-purple-700' : opt.accent === 'indigo' ? 'bg-indigo-100 text-indigo-700' : opt.accent === 'sky' ? 'bg-sky-100 text-sky-700' : 'bg-emerald-100 text-emerald-700'"
+                                        >
+                                            {{ opt.icon }}
                                         </div>
-                                        <span v-if="form.tier === 'regular'" class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs">
+                                        <span
+                                            v-if="form.partner_type === opt.partner_type"
+                                            class="w-5 h-5 rounded-full text-white flex items-center justify-center text-xs"
+                                            :class="opt.accent === 'purple' ? 'bg-purple-600' : opt.accent === 'indigo' ? 'bg-indigo-600' : opt.accent === 'sky' ? 'bg-sky-600' : 'bg-emerald-600'"
+                                        >
                                             ✓
                                         </span>
                                     </div>
                                     <div>
-                                        <h3 class="text-sm font-bold text-gray-900">Mitra Reseller (Voucher &amp; Eceran)</h3>
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <h3 class="text-sm font-bold text-gray-900">{{ opt.label }}</h3>
+                                            <span
+                                                v-if="opt.badge"
+                                                class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase"
+                                                :class="opt.accent === 'purple' ? 'bg-purple-200 text-purple-900' : 'bg-indigo-100 text-indigo-800'"
+                                            >
+                                                {{ opt.badge }}
+                                            </span>
+                                        </div>
                                         <p class="text-[11px] text-gray-500 mt-1 leading-relaxed">
-                                            Fokus melayani penjualan voucher WiFi hotspot eceran &amp; pembayaran tagihan warga sekitar.
+                                            {{ opt.description }}
                                         </p>
                                     </div>
-                                    <div class="mt-3 pt-2.5 border-t border-emerald-100/70 flex items-center justify-between text-[11px]">
+                                    <div class="mt-3 pt-2.5 border-t border-gray-200/70 flex items-center justify-between text-[11px]">
                                         <span class="text-gray-500 font-medium">Min. Isi Saldo:</span>
-                                        <strong class="text-emerald-700 font-bold font-mono text-xs">{{ formatRupiah(minDepositRegular) }}</strong>
-                                    </div>
-                                </div>
-
-                                <!-- Option 2: Master Biller / Distributor -->
-                                <div 
-                                    v-if="billerRegistrationEnabled"
-                                    @click="form.tier = 'master'" 
-                                    :class="[
-                                        'p-4 rounded-2xl border-2 cursor-pointer transition-all relative flex flex-col justify-between',
-                                        form.tier === 'master' 
-                                            ? 'border-purple-600 bg-purple-50/50 ring-2 ring-purple-200' 
-                                            : 'border-gray-200 bg-white hover:border-gray-300'
-                                    ]"
-                                >
-                                    <div class="flex items-start justify-between mb-2">
-                                        <div class="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center text-lg font-bold">
-                                            👑
-                                        </div>
-                                        <span v-if="form.tier === 'master'" class="w-5 h-5 rounded-full bg-purple-600 text-white flex items-center justify-center text-xs">
-                                            ✓
-                                        </span>
-                                    </div>
-                                    <div>
-                                        <div class="flex items-center gap-1.5">
-                                            <h3 class="text-sm font-bold text-purple-950">Master Biller &amp; Loket Resmi</h3>
-                                            <span class="px-1.5 py-0.5 bg-purple-200 text-purple-900 rounded text-[9px] font-black uppercase">Pusat</span>
-                                        </div>
-                                        <p class="text-[11px] text-purple-900/80 mt-1 leading-relaxed">
-                                            Bina warung loket binaan, transfer saldo downline, &amp; nikmati royalti pasif tiap transaksi.
-                                        </p>
-                                    </div>
-                                    <div class="mt-3 pt-2.5 border-t border-purple-200/70 flex items-center justify-between text-[11px]">
-                                        <span class="text-purple-700 font-medium">Min. Isi Saldo:</span>
-                                        <strong class="text-purple-900 font-bold font-mono text-xs">{{ formatRupiah(minDepositMaster) }}</strong>
+                                        <strong
+                                            class="font-bold font-mono text-xs"
+                                            :class="opt.accent === 'purple' ? 'text-purple-900' : opt.accent === 'indigo' ? 'text-indigo-700' : opt.accent === 'sky' ? 'text-sky-700' : 'text-emerald-700'"
+                                        >
+                                            {{ formatRupiah(opt.min_deposit) }}
+                                        </strong>
                                     </div>
                                 </div>
                             </div>
@@ -456,7 +522,7 @@ const submit = () => {
                                     class="w-4 h-4 text-emerald-600 rounded border-gray-300 focus:ring-emerald-500 mt-0.5 cursor-pointer"
                                 />
                                 <span class="text-[11.5px] text-gray-800 leading-snug">
-                                    Saya telah membaca, memahami, dan menyetujui seluruh <strong>Syarat &amp; Ketentuan Kemitraan</strong> di atas. Saya bersedia memenuhi ketentuan <strong>minimal saldo awal ({{ form.tier === 'master' ? formatRupiah(minDepositMaster) : formatRupiah(minDepositRegular) }})</strong> dan mengikuti prosedur verifikasi / persetujuan Administrator.
+                                    Saya telah membaca, memahami, dan menyetujui seluruh <strong>Syarat &amp; Ketentuan Kemitraan</strong> di atas. Saya bersedia memenuhi ketentuan <strong>minimal saldo awal ({{ formatRupiah(selectedPartnerOption?.min_deposit || minDepositRegular) }})</strong> untuk jenis <strong>{{ selectedPartnerOption?.label || 'Mitra' }}</strong> dan mengikuti prosedur verifikasi / persetujuan Administrator.
                                 </span>
                             </label>
                             <p v-if="form.errors.terms" class="text-xs text-rose-500 mt-1 font-semibold">{{ form.errors.terms }}</p>
@@ -476,9 +542,7 @@ const submit = () => {
                                 <span>
                                     {{ form.processing 
                                         ? 'Memproses Pendaftaran...' 
-                                        : (form.tier === 'master' 
-                                            ? `Daftar Master Biller (Min. Saldo ${formatRupiah(minDepositMaster)})` 
-                                            : `Daftar Mitra Reseller (Min. Saldo ${formatRupiah(minDepositRegular)})`) 
+                                        : `Daftar ${selectedPartnerOption?.label || 'Mitra'} (Min. Saldo ${formatRupiah(selectedPartnerOption?.min_deposit || minDepositRegular)})`
                                     }}
                                 </span>
                                 <span v-if="!form.processing">&rarr;</span>

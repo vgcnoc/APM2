@@ -24,9 +24,14 @@ class ResellerSettingController extends Controller
     /**
      * Teks default syarat dan ketentuan kemitraan pendaftaran mandiri
      */
-    public static function getDefaultTerms(?int $resellerMin = null, ?int $billerMin = null): string
-    {
-        return ResellerDepositPolicy::getDefaultTerms($resellerMin, $billerMin);
+    public static function getDefaultTerms(
+        ?int $resellerMin = null,
+        ?int $billerRegularMin = null,
+        ?int $billerResellerMin = null,
+        ?int $masterBillerMin = null,
+        ?array $labels = null
+    ): string {
+        return ResellerDepositPolicy::getDefaultTerms($resellerMin, $billerRegularMin, $billerResellerMin, $masterBillerMin, $labels);
     }
 
     /**
@@ -254,7 +259,9 @@ class ResellerSettingController extends Controller
                     $cleanPhone = '62' . $cleanPhone;
                 }
 
-                $minDeposit = ResellerDepositPolicy::getMinDepositForTier($r->tier);
+                $partnerType = ResellerDepositPolicy::resolvePartnerType($r);
+                $minDeposit = ResellerDepositPolicy::getMinDepositForType($partnerType);
+                $partnerLabel = ResellerDepositPolicy::getLabel($partnerType);
 
                 $masterName = $r->master
                     ? ($r->master->outlet_name ?: ($r->master->customer?->name ?: ($r->master->user?->name ?: ('Master #' . $r->master->id))))
@@ -265,7 +272,8 @@ class ResellerSettingController extends Controller
                     'user_id' => $r->user_id,
                     'customer_id' => $r->customer_id,
                     'tier' => $r->tier,
-                    'tier_label' => $r->tier === 'master' ? 'Master Biller' : 'Mitra Reseller',
+                    'partner_type' => $partnerType,
+                    'tier_label' => $partnerLabel,
                     'name' => $name,
                     'email' => $r->customer?->email ?: $r->user?->email ?: '-',
                     'phone' => $phone,
@@ -283,7 +291,11 @@ class ResellerSettingController extends Controller
             });
 
         $resellerMinDeposit = ResellerDepositPolicy::getResellerMinDeposit();
+        $billerRegularMinDeposit = ResellerDepositPolicy::getBillerRegularMinDeposit();
+        $billerResellerMinDeposit = ResellerDepositPolicy::getBillerResellerMinDeposit();
         $billerMinDeposit = ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $partnerLabels = ResellerDepositPolicy::getAllLabels();
+        $partnerTypes = ResellerDepositPolicy::getAllTypesConfig();
         $billerFeeMode = (string) Setting::get('biller_fee_mode', 'potong_paket');
         if (!in_array($billerFeeMode, ['potong_paket', 'tambah_admin'], true)) {
             $billerFeeMode = 'potong_paket';
@@ -297,7 +309,13 @@ class ResellerSettingController extends Controller
             'reseller_feature_vouchers_enabled' => (bool) ((int) Setting::get('reseller_feature_vouchers_enabled', '0')),
             'reseller_feature_billing_enabled' => (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1')),
             'reseller_min_deposit' => $resellerMinDeposit,
+            'biller_regular_min_deposit' => $billerRegularMinDeposit,
+            'biller_reseller_min_deposit' => $billerResellerMinDeposit,
             'biller_min_deposit' => $billerMinDeposit,
+            'partner_label_reseller' => $partnerLabels[ResellerDepositPolicy::TYPE_RESELLER],
+            'partner_label_biller' => $partnerLabels[ResellerDepositPolicy::TYPE_BILLER],
+            'partner_label_biller_reseller' => $partnerLabels[ResellerDepositPolicy::TYPE_BILLER_RESELLER],
+            'partner_label_master_biller' => $partnerLabels[ResellerDepositPolicy::TYPE_MASTER_BILLER],
             'biller_fee_mode' => $billerFeeMode,
             'biller_default_package_fee' => $billerDefaultPackageFee,
             'biller_admin_fee' => $billerAdminFee,
@@ -305,7 +323,10 @@ class ResellerSettingController extends Controller
             'reseller_registration_terms' => ResellerDepositPolicy::syncTermsWithDeposits(
                 Setting::get('reseller_registration_terms', null),
                 $resellerMinDeposit,
-                $billerMinDeposit
+                $billerMinDeposit,
+                $billerRegularMinDeposit,
+                $billerResellerMinDeposit,
+                $partnerLabels
             ),
             'company_phone' => Setting::get('company_phone', '088976397034'),
         ];
@@ -315,6 +336,7 @@ class ResellerSettingController extends Controller
             'voucherProfiles' => $voucherProfiles,
             'pendingResellers' => $pendingResellers,
             'settings' => $settings,
+            'partnerTypes' => $partnerTypes,
             'areas' => Area::orderBy('name')->get(['id', 'name']),
             'stats' => [
                 'total_resellers' => $totalResellers,
@@ -323,6 +345,8 @@ class ResellerSettingController extends Controller
                 'total_profiles' => $voucherProfiles->count(),
                 'pending_count' => $pendingResellers->count(),
                 'reseller_min_deposit' => $resellerMinDeposit,
+                'biller_regular_min_deposit' => $billerRegularMinDeposit,
+                'biller_reseller_min_deposit' => $billerResellerMinDeposit,
                 'biller_min_deposit' => $billerMinDeposit,
             ],
             'filters' => [
@@ -349,7 +373,13 @@ class ResellerSettingController extends Controller
             'reseller_feature_vouchers_enabled' => 'nullable|boolean',
             'reseller_feature_billing_enabled' => 'nullable|boolean',
             'reseller_min_deposit' => 'required|numeric|min:0',
+            'biller_regular_min_deposit' => 'nullable|numeric|min:0',
+            'biller_reseller_min_deposit' => 'nullable|numeric|min:0',
             'biller_min_deposit' => 'required|numeric|min:0',
+            'partner_label_reseller' => 'nullable|string|max:60',
+            'partner_label_biller' => 'nullable|string|max:60',
+            'partner_label_biller_reseller' => 'nullable|string|max:60',
+            'partner_label_master_biller' => 'nullable|string|max:60',
             'biller_fee_mode' => 'nullable|in:potong_paket,tambah_admin',
             'biller_default_package_fee' => 'nullable|numeric|min:0|max:100000',
             'biller_admin_fee' => 'nullable|numeric|min:0|max:50000',
@@ -358,11 +388,28 @@ class ResellerSettingController extends Controller
         ]);
 
         $newResellerMin = max(0, (int) $validated['reseller_min_deposit']);
+        $newBillerRegularMin = isset($validated['biller_regular_min_deposit'])
+            ? max(0, (int) $validated['biller_regular_min_deposit'])
+            : ResellerDepositPolicy::getBillerRegularMinDeposit();
+        $newBillerResellerMin = isset($validated['biller_reseller_min_deposit'])
+            ? max(0, (int) $validated['biller_reseller_min_deposit'])
+            : ResellerDepositPolicy::getBillerResellerMinDeposit();
         $newBillerMin = max(0, (int) $validated['biller_min_deposit']);
+
+        $newLabels = [
+            ResellerDepositPolicy::TYPE_RESELLER => trim((string) ($validated['partner_label_reseller'] ?? '')) ?: ResellerDepositPolicy::DEFAULT_LABEL_RESELLER,
+            ResellerDepositPolicy::TYPE_BILLER => trim((string) ($validated['partner_label_biller'] ?? '')) ?: ResellerDepositPolicy::DEFAULT_LABEL_BILLER,
+            ResellerDepositPolicy::TYPE_BILLER_RESELLER => trim((string) ($validated['partner_label_biller_reseller'] ?? '')) ?: ResellerDepositPolicy::DEFAULT_LABEL_BILLER_RESELLER,
+            ResellerDepositPolicy::TYPE_MASTER_BILLER => trim((string) ($validated['partner_label_master_biller'] ?? '')) ?: ResellerDepositPolicy::DEFAULT_LABEL_MASTER_BILLER,
+        ];
+
         $syncedTerms = ResellerDepositPolicy::syncTermsWithDeposits(
             $validated['reseller_registration_terms'] ?? null,
             $newResellerMin,
-            $newBillerMin
+            $newBillerMin,
+            $newBillerRegularMin,
+            $newBillerResellerMin,
+            $newLabels
         );
 
         Setting::set('reseller_registration_enabled', $validated['reseller_registration_enabled'] ? '1' : '0');
@@ -370,8 +417,14 @@ class ResellerSettingController extends Controller
         Setting::set('reseller_feature_vouchers_enabled', $request->boolean('reseller_feature_vouchers_enabled', false) ? '1' : '0');
         Setting::set('reseller_feature_billing_enabled', $request->boolean('reseller_feature_billing_enabled', true) ? '1' : '0');
         Setting::set('reseller_min_deposit', (string) $newResellerMin);
+        Setting::set('biller_regular_min_deposit', (string) $newBillerRegularMin);
+        Setting::set('biller_reseller_min_deposit', (string) $newBillerResellerMin);
         Setting::set('biller_min_deposit', (string) $newBillerMin);
         Setting::set('master_reseller_min_deposit', (string) $newBillerMin); // sinkronkan master biller
+        Setting::set('partner_label_reseller', $newLabels[ResellerDepositPolicy::TYPE_RESELLER]);
+        Setting::set('partner_label_biller', $newLabels[ResellerDepositPolicy::TYPE_BILLER]);
+        Setting::set('partner_label_biller_reseller', $newLabels[ResellerDepositPolicy::TYPE_BILLER_RESELLER]);
+        Setting::set('partner_label_master_biller', $newLabels[ResellerDepositPolicy::TYPE_MASTER_BILLER]);
         Setting::set('biller_fee_mode', $validated['biller_fee_mode'] ?? 'potong_paket');
         if (array_key_exists('biller_default_package_fee', $validated) && $validated['biller_default_package_fee'] !== null) {
             Setting::set('biller_default_package_fee', (string) ((int) $validated['biller_default_package_fee']));
@@ -391,7 +444,7 @@ class ResellerSettingController extends Controller
                 null,
                 null,
                 'settings',
-                "Admin memperbarui konfigurasi pendaftaran mandiri: Reseller (Min: Rp " . number_format($validated['reseller_min_deposit'], 0, ',', '.') . "), Biller (Min: Rp " . number_format($validated['biller_min_deposit'], 0, ',', '.') . "), Approval: " . ($validated['reseller_registration_require_approval'] ? 'Wajib' : 'Otomatis')
+                "Admin memperbarui konfigurasi 4 jenis mitra: {$newLabels[ResellerDepositPolicy::TYPE_RESELLER]} (Rp " . number_format($newResellerMin, 0, ',', '.') . "), {$newLabels[ResellerDepositPolicy::TYPE_BILLER]} (Rp " . number_format($newBillerRegularMin, 0, ',', '.') . "), {$newLabels[ResellerDepositPolicy::TYPE_BILLER_RESELLER]} (Rp " . number_format($newBillerResellerMin, 0, ',', '.') . "), {$newLabels[ResellerDepositPolicy::TYPE_MASTER_BILLER]} (Rp " . number_format($newBillerMin, 0, ',', '.') . "), Approval: " . ($validated['reseller_registration_require_approval'] ? 'Wajib' : 'Otomatis')
             );
         } catch (\Throwable $e) {}
 

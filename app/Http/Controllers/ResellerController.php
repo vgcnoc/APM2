@@ -119,6 +119,7 @@ class ResellerController extends Controller
             'stats' => $stats,
             'masterOptions' => $masterOptions,
             'areas' => $areas,
+            'partnerTypes' => \App\Support\ResellerDepositPolicy::getAllTypesConfig(),
             'filters' => $request->only(['search', 'tier', 'status', 'balance_filter', 'area_id']),
             'portalConfig' => [
                 'login_url' => url('/login?portal=reseller'),
@@ -441,7 +442,7 @@ class ResellerController extends Controller
         $resellerName = $reseller->customer?->name
             ?: ($reseller->user?->name ?: ('Mitra Reseller #' . $reseller->id));
         $outletName = trim((string) ($reseller->outlet_name ?? ''));
-        $tierLabel = $reseller->isMaster() ? 'Master Biller / Distributor' : 'Mitra Loket & Reseller';
+        $tierLabel = \App\Support\ResellerDepositPolicy::resolvePartnerLabel($reseller);
 
         $msg = "🔐 *INFORMASI AKUN PORTAL RESELLER*\n";
         $msg .= "🏢 *{$companyName}*\n";

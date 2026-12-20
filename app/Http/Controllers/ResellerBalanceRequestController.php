@@ -129,6 +129,9 @@ class ResellerBalanceRequestController extends Controller
             }
             $code = $res->customer?->customer_code ?? $res->user?->email ?? ('ID:' . $res->id);
             $phone = $res->customer?->phone ?? $res->user?->phone ?? '-';
+            $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($res);
+            $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType);
+            $partnerMinDeposit = \App\Support\ResellerDepositPolicy::getMinDepositForType($partnerType);
             return [
                 'id' => $res->id,
                 'name' => $name,
@@ -137,6 +140,9 @@ class ResellerBalanceRequestController extends Controller
                 'balance' => (float)$res->balance,
                 'tier' => $res->tier,
                 'is_master' => $res->isMaster(),
+                'partner_type' => $partnerType,
+                'partner_label' => $partnerLabel,
+                'min_deposit' => $partnerMinDeposit,
                 'is_active' => (bool)$res->is_active,
                 'status' => $res->status,
                 'has_customer' => !empty($res->customer_id),
@@ -155,6 +161,7 @@ class ResellerBalanceRequestController extends Controller
             'total_requests_amount' => (float)ResellerBalanceRequest::whereHas('reseller')->sum('amount'),
         ];
 
+        $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig();
         $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
         $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
 
@@ -168,6 +175,7 @@ class ResellerBalanceRequestController extends Controller
                 'biller_min_deposit' => $billerMinDeposit,
                 'regular_presets' => \App\Support\ResellerDepositPolicy::getPresetAmounts(false, $resellerMinDeposit),
                 'master_presets' => \App\Support\ResellerDepositPolicy::getPresetAmounts(true, $billerMinDeposit),
+                'partner_types' => $partnerTypes,
             ],
             'filters' => $request->only(['tab', 'search', 'reseller_id', 'type', 'status', 'start_date', 'end_date'])
         ]);

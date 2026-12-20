@@ -6,24 +6,46 @@ use App\Models\Reseller;
 use App\Models\Setting;
 
 /**
- * Kebijakan terpusat Minimal Isi Saldo Modal Awal & Top-Up untuk Mitra Reseller & Master Biller.
+ * Kebijakan Terpusat Minimal Isi Saldo & Sebutan Status untuk 4 Jenis Akun Mitra:
+ *  1. `reseller`        -> Reseller Voucher  (regular, voucher saja)          default Rp 20.000
+ *  2. `biller`          -> Loket Biller      (regular, tagihan saja)          default Rp 200.000
+ *  3. `biller_reseller` -> Biller + Reseller (regular, tagihan + voucher)     default Rp 300.000
+ *  4. `master_biller`   -> Master Biller     (master, distributor P2P)        default Rp 1.000.000
  *
- * Satu sumber kebenaran (Single Source of Truth) sehingga setiap perubahan nominal di
- * Pengaturan Reseller otomatis tersinkronisasi ke:
- * - Form pendaftaran mandiri & halaman sukses pendaftaran
- * - Syarat & Ketentuan Kemitraan (reseller_registration_terms)
- * - Validasi Payment Gateway Top-Up
- * - Portal Mitra (Dashboard, Loket Biller, Tagihan & Mutasi) + tombol preset nominal
- * - Panel Admin (Pengaturan Reseller, Pending Approval, Tambah Mitra, Isi Saldo)
+ * Satu sumber kebenaran (Single Source of Truth) untuk Pengaturan Reseller, Pendaftaran Mandiri,
+ * Syarat & Ketentuan, Validasi Payment Gateway, Portal Mitra (Header/Dashboard/Biller/Billing),
+ * dan Panel Admin (Data Reseller & Riwayat Saldo).
  */
 class ResellerDepositPolicy
 {
+    public const TYPE_RESELLER = 'reseller';
+    public const TYPE_BILLER = 'biller';
+    public const TYPE_BILLER_RESELLER = 'biller_reseller';
+    public const TYPE_MASTER_BILLER = 'master_biller';
+
     public const DEFAULT_RESELLER_MIN = 20000;
-    public const DEFAULT_MASTER_BILLER_MIN = 2000000;
+    public const DEFAULT_BILLER_REGULAR_MIN = 200000;
+    public const DEFAULT_BILLER_RESELLER_MIN = 300000;
+    public const DEFAULT_MASTER_BILLER_MIN = 1000000;
+
+    public const DEFAULT_LABEL_RESELLER = 'Reseller Voucher';
+    public const DEFAULT_LABEL_BILLER = 'Loket Biller';
+    public const DEFAULT_LABEL_BILLER_RESELLER = 'Biller + Reseller';
+    public const DEFAULT_LABEL_MASTER_BILLER = 'Master Biller';
 
     public static function getResellerMinDeposit(): int
     {
         return max(0, (int) Setting::get('reseller_min_deposit', self::DEFAULT_RESELLER_MIN));
+    }
+
+    public static function getBillerRegularMinDeposit(): int
+    {
+        return max(0, (int) Setting::get('biller_regular_min_deposit', self::DEFAULT_BILLER_REGULAR_MIN));
+    }
+
+    public static function getBillerResellerMinDeposit(): int
+    {
+        return max(0, (int) Setting::get('biller_reseller_min_deposit', self::DEFAULT_BILLER_RESELLER_MIN));
     }
 
     public static function getMasterBillerMinDeposit(): int
@@ -41,18 +63,169 @@ class ResellerDepositPolicy
         return self::DEFAULT_MASTER_BILLER_MIN;
     }
 
-    public static function getMinDepositForTier(?string $tier): int
+    public static function getLabel(string $type): string
     {
-        return strtolower((string) $tier) === 'master'
-            ? self::getMasterBillerMinDeposit()
-            : self::getResellerMinDeposit();
+        $map = [
+            self::TYPE_RESELLER => ['partner_label_reseller', self::DEFAULT_LABEL_RESELLER],
+            self::TYPE_BILLER => ['partner_label_biller', self::DEFAULT_LABEL_BILLER],
+            self::TYPE_BILLER_RESELLER => ['partner_label_biller_reseller', self::DEFAULT_LABEL_BILLER_RESELLER],
+            self::TYPE_MASTER_BILLER => ['partner_label_master_biller', self::DEFAULT_LABEL_MASTER_BILLER],
+        ];
+        if (!isset($map[$type])) {
+            return self::DEFAULT_LABEL_RESELLER;
+        }
+        [$key, $default] = $map[$type];
+        $val = trim((string) Setting::get($key, $default));
+        return $val !== '' ? $val : $default;
     }
 
+    public static function getAllLabels(): array
+    {
+        return [
+            self::TYPE_RESELLER => self::getLabel(self::TYPE_RESELLER),
+            self::TYPE_BILLER => self::getLabel(self::TYPE_BILLER),
+            self::TYPE_BILLER_RESELLER => self::getLabel(self::TYPE_BILLER_RESELLER),
+            self::TYPE_MASTER_BILLER => self::getLabel(self::TYPE_MASTER_BILLER),
+        ];
+    }
+
+    public static function getAllMinDeposits(): array
+    {
+        return [
+            self::TYPE_RESELLER => self::getResellerMinDeposit(),
+            self::TYPE_BILLER => self::getBillerRegularMinDeposit(),
+            self::TYPE_BILLER_RESELLER => self::getBillerResellerMinDeposit(),
+            self::TYPE_MASTER_BILLER => self::getMasterBillerMinDeposit(),
+        ];
+    }
+
+    /**
+     * Paket konfigurasi lengkap ke-4 jenis akun mitra untuk Frontend & Controller.
+     */
+    public static function getAllTypesConfig(): array
+    {
+        $rMin = self::getResellerMinDeposit();
+        $bMin = self::getBillerRegularMinDeposit();
+        $brMin = self::getBillerResellerMinDeposit();
+        $mMin = self::getMasterBillerMinDeposit();
+
+        return [
+            self::TYPE_RESELLER => [
+                'type' => self::TYPE_RESELLER,
+                'tier' => 'regular',
+                'can_pay_bills' => false,
+                'can_sell_vouchers' => true,
+                'label' => self::getLabel(self::TYPE_RESELLER),
+                'min_deposit' => $rMin,
+                'presets' => self::getPresetAmounts(false, $rMin),
+                'description' => 'Fokus penjualan & cetak voucher WiFi hotspot eceran.',
+            ],
+            self::TYPE_BILLER => [
+                'type' => self::TYPE_BILLER,
+                'tier' => 'regular',
+                'can_pay_bills' => true,
+                'can_sell_vouchers' => false,
+                'label' => self::getLabel(self::TYPE_BILLER),
+                'min_deposit' => $bMin,
+                'presets' => self::getPresetAmounts(false, $bMin),
+                'description' => 'Loket resmi pembayaran tagihan internet bulanan pelanggan.',
+            ],
+            self::TYPE_BILLER_RESELLER => [
+                'type' => self::TYPE_BILLER_RESELLER,
+                'tier' => 'regular',
+                'can_pay_bills' => true,
+                'can_sell_vouchers' => true,
+                'label' => self::getLabel(self::TYPE_BILLER_RESELLER),
+                'min_deposit' => $brMin,
+                'presets' => self::getPresetAmounts(false, $brMin),
+                'description' => 'Layanan lengkap: loket bayar tagihan bulanan + penjualan voucher hotspot.',
+            ],
+            self::TYPE_MASTER_BILLER => [
+                'type' => self::TYPE_MASTER_BILLER,
+                'tier' => 'master',
+                'can_pay_bills' => true,
+                'can_sell_vouchers' => true,
+                'label' => self::getLabel(self::TYPE_MASTER_BILLER),
+                'min_deposit' => $mMin,
+                'presets' => self::getPresetAmounts(true, $mMin),
+                'description' => 'Distributor wilayah, transfer saldo P2P ke loket binaan & royalti pasif.',
+            ],
+        ];
+    }
+
+    /**
+     * Tentukan salah satu dari 4 jenis akun mitra dari kombinasi (tier, can_pay_bills, can_sell_vouchers).
+     */
+    public static function resolveTypeFromFlags(?string $tier, bool $canPayBills, bool $canSellVouchers): string
+    {
+        if (strtolower((string) $tier) === 'master') {
+            return self::TYPE_MASTER_BILLER;
+        }
+        if ($canPayBills && $canSellVouchers) {
+            return self::TYPE_BILLER_RESELLER;
+        }
+        if ($canPayBills) {
+            return self::TYPE_BILLER;
+        }
+        return self::TYPE_RESELLER;
+    }
+
+    /**
+     * Tentukan jenis akun mitra dari instance model Reseller.
+     */
+    public static function resolvePartnerType(?Reseller $reseller): string
+    {
+        if (!$reseller) {
+            return self::TYPE_RESELLER;
+        }
+
+        return self::resolveTypeFromFlags(
+            $reseller->tier,
+            $reseller->canPayBills(),
+            $reseller->canSellVouchers()
+        );
+    }
+
+    /**
+     * Sebutan status mitra aktif (mengikuti pengaturan custom Admin di Pengaturan Reseller).
+     */
+    public static function resolvePartnerLabel(?Reseller $reseller): string
+    {
+        return self::getLabel(self::resolvePartnerType($reseller));
+    }
+
+    /**
+     * Ambil minimal isi saldo berdasarkan tipe akun (1 dari 4 tipe).
+     */
+    public static function getMinDepositForType(string $type): int
+    {
+        return match ($type) {
+            self::TYPE_MASTER_BILLER => self::getMasterBillerMinDeposit(),
+            self::TYPE_BILLER_RESELLER => self::getBillerResellerMinDeposit(),
+            self::TYPE_BILLER => self::getBillerRegularMinDeposit(),
+            default => self::getResellerMinDeposit(),
+        };
+    }
+
+    /**
+     * Ambil minimal isi saldo berdasarkan kombinasi tier + fitur (atau default global bila flag null).
+     */
+    public static function getMinDepositForTier(?string $tier, ?bool $canPayBills = null, ?bool $canSellVouchers = null): int
+    {
+        if (strtolower((string) $tier) === 'master') {
+            return self::getMasterBillerMinDeposit();
+        }
+        $pay = $canPayBills ?? (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1'));
+        $vch = $canSellVouchers ?? (bool) ((int) Setting::get('reseller_feature_vouchers_enabled', '0'));
+        return self::getMinDepositForType(self::resolveTypeFromFlags($tier, $pay, $vch));
+    }
+
+    /**
+     * Ambil minimal isi saldo aktual untuk instance model Reseller (memperhitungkan 4 jenis akun).
+     */
     public static function getMinDepositForReseller(?Reseller $reseller): int
     {
-        return ($reseller && $reseller->isMaster())
-            ? self::getMasterBillerMinDeposit()
-            : self::getResellerMinDeposit();
+        return self::getMinDepositForType(self::resolvePartnerType($reseller));
     }
 
     /**
@@ -87,7 +260,7 @@ class ResellerDepositPolicy
 
         $ladder = $isMaster
             ? [100000, 250000, 500000, 1000000, 1500000, 2000000, 3000000, 5000000, 10000000, 15000000, 25000000, 50000000]
-            : [10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000];
+            : [10000, 20000, 50000, 100000, 200000, 300000, 500000, 1000000, 2000000, 3000000, 5000000, 10000000];
 
         $presets = [$min];
         foreach ($ladder as $candidate) {
@@ -99,7 +272,6 @@ class ResellerDepositPolicy
             }
         }
 
-        // Jika min sangat tinggi sehingga ladder kurang dari 6 item, tambahkan kelipatan rapi
         $multipliers = [2, 3, 5, 10, 15];
         foreach ($multipliers as $m) {
             if (count($presets) >= 6) {
@@ -118,37 +290,67 @@ class ResellerDepositPolicy
     }
 
     /**
-     * Teks default Syarat & Ketentuan Kemitraan dengan nominal dinamis.
+     * Teks default Syarat & Ketentuan Kemitraan dengan 4 nominal & 4 sebutan status dinamis.
      */
-    public static function getDefaultTerms(?int $resellerMin = null, ?int $billerMin = null): string
-    {
+    public static function getDefaultTerms(
+        ?int $resellerMin = null,
+        ?int $billerRegularMin = null,
+        ?int $billerResellerMin = null,
+        ?int $masterBillerMin = null,
+        ?array $labels = null
+    ): string {
         $rMin = $resellerMin !== null ? max(0, $resellerMin) : self::getResellerMinDeposit();
-        $bMin = $billerMin !== null ? max(0, $billerMin) : self::getMasterBillerMinDeposit();
+        $bMin = $billerRegularMin !== null ? max(0, $billerRegularMin) : self::getBillerRegularMinDeposit();
+        $brMin = $billerResellerMin !== null ? max(0, $billerResellerMin) : self::getBillerResellerMinDeposit();
+        $mMin = $masterBillerMin !== null ? max(0, $masterBillerMin) : self::getMasterBillerMinDeposit();
 
-        $rFormatted = 'Rp ' . number_format($rMin, 0, ',', '.');
-        $bFormatted = 'Rp ' . number_format($bMin, 0, ',', '.');
+        $lbl = array_merge(self::getAllLabels(), $labels ?? []);
+
+        $rFmt = 'Rp ' . number_format($rMin, 0, ',', '.');
+        $bFmt = 'Rp ' . number_format($bMin, 0, ',', '.');
+        $brFmt = 'Rp ' . number_format($brMin, 0, ',', '.');
+        $mFmt = 'Rp ' . number_format($mMin, 0, ',', '.');
 
         return "1. Calon mitra wajib mengisi data identitas diri dan lokasi konter/toko/loket usaha secara benar dan valid.\n"
-            . "2. Pendaftaran Mitra Reseller (Voucher & Eceran) memiliki ketentuan minimal pengisian saldo modal awal {$rFormatted}.\n"
-            . "3. Pendaftaran Master Biller (Loket Pembayaran) memiliki ketentuan minimal pengisian saldo modal awal {$bFormatted}.\n"
-            . "4. Setiap pendaftaran mandiri melalui sistem wajib melalui proses verifikasi dan persetujuan (approval) resmi dari Administrator.\n"
-            . "5. Akun kemitraan bebas dari iuran bulanan dan saldo modal dapat langsung digunakan melayani transaksi setelah akun disetujui.\n"
-            . "6. Mitra wajib menjaga kerahasiaan kredensial akun dan mematuhi etika operasional serta tarif resmi yang berlaku.";
+            . "2. Ketentuan minimal pengisian saldo modal awal berdasarkan jenis kemitraan:\n"
+            . "   - {$lbl[self::TYPE_RESELLER]} (Voucher saja): minimal {$rFmt}.\n"
+            . "   - {$lbl[self::TYPE_BILLER]} (Tagihan saja): minimal {$bFmt}.\n"
+            . "   - {$lbl[self::TYPE_BILLER_RESELLER]} (Tagihan & Voucher): minimal {$brFmt}.\n"
+            . "   - {$lbl[self::TYPE_MASTER_BILLER]} (Distributor & Loket Resmi): minimal {$mFmt}.\n"
+            . "3. Setiap pendaftaran mandiri melalui sistem wajib melalui proses verifikasi dan persetujuan (approval) resmi dari Administrator.\n"
+            . "4. Akun kemitraan bebas dari iuran bulanan dan saldo modal dapat langsung digunakan melayani transaksi setelah akun disetujui.\n"
+            . "5. Mitra wajib menjaga kerahasiaan kredensial akun dan mematuhi etika operasional serta tarif resmi yang berlaku.";
     }
 
     /**
-     * Sinkronkan nominal Rp pada baris ketentuan minimal saldo Reseller & Master Biller
-     * di dalam teks Syarat & Ketentuan, tanpa merusak teks kustom pada baris lainnya.
+     * Sinkronkan nominal Rp (dan label) pada baris ketentuan minimal saldo di dalam teks Syarat & Ketentuan.
      */
-    public static function syncTermsWithDeposits(?string $terms, int $resellerMin, int $billerMin): string
-    {
+    public static function syncTermsWithDeposits(
+        ?string $terms,
+        int $resellerMin,
+        int $masterBillerMin,
+        ?int $billerRegularMin = null,
+        ?int $billerResellerMin = null,
+        ?array $labels = null
+    ): string {
+        $bMin = $billerRegularMin ?? self::getBillerRegularMinDeposit();
+        $brMin = $billerResellerMin ?? self::getBillerResellerMinDeposit();
+        $lbl = array_merge(self::getAllLabels(), $labels ?? []);
+
         $raw = trim((string) ($terms ?? ''));
         if ($raw === '') {
-            return self::getDefaultTerms($resellerMin, $billerMin);
+            return self::getDefaultTerms($resellerMin, $bMin, $brMin, $masterBillerMin, $lbl);
         }
 
-        $rFormatted = 'Rp ' . number_format(max(0, $resellerMin), 0, ',', '.');
-        $bFormatted = 'Rp ' . number_format(max(0, $billerMin), 0, ',', '.');
+        $rFmt = 'Rp ' . number_format(max(0, $resellerMin), 0, ',', '.');
+        $bFmt = 'Rp ' . number_format(max(0, $bMin), 0, ',', '.');
+        $brFmt = 'Rp ' . number_format(max(0, $brMin), 0, ',', '.');
+        $mFmt = 'Rp ' . number_format(max(0, $masterBillerMin), 0, ',', '.');
+
+        $rLabelLower = mb_strtolower($lbl[self::TYPE_RESELLER]);
+        $bLabelLower = mb_strtolower($lbl[self::TYPE_BILLER]);
+        $brLabelLower = mb_strtolower($lbl[self::TYPE_BILLER_RESELLER]);
+        $mLabelLower = mb_strtolower($lbl[self::TYPE_MASTER_BILLER]);
 
         $lines = preg_split("/\r\n|\r|\n/", $raw);
         foreach ($lines as &$line) {
@@ -162,10 +364,14 @@ class ResellerDepositPolicy
                 continue;
             }
 
-            if (str_contains($lower, 'master biller') || str_contains($lower, 'master reseller') || (str_contains($lower, 'biller') && !str_contains($lower, 'mitra reseller'))) {
-                $line = preg_replace('/Rp\s*[\d\.\,]+/i', $bFormatted, $line, 1);
-            } elseif (str_contains($lower, 'reseller')) {
-                $line = preg_replace('/Rp\s*[\d\.\,]+/i', $rFormatted, $line, 1);
+            if (str_contains($lower, 'master') || str_contains($lower, $mLabelLower) || str_contains($lower, 'distributor')) {
+                $line = preg_replace('/Rp\s*[\d\.\,]+/i', $mFmt, $line, 1);
+            } elseif (str_contains($lower, 'tagihan & voucher') || str_contains($lower, 'biller + reseller') || str_contains($lower, 'biller+reseller') || str_contains($lower, $brLabelLower)) {
+                $line = preg_replace('/Rp\s*[\d\.\,]+/i', $brFmt, $line, 1);
+            } elseif (str_contains($lower, 'tagihan saja') || str_contains($lower, 'loket biller') || str_contains($lower, $bLabelLower)) {
+                $line = preg_replace('/Rp\s*[\d\.\,]+/i', $bFmt, $line, 1);
+            } elseif (str_contains($lower, 'reseller') || str_contains($lower, 'voucher saja') || str_contains($lower, $rLabelLower)) {
+                $line = preg_replace('/Rp\s*[\d\.\,]+/i', $rFmt, $line, 1);
             }
         }
         unset($line);

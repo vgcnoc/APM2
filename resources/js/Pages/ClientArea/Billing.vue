@@ -474,10 +474,10 @@
                                 />
                             </div>
                             <div v-if="isAmountBelowMin" class="mt-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-800 flex items-center justify-between gap-2">
-                                <span>Minimal pengisian untuk <strong>{{ is_master ? 'Master Biller' : 'Mitra Loket' }}</strong> adalah <strong>Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong>.</span>
+                                <span>Minimal pengisian untuk <strong>{{ partnerDisplayLabel }}</strong> adalah <strong>Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong>.</span>
                                 <button type="button" @click="topUpForm.amount = effectiveMinDeposit" class="px-2 py-0.5 rounded-lg bg-rose-600 text-white font-bold text-[10px] shrink-0 cursor-pointer">Pasang Min</button>
                             </div>
-                            <span v-else class="text-[11px] text-gray-500 mt-1 block">Minimal pengisian saldo ({{ is_master ? 'Master Biller' : 'Mitra Loket' }}): <strong>Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong></span>
+                            <span v-else class="text-[11px] text-gray-500 mt-1 block">Minimal pengisian saldo ({{ partnerDisplayLabel }}): <strong>Rp {{ Number(effectiveMinDeposit).toLocaleString('id-ID') }}</strong></span>
                         </div>
 
                         <!-- Pilihan Saluran Pembayaran -->
@@ -569,6 +569,18 @@ const props = defineProps({
         type: Array,
         default: () => []
     },
+    partner_type: {
+        type: String,
+        default: ''
+    },
+    partner_label: {
+        type: String,
+        default: ''
+    },
+    partner_types: {
+        type: Object,
+        default: () => ({})
+    },
     total_override_royalty: {
         type: Number,
         default: 0
@@ -627,6 +639,14 @@ const filterTxType = (txType) => {
 };
 
 const showTopUpModal = ref(false);
+
+const partnerDisplayLabel = computed(() => {
+    if (props.partner_label) return props.partner_label;
+    if (props.partner_type && props.partner_types?.[props.partner_type]?.label) {
+        return props.partner_types[props.partner_type].label;
+    }
+    return props.is_master ? 'Master Biller' : 'Mitra Reseller';
+});
 
 const effectiveMinDeposit = computed(() => {
     if (props.min_deposit !== undefined && props.min_deposit !== null) {
@@ -709,7 +729,7 @@ const submitTopUp = () => {
         Swal.fire({
             icon: 'warning',
             title: 'Nominal Ditolak',
-            text: `Minimal pengisian saldo untuk ${props.is_master ? 'Master Biller' : 'Mitra Loket'} adalah Rp ${effectiveMinDeposit.value.toLocaleString('id-ID')}.`,
+            text: `Minimal pengisian saldo untuk ${partnerDisplayLabel.value} adalah Rp ${effectiveMinDeposit.value.toLocaleString('id-ID')}.`,
         });
         return;
     }

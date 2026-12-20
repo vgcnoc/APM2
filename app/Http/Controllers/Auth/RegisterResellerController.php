@@ -43,13 +43,20 @@ class RegisterResellerController extends Controller
 
         $resellerEnabled = (bool) ((int) Setting::get('reseller_registration_enabled', '1'));
         $billerEnabled = (bool) ((int) Setting::get('biller_registration_enabled', '1'));
+        $vouchersFeatureEnabled = (bool) ((int) Setting::get('reseller_feature_vouchers_enabled', '0'));
+        $billingFeatureEnabled = (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1'));
         $minDepositRegular = ResellerDepositPolicy::getResellerMinDeposit();
+        $minDepositBillerRegular = ResellerDepositPolicy::getBillerRegularMinDeposit();
+        $minDepositBillerReseller = ResellerDepositPolicy::getBillerResellerMinDeposit();
         $minDepositMaster = ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $partnerTypes = ResellerDepositPolicy::getAllTypesConfig();
         $requireApproval = (bool) ((int) Setting::get('reseller_registration_require_approval', '1'));
         $termsText = ResellerDepositPolicy::syncTermsWithDeposits(
             Setting::get('reseller_registration_terms', null),
             $minDepositRegular,
-            $minDepositMaster
+            $minDepositMaster,
+            $minDepositBillerRegular,
+            $minDepositBillerReseller
         );
         $companyPhone = Setting::get('company_phone', '088976397034');
 
@@ -58,8 +65,11 @@ class RegisterResellerController extends Controller
             'defaultRefCode' => trim((string)$refCode),
             'resellerRegistrationEnabled' => $resellerEnabled,
             'billerRegistrationEnabled' => $billerEnabled,
+            'featureVouchersEnabled' => $vouchersFeatureEnabled,
+            'featureBillingEnabled' => $billingFeatureEnabled,
             'minDepositRegular' => $minDepositRegular,
             'minDepositMaster' => $minDepositMaster,
+            'partnerTypes' => $partnerTypes,
             'requireApproval' => $requireApproval,
             'termsText' => $termsText,
             'companyPhone' => $companyPhone,
@@ -83,6 +93,7 @@ class RegisterResellerController extends Controller
 
         $validated = $request->validate([
             'tier' => 'required|in:regular,master',
+            'partner_type' => 'nullable|in:reseller,biller,biller_reseller,master_biller',
             'master_referral_code' => 'nullable|string|max:30',
             'name' => 'required|string|max:255',
             'store_name' => 'nullable|string|max:255',
@@ -106,16 +117,47 @@ class RegisterResellerController extends Controller
             'terms.accepted' => 'Anda wajib menyetujui syarat & ketentuan kemitraan untuk melanjutkan pendaftaran.',
         ]);
 
+        // Tentukan kombinasi tier + izin fitur dari partner_type (jika dipilih) atau fallback ke setting global
+        $globalVouchers = (bool) ((int) Setting::get('reseller_feature_vouchers_enabled', '0'));
+        $globalBilling = (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1'));
+        $requestedPartnerType = $validated['partner_type'] ?? null;
+
+        if ($requestedPartnerType === ResellerDepositPolicy::TYPE_MASTER_BILLER || $validated['tier'] === 'master') {
+            $validated['tier'] = 'master';
+            $resolvedPartnerType = ResellerDepositPolicy::TYPE_MASTER_BILLER;
+            $canPayBills = true;
+            $canSellVouchers = $globalVouchers;
+        } elseif ($requestedPartnerType === ResellerDepositPolicy::TYPE_RESELLER) {
+            $validated['tier'] = 'regular';
+            $resolvedPartnerType = ResellerDepositPolicy::TYPE_RESELLER;
+            $canPayBills = false;
+            $canSellVouchers = true;
+        } elseif ($requestedPartnerType === ResellerDepositPolicy::TYPE_BILLER) {
+            $validated['tier'] = 'regular';
+            $resolvedPartnerType = ResellerDepositPolicy::TYPE_BILLER;
+            $canPayBills = true;
+            $canSellVouchers = false;
+        } elseif ($requestedPartnerType === ResellerDepositPolicy::TYPE_BILLER_RESELLER) {
+            $validated['tier'] = 'regular';
+            $resolvedPartnerType = ResellerDepositPolicy::TYPE_BILLER_RESELLER;
+            $canPayBills = true;
+            $canSellVouchers = true;
+        } else {
+            $canPayBills = $globalBilling;
+            $canSellVouchers = $globalVouchers;
+            $resolvedPartnerType = ResellerDepositPolicy::resolveTypeFromFlags($validated['tier'], $canPayBills, $canSellVouchers);
+        }
+
         // Validasi tier aktif
         if ($validated['tier'] === 'regular' && !$resellerEnabled) {
             throw ValidationException::withMessages([
-                'tier' => 'Pendaftaran mandiri Mitra Reseller (Voucher & Eceran) saat ini sedang dinonaktifkan oleh Admin.'
+                'tier' => 'Pendaftaran mandiri Mitra Reseller & Loket saat ini sedang dinonaktifkan oleh Admin.'
             ]);
         }
 
         if ($validated['tier'] === 'master' && !$billerEnabled) {
             throw ValidationException::withMessages([
-                'tier' => 'Pendaftaran mandiri Master Biller & Loket Pembayaran saat ini sedang dinonaktifkan oleh Admin.'
+                'tier' => 'Pendaftaran mandiri ' . ResellerDepositPolicy::getLabel(ResellerDepositPolicy::TYPE_MASTER_BILLER) . ' saat ini sedang dinonaktifkan oleh Admin.'
             ]);
         }
 
@@ -148,7 +190,7 @@ class RegisterResellerController extends Controller
         $user = null;
         $reseller = null;
 
-        DB::transaction(function () use ($validated, $parentId, $targetCompanyId, $requireApproval, &$user, &$reseller) {
+        DB::transaction(function () use ($validated, $parentId, $targetCompanyId, $requireApproval, $canSellVouchers, $canPayBills, &$user, &$reseller) {
             $displayName = !empty($validated['store_name']) 
                 ? "{$validated['name']} ({$validated['store_name']})" 
                 : $validated['name'];
@@ -176,9 +218,6 @@ class RegisterResellerController extends Controller
                 $resellerRole = Role::firstOrCreate(['company_id' => $targetCompanyId, 'name' => 'reseller', 'guard_name' => 'web']);
                 $user->assignRole($resellerRole);
             } catch (\Exception $e) {}
-
-            $canSellVouchers = (bool) ((int) Setting::get('reseller_feature_vouchers_enabled', '0'));
-            $canPayBills = (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1'));
 
             // 2. Buat Dompet Saldo Reseller (Murni Mitra, Tanpa Record Pelanggan / Customer)
             $storeName = trim((string) ($validated['store_name'] ?? ''));
@@ -212,9 +251,9 @@ class RegisterResellerController extends Controller
         });
 
         // 6. Alur respon berdasarkan kebijakan Persetujuan Admin
-        $minDeposit = ResellerDepositPolicy::getMinDepositForTier($validated['tier']);
+        $minDeposit = ResellerDepositPolicy::getMinDepositForType($resolvedPartnerType);
+        $partnerLabel = ResellerDepositPolicy::getLabel($resolvedPartnerType);
         if ($requireApproval) {
-
             $cleanAdminPhone = preg_replace('/[^0-9]/', '', (string) Setting::get('company_phone', '088976397034'));
             if (str_starts_with($cleanAdminPhone, '0')) {
                 $cleanAdminPhone = '62' . substr($cleanAdminPhone, 1);
@@ -233,7 +272,8 @@ class RegisterResellerController extends Controller
                 'email' => $validated['email'],
                 'phone' => $validated['phone'],
                 'tier' => $validated['tier'],
-                'tier_label' => $validated['tier'] === 'master' ? 'Master Biller & Loket Pembayaran' : 'Mitra Reseller (Voucher & Eceran)',
+                'partner_type' => $resolvedPartnerType,
+                'tier_label' => $partnerLabel,
                 'min_deposit' => $minDeposit,
                 'admin_phone' => $cleanAdminPhone,
             ]);
@@ -247,9 +287,9 @@ class RegisterResellerController extends Controller
 
         $formattedMinDeposit = number_format($minDeposit, 0, ',', '.');
         if ($reseller && $reseller->tier === 'master') {
-            $msg = "Selamat bergabung sebagai Master Biller & Distributor Wilayah! Kode Referral Anda: {$reseller->referral_code}. Silakan isi saldo modal (min. Rp {$formattedMinDeposit}) untuk mulai mendistribusikan saldo dan melayani loket.";
+            $msg = "Selamat bergabung sebagai {$partnerLabel}! Kode Referral Anda: {$reseller->referral_code}. Silakan isi saldo modal (min. Rp {$formattedMinDeposit}) untuk mulai mendistribusikan saldo dan melayani loket.";
         } else {
-            $msg = "Selamat bergabung sebagai Mitra Reseller Voucher & Loket Biller! Silakan isi saldo modal (min. Rp {$formattedMinDeposit}) untuk mulai melayani transaksi.";
+            $msg = "Selamat bergabung sebagai {$partnerLabel}! Silakan isi saldo modal (min. Rp {$formattedMinDeposit}) untuk mulai melayani transaksi.";
         }
 
         return redirect()->route('client-area.dashboard')->with('success', $msg);
@@ -275,6 +315,7 @@ class RegisterResellerController extends Controller
             'adminWhatsapp' => $cleanAdminPhone,
             'resellerMinDeposit' => ResellerDepositPolicy::getResellerMinDeposit(),
             'billerMinDeposit' => ResellerDepositPolicy::getMasterBillerMinDeposit(),
+            'partnerTypes' => ResellerDepositPolicy::getAllTypesConfig(),
         ]);
     }
 }
