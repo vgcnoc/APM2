@@ -62,6 +62,16 @@
                             <span>ID Card &amp; Surat Resmi</span>
                         </button>
                         <button
+                            v-if="official_credential"
+                            type="button"
+                            @click="openCredentialModal('banner')"
+                            class="bg-purple-50 hover:bg-purple-100 dark:bg-purple-500/15 dark:hover:bg-purple-500/25 border border-purple-200/80 dark:border-purple-500/30 text-purple-700 dark:text-purple-300 rounded-xl px-3.5 py-2.5 text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                            title="Preview & unduh Banner Spanduk Cetak Ultra-HD otomatis sesuai status & produk Anda"
+                        >
+                            <svg class="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            <span>Banner Spanduk</span>
+                        </button>
+                        <button
                             v-if="voucher_policy_notice?.enabled"
                             type="button"
                             @click="openVoucherPolicyModal"
@@ -2583,7 +2593,10 @@
                     @click="showCredentialModal = false"
                 ></div>
 
-                <div class="relative w-full max-w-4xl max-h-[93vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-700/80 flex flex-col overflow-hidden my-auto z-10 animate-fade-in-up">
+                <div
+                    class="relative w-full max-h-[93vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-700/80 flex flex-col overflow-hidden my-auto z-10 animate-fade-in-up transition-all"
+                    :class="credentialActiveTab === 'banner' ? 'max-w-6xl' : 'max-w-4xl'"
+                >
                     <!-- Top Accent Hairline -->
                     <div class="h-1.5 w-full bg-gradient-to-r from-purple-700 via-fuchsia-500 to-indigo-500 shrink-0"></div>
 
@@ -2608,7 +2621,7 @@
 
                         <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">
                             <!-- Tab Switcher -->
-                            <div class="inline-flex p-1 rounded-xl bg-white/10 border border-white/10">
+                            <div class="inline-flex flex-wrap p-1 rounded-xl bg-white/10 border border-white/10 gap-1">
                                 <button
                                     type="button"
                                     @click="credentialActiveTab = 'idcard'"
@@ -2624,6 +2637,14 @@
                                     :class="credentialActiveTab === 'letter' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-200 hover:text-white'"
                                 >
                                     📜 Surat Penunjukan
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="switchCredentialTab('banner')"
+                                    class="px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer"
+                                    :class="credentialActiveTab === 'banner' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-200 hover:text-white'"
+                                >
+                                    🪧 Banner Spanduk
                                 </button>
                             </div>
 
@@ -2838,7 +2859,7 @@
                         </div>
 
                         <!-- TAB 2: SURAT PENUNJUKAN MITRA RESMI (KOP SURAT ASLI A4) -->
-                        <div v-else class="overflow-x-auto pb-2">
+                        <div v-else-if="credentialActiveTab === 'letter'" class="overflow-x-auto pb-2">
                             <div class="relative w-[700px] h-[990px] mx-auto bg-white text-slate-900 rounded-xl border border-slate-300 shadow-xl overflow-hidden font-serif">
                                 <!-- Kop Surat Resmi Asli PT VIRUZS GLOBAL CONNECTION (Utuh Tanpa Perubahan) -->
                                 <img
@@ -2933,6 +2954,69 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- TAB 3: BANNER SPANDUK CETAK TOKO/KONTER OTOMATIS -->
+                        <div v-else class="space-y-4">
+                            <!-- Banner Specs & Auto-Sync Highlights -->
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-purple-200/80 dark:border-purple-500/30 shadow-2xs flex items-center gap-3">
+                                    <div class="w-9 h-9 rounded-xl bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 flex items-center justify-center font-black text-base shrink-0">
+                                        🏪
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Identitas &amp; Status Auto</div>
+                                        <div class="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                                            {{ official_credential.outlet_name }} • {{ official_credential.partner_label }}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-purple-200/80 dark:border-purple-500/30 shadow-2xs flex items-center gap-3">
+                                    <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center font-black text-base shrink-0">
+                                        🛍️
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Produk Ditampilkan Otomatis</div>
+                                        <div class="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                                            {{ bannerProductSummary }}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-purple-200/80 dark:border-purple-500/30 shadow-2xs flex items-center gap-3">
+                                    <div class="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center font-black text-base shrink-0">
+                                        🖨️
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Kualitas Siap Percetakan</div>
+                                        <div class="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                                            9000 × 3000 px (Rasio 3:1 • 300×100 cm)
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Live High-Res Banner Preview Frame -->
+                            <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700/80 p-3 sm:p-4 shadow-md">
+                                <div v-if="renderingPromoBanner && !promoBannerPreviewUrl" class="aspect-[3/1] w-full rounded-xl bg-purple-950/90 flex flex-col items-center justify-center text-white gap-2">
+                                    <svg class="w-7 h-7 animate-spin text-amber-400" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                    </svg>
+                                    <span class="text-xs font-bold text-purple-200">Merender preview banner resmi beresolusi tinggi...</span>
+                                </div>
+                                <img
+                                    v-else-if="promoBannerPreviewUrl"
+                                    :src="promoBannerPreviewUrl"
+                                    alt="Preview Banner Spanduk Mitra Resmi"
+                                    class="w-full h-auto rounded-xl shadow-lg border border-purple-200/60 dark:border-purple-700/50"
+                                />
+                            </div>
+
+                            <div class="p-3.5 rounded-2xl bg-purple-50/80 dark:bg-purple-950/40 border border-purple-200/80 dark:border-purple-500/30 text-xs text-purple-950 dark:text-purple-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <span>
+                                    <strong>Tips Cetak Percetakan:</strong> Gunakan tombol <strong>Download Cetak Ultra-HD (9000×3000 px JPG)</strong> untuk cetak spanduk ukuran <strong>3×1 meter</strong>, <strong>2×0,67 meter</strong>, atau <strong>1,5×0,5 meter</strong> tanpa pecah. Logo perusahaan, nama konter, harga voucher/paket, dan QR verifikasi sudah terpasang otomatis.
+                                </span>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Modal Footer -->
@@ -2948,7 +3032,7 @@
                                 <span>📥 {{ downloadingIdCard ? 'Memproses...' : 'Download ID Card (PNG)' }}</span>
                             </button>
                             <a
-                                v-else
+                                v-else-if="credentialActiveTab === 'letter'"
                                 :href="official_credential.print_letter_url"
                                 target="_blank"
                                 rel="noopener"
@@ -2956,6 +3040,24 @@
                             >
                                 <span>🖨️ Cetak / Simpan PDF (A4 Resmi)</span>
                             </a>
+                            <template v-else>
+                                <button
+                                    type="button"
+                                    @click="handleDownloadPromoBanner(2.5, 'image/jpeg')"
+                                    :disabled="downloadingPromoBanner"
+                                    class="px-4 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-purple-700 to-fuchsia-600 hover:from-purple-600 hover:to-fuchsia-500 text-white shadow-xs transition cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
+                                >
+                                    <span>🖨️ {{ downloadingPromoBanner ? 'Merender 9000×3000 px...' : 'Download Cetak Ultra-HD (9000×3000 JPG)' }}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="handleDownloadPromoBanner(1.5, 'image/png')"
+                                    :disabled="downloadingPromoBanner"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
+                                >
+                                    <span>📥 HD PNG (5400×1800)</span>
+                                </button>
+                            </template>
                             <button
                                 type="button"
                                 @click="copyVerifyUrl"
@@ -3238,6 +3340,7 @@ import { Head, useForm, Link, router, usePage } from '@inertiajs/vue3';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
 import { downloadAllTiersPoster } from '@/Utils/partnerBenefitPoster';
 import { downloadPartnerIdCardPng, generateQrDataUrl } from '@/Utils/partnerCredentialCard';
+import { downloadPartnerPromoBanner, renderPartnerPromoBanner } from '@/Utils/partnerPromoBanner';
 import VoucherRenewModal from '@/Components/VoucherRenewModal.vue';
 import Swal from 'sweetalert2';
 
@@ -3460,11 +3563,47 @@ const toggleBenefitBanner = () => {
     }
 };
 
-// ── ID Card Mitra Resmi & Surat Penunjukan Resmi ───────────────
+// ── ID Card Mitra Resmi, Surat Penunjukan & Banner Spanduk Cetak ─
 const showCredentialModal = ref(false);
 const credentialActiveTab = ref('idcard');
 const credentialQrDataUrl = ref('');
 const downloadingIdCard = ref(false);
+const promoBannerPreviewUrl = ref('');
+const renderingPromoBanner = ref(false);
+const downloadingPromoBanner = ref(false);
+
+const bannerProductSummary = computed(() => {
+    const promo = props.official_credential?.promo_banner || {};
+    const parts = [];
+    if (promo.can_sell_vouchers && Array.isArray(promo.vouchers) && promo.vouchers.length > 0) {
+        parts.push(`${promo.vouchers.length} Paket Voucher WiFi`);
+    }
+    if (promo.can_pay_bills) {
+        parts.push('Loket Bayar Tagihan');
+    }
+    if (Array.isArray(promo.packages) && promo.packages.length > 0) {
+        parts.push(`${promo.packages.length} Paket Fiber Rumah`);
+    }
+    return parts.length > 0 ? parts.join(' + ') : 'Produk & Layanan Resmi';
+});
+
+const ensurePromoBannerPreview = async () => {
+    if (promoBannerPreviewUrl.value || !props.official_credential || renderingPromoBanner.value) return;
+    renderingPromoBanner.value = true;
+    try {
+        const canvas = await renderPartnerPromoBanner(props.official_credential, 0.5);
+        promoBannerPreviewUrl.value = canvas.toDataURL('image/jpeg', 0.92);
+    } finally {
+        renderingPromoBanner.value = false;
+    }
+};
+
+const switchCredentialTab = async (tab) => {
+    credentialActiveTab.value = tab;
+    if (tab === 'banner') {
+        await ensurePromoBannerPreview();
+    }
+};
 
 const credentialInitials = computed(() => {
     const raw = String(props.official_credential?.full_name || 'M').trim();
@@ -3494,6 +3633,29 @@ const openCredentialModal = async (tab = 'idcard') => {
     showCredentialModal.value = true;
     if (!credentialQrDataUrl.value && props.official_credential?.verify_url) {
         credentialQrDataUrl.value = await generateQrDataUrl(props.official_credential.verify_url, 220);
+    }
+    if (tab === 'banner') {
+        await ensurePromoBannerPreview();
+    }
+};
+
+const handleDownloadPromoBanner = async (scale = 2.5, format = 'image/jpeg') => {
+    if (!props.official_credential || downloadingPromoBanner.value) return;
+    downloadingPromoBanner.value = true;
+    try {
+        await downloadPartnerPromoBanner(props.official_credential, scale, format);
+        Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'success',
+            title: scale >= 2.5
+                ? 'Banner Spanduk Ultra-HD (9000×3000 px) siap cetak berhasil diunduh!'
+                : 'Banner Spanduk HD PNG (5400×1800 px) berhasil diunduh!',
+            showConfirmButton: false,
+            timer: 3000,
+        });
+    } finally {
+        downloadingPromoBanner.value = false;
     }
 };
 

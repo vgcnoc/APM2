@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Reseller;
 use App\Models\Setting;
+use App\Models\VoucherProfile;
 
 /**
  * Kebijakan Terpusat Minimal Isi Saldo & Sebutan Status untuk 4 Jenis Akun Mitra:
@@ -917,6 +918,8 @@ class ResellerDepositPolicy
             ? trim((string) ($reseller->master->outlet_name ?: $reseller->master->customer?->name ?: $reseller->master->user?->name ?: ''))
             : '';
 
+        $promoBanner = self::buildPromoBannerProducts($reseller);
+
         return [
             'reseller_id' => $reseller->id,
             'partner_code' => $partnerCode,
@@ -943,6 +946,7 @@ class ResellerDepositPolicy
             'joined_date' => $joinedAt->locale('id')->translatedFormat('d F Y'),
             'issued_date' => now('Asia/Jakarta')->locale('id')->translatedFormat('d F Y'),
             'authorities' => $authorities,
+            'promo_banner' => $promoBanner,
             'company' => [
                 'name' => $companyName,
                 'address' => $companyAddress,
@@ -953,6 +957,103 @@ class ResellerDepositPolicy
                 'signer_name' => trim((string) Setting::get('company_director_name', 'Manajemen ' . $companyName)),
                 'signer_title' => trim((string) Setting::get('company_director_title', 'Pimpinan Operasional & Kemitraan')),
             ],
+        ];
+    }
+
+    /**
+     * Ubah format durasi MikroTik (3h, 30d, 1d12h, 30m, 1w) menjadi label Indonesia yang mudah dibaca.
+     */
+    public static function formatVoucherDurationLabel(?string $duration): string
+    {
+        $raw = strtolower(trim((string) $duration));
+        if ($raw === '') {
+            return '-';
+        }
+        if (VoucherProfile::isUnlimitedDuration($raw)) {
+            return 'Unlimited';
+        }
+
+        if (!preg_match_all('/(\d+)\s*([wdhm])/', $raw, $matches, PREG_SET_ORDER)) {
+            return strtoupper((string) $duration);
+        }
+
+        $units = ['w' => 'Minggu', 'd' => 'Hari', 'h' => 'Jam', 'm' => 'Menit'];
+        $parts = [];
+        foreach ($matches as $m) {
+            $parts[] = ((int) $m[1]) . ' ' . $units[$m[2]];
+        }
+
+        return implode(' ', $parts);
+    }
+
+    /**
+     * Daftar produk yang ditawarkan mitra untuk Banner Promosi (otomatis sesuai hak akses kemitraan).
+     *
+     * @return array<string, mixed>
+     */
+    public static function buildPromoBannerProducts(Reseller $reseller): array
+    {
+        $vouchers = [];
+        if ($reseller->canSellVouchers()) {
+            try {
+                $profiles = $reseller->user
+                    ? VoucherProfile::allowedForResellerUser($reseller->user)
+                    : VoucherProfile::query()->resellerSellable()->orderBy('price')->orderBy('name')->get();
+
+                foreach ($profiles->take(10) as $profile) {
+                    $vouchers[] = [
+                        'id' => $profile->id,
+                        'name' => trim((string) $profile->name),
+                        'duration_label' => self::formatVoucherDurationLabel($profile->duration),
+                        'price' => (int) round((float) $profile->price),
+                        'devices' => max(1, (int) ($profile->shared_users ?? 1)),
+                    ];
+                }
+            } catch (\Throwable $e) {
+                $vouchers = [];
+            }
+        }
+
+        $packages = [];
+        try {
+            $base = \App\Models\InternetPackage::withoutGlobalScopes()
+                ->where('is_active', true)
+                ->where('price', '>', 0);
+            if ($reseller->company_id) {
+                $scoped = (clone $base)->where('company_id', $reseller->company_id);
+                if ((clone $scoped)->exists()) {
+                    $base = $scoped;
+                }
+            }
+
+            $list = (clone $base)->where('is_visible_to_sales', true)
+                ->orderBy('speed_mbps')->orderBy('price')->limit(4)->get();
+            if ($list->isEmpty()) {
+                $list = (clone $base)->where('access_mode', 'pppoe')
+                    ->orderBy('speed_mbps')->orderBy('price')->limit(4)->get();
+            }
+
+            foreach ($list as $pkg) {
+                $packages[] = [
+                    'id' => $pkg->id,
+                    'name' => trim((string) $pkg->name),
+                    'speed_mbps' => (int) ($pkg->speed_mbps ?? 0),
+                    'price' => (int) $pkg->current_price,
+                    'normal_price' => (int) $pkg->price,
+                    'is_promo' => (bool) ($pkg->is_promo && $pkg->promo_price !== null && (int) $pkg->promo_price < (int) $pkg->price),
+                    'installation_fee' => (int) ($pkg->installation_fee ?? 0),
+                ];
+            }
+        } catch (\Throwable $e) {
+            $packages = [];
+        }
+
+        return [
+            'vouchers' => $vouchers,
+            'packages' => $packages,
+            'can_sell_vouchers' => $reseller->canSellVouchers(),
+            'can_pay_bills' => $reseller->canPayBills(),
+            'is_master' => $reseller->isMaster(),
         ];
     }
 }
