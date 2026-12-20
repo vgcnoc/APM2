@@ -182,7 +182,7 @@ class SpecialAttendanceController extends Controller
 
                 if ($yesterdayOpen) {
                     $yDeadline = AttendanceCalculatorService::resolveSpecialCheckoutDeadline($yesterday, $currentTeam);
-                    $autoLockCheckout = Setting::get('attendance_checkout_auto_lock', '1') === '1';
+                    $autoLockCheckout = Setting::forActiveCompany('attendance_checkout_auto_lock', '1') === '1';
                     if ($now->lessThanOrEqualTo($yDeadline) || (!$autoLockCheckout && $yDeadline->format('Y-m-d') === $today)) {
                         $todayAttendance = $yesterdayOpen;
                         $activeSpecialDate = $yesterday;
@@ -209,8 +209,8 @@ class SpecialAttendanceController extends Controller
             : $activeSpecialDeadline->format('H:i') . ' WIB';
 
         // Jendela Waktu Buka Absen Masuk (Batas Jam Masuk Lebih Awal / Early Clock-in Limit)
-        $clockInEarlyLimitEnabled = Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1';
-        $clockInEarlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
+        $clockInEarlyLimitEnabled = Setting::forActiveCompany('attendance_clock_in_early_limit_enabled', '1') === '1';
+        $clockInEarlyLimitMinutes = max(1, (int) Setting::forActiveCompany('attendance_clock_in_early_limit_minutes', 60));
         $canBypassEarlyLimit = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
 
         $clockInWindowInfo = null;
@@ -234,8 +234,8 @@ class SpecialAttendanceController extends Controller
         }
 
         // Jendela Waktu Buka Absen Pulang (Batas Jam Pulang Lebih Awal / Early Clock-Out Restriction)
-        $clockOutEarlyRestrictionEnabled = Setting::get('attendance_clock_out_early_restriction_enabled', '1') === '1';
-        $clockOutEarlyToleranceMinutes = (int) Setting::get('attendance_clock_out_early_tolerance_minutes', 0);
+        $clockOutEarlyRestrictionEnabled = Setting::forActiveCompany('attendance_clock_out_early_restriction_enabled', '1') === '1';
+        $clockOutEarlyToleranceMinutes = (int) Setting::forActiveCompany('attendance_clock_out_early_tolerance_minutes', 0);
         $clockOutWindowInfo = null;
         if ($currentTeam && !empty($currentTeam->end_time)) {
             $scheduledEnd = Carbon::parse($activeSpecialDate . ' ' . $currentTeam->end_time, 'Asia/Jakarta');
@@ -384,9 +384,9 @@ class SpecialAttendanceController extends Controller
             ->values();
 
         $rewardsConfig = [
-            'juara_1' => (int) Setting::get('attendance_reward_special_1', 200000),
-            'juara_2' => (int) Setting::get('attendance_reward_special_2', 150000),
-            'juara_3' => (int) Setting::get('attendance_reward_special_3', 100000),
+            'juara_1' => (int) Setting::forActiveCompany('attendance_reward_special_1', 200000),
+            'juara_2' => (int) Setting::forActiveCompany('attendance_reward_special_2', 150000),
+            'juara_3' => (int) Setting::forActiveCompany('attendance_reward_special_3', 100000),
         ];
 
         // 9. Potongan Tim Khusus & Tim Serbu (Tab 5 & 6)
@@ -587,8 +587,8 @@ class SpecialAttendanceController extends Controller
         }
 
         // Validasi Pembatasan Jam Masuk Lebih Awal (Kamera Menolak Jika Belum Jam Yang Ditentukan)
-        $earlyLimitEnabled = Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1';
-        $earlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
+        $earlyLimitEnabled = Setting::forActiveCompany('attendance_clock_in_early_limit_enabled', '1') === '1';
+        $earlyLimitMinutes = max(1, (int) Setting::forActiveCompany('attendance_clock_in_early_limit_minutes', 60));
         $canBypassEarlyLimit = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
 
         if ($earlyLimitEnabled && !$canBypassEarlyLimit && !empty($team->start_time)) {
@@ -726,7 +726,7 @@ class SpecialAttendanceController extends Controller
 
             if ($yesterdayOpen) {
                 $yDeadline = AttendanceCalculatorService::resolveSpecialCheckoutDeadline($yesterday, $team);
-                $autoLockCheckout = Setting::get('attendance_checkout_auto_lock', '1') === '1';
+                $autoLockCheckout = Setting::forActiveCompany('attendance_checkout_auto_lock', '1') === '1';
                 if ($now->lessThanOrEqualTo($yDeadline) || (!$autoLockCheckout && $yDeadline->format('Y-m-d') === $today)) {
                     $attendance = $yesterdayOpen;
                 }
@@ -752,7 +752,7 @@ class SpecialAttendanceController extends Controller
         $attDateStr = is_string($attendance->date) ? substr($attendance->date, 0, 10) : $attendance->date->format('Y-m-d');
 
         // Batas Waktu Terakhir Absen Pulang Tim Khusus
-        $autoLock = Setting::get('attendance_checkout_auto_lock', '1') === '1';
+        $autoLock = Setting::forActiveCompany('attendance_checkout_auto_lock', '1') === '1';
         if ($autoLock) {
             $deadlineCarbon = AttendanceCalculatorService::resolveSpecialCheckoutDeadline($attDateStr, $team);
             if ($now->greaterThan($deadlineCarbon)) {
@@ -780,8 +780,8 @@ class SpecialAttendanceController extends Controller
         }
 
         // Validasi Pembatasan Jam Absen Pulang Lebih Awal (Kamera & Server Menolak Jika Jam Belum Selesai)
-        $clockOutEarlyRestrictionEnabled = Setting::get('attendance_clock_out_early_restriction_enabled', '1') === '1';
-        $clockOutEarlyToleranceMinutes = (int) Setting::get('attendance_clock_out_early_tolerance_minutes', 0);
+        $clockOutEarlyRestrictionEnabled = Setting::forActiveCompany('attendance_clock_out_early_restriction_enabled', '1') === '1';
+        $clockOutEarlyToleranceMinutes = (int) Setting::forActiveCompany('attendance_clock_out_early_tolerance_minutes', 0);
         $canBypassEarlyLimit = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
 
         if ($clockOutEarlyRestrictionEnabled && !$canBypassEarlyLimit && !empty($team->end_time)) {
@@ -1101,7 +1101,7 @@ class SpecialAttendanceController extends Controller
         // 2. Sinkronkan Reward Absen Terbaik Tim Khusus secara kanonik (anti-dobel & lindungi payroll paid)
         $isMonthCompleted = Carbon::parse($month . '-01', 'Asia/Jakarta')->endOfMonth()->endOfDay()->isPast();
         $totalSyncedRewards = 0;
-        if ($isSyncAll && $isMonthCompleted && Setting::get('attendance_reward_special_team_enabled', '1') === '1') {
+        if ($isSyncAll && $isMonthCompleted && Setting::forActiveCompany('attendance_reward_special_team_enabled', '1') === '1') {
             $rewardRes = AttendanceCalculatorService::syncBestAttendanceRewardsToPayroll($month, 'special', null);
             $totalSyncedRewards = (int) ($rewardRes['synced_count'] ?? 0);
         }

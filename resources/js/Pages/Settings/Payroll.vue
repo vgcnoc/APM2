@@ -12,6 +12,9 @@
             </div>
 
             <!-- Header Title -->
+            <div v-if="$page.props.current_company && !$page.props.current_company.is_holding" class="bg-indigo-50 border border-indigo-200 text-indigo-900 px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between gap-3">
+                <span>🏢 Mode Multi-Company Aktif: Anda sedang mengatur Sistem Gaji &amp; Auto Transfer khusus untuk <strong class="font-black">{{ $page.props.current_company.brand_name || $page.props.current_company.name }}</strong> (terisolasi dari Holding Pusat).</span>
+            </div>
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">

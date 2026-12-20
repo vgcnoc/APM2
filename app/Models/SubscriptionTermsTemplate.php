@@ -67,11 +67,14 @@ class SubscriptionTermsTemplate extends Model
     {
         $customer->loadMissing(['package', 'areaModel']);
 
-        $companyName = Setting::get('company_name', config('app.name', 'PT VIRUZS GLOBAL CONNECTION'));
+        $custCompany = $customer->company_id ? Company::findSafe((int) $customer->company_id) : null;
+        $companyName = ($custCompany && !$custCompany->is_holding)
+            ? ($custCompany->brand_name ?: $custCompany->name)
+            : Setting::get('company_name', config('app.name', 'PT VIRUZS GLOBAL CONNECTION'));
         $packageName = $customer->package?->name ?? 'Paket Internet Standard';
         $packageSpeed = $customer->package?->speed_mbps ? ($customer->package->speed_mbps . ' Mbps') : ($customer->package?->speed ?? '-');
         $basePrice = (float) ($customer->base_amount ?: ($customer->package?->price ?? 0));
-        $globalTaxPpn = (float) Setting::get('tax_ppn', '0');
+        $globalTaxPpn = (float) Setting::forCompany($customer->company_id ?: null, 'tax_ppn', '0');
         $taxPpn = (float) ($customer->tax_ppn ?? $globalTaxPpn);
         $priceWithTax = $basePrice;
         if ($taxPpn > 0 && !in_array($customer->service_status, ['gratis', 'free_home'], true)) {

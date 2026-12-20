@@ -192,10 +192,10 @@ class AttendanceCalculatorService
             [$start, $end] = [$end->copy()->startOfDay(), $start->copy()->endOfDay()];
         }
 
-        $deadlineMode = Setting::get('attendance_checkout_deadline_mode', 'shift_relative');
+        $deadlineMode = Setting::forActiveCompany('attendance_checkout_deadline_mode', 'shift_relative');
         $cutoffTimeCalc = $deadlineMode === 'shift_relative'
             ? '23:30'
-            : self::normalizeTimeStr(Setting::get('attendance_checkout_deadline_time', '23:30'), '23:30');
+            : self::normalizeTimeStr(Setting::forActiveCompany('attendance_checkout_deadline_time', '23:30'), '23:30');
         $isTodayClosedCalc = $nowCalc->format('H:i') >= $cutoffTimeCalc;
 
         $containsToday = $today->between($start->copy()->startOfDay(), $end->copy()->endOfDay());
@@ -262,12 +262,12 @@ class AttendanceCalculatorService
         $isFutureMonth = $startOfMonth->isAfter($today->copy()->endOfMonth());
 
         $nowCalc = Carbon::now('Asia/Jakarta');
-        $deadlineMode = Setting::get('attendance_checkout_deadline_mode', 'shift_relative');
+        $deadlineMode = Setting::forActiveCompany('attendance_checkout_deadline_mode', 'shift_relative');
         // Pada mode shift_relative, jangan menutup hari kerja lebih awal di jam fixed (mis. 19:30)
         // karena shift sore/malam (15:00-23:00 / lintas hari) masih berlangsung.
         $cutoffTimeCalc = $deadlineMode === 'shift_relative'
             ? '23:30'
-            : self::normalizeTimeStr(Setting::get('attendance_checkout_deadline_time', '23:30'), '23:30');
+            : self::normalizeTimeStr(Setting::forActiveCompany('attendance_checkout_deadline_time', '23:30'), '23:30');
         $isTodayClosedCalc = $nowCalc->format('H:i') >= $cutoffTimeCalc;
 
         // Batas hari kerja yang telah selesai dievaluasi:
@@ -319,39 +319,39 @@ class AttendanceCalculatorService
      */
     public static function getAttendanceSettings(): array
     {
-        $latePenaltyMode = Setting::get('attendance_late_mode', Setting::get('attendance_late_penalty_mode', 'Per Kejadian'));
+        $latePenaltyMode = Setting::forActiveCompany('attendance_late_mode', Setting::forActiveCompany('attendance_late_penalty_mode', 'Per Kejadian'));
         $latePenaltyModeSlug = str_contains(strtolower($latePenaltyMode), 'menit') ? 'per_menit' : 'per_kejadian';
 
         return [
-            'late_enabled' => Setting::get('attendance_late_enabled', Setting::get('attendance_late_penalty_enabled', '1')) === '1',
+            'late_enabled' => Setting::forActiveCompany('attendance_late_enabled', Setting::forActiveCompany('attendance_late_penalty_enabled', '1')) === '1',
             'late_mode' => $latePenaltyModeSlug,
-            'late_fixed_amount' => (float) Setting::get('attendance_late_amount', 10000),
-            'late_per_minute_amount' => (float) Setting::get('attendance_late_per_minute_amount', Setting::get('attendance_late_penalty_per_minute', 1000)),
-            'late_tolerance_minutes' => (int) Setting::get('attendance_late_tolerance', 15),
+            'late_fixed_amount' => (float) Setting::forActiveCompany('attendance_late_amount', 10000),
+            'late_per_minute_amount' => (float) Setting::forActiveCompany('attendance_late_per_minute_amount', Setting::forActiveCompany('attendance_late_penalty_per_minute', 1000)),
+            'late_tolerance_minutes' => (int) Setting::forActiveCompany('attendance_late_tolerance', 15),
 
-            'missing_out_enabled' => Setting::get('attendance_missing_out_enabled', Setting::get('attendance_missing_out_penalty_enabled', '1')) === '1',
-            'missing_out_amount' => (float) Setting::get('attendance_missing_out_amount', 10000),
+            'missing_out_enabled' => Setting::forActiveCompany('attendance_missing_out_enabled', Setting::forActiveCompany('attendance_missing_out_penalty_enabled', '1')) === '1',
+            'missing_out_amount' => (float) Setting::forActiveCompany('attendance_missing_out_amount', 10000),
 
-            'early_leave_enabled' => Setting::get('attendance_early_leave_enabled', Setting::get('attendance_early_leave_penalty_enabled', '1')) === '1',
-            'early_leave_amount' => (float) Setting::get('attendance_early_leave_amount', 10000),
+            'early_leave_enabled' => Setting::forActiveCompany('attendance_early_leave_enabled', Setting::forActiveCompany('attendance_early_leave_penalty_enabled', '1')) === '1',
+            'early_leave_amount' => (float) Setting::forActiveCompany('attendance_early_leave_amount', 10000),
             'early_leave_tolerance' => self::resolveEarlyLeaveTolerance(),
 
-            'alpha_enabled' => Setting::get('attendance_alpha_enabled', Setting::get('attendance_alpha_penalty_enabled', '1')) === '1',
-            'alpha_amount' => (float) Setting::get('attendance_alpha_amount', 35000),
+            'alpha_enabled' => Setting::forActiveCompany('attendance_alpha_enabled', Setting::forActiveCompany('attendance_alpha_penalty_enabled', '1')) === '1',
+            'alpha_amount' => (float) Setting::forActiveCompany('attendance_alpha_amount', 35000),
 
-            'sick_no_cert_enabled' => Setting::get('attendance_sick_no_cert_enabled', '1') === '1',
-            'sick_no_cert_amount' => (float) Setting::get('attendance_sick_no_cert_amount', 20000),
+            'sick_no_cert_enabled' => Setting::forActiveCompany('attendance_sick_no_cert_enabled', '1') === '1',
+            'sick_no_cert_amount' => (float) Setting::forActiveCompany('attendance_sick_no_cert_amount', 20000),
 
-            'permit_enabled' => Setting::get('attendance_permit_enabled', '1') === '1',
-            'permit_amount' => (float) Setting::get('attendance_permit_amount', 25000),
+            'permit_enabled' => Setting::forActiveCompany('attendance_permit_enabled', '1') === '1',
+            'permit_amount' => (float) Setting::forActiveCompany('attendance_permit_amount', 25000),
 
-            'checkout_auto_lock' => Setting::get('attendance_checkout_auto_lock', '1') === '1',
-            'checkout_deadline_mode' => Setting::get('attendance_checkout_deadline_mode', 'shift_relative'),
-            'checkout_deadline_time' => self::normalizeTimeStr(Setting::get('attendance_checkout_deadline_time', '23:30'), '23:30'),
-            'checkout_deadline_hours' => max(1, (int) Setting::get('attendance_checkout_deadline_hours', 4)),
-            'checkout_min_work_hours' => max(0, (int) Setting::get('attendance_checkout_min_work_hours', 4)),
-            'special_deadline_time' => self::normalizeTimeStr(Setting::get('attendance_special_deadline_time', '23:30'), '23:30'),
-            'cron_enabled' => Setting::get('attendance_cron_enabled', '1') === '1',
+            'checkout_auto_lock' => Setting::forActiveCompany('attendance_checkout_auto_lock', '1') === '1',
+            'checkout_deadline_mode' => Setting::forActiveCompany('attendance_checkout_deadline_mode', 'shift_relative'),
+            'checkout_deadline_time' => self::normalizeTimeStr(Setting::forActiveCompany('attendance_checkout_deadline_time', '23:30'), '23:30'),
+            'checkout_deadline_hours' => max(1, (int) Setting::forActiveCompany('attendance_checkout_deadline_hours', 4)),
+            'checkout_min_work_hours' => max(0, (int) Setting::forActiveCompany('attendance_checkout_min_work_hours', 4)),
+            'special_deadline_time' => self::normalizeTimeStr(Setting::forActiveCompany('attendance_special_deadline_time', '23:30'), '23:30'),
+            'cron_enabled' => Setting::forActiveCompany('attendance_cron_enabled', '1') === '1',
         ];
     }
 
@@ -379,8 +379,8 @@ class AttendanceCalculatorService
      */
     public static function resolveEarlyLeaveTolerance(): int
     {
-        $checkoutTol = (int) Setting::get('attendance_checkout_early_tolerance', 15);
-        $deductionTol = (int) Setting::get('attendance_early_leave_tolerance', 0);
+        $checkoutTol = (int) Setting::forActiveCompany('attendance_checkout_early_tolerance', 15);
+        $deductionTol = (int) Setting::forActiveCompany('attendance_early_leave_tolerance', 0);
 
         return max(0, $deductionTol > 0 ? $deductionTol : $checkoutTol);
     }
@@ -435,7 +435,7 @@ class AttendanceCalculatorService
         }
 
         if ($earlyLimitMinutes === null) {
-            $earlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
+            $earlyLimitMinutes = max(1, (int) Setting::forActiveCompany('attendance_clock_in_early_limit_minutes', 60));
         }
 
         return $window['start']->copy()->subMinutes($earlyLimitMinutes);
@@ -460,11 +460,11 @@ class AttendanceCalculatorService
         $now = $now ? $now->copy()->setTimezone($tz) : Carbon::now($tz);
 
         if ($limitEnabled === null) {
-            $limitEnabled = Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1';
+            $limitEnabled = Setting::forActiveCompany('attendance_clock_in_early_limit_enabled', '1') === '1';
         }
 
         if ($earlyLimitMinutes === null) {
-            $earlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
+            $earlyLimitMinutes = max(1, (int) Setting::forActiveCompany('attendance_clock_in_early_limit_minutes', 60));
         }
 
         if (!$limitEnabled || !$shift || empty($shift->start_time)) {
@@ -539,11 +539,11 @@ class AttendanceCalculatorService
         $now = $now ? $now->copy()->setTimezone($tz) : Carbon::now($tz);
 
         if ($limitEnabled === null) {
-            $limitEnabled = Setting::get('attendance_clock_out_early_restriction_enabled', '1') === '1';
+            $limitEnabled = Setting::forActiveCompany('attendance_clock_out_early_restriction_enabled', '1') === '1';
         }
 
         if ($earlyToleranceMinutes === null) {
-            $earlyToleranceMinutes = (int) Setting::get('attendance_clock_out_early_tolerance_minutes', 0);
+            $earlyToleranceMinutes = (int) Setting::forActiveCompany('attendance_clock_out_early_tolerance_minutes', 0);
         }
 
         if (!$limitEnabled || !$shift || empty($shift->end_time)) {
@@ -687,12 +687,12 @@ class AttendanceCalculatorService
         string $tz = 'Asia/Jakarta'
     ): Carbon {
         $cleanDate = substr($dateStr, 0, 10);
-        $mode = $settings['checkout_deadline_mode'] ?? Setting::get('attendance_checkout_deadline_mode', 'shift_relative');
+        $mode = $settings['checkout_deadline_mode'] ?? Setting::forActiveCompany('attendance_checkout_deadline_mode', 'shift_relative');
         $deadlineTime = self::normalizeTimeStr(
-            $settings['checkout_deadline_time'] ?? Setting::get('attendance_checkout_deadline_time', '23:30'),
+            $settings['checkout_deadline_time'] ?? Setting::forActiveCompany('attendance_checkout_deadline_time', '23:30'),
             '23:30'
         );
-        $deadlineHours = max(1, (int) ($settings['checkout_deadline_hours'] ?? Setting::get('attendance_checkout_deadline_hours', 4)));
+        $deadlineHours = max(1, (int) ($settings['checkout_deadline_hours'] ?? Setting::forActiveCompany('attendance_checkout_deadline_hours', 4)));
 
         $baseStaticDeadline = Carbon::createFromFormat('Y-m-d H:i', "{$cleanDate} {$deadlineTime}", $tz)->endOfMinute();
 
@@ -788,10 +788,10 @@ class AttendanceCalculatorService
         string $tz = 'Asia/Jakarta'
     ): Carbon {
         $cleanDate = substr($dateStr, 0, 10);
-        $configuredSpecialTime = $specialDeadlineTime ?? Setting::get('attendance_special_deadline_time', null);
+        $configuredSpecialTime = $specialDeadlineTime ?? Setting::forActiveCompany('attendance_special_deadline_time', null);
         $hasExplicitSpecialDeadline = !empty($configuredSpecialTime);
         $deadlineTime = self::normalizeTimeStr(
-            $configuredSpecialTime ?: Setting::get('attendance_checkout_deadline_time', '23:30'),
+            $configuredSpecialTime ?: Setting::forActiveCompany('attendance_checkout_deadline_time', '23:30'),
             '23:30'
         );
 
@@ -805,8 +805,8 @@ class AttendanceCalculatorService
                 $teamEnd->addDay();
             }
 
-            $mode = Setting::get('attendance_checkout_deadline_mode', 'shift_relative');
-            $graceHours = max(1, (int) Setting::get('attendance_checkout_deadline_hours', 4));
+            $mode = Setting::forActiveCompany('attendance_checkout_deadline_mode', 'shift_relative');
+            $graceHours = max(1, (int) Setting::forActiveCompany('attendance_checkout_deadline_hours', 4));
             $shiftRelative = $teamEnd->copy()->addHours($graceHours)->endOfMinute();
 
             // Jika batas khusus Tim Khusus belum diatur secara eksplisit, ikuti mode shift_relative
@@ -1244,7 +1244,7 @@ class AttendanceCalculatorService
             if (!$isDinasOrLembur && !$isDispensated && empty($att->status) && $diffMinutes < 0) {
                 $lateTol = isset($resolvedShift->tolerance_minutes) && $resolvedShift->tolerance_minutes !== null
                     ? (int) $resolvedShift->tolerance_minutes
-                    : (int) Setting::get('attendance_late_tolerance', 15);
+                    : (int) Setting::forActiveCompany('attendance_late_tolerance', 15);
                 if (abs($diffMinutes) > $lateTol) {
                     $isLate = true;
                     $lateMinutes = max($lateMinutes, abs($diffMinutes));
@@ -1477,7 +1477,7 @@ class AttendanceCalculatorService
         //    - Izin & Sakit Tanpa Surat Dokter: -(Izin * 2.5) - (Sakit Tanpa Surat * 2.5)
         //      (Sakit dgn Surat Dokter & Cuti Resmi tetap 0 penalti)
         //    - Alpha / Mangkir: -(Alpha * 5.0)
-        $earlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
+        $earlyLimitMinutes = max(1, (int) Setting::forActiveCompany('attendance_clock_in_early_limit_minutes', 60));
         $punctualityScore = 0.0;
         if ($presents === 0) {
             $finalScore = 0;
@@ -1669,32 +1669,32 @@ class AttendanceCalculatorService
      */
     public static function getBestAttendanceRewardsConfig(): array
     {
-        $masterEnabled = Setting::get('attendance_reward_enabled', '1') === '1';
+        $masterEnabled = Setting::forActiveCompany('attendance_reward_enabled', '1') === '1';
         return [
             'enabled' => $masterEnabled,
-            'global_enabled' => $masterEnabled && Setting::get('attendance_reward_global_enabled', '1') === '1',
-            'branch_enabled' => $masterEnabled && Setting::get('attendance_reward_branch_enabled', '1') === '1',
-            'maintenance_enabled' => $masterEnabled && Setting::get('attendance_reward_maintenance_enabled', '1') === '1',
-            'special_team_enabled' => $masterEnabled && Setting::get('attendance_reward_special_team_enabled', '1') === '1',
+            'global_enabled' => $masterEnabled && Setting::forActiveCompany('attendance_reward_global_enabled', '1') === '1',
+            'branch_enabled' => $masterEnabled && Setting::forActiveCompany('attendance_reward_branch_enabled', '1') === '1',
+            'maintenance_enabled' => $masterEnabled && Setting::forActiveCompany('attendance_reward_maintenance_enabled', '1') === '1',
+            'special_team_enabled' => $masterEnabled && Setting::forActiveCompany('attendance_reward_special_team_enabled', '1') === '1',
             'global' => [
-                1 => (float) Setting::get('attendance_reward_global_1', 200000),
-                2 => (float) Setting::get('attendance_reward_global_2', 150000),
-                3 => (float) Setting::get('attendance_reward_global_3', 100000),
+                1 => (float) Setting::forActiveCompany('attendance_reward_global_1', 200000),
+                2 => (float) Setting::forActiveCompany('attendance_reward_global_2', 150000),
+                3 => (float) Setting::forActiveCompany('attendance_reward_global_3', 100000),
             ],
             'branch' => [
-                1 => (float) Setting::get('attendance_reward_branch_1', 200000),
-                2 => (float) Setting::get('attendance_reward_branch_2', 150000),
-                3 => (float) Setting::get('attendance_reward_branch_3', 100000),
+                1 => (float) Setting::forActiveCompany('attendance_reward_branch_1', 200000),
+                2 => (float) Setting::forActiveCompany('attendance_reward_branch_2', 150000),
+                3 => (float) Setting::forActiveCompany('attendance_reward_branch_3', 100000),
             ],
             'maintenance' => [
-                1 => (float) Setting::get('attendance_reward_maint_1', 200000),
-                2 => (float) Setting::get('attendance_reward_maint_2', 150000),
-                3 => (float) Setting::get('attendance_reward_maint_3', 100000),
+                1 => (float) Setting::forActiveCompany('attendance_reward_maint_1', 200000),
+                2 => (float) Setting::forActiveCompany('attendance_reward_maint_2', 150000),
+                3 => (float) Setting::forActiveCompany('attendance_reward_maint_3', 100000),
             ],
             'special' => [
-                1 => (float) Setting::get('attendance_reward_special_1', 200000),
-                2 => (float) Setting::get('attendance_reward_special_2', 150000),
-                3 => (float) Setting::get('attendance_reward_special_3', 100000),
+                1 => (float) Setting::forActiveCompany('attendance_reward_special_1', 200000),
+                2 => (float) Setting::forActiveCompany('attendance_reward_special_2', 150000),
+                3 => (float) Setting::forActiveCompany('attendance_reward_special_3', 100000),
             ],
         ];
     }
@@ -1945,8 +1945,8 @@ class AttendanceCalculatorService
         $monthStart = Carbon::parse($month . '-01', $tz)->startOfMonth()->format('Y-m-d');
         $monthEnd = Carbon::parse($month . '-01', $tz)->endOfMonth()->format('Y-m-d');
 
-        $clockInEarlyLimitEnabled = Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1';
-        $clockInEarlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
+        $clockInEarlyLimitEnabled = Setting::forActiveCompany('attendance_clock_in_early_limit_enabled', '1') === '1';
+        $clockInEarlyLimitMinutes = max(1, (int) Setting::forActiveCompany('attendance_clock_in_early_limit_minutes', 60));
 
         $allSpecialTeamMembers = SpecialTeamMember::with(['employee', 'team'])
             ->whereHas('team', fn($q) => $q->where('is_active', true))
@@ -2764,7 +2764,7 @@ class AttendanceCalculatorService
      */
     public static function syncMonthlyToPayroll(string $month, ?array $overrideSettings = null): array
     {
-        $startTrackingPeriod = Setting::get('attendance_payroll_start_period', '2026-11');
+        $startTrackingPeriod = Setting::forActiveCompany('attendance_payroll_start_period', '2026-11');
         if ($month < $startTrackingPeriod) {
             // Sebelum periode absensi resmi aktif, bersihkan seluruh potongan penalti absensi otomatis
             $parsedDate = Carbon::parse($month . '-01');

@@ -26,7 +26,7 @@ class DuitkuDisbursementService
      */
     public function isEnabled(): bool
     {
-        return Setting::get('duitku_disbursement_enabled', '0') === '1';
+        return Setting::ownForActiveCompany('duitku_disbursement_enabled', '0') === '1';
     }
 
     /**
@@ -34,7 +34,7 @@ class DuitkuDisbursementService
      */
     public function getMerchantCode(): ?string
     {
-        return Setting::get('duitku_merchant_code', Setting::get('duitku_merchant_id'));
+        return Setting::ownForActiveCompany('duitku_merchant_code', Setting::ownForActiveCompany('duitku_merchant_id'));
     }
 
     /**
@@ -42,7 +42,7 @@ class DuitkuDisbursementService
      */
     public function getApiKey(): ?string
     {
-        return Setting::get('duitku_disbursement_api_key', Setting::get('duitku_api_key'));
+        return Setting::ownForActiveCompany('duitku_disbursement_api_key', Setting::ownForActiveCompany('duitku_api_key'));
     }
 
     /**
@@ -50,7 +50,7 @@ class DuitkuDisbursementService
      */
     public function getEnvironment(): string
     {
-        return Setting::get('duitku_disbursement_environment', Setting::get('duitku_environment', 'sandbox'));
+        return Setting::ownForActiveCompany('duitku_disbursement_environment', Setting::ownForActiveCompany('duitku_environment', 'sandbox')) ?: 'sandbox';
     }
 
     /**
@@ -71,7 +71,7 @@ class DuitkuDisbursementService
             'has_api_key' => $isKeySet,
             'api_key_masked' => $maskedKey,
             'environment' => $env,
-            'auto_disburse' => Setting::get('duitku_auto_disburse_on_approve', '0') === '1',
+            'auto_disburse' => Setting::ownForActiveCompany('duitku_auto_disburse_on_approve', '0') === '1',
         ];
     }
 

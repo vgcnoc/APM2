@@ -94,21 +94,21 @@ class PayrollController extends Controller
     public static function calculateBpjs(User $user, float $baseSalary): array
     {
         $settings = [
-            'bpjs_kesehatan_employee_pct' => (float) Setting::get('bpjs_kesehatan_employee_pct', 1.0),
-            'bpjs_kesehatan_company_pct' => (float) Setting::get('bpjs_kesehatan_company_pct', 4.0),
-            'bpjs_tk_jht_employee_pct' => (float) Setting::get('bpjs_tk_jht_employee_pct', 2.0),
-            'bpjs_tk_jht_company_pct' => (float) Setting::get('bpjs_tk_jht_company_pct', 3.7),
-            'bpjs_tk_jp_employee_pct' => (float) Setting::get('bpjs_tk_jp_employee_pct', 1.0),
-            'bpjs_tk_jp_company_pct' => (float) Setting::get('bpjs_tk_jp_company_pct', 2.0),
-            'bpjs_tk_jkk_company_pct' => (float) Setting::get('bpjs_tk_jkk_company_pct', 0.24),
-            'bpjs_tk_jkm_company_pct' => (float) Setting::get('bpjs_tk_jkm_company_pct', 0.30),
+            'bpjs_kesehatan_employee_pct' => (float) Setting::forActiveCompany('bpjs_kesehatan_employee_pct', 1.0),
+            'bpjs_kesehatan_company_pct' => (float) Setting::forActiveCompany('bpjs_kesehatan_company_pct', 4.0),
+            'bpjs_tk_jht_employee_pct' => (float) Setting::forActiveCompany('bpjs_tk_jht_employee_pct', 2.0),
+            'bpjs_tk_jht_company_pct' => (float) Setting::forActiveCompany('bpjs_tk_jht_company_pct', 3.7),
+            'bpjs_tk_jp_employee_pct' => (float) Setting::forActiveCompany('bpjs_tk_jp_employee_pct', 1.0),
+            'bpjs_tk_jp_company_pct' => (float) Setting::forActiveCompany('bpjs_tk_jp_company_pct', 2.0),
+            'bpjs_tk_jkk_company_pct' => (float) Setting::forActiveCompany('bpjs_tk_jkk_company_pct', 0.24),
+            'bpjs_tk_jkm_company_pct' => (float) Setting::forActiveCompany('bpjs_tk_jkm_company_pct', 0.30),
         ];
 
         // 1. BPJS Kesehatan (Batas atas upah: 12.000.000 jika disetel)
         $kesehatanEmployee = 0;
         $kesehatanCompany = 0;
         if ($user->bpjs_kesehatan && $baseSalary > 0) {
-            $capKesehatan = (float) Setting::get('bpjs_cap_kesehatan', 12000000);
+            $capKesehatan = (float) Setting::forActiveCompany('bpjs_cap_kesehatan', 12000000);
             $wageKesehatan = ($capKesehatan > 0) ? min($baseSalary, $capKesehatan) : $baseSalary;
             $kesehatanEmployee = round(($settings['bpjs_kesehatan_employee_pct'] / 100) * $wageKesehatan);
             $kesehatanCompany = round(($settings['bpjs_kesehatan_company_pct'] / 100) * $wageKesehatan);
@@ -128,7 +128,7 @@ class PayrollController extends Controller
             $tkJhtCompany = round(($settings['bpjs_tk_jht_company_pct'] / 100) * $baseSalary);
 
             // JP: 1% Karyawan, 2% Perusahaan (Batas atas upah JP: 10.042.300)
-            $capJp = (float) Setting::get('bpjs_cap_jp', 10042300);
+            $capJp = (float) Setting::forActiveCompany('bpjs_cap_jp', 10042300);
             $wageJp = ($capJp > 0) ? min($baseSalary, $capJp) : $baseSalary;
             $tkJpEmployee = round(($settings['bpjs_tk_jp_employee_pct'] / 100) * $wageJp);
             $tkJpCompany = round(($settings['bpjs_tk_jp_company_pct'] / 100) * $wageJp);
@@ -182,16 +182,16 @@ class PayrollController extends Controller
         }
         
         // Pengaturan Tanggal Pencairan & Tarif BPJS
-        $disbursementDate = Setting::get('payroll_disbursement_date', Setting::get('payroll_payment_date', '13'));
+        $disbursementDate = Setting::forActiveCompany('payroll_disbursement_date', Setting::forActiveCompany('payroll_payment_date', '13'));
         $bpjsSettings = [
-            'bpjs_kesehatan_employee_pct' => (float) Setting::get('bpjs_kesehatan_employee_pct', 1.0),
-            'bpjs_kesehatan_company_pct' => (float) Setting::get('bpjs_kesehatan_company_pct', 4.0),
-            'bpjs_tk_jht_employee_pct' => (float) Setting::get('bpjs_tk_jht_employee_pct', 2.0),
-            'bpjs_tk_jht_company_pct' => (float) Setting::get('bpjs_tk_jht_company_pct', 3.7),
-            'bpjs_tk_jp_employee_pct' => (float) Setting::get('bpjs_tk_jp_employee_pct', 1.0),
-            'bpjs_tk_jp_company_pct' => (float) Setting::get('bpjs_tk_jp_company_pct', 2.0),
-            'bpjs_tk_jkk_company_pct' => (float) Setting::get('bpjs_tk_jkk_company_pct', 0.24),
-            'bpjs_tk_jkm_company_pct' => (float) Setting::get('bpjs_tk_jkm_company_pct', 0.30),
+            'bpjs_kesehatan_employee_pct' => (float) Setting::forActiveCompany('bpjs_kesehatan_employee_pct', 1.0),
+            'bpjs_kesehatan_company_pct' => (float) Setting::forActiveCompany('bpjs_kesehatan_company_pct', 4.0),
+            'bpjs_tk_jht_employee_pct' => (float) Setting::forActiveCompany('bpjs_tk_jht_employee_pct', 2.0),
+            'bpjs_tk_jht_company_pct' => (float) Setting::forActiveCompany('bpjs_tk_jht_company_pct', 3.7),
+            'bpjs_tk_jp_employee_pct' => (float) Setting::forActiveCompany('bpjs_tk_jp_employee_pct', 1.0),
+            'bpjs_tk_jp_company_pct' => (float) Setting::forActiveCompany('bpjs_tk_jp_company_pct', 2.0),
+            'bpjs_tk_jkk_company_pct' => (float) Setting::forActiveCompany('bpjs_tk_jkk_company_pct', 0.24),
+            'bpjs_tk_jkm_company_pct' => (float) Setting::forActiveCompany('bpjs_tk_jkm_company_pct', 0.30),
         ];
 
         $recapBpjs = [
@@ -448,7 +448,7 @@ class PayrollController extends Controller
         $flipService = new \App\Services\FlipDisbursementService();
         $duitkuService = new \App\Services\DuitkuDisbursementService();
 
-        $activeProvider = Setting::get('active_disbursement_provider', 'none');
+        $activeProvider = Setting::ownForActiveCompany('active_disbursement_provider', 'none') ?: 'none';
         if ($activeProvider === 'none') {
             if ($flipService->isEnabled()) {
                 $activeProvider = 'flip';
@@ -505,60 +505,60 @@ class PayrollController extends Controller
         ]);
 
         if ($request->has('disbursement_date')) {
-            Setting::set('payroll_disbursement_date', $request->disbursement_date);
-            Setting::set('payroll_payment_date', $request->disbursement_date);
+            Setting::setForActiveCompany('payroll_disbursement_date', $request->disbursement_date);
+            Setting::setForActiveCompany('payroll_payment_date', $request->disbursement_date);
         }
         if ($request->has('bpjs_kesehatan_employee_pct')) {
-            Setting::set('bpjs_kesehatan_employee_pct', $request->bpjs_kesehatan_employee_pct);
+            Setting::setForActiveCompany('bpjs_kesehatan_employee_pct', $request->bpjs_kesehatan_employee_pct);
         }
         if ($request->has('bpjs_kesehatan_company_pct')) {
-            Setting::set('bpjs_kesehatan_company_pct', $request->bpjs_kesehatan_company_pct);
+            Setting::setForActiveCompany('bpjs_kesehatan_company_pct', $request->bpjs_kesehatan_company_pct);
         }
         if ($request->has('bpjs_tk_jht_employee_pct')) {
-            Setting::set('bpjs_tk_jht_employee_pct', $request->bpjs_tk_jht_employee_pct);
+            Setting::setForActiveCompany('bpjs_tk_jht_employee_pct', $request->bpjs_tk_jht_employee_pct);
         }
         if ($request->has('bpjs_tk_jht_company_pct')) {
-            Setting::set('bpjs_tk_jht_company_pct', $request->bpjs_tk_jht_company_pct);
+            Setting::setForActiveCompany('bpjs_tk_jht_company_pct', $request->bpjs_tk_jht_company_pct);
         }
         if ($request->has('bpjs_tk_jp_employee_pct')) {
-            Setting::set('bpjs_tk_jp_employee_pct', $request->bpjs_tk_jp_employee_pct);
+            Setting::setForActiveCompany('bpjs_tk_jp_employee_pct', $request->bpjs_tk_jp_employee_pct);
         }
         if ($request->has('bpjs_tk_jp_company_pct')) {
-            Setting::set('bpjs_tk_jp_company_pct', $request->bpjs_tk_jp_company_pct);
+            Setting::setForActiveCompany('bpjs_tk_jp_company_pct', $request->bpjs_tk_jp_company_pct);
         }
         if ($request->has('bpjs_tk_jkk_company_pct')) {
-            Setting::set('bpjs_tk_jkk_company_pct', $request->bpjs_tk_jkk_company_pct);
+            Setting::setForActiveCompany('bpjs_tk_jkk_company_pct', $request->bpjs_tk_jkk_company_pct);
         }
         if ($request->has('bpjs_tk_jkm_company_pct')) {
-            Setting::set('bpjs_tk_jkm_company_pct', $request->bpjs_tk_jkm_company_pct);
+            Setting::setForActiveCompany('bpjs_tk_jkm_company_pct', $request->bpjs_tk_jkm_company_pct);
         }
 
-        // Xendit & Duitku Auto Transfer Settings (hanya Super Admin Holding)
-        if ($authUser->isSuperAdmin()) {
+        // Xendit & Duitku Auto Transfer Settings (Super Admin Holding atau pemilik izin Pengaturan Payroll)
+        if ($authUser->isSuperAdmin() || $authUser->can('menu_settings_payroll')) {
             if ($request->has('xendit_disbursement_enabled')) {
-                Setting::set('xendit_disbursement_enabled', $request->boolean('xendit_disbursement_enabled') ? '1' : '0');
+                Setting::setForActiveCompany('xendit_disbursement_enabled', $request->boolean('xendit_disbursement_enabled') ? '1' : '0');
             }
             if ($request->has('xendit_secret_key')) {
-                Setting::set('xendit_secret_key', $request->xendit_secret_key ?? '');
+                Setting::setForActiveCompany('xendit_secret_key', $request->xendit_secret_key ?? '');
             }
             if ($request->has('xendit_webhook_token')) {
-                Setting::set('xendit_webhook_token', $request->xendit_webhook_token ?? '');
+                Setting::setForActiveCompany('xendit_webhook_token', $request->xendit_webhook_token ?? '');
             }
             if ($request->has('xendit_auto_disburse_on_approve')) {
-                Setting::set('xendit_auto_disburse_on_approve', $request->boolean('xendit_auto_disburse_on_approve') ? '1' : '0');
+                Setting::setForActiveCompany('xendit_auto_disburse_on_approve', $request->boolean('xendit_auto_disburse_on_approve') ? '1' : '0');
             }
 
             if ($request->has('duitku_disbursement_enabled')) {
-                Setting::set('duitku_disbursement_enabled', $request->boolean('duitku_disbursement_enabled') ? '1' : '0');
+                Setting::setForActiveCompany('duitku_disbursement_enabled', $request->boolean('duitku_disbursement_enabled') ? '1' : '0');
             }
             if ($request->has('duitku_merchant_code')) {
-                Setting::set('duitku_merchant_code', $request->duitku_merchant_code ?? '');
+                Setting::setForActiveCompany('duitku_merchant_code', $request->duitku_merchant_code ?? '');
             }
             if ($request->has('duitku_api_key')) {
-                Setting::set('duitku_disbursement_api_key', $request->duitku_api_key ?? '');
+                Setting::setForActiveCompany('duitku_disbursement_api_key', $request->duitku_api_key ?? '');
             }
             if ($request->has('duitku_auto_disburse_on_approve')) {
-                Setting::set('duitku_auto_disburse_on_approve', $request->boolean('duitku_auto_disburse_on_approve') ? '1' : '0');
+                Setting::setForActiveCompany('duitku_auto_disburse_on_approve', $request->boolean('duitku_auto_disburse_on_approve') ? '1' : '0');
             }
         }
 
@@ -908,7 +908,7 @@ class PayrollController extends Controller
             $xenditService = new \App\Services\XenditDisbursementService();
             $duitkuService = new \App\Services\DuitkuDisbursementService();
 
-            $activeProvider = Setting::get('active_disbursement_provider', 'none');
+            $activeProvider = Setting::ownForActiveCompany('active_disbursement_provider', 'none') ?: 'none';
             $requestedProvider = $request->input('provider');
             if ($request->boolean('use_flip')) $requestedProvider = 'flip';
             if ($request->boolean('use_xendit')) $requestedProvider = 'xendit';
@@ -918,7 +918,7 @@ class PayrollController extends Controller
             $autoDisburseMsg = '';
 
             if ($provider === 'flip' && $netSalary > 0) {
-                $shouldDisburseFlip = $request->boolean('use_flip') || ($flipService->isEnabled() && Setting::get('flip_auto_disburse_on_approve') === '1') || $request->filled('provider');
+                $shouldDisburseFlip = $request->boolean('use_flip') || ($flipService->isEnabled() && Setting::ownForActiveCompany('flip_auto_disburse_on_approve') === '1') || $request->filled('provider');
                 if ($shouldDisburseFlip && $flipService->isEnabled()) {
                     $flipResult = $flipService->disbursePayroll(
                         $payroll,
@@ -935,7 +935,7 @@ class PayrollController extends Controller
                     $autoDisburseMsg = " | Auto Transfer Flip Berhasil ({$flipResult['disbursement_status']}) Ref ID: {$flipResult['disbursement_id']}";
                 }
             } elseif ($provider === 'xendit' && $netSalary > 0) {
-                $shouldDisburseXendit = $request->boolean('use_xendit') || ($xenditService->isEnabled() && Setting::get('xendit_auto_disburse_on_approve') === '1') || $request->filled('provider');
+                $shouldDisburseXendit = $request->boolean('use_xendit') || ($xenditService->isEnabled() && Setting::ownForActiveCompany('xendit_auto_disburse_on_approve') === '1') || $request->filled('provider');
                 if ($shouldDisburseXendit && $xenditService->isEnabled()) {
                     $xenditResult = $xenditService->disbursePayroll(
                         $payroll,
@@ -952,7 +952,7 @@ class PayrollController extends Controller
                     $autoDisburseMsg = " | Auto Transfer Xendit Berhasil ({$xenditResult['disbursement_status']}) Ref: {$xenditResult['disbursement_id']}";
                 }
             } elseif ($provider === 'duitku' && $netSalary > 0) {
-                $shouldDisburseDuitku = $request->boolean('use_duitku') || ($duitkuService->isEnabled() && Setting::get('duitku_auto_disburse_on_approve') === '1') || $request->filled('provider');
+                $shouldDisburseDuitku = $request->boolean('use_duitku') || ($duitkuService->isEnabled() && Setting::ownForActiveCompany('duitku_auto_disburse_on_approve') === '1') || $request->filled('provider');
                 if ($shouldDisburseDuitku && $duitkuService->isEnabled()) {
                     $duitkuResult = $duitkuService->disbursePayroll(
                         $payroll,
@@ -1030,7 +1030,7 @@ class PayrollController extends Controller
         $xenditService = new \App\Services\XenditDisbursementService();
         $duitkuService = new \App\Services\DuitkuDisbursementService();
 
-        $activeProvider = Setting::get('active_disbursement_provider', 'none');
+        $activeProvider = Setting::ownForActiveCompany('active_disbursement_provider', 'none') ?: 'none';
         $requestedProvider = $request->input('provider');
         if ($request->boolean('use_flip')) $requestedProvider = 'flip';
         if ($request->boolean('use_xendit')) $requestedProvider = 'xendit';
@@ -1038,9 +1038,9 @@ class PayrollController extends Controller
 
         $provider = $requestedProvider ?: $activeProvider;
 
-        $shouldUseFlip = ($provider === 'flip') && ($request->boolean('use_flip') || ($flipService->isEnabled() && Setting::get('flip_auto_disburse_on_approve') === '1') || $request->filled('provider'));
-        $shouldUseXendit = ($provider === 'xendit') && ($request->boolean('use_xendit') || ($xenditService->isEnabled() && Setting::get('xendit_auto_disburse_on_approve') === '1') || $request->filled('provider'));
-        $shouldUseDuitku = ($provider === 'duitku') && ($request->boolean('use_duitku') || ($duitkuService->isEnabled() && Setting::get('duitku_auto_disburse_on_approve') === '1') || $request->filled('provider'));
+        $shouldUseFlip = ($provider === 'flip') && ($request->boolean('use_flip') || ($flipService->isEnabled() && Setting::ownForActiveCompany('flip_auto_disburse_on_approve') === '1') || $request->filled('provider'));
+        $shouldUseXendit = ($provider === 'xendit') && ($request->boolean('use_xendit') || ($xenditService->isEnabled() && Setting::ownForActiveCompany('xendit_auto_disburse_on_approve') === '1') || $request->filled('provider'));
+        $shouldUseDuitku = ($provider === 'duitku') && ($request->boolean('use_duitku') || ($duitkuService->isEnabled() && Setting::ownForActiveCompany('duitku_auto_disburse_on_approve') === '1') || $request->filled('provider'));
 
         $transferredCount = 0;
         $transferErrors = [];

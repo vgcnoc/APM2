@@ -26,7 +26,7 @@ class FlipDisbursementService
      */
     public function isEnabled(): bool
     {
-        return Setting::get('flip_disbursement_enabled', '0') === '1';
+        return Setting::ownForActiveCompany('flip_disbursement_enabled', '0') === '1';
     }
 
     /**
@@ -34,7 +34,7 @@ class FlipDisbursementService
      */
     public function getSecretKey(): ?string
     {
-        return Setting::get('flip_secret_key');
+        return Setting::ownForActiveCompany('flip_secret_key');
     }
 
     /**
@@ -42,7 +42,7 @@ class FlipDisbursementService
      */
     public function getValidationToken(): ?string
     {
-        return Setting::get('flip_validation_token');
+        return Setting::ownForActiveCompany('flip_validation_token');
     }
 
     /**
@@ -50,7 +50,7 @@ class FlipDisbursementService
      */
     public function getEnvironment(): string
     {
-        return Setting::get('flip_environment', 'sandbox');
+        return Setting::ownForActiveCompany('flip_environment', 'sandbox') ?: 'sandbox';
     }
 
     /**
@@ -69,7 +69,7 @@ class FlipDisbursementService
             'secret_key_masked' => $maskedKey,
             'environment' => $env,
             'has_validation_token' => !empty($this->getValidationToken()),
-            'auto_disburse' => Setting::get('flip_auto_disburse_on_approve', '0') === '1',
+            'auto_disburse' => Setting::ownForActiveCompany('flip_auto_disburse_on_approve', '0') === '1',
         ];
     }
 

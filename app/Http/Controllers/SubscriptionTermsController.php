@@ -36,11 +36,16 @@ class SubscriptionTermsController extends Controller
         $allTemplates = SubscriptionTermsTemplate::with(['creator:id,name', 'updater:id,name'])->get();
         $tokens = SubscriptionTermsTemplate::getSupportedTokens();
 
+        $activeCompany = \App\Models\Company::resolveActiveCompany();
+        $resolvedCompanyName = ($activeCompany && !$activeCompany->is_holding)
+            ? ($activeCompany->brand_name ?: $activeCompany->name)
+            : Setting::get('company_name', config('app.name', 'Vizbill ISP'));
+
         return Inertia::render('Settings/TermsConditions', [
             'currentTemplate' => $template,
             'allTemplates' => $allTemplates,
             'tokens' => $tokens,
-            'companyName' => Setting::get('company_name', config('app.name', 'Vizbill ISP')),
+            'companyName' => $resolvedCompanyName,
         ]);
     }
 

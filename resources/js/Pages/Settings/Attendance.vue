@@ -2,6 +2,9 @@
     <AppLayout title="Pengaturan Absensi">
         <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 space-y-6">
             <!-- TOP HEADER SECTION -->
+            <div v-if="$page.props.current_company && !$page.props.current_company.is_holding" class="bg-indigo-50 border border-indigo-200 text-indigo-900 px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between gap-3">
+                <span>🏢 Mode Multi-Company Aktif: Anda sedang mengatur Peraturan, Penalti &amp; Reward Absensi khusus untuk <strong class="font-black">{{ $page.props.current_company.brand_name || $page.props.current_company.name }}</strong> (terisolasi dari Holding Pusat).</span>
+            </div>
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 class="text-2xl font-black text-slate-900 tracking-tight">

@@ -9,14 +9,15 @@ use Carbon\CarbonInterface;
 
 class BillingIsolationSchedule
 {
-    public function settings(): array
+    public function settings(?int $companyId = null): array
     {
-        $settings = Setting::whereIn('key', ['invoice_issue_date', 'isolate_day', 'isolate_days', 'isolate_time'])->pluck('value', 'key');
+        $targetCompanyId = ($companyId && $companyId > 0) ? $companyId : \App\Models\Role::resolveActiveCompanyId();
+        $isolateDayRaw = Setting::forCompany($targetCompanyId, 'isolate_day', null);
         return [
-            'isolate_day' => isset($settings['isolate_day']) ? (int) $settings['isolate_day'] : null,
-            'isolate_days' => max(0, (int) ($settings['isolate_days'] ?? 3)),
-            'isolate_time' => $settings['isolate_time'] ?? '00:00',
-            'invoice_issue_date' => max(1, min(28, (int) ($settings['invoice_issue_date'] ?? 1))),
+            'isolate_day' => $isolateDayRaw !== null && $isolateDayRaw !== '' ? (int) $isolateDayRaw : null,
+            'isolate_days' => max(0, (int) Setting::forCompany($targetCompanyId, 'isolate_days', 3)),
+            'isolate_time' => Setting::forCompany($targetCompanyId, 'isolate_time', '00:00') ?: '00:00',
+            'invoice_issue_date' => max(1, min(28, (int) Setting::forCompany($targetCompanyId, 'invoice_issue_date', 1))),
         ];
     }
 

@@ -19,12 +19,11 @@ class DataMaskingController extends Controller
         if (!$user) {
             abort(401);
         }
-        $cId = \App\Models\Role::resolveActiveCompanyId();
-        $company = \App\Models\Company::find($cId);
-        $isHolding = $cId === 1 || ($company && $company->is_holding);
-        $isSuperAdmin = method_exists($user, 'isSuperAdmin') ? $user->isSuperAdmin() : (in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin'], true) || $user->hasRole('admin'));
+        $isSuperAdmin = method_exists($user, 'isSuperAdmin')
+            ? $user->isSuperAdmin()
+            : ((int) ($user->company_id ?: 1) === 1 && (in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin'], true) || $user->hasRole('admin')));
 
-        if (!$isHolding || !$isSuperAdmin) {
+        if (!$isSuperAdmin) {
             abort(403, 'Fitur Privasi & Target Omset hanya dapat diakses oleh Super Admin Holding (Pusat).');
         }
     }

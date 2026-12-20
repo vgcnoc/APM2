@@ -82,4 +82,92 @@ class Setting extends Model
             Cache::forget('app_settings_all_dict');
         } catch (\Throwable $e) {}
     }
+
+    /**
+     * Resolve ID perusahaan target (eksplisit atau aktif dari session/user).
+     */
+    protected static function resolveTargetCompanyId(?int $companyId = null): int
+    {
+        if ($companyId && $companyId > 0) {
+            return $companyId;
+        }
+        return \App\Models\Role::resolveActiveCompanyId();
+    }
+
+    /**
+     * Ambil instance Company cabang/mitra (non-holding) bila target bukan Holding Pusat.
+     */
+    protected static function resolveBranchCompany(?int $companyId = null): ?Company
+    {
+        $targetId = self::resolveTargetCompanyId($companyId);
+        if ($targetId <= 1) {
+            return null;
+        }
+        $company = Company::findSafe($targetId);
+        if (!$company || $company->is_holding) {
+            return null;
+        }
+        return $company;
+    }
+
+    /**
+     * Ambil setting untuk company tertentu (jatuh ke global Holding jika cabang belum mengatur sendiri).
+     */
+    public static function forCompany(?int $companyId, string $key, $default = null)
+    {
+        if ($branch = self::resolveBranchCompany($companyId)) {
+            return $branch->getSetting($key, $default);
+        }
+        return static::get($key, $default);
+    }
+
+    /**
+     * Ambil setting KHUSUS milik company tertentu tanpa fallback ke secret Holding.
+     */
+    public static function ownForCompany(?int $companyId, string $key, $default = null)
+    {
+        if ($branch = self::resolveBranchCompany($companyId)) {
+            return $branch->getOwnSetting($key, $default);
+        }
+        return static::get($key, $default);
+    }
+
+    /**
+     * Simpan setting untuk company tertentu (cabang -> company_settings, holding -> settings global).
+     */
+    public static function setForCompany(?int $companyId, string $key, $value)
+    {
+        if ($branch = self::resolveBranchCompany($companyId)) {
+            $branch->setSetting($key, $value);
+            try {
+                Cache::forget("inertia_company_{$branch->id}");
+            } catch (\Throwable $e) {}
+            return null;
+        }
+        return static::set($key, $value);
+    }
+
+    /**
+     * Helper setting untuk company yang sedang aktif saat ini.
+     */
+    public static function forActiveCompany(string $key, $default = null)
+    {
+        return static::forCompany(null, $key, $default);
+    }
+
+    /**
+     * Helper setting sensitif KHUSUS milik company yang sedang aktif (tanpa fallback ke Holding).
+     */
+    public static function ownForActiveCompany(string $key, $default = null)
+    {
+        return static::ownForCompany(null, $key, $default);
+    }
+
+    /**
+     * Helper simpan setting untuk company yang sedang aktif saat ini.
+     */
+    public static function setForActiveCompany(string $key, $value)
+    {
+        return static::setForCompany(null, $key, $value);
+    }
 }

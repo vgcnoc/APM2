@@ -156,7 +156,7 @@ class AttendanceController extends Controller
 
                 if ($yesterdayOpen) {
                     $yesterdayDeadline = AttendanceCalculatorService::resolveCheckoutDeadline($yesterdayOpen);
-                    $autoLockCheckout = Setting::get('attendance_checkout_auto_lock', '1') === '1';
+                    $autoLockCheckout = Setting::forActiveCompany('attendance_checkout_auto_lock', '1') === '1';
                     if ($now->lessThanOrEqualTo($yesterdayDeadline) || (!$autoLockCheckout && $yesterdayDeadline->format('Y-m-d') === $today)) {
                         $todayAttendance = $yesterdayOpen;
                         $shiftToday = $yesterdayOpen->shift ?: $shiftToday;
@@ -210,8 +210,8 @@ class AttendanceController extends Controller
         $effectiveShiftForDeadline = $todayAttendance?->shift ?: $shiftToday;
         $activeCheckoutDeadline = AttendanceCalculatorService::resolveCheckoutDeadlineForShift($activeBaseDate, $effectiveShiftForDeadline);
         $checkoutDeadlineInfo = [
-            'mode' => Setting::get('attendance_checkout_deadline_mode', 'shift_relative'),
-            'deadline_hours' => max(1, (int) Setting::get('attendance_checkout_deadline_hours', 4)),
+            'mode' => Setting::forActiveCompany('attendance_checkout_deadline_mode', 'shift_relative'),
+            'deadline_hours' => max(1, (int) Setting::forActiveCompany('attendance_checkout_deadline_hours', 4)),
             'deadline_formatted' => $activeCheckoutDeadline->format('H:i'),
             'deadline_full_label' => $activeCheckoutDeadline->format('Y-m-d') !== $now->format('Y-m-d')
                 ? $activeCheckoutDeadline->translatedFormat('d M Y, H:i') . ' WIB (Lintas Hari)'
@@ -223,8 +223,8 @@ class AttendanceController extends Controller
         ];
 
         // 4.1 Jendela Waktu Buka Absen Masuk (Early Clock-in Limit)
-        $clockInEarlyLimitEnabled = Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1';
-        $clockInEarlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
+        $clockInEarlyLimitEnabled = Setting::forActiveCompany('attendance_clock_in_early_limit_enabled', '1') === '1';
+        $clockInEarlyLimitMinutes = max(1, (int) Setting::forActiveCompany('attendance_clock_in_early_limit_minutes', 60));
         $canBypassEarlyLimit = (bool) ($user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage')));
 
         $clockInWindow = AttendanceCalculatorService::isClockInWindowOpen(
@@ -250,8 +250,8 @@ class AttendanceController extends Controller
         ];
 
         // Jendela Waktu Buka Absen Pulang (Batas Jam Pulang Lebih Awal / Early Clock-out Restriction)
-        $clockOutEarlyRestrictionEnabled = Setting::get('attendance_clock_out_early_restriction_enabled', '1') === '1';
-        $clockOutEarlyToleranceMinutes = (int) Setting::get('attendance_clock_out_early_tolerance_minutes', 0);
+        $clockOutEarlyRestrictionEnabled = Setting::forActiveCompany('attendance_clock_out_early_restriction_enabled', '1') === '1';
+        $clockOutEarlyToleranceMinutes = (int) Setting::forActiveCompany('attendance_clock_out_early_tolerance_minutes', 0);
         $activeShiftForOut = $todayAttendance?->shift ?: ($shiftToday ?: $currentEmployee?->shift);
         $activeDateForOut = $todayAttendance ? (is_string($todayAttendance->date) ? substr($todayAttendance->date, 0, 10) : $todayAttendance->date->format('Y-m-d')) : $activeBaseDate;
 
@@ -566,19 +566,19 @@ class AttendanceController extends Controller
             'settings' => [
                 'early_limit_enabled' => $clockInEarlyLimitEnabled,
                 'early_limit_minutes' => $clockInEarlyLimitMinutes,
-                'require_photo' => Setting::get('attendance_regular_require_photo', '1') === '1',
-                'require_gps' => Setting::get('attendance_regular_require_gps', '1') === '1',
-                'strict_radius' => Setting::get('attendance_regular_strict_radius', '1') === '1',
-                'default_radius' => (int) Setting::get('attendance_regular_default_radius', 200),
-                'allow_any_area' => Setting::get('attendance_regular_allow_any_area', '1') === '1',
-                'restrict_employee_area' => Setting::get('attendance_regular_restrict_employee_area', '1') === '1',
-                'allow_wfh' => Setting::get('attendance_regular_allow_wfh', '0') === '1',
-                'allow_field' => Setting::get('attendance_regular_allow_field', '1') === '1',
-                'allow_overtime' => Setting::get('attendance_regular_allow_overtime', '1') === '1',
-                'deadline_mode' => Setting::get('attendance_checkout_deadline_mode', 'shift_relative'),
-                'deadline_hours' => max(1, (int) Setting::get('attendance_checkout_deadline_hours', 4)),
-                'deadline_time' => Setting::get('attendance_checkout_deadline_time', '23:30'),
-                'min_work_hours' => (int) Setting::get('attendance_checkout_min_work_hours', 4),
+                'require_photo' => Setting::forActiveCompany('attendance_regular_require_photo', '1') === '1',
+                'require_gps' => Setting::forActiveCompany('attendance_regular_require_gps', '1') === '1',
+                'strict_radius' => Setting::forActiveCompany('attendance_regular_strict_radius', '1') === '1',
+                'default_radius' => (int) Setting::forActiveCompany('attendance_regular_default_radius', 200),
+                'allow_any_area' => Setting::forActiveCompany('attendance_regular_allow_any_area', '1') === '1',
+                'restrict_employee_area' => Setting::forActiveCompany('attendance_regular_restrict_employee_area', '1') === '1',
+                'allow_wfh' => Setting::forActiveCompany('attendance_regular_allow_wfh', '0') === '1',
+                'allow_field' => Setting::forActiveCompany('attendance_regular_allow_field', '1') === '1',
+                'allow_overtime' => Setting::forActiveCompany('attendance_regular_allow_overtime', '1') === '1',
+                'deadline_mode' => Setting::forActiveCompany('attendance_checkout_deadline_mode', 'shift_relative'),
+                'deadline_hours' => max(1, (int) Setting::forActiveCompany('attendance_checkout_deadline_hours', 4)),
+                'deadline_time' => Setting::forActiveCompany('attendance_checkout_deadline_time', '23:30'),
+                'min_work_hours' => (int) Setting::forActiveCompany('attendance_checkout_min_work_hours', 4),
             ],
             'filters' => [
                 'area_id' => $request->area_id ?? '',
@@ -593,7 +593,7 @@ class AttendanceController extends Controller
      */
     public function clockIn(Request $request)
     {
-        $requirePhoto = Setting::get('attendance_regular_require_photo', '1') === '1';
+        $requirePhoto = Setting::forActiveCompany('attendance_regular_require_photo', '1') === '1';
         $request->validate([
             'employee_id' => 'required|exists:employees,id',
             'photo' => $requirePhoto ? 'required|string' : 'nullable|string', // base64 photo
@@ -745,8 +745,8 @@ class AttendanceController extends Controller
         // ==============================================================
         // VALIDASI PEMBATASAN JAM ABSEN MASUK LEBIH AWAL (EARLY CLOCK-IN)
         // ==============================================================
-        $earlyLimitEnabled = Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1';
-        $earlyLimitMinutes = max(1, (int) Setting::get('attendance_clock_in_early_limit_minutes', 60));
+        $earlyLimitEnabled = Setting::forActiveCompany('attendance_clock_in_early_limit_enabled', '1') === '1';
+        $earlyLimitMinutes = max(1, (int) Setting::forActiveCompany('attendance_clock_in_early_limit_minutes', 60));
         $canBypassEarlyLimit = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
 
         if ($earlyLimitEnabled && $shift && !empty($shift->start_time) && !$isHolidayOff && $attendanceType !== 'lembur' && !$canBypassEarlyLimit) {
@@ -786,7 +786,7 @@ class AttendanceController extends Controller
         // ==============================================================
         // PENENTUAN AREA PRESENSI & VALIDASI KUNCI AREA REGULER KARYAWAN
         // ==============================================================
-        $restrictEmployeeArea = Setting::get('attendance_regular_restrict_employee_area', '1') === '1';
+        $restrictEmployeeArea = Setting::forActiveCompany('attendance_regular_restrict_employee_area', '1') === '1';
         $user = auth()->user();
         $canBypassAreaLock = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_area_restriction'));
 
@@ -794,7 +794,7 @@ class AttendanceController extends Controller
         $allowedAreaIds = $employee->getAllowedAttendanceAreaIds();
         $isAreaRestricted = $restrictEmployeeArea && !$canBypassAreaLock && !empty($allowedAreaIds);
 
-        $allowAnyArea = Setting::get('attendance_regular_allow_any_area', '1') === '1';
+        $allowAnyArea = Setting::forActiveCompany('attendance_regular_allow_any_area', '1') === '1';
         $targetArea = null;
 
         if ($request->filled('area_id')) {
@@ -821,7 +821,7 @@ class AttendanceController extends Controller
                     (float) $oArea->latitude,
                     (float) $oArea->longitude
                 );
-                $maxRad = (int) ($oArea->radius_meters ?: Setting::get('attendance_regular_default_radius', 200));
+                $maxRad = (int) ($oArea->radius_meters ?: Setting::forActiveCompany('attendance_regular_default_radius', 200));
 
                 if ($distMeters <= $maxRad) {
                     $targetArea = $oArea;
@@ -854,8 +854,8 @@ class AttendanceController extends Controller
 
         $distanceCalculated = $request->distance ? (int) $request->distance : null;
         if ($attendanceType === 'wfo') {
-            $strictRadius = Setting::get('attendance_regular_strict_radius', '1') === '1';
-            $requireGps = Setting::get('attendance_regular_require_gps', '1') === '1';
+            $strictRadius = Setting::forActiveCompany('attendance_regular_strict_radius', '1') === '1';
+            $requireGps = Setting::forActiveCompany('attendance_regular_require_gps', '1') === '1';
 
             if ($targetArea && $targetArea->latitude && $targetArea->longitude) {
                 if ($requireGps && (!$request->latitude || !$request->longitude)) {
@@ -870,7 +870,7 @@ class AttendanceController extends Controller
                         (float) $targetArea->longitude
                     );
 
-                    $allowedRadius = (int) ($targetArea->radius_meters ?: Setting::get('attendance_regular_default_radius', 200));
+                    $allowedRadius = (int) ($targetArea->radius_meters ?: Setting::forActiveCompany('attendance_regular_default_radius', 200));
 
                     if ($strictRadius && $distanceCalculated > $allowedRadius) {
                         return back()->with('error', "Presensi Masuk Ditolak: Anda berada di luar radius kantor cabang area '{$targetArea->name}'. Jarak Anda saat ini: {$distanceCalculated} meter dari titik kantor (Batas toleransi radius: {$allowedRadius} meter). Silakan pilih cabang yang sesuai atau mendekat ke lokasi kantor untuk melakukan presensi.");
@@ -878,7 +878,7 @@ class AttendanceController extends Controller
                 }
             }
         } elseif ($attendanceType === 'wfh') {
-            $allowWfh = Setting::get('attendance_regular_allow_wfh', '0') === '1';
+            $allowWfh = Setting::forActiveCompany('attendance_regular_allow_wfh', '0') === '1';
             if (!$allowWfh) {
                 return back()->with('error', "Tipe presensi Work From Home (WFH) saat ini tidak diaktifkan di pengaturan sistem.");
             }
@@ -890,7 +890,7 @@ class AttendanceController extends Controller
         if ($shift && $shift->start_time && $attendanceType !== 'dinas_luar' && !$isHolidayOff) {
             $shiftWindow = AttendanceCalculatorService::resolveShiftWindow($targetDate, $shift);
             $shiftStartTime = $shiftWindow ? $shiftWindow['start'] : Carbon::createFromFormat('Y-m-d H:i', $targetDate . ' ' . substr($shift->start_time, 0, 5), 'Asia/Jakarta');
-            $toleranceMinutes = (int) ($shift->tolerance_minutes ?? Setting::get('attendance_late_tolerance', 10));
+            $toleranceMinutes = (int) ($shift->tolerance_minutes ?? Setting::forActiveCompany('attendance_late_tolerance', 10));
             $lateThreshold = $shiftStartTime->copy()->addMinutes($toleranceMinutes);
 
             if ($now->greaterThan($lateThreshold)) {
@@ -961,7 +961,7 @@ class AttendanceController extends Controller
      */
     public function clockOut(Request $request)
     {
-        $requirePhoto = Setting::get('attendance_regular_require_photo', '1') === '1';
+        $requirePhoto = Setting::forActiveCompany('attendance_regular_require_photo', '1') === '1';
         $request->validate([
             'employee_id' => 'required|exists:employees,id',
             'attendance_id' => 'nullable|integer|exists:attendances,id',
@@ -1027,7 +1027,7 @@ class AttendanceController extends Controller
 
             if ($yesterdayOpen) {
                 $yesterdayDeadline = AttendanceCalculatorService::resolveCheckoutDeadline($yesterdayOpen);
-                $autoLockCheckout = Setting::get('attendance_checkout_auto_lock', '1') === '1';
+                $autoLockCheckout = Setting::forActiveCompany('attendance_checkout_auto_lock', '1') === '1';
                 if ($now->lessThanOrEqualTo($yesterdayDeadline) || (!$autoLockCheckout && $yesterdayDeadline->format('Y-m-d') === $today)) {
                     $attendance = $yesterdayOpen;
                 }
@@ -1046,7 +1046,7 @@ class AttendanceController extends Controller
         $shift = $attendance->shift ?: ($attendance->shift_id ? Shift::find($attendance->shift_id) : null);
 
         // Pengecekan Batas Waktu Terakhir Absen Pulang (Clock-Out Cut-Off Berbasis Shift & Lintas Hari)
-        $autoLock = Setting::get('attendance_checkout_auto_lock', '1') === '1';
+        $autoLock = Setting::forActiveCompany('attendance_checkout_auto_lock', '1') === '1';
         if ($autoLock) {
             $deadlineCarbon = AttendanceCalculatorService::resolveCheckoutDeadline($attendance);
             if ($now->greaterThan($deadlineCarbon)) {
@@ -1060,7 +1060,7 @@ class AttendanceController extends Controller
 
         // Pengecekan Durasi Kerja Minimal Sebelum Diizinkan Absen Pulang (Mendukung Lintas Tengah Malam)
         // Jika waktu selesai shift resmi (shift end) sudah tercapai, izinkan absen pulang agar shift 8 jam pas / shift malam terlambat tidak terkunci saat jam pulang resmi tiba.
-        $minWorkHours = (int) Setting::get('attendance_checkout_min_work_hours', 4);
+        $minWorkHours = (int) Setting::forActiveCompany('attendance_checkout_min_work_hours', 4);
         if ($minWorkHours > 0 && !empty($attendance->clock_in)) {
             $hasReachedOfficialShiftEnd = false;
             if ($shift && !empty($shift->end_time)) {
@@ -1088,8 +1088,8 @@ class AttendanceController extends Controller
         // ==============================================================
         // VALIDASI PEMBATASAN JAM ABSEN PULANG LEBIH AWAL (EARLY CLOCK-OUT)
         // ==============================================================
-        $clockOutEarlyRestrictionEnabled = Setting::get('attendance_clock_out_early_restriction_enabled', '1') === '1';
-        $clockOutEarlyToleranceMinutes = (int) Setting::get('attendance_clock_out_early_tolerance_minutes', 0);
+        $clockOutEarlyRestrictionEnabled = Setting::forActiveCompany('attendance_clock_out_early_restriction_enabled', '1') === '1';
+        $clockOutEarlyToleranceMinutes = (int) Setting::forActiveCompany('attendance_clock_out_early_tolerance_minutes', 0);
         $user = auth()->user();
         $canBypassEarlyLimit = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_early_restriction') || $user->can('attendances_manage'));
 
@@ -1129,7 +1129,7 @@ class AttendanceController extends Controller
         // ==============================================================
         // PENENTUAN AREA PULANG & VALIDASI RADIUS GEOFENCING MULTI-AREA
         // ==============================================================
-        $allowAnyArea = Setting::get('attendance_regular_allow_any_area', '1') === '1';
+        $allowAnyArea = Setting::forActiveCompany('attendance_regular_allow_any_area', '1') === '1';
         $targetArea = null;
 
         if ($attendance->area_id) {
@@ -1142,8 +1142,8 @@ class AttendanceController extends Controller
 
         $distanceOutCalculated = $request->distance ? (int) $request->distance : null;
         if ($attendance->attendance_type === 'wfo') {
-            $strictRadius = Setting::get('attendance_regular_strict_radius', '1') === '1';
-            $requireGps = Setting::get('attendance_regular_require_gps', '1') === '1';
+            $strictRadius = Setting::forActiveCompany('attendance_regular_strict_radius', '1') === '1';
+            $requireGps = Setting::forActiveCompany('attendance_regular_require_gps', '1') === '1';
 
             if ($targetArea && $targetArea->latitude && $targetArea->longitude) {
                 if ($requireGps && (!$request->latitude || !$request->longitude)) {
@@ -1158,12 +1158,12 @@ class AttendanceController extends Controller
                         (float) $targetArea->longitude
                     );
 
-                    $allowedRadius = (int) ($targetArea->radius_meters ?: Setting::get('attendance_regular_default_radius', 200));
+                    $allowedRadius = (int) ($targetArea->radius_meters ?: Setting::forActiveCompany('attendance_regular_default_radius', 200));
 
                     if ($strictRadius && $distanceOutCalculated > $allowedRadius) {
                         // Cek apakah user berada di dalam radius kantor cabang lain yang diizinkan (menghormati kunci area karyawan)
                         $foundAnother = false;
-                        $restrictEmployeeArea = Setting::get('attendance_regular_restrict_employee_area', '1') === '1';
+                        $restrictEmployeeArea = Setting::forActiveCompany('attendance_regular_restrict_employee_area', '1') === '1';
                         $canBypassAreaLock = $user && (AttendanceCalculatorService::isAttendanceAdmin($user) || $user->can('attendance_bypass_area_restriction'));
                         $userAllowedAreaIds = $employee->getAllowedAttendanceAreaIds();
                         $isAreaRestricted = $restrictEmployeeArea && !$canBypassAreaLock && !empty($userAllowedAreaIds);
@@ -1184,7 +1184,7 @@ class AttendanceController extends Controller
                                     (float) $oArea->latitude,
                                     (float) $oArea->longitude
                                 );
-                                $radOther = (int) ($oArea->radius_meters ?: Setting::get('attendance_regular_default_radius', 200));
+                                $radOther = (int) ($oArea->radius_meters ?: Setting::forActiveCompany('attendance_regular_default_radius', 200));
                                 if ($dOther <= $radOther) {
                                     $targetArea = $oArea;
                                     $distanceOutCalculated = $dOther;
@@ -1358,7 +1358,7 @@ class AttendanceController extends Controller
         // 2. Eksekusi Sinkronisasi Seluruh Reward Absen Terbaik secara Kanonik (Global, Per Cabang, Maintenance, Tim Khusus)
         $isMonthCompleted = $monthEnd->copy()->endOfDay()->isPast();
         $syncedRewardsCount = 0;
-        if ($isMonthCompleted && Setting::get('attendance_reward_enabled', '1') === '1') {
+        if ($isMonthCompleted && Setting::forActiveCompany('attendance_reward_enabled', '1') === '1') {
             $rewardSync = AttendanceCalculatorService::syncBestAttendanceRewardsToPayroll($month, null, null);
             $syncedRewardsCount = (int) ($rewardSync['synced_count'] ?? 0);
         }

@@ -17,7 +17,7 @@ class XenditDisbursementService
      */
     public function isEnabled(): bool
     {
-        return Setting::get('xendit_disbursement_enabled', '0') === '1';
+        return Setting::ownForActiveCompany('xendit_disbursement_enabled', '0') === '1';
     }
 
     /**
@@ -25,7 +25,7 @@ class XenditDisbursementService
      */
     public function getApiKey(): ?string
     {
-        return Setting::get('xendit_secret_key');
+        return Setting::ownForActiveCompany('xendit_secret_key');
     }
 
     /**
@@ -33,7 +33,7 @@ class XenditDisbursementService
      */
     public function getWebhookToken(): ?string
     {
-        return Setting::get('xendit_webhook_token');
+        return Setting::ownForActiveCompany('xendit_webhook_token');
     }
 
     /**
@@ -52,7 +52,7 @@ class XenditDisbursementService
             'api_key_masked' => $maskedKey,
             'environment' => $isLive ? 'production' : 'sandbox',
             'has_webhook_token' => !empty($this->getWebhookToken()),
-            'auto_disburse' => Setting::get('xendit_auto_disburse_on_approve', '0') === '1',
+            'auto_disburse' => Setting::ownForActiveCompany('xendit_auto_disburse_on_approve', '0') === '1',
         ];
     }
 

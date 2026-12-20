@@ -109,20 +109,22 @@ class SettingController extends Controller
     }
 
     /**
-     * Izinkan Super Admin Holding atau pemegang izin resmi Holding (cegah Mitra membaca/menimpa settings global Holding).
+     * Izinkan Super Admin Holding (di perusahaan mana pun saat switch) atau Admin/staf berizin pada perusahaan aktif.
      */
-    protected function authorizeHoldingSettingPermission(string $permission, string $message): void
+    protected function authorizeSettingPermission(string $permission, ?string $module, string $message): void
     {
         $user = auth()->user();
         if (!$user) {
             abort(403, $message);
         }
-        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
-        $isHoldingContext = ($activeCompanyId === 1);
-        if ($user->isSuperAdmin() && $isHoldingContext) {
+        if ($user->isSuperAdmin()) {
             return;
         }
-        if ($isHoldingContext && ($user->hasRole('admin') || $user->can($permission))) {
+        $company = $user->company;
+        if ($module !== null && $company && !$company->is_holding && !$company->hasModule($module)) {
+            abort(403, "Akses modul '{$module}' belum diaktifkan oleh Administrator Holding untuk perusahaan Anda.");
+        }
+        if ($user->hasRole('admin') || $user->can($permission)) {
             return;
         }
         abort(403, $message);
@@ -167,7 +169,7 @@ class SettingController extends Controller
 
     public static function resolveInvoiceTemplate(?string $raw = null): string
     {
-        $val = $raw ?: (string) Setting::get('invoice_template', self::DEFAULT_INVOICE_TEMPLATE);
+        $val = $raw ?: (string) Setting::forActiveCompany('invoice_template', self::DEFAULT_INVOICE_TEMPLATE);
         if (in_array($val, self::VALID_INVOICE_TEMPLATES, true)) {
             return $val;
         }
@@ -179,78 +181,81 @@ class SettingController extends Controller
 
     public function billing()
     {
-        $this->authorizeHoldingSettingPermission(
+        $this->authorizeSettingPermission(
             'menu_settings_billing',
-            'Konfigurasi Billing & Payment Gateway hanya tersedia pada tampilan Holding Pusat.'
+            'billing',
+            'Anda tidak memiliki hak akses ke pengaturan Billing & Payment Gateway.'
         );
         return Inertia::render('Settings/Billing', [
-            'billing_cycle' => Setting::get('billing_cycle', 'anniversary'),
-            'billing_type' => Setting::get('billing_type', 'prabayar'),
-            'prorata_formula' => Setting::get('prorata_formula', 'exact_days'),
-            'prorata_first_month' => Setting::get('prorata_first_month', '1') === '1',
-            'invoice_issue_date' => Setting::get('invoice_issue_date', '1'),
-            'isolate_days' => Setting::get('isolate_days', '3'),
+            'billing_cycle' => Setting::forActiveCompany('billing_cycle', 'anniversary'),
+            'billing_type' => Setting::forActiveCompany('billing_type', 'prabayar'),
+            'prorata_formula' => Setting::forActiveCompany('prorata_formula', 'exact_days'),
+            'prorata_first_month' => Setting::forActiveCompany('prorata_first_month', '1') === '1',
+            'invoice_issue_date' => Setting::forActiveCompany('invoice_issue_date', '1'),
+            'isolate_days' => Setting::forActiveCompany('isolate_days', '3'),
             'isolate_day' => app(\App\Services\BillingIsolationSchedule::class)->displayDay(),
-            'isolate_time' => Setting::get('isolate_time', '00:00'),
+            'isolate_time' => Setting::forActiveCompany('isolate_time', '00:00'),
             'billing_timezone' => config('billing.timezone', 'Asia/Jakarta'),
-            'payment_banks' => json_decode(Setting::get('payment_banks', '[]'), true),
-            'pg_provider' => Setting::get('pg_provider', 'none'),
-            'pg_environment' => Setting::get('pg_environment', 'sandbox'),
-            'pg_merchant_id' => Setting::get('pg_merchant_id', ''),
-            'pg_api_key' => Setting::get('pg_api_key', ''),
-            'pg_private_key' => Setting::get('pg_private_key', ''),
-            'pg_callback_token' => Setting::get('pg_callback_token', ''),
-            'hotspot_portal_enabled' => Setting::get('hotspot_portal_enabled', '1') === '1',
-            'hotspot_portal_title' => Setting::get('hotspot_portal_title', 'Beli Voucher WiFi Hotspot'),
-            'hotspot_fee_qris_percent' => Setting::get('hotspot_fee_qris_percent', '0.7'),
-            'hotspot_fee_va_fixed' => Setting::get('hotspot_fee_va_fixed', '3500'),
-            'hotspot_fee_retail_fixed' => Setting::get('hotspot_fee_retail_fixed', '5000'),
+            'payment_banks' => json_decode((string) (Setting::ownForActiveCompany('payment_banks', '[]') ?: '[]'), true) ?: [],
+            'pg_provider' => Setting::ownForActiveCompany('pg_provider', 'none') ?: 'none',
+            'pg_environment' => Setting::ownForActiveCompany('pg_environment', 'sandbox') ?: 'sandbox',
+            'pg_merchant_id' => Setting::ownForActiveCompany('pg_merchant_id', '') ?: '',
+            'pg_api_key' => Setting::ownForActiveCompany('pg_api_key', '') ?: '',
+            'pg_private_key' => Setting::ownForActiveCompany('pg_private_key', '') ?: '',
+            'pg_callback_token' => Setting::ownForActiveCompany('pg_callback_token', '') ?: '',
+            'hotspot_portal_enabled' => Setting::forActiveCompany('hotspot_portal_enabled', '1') === '1',
+            'hotspot_portal_title' => Setting::forActiveCompany('hotspot_portal_title', 'Beli Voucher WiFi Hotspot'),
+            'hotspot_fee_qris_percent' => Setting::forActiveCompany('hotspot_fee_qris_percent', '0.7'),
+            'hotspot_fee_va_fixed' => Setting::forActiveCompany('hotspot_fee_va_fixed', '3500'),
+            'hotspot_fee_retail_fixed' => Setting::forActiveCompany('hotspot_fee_retail_fixed', '5000'),
             'hotspot_login_template' => \App\Services\MikrotikHotspotTemplateService::resolveTemplateName(),
-            'tax_ppn' => Setting::get('tax_ppn', '0'),
-            'tax_bhp' => Setting::get('tax_bhp', '0'),
-            'tax_uso' => Setting::get('tax_uso', '0'),
+            'tax_ppn' => Setting::forActiveCompany('tax_ppn', '0'),
+            'tax_bhp' => Setting::forActiveCompany('tax_bhp', '0'),
+            'tax_uso' => Setting::forActiveCompany('tax_uso', '0'),
             'invoice_template' => self::resolveInvoiceTemplate(),
         ]);
     }
 
     public function payroll()
     {
-        $this->authorizeHoldingSettingPermission(
+        $this->authorizeSettingPermission(
             'menu_settings_payroll',
-            'Pengaturan gaji & disbursement hanya dapat diakses oleh admin/staf Holding yang berwenang.'
+            'payroll',
+            'Pengaturan gaji & disbursement hanya dapat diakses oleh admin/staf yang berwenang.'
         );
         return Inertia::render('Settings/Payroll', [
-            'payroll_cutoff_date' => Setting::get('payroll_cutoff_date', '1'),
-            'payroll_payment_date' => Setting::get('payroll_payment_date', Setting::get('payroll_disbursement_date', '13')),
-            'payroll_components' => json_decode(Setting::get('payroll_components', '["insentif", "potongan"]'), true),
-            'payroll_note' => Setting::get('payroll_note', ''),
-            'payroll_incentive_mode' => Setting::get('payroll_incentive_mode', 'Bulanan (sekali sebulan)'),
-            'active_disbursement_provider' => Setting::get('active_disbursement_provider', 'none'),
+            'payroll_cutoff_date' => Setting::forActiveCompany('payroll_cutoff_date', '1'),
+            'payroll_payment_date' => Setting::forActiveCompany('payroll_payment_date', Setting::forActiveCompany('payroll_disbursement_date', '13')),
+            'payroll_components' => json_decode((string) (Setting::forActiveCompany('payroll_components', '["insentif", "potongan"]') ?: '["insentif", "potongan"]'), true) ?: [],
+            'payroll_note' => Setting::forActiveCompany('payroll_note', ''),
+            'payroll_incentive_mode' => Setting::forActiveCompany('payroll_incentive_mode', 'Bulanan (sekali sebulan)'),
+            'active_disbursement_provider' => Setting::ownForActiveCompany('active_disbursement_provider', 'none') ?: 'none',
             // Flip for Business (Big Flip)
-            'flip_disbursement_enabled' => Setting::get('flip_disbursement_enabled', '0') === '1',
-            'flip_secret_key' => Setting::get('flip_secret_key', ''),
-            'flip_validation_token' => Setting::get('flip_validation_token', ''),
-            'flip_environment' => Setting::get('flip_environment', 'sandbox'),
-            'flip_auto_disburse_on_approve' => Setting::get('flip_auto_disburse_on_approve', '0') === '1',
+            'flip_disbursement_enabled' => Setting::ownForActiveCompany('flip_disbursement_enabled', '0') === '1',
+            'flip_secret_key' => Setting::ownForActiveCompany('flip_secret_key', '') ?: '',
+            'flip_validation_token' => Setting::ownForActiveCompany('flip_validation_token', '') ?: '',
+            'flip_environment' => Setting::ownForActiveCompany('flip_environment', 'sandbox') ?: 'sandbox',
+            'flip_auto_disburse_on_approve' => Setting::ownForActiveCompany('flip_auto_disburse_on_approve', '0') === '1',
             // Xendit
-            'xendit_disbursement_enabled' => Setting::get('xendit_disbursement_enabled', '0') === '1',
-            'xendit_secret_key' => Setting::get('xendit_secret_key', ''),
-            'xendit_webhook_token' => Setting::get('xendit_webhook_token', ''),
-            'xendit_auto_disburse_on_approve' => Setting::get('xendit_auto_disburse_on_approve', '0') === '1',
+            'xendit_disbursement_enabled' => Setting::ownForActiveCompany('xendit_disbursement_enabled', '0') === '1',
+            'xendit_secret_key' => Setting::ownForActiveCompany('xendit_secret_key', '') ?: '',
+            'xendit_webhook_token' => Setting::ownForActiveCompany('xendit_webhook_token', '') ?: '',
+            'xendit_auto_disburse_on_approve' => Setting::ownForActiveCompany('xendit_auto_disburse_on_approve', '0') === '1',
             // Duitku Disbursement
-            'duitku_disbursement_enabled' => Setting::get('duitku_disbursement_enabled', '0') === '1',
-            'duitku_merchant_code' => Setting::get('duitku_merchant_code', Setting::get('duitku_merchant_id', '')),
-            'duitku_api_key' => Setting::get('duitku_disbursement_api_key', Setting::get('duitku_api_key', '')),
-            'duitku_environment' => Setting::get('duitku_disbursement_environment', Setting::get('duitku_environment', 'sandbox')),
-            'duitku_auto_disburse_on_approve' => Setting::get('duitku_auto_disburse_on_approve', '0') === '1',
+            'duitku_disbursement_enabled' => Setting::ownForActiveCompany('duitku_disbursement_enabled', '0') === '1',
+            'duitku_merchant_code' => Setting::ownForActiveCompany('duitku_merchant_code', Setting::ownForActiveCompany('duitku_merchant_id', '')) ?: '',
+            'duitku_api_key' => Setting::ownForActiveCompany('duitku_disbursement_api_key', Setting::ownForActiveCompany('duitku_api_key', '')) ?: '',
+            'duitku_environment' => Setting::ownForActiveCompany('duitku_disbursement_environment', Setting::ownForActiveCompany('duitku_environment', 'sandbox')) ?: 'sandbox',
+            'duitku_auto_disburse_on_approve' => Setting::ownForActiveCompany('duitku_auto_disburse_on_approve', '0') === '1',
         ]);
     }
 
     public function updatePayroll(Request $request)
     {
-        $this->authorizeHoldingSettingPermission(
+        $this->authorizeSettingPermission(
             'menu_settings_payroll',
-            'Pengaturan gaji & disbursement hanya dapat diubah oleh admin/staf Holding yang berwenang.'
+            'payroll',
+            'Pengaturan gaji & disbursement hanya dapat diubah oleh admin/staf yang berwenang.'
         );
         $request->validate([
             'payroll_cutoff_date' => 'required|integer|min:1|max:28',
@@ -278,12 +283,12 @@ class SettingController extends Controller
             'duitku_auto_disburse_on_approve' => 'nullable|boolean',
         ]);
 
-        Setting::set('payroll_cutoff_date', $request->payroll_cutoff_date);
-        Setting::set('payroll_payment_date', $request->payroll_payment_date);
-        Setting::set('payroll_disbursement_date', $request->payroll_payment_date);
-        Setting::set('payroll_components', json_encode($request->payroll_components ?? []));
-        Setting::set('payroll_note', $request->payroll_note ?? '');
-        Setting::set('payroll_incentive_mode', $request->payroll_incentive_mode);
+        Setting::setForActiveCompany('payroll_cutoff_date', $request->payroll_cutoff_date);
+        Setting::setForActiveCompany('payroll_payment_date', $request->payroll_payment_date);
+        Setting::setForActiveCompany('payroll_disbursement_date', $request->payroll_payment_date);
+        Setting::setForActiveCompany('payroll_components', json_encode($request->payroll_components ?? []));
+        Setting::setForActiveCompany('payroll_note', $request->payroll_note ?? '');
+        Setting::setForActiveCompany('payroll_incentive_mode', $request->payroll_incentive_mode);
 
         $activeProvider = $request->input('active_disbursement_provider', 'none');
         $flipEnabled = $request->boolean('flip_disbursement_enabled');
@@ -308,48 +313,48 @@ class SettingController extends Controller
             $activeProvider = 'duitku';
         }
 
-        Setting::set('active_disbursement_provider', $activeProvider);
-        Setting::set('flip_disbursement_enabled', $flipEnabled ? '1' : '0');
-        Setting::set('xendit_disbursement_enabled', $xenditEnabled ? '1' : '0');
-        Setting::set('duitku_disbursement_enabled', $duitkuEnabled ? '1' : '0');
+        Setting::setForActiveCompany('active_disbursement_provider', $activeProvider);
+        Setting::setForActiveCompany('flip_disbursement_enabled', $flipEnabled ? '1' : '0');
+        Setting::setForActiveCompany('xendit_disbursement_enabled', $xenditEnabled ? '1' : '0');
+        Setting::setForActiveCompany('duitku_disbursement_enabled', $duitkuEnabled ? '1' : '0');
 
         // Flip Settings
         if ($request->has('flip_secret_key')) {
-            Setting::set('flip_secret_key', $request->flip_secret_key ?? '');
+            Setting::setForActiveCompany('flip_secret_key', $request->flip_secret_key ?? '');
         }
         if ($request->has('flip_validation_token')) {
-            Setting::set('flip_validation_token', $request->flip_validation_token ?? '');
+            Setting::setForActiveCompany('flip_validation_token', $request->flip_validation_token ?? '');
         }
         if ($request->has('flip_environment')) {
-            Setting::set('flip_environment', $request->flip_environment ?? 'sandbox');
+            Setting::setForActiveCompany('flip_environment', $request->flip_environment ?? 'sandbox');
         }
         if ($request->has('flip_auto_disburse_on_approve')) {
-            Setting::set('flip_auto_disburse_on_approve', $request->boolean('flip_auto_disburse_on_approve') ? '1' : '0');
+            Setting::setForActiveCompany('flip_auto_disburse_on_approve', $request->boolean('flip_auto_disburse_on_approve') ? '1' : '0');
         }
 
         // Xendit Settings
         if ($request->has('xendit_secret_key')) {
-            Setting::set('xendit_secret_key', $request->xendit_secret_key ?? '');
+            Setting::setForActiveCompany('xendit_secret_key', $request->xendit_secret_key ?? '');
         }
         if ($request->has('xendit_webhook_token')) {
-            Setting::set('xendit_webhook_token', $request->xendit_webhook_token ?? '');
+            Setting::setForActiveCompany('xendit_webhook_token', $request->xendit_webhook_token ?? '');
         }
         if ($request->has('xendit_auto_disburse_on_approve')) {
-            Setting::set('xendit_auto_disburse_on_approve', $request->boolean('xendit_auto_disburse_on_approve') ? '1' : '0');
+            Setting::setForActiveCompany('xendit_auto_disburse_on_approve', $request->boolean('xendit_auto_disburse_on_approve') ? '1' : '0');
         }
 
         // Duitku Settings
         if ($request->has('duitku_merchant_code')) {
-            Setting::set('duitku_merchant_code', $request->duitku_merchant_code ?? '');
+            Setting::setForActiveCompany('duitku_merchant_code', $request->duitku_merchant_code ?? '');
         }
         if ($request->has('duitku_api_key')) {
-            Setting::set('duitku_disbursement_api_key', $request->duitku_api_key ?? '');
+            Setting::setForActiveCompany('duitku_disbursement_api_key', $request->duitku_api_key ?? '');
         }
         if ($request->has('duitku_environment')) {
-            Setting::set('duitku_disbursement_environment', $request->duitku_environment ?? 'sandbox');
+            Setting::setForActiveCompany('duitku_disbursement_environment', $request->duitku_environment ?? 'sandbox');
         }
         if ($request->has('duitku_auto_disburse_on_approve')) {
-            Setting::set('duitku_auto_disburse_on_approve', $request->boolean('duitku_auto_disburse_on_approve') ? '1' : '0');
+            Setting::setForActiveCompany('duitku_auto_disburse_on_approve', $request->boolean('duitku_auto_disburse_on_approve') ? '1' : '0');
         }
 
         return redirect()->back()->with('success', 'Pengaturan sistem gaji & auto transfer disbursement berhasil diperbarui.');
@@ -357,8 +362,8 @@ class SettingController extends Controller
 
     public function testXendit(Request $request)
     {
-        $this->authorizeSuperAdmin();
-        $apiKey = $request->input('api_key') ?: Setting::get('xendit_secret_key');
+        $this->authorizeSettingPermission('menu_settings_payroll', 'payroll', 'Anda tidak memiliki hak akses menguji koneksi Xendit.');
+        $apiKey = $request->input('api_key') ?: Setting::ownForActiveCompany('xendit_secret_key');
         $service = new \App\Services\XenditDisbursementService();
         $result = $service->testConnection($apiKey);
         return response()->json($result);
@@ -366,9 +371,9 @@ class SettingController extends Controller
 
     public function testFlip(Request $request)
     {
-        $this->authorizeSuperAdmin();
-        $secretKey = $request->input('secret_key') ?: Setting::get('flip_secret_key');
-        $environment = $request->input('environment') ?: Setting::get('flip_environment', 'sandbox');
+        $this->authorizeSettingPermission('menu_settings_payroll', 'payroll', 'Anda tidak memiliki hak akses menguji koneksi Flip.');
+        $secretKey = $request->input('secret_key') ?: Setting::ownForActiveCompany('flip_secret_key');
+        $environment = $request->input('environment') ?: Setting::ownForActiveCompany('flip_environment', 'sandbox');
         $service = new \App\Services\FlipDisbursementService();
         $result = $service->testConnection($secretKey, $environment);
         return response()->json($result);
@@ -376,10 +381,10 @@ class SettingController extends Controller
 
     public function testDuitku(Request $request)
     {
-        $this->authorizeSuperAdmin();
-        $merchantCode = $request->input('merchant_code') ?: Setting::get('duitku_merchant_code', Setting::get('duitku_merchant_id'));
-        $apiKey = $request->input('api_key') ?: Setting::get('duitku_disbursement_api_key', Setting::get('duitku_api_key'));
-        $environment = $request->input('environment') ?: Setting::get('duitku_disbursement_environment', Setting::get('duitku_environment', 'sandbox'));
+        $this->authorizeSettingPermission('menu_settings_payroll', 'payroll', 'Anda tidak memiliki hak akses menguji koneksi Duitku.');
+        $merchantCode = $request->input('merchant_code') ?: Setting::ownForActiveCompany('duitku_merchant_code', Setting::ownForActiveCompany('duitku_merchant_id'));
+        $apiKey = $request->input('api_key') ?: Setting::ownForActiveCompany('duitku_disbursement_api_key', Setting::ownForActiveCompany('duitku_api_key'));
+        $environment = $request->input('environment') ?: Setting::ownForActiveCompany('duitku_disbursement_environment', Setting::ownForActiveCompany('duitku_environment', 'sandbox'));
         $service = new \App\Services\DuitkuDisbursementService();
         $result = $service->testConnection($merchantCode, $apiKey, $environment);
         return response()->json($result);
@@ -387,118 +392,120 @@ class SettingController extends Controller
 
     public function attendance()
     {
-        $this->authorizeHoldingSettingPermission(
+        $this->authorizeSettingPermission(
             'menu_settings_attendance',
-            'Pengaturan absensi & penalti hanya dapat diakses oleh admin/staf Holding yang berwenang.'
+            'attendance',
+            'Pengaturan absensi & penalti hanya dapat diakses oleh admin/staf yang berwenang.'
         );
         return Inertia::render('Settings/Attendance', [
             'settings' => [
-                'attendance_late_enabled' => Setting::get('attendance_late_enabled', '1') === '1',
-                'attendance_late_amount' => (int) Setting::get('attendance_late_amount', 10000),
-                'attendance_late_mode' => Setting::get('attendance_late_mode', 'Per Kejadian'),
-                'attendance_late_tolerance' => (int) Setting::get('attendance_late_tolerance', 10),
+                'attendance_late_enabled' => Setting::forActiveCompany('attendance_late_enabled', '1') === '1',
+                'attendance_late_amount' => (int) Setting::forActiveCompany('attendance_late_amount', 10000),
+                'attendance_late_mode' => Setting::forActiveCompany('attendance_late_mode', 'Per Kejadian'),
+                'attendance_late_tolerance' => (int) Setting::forActiveCompany('attendance_late_tolerance', 10),
 
-                'attendance_missing_out_enabled' => Setting::get('attendance_missing_out_enabled', '1') === '1',
-                'attendance_missing_out_amount' => (int) Setting::get('attendance_missing_out_amount', 10000),
+                'attendance_missing_out_enabled' => Setting::forActiveCompany('attendance_missing_out_enabled', '1') === '1',
+                'attendance_missing_out_amount' => (int) Setting::forActiveCompany('attendance_missing_out_amount', 10000),
 
-                'attendance_early_leave_enabled' => Setting::get('attendance_early_leave_enabled', '1') === '1',
-                'attendance_early_leave_amount' => (int) Setting::get('attendance_early_leave_amount', 10000),
-                'attendance_early_leave_tolerance' => (int) Setting::get('attendance_early_leave_tolerance', 0),
+                'attendance_early_leave_enabled' => Setting::forActiveCompany('attendance_early_leave_enabled', '1') === '1',
+                'attendance_early_leave_amount' => (int) Setting::forActiveCompany('attendance_early_leave_amount', 10000),
+                'attendance_early_leave_tolerance' => (int) Setting::forActiveCompany('attendance_early_leave_tolerance', 0),
 
-                'attendance_sick_no_cert_enabled' => Setting::get('attendance_sick_no_cert_enabled', '1') === '1',
-                'attendance_sick_no_cert_amount' => (int) Setting::get('attendance_sick_no_cert_amount', 20000),
+                'attendance_sick_no_cert_enabled' => Setting::forActiveCompany('attendance_sick_no_cert_enabled', '1') === '1',
+                'attendance_sick_no_cert_amount' => (int) Setting::forActiveCompany('attendance_sick_no_cert_amount', 20000),
 
-                'attendance_permit_enabled' => Setting::get('attendance_permit_enabled', '1') === '1',
-                'attendance_permit_amount' => (int) Setting::get('attendance_permit_amount', 25000),
+                'attendance_permit_enabled' => Setting::forActiveCompany('attendance_permit_enabled', '1') === '1',
+                'attendance_permit_amount' => (int) Setting::forActiveCompany('attendance_permit_amount', 25000),
 
-                'attendance_alpha_enabled' => Setting::get('attendance_alpha_enabled', '1') === '1',
-                'attendance_alpha_amount' => (int) Setting::get('attendance_alpha_amount', 35000),
+                'attendance_alpha_enabled' => Setting::forActiveCompany('attendance_alpha_enabled', '1') === '1',
+                'attendance_alpha_amount' => (int) Setting::forActiveCompany('attendance_alpha_amount', 35000),
 
-                'attendance_cron_enabled' => Setting::get('attendance_cron_enabled', '1') === '1',
-                'attendance_cron_hour' => (int) Setting::get('attendance_cron_hour', 23),
-                'attendance_cron_minute' => (int) Setting::get('attendance_cron_minute', 30),
+                'attendance_cron_enabled' => Setting::forActiveCompany('attendance_cron_enabled', '1') === '1',
+                'attendance_cron_hour' => (int) Setting::forActiveCompany('attendance_cron_hour', 23),
+                'attendance_cron_minute' => (int) Setting::forActiveCompany('attendance_cron_minute', 30),
 
                 // REWARD ABSEN TERBAIK
-                'attendance_reward_enabled' => Setting::get('attendance_reward_enabled', '1') === '1',
-                'attendance_reward_branch_enabled' => Setting::get('attendance_reward_branch_enabled', '1') === '1',
-                'attendance_reward_global_enabled' => Setting::get('attendance_reward_global_enabled', '1') === '1',
-                'attendance_reward_branch_1' => (int) Setting::get('attendance_reward_branch_1', 200000),
-                'attendance_reward_branch_2' => (int) Setting::get('attendance_reward_branch_2', 150000),
-                'attendance_reward_branch_3' => (int) Setting::get('attendance_reward_branch_3', 100000),
-                'attendance_reward_global_1' => (int) Setting::get('attendance_reward_global_1', 200000),
-                'attendance_reward_global_2' => (int) Setting::get('attendance_reward_global_2', 150000),
-                'attendance_reward_global_3' => (int) Setting::get('attendance_reward_global_3', 100000),
-                'attendance_reward_note' => Setting::get('attendance_reward_note', 'Reward diberikan setiap akhir bulan bersama gaji'),
+                'attendance_reward_enabled' => Setting::forActiveCompany('attendance_reward_enabled', '1') === '1',
+                'attendance_reward_branch_enabled' => Setting::forActiveCompany('attendance_reward_branch_enabled', '1') === '1',
+                'attendance_reward_global_enabled' => Setting::forActiveCompany('attendance_reward_global_enabled', '1') === '1',
+                'attendance_reward_branch_1' => (int) Setting::forActiveCompany('attendance_reward_branch_1', 200000),
+                'attendance_reward_branch_2' => (int) Setting::forActiveCompany('attendance_reward_branch_2', 150000),
+                'attendance_reward_branch_3' => (int) Setting::forActiveCompany('attendance_reward_branch_3', 100000),
+                'attendance_reward_global_1' => (int) Setting::forActiveCompany('attendance_reward_global_1', 200000),
+                'attendance_reward_global_2' => (int) Setting::forActiveCompany('attendance_reward_global_2', 150000),
+                'attendance_reward_global_3' => (int) Setting::forActiveCompany('attendance_reward_global_3', 100000),
+                'attendance_reward_note' => Setting::forActiveCompany('attendance_reward_note', 'Reward diberikan setiap akhir bulan bersama gaji'),
 
                 // REWARD ABSEN MAINTENANCE
-                'attendance_reward_maintenance_enabled' => Setting::get('attendance_reward_maintenance_enabled', '1') === '1',
-                'attendance_reward_maint_1' => (int) Setting::get('attendance_reward_maint_1', 200000),
-                'attendance_reward_maint_2' => (int) Setting::get('attendance_reward_maint_2', 150000),
-                'attendance_reward_maint_3' => (int) Setting::get('attendance_reward_maint_3', 100000),
+                'attendance_reward_maintenance_enabled' => Setting::forActiveCompany('attendance_reward_maintenance_enabled', '1') === '1',
+                'attendance_reward_maint_1' => (int) Setting::forActiveCompany('attendance_reward_maint_1', 200000),
+                'attendance_reward_maint_2' => (int) Setting::forActiveCompany('attendance_reward_maint_2', 150000),
+                'attendance_reward_maint_3' => (int) Setting::forActiveCompany('attendance_reward_maint_3', 100000),
 
                 // REWARD TIM KHUSUS
-                'attendance_reward_special_team_enabled' => Setting::get('attendance_reward_special_team_enabled', '1') === '1',
-                'attendance_reward_special_1' => (int) Setting::get('attendance_reward_special_1', 200000),
-                'attendance_reward_special_2' => (int) Setting::get('attendance_reward_special_2', 150000),
-                'attendance_reward_special_3' => (int) Setting::get('attendance_reward_special_3', 100000),
+                'attendance_reward_special_team_enabled' => Setting::forActiveCompany('attendance_reward_special_team_enabled', '1') === '1',
+                'attendance_reward_special_1' => (int) Setting::forActiveCompany('attendance_reward_special_1', 200000),
+                'attendance_reward_special_2' => (int) Setting::forActiveCompany('attendance_reward_special_2', 150000),
+                'attendance_reward_special_3' => (int) Setting::forActiveCompany('attendance_reward_special_3', 100000),
 
                 // AUTO GENERATE REWARD CRON
-                'attendance_reward_auto_generate_enabled' => Setting::get('attendance_reward_auto_generate_enabled', '1') === '1',
-                'attendance_reward_auto_date' => (int) Setting::get('attendance_reward_auto_date', 1),
-                'attendance_reward_auto_hour' => (int) Setting::get('attendance_reward_auto_hour', 0),
-                'attendance_reward_auto_minute' => (int) Setting::get('attendance_reward_auto_minute', 6),
+                'attendance_reward_auto_generate_enabled' => Setting::forActiveCompany('attendance_reward_auto_generate_enabled', '1') === '1',
+                'attendance_reward_auto_date' => (int) Setting::forActiveCompany('attendance_reward_auto_date', 1),
+                'attendance_reward_auto_hour' => (int) Setting::forActiveCompany('attendance_reward_auto_hour', 0),
+                'attendance_reward_auto_minute' => (int) Setting::forActiveCompany('attendance_reward_auto_minute', 6),
 
                 // =======================================================
                 // PERATURAN SEMUA JENIS ABSEN & BATAS TERAKHIR PULANG
                 // =======================================================
                 // Batas Terakhir Absen Pulang
-                'attendance_checkout_deadline_mode' => Setting::get('attendance_checkout_deadline_mode', 'shift_relative'),
-                'attendance_checkout_deadline_time' => Setting::get('attendance_checkout_deadline_time', '23:30'),
-                'attendance_checkout_deadline_hours' => (int) Setting::get('attendance_checkout_deadline_hours', 4),
-                'attendance_checkout_min_work_hours' => (int) Setting::get('attendance_checkout_min_work_hours', 4),
-                'attendance_checkout_early_tolerance' => (int) Setting::get('attendance_checkout_early_tolerance', Setting::get('attendance_early_leave_tolerance', 15)),
-                'attendance_checkout_auto_lock' => Setting::get('attendance_checkout_auto_lock', '1') === '1',
+                'attendance_checkout_deadline_mode' => Setting::forActiveCompany('attendance_checkout_deadline_mode', 'shift_relative'),
+                'attendance_checkout_deadline_time' => Setting::forActiveCompany('attendance_checkout_deadline_time', '23:30'),
+                'attendance_checkout_deadline_hours' => (int) Setting::forActiveCompany('attendance_checkout_deadline_hours', 4),
+                'attendance_checkout_min_work_hours' => (int) Setting::forActiveCompany('attendance_checkout_min_work_hours', 4),
+                'attendance_checkout_early_tolerance' => (int) Setting::forActiveCompany('attendance_checkout_early_tolerance', Setting::forActiveCompany('attendance_early_leave_tolerance', 15)),
+                'attendance_checkout_auto_lock' => Setting::forActiveCompany('attendance_checkout_auto_lock', '1') === '1',
 
                 // Aturan Presensi Reguler (Staf & Karyawan Shift / WFO)
-                'attendance_clock_in_early_limit_enabled' => Setting::get('attendance_clock_in_early_limit_enabled', '1') === '1',
-                'attendance_clock_in_early_limit_minutes' => (int) Setting::get('attendance_clock_in_early_limit_minutes', 60),
-                'attendance_clock_out_early_restriction_enabled' => Setting::get('attendance_clock_out_early_restriction_enabled', '1') === '1',
-                'attendance_clock_out_early_tolerance_minutes' => (int) Setting::get('attendance_clock_out_early_tolerance_minutes', 0),
-                'attendance_regular_require_photo' => Setting::get('attendance_regular_require_photo', '1') === '1',
-                'attendance_regular_require_gps' => Setting::get('attendance_regular_require_gps', '1') === '1',
-                'attendance_regular_strict_radius' => Setting::get('attendance_regular_strict_radius', '1') === '1',
-                'attendance_regular_default_radius' => (int) Setting::get('attendance_regular_default_radius', 200),
-                'attendance_regular_restrict_employee_area' => Setting::get('attendance_regular_restrict_employee_area', '1') === '1',
-                'attendance_regular_allow_any_area' => Setting::get('attendance_regular_allow_any_area', '0') === '1',
-                'attendance_regular_allow_wfh' => Setting::get('attendance_regular_allow_wfh', '0') === '1',
-                'attendance_regular_allow_field' => Setting::get('attendance_regular_allow_field', '1') === '1',
-                'attendance_regular_allow_overtime' => Setting::get('attendance_regular_allow_overtime', '1') === '1',
+                'attendance_clock_in_early_limit_enabled' => Setting::forActiveCompany('attendance_clock_in_early_limit_enabled', '1') === '1',
+                'attendance_clock_in_early_limit_minutes' => (int) Setting::forActiveCompany('attendance_clock_in_early_limit_minutes', 60),
+                'attendance_clock_out_early_restriction_enabled' => Setting::forActiveCompany('attendance_clock_out_early_restriction_enabled', '1') === '1',
+                'attendance_clock_out_early_tolerance_minutes' => (int) Setting::forActiveCompany('attendance_clock_out_early_tolerance_minutes', 0),
+                'attendance_regular_require_photo' => Setting::forActiveCompany('attendance_regular_require_photo', '1') === '1',
+                'attendance_regular_require_gps' => Setting::forActiveCompany('attendance_regular_require_gps', '1') === '1',
+                'attendance_regular_strict_radius' => Setting::forActiveCompany('attendance_regular_strict_radius', '1') === '1',
+                'attendance_regular_default_radius' => (int) Setting::forActiveCompany('attendance_regular_default_radius', 200),
+                'attendance_regular_restrict_employee_area' => Setting::forActiveCompany('attendance_regular_restrict_employee_area', '1') === '1',
+                'attendance_regular_allow_any_area' => Setting::forActiveCompany('attendance_regular_allow_any_area', '0') === '1',
+                'attendance_regular_allow_wfh' => Setting::forActiveCompany('attendance_regular_allow_wfh', '0') === '1',
+                'attendance_regular_allow_field' => Setting::forActiveCompany('attendance_regular_allow_field', '1') === '1',
+                'attendance_regular_allow_overtime' => Setting::forActiveCompany('attendance_regular_allow_overtime', '1') === '1',
 
                 // Aturan Presensi Tim Khusus (Mobile / Proyek / Lapangan)
-                'attendance_special_default_start' => Setting::get('attendance_special_default_start', '08:30'),
-                'attendance_special_default_end' => Setting::get('attendance_special_default_end', '18:00'),
-                'attendance_special_default_tolerance' => (int) Setting::get('attendance_special_default_tolerance', 15),
-                'attendance_special_deadline_time' => Setting::get('attendance_special_deadline_time', '23:30'),
-                'attendance_special_without_radius' => Setting::get('attendance_special_without_radius', '1') === '1',
-                'attendance_special_late_deduction' => (int) Setting::get('attendance_special_late_deduction', 10000),
-                'attendance_special_missing_out_deduction' => (int) Setting::get('attendance_special_missing_out_deduction', 10000),
-                'attendance_special_alpha_deduction' => (int) Setting::get('attendance_special_alpha_deduction', 35000),
+                'attendance_special_default_start' => Setting::forActiveCompany('attendance_special_default_start', '08:30'),
+                'attendance_special_default_end' => Setting::forActiveCompany('attendance_special_default_end', '18:00'),
+                'attendance_special_default_tolerance' => (int) Setting::forActiveCompany('attendance_special_default_tolerance', 15),
+                'attendance_special_deadline_time' => Setting::forActiveCompany('attendance_special_deadline_time', '23:30'),
+                'attendance_special_without_radius' => Setting::forActiveCompany('attendance_special_without_radius', '1') === '1',
+                'attendance_special_late_deduction' => (int) Setting::forActiveCompany('attendance_special_late_deduction', 10000),
+                'attendance_special_missing_out_deduction' => (int) Setting::forActiveCompany('attendance_special_missing_out_deduction', 10000),
+                'attendance_special_alpha_deduction' => (int) Setting::forActiveCompany('attendance_special_alpha_deduction', 35000),
 
                 // Aturan Presensi Tugas Luar (Field Duties / Teknisi)
-                'attendance_field_default_mode' => Setting::get('attendance_field_default_mode', 'replace_both'),
-                'attendance_field_require_photo' => Setting::get('attendance_field_require_photo', '1') === '1',
-                'attendance_field_require_gps' => Setting::get('attendance_field_require_gps', '1') === '1',
-                'attendance_field_auto_sync' => Setting::get('attendance_field_auto_sync', '1') === '1',
-                'attendance_field_deadline_time' => Setting::get('attendance_field_deadline_time', '22:00'),
+                'attendance_field_default_mode' => Setting::forActiveCompany('attendance_field_default_mode', 'replace_both'),
+                'attendance_field_require_photo' => Setting::forActiveCompany('attendance_field_require_photo', '1') === '1',
+                'attendance_field_require_gps' => Setting::forActiveCompany('attendance_field_require_gps', '1') === '1',
+                'attendance_field_auto_sync' => Setting::forActiveCompany('attendance_field_auto_sync', '1') === '1',
+                'attendance_field_deadline_time' => Setting::forActiveCompany('attendance_field_deadline_time', '22:00'),
             ]
         ]);
     }
 
     public function updateAttendance(Request $request)
     {
-        $this->authorizeHoldingSettingPermission(
+        $this->authorizeSettingPermission(
             'menu_settings_attendance',
-            'Pengaturan absensi & penalti hanya dapat diubah oleh admin/staf Holding yang berwenang.'
+            'attendance',
+            'Pengaturan absensi & penalti hanya dapat diubah oleh admin/staf yang berwenang.'
         );
         $request->validate([
             'attendance_late_enabled' => 'nullable|boolean',
@@ -594,131 +601,131 @@ class SettingController extends Controller
             'attendance_field_deadline_time' => 'nullable|string',
         ]);
 
-        Setting::set('attendance_late_enabled', $request->boolean('attendance_late_enabled') ? '1' : '0');
-        Setting::set('attendance_late_amount', $request->attendance_late_amount);
-        Setting::set('attendance_late_mode', $request->attendance_late_mode);
-        Setting::set('attendance_late_tolerance', $request->attendance_late_tolerance);
+        Setting::setForActiveCompany('attendance_late_enabled', $request->boolean('attendance_late_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_late_amount', $request->attendance_late_amount);
+        Setting::setForActiveCompany('attendance_late_mode', $request->attendance_late_mode);
+        Setting::setForActiveCompany('attendance_late_tolerance', $request->attendance_late_tolerance);
 
-        Setting::set('attendance_missing_out_enabled', $request->boolean('attendance_missing_out_enabled') ? '1' : '0');
-        Setting::set('attendance_missing_out_amount', $request->attendance_missing_out_amount);
+        Setting::setForActiveCompany('attendance_missing_out_enabled', $request->boolean('attendance_missing_out_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_missing_out_amount', $request->attendance_missing_out_amount);
 
-        Setting::set('attendance_early_leave_enabled', $request->boolean('attendance_early_leave_enabled') ? '1' : '0');
-        Setting::set('attendance_early_leave_amount', $request->attendance_early_leave_amount);
-        Setting::set('attendance_early_leave_tolerance', $request->attendance_early_leave_tolerance);
+        Setting::setForActiveCompany('attendance_early_leave_enabled', $request->boolean('attendance_early_leave_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_early_leave_amount', $request->attendance_early_leave_amount);
+        Setting::setForActiveCompany('attendance_early_leave_tolerance', $request->attendance_early_leave_tolerance);
 
-        Setting::set('attendance_sick_no_cert_enabled', $request->boolean('attendance_sick_no_cert_enabled') ? '1' : '0');
-        Setting::set('attendance_sick_no_cert_amount', $request->attendance_sick_no_cert_amount);
+        Setting::setForActiveCompany('attendance_sick_no_cert_enabled', $request->boolean('attendance_sick_no_cert_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_sick_no_cert_amount', $request->attendance_sick_no_cert_amount);
 
-        Setting::set('attendance_permit_enabled', $request->boolean('attendance_permit_enabled') ? '1' : '0');
-        Setting::set('attendance_permit_amount', $request->attendance_permit_amount);
+        Setting::setForActiveCompany('attendance_permit_enabled', $request->boolean('attendance_permit_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_permit_amount', $request->attendance_permit_amount);
 
-        Setting::set('attendance_alpha_enabled', $request->boolean('attendance_alpha_enabled') ? '1' : '0');
-        Setting::set('attendance_alpha_amount', $request->attendance_alpha_amount);
+        Setting::setForActiveCompany('attendance_alpha_enabled', $request->boolean('attendance_alpha_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_alpha_amount', $request->attendance_alpha_amount);
 
-        Setting::set('attendance_cron_enabled', $request->boolean('attendance_cron_enabled') ? '1' : '0');
-        Setting::set('attendance_cron_hour', $request->attendance_cron_hour);
-        Setting::set('attendance_cron_minute', $request->attendance_cron_minute);
+        Setting::setForActiveCompany('attendance_cron_enabled', $request->boolean('attendance_cron_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_cron_hour', $request->attendance_cron_hour);
+        Setting::setForActiveCompany('attendance_cron_minute', $request->attendance_cron_minute);
 
         // Save Reward Settings
-        Setting::set('attendance_reward_enabled', $request->boolean('attendance_reward_enabled') ? '1' : '0');
-        Setting::set('attendance_reward_branch_enabled', $request->boolean('attendance_reward_branch_enabled') ? '1' : '0');
-        Setting::set('attendance_reward_global_enabled', $request->boolean('attendance_reward_global_enabled') ? '1' : '0');
-        Setting::set('attendance_reward_branch_1', is_numeric($request->attendance_reward_branch_1) ? (float) $request->attendance_reward_branch_1 : 200000);
-        Setting::set('attendance_reward_branch_2', is_numeric($request->attendance_reward_branch_2) ? (float) $request->attendance_reward_branch_2 : 150000);
-        Setting::set('attendance_reward_branch_3', is_numeric($request->attendance_reward_branch_3) ? (float) $request->attendance_reward_branch_3 : 100000);
-        Setting::set('attendance_reward_global_1', is_numeric($request->attendance_reward_global_1) ? (float) $request->attendance_reward_global_1 : 200000);
-        Setting::set('attendance_reward_global_2', is_numeric($request->attendance_reward_global_2) ? (float) $request->attendance_reward_global_2 : 150000);
-        Setting::set('attendance_reward_global_3', is_numeric($request->attendance_reward_global_3) ? (float) $request->attendance_reward_global_3 : 100000);
-        Setting::set('attendance_reward_note', $request->attendance_reward_note ?? '');
+        Setting::setForActiveCompany('attendance_reward_enabled', $request->boolean('attendance_reward_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_reward_branch_enabled', $request->boolean('attendance_reward_branch_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_reward_global_enabled', $request->boolean('attendance_reward_global_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_reward_branch_1', is_numeric($request->attendance_reward_branch_1) ? (float) $request->attendance_reward_branch_1 : 200000);
+        Setting::setForActiveCompany('attendance_reward_branch_2', is_numeric($request->attendance_reward_branch_2) ? (float) $request->attendance_reward_branch_2 : 150000);
+        Setting::setForActiveCompany('attendance_reward_branch_3', is_numeric($request->attendance_reward_branch_3) ? (float) $request->attendance_reward_branch_3 : 100000);
+        Setting::setForActiveCompany('attendance_reward_global_1', is_numeric($request->attendance_reward_global_1) ? (float) $request->attendance_reward_global_1 : 200000);
+        Setting::setForActiveCompany('attendance_reward_global_2', is_numeric($request->attendance_reward_global_2) ? (float) $request->attendance_reward_global_2 : 150000);
+        Setting::setForActiveCompany('attendance_reward_global_3', is_numeric($request->attendance_reward_global_3) ? (float) $request->attendance_reward_global_3 : 100000);
+        Setting::setForActiveCompany('attendance_reward_note', $request->attendance_reward_note ?? '');
 
         // Save Maintenance & Tim Khusus Settings
-        Setting::set('attendance_reward_maintenance_enabled', $request->boolean('attendance_reward_maintenance_enabled') ? '1' : '0');
-        Setting::set('attendance_reward_maint_1', is_numeric($request->attendance_reward_maint_1) ? (float) $request->attendance_reward_maint_1 : 200000);
-        Setting::set('attendance_reward_maint_2', is_numeric($request->attendance_reward_maint_2) ? (float) $request->attendance_reward_maint_2 : 150000);
-        Setting::set('attendance_reward_maint_3', is_numeric($request->attendance_reward_maint_3) ? (float) $request->attendance_reward_maint_3 : 100000);
+        Setting::setForActiveCompany('attendance_reward_maintenance_enabled', $request->boolean('attendance_reward_maintenance_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_reward_maint_1', is_numeric($request->attendance_reward_maint_1) ? (float) $request->attendance_reward_maint_1 : 200000);
+        Setting::setForActiveCompany('attendance_reward_maint_2', is_numeric($request->attendance_reward_maint_2) ? (float) $request->attendance_reward_maint_2 : 150000);
+        Setting::setForActiveCompany('attendance_reward_maint_3', is_numeric($request->attendance_reward_maint_3) ? (float) $request->attendance_reward_maint_3 : 100000);
 
-        Setting::set('attendance_reward_special_team_enabled', $request->boolean('attendance_reward_special_team_enabled') ? '1' : '0');
-        Setting::set('attendance_reward_special_1', is_numeric($request->attendance_reward_special_1) ? (float) $request->attendance_reward_special_1 : 200000);
-        Setting::set('attendance_reward_special_2', is_numeric($request->attendance_reward_special_2) ? (float) $request->attendance_reward_special_2 : 150000);
-        Setting::set('attendance_reward_special_3', is_numeric($request->attendance_reward_special_3) ? (float) $request->attendance_reward_special_3 : 100000);
+        Setting::setForActiveCompany('attendance_reward_special_team_enabled', $request->boolean('attendance_reward_special_team_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_reward_special_1', is_numeric($request->attendance_reward_special_1) ? (float) $request->attendance_reward_special_1 : 200000);
+        Setting::setForActiveCompany('attendance_reward_special_2', is_numeric($request->attendance_reward_special_2) ? (float) $request->attendance_reward_special_2 : 150000);
+        Setting::setForActiveCompany('attendance_reward_special_3', is_numeric($request->attendance_reward_special_3) ? (float) $request->attendance_reward_special_3 : 100000);
 
         // Save Auto Generate Reward Settings
-        Setting::set('attendance_reward_auto_generate_enabled', $request->boolean('attendance_reward_auto_generate_enabled') ? '1' : '0');
-        Setting::set('attendance_reward_auto_date', $request->filled('attendance_reward_auto_date') ? (int) $request->attendance_reward_auto_date : 1);
-        Setting::set('attendance_reward_auto_hour', $request->filled('attendance_reward_auto_hour') ? (int) $request->attendance_reward_auto_hour : 0);
-        Setting::set('attendance_reward_auto_minute', $request->filled('attendance_reward_auto_minute') ? (int) $request->attendance_reward_auto_minute : 6);
+        Setting::setForActiveCompany('attendance_reward_auto_generate_enabled', $request->boolean('attendance_reward_auto_generate_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_reward_auto_date', $request->filled('attendance_reward_auto_date') ? (int) $request->attendance_reward_auto_date : 1);
+        Setting::setForActiveCompany('attendance_reward_auto_hour', $request->filled('attendance_reward_auto_hour') ? (int) $request->attendance_reward_auto_hour : 0);
+        Setting::setForActiveCompany('attendance_reward_auto_minute', $request->filled('attendance_reward_auto_minute') ? (int) $request->attendance_reward_auto_minute : 6);
 
         // Save Peraturan Jam Pulang & Semua Jenis Absen
         if ($request->has('attendance_checkout_deadline_mode')) {
-            Setting::set('attendance_checkout_deadline_mode', $request->attendance_checkout_deadline_mode);
+            Setting::setForActiveCompany('attendance_checkout_deadline_mode', $request->attendance_checkout_deadline_mode);
         }
         if ($request->has('attendance_checkout_deadline_time')) {
-            Setting::set('attendance_checkout_deadline_time', $request->attendance_checkout_deadline_time ?: '23:30');
+            Setting::setForActiveCompany('attendance_checkout_deadline_time', $request->attendance_checkout_deadline_time ?: '23:30');
         }
         if ($request->has('attendance_checkout_deadline_hours')) {
-            Setting::set('attendance_checkout_deadline_hours', (int) $request->attendance_checkout_deadline_hours);
+            Setting::setForActiveCompany('attendance_checkout_deadline_hours', (int) $request->attendance_checkout_deadline_hours);
         }
         if ($request->has('attendance_checkout_min_work_hours')) {
-            Setting::set('attendance_checkout_min_work_hours', (int) $request->attendance_checkout_min_work_hours);
+            Setting::setForActiveCompany('attendance_checkout_min_work_hours', (int) $request->attendance_checkout_min_work_hours);
         }
         if ($request->has('attendance_checkout_early_tolerance')) {
             $syncedEarlyTol = (int) $request->attendance_checkout_early_tolerance;
-            Setting::set('attendance_checkout_early_tolerance', $syncedEarlyTol);
-            Setting::set('attendance_early_leave_tolerance', $syncedEarlyTol);
+            Setting::setForActiveCompany('attendance_checkout_early_tolerance', $syncedEarlyTol);
+            Setting::setForActiveCompany('attendance_early_leave_tolerance', $syncedEarlyTol);
         }
-        Setting::set('attendance_checkout_auto_lock', $request->boolean('attendance_checkout_auto_lock') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_checkout_auto_lock', $request->boolean('attendance_checkout_auto_lock') ? '1' : '0');
 
-        Setting::set('attendance_regular_require_photo', $request->boolean('attendance_regular_require_photo') ? '1' : '0');
-        Setting::set('attendance_clock_in_early_limit_enabled', $request->boolean('attendance_clock_in_early_limit_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_regular_require_photo', $request->boolean('attendance_regular_require_photo') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_clock_in_early_limit_enabled', $request->boolean('attendance_clock_in_early_limit_enabled') ? '1' : '0');
         if ($request->has('attendance_clock_in_early_limit_minutes')) {
-            Setting::set('attendance_clock_in_early_limit_minutes', max(1, (int) $request->attendance_clock_in_early_limit_minutes));
+            Setting::setForActiveCompany('attendance_clock_in_early_limit_minutes', max(1, (int) $request->attendance_clock_in_early_limit_minutes));
         }
-        Setting::set('attendance_clock_out_early_restriction_enabled', $request->boolean('attendance_clock_out_early_restriction_enabled') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_clock_out_early_restriction_enabled', $request->boolean('attendance_clock_out_early_restriction_enabled') ? '1' : '0');
         if ($request->has('attendance_clock_out_early_tolerance_minutes')) {
-            Setting::set('attendance_clock_out_early_tolerance_minutes', max(0, (int) $request->attendance_clock_out_early_tolerance_minutes));
+            Setting::setForActiveCompany('attendance_clock_out_early_tolerance_minutes', max(0, (int) $request->attendance_clock_out_early_tolerance_minutes));
         }
-        Setting::set('attendance_regular_require_gps', $request->boolean('attendance_regular_require_gps') ? '1' : '0');
-        Setting::set('attendance_regular_strict_radius', $request->boolean('attendance_regular_strict_radius') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_regular_require_gps', $request->boolean('attendance_regular_require_gps') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_regular_strict_radius', $request->boolean('attendance_regular_strict_radius') ? '1' : '0');
         if ($request->has('attendance_regular_default_radius')) {
-            Setting::set('attendance_regular_default_radius', (int) $request->attendance_regular_default_radius);
+            Setting::setForActiveCompany('attendance_regular_default_radius', (int) $request->attendance_regular_default_radius);
         }
-        Setting::set('attendance_regular_restrict_employee_area', $request->boolean('attendance_regular_restrict_employee_area') ? '1' : '0');
-        Setting::set('attendance_regular_allow_any_area', $request->boolean('attendance_regular_allow_any_area') ? '1' : '0');
-        Setting::set('attendance_regular_allow_wfh', $request->boolean('attendance_regular_allow_wfh') ? '1' : '0');
-        Setting::set('attendance_regular_allow_field', $request->boolean('attendance_regular_allow_field') ? '1' : '0');
-        Setting::set('attendance_regular_allow_overtime', $request->boolean('attendance_regular_allow_overtime') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_regular_restrict_employee_area', $request->boolean('attendance_regular_restrict_employee_area') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_regular_allow_any_area', $request->boolean('attendance_regular_allow_any_area') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_regular_allow_wfh', $request->boolean('attendance_regular_allow_wfh') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_regular_allow_field', $request->boolean('attendance_regular_allow_field') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_regular_allow_overtime', $request->boolean('attendance_regular_allow_overtime') ? '1' : '0');
 
         if ($request->has('attendance_special_default_start')) {
-            Setting::set('attendance_special_default_start', $request->attendance_special_default_start ?: '08:30');
+            Setting::setForActiveCompany('attendance_special_default_start', $request->attendance_special_default_start ?: '08:30');
         }
         if ($request->has('attendance_special_default_end')) {
-            Setting::set('attendance_special_default_end', $request->attendance_special_default_end ?: '18:00');
+            Setting::setForActiveCompany('attendance_special_default_end', $request->attendance_special_default_end ?: '18:00');
         }
         if ($request->has('attendance_special_default_tolerance')) {
-            Setting::set('attendance_special_default_tolerance', (int) $request->attendance_special_default_tolerance);
+            Setting::setForActiveCompany('attendance_special_default_tolerance', (int) $request->attendance_special_default_tolerance);
         }
         if ($request->has('attendance_special_deadline_time')) {
-            Setting::set('attendance_special_deadline_time', $request->attendance_special_deadline_time ?: '23:30');
+            Setting::setForActiveCompany('attendance_special_deadline_time', $request->attendance_special_deadline_time ?: '23:30');
         }
-        Setting::set('attendance_special_without_radius', $request->boolean('attendance_special_without_radius') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_special_without_radius', $request->boolean('attendance_special_without_radius') ? '1' : '0');
         if ($request->has('attendance_special_late_deduction')) {
-            Setting::set('attendance_special_late_deduction', (float) $request->attendance_special_late_deduction);
+            Setting::setForActiveCompany('attendance_special_late_deduction', (float) $request->attendance_special_late_deduction);
         }
         if ($request->has('attendance_special_missing_out_deduction')) {
-            Setting::set('attendance_special_missing_out_deduction', (float) $request->attendance_special_missing_out_deduction);
+            Setting::setForActiveCompany('attendance_special_missing_out_deduction', (float) $request->attendance_special_missing_out_deduction);
         }
         if ($request->has('attendance_special_alpha_deduction')) {
-            Setting::set('attendance_special_alpha_deduction', (float) $request->attendance_special_alpha_deduction);
+            Setting::setForActiveCompany('attendance_special_alpha_deduction', (float) $request->attendance_special_alpha_deduction);
         }
 
         if ($request->has('attendance_field_default_mode')) {
-            Setting::set('attendance_field_default_mode', $request->attendance_field_default_mode ?: 'replace_both');
+            Setting::setForActiveCompany('attendance_field_default_mode', $request->attendance_field_default_mode ?: 'replace_both');
         }
-        Setting::set('attendance_field_require_photo', $request->boolean('attendance_field_require_photo') ? '1' : '0');
-        Setting::set('attendance_field_require_gps', $request->boolean('attendance_field_require_gps') ? '1' : '0');
-        Setting::set('attendance_field_auto_sync', $request->boolean('attendance_field_auto_sync') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_field_require_photo', $request->boolean('attendance_field_require_photo') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_field_require_gps', $request->boolean('attendance_field_require_gps') ? '1' : '0');
+        Setting::setForActiveCompany('attendance_field_auto_sync', $request->boolean('attendance_field_auto_sync') ? '1' : '0');
         if ($request->has('attendance_field_deadline_time')) {
-            Setting::set('attendance_field_deadline_time', $request->attendance_field_deadline_time ?: '22:00');
+            Setting::setForActiveCompany('attendance_field_deadline_time', $request->attendance_field_deadline_time ?: '22:00');
         }
 
         return redirect()->back()->with('success', 'Pengaturan absensi & reward terbaik berhasil diperbarui.');
@@ -794,96 +801,107 @@ class SettingController extends Controller
             'invoice_template' => ['nullable', 'string', 'in:' . implode(',', self::VALID_INVOICE_TEMPLATES)],
         ]);
 
-        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
-        if ($activeCompanyId > 1) {
-            return back()->with('error', 'Pengaturan Billing Pusat bersifat global. Silakan beralih ke tampilan Holding (Pusat) terlebih dahulu untuk mengubahnya.');
-        }
-        $this->authorizeHoldingSettingPermission(
+        $this->authorizeSettingPermission(
             'menu_settings_billing',
-            'Anda tidak memiliki hak akses untuk mengubah konfigurasi billing pusat.'
+            'billing',
+            'Anda tidak memiliki hak akses untuk mengubah konfigurasi billing.'
         );
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        $activeCompany = \App\Models\Company::findSafe($activeCompanyId);
+        $isBranch = $activeCompany && !$activeCompany->is_holding;
 
         if ($request->has('billing_cycle')) {
-            Setting::set('billing_cycle', $request->billing_cycle);
+            Setting::setForActiveCompany('billing_cycle', $request->billing_cycle);
         }
         if ($request->has('billing_type')) {
             $newBillingType = $request->billing_type;
-            Setting::set('billing_type', $newBillingType);
+            Setting::setForActiveCompany('billing_type', $newBillingType);
             \App\Models\Customer::query()->update(['billing_type' => $newBillingType]);
         }
         if ($request->has('prorata_formula')) {
-            Setting::set('prorata_formula', $request->prorata_formula);
+            Setting::setForActiveCompany('prorata_formula', $request->prorata_formula);
         }
         if ($request->has('prorata_first_month')) {
-            Setting::set('prorata_first_month', $request->boolean('prorata_first_month') ? '1' : '0');
+            Setting::setForActiveCompany('prorata_first_month', $request->boolean('prorata_first_month') ? '1' : '0');
         }
         if ($request->has('invoice_issue_date')) {
-            Setting::set('invoice_issue_date', $request->invoice_issue_date);
+            Setting::setForActiveCompany('invoice_issue_date', $request->invoice_issue_date);
         }
         if ($request->has('isolate_days')) {
-            Setting::set('isolate_days', $request->isolate_days);
+            Setting::setForActiveCompany('isolate_days', $request->isolate_days);
         }
         if ($request->has('isolate_time')) {
-            Setting::set('isolate_time', $request->isolate_time);
+            Setting::setForActiveCompany('isolate_time', $request->isolate_time);
         }
         if ($request->has('isolate_day')) {
-            Setting::set('isolate_day', $request->isolate_day);
+            Setting::setForActiveCompany('isolate_day', $request->isolate_day);
         }
         if ($request->hasAny(['isolate_day', 'isolate_time', 'isolate_days'])) {
             app(\App\Services\BillingIsolationSchedule::class)->refreshOutstanding();
         }
         if ($request->has('invoice_template')) {
-            Setting::set('invoice_template', $request->invoice_template);
+            Setting::setForActiveCompany('invoice_template', $request->invoice_template);
         }
         
         if ($request->has('tax_ppn')) {
-            Setting::set('tax_ppn', $request->tax_ppn ?? 0);
+            Setting::setForActiveCompany('tax_ppn', $request->tax_ppn ?? 0);
         }
         if ($request->has('tax_bhp')) {
-            Setting::set('tax_bhp', $request->tax_bhp ?? 0);
+            Setting::setForActiveCompany('tax_bhp', $request->tax_bhp ?? 0);
         }
         if ($request->has('tax_uso')) {
-            Setting::set('tax_uso', $request->tax_uso ?? 0);
+            Setting::setForActiveCompany('tax_uso', $request->tax_uso ?? 0);
         }
 
         if ($request->has('payment_banks')) {
-            Setting::set('payment_banks', json_encode($request->payment_banks ?? []));
+            $banksList = $request->payment_banks ?? [];
+            Setting::setForActiveCompany('payment_banks', json_encode($banksList));
+            if ($isBranch && !empty($banksList)) {
+                $activeCompany->setSetting('bank_mode', 'custom');
+            }
         }
         if ($request->has('pg_provider')) {
-            Setting::set('pg_provider', $request->pg_provider ?? 'none');
+            $pgProv = $request->pg_provider ?? 'none';
+            Setting::setForActiveCompany('pg_provider', $pgProv);
+            if ($isBranch) {
+                $activeCompany->setSetting('pg_mode', ($pgProv !== '' && $pgProv !== 'none') ? 'custom' : 'disabled');
+            }
         }
         if ($request->has('pg_environment')) {
-            Setting::set('pg_environment', $request->pg_environment ?? 'sandbox');
+            Setting::setForActiveCompany('pg_environment', $request->pg_environment ?? 'sandbox');
         }
         if ($request->has('pg_merchant_id')) {
-            Setting::set('pg_merchant_id', $request->pg_merchant_id ?? '');
+            Setting::setForActiveCompany('pg_merchant_id', $request->pg_merchant_id ?? '');
         }
         if ($request->has('pg_api_key')) {
-            Setting::set('pg_api_key', $request->pg_api_key ?? '');
+            Setting::setForActiveCompany('pg_api_key', $request->pg_api_key ?? '');
         }
         if ($request->has('pg_private_key')) {
-            Setting::set('pg_private_key', $request->pg_private_key ?? '');
+            Setting::setForActiveCompany('pg_private_key', $request->pg_private_key ?? '');
         }
         if ($request->has('pg_callback_token')) {
-            Setting::set('pg_callback_token', $request->pg_callback_token ?? '');
+            Setting::setForActiveCompany('pg_callback_token', $request->pg_callback_token ?? '');
+        }
+        if ($isBranch) {
+            \Illuminate\Support\Facades\Cache::forget("inertia_company_{$activeCompany->id}");
         }
         if ($request->has('hotspot_portal_enabled')) {
-            Setting::set('hotspot_portal_enabled', $request->boolean('hotspot_portal_enabled') ? '1' : '0');
+            Setting::setForActiveCompany('hotspot_portal_enabled', $request->boolean('hotspot_portal_enabled') ? '1' : '0');
         }
         if ($request->has('hotspot_portal_title')) {
-            Setting::set('hotspot_portal_title', trim((string) ($request->hotspot_portal_title ?: 'Beli Voucher WiFi Hotspot')));
+            Setting::setForActiveCompany('hotspot_portal_title', trim((string) ($request->hotspot_portal_title ?: 'Beli Voucher WiFi Hotspot')));
         }
         if ($request->has('hotspot_fee_qris_percent')) {
-            Setting::set('hotspot_fee_qris_percent', (string) ($request->hotspot_fee_qris_percent ?? '0.7'));
+            Setting::setForActiveCompany('hotspot_fee_qris_percent', (string) ($request->hotspot_fee_qris_percent ?? '0.7'));
         }
         if ($request->has('hotspot_fee_va_fixed')) {
-            Setting::set('hotspot_fee_va_fixed', (string) ($request->hotspot_fee_va_fixed ?? '3500'));
+            Setting::setForActiveCompany('hotspot_fee_va_fixed', (string) ($request->hotspot_fee_va_fixed ?? '3500'));
         }
         if ($request->has('hotspot_fee_retail_fixed')) {
-            Setting::set('hotspot_fee_retail_fixed', (string) ($request->hotspot_fee_retail_fixed ?? '5000'));
+            Setting::setForActiveCompany('hotspot_fee_retail_fixed', (string) ($request->hotspot_fee_retail_fixed ?? '5000'));
         }
         if ($request->has('hotspot_login_template')) {
-            Setting::set('hotspot_login_template', \App\Services\MikrotikHotspotTemplateService::resolveTemplateName($request->hotspot_login_template));
+            Setting::setForActiveCompany('hotspot_login_template', \App\Services\MikrotikHotspotTemplateService::resolveTemplateName($request->hotspot_login_template));
         }
 
         $section = $request->input('_section');
@@ -936,13 +954,16 @@ class SettingController extends Controller
     {
         $template = self::resolveInvoiceTemplate($request->query('template'));
 
+        $activeCompany = \App\Models\Company::resolveActiveCompany();
+        $isBranch = $activeCompany && !$activeCompany->is_holding;
+
         $dummyCustomer = (object) [
             'name' => 'Budi Santoso',
             'customer_code' => 'CUST-0089',
             'address' => 'Jl. Merdeka No. 45, RT 02/RW 04, Kel. Sukamaju',
             'phone' => '0812-3456-7890',
             'area' => 'BC 1 - Sirnajaya',
-            'tax_ppn' => Setting::get('tax_ppn', '0'),
+            'tax_ppn' => Setting::forActiveCompany('tax_ppn', '0'),
             'package' => (object) [
                 'name' => 'Home Ultra 50 Mbps',
                 'speed_mbps' => 50,
@@ -970,12 +991,12 @@ class SettingController extends Controller
         ];
 
         $company = [
-            'name' => Setting::get('company_name', config('app.name', 'ISP Management')),
-            'address' => Setting::get('company_address', 'Layanan Internet Cepat & Stabil'),
-            'phone' => Setting::get('company_phone', '0811-2233-4455'),
-            'email' => Setting::get('company_email', 'billing@ispmanagement.id'),
-            'website' => Setting::get('company_website', 'www.ispmanagement.id'),
-            'logo' => Setting::get('company_logo', null),
+            'name' => $isBranch ? ($activeCompany->brand_name ?: $activeCompany->name) : Setting::get('company_name', config('app.name', 'ISP Management')),
+            'address' => $isBranch ? ($activeCompany->address ?: '-') : Setting::get('company_address', 'Layanan Internet Cepat & Stabil'),
+            'phone' => $isBranch ? ($activeCompany->phone ?: '-') : Setting::get('company_phone', '0811-2233-4455'),
+            'email' => $isBranch ? ($activeCompany->email ?: '-') : Setting::get('company_email', 'billing@ispmanagement.id'),
+            'website' => $isBranch ? ($activeCompany->website ?: '') : Setting::get('company_website', 'www.ispmanagement.id'),
+            'logo' => $isBranch ? ($activeCompany->logo_url ?? null) : Setting::get('company_logo', null),
         ];
 
         $banks = json_decode(Setting::get('payment_banks', '[]'), true) ?: [

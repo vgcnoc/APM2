@@ -124,7 +124,11 @@ class Invoice extends Model
         static::saving(function (Invoice $invoice) {
             if (!$invoice->is_reseller_balance && $invoice->issued_date
                 && (!$invoice->exists || $invoice->isDirty('issued_date') || !$invoice->isolation_at)) {
-                $invoice->isolation_at = app(\App\Services\BillingIsolationSchedule::class)->forIssueDate($invoice->issued_date);
+                $isolationSvc = app(\App\Services\BillingIsolationSchedule::class);
+                $invoice->isolation_at = $isolationSvc->forIssueDate(
+                    $invoice->issued_date,
+                    $isolationSvc->settings($invoice->company_id ?: null)
+                );
             }
             if ($invoice->exists && $invoice->isDirty('amount') && $invoice->amount > 0) {
                 $totalPaid = (int) round($invoice->payments()->where('status', 'verified')->sum('amount'));

@@ -1506,9 +1506,9 @@ const menuItems = [
         children: [
             { href: '/settings/branding', label: 'Branding & Tampilan', active: (url) => (url || '').startsWith('/settings/branding'), permission: 'menu_settings_branding' },
             { href: '/settings/terms-conditions', label: 'Template S&K Berlangganan', active: (url) => (url || '').startsWith('/settings/terms-conditions'), permission: 'menu_settings_branding' },
-            { href: '/settings/billing', label: 'Billing / Invoice', active: (url) => (url || '').startsWith('/settings/billing'), permission: 'menu_settings_billing' },
-            { href: '/settings/payroll', label: 'Sistem Gaji', active: (url) => (url || '').startsWith('/settings/payroll'), permission: 'menu_settings_payroll' },
-            { href: '/settings/resellers', label: 'Pengaturan Reseller', active: (url) => (url || '').startsWith('/settings/resellers'), permission: 'menu_settings_resellers' },
+            { href: '/settings/billing', label: 'Billing / Invoice', active: (url) => (url || '').startsWith('/settings/billing'), permission: 'menu_settings_billing', module: 'billing' },
+            { href: '/settings/payroll', label: 'Sistem Gaji', active: (url) => (url || '').startsWith('/settings/payroll'), permission: 'menu_settings_payroll', module: 'payroll' },
+            { href: '/settings/resellers', label: 'Pengaturan Reseller', active: (url) => (url || '').startsWith('/settings/resellers'), permission: 'menu_settings_resellers', module: 'resellers' },
             { href: '/settings/api', label: 'API & Integrasi', active: (url) => (url || '').startsWith('/settings/api'), permission: 'menu_settings_api' },
             { href: '/settings/data-migration', label: '⚡ Data Migration Center', active: (url) => (url || '').startsWith('/settings/data-migration'), permission: 'menu_data_migration' },
             { href: '/settings/data-masking', label: '🔒 Privasi & Target Omset', active: (url) => (url || '').startsWith('/settings/data-masking'), permission: 'menu_data_masking' },
@@ -1614,12 +1614,12 @@ const isActualHoldingSuperAdmin = () => {
 
 const isChildVisible = (c) => {
     if (!c) return false;
-    if (c.module && !isModuleAllowed(c.module)) return false;
+    const isSuperAdmin = isActualHoldingSuperAdmin();
+    if (c.module && !isSuperAdmin && !isModuleAllowed(c.module)) return false;
     if (c.feature && !isFeatureAllowed(c.feature)) return false;
-    if (c.href === '/settings/companies' && !isHoldingSuperAdmin()) return false;
-    // Data Migration Center dapat diakses Super Admin Holding asli meski sedang switch ke mitra cabang
-    if (c.href === '/settings/data-migration' && !isActualHoldingSuperAdmin()) return false;
-    if (c.href === '/settings/data-masking' && !isHoldingSuperAdmin()) return false;
+    if (c.href === '/settings/companies' && !isSuperAdmin) return false;
+    // Data Migration, API, & Privasi Holding tetap dapat diakses Super Admin Holding asli meski sedang switch ke mitra cabang
+    if (['/settings/data-migration', '/settings/data-masking', '/settings/api'].includes(c.href) && !isSuperAdmin) return false;
     if (isPathHiddenByMasking(c.href)) return false;
     // Menu Progress Rollout ODC & ODP khusus manajemen / infrastruktur / NOC / maintenance, tidak tampil di akun teknisi tim serbu (tetap tampil untuk Admin / Super Admin)
     const rawRole = String(page.props?.auth?.user?.role || '').toLowerCase();
