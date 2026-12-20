@@ -3586,8 +3586,8 @@ const ensurePromoBannerPreview = async () => {
     if (promoBannerPreviewUrl.value || !props.official_credential || renderingPromoBanner.value) return;
     renderingPromoBanner.value = true;
     try {
-        const canvas = await renderPartnerPromoBanner(props.official_credential, 0.5);
-        promoBannerPreviewUrl.value = canvas.toDataURL('image/jpeg', 0.92);
+        const canvas = await renderPartnerPromoBanner(props.official_credential, 0.6);
+        promoBannerPreviewUrl.value = canvas.toDataURL('image/png');
     } finally {
         renderingPromoBanner.value = false;
     }

@@ -3,13 +3,12 @@ import { generateQrDataUrl } from './partnerCredentialCard';
 /**
  * Generator Banner Spanduk Resmi Mitra (Reseller / Biller / Biller+Reseller / Master Biller).
  *
- * - Memakai background resmi ungu-putih (/images/partner-promo-banner-bg.jpg) dengan fallback vektor presisi.
- * - Kanvas logis 3600 x 1200 (rasio spanduk 3:1), ekspor cetak Ultra-HD 9000 x 3000 px (300x100 cm).
+ * - Background ungu-putih 100% Vektor Presisi (kurva Bezier & gradien murni), sehingga anti-buram & super tajam
+ *   di layar maupun saat dicetak spanduk raksasa Ultra-HD 9000 x 3000 px (300 x 100 cm).
  * - Logo perusahaan otomatis dikonversi menjadi warna putih bersih langsung di atas latar ungu (tanpa kotak putih).
  * - Konten produk & layanan menyesuaikan otomatis status kemitraan tanpa menampilkan nominal harga.
  */
 
-export const PARTNER_PROMO_BG_URL = '/images/partner-promo-banner-bg.jpg';
 export const BANNER_BASE_W = 3600;
 export const BANNER_BASE_H = 1200;
 export const BANNER_PRINT_SCALE = 2.5; // 9000 x 3000 px (Ultra HD Print Ready)
@@ -302,28 +301,191 @@ export function resolveBannerShowcase(credential) {
     };
 }
 
-function drawFallbackBackground(ctx, W, H) {
+/**
+ * Gambar ulang desain background ungu-putih resmi secara 100% vektor presisi (kurva Bezier & gradien murni)
+ * mengikuti komposisi & warna asli tanpa blur/artefak JPEG sedikit pun, bahkan pada cetak 9000 x 3000 px.
+ */
+function drawCrispVectorBackground(ctx, W, H) {
+    // 1. Base Royal Purple Vertical Gradient (#4c0380 -> #6903a5 -> #8403d1)
     const base = ctx.createLinearGradient(0, 0, 0, H);
-    base.addColorStop(0, '#46068a');
-    base.addColorStop(0.55, '#5b0aaf');
-    base.addColorStop(1, '#7910dc');
+    base.addColorStop(0, '#4c0380');
+    base.addColorStop(0.48, '#6603a1');
+    base.addColorStop(0.85, '#7e06cc');
+    base.addColorStop(1, '#8c0de0');
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, W, H);
 
-    const glow = ctx.createRadialGradient(W * 0.5, H * 0.88, 40, W * 0.5, H * 0.72, W * 0.52);
-    glow.addColorStop(0, 'rgba(162, 52, 255, 0.75)');
-    glow.addColorStop(1, 'rgba(60, 5, 120, 0)');
-    ctx.fillStyle = glow;
+    // Subtle luminous radial center-bottom glow matching #8403d1
+    const radGlow = ctx.createRadialGradient(W * 0.50, H * 0.78, W * 0.03, W * 0.50, H * 0.72, W * 0.50);
+    radGlow.addColorStop(0, 'rgba(176, 52, 255, 0.58)');
+    radGlow.addColorStop(0.55, 'rgba(132, 3, 209, 0.22)');
+    radGlow.addColorStop(1, 'rgba(60, 2, 100, 0)');
+    ctx.fillStyle = radGlow;
     ctx.fillRect(0, 0, W, H);
 
+    // Soft side depth vignette
+    const sideVignette = ctx.createRadialGradient(W * 0.50, H * 0.45, W * 0.26, W * 0.50, H * 0.48, W * 0.68);
+    sideVignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    sideVignette.addColorStop(1, 'rgba(34, 2, 62, 0.48)');
+    ctx.fillStyle = sideVignette;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Top-Left Layered Glossy Purple Ribbons (tucked gracefully in corner so white logo keeps crisp contrast)
+    ctx.save();
+    // Outer translucent magenta-violet swoosh
     ctx.beginPath();
-    ctx.moveTo(0, H * 0.86);
-    ctx.bezierCurveTo(W * 0.25, H * 0.99, W * 0.72, H * 0.99, W, H * 0.72);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(W * 0.135, 0);
+    ctx.bezierCurveTo(W * 0.085, H * 0.12, W * 0.040, H * 0.28, 0, H * 0.44);
+    ctx.closePath();
+    const tl1 = ctx.createLinearGradient(0, H * 0.44, W * 0.135, 0);
+    tl1.addColorStop(0, 'rgba(139, 23, 240, 0.55)');
+    tl1.addColorStop(0.7, 'rgba(168, 85, 247, 0.42)');
+    tl1.addColorStop(1, 'rgba(192, 132, 252, 0.35)');
+    ctx.fillStyle = tl1;
+    ctx.fill();
+
+    // Inner bright violet ribbon wave
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(W * 0.102, 0);
+    ctx.bezierCurveTo(W * 0.065, H * 0.10, W * 0.028, H * 0.23, 0, H * 0.35);
+    ctx.closePath();
+    const tl2 = ctx.createLinearGradient(0, H * 0.35, W * 0.102, 0);
+    tl2.addColorStop(0, '#580ba6');
+    tl2.addColorStop(0.6, '#8b17f0');
+    tl2.addColorStop(1, '#c084fc');
+    ctx.fillStyle = tl2;
+    ctx.fill();
+
+    // Deep purple core corner
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(W * 0.072, 0);
+    ctx.bezierCurveTo(W * 0.044, H * 0.08, W * 0.020, H * 0.17, 0, H * 0.25);
+    ctx.closePath();
+    const tl3 = ctx.createLinearGradient(0, 0, W * 0.072, H * 0.25);
+    tl3.addColorStop(0, '#360361');
+    tl3.addColorStop(1, '#6d0fd6');
+    ctx.fillStyle = tl3;
+    ctx.fill();
+
+    // Crisp fine specular gloss curves (subdued alpha behind logo for clean readability)
+    ctx.strokeStyle = 'rgba(233, 213, 255, 0.48)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, H * 0.348);
+    ctx.bezierCurveTo(W * 0.027, H * 0.228, W * 0.063, H * 0.098, W * 0.100, 0);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(233, 213, 255, 0.36)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, H * 0.185);
+    ctx.bezierCurveTo(W * 0.016, H * 0.110, W * 0.036, H * 0.048, W * 0.058, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. Top-Right Sharp Diagonal Parallel Stripes (starting ~89% W, fading cleanly)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(W * 0.87, 0);
+    ctx.lineTo(W, 0);
+    ctx.lineTo(W, H * 0.40);
+    ctx.closePath();
+    ctx.clip();
+
+    const stripeGrad = ctx.createLinearGradient(W * 0.88, H * 0.10, W, H * 0.28);
+    stripeGrad.addColorStop(0, 'rgba(216, 180, 254, 0.0)');
+    stripeGrad.addColorStop(0.35, 'rgba(216, 180, 254, 0.26)');
+    stripeGrad.addColorStop(1, 'rgba(233, 213, 255, 0.42)');
+    ctx.strokeStyle = stripeGrad;
+    ctx.lineWidth = 4.5;
+    for (let i = 0; i < 22; i++) {
+        const sx = W * 0.88 + i * 26;
+        ctx.beginPath();
+        ctx.moveTo(sx, -20);
+        ctx.lineTo(sx + H * 0.46, H * 0.46);
+        ctx.stroke();
+    }
+    ctx.restore();
+
+    // 4. Bottom Sweeping Double Purple Swooshes + Pearl-White Wave
+    // 4A. Right-side sweeping purple highlight ribbon (visible at x=65%..100%, y=53%..85%)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(W * 0.62, H);
+    ctx.bezierCurveTo(W * 0.78, H * 0.90, W * 0.90, H * 0.74, W, H * 0.53);
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    const brSwoosh = ctx.createLinearGradient(W * 0.68, H * 0.95, W, H * 0.55);
+    brSwoosh.addColorStop(0, 'rgba(139, 23, 240, 0.0)');
+    brSwoosh.addColorStop(0.45, 'rgba(155, 45, 255, 0.68)');
+    brSwoosh.addColorStop(1, 'rgba(192, 132, 252, 0.85)');
+    ctx.fillStyle = brSwoosh;
+    ctx.fill();
+    ctx.restore();
+
+    // 4B. Left-side sweeping lavender accent ribbon above left wave (y=71% -> 94%)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, H * 0.72);
+    ctx.bezierCurveTo(W * 0.14, H * 0.89, W * 0.28, H * 0.96, W * 0.45, H * 0.985);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    const blSwoosh = ctx.createLinearGradient(0, H * 0.72, W * 0.35, H * 0.98);
+    blSwoosh.addColorStop(0, 'rgba(216, 180, 254, 0.72)');
+    blSwoosh.addColorStop(0.6, 'rgba(168, 85, 247, 0.45)');
+    blSwoosh.addColorStop(1, 'rgba(139, 23, 240, 0)');
+    ctx.fillStyle = blSwoosh;
+    ctx.fill();
+    ctx.restore();
+
+    // 4C. Double luminous accent crest lines right behind the bottom white wave
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, H * 0.815);
+    ctx.bezierCurveTo(W * 0.22, H * 0.975, W * 0.70, H * 0.995, W, H * 0.645);
+    ctx.lineTo(W, H * 0.695);
+    ctx.bezierCurveTo(W * 0.70, H * 1.00, W * 0.22, H * 0.985, 0, H * 0.850);
+    ctx.closePath();
+    const ribbonBand = ctx.createLinearGradient(0, H * 0.85, W, H * 0.70);
+    ribbonBand.addColorStop(0, '#f3e8ff');
+    ribbonBand.addColorStop(0.32, '#c084fc');
+    ribbonBand.addColorStop(0.68, '#9333ea');
+    ribbonBand.addColorStop(1, '#ffffff');
+    ctx.fillStyle = ribbonBand;
+    ctx.fill();
+    ctx.restore();
+
+    // 4D. Crisp Main Pearl-White Sweeping Bottom Wave
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, H * 0.840);
+    ctx.bezierCurveTo(W * 0.24, H * 0.992, W * 0.69, H * 0.998, W, H * 0.685);
     ctx.lineTo(W, H);
     ctx.lineTo(0, H);
     ctx.closePath();
-    ctx.fillStyle = '#f8f5ff';
+    const whiteWave = ctx.createLinearGradient(0, H * 0.70, 0, H);
+    whiteWave.addColorStop(0, '#ffffff');
+    whiteWave.addColorStop(0.65, '#f6effe');
+    whiteWave.addColorStop(1, '#decbfc');
+    ctx.fillStyle = whiteWave;
     ctx.fill();
+
+    // Subtle crisp purple accent curve inside the right white corner matching original split wave
+    ctx.beginPath();
+    ctx.moveTo(W * 0.64, H);
+    ctx.bezierCurveTo(W * 0.80, H * 0.92, W * 0.91, H * 0.82, W, H * 0.745);
+    ctx.lineTo(W, H * 0.775);
+    ctx.bezierCurveTo(W * 0.91, H * 0.845, W * 0.80, H * 0.935, W * 0.67, H);
+    ctx.closePath();
+    const innerSplit = ctx.createLinearGradient(W * 0.68, H, W, H * 0.75);
+    innerSplit.addColorStop(0, 'rgba(139, 23, 240, 0.20)');
+    innerSplit.addColorStop(1, '#7e12df');
+    ctx.fillStyle = innerSplit;
+    ctx.fill();
+    ctx.restore();
 }
 
 function iconCheck(ctx, cx, cy, r, bg, fg) {
@@ -501,24 +663,13 @@ export async function renderPartnerPromoBanner(credential, scale = 1, customAsse
     const company = credential.company || {};
     const showcase = resolveBannerShowcase(credential);
 
-    const [bgImg, logoImg, qrUrl] = await Promise.all([
-        loadImage(customAssets.bgSrc || PARTNER_PROMO_BG_URL),
+    const [logoImg, qrUrl] = await Promise.all([
         loadImage(customAssets.logoSrc || company.logo_url || '/images/logo-viruzs-app.png'),
-        generateQrDataUrl(credential.verify_url, 600),
+        generateQrDataUrl(credential.verify_url, Math.min(1000, Math.round(240 * Math.max(1, scale)))),
     ]);
     const qrImg = await loadImage(qrUrl);
 
-    if (bgImg) {
-        ctx.drawImage(bgImg, 0, 0, W, H);
-        const scrim = ctx.createLinearGradient(0, 0, 0, H * 0.88);
-        scrim.addColorStop(0, 'rgba(22, 2, 48, 0.28)');
-        scrim.addColorStop(0.55, 'rgba(22, 2, 48, 0.14)');
-        scrim.addColorStop(1, 'rgba(22, 2, 48, 0.0)');
-        ctx.fillStyle = scrim;
-        ctx.fillRect(0, 0, W, H);
-    } else {
-        drawFallbackBackground(ctx, W, H);
-    }
+    drawCrispVectorBackground(ctx, W, H);
 
     const M = 115;
 
@@ -532,7 +683,8 @@ export async function renderPartnerPromoBanner(credential, scale = 1, customAsse
         const ls = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
         const lw = logoImg.width * ls;
         const lh = logoImg.height * ls;
-        const whiteLogo = tintLogoWhite(logoImg, lw * 2, lh * 2);
+        const logoSupersample = Math.max(2, scale);
+        const whiteLogo = tintLogoWhite(logoImg, lw * logoSupersample, lh * logoSupersample);
 
         ctx.save();
         ctx.shadowColor = 'rgba(12, 1, 30, 0.45)';
@@ -598,7 +750,10 @@ export async function renderPartnerPromoBanner(credential, scale = 1, customAsse
     ctx.fill();
     ctx.restore();
     if (qrImg) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
         ctx.drawImage(qrImg, qrCardX + (qrCardW - qrBoxSize) / 2, qrCardY + 12, qrBoxSize, qrBoxSize);
+        ctx.restore();
     }
     const qrLabel = 'SCAN CEK MITRA';
     fitText(ctx, qrLabel, qrCardW - 24, 900, 16, 11);
