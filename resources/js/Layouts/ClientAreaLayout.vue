@@ -1,7 +1,7 @@
 <template>
     <div class="apm-shell workspace-ui workspace-partner min-h-screen flex flex-col transition-colors">
-        <!-- Top Navbar (Modern, Cerdas, Anti-Wrap) -->
-        <nav class="apm-topbar bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl shadow-xs border-b border-gray-200/70 dark:border-gray-800/90 sticky top-0 z-50 transition-colors print:hidden">
+        <!-- Top Navbar (Executive Glass Fintech Shell) -->
+        <nav class="apm-topbar bg-white/85 dark:bg-slate-950/85 backdrop-blur-2xl shadow-[0_1px_0_rgba(15,23,42,0.06)] dark:shadow-[0_1px_0_rgba(148,163,184,0.12)] border-b border-slate-200/80 dark:border-slate-800/80 sticky top-0 z-50 transition-colors print:hidden">
             <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
                 <div class="flex justify-between items-center h-16 gap-3 lg:gap-5">
                     <!-- Sisi Kiri: Hamburger Mobile & Logo -->
@@ -9,7 +9,7 @@
                         <button
                             @click="toggleMobileMenu"
                             type="button"
-                            class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl text-gray-600 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-300 dark:hover:text-white dark:hover:bg-gray-800 transition-colors focus:outline-none cursor-pointer"
+                            class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800/80 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-all focus:outline-none cursor-pointer"
                             :aria-expanded="showMobileMenu"
                             aria-label="Buka menu navigasi"
                         >
@@ -26,18 +26,18 @@
                         </Link>
                     </div>
 
-                    <!-- Menu Utama Desktop: Segmented Glass Rail (Ringkas, Seimbang, Tanpa Tabrakan) -->
+                    <!-- Menu Utama Desktop: Executive Glass Pill Rail -->
                     <div class="hidden md:flex items-center justify-center shrink-0">
-                        <div class="inline-flex items-center gap-0.5 lg:gap-1 p-1 rounded-2xl bg-slate-100/90 dark:bg-slate-800/85 border border-slate-200/70 dark:border-slate-700/70 shadow-2xs">
+                        <div class="inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100/85 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/70 shadow-inner">
                             <!-- 1. Dashboard -->
                             <Link
                                 href="/client-area/dashboard"
-                                class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
                                 :class="isDashboardActive
-                                    ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 font-bold shadow-xs ring-1 ring-slate-200/70 dark:ring-slate-700'
-                                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-gray-900/40 font-medium'"
+                                    ? 'bg-white dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-bold shadow-xs ring-1 ring-slate-200/90 dark:ring-indigo-400/35'
+                                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/70 font-semibold'"
                             >
-                                <svg class="w-4 h-4 shrink-0" :class="isDashboardActive ? 'text-blue-600 dark:text-blue-400' : 'opacity-75'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="w-4 h-4 shrink-0" :class="isDashboardActive ? 'text-indigo-600 dark:text-indigo-300' : 'opacity-75'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
                                 </svg>
                                 <span>Dashboard</span>
@@ -47,12 +47,12 @@
                             <Link
                                 v-if="canPayBills"
                                 href="/client-area/biller"
-                                class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200"
                                 :class="isBillerActive
-                                    ? 'bg-white dark:bg-gray-900 text-emerald-600 dark:text-emerald-400 font-bold shadow-xs ring-1 ring-emerald-200/70 dark:ring-emerald-800/60'
-                                    : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-white/60 dark:hover:bg-gray-900/40 font-medium'"
+                                    ? 'bg-white dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 font-bold shadow-xs ring-1 ring-emerald-200/90 dark:ring-emerald-400/35'
+                                    : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-300 hover:bg-white/70 dark:hover:bg-slate-800/70 font-semibold'"
                             >
-                                <svg class="w-4 h-4 shrink-0 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="w-4 h-4 shrink-0 opacity-85" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
                                 </svg>
                                 <span>Loket Bayar</span>
@@ -63,10 +63,10 @@
                                 <button
                                     type="button"
                                     @click="toggleMenu('voucher')"
-                                    class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
                                     :class="isVoucherActive
-                                        ? 'bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-400 font-bold shadow-xs ring-1 ring-indigo-200/70 dark:ring-indigo-800/60'
-                                        : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white/60 dark:hover:bg-gray-900/40 font-medium'"
+                                        ? 'bg-white dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-bold shadow-xs ring-1 ring-indigo-200/90 dark:ring-indigo-400/35'
+                                        : 'text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-white/70 dark:hover:bg-slate-800/70 font-semibold'"
                                 >
                                     <svg class="w-4 h-4 shrink-0 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/>
@@ -155,10 +155,10 @@
                                 <button
                                     type="button"
                                     @click="toggleMenu('finance')"
-                                    class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
                                     :class="isBillingActive
-                                        ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 font-bold shadow-xs ring-1 ring-blue-200/70 dark:ring-blue-800/60'
-                                        : 'text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white/60 dark:hover:bg-gray-900/40 font-medium'"
+                                        ? 'bg-white dark:bg-sky-500/20 text-sky-600 dark:text-sky-300 font-bold shadow-xs ring-1 ring-sky-200/90 dark:ring-sky-400/35'
+                                        : 'text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-300 hover:bg-white/70 dark:hover:bg-slate-800/70 font-semibold'"
                                 >
                                     <svg class="w-4 h-4 shrink-0 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z"/>
@@ -212,10 +212,10 @@
                                 <button
                                     type="button"
                                     @click="toggleMenu('affiliate')"
-                                    class="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs lg:text-[13px] whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer"
                                     :class="isAffiliateActive
-                                        ? 'bg-white dark:bg-gray-900 text-violet-600 dark:text-violet-400 font-bold shadow-xs ring-1 ring-violet-200/70 dark:ring-violet-800/60'
-                                        : 'text-slate-600 dark:text-slate-300 hover:text-violet-600 dark:hover:text-violet-400 hover:bg-white/60 dark:hover:bg-gray-900/40 font-medium'"
+                                        ? 'bg-white dark:bg-violet-500/20 text-violet-600 dark:text-violet-300 font-bold shadow-xs ring-1 ring-violet-200/90 dark:ring-violet-400/35'
+                                        : 'text-slate-600 dark:text-slate-300 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-white/70 dark:hover:bg-slate-800/70 font-semibold'"
                                 >
                                     <svg class="w-4 h-4 shrink-0 opacity-85 text-violet-500 dark:text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
@@ -393,20 +393,21 @@
             </div>
 
             <!-- Mobile Categorized Drawer Menu (< md) -->
-            <div v-if="showMobileMenu" class="md:hidden border-t border-gray-200/80 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl max-h-[78vh] overflow-y-auto shadow-2xl">
+            <div v-if="showMobileMenu" class="md:hidden border-t border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-2xl max-h-[78vh] overflow-y-auto shadow-2xl">
                 <div class="px-3.5 py-3.5 space-y-4">
                     <!-- Mobile Profile Identity Banner -->
-                    <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-gradient-to-r from-slate-50 to-indigo-50/60 dark:from-slate-800/80 dark:to-indigo-950/40 border border-slate-200/70 dark:border-slate-700/60">
+                    <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-gradient-to-r from-slate-50 to-indigo-50/60 dark:from-slate-900 dark:to-indigo-950/40 border border-slate-200/80 dark:border-slate-800">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <img
-                                class="h-9 w-9 rounded-full object-cover ring-2 ring-blue-500/30 shrink-0"
+                                class="h-9 w-9 rounded-full object-cover ring-2 ring-indigo-500/30 shrink-0"
                                 :src="'https://ui-avatars.com/api/?name='+encodeURIComponent($page.props.auth?.user?.name || 'User')+'&color=4F46E5&background=EEF2FF'"
                                 :alt="$page.props.auth?.user?.name || 'User'"
                             />
                             <div class="min-w-0">
-                                <p class="text-xs font-extrabold text-gray-900 dark:text-white truncate">{{ $page.props.auth?.user?.name }}</p>
-                                <p class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 truncate">
-                                    {{ isMasterBiller ? '👑 Master Biller' : 'Mitra Reseller' }}
+                                <p class="text-xs font-extrabold text-slate-900 dark:text-white truncate">{{ $page.props.auth?.user?.name }}</p>
+                                <p class="text-[11px] font-semibold inline-flex items-center gap-1 truncate" :class="isMasterBiller ? 'text-amber-600 dark:text-amber-400' : 'text-indigo-600 dark:text-indigo-400'">
+                                    <svg v-if="isMasterBiller" class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>
+                                    <span>{{ isMasterBiller ? 'Master Biller' : 'Mitra Reseller' }}</span>
                                 </p>
                             </div>
                         </div>
@@ -420,9 +421,11 @@
                             href="/client-area/dashboard"
                             @click="closeAllMenus"
                             class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                            :class="isDashboardActive ? 'text-blue-600 bg-blue-50 dark:bg-blue-950/60 font-bold' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800'"
+                            :class="isDashboardActive ? 'text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 font-bold' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'"
                         >
-                            <span class="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">🏠</span>
+                            <span class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                            </span>
                             <span>Dashboard</span>
                         </Link>
                         <Link
@@ -430,27 +433,33 @@
                             href="/client-area/biller"
                             @click="closeAllMenus"
                             class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                            :class="isBillerActive ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 font-bold' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800'"
+                            :class="isBillerActive ? 'text-emerald-600 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 font-bold' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'"
                         >
-                            <span class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">💳</span>
+                            <span class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                            </span>
                             <span>Loket Bayar Tagihan</span>
                         </Link>
                         <Link
                             href="/client-area/billing?tab=invoices"
                             @click="closeAllMenus"
                             class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                            :class="isBillingActive && !$page.url.includes('tab=mutations') ? 'text-blue-600 bg-blue-50 dark:bg-blue-950/60 font-bold' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800'"
+                            :class="isBillingActive && !$page.url.includes('tab=mutations') ? 'text-sky-600 dark:text-sky-300 bg-sky-50 dark:bg-sky-500/15 font-bold' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'"
                         >
-                            <span class="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">🧾</span>
+                            <span class="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-500/20 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            </span>
                             <span>Tagihan &amp; Kasbon</span>
                         </Link>
                         <Link
                             href="/client-area/billing?tab=mutations"
                             @click="closeAllMenus"
                             class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                            :class="$page.url.includes('tab=mutations') ? 'text-purple-600 bg-purple-50 dark:bg-purple-950/60 font-bold' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800'"
+                            :class="$page.url.includes('tab=mutations') ? 'text-violet-600 dark:text-violet-300 bg-violet-50 dark:bg-violet-500/15 font-bold' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'"
                         >
-                            <span class="w-7 h-7 rounded-lg bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">📊</span>
+                            <span class="w-7 h-7 rounded-lg bg-violet-50 dark:bg-violet-500/20 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
+                            </span>
                             <span>Mutasi Saldo &amp; Royalti</span>
                         </Link>
                     </div>
@@ -470,38 +479,46 @@
                                 href="/vouchers"
                                 @click="closeAllMenus"
                                 class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                                :class="$page.url === '/vouchers' || $page.url.startsWith('/vouchers?') ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 font-bold' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800'"
+                                :class="$page.url === '/vouchers' || $page.url.startsWith('/vouchers?') ? 'text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 font-bold' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'"
                             >
-                                <span class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">🎫</span>
+                                <span class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/></svg>
+                                </span>
                                 <span>Semua Voucher</span>
                             </Link>
                             <Link
                                 href="/vouchers/online"
                                 @click="closeAllMenus"
                                 class="flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                                :class="$page.url.startsWith('/vouchers/online') || $page.url.startsWith('/vouchers/offline') ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 font-bold' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800'"
+                                :class="$page.url.startsWith('/vouchers/online') || $page.url.startsWith('/vouchers/offline') ? 'text-emerald-600 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 font-bold' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'"
                             >
                                 <span class="flex items-center gap-3">
-                                    <span class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">📡</span>
+                                    <span class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
+                                    </span>
                                     <span>Monitoring Sesi</span>
                                 </span>
-                                <span class="text-[10px] font-bold px-2 py-0.5 bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 rounded-md">Live</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 rounded-md">Live</span>
                             </Link>
                             <Link
                                 href="/vouchers/expired"
                                 @click="closeAllMenus"
                                 class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                                :class="$page.url.startsWith('/vouchers/expired') ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/60 font-bold' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800'"
+                                :class="$page.url.startsWith('/vouchers/expired') ? 'text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 font-bold' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'"
                             >
-                                <span class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">⏱️</span>
+                                <span class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-500/20 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                </span>
                                 <span>Voucher Expired</span>
                             </Link>
                             <button
                                 type="button"
                                 @click="openLayoutTutorialModal"
-                                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100/70 transition-colors cursor-pointer"
+                                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-500/15 hover:bg-emerald-100/70 transition-colors cursor-pointer"
                             >
-                                <span class="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-900/60 flex items-center justify-center shrink-0">🎬</span>
+                                <span class="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                </span>
                                 <span>Video Tutorial Lengkap (MP4)</span>
                             </button>
                         </div>
@@ -514,69 +531,83 @@
                             href="/affiliate/booking/create"
                             @click="closeAllMenus"
                             class="flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                            :class="$page.url.startsWith('/affiliate/booking') ? 'text-violet-600 bg-violet-50 dark:bg-violet-950/60 font-bold' : 'text-violet-700 dark:text-violet-300 bg-violet-50/50 dark:bg-violet-950/30 hover:bg-violet-100/70'"
+                            :class="$page.url.startsWith('/affiliate/booking') ? 'text-violet-600 dark:text-violet-300 bg-violet-50 dark:bg-violet-500/15 font-bold' : 'text-violet-700 dark:text-violet-300 bg-violet-50/50 dark:bg-violet-500/10 hover:bg-violet-100/70'"
                         >
                             <span class="flex items-center gap-3">
-                                <span class="w-7 h-7 rounded-lg bg-violet-100 dark:bg-violet-900/60 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">➕</span>
+                                <span class="w-7 h-7 rounded-lg bg-violet-100 dark:bg-violet-500/25 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                                </span>
                                 <span>Booking Pelanggan Baru</span>
                             </span>
-                            <span class="text-[10px] font-extrabold px-2 py-0.5 bg-violet-100 dark:bg-violet-900/60 text-violet-700 dark:text-violet-300 rounded-md">+Komisi</span>
+                            <span class="text-[10px] font-extrabold px-2 py-0.5 bg-violet-100 dark:bg-violet-500/25 text-violet-700 dark:text-violet-300 rounded-md">+Komisi</span>
                         </Link>
                         <Link
                             href="/affiliate/dashboard"
                             @click="closeAllMenus"
                             class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors"
-                            :class="$page.url.startsWith('/affiliate') && !$page.url.startsWith('/affiliate/booking') ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 font-bold' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800'"
+                            :class="$page.url.startsWith('/affiliate') && !$page.url.startsWith('/affiliate/booking') ? 'text-emerald-600 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 font-bold' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'"
                         >
-                            <span class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">💰</span>
+                            <span class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            </span>
                             <span>Portal &amp; Komisi Affiliate</span>
                         </Link>
                     </div>
 
                     <!-- Section 4: Pengaturan Akun -->
-                    <div class="space-y-1 pt-2 border-t border-gray-100 dark:border-gray-800">
+                    <div class="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800">
                         <button
                             v-if="!canSellVouchers"
                             type="button"
                             @click="openLayoutTutorialModal"
-                            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40 hover:bg-emerald-100/70 transition-colors cursor-pointer"
+                            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-500/15 hover:bg-emerald-100/70 transition-colors cursor-pointer"
                         >
-                            <span class="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-900/60 flex items-center justify-center shrink-0">🎬</span>
+                            <span class="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                            </span>
                             <span>Video Tutorial Lengkap (MP4)</span>
                         </button>
                         <Link
                             v-if="hasPersonalPackage"
                             href="/my/dashboard"
                             @click="closeAllMenus"
-                            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70"
                         >
-                            <span class="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-950/70 flex items-center justify-center shrink-0">🌐</span>
+                            <span class="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-500/20 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01M5.636 13.636a9 9 0 0112.728 0"/></svg>
+                            </span>
                             <span>Layanan Internet Saya</span>
                         </Link>
                         <button
                             type="button"
                             @click="openChangePassword"
-                            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
+                            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
                         >
-                            <span class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">🔐</span>
+                            <span class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                            </span>
                             <span>Ganti Password</span>
                         </button>
                         <Link
                             v-if="isAdmin"
                             href="/switch-portal/staff"
                             @click="closeAllMenus"
-                            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/40"
+                            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-indigo-600 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-500/15"
                         >
-                            <span class="w-7 h-7 rounded-lg bg-indigo-100 dark:bg-indigo-900/60 flex items-center justify-center shrink-0">⬅️</span>
+                            <span class="w-7 h-7 rounded-lg bg-indigo-100 dark:bg-indigo-500/25 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                            </span>
                             <span>Kembali ke Panel Admin ISP</span>
                         </Link>
                         <Link
                             href="/logout"
                             method="post"
                             as="button"
-                            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
                         >
-                            <span class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-950/60 flex items-center justify-center shrink-0">🚪</span>
+                            <span class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                            </span>
                             <span>Keluar (Logout)</span>
                         </Link>
                     </div>
@@ -587,26 +618,32 @@
         <!-- Main Content Slot -->
         <main class="workspace-content max-w-7xl mx-auto pt-5 pb-24 md:py-6 px-4 sm:px-6 lg:px-8 flex-1 w-full print:pb-0 print:py-2">
             <!-- Global Flash Notification Banners -->
-            <div v-if="activeFlashError" class="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800 flex items-start justify-between gap-3 shadow-2xs print:hidden">
+            <div v-if="activeFlashError" class="mb-4 rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-xs font-semibold text-rose-800 dark:text-rose-200 flex items-start justify-between gap-3 shadow-2xs print:hidden">
                 <div class="flex items-start gap-2.5">
-                    <span class="mt-0.5 shrink-0 text-rose-600">⚠️</span>
+                    <svg class="w-4 h-4 mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                     <span class="leading-relaxed">{{ activeFlashError }}</span>
                 </div>
-                <button type="button" @click="dismissedFlash.error = true" class="text-rose-500 hover:text-rose-700 font-bold cursor-pointer px-1">✕</button>
+                <button type="button" @click="dismissedFlash.error = true" class="text-rose-500 hover:text-rose-700 dark:hover:text-rose-300 font-bold cursor-pointer p-0.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
             </div>
-            <div v-if="activeFlashSuccess" class="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800 flex items-start justify-between gap-3 shadow-2xs print:hidden">
+            <div v-if="activeFlashSuccess" class="mb-4 rounded-2xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-start justify-between gap-3 shadow-2xs print:hidden">
                 <div class="flex items-start gap-2.5">
-                    <span class="mt-0.5 shrink-0 text-emerald-600">✅</span>
+                    <svg class="w-4 h-4 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     <span class="leading-relaxed">{{ activeFlashSuccess }}</span>
                 </div>
-                <button type="button" @click="dismissedFlash.success = true" class="text-emerald-500 hover:text-emerald-700 font-bold cursor-pointer px-1">✕</button>
+                <button type="button" @click="dismissedFlash.success = true" class="text-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-300 font-bold cursor-pointer p-0.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
             </div>
-            <div v-if="activeFlashInfo" class="mb-4 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs font-semibold text-sky-800 flex items-start justify-between gap-3 shadow-2xs print:hidden">
+            <div v-if="activeFlashInfo" class="mb-4 rounded-2xl border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 px-4 py-3 text-xs font-semibold text-sky-800 dark:text-sky-200 flex items-start justify-between gap-3 shadow-2xs print:hidden">
                 <div class="flex items-start gap-2.5">
-                    <span class="mt-0.5 shrink-0 text-sky-600">ℹ️</span>
+                    <svg class="w-4 h-4 mt-0.5 shrink-0 text-sky-600 dark:text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     <span class="leading-relaxed">{{ activeFlashInfo }}</span>
                 </div>
-                <button type="button" @click="dismissedFlash.info = true" class="text-sky-500 hover:text-sky-700 font-bold cursor-pointer px-1">✕</button>
+                <button type="button" @click="dismissedFlash.info = true" class="text-sky-500 hover:text-sky-700 dark:hover:text-sky-300 font-bold cursor-pointer p-0.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
             </div>
             <slot />
         </main>

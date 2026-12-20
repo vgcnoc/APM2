@@ -3,153 +3,167 @@
 
     <ClientAreaLayout>
         <div class="space-y-6 pb-10">
-            <!-- Header Section: Sederhana & Elegan -->
-            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-3 border-b border-gray-200/60">
-                <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-2 mb-1.5">
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                            Reseller Aktif
-                        </span>
-                        <span v-if="is_master" class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-black bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-xs">
-                            👑 MASTER BILLER &amp; DISTRIBUTOR
-                        </span>
-                        <span v-else-if="reseller.master" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                            👑 Binaan: {{ reseller.master.customer?.name || reseller.master.user?.name }}
-                        </span>
-                        <span class="text-xs text-gray-300">•</span>
-                        <span class="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200/70">
-                            🏪 {{ reseller.outlet_name || reseller.customer?.name || $page.props.auth.user.name }}
-                        </span>
-                        <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-gray-500 bg-white border border-gray-200/80 px-2.5 py-0.5 rounded-full">
-                            📅 {{ new Date().toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) }}
-                        </span>
+            <!-- Executive Partner Welcome Header -->
+            <div class="relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-700/70 px-5 py-4 sm:px-6 sm:py-5 shadow-xs">
+                <div class="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-500 opacity-80"></div>
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2 mb-2">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                Reseller Aktif
+                            </span>
+                            <span v-if="is_master" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 shadow-xs tracking-wide">
+                                <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>
+                                MASTER BILLER &amp; DISTRIBUTOR
+                            </span>
+                            <span v-else-if="reseller.master" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30">
+                                <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>
+                                Binaan: {{ reseller.master.customer?.name || reseller.master.user?.name }}
+                            </span>
+                            <span class="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 px-2.5 py-0.5 rounded-full border border-indigo-200/70 dark:border-indigo-500/30">
+                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10l1.5-5h15L21 10m-18 0h18m-18 0v1a3 3 0 006 0v-1m0 1a3 3 0 006 0v-1m0 1a3 3 0 006 0v-1M5 14v5a1 1 0 001 1h12a1 1 0 001-1v-5"/></svg>
+                                {{ reseller.outlet_name || reseller.customer?.name || $page.props.auth.user.name }}
+                            </span>
+                            <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 px-2.5 py-0.5 rounded-full">
+                                <svg class="w-3.5 h-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                {{ new Date().toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) }}
+                            </span>
+                        </div>
+                        <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug">
+                            Selamat Datang, {{ reseller.customer?.name || $page.props.auth.user.name }}
+                        </h1>
+                        <p class="text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Kelola stok voucher, pantau saldo modal, transaksi loket, dan komisi mitra secara realtime.
+                        </p>
                     </div>
-                    <h1 class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight leading-snug">
-                        Selamat Datang, {{ reseller.customer?.name || $page.props.auth.user.name }}
-                    </h1>
-                    <p class="text-xs sm:text-[13px] text-gray-500 mt-0.5">
-                        Kelola stok voucher, pantau saldo modal, dan cetak voucher pelanggan dengan mudah.
-                    </p>
-                </div>
 
-                <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-                    <Link
-                        v-if="affiliate_summary"
-                        href="/affiliate/booking/create"
-                        class="bg-violet-600 hover:bg-violet-700 text-white rounded-xl px-3.5 py-2 text-xs font-bold shadow-sm shadow-violet-500/20 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                        title="Daftarkan atau booking pelanggan internet baru dan dapatkan komisi affiliate"
-                    >
-                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
-                        <span>Booking Pelanggan</span>
-                    </Link>
-                    <button
-                        type="button"
-                        @click="openTutorialModal"
-                        class="bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl px-3.5 py-2 text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                        title="Tonton atau download video tutorial lengkap menu, fitur & keuntungan Reseller/Biller"
-                    >
-                        <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                        <span>Video Tutorial</span>
-                    </button>
-                    <button
-                        type="button"
-                        @click="openOutletModal"
-                        class="bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 rounded-xl px-3.5 py-2 text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                        title="Atur nama konter/outlet yang tampil pada kartu voucher"
-                    >
-                        <span>🏪</span>
-                        <span>{{ reseller.outlet_name ? 'Ubah Nama Konter' : 'Atur Nama Konter' }}</span>
-                    </button>
+                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                        <Link
+                            v-if="affiliate_summary"
+                            href="/affiliate/booking/create"
+                            class="bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white rounded-xl px-4 py-2.5 text-xs font-bold shadow-md shadow-violet-500/20 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                            title="Daftarkan atau booking pelanggan internet baru dan dapatkan komisi affiliate"
+                        >
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                            <span>Booking Pelanggan</span>
+                        </Link>
+                        <button
+                            type="button"
+                            @click="openTutorialModal"
+                            class="bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 rounded-xl px-3.5 py-2.5 text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                            title="Tonton atau download video tutorial lengkap menu, fitur & keuntungan Reseller/Biller"
+                        >
+                            <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                            <span>Video Tutorial</span>
+                        </button>
+                        <button
+                            type="button"
+                            @click="openOutletModal"
+                            class="bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                            title="Atur nama konter/outlet yang tampil pada kartu voucher"
+                        >
+                            <svg class="w-4 h-4 text-indigo-500 dark:text-indigo-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10l1.5-5h15L21 10m-18 0h18m-18 0v1a3 3 0 006 0v-1m0 1a3 3 0 006 0v-1m0 1a3 3 0 006 0v-1M5 14v5a1 1 0 001 1h12a1 1 0 001-1v-5"/></svg>
+                            <span>{{ reseller.outlet_name ? 'Ubah Nama Konter' : 'Atur Nama Konter' }}</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
             <!-- Alert Banner Jika Ada Kasbon Belum Lunas -->
-            <div v-if="total_unpaid_kasbon > 0" class="bg-gradient-to-r from-rose-50 via-amber-50 to-orange-50 dark:from-rose-950/60 dark:via-slate-900 dark:to-amber-950/40 border border-rose-200/80 dark:border-rose-800/60 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs animate-fade-in-up">
+            <div v-if="total_unpaid_kasbon > 0" class="bg-white dark:bg-slate-900 border border-rose-200/80 dark:border-rose-500/35 border-l-4 border-l-rose-500 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm animate-fade-in-up">
                 <div class="flex items-start sm:items-center gap-3.5">
-                    <div class="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-rose-500/20">
+                    <div class="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/30 flex items-center justify-center shrink-0">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                     </div>
                     <div>
-                        <div class="flex items-center gap-2">
-                            <h4 class="text-sm font-bold text-rose-950">Tagihan Kasbon Saldo Belum Lunas</h4>
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-200 text-rose-800 uppercase tracking-wide">Perlu Disetor</span>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h4 class="text-sm font-extrabold text-slate-900 dark:text-white">Tagihan Kasbon Saldo Belum Lunas</h4>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 uppercase tracking-wide">Perlu Disetor</span>
                         </div>
-                        <p class="text-xs text-rose-800 mt-0.5">
-                            Total tagihan kasbon yang belum dibayar: <strong class="font-extrabold text-rose-950">Rp {{ Number(total_unpaid_kasbon).toLocaleString('id-ID') }}</strong>. Mohon segera setorkan ke kolektor atau kasir kantor.
+                        <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                            Total tagihan kasbon yang belum dibayar: <strong class="font-extrabold text-rose-600 dark:text-rose-400 tabular-nums">Rp {{ Number(total_unpaid_kasbon).toLocaleString('id-ID') }}</strong>. Mohon segera setorkan ke kolektor atau kasir kantor.
                         </p>
                     </div>
                 </div>
-                <button @click="showKasbonModal = true" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition shadow-sm whitespace-nowrap cursor-pointer flex items-center gap-1.5 shrink-0">
+                <button @click="showKasbonModal = true" class="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition shadow-sm whitespace-nowrap cursor-pointer flex items-center gap-1.5 shrink-0">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
                     Lihat Rincian Kasbon
                 </button>
             </div>
 
             <!-- MASTER BILLER & DISTRIBUTOR HUB (Khusus Master Reseller) -->
-            <div v-if="is_master" class="bg-gradient-to-br from-[#161329] via-[#1c1836] to-[#291e3a] rounded-3xl border border-amber-500/30 shadow-xl overflow-hidden text-white">
-                <div class="p-5 sm:p-6">
+            <div v-if="is_master" class="relative overflow-hidden bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 rounded-3xl border border-amber-400/25 shadow-2xl text-white">
+                <!-- Luminous Top Hairline & Ambient Glow -->
+                <div class="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-amber-400 via-yellow-300/70 to-indigo-400/30"></div>
+                <div class="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-amber-400/10 blur-3xl"></div>
+                <div class="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-indigo-500/15 blur-3xl"></div>
+
+                <div class="relative p-5 sm:p-6">
                     <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 pb-5 border-b border-white/10">
                         <div class="flex items-start gap-4">
-                            <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-yellow-400 text-slate-950 flex items-center justify-center text-2xl font-black shadow-lg shadow-amber-500/25 shrink-0">
-                                👑
+                            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 via-yellow-400 to-amber-500 text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/25 ring-4 ring-amber-400/15 shrink-0">
+                                <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>
                             </div>
                             <div>
                                 <div class="flex items-center gap-2 flex-wrap">
-                                    <h2 class="text-base sm:text-lg font-black tracking-tight text-white">Pusat Distributor &amp; Master Biller</h2>
-                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/30">
+                                    <h2 class="text-base sm:text-lg font-extrabold tracking-tight text-white">Pusat Distributor &amp; Master Biller</h2>
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-400/15 text-amber-300 border border-amber-400/35">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
                                         Royalti +Rp {{ Number(override_fee_amount ?? 500).toLocaleString('id-ID') }}/Tagihan
                                     </span>
                                 </div>
-                                <p class="text-xs sm:text-sm text-slate-300 mt-1">
+                                <p class="text-xs sm:text-[13px] text-slate-300/90 mt-1 max-w-2xl leading-relaxed">
                                     Salurkan saldo modal ke loket warung binaan secara instan (P2P) dan nikmati royalti pasif otomatis setiap kali downline melunasi tagihan pelanggan.
                                 </p>
                             </div>
                         </div>
 
-                        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
                             <button
                                 type="button"
                                 @click="openTransferModal()"
-                                class="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 rounded-xl text-xs font-black shadow-lg shadow-amber-500/25 transition-all flex items-center gap-2 cursor-pointer"
+                                class="px-4 py-2.5 bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 rounded-xl text-xs font-extrabold shadow-lg shadow-amber-500/20 transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
                             >
-                                <span>💸</span>
+                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
                                 <span>Transfer Saldo ke Sub-Reseller</span>
                             </button>
                             <Link
                                 href="/client-area/billing?tab=mutations"
-                                class="px-3.5 py-2.5 bg-white/10 hover:bg-white/15 border border-white/15 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                                class="px-3.5 py-2.5 bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                             >
-                                <span>📊</span>
+                                <svg class="w-4 h-4 text-sky-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
                                 <span>Mutasi &amp; Royalti</span>
                             </Link>
                             <button
                                 type="button"
                                 @click="showDownlinesPanel = !showDownlinesPanel"
-                                class="px-3.5 py-2.5 bg-white/10 hover:bg-white/15 border border-white/15 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                                class="px-3.5 py-2.5 bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                             >
-                                <span>👥</span>
+                                <svg class="w-4 h-4 text-indigo-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                                 <span>{{ showDownlinesPanel ? 'Tutup' : 'Daftar' }} Loket Binaan ({{ downlines.length }})</span>
                             </button>
                         </div>
                     </div>
 
                     <!-- 4 Master Grid Cards: Kode Referral + 3 Statistik Jaringan -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-5">
                         <!-- Kode Referral Master -->
-                        <div class="bg-white/8 backdrop-blur-sm rounded-2xl p-4 border border-amber-400/30 flex flex-col justify-between">
+                        <div class="bg-white/[0.05] hover:bg-white/[0.08] backdrop-blur-md rounded-2xl p-4 border border-amber-400/30 transition-all flex flex-col justify-between">
                             <div class="flex items-center justify-between mb-1.5">
-                                <span class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Kode Referral Master</span>
-                                <span class="text-xs">🔗</span>
+                                <span class="text-[10.5px] font-bold uppercase tracking-wider text-amber-300">Kode Referral Master</span>
+                                <span class="w-7 h-7 rounded-lg bg-amber-400/15 text-amber-300 flex items-center justify-center">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                                </span>
                             </div>
                             <div class="font-mono text-xl font-black tracking-wider text-amber-300 my-1">
                                 {{ reseller.referral_code || '-' }}
                             </div>
-                            <div class="flex items-center gap-1.5 mt-2">
+                            <div class="flex items-center gap-1.5 mt-2.5">
                                 <button
                                     type="button"
                                     @click="copyReferralCode"
-                                    class="flex-1 py-1.5 px-2 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 rounded-lg text-[11px] font-bold text-amber-200 transition cursor-pointer text-center"
+                                    class="flex-1 py-1.5 px-2 bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/35 rounded-lg text-[11px] font-bold text-amber-200 transition cursor-pointer text-center"
                                 >
                                     Salin Kode
                                 </button>
@@ -164,45 +178,51 @@
                                     type="button"
                                     @click="shareReferralWhatsApp"
                                     title="Bagikan undangan loket via WhatsApp"
-                                    class="py-1.5 px-2.5 bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/30 rounded-lg text-[11px] font-bold text-emerald-300 transition cursor-pointer"
+                                    class="py-1.5 px-2.5 bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/35 rounded-lg text-[11px] font-bold text-emerald-300 transition cursor-pointer"
                                 >
                                     WA
                                 </button>
                             </div>
                         </div>
 
-                        <!-- TotalRoyalti Override -->
-                        <div class="bg-white/5 rounded-2xl p-4 border border-white/10 flex flex-col justify-between">
+                        <!-- Total Royalti Override -->
+                        <div class="bg-white/[0.04] hover:bg-white/[0.07] rounded-2xl p-4 border border-white/10 transition-all flex flex-col justify-between">
                             <div class="flex items-center justify-between mb-1">
-                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Total Royalti Override</span>
-                                <span class="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-xs">💎</span>
+                                <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-300">Total Royalti Override</span>
+                                <span class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-400/20 flex items-center justify-center">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                </span>
                             </div>
-                            <div class="text-xl font-black text-emerald-400 tracking-tight my-1">
+                            <div class="text-xl font-extrabold text-emerald-400 tracking-tight tabular-nums my-1">
                                 Rp {{ Number(total_override_royalty || 0).toLocaleString('id-ID') }}
                             </div>
                             <p class="text-[11px] text-slate-400">Otomatis masuk ke saldo dompet Anda</p>
                         </div>
 
                         <!-- Loket Binaan Aktif -->
-                        <div class="bg-white/5 rounded-2xl p-4 border border-white/10 flex flex-col justify-between">
+                        <div class="bg-white/[0.04] hover:bg-white/[0.07] rounded-2xl p-4 border border-white/10 transition-all flex flex-col justify-between">
                             <div class="flex items-center justify-between mb-1">
-                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Loket Binaan Aktif</span>
-                                <span class="w-7 h-7 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center text-xs">🏪</span>
+                                <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-300">Loket Binaan Aktif</span>
+                                <span class="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-300 border border-indigo-400/20 flex items-center justify-center">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10l1.5-5h15L21 10m-18 0h18m-18 0v1a3 3 0 006 0v-1m0 1a3 3 0 006 0v-1m0 1a3 3 0 006 0v-1M5 14v5a1 1 0 001 1h12a1 1 0 001-1v-5"/></svg>
+                                </span>
                             </div>
-                            <div class="flex items-baseline gap-1.5 my-1">
-                                <span class="text-2xl font-black text-white">{{ downlines.length }}</span>
+                            <div class="flex items-baseline gap-2 my-1">
+                                <span class="text-2xl font-extrabold text-white tabular-nums">{{ downlines.length }}</span>
                                 <span class="text-xs font-semibold text-indigo-300">Sub-Reseller</span>
                             </div>
                             <p class="text-[11px] text-slate-400">Terhubung ke kode referral Anda</p>
                         </div>
 
                         <!-- Total Saldo di Jaringan Loket -->
-                        <div class="bg-white/5 rounded-2xl p-4 border border-white/10 flex flex-col justify-between">
+                        <div class="bg-white/[0.04] hover:bg-white/[0.07] rounded-2xl p-4 border border-white/10 transition-all flex flex-col justify-between">
                             <div class="flex items-center justify-between mb-1">
-                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Saldo Jaringan Binaan</span>
-                                <span class="w-7 h-7 rounded-lg bg-sky-500/20 text-sky-300 flex items-center justify-center text-xs">🏦</span>
+                                <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-300">Saldo Jaringan Binaan</span>
+                                <span class="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-400/20 flex items-center justify-center">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z"/></svg>
+                                </span>
                             </div>
-                            <div class="text-xl font-black text-sky-300 tracking-tight my-1">
+                            <div class="text-xl font-extrabold text-sky-300 tracking-tight tabular-nums my-1">
                                 Rp {{ Number(total_downlines_balance || 0).toLocaleString('id-ID') }}
                             </div>
                             <p class="text-[11px] text-slate-400">Akumulasi sisa saldo seluruh downline</p>
@@ -211,14 +231,15 @@
                 </div>
 
                 <!-- Panel Tabel Jaringan Loket Binaan -->
-                <div v-if="showDownlinesPanel" class="bg-slate-950/60 border-t border-white/10 p-5 sm:p-6">
+                <div v-if="showDownlinesPanel" class="relative bg-slate-950/70 border-t border-white/10 p-5 sm:p-6">
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
                         <div>
                             <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                                <span>👥 Jaringan Loket Binaan Saya</span>
+                                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                <span>Jaringan Loket Binaan Saya</span>
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300">{{ downlines.length }} Loket</span>
                             </h3>
-                            <p class="text-xs text-slate-400">Pantau sisa saldo loket warung binaan Anda agar tidak kehabisan modal transaksi.</p>
+                            <p class="text-xs text-slate-400 mt-0.5">Pantau sisa saldo loket warung binaan Anda agar tidak kehabisan modal transaksi.</p>
                         </div>
                     </div>
 
@@ -237,11 +258,16 @@
                             <tbody class="divide-y divide-white/10">
                                 <tr v-for="dl in downlines" :key="dl.id" class="hover:bg-white/5 transition-colors">
                                     <td class="px-4 py-3 font-bold text-white whitespace-nowrap">
-                                        🏪 {{ dl.name }}
+                                        <span class="inline-flex items-center gap-2">
+                                            <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10l1.5-5h15L21 10m-18 0h18M5 14v5a1 1 0 001 1h12a1 1 0 001-1v-5"/></svg>
+                                            </span>
+                                            <span>{{ dl.name }}</span>
+                                        </span>
                                     </td>
                                     <td class="px-4 py-3 whitespace-nowrap text-slate-300">
                                         <div class="flex items-center gap-2">
-                                            <span>{{ dl.phone || '-' }}</span>
+                                            <span class="tabular-nums">{{ dl.phone || '-' }}</span>
                                             <a
                                                 v-if="dl.phone"
                                                 :href="`https://wa.me/${formatWaPhone(dl.phone)}`"
@@ -255,9 +281,9 @@
                                     <td class="px-4 py-3 text-slate-400 max-w-xs truncate">
                                         {{ dl.address || '-' }}
                                     </td>
-                                    <td class="px-4 py-3 whitespace-nowrap font-mono font-black" :class="dl.balance < 50000 ? 'text-rose-400' : 'text-emerald-400'">
+                                    <td class="px-4 py-3 whitespace-nowrap font-mono font-bold tabular-nums" :class="dl.balance < 50000 ? 'text-rose-400' : 'text-emerald-400'">
                                         Rp {{ Number(dl.balance || 0).toLocaleString('id-ID') }}
-                                        <span v-if="dl.balance < 50000" class="ml-1 px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 text-[9px] font-sans">Tipis</span>
+                                        <span v-if="dl.balance < 50000" class="ml-1 px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] font-sans">Tipis</span>
                                     </td>
                                     <td class="px-4 py-3 whitespace-nowrap text-slate-400">
                                         {{ dl.created_at }}
@@ -266,7 +292,7 @@
                                         <button
                                             type="button"
                                             @click="openTransferModal(dl.id)"
-                                            class="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg text-[11px] font-black transition cursor-pointer"
+                                            class="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg text-[11px] font-extrabold transition cursor-pointer"
                                         >
                                             + Kirim Saldo
                                         </button>
@@ -276,8 +302,10 @@
                         </table>
                     </div>
 
-                    <div v-else class="py-8 px-4 text-center rounded-2xl border border-dashed border-white/15 bg-white/5">
-                        <div class="text-2xl mb-2">🏪</div>
+                    <div v-else class="py-8 px-4 text-center rounded-2xl border border-dashed border-white/15 bg-white/[0.03]">
+                        <div class="w-11 h-11 rounded-2xl bg-white/10 text-amber-300 flex items-center justify-center mx-auto mb-2.5">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10l1.5-5h15L21 10m-18 0h18M5 14v5a1 1 0 001 1h12a1 1 0 001-1v-5"/></svg>
+                        </div>
                         <p class="text-xs font-bold text-white">Belum ada loket binaan terdaftar</p>
                         <p class="text-[11px] text-slate-400 mt-1 max-w-md mx-auto">
                             Bagikan link pendaftaran mandiri dengan kode referral <strong class="text-amber-300 font-mono">{{ reseller.referral_code }}</strong> kepada konter pulsa atau warung di wilayah Anda agar terdaftar resmi sebagai loket binaan dan menghasilkan royalti override.
@@ -286,28 +314,31 @@
                 </div>
             </div>
 
-            <!-- 4 Stat KPI Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                <!-- Sisa Saldo Modal -->
-                <div class="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-sm hover:shadow-md transition-all duration-200 group">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500">Sisa Saldo Modal</span>
-                        <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 group-hover:scale-105 transition-transform">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+            <!-- 4 Executive Fintech KPI Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+                <!-- 1. Sisa Saldo Modal -->
+                <div class="relative overflow-hidden bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 p-5 shadow-xs hover:shadow-md hover:border-blue-300 dark:hover:border-blue-500/50 transition-all duration-200 group flex flex-col justify-between">
+                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-indigo-500 to-sky-400"></div>
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Sisa Saldo Modal</span>
+                            <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-100 dark:border-blue-500/25 group-hover:scale-105 transition-transform">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-baseline gap-1 min-w-0">
+                                <span class="text-xs font-bold text-slate-400">Rp</span>
+                                <span class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums truncate">{{ Number(reseller.balance || 0).toLocaleString('id-ID') }}</span>
+                            </div>
+                            <button @click="openTopUpModal()" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[11px] font-bold shadow-xs transition-all active:scale-95 cursor-pointer flex items-center gap-1 shrink-0">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                                Isi Saldo
+                            </button>
                         </div>
                     </div>
-                    <div class="flex items-baseline justify-between gap-1">
-                        <div class="flex items-baseline gap-1">
-                            <span class="text-xs font-bold text-gray-400">Rp</span>
-                            <span class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight tabular-nums">{{ Number(reseller.balance || 0).toLocaleString('id-ID') }}</span>
-                        </div>
-                        <button @click="openTopUpModal()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition cursor-pointer flex items-center gap-1">
-                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
-                            Isi Saldo
-                        </button>
-                    </div>
-                    <p class="text-xs text-gray-500 mt-2 flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                    <p class="text-[11.5px] text-slate-500 dark:text-slate-400 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></span>
                         <template v-if="canSellVouchers && canPayBills">
                             Saldo modal loket &amp; cetak voucher
                         </template>
@@ -323,169 +354,188 @@
                     </p>
                 </div>
 
-                <!-- Tagihan Kasbon Saldo -->
-                <div :class="total_unpaid_kasbon > 0 ? 'bg-rose-50/40 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-800/60 hover:border-rose-300' : 'bg-white dark:bg-slate-900 border-gray-200/80 dark:border-slate-700'" class="rounded-2xl border p-5 shadow-sm hover:shadow-md transition-all duration-200 group">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider" :class="total_unpaid_kasbon > 0 ? 'text-rose-700' : 'text-gray-500'">Hutang Kasbon</span>
-                        <div class="w-9 h-9 rounded-xl flex items-center justify-center border group-hover:scale-105 transition-transform" :class="total_unpaid_kasbon > 0 ? 'bg-rose-100 text-rose-600 border-rose-200' : 'bg-emerald-50 text-emerald-600 border-emerald-100'">
-                            <svg v-if="total_unpaid_kasbon > 0" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                            <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <!-- 2. Tagihan Kasbon Saldo -->
+                <div :class="total_unpaid_kasbon > 0 ? 'bg-rose-50/40 dark:bg-rose-950/25 border-rose-200/80 dark:border-rose-500/40 hover:border-rose-300' : 'bg-white dark:bg-slate-900/90 border-slate-200/80 dark:border-slate-700/70 hover:border-emerald-300 dark:hover:border-emerald-500/40'" class="relative overflow-hidden rounded-2xl border p-5 shadow-xs hover:shadow-md transition-all duration-200 group flex flex-col justify-between">
+                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r" :class="total_unpaid_kasbon > 0 ? 'from-rose-500 via-red-500 to-amber-500' : 'from-emerald-500 via-teal-500 to-cyan-400'"></div>
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-[11px] font-bold uppercase tracking-wider" :class="total_unpaid_kasbon > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-slate-500 dark:text-slate-400'">Hutang Kasbon</span>
+                            <div class="w-10 h-10 rounded-xl flex items-center justify-center border group-hover:scale-105 transition-transform" :class="total_unpaid_kasbon > 0 ? 'bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/30' : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-500/25'">
+                                <svg v-if="total_unpaid_kasbon > 0" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            </div>
+                        </div>
+                        <div class="flex items-baseline justify-between gap-2">
+                            <div class="flex items-baseline gap-1 min-w-0">
+                                <span class="text-xs font-bold" :class="total_unpaid_kasbon > 0 ? 'text-rose-400' : 'text-slate-400'">Rp</span>
+                                <span class="text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums truncate" :class="total_unpaid_kasbon > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'">{{ Number(total_unpaid_kasbon || 0).toLocaleString('id-ID') }}</span>
+                            </div>
+                            <button v-if="total_unpaid_kasbon > 0" @click="showKasbonModal = true" class="text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer shrink-0">
+                                Rincian &rarr;
+                            </button>
                         </div>
                     </div>
-                    <div class="flex items-baseline justify-between gap-1">
-                        <div class="flex items-baseline gap-1">
-                            <span class="text-xs font-bold" :class="total_unpaid_kasbon > 0 ? 'text-rose-400' : 'text-gray-400'">Rp</span>
-                            <span class="text-xl sm:text-[22px] font-extrabold tracking-tight tabular-nums" :class="total_unpaid_kasbon > 0 ? 'text-rose-600' : 'text-emerald-600'">{{ Number(total_unpaid_kasbon || 0).toLocaleString('id-ID') }}</span>
-                        </div>
-                        <button v-if="total_unpaid_kasbon > 0" @click="showKasbonModal = true" class="text-[11px] font-bold text-rose-600 hover:text-rose-800 underline cursor-pointer">
-                            Rincian &rarr;
-                        </button>
-                    </div>
-                    <p class="text-xs mt-2 flex items-center gap-1.5" :class="total_unpaid_kasbon > 0 ? 'text-rose-600 font-semibold' : 'text-gray-500'">
-                        <span class="w-1.5 h-1.5 rounded-full" :class="total_unpaid_kasbon > 0 ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'"></span>
+                    <p class="text-[11.5px] mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5" :class="total_unpaid_kasbon > 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-500 dark:text-slate-400'">
+                        <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="total_unpaid_kasbon > 0 ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'"></span>
                         {{ total_unpaid_kasbon > 0 ? 'Belum lunas (wajib setor)' : 'Tidak ada tunggakan kasbon' }}
                     </p>
                 </div>
 
-                <!-- Stok Voucher (Jika Jual Voucher Aktif) -->
-                <div v-if="canSellVouchers" class="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-sm hover:shadow-md transition-all duration-200 group">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500">Stok Voucher</span>
-                        <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100 group-hover:scale-105 transition-transform">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/></svg>
+                <!-- 3. Stok Voucher (Jika Jual Voucher Aktif) -->
+                <div v-if="canSellVouchers" class="relative overflow-hidden bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 p-5 shadow-xs hover:shadow-md hover:border-amber-300 dark:hover:border-amber-500/40 transition-all duration-200 group flex flex-col justify-between">
+                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-400 via-orange-400 to-yellow-400"></div>
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Stok Voucher</span>
+                            <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-100 dark:border-amber-500/25 group-hover:scale-105 transition-transform">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/></svg>
+                            </div>
+                        </div>
+                        <div class="flex items-baseline gap-2">
+                            <span class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums">{{ available_count || 0 }}</span>
+                            <span class="text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/15 px-2 py-0.5 rounded-md border border-amber-200/70 dark:border-amber-500/30">Keping</span>
                         </div>
                     </div>
-                    <div class="flex items-baseline gap-2">
-                        <span class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight tabular-nums">{{ available_count || 0 }}</span>
-                        <span class="text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60">Keping</span>
-                    </div>
-                    <p class="text-xs text-gray-500 mt-2 flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                        Voucher siap dijual
+                    <p class="text-[11.5px] text-slate-500 dark:text-slate-400 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span>
+                        Voucher siap dijual &amp; dicetak
                     </p>
                 </div>
 
                 <!-- Alternatif Card 3: Status Layanan Loket Bayar (Jika Voucher Belum Dibuka) -->
-                <div v-else class="bg-white rounded-2xl border border-emerald-200/80 p-5 shadow-sm hover:shadow-md transition-all duration-200 group">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Status Loket Bayar</span>
-                        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100 group-hover:scale-105 transition-transform">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <div v-else class="relative overflow-hidden bg-white dark:bg-slate-900/90 rounded-2xl border border-emerald-200/80 dark:border-emerald-500/30 p-5 shadow-xs hover:shadow-md transition-all duration-200 group flex flex-col justify-between">
+                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400"></div>
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Status Loket Bayar</span>
+                            <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-100 dark:border-emerald-500/25 group-hover:scale-105 transition-transform">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            </div>
+                        </div>
+                        <div class="flex items-baseline gap-2">
+                            <span class="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight">{{ canPayBills ? 'AKTIF' : 'NONAKTIF' }}</span>
+                            <span class="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 rounded-md border border-emerald-200/80 dark:border-emerald-500/30">Resmi</span>
                         </div>
                     </div>
-                    <div class="flex items-baseline gap-2">
-                        <span class="text-xl font-black text-emerald-700 tracking-tight">{{ canPayBills ? 'AKTIF' : 'NONAKTIF' }}</span>
-                        <span class="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md border border-emerald-200">Resmi</span>
-                    </div>
-                    <p class="text-xs text-gray-500 mt-2 flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <p class="text-[11.5px] text-slate-500 dark:text-slate-400 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
                         Terima bayar tagihan pelanggan ISP
                     </p>
                 </div>
 
-                <!-- Keuntungan Bersih Voucher (Laba) (Jika Jual Voucher Aktif) -->
-                <div v-if="canSellVouchers" class="bg-gradient-to-br from-emerald-50/50 via-white to-white dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/50 p-5 shadow-sm hover:shadow-md transition-all duration-200 group">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800">Keuntungan Bersih Voucher</span>
-                        <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200 group-hover:scale-105 transition-transform shadow-xs">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <!-- 4. Keuntungan Bersih Voucher (Laba) (Jika Jual Voucher Aktif) -->
+                <div v-if="canSellVouchers" class="relative overflow-hidden bg-white dark:bg-slate-900/90 rounded-2xl border border-emerald-200/80 dark:border-emerald-500/35 p-5 shadow-xs hover:shadow-md hover:border-emerald-400/60 transition-all duration-200 group flex flex-col justify-between">
+                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-400"></div>
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Keuntungan Bersih</span>
+                            <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-100 dark:border-emerald-500/25 group-hover:scale-105 transition-transform">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+                            </div>
+                        </div>
+                        <div class="flex items-baseline gap-1">
+                            <span class="text-xs font-bold text-slate-400">Rp</span>
+                            <span class="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums">{{ Number(total_margin || 0).toLocaleString('id-ID') }}</span>
                         </div>
                     </div>
-                    <div class="flex items-baseline gap-1">
-                        <span class="text-xs font-bold text-gray-400">Rp</span>
-                        <span class="text-xl sm:text-[22px] font-black text-emerald-600 tracking-tight tabular-nums">{{ Number(total_margin || 0).toLocaleString('id-ID') }}</span>
-                    </div>
-                    <div class="mt-2.5 pt-2 border-t border-emerald-100 flex items-center justify-between text-xs">
-                        <span class="text-gray-500">Omzet Voucher Terjual:</span>
-                        <span class="font-bold text-gray-800 font-mono">Rp {{ Number(income || 0).toLocaleString('id-ID') }}</span>
+                    <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11.5px]">
+                        <span class="text-slate-500 dark:text-slate-400">Omzet Terjual:</span>
+                        <span class="font-bold text-slate-800 dark:text-slate-200 font-mono tabular-nums">Rp {{ Number(income || 0).toLocaleString('id-ID') }}</span>
                     </div>
                 </div>
 
                 <!-- Alternatif Card 4: Fitur Penjualan Voucher (Jika Belum Dibuka) -->
-                <div v-else class="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-sm hover:shadow-md transition-all duration-200 group">
-                    <div class="flex items-center justify-between mb-3">
-                        <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Jual Voucher Hotspot</span>
-                        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center border border-slate-200 group-hover:scale-105 transition-transform">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <div v-else class="relative overflow-hidden bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 p-5 shadow-xs hover:shadow-md transition-all duration-200 group flex flex-col justify-between">
+                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-slate-300 to-slate-400 dark:from-slate-700 dark:to-slate-600"></div>
+                    <div>
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Jual Voucher Hotspot</span>
+                            <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center border border-slate-200 dark:border-slate-700 group-hover:scale-105 transition-transform">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            </div>
+                        </div>
+                        <div class="flex items-baseline gap-2">
+                            <span class="text-lg font-extrabold text-amber-600 dark:text-amber-400 tracking-tight">Belum Dibuka</span>
+                            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">Off</span>
                         </div>
                     </div>
-                    <div class="flex items-baseline gap-2">
-                        <span class="text-lg font-extrabold text-amber-700 tracking-tight">Belum Dibuka</span>
-                        <span class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">Off</span>
-                    </div>
-                    <p class="text-xs text-gray-400 mt-2">
+                    <p class="text-[11.5px] text-slate-400 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
                         Hubungi admin ISP jika ingin jualan voucher
                     </p>
                 </div>
             </div>
 
             <!-- HUB PROGRAM MITRA AFFILIATE & BOOKING PELANGGAN -->
-            <div v-if="affiliate_summary" class="bg-gradient-to-br from-violet-950 via-indigo-950 to-slate-900 rounded-3xl border border-violet-500/30 shadow-lg overflow-hidden text-white p-5 sm:p-6">
-                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-white/10">
+            <div v-if="affiliate_summary" class="relative overflow-hidden bg-gradient-to-br from-slate-950 via-violet-950/95 to-indigo-950 rounded-3xl border border-violet-400/25 shadow-xl text-white p-5 sm:p-6">
+                <div class="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-violet-400 via-fuchsia-400/70 to-emerald-400/40"></div>
+                <div class="pointer-events-none absolute -top-24 -right-20 w-64 h-64 rounded-full bg-fuchsia-500/10 blur-3xl"></div>
+
+                <div class="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-white/10">
                     <div class="flex items-start gap-3.5">
-                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-violet-500 to-fuchsia-500 text-white flex items-center justify-center text-xl font-black shadow-lg shadow-violet-500/25 shrink-0">
-                            🤝
+                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white flex items-center justify-center shadow-lg shadow-violet-500/25 ring-4 ring-violet-400/15 shrink-0">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                         </div>
                         <div>
                             <div class="flex items-center gap-2 flex-wrap">
-                                <h2 class="text-base sm:text-lg font-black tracking-tight text-white">Program Mitra Affiliate &amp; Booking Pelanggan</h2>
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-400/20 text-emerald-300 border border-emerald-400/30">
+                                <h2 class="text-base sm:text-lg font-extrabold tracking-tight text-white">Program Mitra Affiliate &amp; Booking Pelanggan</h2>
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-400/15 text-emerald-300 border border-emerald-400/30">
                                     Booking +Rp {{ Number(affiliate_summary.booking_commission_rate || 35000).toLocaleString('id-ID') }}
                                 </span>
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-violet-400/20 text-violet-200 border border-violet-400/30">
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-violet-400/15 text-violet-200 border border-violet-400/30">
                                     Bulanan +Rp {{ Number(affiliate_summary.monthly_commission_rate || 5000).toLocaleString('id-ID') }}/bln
                                 </span>
                             </div>
-                            <p class="text-xs sm:text-sm text-slate-300 mt-1">
+                            <p class="text-xs sm:text-[13px] text-slate-300/90 mt-1 max-w-2xl leading-relaxed">
                                 Daftarkan calon pelanggan pasang WiFi/internet rumah baru sebagai mitra affiliate. Komisi otomatis masuk ke dompet affiliate setelah pelanggan aktif &amp; dapat ditarik ke rekening Anda.
                             </p>
                         </div>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
                         <Link
                             href="/affiliate/booking/create"
-                            class="px-4 py-2.5 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-white rounded-xl text-xs font-black shadow-lg shadow-violet-500/25 transition-all flex items-center gap-2 cursor-pointer"
+                            class="px-4 py-2.5 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-white rounded-xl text-xs font-extrabold shadow-lg shadow-violet-500/25 transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
                         >
-                            <span>+ Booking Pelanggan Baru</span>
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"/></svg>
+                            <span>Booking Pelanggan Baru</span>
                         </Link>
                         <Link
                             href="/affiliate/dashboard"
-                            class="px-3.5 py-2.5 bg-white/10 hover:bg-white/15 border border-white/15 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                            class="px-3.5 py-2.5 bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                         >
-                            <span>💰</span>
+                            <svg class="w-4 h-4 text-emerald-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                             <span>Portal &amp; Komisi Affiliate</span>
                         </Link>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-4">
-                    <div class="bg-white/5 rounded-2xl p-3.5 border border-white/10 flex flex-col justify-between">
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Saldo Dompet Komisi Affiliate</span>
-                        <div class="text-xl font-black text-emerald-400 tracking-tight my-1">
+                <div class="relative grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-4">
+                    <div class="bg-white/[0.04] hover:bg-white/[0.07] rounded-2xl p-4 border border-white/10 transition-all flex flex-col justify-between">
+                        <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-300">Saldo Dompet Komisi Affiliate</span>
+                        <div class="text-xl font-extrabold text-emerald-400 tracking-tight tabular-nums my-1">
                             Rp {{ Number(affiliate_summary.balance || 0).toLocaleString('id-ID') }}
                         </div>
-                        <p class="text-[11px] text-slate-400">
+                        <p class="text-[11px] text-slate-400 tabular-nums">
                             Akumulasi komisi: Rp {{ Number(affiliate_summary.total_earned || 0).toLocaleString('id-ID') }}
                         </p>
                     </div>
 
-                    <div class="bg-white/5 rounded-2xl p-3.5 border border-white/10 flex flex-col justify-between">
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Pelanggan Hasil Booking Anda</span>
+                    <div class="bg-white/[0.04] hover:bg-white/[0.07] rounded-2xl p-4 border border-white/10 transition-all flex flex-col justify-between">
+                        <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-300">Pelanggan Hasil Booking Anda</span>
                         <div class="flex items-baseline gap-2 my-1">
-                            <span class="text-xl font-black text-white">{{ affiliate_summary.booked_count || 0 }}</span>
+                            <span class="text-xl font-extrabold text-white tabular-nums">{{ affiliate_summary.booked_count || 0 }}</span>
                             <span class="text-xs font-semibold text-violet-300">Pelanggan ({{ affiliate_summary.active_count || 0 }} Aktif)</span>
                         </div>
                         <p class="text-[11px] text-slate-400">Terhubung otomatis ke akun referral Anda</p>
                     </div>
 
-                    <div class="bg-white/5 rounded-2xl p-3.5 border border-white/10 flex flex-col justify-between">
+                    <div class="bg-white/[0.04] hover:bg-white/[0.07] rounded-2xl p-4 border border-amber-400/25 transition-all flex flex-col justify-between">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Kode Referral Affiliate</span>
+                            <span class="text-[10.5px] font-bold uppercase tracking-wider text-amber-300">Kode Referral Affiliate</span>
                             <button
                                 type="button"
                                 @click="copyAffiliateCode"
-                                class="px-2 py-0.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/30 text-[10px] font-bold text-amber-200 transition cursor-pointer"
+                                class="px-2.5 py-0.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/35 text-[10px] font-bold text-amber-200 transition cursor-pointer"
                             >
                                 Salin Kode
                             </button>
@@ -499,34 +549,35 @@
             </div>
 
             <!-- HUB LOKET PEMBAYARAN TAGIHAN BULANAN (Tampil ketika Penjualan Voucher Belum Dibuka & Loket Bayar Aktif) -->
-            <div v-if="!canSellVouchers && canPayBills" class="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-indigo-900/50 animate-fade-in">
+            <div v-if="!canSellVouchers && canPayBills" class="relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 rounded-3xl p-6 sm:p-7 text-white shadow-xl border border-emerald-400/25 animate-fade-in">
+                <div class="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-emerald-400 via-teal-400/70 to-indigo-500/30"></div>
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 pb-6 border-b border-white/10">
                     <div class="flex items-start gap-4">
-                        <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 flex items-center justify-center text-3xl font-black shadow-lg shadow-emerald-500/20 shrink-0">
-                            💳
+                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 flex items-center justify-center shadow-lg shadow-emerald-500/20 ring-4 ring-emerald-400/15 shrink-0">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
                         </div>
                         <div>
                             <div class="flex items-center gap-2 flex-wrap">
-                                <span class="px-3 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-400/20 text-emerald-300 border border-emerald-400/30">
+                                <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider bg-emerald-400/15 text-emerald-300 border border-emerald-400/30">
                                     Layanan Utama: Loket Bayar Resmi
                                 </span>
-                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                                    🎫 Penjualan Voucher Hotspot Belum Dibuka
+                                <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-400/15 text-amber-300 border border-amber-400/30">
+                                    Penjualan Voucher Hotspot Belum Dibuka
                                 </span>
                             </div>
-                            <h2 class="text-lg sm:text-xl font-black tracking-tight text-white mt-1.5">
+                            <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-white mt-1.5">
                                 Loket Pembayaran Tagihan Internet Warga
                             </h2>
-                            <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl leading-relaxed">
+                            <p class="text-xs sm:text-[13px] text-slate-300 mt-1 max-w-2xl leading-relaxed">
                                 Saat ini akun Anda difokuskan untuk melayani pembayaran tagihan bulanan pelanggan internet ISP. Anda dapat memeriksa tagihan dan melunasi invoice pelanggan secara instan menggunakan sisa saldo modal Anda.
                             </p>
                         </div>
                     </div>
 
                     <div class="flex items-center gap-3 shrink-0">
-                        <Link 
+                        <Link
                             href="/client-area/biller"
-                            class="px-5 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 rounded-2xl text-xs font-black shadow-lg shadow-emerald-500/25 transition-all flex items-center gap-2 cursor-pointer"
+                            class="px-5 py-3 bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 rounded-xl text-xs font-extrabold shadow-lg shadow-emerald-500/20 transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
                         >
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
                             <span>Buka Loket Pembayaran Sekarang &rarr;</span>
@@ -535,36 +586,39 @@
                 </div>
 
                 <!-- Quick Search Input / Shortcut into Biller -->
-                <div class="mt-6 bg-white/5 backdrop-blur-sm p-4 sm:p-5 rounded-2xl border border-white/10 flex flex-col sm:flex-row items-center gap-3">
+                <div class="mt-5 bg-white/[0.04] backdrop-blur-sm p-4 rounded-2xl border border-white/10 flex flex-col sm:flex-row items-center gap-3">
                     <div class="relative flex-1 w-full">
                         <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                         </div>
-                        <input 
+                        <input
                             v-model="billerQuickQuery"
                             @keyup.enter="goToBillerWithQuery"
-                            type="text" 
+                            type="text"
                             placeholder="Cari ID Pelanggan, Nama, No. HP, atau No. Invoice..."
                             class="w-full pl-10 pr-4 py-2.5 bg-white/10 border border-white/15 rounded-xl text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:bg-white/15"
                         />
                     </div>
-                    <button 
+                    <button
                         type="button"
                         @click="goToBillerWithQuery"
-                        class="w-full sm:w-auto px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-2 shrink-0 shadow-md"
+                        class="w-full sm:w-auto px-5 py-2.5 bg-emerald-400 hover:bg-emerald-300 text-slate-950 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center justify-center gap-2 shrink-0 shadow-md"
                     >
-                        <span>🔍 Cek Tagihan</span>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        <span>Cek Tagihan</span>
                     </button>
                 </div>
             </div>
 
             <!-- INFO JIKA KEDUA LAYANAN (VOUCHER & LOKET BAYAR) MASIH DITUTUP -->
-            <div v-if="!canSellVouchers && !canPayBills" class="rounded-3xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/90 dark:bg-amber-950/30 p-6 sm:p-7 text-amber-950 dark:text-amber-100 shadow-xs">
+            <div v-if="!canSellVouchers && !canPayBills" class="rounded-2xl border border-amber-200 dark:border-amber-500/35 border-l-4 border-l-amber-500 bg-amber-50/80 dark:bg-amber-500/10 p-5 sm:p-6 text-amber-950 dark:text-amber-100 shadow-xs">
                 <div class="flex items-start gap-3.5">
-                    <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl shrink-0">🔒</div>
+                    <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                    </div>
                     <div>
-                        <h3 class="text-sm sm:text-base font-black text-amber-950">Layanan Mitra Belum Diaktifkan</h3>
-                        <p class="text-xs text-amber-800 mt-1 leading-relaxed">
+                        <h3 class="text-sm sm:text-base font-extrabold text-amber-950 dark:text-amber-200">Layanan Mitra Belum Diaktifkan</h3>
+                        <p class="text-xs text-amber-800 dark:text-amber-300/90 mt-1 leading-relaxed">
                             Saat ini akses layanan <strong>Jual Voucher Hotspot</strong> maupun <strong>Loket Bayar Tagihan</strong> belum dibuka untuk akun Anda. Silakan hubungi Admin ISP untuk mengaktifkan hak akses layanan yang Anda butuhkan.
                         </p>
                     </div>
@@ -572,11 +626,12 @@
             </div>
 
             <div v-if="canSellVouchers" class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-                <!-- Generate Voucher Card (Arctic Clean & Dark Mode Compatible) -->
+                <!-- Generate Voucher Card -->
                 <div class="xl:col-span-5 2xl:col-span-4">
-                    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 overflow-hidden flex flex-col h-full">
+                    <div class="relative overflow-hidden bg-white dark:bg-slate-900/90 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-700/70 flex flex-col h-full">
+                        <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400"></div>
                         <!-- Card Header -->
-                        <div class="px-5 py-4 bg-gradient-to-r from-indigo-50/80 via-white to-white dark:from-indigo-950/40 dark:via-slate-900 dark:to-slate-900 border-b border-slate-100 dark:border-slate-800 flex items-start gap-3">
+                        <div class="px-5 pt-5 pb-4 bg-gradient-to-r from-indigo-50/60 via-white to-white dark:from-indigo-950/35 dark:via-slate-900 dark:to-slate-900 border-b border-slate-100 dark:border-slate-800 flex items-start gap-3">
                             <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shadow-indigo-500/20 shrink-0">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/></svg>
                             </div>
@@ -947,18 +1002,19 @@
 
                 <!-- History / Table -->
                 <div class="xl:col-span-7 2xl:col-span-8">
-                    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-700/80 overflow-hidden flex flex-col h-full">
-                        <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 bg-white dark:bg-slate-900">
+                    <div class="relative overflow-hidden bg-white dark:bg-slate-900/90 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-700/70 flex flex-col h-full">
+                        <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 via-indigo-500 to-emerald-400"></div>
+                        <div class="px-5 pt-5 pb-4 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 bg-white dark:bg-slate-900">
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <h2 class="text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">Riwayat Voucher</h2>
                                     <button
                                         type="button"
                                         @click="openOutletModal"
-                                        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800 transition cursor-pointer whitespace-nowrap"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30 transition cursor-pointer whitespace-nowrap"
                                         title="Klik untuk mengubah nama konter/outlet di kartu voucher"
                                     >
-                                        <span>🏪</span>
+                                        <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10l1.5-5h15L21 10m-18 0h18M5 14v5a1 1 0 001 1h12a1 1 0 001-1v-5"/></svg>
                                         <span>{{ reseller.outlet_name || 'Set Nama Konter' }}</span>
                                     </button>
                                 </div>
@@ -1028,8 +1084,10 @@
                                                 </div>
                                                 <div>
                                                     <div>{{ voucher.code }}</div>
-                                                    <div v-if="voucher.buyer_name" class="text-[11px] font-sans font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 w-fit mt-0.5 flex items-center gap-1">
-                                                        👤 {{ voucher.buyer_name }} <span v-if="voucher.buyer_phone" class="text-gray-500 font-mono text-[10px]">({{ voucher.buyer_phone }})</span>
+                                                    <div v-if="voucher.buyer_name" class="text-[11px] font-sans font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 px-1.5 py-0.5 rounded border border-emerald-200/80 dark:border-emerald-500/30 w-fit mt-0.5 flex items-center gap-1">
+                                                        <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                                                        <span>{{ voucher.buyer_name }}</span>
+                                                        <span v-if="voucher.buyer_phone" class="text-slate-500 dark:text-slate-400 font-mono text-[10px]">({{ voucher.buyer_phone }})</span>
                                                     </div>
                                                 </div>
                                             </div>
@@ -1078,10 +1136,10 @@
                                                     v-if="voucher.status === 'expired' && !voucher.is_renewal_archive"
                                                     type="button"
                                                     @click="openRenewModal(voucher)"
-                                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-300 shadow-2xs transition-all cursor-pointer"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-600 hover:text-white border border-emerald-300/80 dark:border-emerald-500/30 shadow-2xs transition-all cursor-pointer"
                                                     title="Perpanjang masa aktif tanpa mengubah kode voucher & password"
                                                 >
-                                                    <span>🔄</span>
+                                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                                                     <span>Perpanjang</span>
                                                 </button>
                                                 <button
@@ -1129,11 +1187,11 @@
                         </div>
 
                         <!-- Pagination -->
-                        <div v-if="vouchers?.links && vouchers.links.length > 3" class="px-6 py-4 bg-white border-t border-gray-100">
+                        <div v-if="vouchers?.links && vouchers.links.length > 3" class="px-6 py-4 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
                             <div class="flex flex-wrap gap-1.5 justify-center sm:justify-start">
                                 <template v-for="(link, p) in vouchers.links" :key="p">
-                                    <div v-if="link.url === null" class="px-3 py-1.5 text-xs font-medium text-gray-300 border border-gray-100 rounded-lg bg-gray-50" v-html="link.label" />
-                                    <Link v-else :href="link.url" class="px-3 py-1.5 text-xs font-semibold border rounded-lg hover:bg-indigo-50 focus:border-indigo-500 focus:text-indigo-600 transition-colors shadow-sm" :class="{ 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700': link.active, 'border-gray-200 text-gray-600 bg-white': !link.active }" v-html="link.label" />
+                                    <div v-if="link.url === null" class="px-3 py-1.5 text-xs font-medium text-slate-300 dark:text-slate-600 border border-slate-100 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-800/50" v-html="link.label" />
+                                    <Link v-else :href="link.url" class="px-3 py-1.5 text-xs font-semibold border rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-500/20 focus:border-indigo-500 focus:text-indigo-600 transition-colors shadow-2xs" :class="{ 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700': link.active, 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800/80': !link.active }" v-html="link.label" />
                                 </template>
                             </div>
                         </div>
