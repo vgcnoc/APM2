@@ -807,6 +807,85 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Banner Auto Keuntungan Akun di Portal Reseller/Biller -->
+                        <div class="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-indigo-50/70 via-white to-emerald-50/40 border border-indigo-200/80 space-y-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-950">
+                                            ✨ Banner Auto Keuntungan Akun di Portal Reseller/Biller
+                                        </span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                            Sinkron Otomatis 100%
+                                        </span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                                        Menampilkan banner interaktif 4 jenjang kemitraan di Dashboard Portal Mitra. Setiap kali Anda mengubah <strong>sebutan status</strong>, <strong>minimal saldo</strong>, <strong>fee loket</strong>, maupun <strong>fee isi saldo Master</strong> di atas, isi banner akan otomatis ikut terupdate tanpa edit manual.
+                                    </p>
+                                </div>
+                                <label class="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border cursor-pointer shrink-0 transition"
+                                    :class="settingsForm.partner_benefit_banner_enabled ? 'bg-indigo-100/80 border-indigo-400 text-indigo-950' : 'bg-slate-100 border-slate-200 text-slate-500'">
+                                    <input
+                                        type="checkbox"
+                                        v-model="settingsForm.partner_benefit_banner_enabled"
+                                        class="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer"
+                                    />
+                                    <span class="text-xs font-extrabold">{{ settingsForm.partner_benefit_banner_enabled ? 'Banner Tampil' : 'Disembunyikan' }}</span>
+                                </label>
+                            </div>
+
+                            <div v-if="settingsForm.partner_benefit_banner_enabled" class="space-y-3">
+                                <div>
+                                    <label for="partner_benefit_banner_promo" class="block text-xs font-extrabold uppercase tracking-wider text-indigo-950 mb-1.5">
+                                        Catatan Promo / Pengumuman Banner (Opsional)
+                                    </label>
+                                    <input
+                                        id="partner_benefit_banner_promo"
+                                        type="text"
+                                        v-model="settingsForm.partner_benefit_banner_promo"
+                                        maxlength="300"
+                                        placeholder="Contoh: Promo Bulan Ini — Upgrade ke Master Biller bebas biaya aktivasi!"
+                                        class="w-full px-3.5 py-2.5 bg-white border border-indigo-200 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                    />
+                                    <p class="text-[10.5px] text-slate-500 mt-1">
+                                        Kosongkan jika hanya ingin menampilkan ringkasan keuntungan otomatis dari pengaturan.
+                                    </p>
+                                </div>
+
+                                <!-- Mini Live Preview 4 Level -->
+                                <div class="p-3 rounded-xl bg-white/90 border border-indigo-200/70 space-y-2">
+                                    <div class="flex items-center justify-between text-[10.5px] font-extrabold uppercase tracking-wider text-indigo-700">
+                                        <span>Pratinjau Live Data Banner (Auto-Update)</span>
+                                        <span class="font-mono text-slate-500">4 Jenjang Akun</span>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+                                        <div class="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
+                                            <div class="font-black text-emerald-900 truncate">{{ settingsForm.partner_label_reseller || 'Reseller Voucher' }}</div>
+                                            <div class="font-mono text-emerald-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.reseller_min_deposit) }}</div>
+                                            <div class="text-[10px] text-slate-500 mt-0.5">Margin Voucher + Affiliate</div>
+                                        </div>
+                                        <div class="p-2.5 rounded-lg bg-sky-50/70 border border-sky-200/80">
+                                            <div class="font-black text-sky-900 truncate">{{ settingsForm.partner_label_biller || 'Loket Biller' }}</div>
+                                            <div class="font-mono text-sky-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.biller_regular_min_deposit) }}</div>
+                                            <div class="text-[10px] text-slate-500 mt-0.5">Fee Rp {{ formatRupiah(settingsForm.biller_fee_mode === 'potong_paket' ? settingsForm.biller_default_package_fee : settingsForm.biller_admin_fee) }}/tagihan</div>
+                                        </div>
+                                        <div class="p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200/80">
+                                            <div class="font-black text-indigo-900 truncate">{{ settingsForm.partner_label_biller_reseller || 'Biller + Reseller' }}</div>
+                                            <div class="font-mono text-indigo-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.biller_reseller_min_deposit) }}</div>
+                                            <div class="text-[10px] text-slate-500 mt-0.5">Loket + Voucher 2-in-1</div>
+                                        </div>
+                                        <div class="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200/80">
+                                            <div class="font-black text-amber-900 truncate">{{ settingsForm.partner_label_master_biller || 'Master Biller' }}</div>
+                                            <div class="font-mono text-amber-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}</div>
+                                            <div class="text-[10px] text-slate-500 mt-0.5">
+                                                {{ settingsForm.master_transfer_fee_enabled ? (settingsForm.master_transfer_fee_mode === 'fixed' ? ('Fee P2P +Rp ' + formatRupiah(settingsForm.master_transfer_fee_fixed)) : ('Fee P2P +' + settingsForm.master_transfer_fee_percent + '%')) : 'P2P + Royalti Downline' }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Section 3: Kebijakan Persetujuan (Approve) Admin -->
@@ -2659,6 +2738,8 @@ const settingsForm = useForm({
     master_transfer_fee_percent: Number(props.settings?.master_transfer_fee_percent ?? 1),
     master_transfer_fee_fixed: Number(props.settings?.master_transfer_fee_fixed ?? 1000),
     master_transfer_fee_max: Number(props.settings?.master_transfer_fee_max ?? 0),
+    partner_benefit_banner_enabled: Boolean(props.settings?.partner_benefit_banner_enabled ?? true),
+    partner_benefit_banner_promo: props.settings?.partner_benefit_banner_promo ?? '',
     reseller_registration_require_approval: props.settings?.reseller_registration_require_approval ?? true,
     reseller_registration_terms: syncTermsNominalText(
         props.settings?.reseller_registration_terms,

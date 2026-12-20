@@ -323,6 +323,177 @@
                 </div>
             </div>
 
+            <!-- BANNER AUTO KEUNTUNGAN MASING-MASING AKUN MITRA (100% Sinkron Pengaturan) -->
+            <div
+                v-if="benefit_banner?.enabled && benefitTiers.length > 0"
+                class="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900/90 border border-slate-200/85 dark:border-slate-700/75 shadow-sm transition-all"
+            >
+                <!-- Dynamic Accent Top Hairline -->
+                <div
+                    class="absolute inset-x-0 top-0 h-[3px] transition-all duration-300"
+                    :class="benefitAccentBarClass"
+                ></div>
+
+                <div class="p-4 sm:p-5 space-y-4">
+                    <!-- Header Bar -->
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-start sm:items-center gap-3 min-w-0">
+                            <div
+                                class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border shadow-xs transition-colors"
+                                :class="benefitHeaderIconClass"
+                            >
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
+                                        Keuntungan &amp; Jenjang Akun Mitra
+                                    </h3>
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+                                        Akun Anda: {{ currentBenefitTier?.label || partnerDisplayLabel }}
+                                    </span>
+                                </div>
+                                <p class="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                                    Klik tiap jenjang untuk membandingkan keuntungan, minimal modal, fee loket, hingga bonus distribusi.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                @click="toggleBenefitBanner"
+                                class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer flex items-center gap-1.5"
+                            >
+                                <span>{{ benefitBannerCollapsed ? 'Tampilkan Detail' : 'Ringkas' }}</span>
+                                <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="benefitBannerCollapsed ? '' : 'rotate-180'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 9l-7 7-7-7"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Optional Promo / Announcement Ribbon -->
+                    <div
+                        v-if="!benefitBannerCollapsed && benefit_banner?.promo_text"
+                        class="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-50 via-yellow-50/70 to-emerald-50/60 dark:from-amber-500/15 dark:via-yellow-500/10 dark:to-emerald-500/10 border border-amber-200/80 dark:border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-200"
+                    >
+                        <span class="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider shrink-0">Promo</span>
+                        <span class="font-semibold leading-snug">{{ benefit_banner.promo_text }}</span>
+                    </div>
+
+                    <!-- Body (Collapsible) -->
+                    <template v-if="!benefitBannerCollapsed && selectedBenefitTier">
+                        <!-- 4-Tier Interactive Switcher -->
+                        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                            <button
+                                v-for="tier in benefitTiers"
+                                :key="tier.type"
+                                type="button"
+                                @click="selectedBenefitType = tier.type"
+                                class="relative text-left p-3 rounded-2xl border-2 transition-all cursor-pointer group"
+                                :class="getBenefitTabClass(tier)"
+                            >
+                                <div class="flex items-center justify-between gap-1.5 mb-1">
+                                    <span class="text-[10px] font-extrabold uppercase tracking-wider opacity-75">Level {{ tier.rank }}</span>
+                                    <span
+                                        v-if="tier.type === currentBenefitType"
+                                        class="px-1.5 py-0.5 rounded-md text-[9.5px] font-black uppercase tracking-wide bg-emerald-500 text-white shadow-2xs"
+                                    >
+                                        Aktif
+                                    </span>
+                                    <span
+                                        v-else-if="tier.rank > (currentBenefitTier?.rank || 1)"
+                                        class="px-1.5 py-0.5 rounded-md text-[9.5px] font-bold bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+                                    >
+                                        Upgrade
+                                    </span>
+                                </div>
+                                <div class="text-xs sm:text-[13px] font-black truncate text-slate-900 dark:text-white">
+                                    {{ tier.label }}
+                                </div>
+                                <div class="text-[11px] font-bold font-mono mt-0.5 text-slate-600 dark:text-slate-300">
+                                    Min. {{ tier.min_deposit_formatted }}
+                                </div>
+                            </button>
+                        </div>
+
+                        <!-- 4 Live Highlight Cards for Selected Tier -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            <div
+                                v-for="item in selectedBenefitTier.highlights"
+                                :key="item.key"
+                                class="p-3.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70 hover:border-indigo-300 dark:hover:border-indigo-500/40 transition-all flex flex-col justify-between"
+                            >
+                                <div>
+                                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                                        <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                            {{ item.title }}
+                                        </span>
+                                        <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" :class="benefitCardIconClass">
+                                            <svg v-if="item.icon === 'wallet'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                                            <svg v-else-if="item.icon === 'ticket'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/></svg>
+                                            <svg v-else-if="item.icon === 'cash'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                            <svg v-else-if="item.icon === 'gift'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg>
+                                            <svg v-else-if="item.icon === 'crown'" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>
+                                            <svg v-else-if="item.icon === 'users'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                            <svg v-else-if="item.icon === 'bolt'" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                                            <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
+                                        </span>
+                                    </div>
+                                    <div class="text-sm font-black text-slate-900 dark:text-white tracking-tight tabular-nums leading-snug">
+                                        {{ item.value }}
+                                    </div>
+                                </div>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                                    {{ item.desc }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Smart Context Footer & Upgrade CTA -->
+                        <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                <strong class="text-slate-900 dark:text-white">{{ selectedBenefitTier.label }}:</strong>
+                                {{ selectedBenefitTier.tagline }}
+                            </p>
+
+                            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                <!-- Jika sedang melihat level yang lebih tinggi dari level akun sekarang -->
+                                <a
+                                    v-if="selectedBenefitTier.rank > (currentBenefitTier?.rank || 1) && upgradeWaUrl"
+                                    :href="upgradeWaUrl"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="px-4 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-sm transition-all active:scale-95 inline-flex items-center gap-1.5"
+                                >
+                                    <span>Ajukan Upgrade ke {{ selectedBenefitTier.label }} via WA</span>
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                                </a>
+
+                                <!-- Jika sedang melihat level aktifnya sendiri & masih ada level di atasnya -->
+                                <button
+                                    v-else-if="selectedBenefitTier.type === currentBenefitType && nextUpgradeTier"
+                                    type="button"
+                                    @click="selectedBenefitType = nextUpgradeTier.type"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30 transition cursor-pointer inline-flex items-center gap-1.5"
+                                >
+                                    <span>Lihat Keuntungan {{ nextUpgradeTier.label }}</span>
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                                </button>
+
+                                <!-- Jika sudah Master Biller (Level Tertinggi) -->
+                                <span
+                                    v-else-if="selectedBenefitTier.type === currentBenefitType && !nextUpgradeTier"
+                                    class="px-3 py-1.5 rounded-xl text-[11px] font-extrabold bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30 inline-flex items-center gap-1.5"
+                                >
+                                    <span>👑 Level Tertinggi — Seluruh Fasilitas &amp; Bonus Aktif</span>
+                                </span>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
             <!-- 4 Executive Fintech KPI Cards -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
                 <!-- 1. Sisa Saldo Modal -->
@@ -2449,6 +2620,10 @@ const props = defineProps({
         type: Object,
         default: () => ({})
     },
+    benefit_banner: {
+        type: Object,
+        default: null
+    },
     override_fee_amount: {
         type: Number,
         default: 500
@@ -2563,6 +2738,73 @@ const partnerDisplayLabel = computed(() => {
     const fromMap = props.partner_types?.[activePartnerType.value]?.label;
     if (fromMap) return fromMap;
     return props.is_master ? 'Master Biller' : 'Mitra Reseller';
+});
+
+// ── Auto-Synced Partner Benefits Banner ────────────────────────
+const benefitTiers = computed(() => props.benefit_banner?.tiers || []);
+const currentBenefitType = computed(() => props.benefit_banner?.current_type || activePartnerType.value);
+const selectedBenefitType = ref(props.benefit_banner?.current_type || activePartnerType.value);
+const benefitBannerCollapsed = ref(
+    typeof window !== 'undefined' && window.localStorage.getItem('vizbill_partner_benefit_banner_collapsed') === '1'
+);
+
+const toggleBenefitBanner = () => {
+    benefitBannerCollapsed.value = !benefitBannerCollapsed.value;
+    if (typeof window !== 'undefined') {
+        window.localStorage.setItem('vizbill_partner_benefit_banner_collapsed', benefitBannerCollapsed.value ? '1' : '0');
+    }
+};
+
+const currentBenefitTier = computed(() => {
+    return benefitTiers.value.find((t) => t.type === currentBenefitType.value) || benefitTiers.value[0] || null;
+});
+
+const selectedBenefitTier = computed(() => {
+    return benefitTiers.value.find((t) => t.type === selectedBenefitType.value) || currentBenefitTier.value;
+});
+
+const nextUpgradeTier = computed(() => {
+    const curRank = currentBenefitTier.value?.rank || 1;
+    return benefitTiers.value.find((t) => t.rank === curRank + 1) || null;
+});
+
+const benefitAccentBarClass = computed(() => {
+    const accent = selectedBenefitTier.value?.accent || 'indigo';
+    if (accent === 'emerald') return 'bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-500';
+    if (accent === 'sky') return 'bg-gradient-to-r from-sky-500 via-cyan-400 to-blue-500';
+    if (accent === 'amber') return 'bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500';
+    return 'bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-500';
+});
+
+const benefitHeaderIconClass = computed(() => {
+    const accent = selectedBenefitTier.value?.accent || 'indigo';
+    if (accent === 'emerald') return 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30';
+    if (accent === 'sky') return 'bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-200/80 dark:border-sky-500/30';
+    if (accent === 'amber') return 'bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-200/80 dark:border-amber-500/30';
+    return 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-500/30';
+});
+
+const benefitCardIconClass = computed(() => benefitHeaderIconClass.value);
+
+const getBenefitTabClass = (tier) => {
+    const isSelected = tier.type === selectedBenefitType.value;
+    if (!isSelected) {
+        return 'border-slate-200/80 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-800/40 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-white dark:hover:bg-slate-800';
+    }
+    if (tier.accent === 'emerald') return 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/15 ring-1 ring-emerald-400/40 shadow-xs';
+    if (tier.accent === 'sky') return 'border-sky-500 bg-sky-50/70 dark:bg-sky-500/15 ring-1 ring-sky-400/40 shadow-xs';
+    if (tier.accent === 'amber') return 'border-amber-500 bg-amber-50/75 dark:bg-amber-500/15 ring-1 ring-amber-400/40 shadow-xs';
+    return 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/15 ring-1 ring-indigo-400/40 shadow-xs';
+};
+
+const upgradeWaUrl = computed(() => {
+    const wa = props.benefit_banner?.admin_wa;
+    const target = selectedBenefitTier.value;
+    if (!wa || !target) return '';
+    const myName = props.reseller?.outlet_name || props.reseller?.customer?.name || 'Mitra';
+    const curLabel = currentBenefitTier.value?.label || partnerDisplayLabel.value;
+    const msg = `Halo Admin, saya ${myName} (akun saat ini: ${curLabel}) ingin mengajukan upgrade akun kemitraan ke level *${target.label}* (minimal modal ${target.min_deposit_formatted}). Mohon bantuannya ya, terima kasih.`;
+    return `https://wa.me/${wa}?text=${encodeURIComponent(msg)}`;
 });
 
 const partnerTypesList = computed(() => {

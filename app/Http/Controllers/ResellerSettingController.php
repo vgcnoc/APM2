@@ -325,6 +325,8 @@ class ResellerSettingController extends Controller
             'master_transfer_fee_percent' => $masterTransferFeeConfig['percent'],
             'master_transfer_fee_fixed' => $masterTransferFeeConfig['fixed'],
             'master_transfer_fee_max' => $masterTransferFeeConfig['max_fee'],
+            'partner_benefit_banner_enabled' => (bool) ((int) Setting::get('partner_benefit_banner_enabled', '1')),
+            'partner_benefit_banner_promo' => (string) Setting::get('partner_benefit_banner_promo', ''),
             'reseller_registration_require_approval' => (bool) ((int) Setting::get('reseller_registration_require_approval', '1')),
             'reseller_registration_terms' => ResellerDepositPolicy::syncTermsWithDeposits(
                 Setting::get('reseller_registration_terms', null),
@@ -394,6 +396,8 @@ class ResellerSettingController extends Controller
             'master_transfer_fee_percent' => 'nullable|numeric|min:0|max:50',
             'master_transfer_fee_fixed' => 'nullable|numeric|min:0|max:1000000',
             'master_transfer_fee_max' => 'nullable|numeric|min:0|max:10000000',
+            'partner_benefit_banner_enabled' => 'nullable|boolean',
+            'partner_benefit_banner_promo' => 'nullable|string|max:300',
             'reseller_registration_require_approval' => 'required|boolean',
             'reseller_registration_terms' => 'nullable|string|max:5000',
         ]);
@@ -462,6 +466,13 @@ class ResellerSettingController extends Controller
         Setting::set('master_transfer_fee_percent', (string) $masterFeePercent);
         Setting::set('master_transfer_fee_fixed', (string) $masterFeeFixed);
         Setting::set('master_transfer_fee_max', (string) $masterFeeMax);
+        $bannerEnabled = $request->has('partner_benefit_banner_enabled')
+            ? $request->boolean('partner_benefit_banner_enabled', true)
+            : (bool) ((int) Setting::get('partner_benefit_banner_enabled', '1'));
+        Setting::set('partner_benefit_banner_enabled', $bannerEnabled ? '1' : '0');
+        if ($request->has('partner_benefit_banner_promo')) {
+            Setting::set('partner_benefit_banner_promo', trim((string) ($validated['partner_benefit_banner_promo'] ?? '')));
+        }
         Setting::set('reseller_registration_require_approval', $validated['reseller_registration_require_approval'] ? '1' : '0');
         Setting::set('reseller_registration_terms', $syncedTerms);
         Setting::clearCache();

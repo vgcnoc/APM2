@@ -472,6 +472,7 @@ class ResellerClientController extends Controller
         $resellerCompanyId = (int) ($reseller->company_id ?: ($user->company_id ?: 1));
 
         $masterTransferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig();
+        $benefitBanner = \App\Support\ResellerDepositPolicy::getBenefitBannerConfig($reseller);
         $totalOverrideRoyalty = $reseller->isMaster()
             ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount')
             : 0.0;
@@ -485,6 +486,7 @@ class ResellerClientController extends Controller
             'partner_type' => $partnerType,
             'partner_label' => $partnerLabel,
             'partner_types' => $partnerTypes,
+            'benefit_banner' => $benefitBanner,
             'can_sell_vouchers' => $reseller->canSellVouchers(),
             'can_pay_bills' => $reseller->canPayBills(),
             'affiliate_summary' => $affiliateSummary,

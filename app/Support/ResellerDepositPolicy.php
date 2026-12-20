@@ -463,4 +463,263 @@ class ResellerDepositPolicy
 
         return max(0.0, min($fee, $amount));
     }
+
+    /**
+     * Bangun payload Banner Auto Keuntungan Masing-Masing Akun Mitra.
+     * 100% dinamis: otomatis mengikuti perubahan Pengaturan Reseller, Voucher, & Affiliate.
+     *
+     * @return array<string, mixed>
+     */
+    public static function getBenefitBannerConfig(?Reseller $reseller = null): array
+    {
+        $enabled = (bool) ((int) Setting::get('partner_benefit_banner_enabled', '1'));
+        $promoText = trim((string) Setting::get('partner_benefit_banner_promo', ''));
+
+        $types = self::getAllTypesConfig();
+        $transferFee = self::getMasterTransferFeeConfig();
+
+        // Fee Loket Pembayaran Bulanan
+        $billerFeeMode = (string) Setting::get('biller_fee_mode', 'potong_paket');
+        if (!in_array($billerFeeMode, ['potong_paket', 'tambah_admin'], true)) {
+            $billerFeeMode = 'potong_paket';
+        }
+        $billerDefaultFee = max(0, (int) Setting::get('biller_default_package_fee', 2500));
+        $billerAdminFee = max(0, (int) Setting::get('biller_admin_fee', 2500));
+        $effectiveBillerFee = $billerFeeMode === 'potong_paket' ? $billerDefaultFee : $billerAdminFee;
+        $billerFeeDesc = $billerFeeMode === 'potong_paket'
+            ? 'Dipotong dari harga paket (pelanggan bayar pas Rp 0 admin).'
+            : 'Biaya admin tunai tambahan di loket dari pelanggan.';
+
+        // Royalti Override Master Biller
+        $overrideFee = ($reseller && $reseller->override_fee !== null)
+            ? (int) round((float) $reseller->override_fee)
+            : max(0, (int) round((float) Setting::get('master_reseller_override_fee', 500)));
+
+        // Rentang Margin Voucher Hotspot aktif (dinamis dari DB)
+        $voucherMinFee = 0;
+        $voucherMaxFee = 0;
+        try {
+            $vMargins = \App\Models\VoucherProfile::resellerSellable()
+                ->where('fee_reseller', '>', 0)
+                ->pluck('fee_reseller');
+            if ($vMargins->isNotEmpty()) {
+                $voucherMinFee = (int) round((float) $vMargins->min());
+                $voucherMaxFee = (int) round((float) $vMargins->max());
+            }
+        } catch (\Throwable $e) {
+            // Abaikan jika tabel belum siap
+        }
+
+        $voucherMarginText = $voucherMaxFee > 0
+            ? ($voucherMinFee === $voucherMaxFee
+                ? 'Rp ' . number_format($voucherMaxFee, 0, ',', '.') . ' / voucher'
+                : 'Rp ' . number_format($voucherMinFee, 0, ',', '.') . ' – Rp ' . number_format($voucherMaxFee, 0, ',', '.'))
+            : 'Sesuai profil voucher aktif';
+
+        // Komisi Affiliate Booking & Pasif Bulanan (dinamis dari AffiliateService)
+        $affBooking = 35000;
+        $affMonthly = 5000;
+        $affUpline1 = 2000;
+        $affUpline2 = 1000;
+        try {
+            $aff = \App\Services\AffiliateService::getSettings();
+            $affBooking = (int) round((float) ($aff['affiliate_commission_booking'] ?? 35000));
+            $affMonthly = (int) round((float) ($aff['affiliate_commission_monthly'] ?? 5000));
+            $affUpline1 = (int) round((float) ($aff['affiliate_commission_upline_1'] ?? 2000));
+            $affUpline2 = (int) round((float) ($aff['affiliate_commission_upline_2'] ?? 1000));
+        } catch (\Throwable $e) {
+            // Fallback ke default standar
+        }
+
+        $affSummaryValue = 'Rp ' . number_format($affBooking, 0, ',', '.') . ' + Rp ' . number_format($affMonthly, 0, ',', '.') . '/bln';
+        $affSummaryDesc = 'Komisi pasang baru + pasif bulanan; ajak tim dapat pasif Rp ' . number_format($affUpline1, 0, ',', '.') . ' & Rp ' . number_format($affUpline2, 0, ',', '.') . '/bln.';
+
+        // Nomor WA Admin untuk CTA Upgrade Level
+        $rawPhone = (string) Setting::get('company_phone', '088976397034');
+        $cleanWa = preg_replace('/[^0-9]/', '', $rawPhone);
+        if (str_starts_with($cleanWa, '0')) {
+            $cleanWa = '62' . substr($cleanWa, 1);
+        }
+
+        $billerFeeFormatted = 'Rp ' . number_format($effectiveBillerFee, 0, ',', '.') . ' / tagihan';
+        $overrideFormatted = '+Rp ' . number_format($overrideFee, 0, ',', '.') . ' / tagihan';
+
+        $masterTransferFeeActive = !empty($transferFee['enabled']) && (
+            ($transferFee['mode'] === 'fixed' && (int) $transferFee['fixed'] > 0)
+            || ($transferFee['mode'] === 'percent' && (float) $transferFee['percent'] > 0)
+        );
+
+        $masterHighlights = [
+            [
+                'key' => 'min_deposit',
+                'icon' => 'wallet',
+                'title' => 'Minimal Modal Awal',
+                'value' => $types[self::TYPE_MASTER_BILLER]['min_deposit_formatted'],
+                'desc' => 'Saldo utuh 100% menjadi modal distribusi jaringan & transaksi.',
+            ],
+            [
+                'key' => 'transfer_fee',
+                'icon' => 'gift',
+                'title' => 'Fee Bonus Isi Saldo P2P',
+                'value' => $masterTransferFeeActive ? ('+' . $transferFee['label']) : 'Fitur P2P Instan',
+                'desc' => $masterTransferFeeActive
+                    ? 'Subsidi perusahaan otomatis masuk saldo saat isi saldo ke semua level di bawahnya (penerima utuh 100%).'
+                    : 'Distribusi saldo instan P2P ke reseller & loket binaan kapan saja.',
+            ],
+            [
+                'key' => 'override_royalty',
+                'icon' => 'crown',
+                'title' => 'Royalti Pasif Downline',
+                'value' => $overrideFormatted,
+                'desc' => 'Masuk otomatis ke dompet setiap kali loket binaan melunasi tagihan internet.',
+            ],
+            [
+                'key' => 'all_access',
+                'icon' => 'sparkles',
+                'title' => 'Semua Fitur + Affiliate',
+                'value' => $billerFeeFormatted,
+                'desc' => 'Loket tagihan + voucher + ' . $affSummaryValue . ' dari booking pelanggan baru.',
+            ],
+        ];
+
+        $tiers = [
+            [
+                'type' => self::TYPE_RESELLER,
+                'rank' => 1,
+                'label' => $types[self::TYPE_RESELLER]['label'],
+                'min_deposit' => $types[self::TYPE_RESELLER]['min_deposit'],
+                'min_deposit_formatted' => $types[self::TYPE_RESELLER]['min_deposit_formatted'],
+                'accent' => 'emerald',
+                'tagline' => 'Cocok untuk warung, konter, & pemula yang fokus jualan voucher hotspot eceran.',
+                'highlights' => [
+                    [
+                        'key' => 'min_deposit',
+                        'icon' => 'wallet',
+                        'title' => 'Minimal Modal Awal',
+                        'value' => $types[self::TYPE_RESELLER]['min_deposit_formatted'],
+                        'desc' => 'Modal ringan, bebas iuran bulanan, saldo tidak hangus.',
+                    ],
+                    [
+                        'key' => 'voucher_margin',
+                        'icon' => 'ticket',
+                        'title' => 'Keuntungan Jual Voucher',
+                        'value' => $voucherMarginText,
+                        'desc' => 'Harga modal lebih murah dari harga jual; untung langsung di tangan.',
+                    ],
+                    [
+                        'key' => 'branding',
+                        'icon' => 'store',
+                        'title' => 'Cetak & Branding Konter',
+                        'value' => 'Nama Konter Sendiri',
+                        'desc' => 'Generate voucher instan, cetak struk thermal / PDF, atau kirim via WA.',
+                    ],
+                    [
+                        'key' => 'affiliate',
+                        'icon' => 'users',
+                        'title' => 'Bonus Affiliate Booking',
+                        'value' => $affSummaryValue,
+                        'desc' => $affSummaryDesc,
+                    ],
+                ],
+            ],
+            [
+                'type' => self::TYPE_BILLER,
+                'rank' => 2,
+                'label' => $types[self::TYPE_BILLER]['label'],
+                'min_deposit' => $types[self::TYPE_BILLER]['min_deposit'],
+                'min_deposit_formatted' => $types[self::TYPE_BILLER]['min_deposit_formatted'],
+                'accent' => 'sky',
+                'tagline' => 'Khusus loket resmi pembayaran tagihan internet bulanan warga di wilayah Anda.',
+                'highlights' => [
+                    [
+                        'key' => 'min_deposit',
+                        'icon' => 'wallet',
+                        'title' => 'Minimal Modal Awal',
+                        'value' => $types[self::TYPE_BILLER]['min_deposit_formatted'],
+                        'desc' => 'Siap melayani pembayaran tagihan bulanan pelanggan setiap saat.',
+                    ],
+                    [
+                        'key' => 'biller_fee',
+                        'icon' => 'cash',
+                        'title' => 'Fee Loket Tagihan Bulanan',
+                        'value' => $billerFeeFormatted,
+                        'desc' => $billerFeeDesc,
+                    ],
+                    [
+                        'key' => 'realtime',
+                        'icon' => 'bolt',
+                        'title' => 'Buka Isolir Otomatis',
+                        'value' => 'Real-Time & Struk WA',
+                        'desc' => 'Invoice pelanggan otomatis lunas & internet langsung aktif kembali.',
+                    ],
+                    [
+                        'key' => 'affiliate',
+                        'icon' => 'users',
+                        'title' => 'Bonus Affiliate Booking',
+                        'value' => $affSummaryValue,
+                        'desc' => $affSummaryDesc,
+                    ],
+                ],
+            ],
+            [
+                'type' => self::TYPE_BILLER_RESELLER,
+                'rank' => 3,
+                'label' => $types[self::TYPE_BILLER_RESELLER]['label'],
+                'min_deposit' => $types[self::TYPE_BILLER_RESELLER]['min_deposit'],
+                'min_deposit_formatted' => $types[self::TYPE_BILLER_RESELLER]['min_deposit_formatted'],
+                'accent' => 'indigo',
+                'tagline' => 'Paket lengkap 2-in-1: raih penghasilan ganda dari loket tagihan & voucher hotspot.',
+                'highlights' => [
+                    [
+                        'key' => 'min_deposit',
+                        'icon' => 'wallet',
+                        'title' => 'Minimal Modal Awal',
+                        'value' => $types[self::TYPE_BILLER_RESELLER]['min_deposit_formatted'],
+                        'desc' => 'Satu dompet saldo untuk dua layanan sekaligus (tagihan + voucher).',
+                    ],
+                    [
+                        'key' => 'biller_fee',
+                        'icon' => 'cash',
+                        'title' => 'Fee Loket Tagihan Bulanan',
+                        'value' => $billerFeeFormatted,
+                        'desc' => $billerFeeDesc,
+                    ],
+                    [
+                        'key' => 'voucher_margin',
+                        'icon' => 'ticket',
+                        'title' => 'Margin Voucher Hotspot',
+                        'value' => $voucherMarginText,
+                        'desc' => 'Tambahan omzet harian dari penjualan voucher hotspot eceran.',
+                    ],
+                    [
+                        'key' => 'affiliate',
+                        'icon' => 'users',
+                        'title' => 'Bonus Affiliate Booking',
+                        'value' => $affSummaryValue,
+                        'desc' => $affSummaryDesc,
+                    ],
+                ],
+            ],
+            [
+                'type' => self::TYPE_MASTER_BILLER,
+                'rank' => 4,
+                'label' => $types[self::TYPE_MASTER_BILLER]['label'],
+                'min_deposit' => $types[self::TYPE_MASTER_BILLER]['min_deposit'],
+                'min_deposit_formatted' => $types[self::TYPE_MASTER_BILLER]['min_deposit_formatted'],
+                'accent' => 'amber',
+                'tagline' => 'Level distributor tertinggi dengan bonus isi saldo P2P & royalti pasif dari seluruh jaringan binaan.',
+                'highlights' => $masterHighlights,
+            ],
+        ];
+
+        $currentType = $reseller ? self::resolvePartnerType($reseller) : self::TYPE_RESELLER;
+
+        return [
+            'enabled' => $enabled,
+            'promo_text' => $promoText,
+            'current_type' => $currentType,
+            'admin_wa' => $cleanWa,
+            'tiers' => $tiers,
+        ];
+    }
 }
