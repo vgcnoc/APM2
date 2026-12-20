@@ -67,7 +67,7 @@ for (const [page, entry, outputName] of sources) {
                 const autoVpnLines = lines.filter(line => line.includes('/interface ovpn-client add '));
                 assert.equal(autoVpnLines.length, 2);
                 for (const line of autoVpnLines) {
-                    assert.match(line, /\{ :local _v \[\/system resource get version\]/);
+                    assert.match(line, /\{ :local vizbillRosVersion \[\/system resource get version\]/);
                     assert.ok(line.includes('cipher=aes256 auth=sha1 certificate=none'));
                     assert.ok(line.includes('protocol=tcp cipher=aes256-cbc auth=sha1 certificate=none verify-server-certificate=no'));
                 }
