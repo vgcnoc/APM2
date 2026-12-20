@@ -236,160 +236,152 @@
         >
             <!-- Filter Slot -->
             <template #filters>
-                <div class="w-full space-y-2.5">
-                    <!-- Top Bar: Title, Active Filter Badge & Reset Button -->
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                                <span class="p-1 rounded-md bg-indigo-50 text-indigo-600">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
-                                    </svg>
-                                </span>
-                                <span>Filter & Urutkan</span>
-                            </div>
-                            <span 
-                                v-if="hasActiveFilters" 
-                                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs animate-fade-in"
-                            >
-                                <span class="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse"></span>
-                                {{ activeFiltersCount }} Filter Aktif
+                <div class="w-full space-y-3">
+                    <!-- Top Header Row -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70 dark:border-slate-800/70">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                                </svg>
                             </span>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-bold text-slate-800 dark:text-slate-100 tracking-tight">Filter &amp; Urutkan</span>
+                                <span
+                                    v-if="hasActiveFilters"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30"
+                                >
+                                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
+                                    {{ activeFiltersCount }} Filter Aktif
+                                </span>
+                                <span v-else class="hidden sm:inline text-[11px] font-medium text-slate-400">
+                                    Saring data pelanggan secara presisi
+                                </span>
+                            </div>
                         </div>
 
                         <!-- Reset Button -->
-                        <button 
+                        <button
                             type="button"
-                            @click="resetFilters" 
+                            @click="resetFilters"
                             :disabled="!hasActiveFilters"
-                            class="text-xs font-semibold px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                            :class="hasActiveFilters 
-                                ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200 active:scale-95' 
-                                : 'bg-white/80 hover:bg-white text-slate-400 border-slate-200/80 cursor-not-allowed opacity-60'"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all"
+                            :class="hasActiveFilters
+                                ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25 border-rose-200 dark:border-rose-500/30 cursor-pointer active:scale-95'
+                                : 'bg-transparent text-slate-400 border-slate-200/80 dark:border-slate-700/80 cursor-not-allowed opacity-60'"
                             title="Bersihkan semua filter"
                         >
-                            <svg class="w-3.5 h-3.5" :class="hasActiveFilters ? 'text-rose-600' : 'text-slate-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-3.5 h-3.5" :class="hasActiveFilters ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                             </svg>
                             <span>Reset Filter</span>
                         </button>
                     </div>
 
-                    <!-- 6 Filter Grid: Responsive, Pixel-Perfect Alignment -->
-                    <div :class="['grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 sm:gap-2.5 w-full', isolirOnly ? 'xl:grid-cols-5' : 'xl:grid-cols-6']">
+                    <!-- Sleek Single-Border 6-Column Filter Grid -->
+                    <div :class="['grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 w-full', isolirOnly ? 'xl:grid-cols-5' : 'xl:grid-cols-6']">
                         <!-- 1. Status -->
-                        <div 
-                            v-if="!isolirOnly" 
-                            v-can="'customers_filter_status'" 
-                            class="relative flex items-center bg-white dark:bg-slate-900 border rounded-xl pl-3 pr-2 py-1.5 transition-all"
-                            :class="filterStatus ? 'border-indigo-400 bg-indigo-50/20 ring-2 ring-indigo-500/15' : 'border-slate-200/80 dark:border-slate-700 hover:border-indigo-300'"
-                        >
-                            <div class="shrink-0 mr-2" :class="filterStatus ? 'text-indigo-600' : 'text-slate-400'">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                            </div>
-                            <div class="flex flex-col flex-1 min-w-0">
-                                <span class="text-[9.5px] font-extrabold uppercase tracking-wider mb-0.5 leading-none mt-0.5" :class="filterStatus ? 'text-indigo-600' : 'text-slate-400'">Status</span>
-                                <select v-model="filterStatus" @change="applyFilters" class="form-select border-0 pt-0 pb-0.5 pl-0 !pr-6 h-auto text-xs bg-transparent focus:ring-0 text-slate-800 dark:text-slate-100 font-bold w-full cursor-pointer truncate">
-                                    <option value="">Semua Status</option>
-                                    <option v-for="(label, key) in statusOptions" :key="key" :value="key">{{ label }}</option>
-                                </select>
-                            </div>
+                        <div v-if="!isolirOnly" v-can="'customers_filter_status'" class="flex flex-col min-w-0">
+                            <label class="flex items-center gap-1.5 mb-1.5 text-[10.5px] font-bold uppercase tracking-wider" :class="filterStatus ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'">
+                                <svg class="w-3.5 h-3.5 shrink-0" :class="filterStatus ? 'text-indigo-600 dark:text-indigo-400' : 'text-emerald-500'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <span>Status</span>
+                                <span v-if="filterStatus" class="w-1.5 h-1.5 rounded-full bg-indigo-500 ml-auto"></span>
+                            </label>
+                            <select v-model="filterStatus" @change="applyFilters" class="ws-filter-select w-full cursor-pointer truncate" :class="{ 'is-active': !!filterStatus }">
+                                <option value="">Semua Status</option>
+                                <option v-for="(label, key) in statusOptions" :key="key" :value="key">{{ label }}</option>
+                            </select>
                         </div>
 
-                        <!-- 2. Layanan (Berbayar / Gratis / Free Home) -->
-                        <div 
-                            v-can="'customers_filter_status'" 
-                            class="relative flex items-center bg-white dark:bg-slate-900 border rounded-xl pl-3 pr-2 py-1.5 transition-all"
-                            :class="filterServiceStatus ? 'border-indigo-400 bg-indigo-50/20 ring-2 ring-indigo-500/15' : 'border-slate-200/80 dark:border-slate-700 hover:border-indigo-300'"
-                        >
-                            <div class="shrink-0 mr-2" :class="filterServiceStatus ? 'text-indigo-600' : 'text-slate-400'">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
-                            </div>
-                            <div class="flex flex-col flex-1 min-w-0">
-                                <span class="text-[9.5px] font-extrabold uppercase tracking-wider mb-0.5 leading-none mt-0.5" :class="filterServiceStatus ? 'text-indigo-600' : 'text-slate-400'">Layanan</span>
-                                <select v-model="filterServiceStatus" @change="applyFilters" class="form-select border-0 pt-0 pb-0.5 pl-0 !pr-6 h-auto text-xs bg-transparent focus:ring-0 text-slate-800 dark:text-slate-100 font-bold w-full cursor-pointer truncate">
-                                    <option value="">Semua Layanan</option>
-                                    <option value="berbayar">Berbayar</option>
-                                    <option value="gratis">Gratis (CSR)</option>
-                                    <option value="free_home">Free Home (Voucher)</option>
-                                </select>
-                            </div>
+                        <!-- 2. Layanan -->
+                        <div v-can="'customers_filter_status'" class="flex flex-col min-w-0">
+                            <label class="flex items-center gap-1.5 mb-1.5 text-[10.5px] font-bold uppercase tracking-wider" :class="filterServiceStatus ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'">
+                                <svg class="w-3.5 h-3.5 shrink-0" :class="filterServiceStatus ? 'text-indigo-600 dark:text-indigo-400' : 'text-violet-500'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
+                                <span>Layanan</span>
+                                <span v-if="filterServiceStatus" class="w-1.5 h-1.5 rounded-full bg-indigo-500 ml-auto"></span>
+                            </label>
+                            <select v-model="filterServiceStatus" @change="applyFilters" class="ws-filter-select w-full cursor-pointer truncate" :class="{ 'is-active': !!filterServiceStatus }">
+                                <option value="">Semua Layanan</option>
+                                <option value="berbayar">Berbayar</option>
+                                <option value="gratis">Gratis (CSR)</option>
+                                <option value="free_home">Free Home (Voucher)</option>
+                            </select>
                         </div>
 
                         <!-- 3. Paket -->
-                        <div 
-                            v-can="'customers_filter_package'" 
-                            class="relative flex items-center bg-white dark:bg-slate-900 border rounded-xl pl-3 pr-2 py-1.5 transition-all"
-                            :class="filterPackage ? 'border-indigo-400 bg-indigo-50/20 ring-2 ring-indigo-500/15' : 'border-slate-200/80 dark:border-slate-700 hover:border-indigo-300'"
-                        >
-                            <div class="shrink-0 mr-2" :class="filterPackage ? 'text-indigo-600' : 'text-slate-400'">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
-                            </div>
-                            <div class="flex flex-col flex-1 min-w-0">
-                                <span class="text-[9.5px] font-extrabold uppercase tracking-wider mb-0.5 leading-none mt-0.5" :class="filterPackage ? 'text-indigo-600' : 'text-slate-400'">Paket</span>
-                                <select v-model="filterPackage" @change="applyFilters" class="form-select border-0 pt-0 pb-0.5 pl-0 !pr-6 h-auto text-xs bg-transparent focus:ring-0 text-slate-800 dark:text-slate-100 font-bold w-full cursor-pointer truncate">
-                                    <option value="">Semua Paket</option>
-                                    <option v-for="pkg in packages" :key="pkg.id" :value="String(pkg.id)">{{ pkg.name }}</option>
-                                </select>
-                            </div>
+                        <div v-can="'customers_filter_package'" class="flex flex-col min-w-0">
+                            <label class="flex items-center gap-1.5 mb-1.5 text-[10.5px] font-bold uppercase tracking-wider" :class="filterPackage ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'">
+                                <svg class="w-3.5 h-3.5 shrink-0" :class="filterPackage ? 'text-indigo-600 dark:text-indigo-400' : 'text-sky-500'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
+                                <span>Paket</span>
+                                <span v-if="filterPackage" class="w-1.5 h-1.5 rounded-full bg-indigo-500 ml-auto"></span>
+                            </label>
+                            <select v-model="filterPackage" @change="applyFilters" class="ws-filter-select w-full cursor-pointer truncate" :class="{ 'is-active': !!filterPackage }">
+                                <option value="">Semua Paket</option>
+                                <option v-for="pkg in packages" :key="pkg.id" :value="String(pkg.id)">{{ pkg.name }}</option>
+                            </select>
                         </div>
 
                         <!-- 4. Area -->
-                        <div 
-                            v-can="'customers_filter_area'" 
-                            class="relative flex items-center bg-white dark:bg-slate-900 border rounded-xl pl-3 pr-2 py-1.5 transition-all"
-                            :class="filterArea ? 'border-indigo-400 bg-indigo-50/20 ring-2 ring-indigo-500/15' : 'border-slate-200/80 dark:border-slate-700 hover:border-indigo-300'"
-                        >
-                            <div class="shrink-0 mr-2" :class="filterArea ? 'text-indigo-600' : 'text-slate-400'">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                            </div>
-                            <div class="flex flex-col flex-1 min-w-0">
-                                <span class="text-[9.5px] font-extrabold uppercase tracking-wider mb-0.5 leading-none mt-0.5" :class="filterArea ? 'text-indigo-600' : 'text-slate-400'">Area</span>
-                                <select v-model="filterArea" @change="onAreaChange" class="form-select border-0 pt-0 pb-0.5 pl-0 !pr-6 h-auto text-xs bg-transparent focus:ring-0 text-slate-800 dark:text-slate-100 font-bold w-full cursor-pointer truncate">
-                                    <option value="">Semua Area</option>
-                                    <option v-for="area in areas" :key="area.id" :value="String(area.id)">{{ area.name }}</option>
-                                </select>
-                            </div>
+                        <div v-can="'customers_filter_area'" class="flex flex-col min-w-0">
+                            <label class="flex items-center gap-1.5 mb-1.5 text-[10.5px] font-bold uppercase tracking-wider" :class="filterArea ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'">
+                                <svg class="w-3.5 h-3.5 shrink-0" :class="filterArea ? 'text-indigo-600 dark:text-indigo-400' : 'text-rose-500'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                <span>Area</span>
+                                <span v-if="filterArea" class="w-1.5 h-1.5 rounded-full bg-indigo-500 ml-auto"></span>
+                            </label>
+                            <select v-model="filterArea" @change="onAreaChange" class="ws-filter-select w-full cursor-pointer truncate" :class="{ 'is-active': !!filterArea }">
+                                <option value="">Semua Area</option>
+                                <option v-for="area in areas" :key="area.id" :value="String(area.id)">{{ area.name }}</option>
+                            </select>
                         </div>
 
                         <!-- 5. ODP -->
-                        <div 
-                            v-can="'customers_filter_area'" 
-                            class="relative flex items-center bg-white dark:bg-slate-900 border rounded-xl pl-3 pr-2 py-1.5 transition-all"
-                            :class="filterOdp ? 'border-indigo-400 bg-indigo-50/20 ring-2 ring-indigo-500/15' : 'border-slate-200/80 dark:border-slate-700 hover:border-indigo-300'"
-                        >
-                            <div class="shrink-0 mr-2" :class="filterOdp ? 'text-indigo-600' : 'text-slate-400'">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 100-6 3 3 0 000 6z"/></svg>
-                            </div>
-                            <div class="flex flex-col flex-1 min-w-0">
-                                <span class="text-[9.5px] font-extrabold uppercase tracking-wider mb-0.5 leading-none mt-0.5" :class="filterOdp ? 'text-indigo-600' : 'text-slate-400'">ODP</span>
-                                <select v-model="filterOdp" @change="applyFilters" class="form-select border-0 pt-0 pb-0.5 pl-0 !pr-6 h-auto text-xs bg-transparent focus:ring-0 text-slate-800 dark:text-slate-100 font-bold w-full cursor-pointer truncate">
-                                    <option value="">Semua ODP</option>
-                                    <option v-for="odp in filteredOdps" :key="odp.id" :value="String(odp.id)">{{ odp.name }}</option>
-                                </select>
-                            </div>
+                        <div v-can="'customers_filter_area'" class="flex flex-col min-w-0">
+                            <label class="flex items-center gap-1.5 mb-1.5 text-[10.5px] font-bold uppercase tracking-wider" :class="filterOdp ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'">
+                                <svg class="w-3.5 h-3.5 shrink-0" :class="filterOdp ? 'text-indigo-600 dark:text-indigo-400' : 'text-amber-500'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 100-6 3 3 0 000 6z"/></svg>
+                                <span>ODP</span>
+                                <span v-if="filterOdp" class="w-1.5 h-1.5 rounded-full bg-indigo-500 ml-auto"></span>
+                            </label>
+                            <select v-model="filterOdp" @change="applyFilters" class="ws-filter-select w-full cursor-pointer truncate" :class="{ 'is-active': !!filterOdp }">
+                                <option value="">Semua ODP</option>
+                                <option v-for="odp in filteredOdps" :key="odp.id" :value="String(odp.id)">{{ odp.name }}</option>
+                            </select>
                         </div>
 
                         <!-- 6. Urutkan -->
-                        <div 
-                            class="relative flex items-center bg-white dark:bg-slate-900 border rounded-xl pl-3 pr-2 py-1.5 transition-all"
-                            :class="filterSort ? 'border-indigo-400 bg-indigo-50/20 ring-2 ring-indigo-500/15' : 'border-slate-200/80 dark:border-slate-700 hover:border-indigo-300'"
-                        >
-                            <div class="shrink-0 mr-2" :class="filterSort ? 'text-indigo-600' : 'text-slate-400'">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12"/></svg>
-                            </div>
-                            <div class="flex flex-col flex-1 min-w-0">
-                                <span class="text-[9.5px] font-extrabold uppercase tracking-wider mb-0.5 leading-none mt-0.5" :class="filterSort ? 'text-indigo-600' : 'text-slate-400'">Urutkan</span>
-                                <select v-model="filterSort" @change="applyFilters" class="form-select border-0 pt-0 pb-0.5 pl-0 !pr-6 h-auto text-xs bg-transparent focus:ring-0 text-slate-800 dark:text-slate-100 font-bold w-full cursor-pointer truncate">
-                                    <option value="">Terbaru (Tgl Daftar)</option>
-                                    <option value="terlama">Terlama (Tgl Daftar)</option>
-                                    <option value="nama_asc">Nama (A-Z)</option>
-                                    <option value="nama_desc">Nama (Z-A)</option>
-                                    <option value="kode_asc">ID / Kode (A-Z)</option>
-                                    <option value="kode_desc">ID / Kode (Z-A)</option>
-                                </select>
-                            </div>
+                        <div class="flex flex-col min-w-0">
+                            <label class="flex items-center gap-1.5 mb-1.5 text-[10.5px] font-bold uppercase tracking-wider" :class="filterSort ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'">
+                                <svg class="w-3.5 h-3.5 shrink-0" :class="filterSort ? 'text-indigo-600 dark:text-indigo-400' : 'text-indigo-500'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12"/></svg>
+                                <span>Urutkan</span>
+                                <span v-if="filterSort" class="w-1.5 h-1.5 rounded-full bg-indigo-500 ml-auto"></span>
+                            </label>
+                            <select v-model="filterSort" @change="applyFilters" class="ws-filter-select w-full cursor-pointer truncate" :class="{ 'is-active': !!filterSort }">
+                                <option value="">Terbaru (Tgl Daftar)</option>
+                                <option value="terlama">Terlama (Tgl Daftar)</option>
+                                <option value="nama_asc">Nama (A-Z)</option>
+                                <option value="nama_desc">Nama (Z-A)</option>
+                                <option value="kode_asc">ID / Kode (A-Z)</option>
+                                <option value="kode_desc">ID / Kode (Z-A)</option>
+                            </select>
                         </div>
+                    </div>
+
+                    <!-- Removable Active Filter Chips -->
+                    <div v-if="activeFilterChips.length > 0" class="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">Aktif:</span>
+                        <button
+                            v-for="chip in activeFilterChips"
+                            :key="chip.key"
+                            type="button"
+                            @click="removeFilterChip(chip.key)"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 dark:hover:bg-rose-500/20 dark:hover:text-rose-300 transition-colors cursor-pointer group"
+                            :title="`Hapus filter ${chip.label}`"
+                        >
+                            <span class="text-slate-400 group-hover:text-rose-400 font-medium">{{ chip.label }}:</span>
+                            <span class="font-bold">{{ chip.value }}</span>
+                            <svg class="w-3 h-3 opacity-70 group-hover:opacity-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                        </button>
                     </div>
                 </div>
             </template>
@@ -1405,6 +1397,56 @@ const activeFiltersCount = computed(() => {
     if (props.filters?.search) count++;
     return count;
 });
+
+const serviceStatusLabels = {
+    berbayar: 'Berbayar',
+    gratis: 'Gratis (CSR)',
+    free_home: 'Free Home (Voucher)',
+};
+
+const sortOptionLabels = {
+    terlama: 'Terlama (Tgl Daftar)',
+    nama_asc: 'Nama (A-Z)',
+    nama_desc: 'Nama (Z-A)',
+    kode_asc: 'ID / Kode (A-Z)',
+    kode_desc: 'ID / Kode (Z-A)',
+};
+
+const activeFilterChips = computed(() => {
+    const chips = [];
+    if (!props.isolirOnly && filterStatus.value) {
+        chips.push({ key: 'status', label: 'Status', value: props.statusOptions?.[filterStatus.value] || filterStatus.value });
+    }
+    if (filterServiceStatus.value) {
+        chips.push({ key: 'service_status', label: 'Layanan', value: serviceStatusLabels[filterServiceStatus.value] || filterServiceStatus.value });
+    }
+    if (filterPackage.value) {
+        const pkg = (props.packages || []).find(p => String(p.id) === String(filterPackage.value));
+        chips.push({ key: 'package', label: 'Paket', value: pkg ? pkg.name : filterPackage.value });
+    }
+    if (filterArea.value) {
+        const area = (props.areas || []).find(a => String(a.id) === String(filterArea.value));
+        chips.push({ key: 'area', label: 'Area', value: area ? area.name : filterArea.value });
+    }
+    if (filterOdp.value) {
+        const odp = (props.odps || []).find(o => String(o.id) === String(filterOdp.value));
+        chips.push({ key: 'odp', label: 'ODP', value: odp ? odp.name : filterOdp.value });
+    }
+    if (filterSort.value) {
+        chips.push({ key: 'sort', label: 'Urutkan', value: sortOptionLabels[filterSort.value] || filterSort.value });
+    }
+    return chips;
+});
+
+function removeFilterChip(key) {
+    if (key === 'status') filterStatus.value = '';
+    else if (key === 'service_status') filterServiceStatus.value = '';
+    else if (key === 'package') filterPackage.value = '';
+    else if (key === 'area') filterArea.value = '';
+    else if (key === 'odp') filterOdp.value = '';
+    else if (key === 'sort') filterSort.value = '';
+    applyFilters();
+}
 
 // Status aktif untuk cards
 const isPendingActive = computed(() => ['pending', 'booking', 'survey', 'installing'].includes(filterStatus.value));
