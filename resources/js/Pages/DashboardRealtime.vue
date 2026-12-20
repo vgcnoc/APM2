@@ -1207,8 +1207,26 @@
                             </div>
                             <p class="text-xs text-slate-700 dark:text-slate-300 mb-2">{{ cl.message }}</p>
                             <div class="text-[11px] text-slate-500 dark:text-slate-400">
-                                <strong>Terdampak:</strong>
-                                <p class="mt-0.5 font-mono text-[10px] leading-relaxed">{{ cl.customers?.join(', ') }}</p>
+                                <strong class="block mb-1.5 text-slate-700 dark:text-slate-200">Terdampak:</strong>
+                                <div v-if="cl.customer_items?.length" class="flex flex-wrap gap-1.5">
+                                    <span
+                                        v-for="(ci, cIdx) in cl.customer_items"
+                                        :key="cIdx"
+                                        class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white/90 dark:bg-slate-900/70 border border-rose-200/70 dark:border-rose-500/30 text-[11px] text-slate-800 dark:text-slate-200"
+                                    >
+                                        <span class="font-bold">{{ ci.name }}</span>
+                                        <span class="font-mono text-[10px] text-slate-400">({{ ci.customer_code }})</span>
+                                        <span
+                                            class="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wide"
+                                            :class="ci.service_type === 'hotspot_member'
+                                                ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 border border-indigo-200/80'
+                                                : 'bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300 border border-sky-200/80'"
+                                        >
+                                            {{ ci.access_mode || (ci.service_type === 'hotspot_member' ? 'Member/Hotspot' : 'PPPoE') }}
+                                        </span>
+                                    </span>
+                                </div>
+                                <p v-else class="mt-0.5 font-mono text-[10px] leading-relaxed">{{ cl.customers?.join(', ') }}</p>
                             </div>
                         </div>
                     </div>
@@ -1245,9 +1263,17 @@
                                 class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between gap-3"
                             >
                                 <div class="min-w-0">
-                                    <div class="flex items-center gap-2 flex-wrap">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
                                         <span class="text-xs font-bold text-slate-900 dark:text-white">{{ item.name }}</span>
                                         <span class="text-[10px] font-mono text-slate-400">({{ item.customer_code }})</span>
+                                        <span
+                                            class="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-wide"
+                                            :class="item.service_type === 'hotspot_member'
+                                                ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 border border-indigo-200/80'
+                                                : 'bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300 border border-sky-200/80'"
+                                        >
+                                            {{ item.access_mode || (item.service_type === 'hotspot_member' ? 'Member/Hotspot' : 'PPPoE') }}
+                                        </span>
                                         <span v-if="item.is_fiber_cut" class="px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-100 text-rose-700 border border-rose-200">
                                             FIBER / ONT
                                         </span>
@@ -2305,7 +2331,8 @@ const buildIncidentReportText = () => {
     if (recentSingleDowns.value.length) {
         lines.push(`*[PELANGGAN BARU PUTUS ≤15 MENIT (${recentSingleDowns.value.length})]*`);
         recentSingleDowns.value.slice(0, 8).forEach((it) => {
-            lines.push(`• ${it.name} (${it.customer_code}) · ${it.odp_name} · ${it.disconnect_cause}`);
+            const modeLabel = it.access_mode || (it.service_type === 'hotspot_member' ? 'Member/Hotspot' : 'PPPoE');
+            lines.push(`• ${it.name} (${it.customer_code}) [${modeLabel}] · ${it.odp_name} · ${it.disconnect_cause}`);
         });
     }
     if (!so.clusters?.length && !nasOfflineList.value.length && !recentSingleDowns.value.length) {

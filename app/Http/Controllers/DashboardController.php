@@ -2862,6 +2862,9 @@ class DashboardController extends Controller
                     }
                 }
 
+                // Helper format label mode akses (PPPoE vs Member/Hotspot)
+                $formatAccessMode = static fn(array $it): string => (($it['service_type'] ?? 'pppoe') === 'hotspot_member') ? 'Member/Hotspot' : 'PPPoE';
+
                 // 5a. Klaster ODP (>= 2 pelanggan di ODP sama putus dalam <= 30 menit)
                 $clusteredCustIds = [];
                 foreach ($odpGroups as $odpName => $itemsInOdp) {
@@ -2876,7 +2879,19 @@ class DashboardController extends Controller
                         }
                     }
                     if ($hasSimultaneous) {
-                        $custNames = array_map(fn($it) => $it['name'] . ' (' . $it['customer_code'] . ')', $itemsInOdp);
+                        $custNames = array_map(
+                            fn($it) => $it['name'] . ' (' . $it['customer_code'] . ') [' . $formatAccessMode($it) . ']',
+                            $itemsInOdp
+                        );
+                        $custItems = array_map(
+                            fn($it) => [
+                                'name'          => (string) $it['name'],
+                                'customer_code' => (string) $it['customer_code'],
+                                'service_type'  => (string) ($it['service_type'] ?? 'pppoe'),
+                                'access_mode'   => $formatAccessMode($it),
+                            ],
+                            $itemsInOdp
+                        );
                         foreach ($itemsInOdp as $it) $clusteredCustIds[$it['id']] = true;
                         $outageDetected = true;
                         $downClusters[] = [
@@ -2885,6 +2900,7 @@ class DashboardController extends Controller
                             'target_name'    => $odpName,
                             'affected_count' => count($custNames),
                             'customers'      => $custNames,
+                            'customer_items' => $custItems,
                             'message'        => "Potensi putus jalur kabel dropcore/distribusi atau listrik padam di {$odpName}.",
                         ];
                     }
@@ -2905,7 +2921,20 @@ class DashboardController extends Controller
                         }
                     }
                     if ($hasBurst) {
-                        $custNames = array_map(fn($it) => $it['name'] . ' (' . $it['customer_code'] . ')', array_slice($unclustered, 0, 25));
+                        $slicedArea = array_slice($unclustered, 0, 25);
+                        $custNames = array_map(
+                            fn($it) => $it['name'] . ' (' . $it['customer_code'] . ') [' . $formatAccessMode($it) . ']',
+                            $slicedArea
+                        );
+                        $custItems = array_map(
+                            fn($it) => [
+                                'name'          => (string) $it['name'],
+                                'customer_code' => (string) $it['customer_code'],
+                                'service_type'  => (string) ($it['service_type'] ?? 'pppoe'),
+                                'access_mode'   => $formatAccessMode($it),
+                            ],
+                            $slicedArea
+                        );
                         $outageDetected = true;
                         $downClusters[] = [
                             'target_type'    => 'AREA',
@@ -2913,6 +2942,7 @@ class DashboardController extends Controller
                             'target_name'    => $areaName,
                             'affected_count' => count($unclustered),
                             'customers'      => $custNames,
+                            'customer_items' => $custItems,
                             'message'        => "Lonjakan " . count($unclustered) . " pelanggan putus serentak di wilayah {$areaName} (indikasi jalur feeder / OLT / listrik padam).",
                         ];
                     }
@@ -3038,6 +3068,7 @@ class DashboardController extends Controller
             $recentSingleDowns = array_map(function ($it) {
                 $f = $this->formatRealtimeFeedItem($it);
                 $f['is_fiber_cut'] = str_contains($f['disconnect_cause'], 'Lost-Carrier') || str_contains($f['disconnect_cause'], 'Port-Error');
+                $f['access_mode'] = (($it['service_type'] ?? 'pppoe') === 'hotspot_member') ? 'Member/Hotspot' : 'PPPoE';
                 return $f;
             }, $recentSingleDownsRaw);
 
