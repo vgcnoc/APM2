@@ -183,10 +183,11 @@
                         Welcome to {{ $page.props.current_company?.name || $page.props.company_name || 'VIRUZS GLOBAL CONNECTION' }}
                     </p>
                     <p class="dash-hero-muted text-xs font-medium mt-1.5 flex items-center gap-1.5">
-                        <span>Omset Billing Bulan Ini</span>
+                        <span>Pelanggan Aktif · {{ formatNumber(realtimeStats?.online_total || 0) }} Online</span>
                     </p>
                     <p class="text-2xl sm:text-3xl font-extrabold mt-1 tabular-nums tracking-tight">
-                        Rp {{ formatCurrency(monthlyRevenue || realtimeStats?.billing_month_revenue || 0) }}
+                        {{ formatNumber(customerStats?.total_active || 0) }}
+                        <span class="text-sm font-semibold dash-hero-muted">Pelanggan</span>
                     </p>
                 </div>
 
@@ -399,8 +400,8 @@
                         <p class="text-base font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">{{ formatNumber(voucherStats?.active_today || 0) }}</p>
                     </div>
                     <div class="dash-pastel-tile dash-tile-emerald">
-                        <p class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Pendapatan Hari Ini</p>
-                        <p class="text-base font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">Rp {{ formatCurrency(voucherStats?.revenue_today || 0) }}</p>
+                        <p class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Voucher Online Saat Ini</p>
+                        <p class="text-base font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">{{ formatNumber(realtimeStats?.online_voucher || 0) }} Sesi</p>
                     </div>
                 </div>
 
@@ -410,8 +411,8 @@
                         <p class="text-base font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">{{ formatNumber(voucherStats?.active_month || 0) }} Qty</p>
                     </div>
                     <div class="dash-pastel-tile dash-tile-sky">
-                        <p class="text-[11px] font-semibold text-sky-700 dark:text-sky-300">Pendapatan Voucher Bulan Ini</p>
-                        <p class="text-base font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">Rp {{ formatCurrency(voucherStats?.revenue_month || 0) }}</p>
+                        <p class="text-[11px] font-semibold text-sky-700 dark:text-sky-300">Voucher Expired</p>
+                        <p class="text-base font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">{{ formatNumber(voucherStats?.expired_count || 0) }} Qty</p>
                     </div>
                 </div>
             </div>
@@ -445,8 +446,8 @@
                         <p class="text-base font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">{{ formatNumber(realtimeStats?.billing_today_count || 0) }}</p>
                     </div>
                     <div class="dash-pastel-tile dash-tile-emerald">
-                        <p class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Pendapatan Billing Hari Ini</p>
-                        <p class="text-base font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">Rp {{ formatCurrency(realtimeStats?.billing_today_revenue || 0) }}</p>
+                        <p class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Pelanggan Terisolir</p>
+                        <p class="text-base font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">{{ formatNumber(realtimeStats?.isolated_count || 0) }} Akun</p>
                     </div>
                 </div>
 
@@ -456,24 +457,24 @@
                         <p class="text-base font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">{{ formatNumber(invoiceStats?.paid_this_month || 0) }} Invoice</p>
                     </div>
                     <div class="dash-pastel-tile dash-tile-sky">
-                        <p class="text-[11px] font-semibold text-sky-700 dark:text-sky-300">Pendapatan Billing Bulan Ini</p>
-                        <p class="text-base font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">Rp {{ formatCurrency(monthlyRevenue || realtimeStats?.billing_month_revenue || 0) }}</p>
+                        <p class="text-[11px] font-semibold text-sky-700 dark:text-sky-300">Tagihan Belum Bayar Bulan Ini</p>
+                        <p class="text-base font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">{{ formatNumber(invoiceStats?.unpaid_this_month || 0) }} Invoice</p>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- ═══ ROW 4: Dual Modern Profit Charts (Voucher & Billing) ═══ -->
+        <!-- ═══ ROW 4: Dual Modern Activity Charts (Voucher & Billing — Tanpa Nominal Harga) ═══ -->
         <div v-can="'dashboard_view_charts'" class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-            <!-- Left Chart: Grafik Profit Voucher 14 Hari Terakhir -->
+            <!-- Left Chart: Grafik Aktivitas Voucher 14 Hari Terakhir -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
                 <div class="flex items-center justify-between mb-4">
                     <div>
-                        <h3 class="text-sm font-bold text-slate-800 dark:text-white">Grafik Profit Voucher (14 Hari)</h3>
-                        <p class="text-[11px] text-slate-400">Tren penjualan voucher aktif harian</p>
+                        <h3 class="text-sm font-bold text-slate-800 dark:text-white">Grafik Aktivitas Voucher (14 Hari)</h3>
+                        <p class="text-[11px] text-slate-400">Jumlah voucher aktif harian</p>
                     </div>
                     <span class="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold tabular-nums">
-                        Rp {{ formatCurrency(voucherChartTotal) }}
+                        {{ formatNumber(voucherChartQtyTotal) }} Qty
                     </span>
                 </div>
                 <div class="h-44 flex items-end gap-1.5 pt-4 px-1">
@@ -483,7 +484,7 @@
                         class="flex-1 flex flex-col items-center justify-end h-full group relative"
                     >
                         <div class="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none absolute -top-8 bg-slate-900 text-white text-[10px] font-bold px-2 py-1 rounded-md whitespace-nowrap z-20 shadow-md">
-                            {{ bar.label }}: Rp {{ formatCurrency(bar.total) }} ({{ bar.qty }})
+                            {{ bar.label }}: {{ formatNumber(bar.qty) }} Voucher
                         </div>
                         <div class="w-full flex items-end justify-center flex-1">
                             <div
@@ -496,33 +497,16 @@
                 </div>
             </div>
 
-            <!-- Right Chart: Grafik Profit Billing -->
+            <!-- Right Chart: Grafik Transaksi Pembayaran Billing (14 Hari) -->
             <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
                 <div class="flex items-center justify-between gap-2 mb-4">
                     <div>
-                        <h3 class="text-sm font-bold text-slate-800 dark:text-white">
-                            {{ billingChartMode === 'daily' ? 'Grafik Profit Billing (14 Hari)' : 'Grafik Pendapatan Billing (6 Bulan)' }}
-                        </h3>
-                        <p class="text-[11px] text-slate-400">Pembayaran pelanggan terverifikasi</p>
+                        <h3 class="text-sm font-bold text-slate-800 dark:text-white">Grafik Transaksi Billing (14 Hari)</h3>
+                        <p class="text-[11px] text-slate-400">Jumlah pembayaran pelanggan terverifikasi harian</p>
                     </div>
-                    <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-[10.5px] font-bold">
-                        <button
-                            type="button"
-                            @click="billingChartMode = 'daily'"
-                            class="px-2 py-1 rounded-md transition cursor-pointer"
-                            :class="billingChartMode === 'daily' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-2xs' : 'text-slate-500'"
-                        >
-                            Harian
-                        </button>
-                        <button
-                            type="button"
-                            @click="billingChartMode = 'monthly'"
-                            class="px-2 py-1 rounded-md transition cursor-pointer"
-                            :class="billingChartMode === 'monthly' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-2xs' : 'text-slate-500'"
-                        >
-                            6 Bulan
-                        </button>
-                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold tabular-nums">
+                        {{ formatNumber(billingChartQtyTotal) }} Trx
+                    </span>
                 </div>
                 <div class="h-44 flex items-end gap-1.5 pt-4 px-1">
                     <div
@@ -531,11 +515,11 @@
                         class="flex-1 flex flex-col items-center justify-end h-full group relative"
                     >
                         <div class="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none absolute -top-8 bg-slate-900 text-white text-[10px] font-bold px-2 py-1 rounded-md whitespace-nowrap z-20 shadow-md">
-                            {{ bar.label }}: Rp {{ formatCurrency(bar.total) }}
+                            {{ bar.label }}: {{ formatNumber(bar.qty) }} Transaksi
                         </div>
                         <div class="w-full flex items-end justify-center flex-1">
                             <div
-                                class="w-full max-w-[34px] rounded-t-lg bg-gradient-to-t from-emerald-600 to-teal-400 group-hover:from-emerald-500 group-hover:to-emerald-300 transition-all duration-300"
+                                class="w-full max-w-[26px] rounded-t-lg bg-gradient-to-t from-emerald-600 to-teal-400 group-hover:from-emerald-500 group-hover:to-emerald-300 transition-all duration-300"
                                 :style="{ height: bar.heightPct + '%' }"
                             ></div>
                         </div>
@@ -604,7 +588,7 @@
                         <p class="text-[11px] text-slate-500 mt-1 truncate">{{ customerStats?.total_overdue_invoices ?? (billingStats?.overdue_invoices || 0) }} Tagihan</p>
                     </div>
                     <span class="inline-flex items-center text-[10px] font-bold text-amber-700 bg-amber-50 dark:bg-amber-500/15 px-2 py-0.5 rounded-lg shrink-0">
-                        {{ (customerStats?.total_overdue_amount ?? billingStats?.overdue_amount) > 0 ? 'Rp ' + formatCurrency(customerStats?.total_overdue_amount ?? billingStats?.overdue_amount) : 'Aman' }}
+                        {{ (customerStats?.total_overdue ?? billingStats?.overdue_customers) > 0 ? 'Perlu Follow-Up' : 'Tepat Waktu' }}
                     </span>
                 </div>
                 <div class="mt-3 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px]">
@@ -1079,51 +1063,36 @@ const unpaidRatioPct = computed(() => {
     return total > 0 ? clampPct((unpaid / total) * 100) : 0;
 });
 
-// ── Charts (Voucher Daily & Billing Daily/Monthly) ──
-const billingChartMode = ref('daily');
-const monthShortNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
-
+// ── Charts (Voucher Qty & Billing Qty — Tanpa Nominal Harga) ──
 const voucherDailyBars = computed(() => {
     const list = props.voucherStats?.daily_chart || [];
-    const maxVal = Math.max(...list.map((i) => Number(i.total || 0)), 1);
+    const maxVal = Math.max(...list.map((i) => Number(i.qty || 0)), 1);
     return list.map((item) => ({
         label: item.label,
         shortLabel: (item.label || '').split(' ')[0],
-        qty: item.qty || 0,
-        total: Number(item.total || 0),
-        heightPct: item.total > 0 ? Math.max(8, Math.round((Number(item.total) / maxVal) * 100)) : 3,
+        qty: Number(item.qty || 0),
+        heightPct: item.qty > 0 ? Math.max(8, Math.round((Number(item.qty) / maxVal) * 100)) : 3,
     }));
 });
 
-const voucherChartTotal = computed(() =>
-    (props.voucherStats?.daily_chart || []).reduce((acc, i) => acc + Number(i.total || 0), 0)
+const voucherChartQtyTotal = computed(() =>
+    (props.voucherStats?.daily_chart || []).reduce((acc, i) => acc + Number(i.qty || 0), 0)
 );
 
 const activeBillingBars = computed(() => {
-    if (billingChartMode.value === 'monthly') {
-        const list = props.revenueChart || [];
-        const maxVal = Math.max(...list.map((i) => Number(i.total || 0)), 1);
-        return list.map((item) => {
-            const mIdx = Math.max(0, Math.min(11, Number(item.period_month || 1) - 1));
-            const label = `${monthShortNames[mIdx]} ${item.period_year}`;
-            return {
-                label,
-                shortLabel: monthShortNames[mIdx],
-                total: Number(item.total || 0),
-                heightPct: item.total > 0 ? Math.max(8, Math.round((Number(item.total) / maxVal) * 100)) : 3,
-            };
-        });
-    }
-
     const list = props.realtimeStats?.billing_daily_chart || [];
-    const maxVal = Math.max(...list.map((i) => Number(i.total || 0)), 1);
+    const maxVal = Math.max(...list.map((i) => Number(i.qty || 0)), 1);
     return list.map((item) => ({
         label: item.label,
         shortLabel: (item.label || '').split(' ')[0],
-        total: Number(item.total || 0),
-        heightPct: item.total > 0 ? Math.max(8, Math.round((Number(item.total) / maxVal) * 100)) : 3,
+        qty: Number(item.qty || 0),
+        heightPct: item.qty > 0 ? Math.max(8, Math.round((Number(item.qty) / maxVal) * 100)) : 3,
     }));
 });
+
+const billingChartQtyTotal = computed(() =>
+    (props.realtimeStats?.billing_daily_chart || []).reduce((acc, i) => acc + Number(i.qty || 0), 0)
+);
 
 // ── Area Filter State & Action ────────────────────
 const isFiltering = ref(false);
