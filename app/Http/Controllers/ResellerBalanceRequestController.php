@@ -135,6 +135,8 @@ class ResellerBalanceRequestController extends Controller
                 'code' => $code,
                 'phone' => $phone,
                 'balance' => (float)$res->balance,
+                'tier' => $res->tier,
+                'is_master' => $res->isMaster(),
                 'is_active' => (bool)$res->is_active,
                 'status' => $res->status,
                 'has_customer' => !empty($res->customer_id),
@@ -153,11 +155,20 @@ class ResellerBalanceRequestController extends Controller
             'total_requests_amount' => (float)ResellerBalanceRequest::whereHas('reseller')->sum('amount'),
         ];
 
+        $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
+        $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
+
         return Inertia::render('ResellerRequests/Index', [
             'transactions' => $transactions,
             'requests' => $requests,
             'resellers' => $resellers,
             'stats' => $stats,
+            'deposit_policy' => [
+                'reseller_min_deposit' => $resellerMinDeposit,
+                'biller_min_deposit' => $billerMinDeposit,
+                'regular_presets' => \App\Support\ResellerDepositPolicy::getPresetAmounts(false, $resellerMinDeposit),
+                'master_presets' => \App\Support\ResellerDepositPolicy::getPresetAmounts(true, $billerMinDeposit),
+            ],
             'filters' => $request->only(['tab', 'search', 'reseller_id', 'type', 'status', 'start_date', 'end_date'])
         ]);
     }

@@ -458,9 +458,11 @@ class ResellerClientController extends Controller
             ];
         }
 
-        $minDeposit = $reseller->isMaster()
-            ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000))
-            : (int) Setting::get('reseller_min_deposit', 20000);
+        $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
+        $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
+        $maxDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMax($reseller);
+        $topupPresets = \App\Support\ResellerDepositPolicy::getPresetAmounts($reseller->isMaster(), $minDeposit, $maxDeposit);
         $resellerCompanyId = (int) ($reseller->company_id ?: ($user->company_id ?: 1));
 
         return Inertia::render('ClientArea/Dashboard', [
@@ -473,6 +475,10 @@ class ResellerClientController extends Controller
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
             'min_deposit' => $minDeposit,
+            'max_deposit' => $maxDeposit,
+            'reseller_min_deposit' => $resellerMinDeposit,
+            'biller_min_deposit' => $billerMinDeposit,
+            'topup_presets' => $topupPresets,
             'override_fee_amount' => $this->resolveOverrideFee($reseller),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
             'payment_channels' => $this->getTopUpPaymentChannels($user, $resellerCompanyId, $minDeposit),
@@ -556,9 +562,11 @@ class ResellerClientController extends Controller
             'total_count' => (int) ResellerTransaction::where('reseller_id', $reseller->id)->count(),
         ];
 
-        $minDeposit = $reseller->isMaster()
-            ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000))
-            : (int) Setting::get('reseller_min_deposit', 20000);
+        $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
+        $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
+        $maxDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMax($reseller);
+        $topupPresets = \App\Support\ResellerDepositPolicy::getPresetAmounts($reseller->isMaster(), $minDeposit, $maxDeposit);
         $resellerCompanyId = (int) ($reseller->company_id ?: ($user->company_id ?: 1));
 
         return Inertia::render('ClientArea/Billing', [
@@ -570,6 +578,10 @@ class ResellerClientController extends Controller
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? $txSummary['total_royalty'] : 0,
             'min_deposit' => $minDeposit,
+            'max_deposit' => $maxDeposit,
+            'reseller_min_deposit' => $resellerMinDeposit,
+            'biller_min_deposit' => $billerMinDeposit,
+            'topup_presets' => $topupPresets,
             'override_fee_amount' => $this->resolveOverrideFee($reseller),
             'all_resellers_for_transfer' => $this->getAllResellersForTransfer($reseller),
             'payment_channels' => $this->getTopUpPaymentChannels($user, $resellerCompanyId, $minDeposit),
@@ -841,9 +853,11 @@ class ResellerClientController extends Controller
                 return $this->resolvePackageResellerFee($p->customer, (float) $p->amount, $feeConfig);
             });
 
-        $minDeposit = $reseller->isMaster()
-            ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000))
-            : (int) Setting::get('reseller_min_deposit', 20000);
+        $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
+        $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
+        $maxDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMax($reseller);
+        $topupPresets = \App\Support\ResellerDepositPolicy::getPresetAmounts($reseller->isMaster(), $minDeposit, $maxDeposit);
         $resellerCompanyId = (int) ($reseller->company_id ?: ($user->company_id ?: 1));
 
         return Inertia::render('ClientArea/Biller', [
@@ -855,6 +869,10 @@ class ResellerClientController extends Controller
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
             'min_deposit' => $minDeposit,
+            'max_deposit' => $maxDeposit,
+            'reseller_min_deposit' => $resellerMinDeposit,
+            'biller_min_deposit' => $billerMinDeposit,
+            'topup_presets' => $topupPresets,
             'biller_fee_mode' => $feeConfig['mode'],
             'biller_default_fee' => $feeConfig['default_package_fee'],
             'biller_admin_fee' => $feeConfig['effective_admin_fee'],

@@ -207,11 +207,8 @@ class PaymentGatewayController extends Controller
             return back()->with('error', 'Akun kemitraan reseller Anda sedang nonaktif atau menunggu persetujuan admin.');
         }
 
-        $rawMin = $reseller->isMaster()
-            ? (int) \App\Models\Setting::get('biller_min_deposit', \App\Models\Setting::get('master_reseller_min_deposit', 2000000))
-            : (int) \App\Models\Setting::get('reseller_min_deposit', 20000);
-        $minDeposit = max(1000, $rawMin);
-        $maxDeposit = $reseller->isMaster() ? 50000000 : 10000000;
+        $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
+        $maxDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMax($reseller);
 
         $validated = $request->validate([
             'amount' => "required|integer|min:{$minDeposit}|max:{$maxDeposit}",

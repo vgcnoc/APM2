@@ -1619,15 +1619,15 @@
                                                     <span>👑</span>
                                                     <span>Master Biller &amp; Loket Resmi</span>
                                                 </div>
-                                                <div class="font-black text-indigo-700 font-mono mt-0.5">Min: Rp 2.000.000</div>
-                                                <p class="text-[10px] text-slate-500 mt-0.5">Wajib minimal Rp 2.000.000 karena Master Biller memiliki hak menyalurkan modal instan ke loket binaan (P2P) dan melayani transaksi warga volume tinggi.</p>
+                                                <div class="font-black text-indigo-700 font-mono mt-0.5">Min: Rp {{ Number(billerMinDepositDisplay).toLocaleString('id-ID') }}</div>
+                                                <p class="text-[10px] text-slate-500 mt-0.5">Wajib minimal Rp {{ Number(billerMinDepositDisplay).toLocaleString('id-ID') }} karena Master Biller memiliki hak menyalurkan modal instan ke loket binaan (P2P) dan melayani transaksi warga volume tinggi.</p>
                                             </div>
                                             <div class="p-2.5 rounded-xl bg-white border border-indigo-100 shadow-2xs">
                                                 <div class="font-bold text-emerald-900 flex items-center gap-1">
                                                     <span>🏪</span>
                                                     <span>Mitra Loket Biasa / Reseller</span>
                                                 </div>
-                                                <div class="font-black text-emerald-700 font-mono mt-0.5">Min: Rp 20.000</div>
+                                                <div class="font-black text-emerald-700 font-mono mt-0.5">Min: Rp {{ Number(resellerMinDepositDisplay).toLocaleString('id-ID') }}</div>
                                                 <p class="text-[10px] text-slate-500 mt-0.5">Minimal pengisian ringan untuk melayani transaksi loket warga setempat.</p>
                                             </div>
                                         </div>
@@ -2403,6 +2403,22 @@ const props = defineProps({
         type: Number,
         default: 20000
     },
+    max_deposit: {
+        type: Number,
+        default: null
+    },
+    reseller_min_deposit: {
+        type: Number,
+        default: 20000
+    },
+    biller_min_deposit: {
+        type: Number,
+        default: 2000000
+    },
+    topup_presets: {
+        type: Array,
+        default: () => []
+    },
     override_fee_amount: {
         type: Number,
         default: 500
@@ -2499,15 +2515,25 @@ const effectiveMinDeposit = computed(() => {
     if (props.min_deposit !== undefined && props.min_deposit !== null) {
         return Math.max(1000, Number(props.min_deposit));
     }
-    return props.is_master ? 2000000 : 20000;
+    return props.is_master
+        ? Math.max(1000, Number(props.biller_min_deposit ?? 2000000))
+        : Math.max(1000, Number(props.reseller_min_deposit ?? 20000));
 });
+
+const billerMinDepositDisplay = computed(() => Number(props.biller_min_deposit ?? (props.is_master ? effectiveMinDeposit.value : 2000000)));
+const resellerMinDepositDisplay = computed(() => Number(props.reseller_min_deposit ?? (!props.is_master ? effectiveMinDeposit.value : 20000)));
 
 const topUpForm = useForm({
     amount: effectiveMinDeposit.value,
     channel: 'QRIS',
 });
 
-const effectiveMaxDeposit = computed(() => props.is_master ? 50000000 : 10000000);
+const effectiveMaxDeposit = computed(() => {
+    if (props.max_deposit && Number(props.max_deposit) >= effectiveMinDeposit.value) {
+        return Number(props.max_deposit);
+    }
+    return Math.max(props.is_master ? 50000000 : 10000000, effectiveMinDeposit.value * 5);
+});
 
 const isAmountBelowMin = computed(() => {
     return topUpForm.amount !== null && topUpForm.amount !== '' && Number(topUpForm.amount) < effectiveMinDeposit.value;
@@ -2530,9 +2556,19 @@ const openTopUpModal = () => {
 };
 
 const presetAmounts = computed(() => {
-    return props.is_master
-        ? [2000000, 3000000, 5000000, 10000000, 15000000, 25000000]
-        : [20000, 50000, 100000, 200000, 500000, 1000000];
+    if (Array.isArray(props.topup_presets) && props.topup_presets.length > 0) {
+        return props.topup_presets.map((n) => Number(n)).filter((n) => n >= effectiveMinDeposit.value && n <= effectiveMaxDeposit.value);
+    }
+    const min = effectiveMinDeposit.value;
+    const max = effectiveMaxDeposit.value;
+    const ladder = props.is_master
+        ? [100000, 250000, 500000, 1000000, 1500000, 2000000, 3000000, 5000000, 10000000, 15000000, 25000000, 50000000]
+        : [10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000];
+    const items = [min];
+    for (const c of ladder) {
+        if (c > min && c <= max && items.length < 6) items.push(c);
+    }
+    return items;
 });
 
 const formatPresetLabel = (amt) => {

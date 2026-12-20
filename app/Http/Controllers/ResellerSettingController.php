@@ -10,6 +10,7 @@ use App\Models\AuditLog;
 use App\Models\ResellerTransaction;
 use App\Models\Area;
 use App\Models\Customer;
+use App\Support\ResellerDepositPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -23,14 +24,9 @@ class ResellerSettingController extends Controller
     /**
      * Teks default syarat dan ketentuan kemitraan pendaftaran mandiri
      */
-    public static function getDefaultTerms(): string
+    public static function getDefaultTerms(?int $resellerMin = null, ?int $billerMin = null): string
     {
-        return "1. Calon mitra wajib mengisi data identitas diri dan lokasi konter/toko/loket usaha secara benar dan valid.\n"
-            . "2. Pendaftaran Mitra Reseller (Voucher & Eceran) memiliki ketentuan minimal pengisian saldo modal awal Rp 20.000.\n"
-            . "3. Pendaftaran Master Biller (Loket Pembayaran) memiliki ketentuan minimal pengisian saldo modal awal Rp 2.000.000.\n"
-            . "4. Setiap pendaftaran mandiri melalui sistem wajib melalui proses verifikasi dan persetujuan (approval) resmi dari Administrator.\n"
-            . "5. Akun kemitraan bebas dari iuran bulanan dan saldo modal dapat langsung digunakan melayani transaksi setelah akun disetujui.\n"
-            . "6. Mitra wajib menjaga kerahasiaan kredensial akun dan mematuhi etika operasional serta tarif resmi yang berlaku.";
+        return ResellerDepositPolicy::getDefaultTerms($resellerMin, $billerMin);
     }
 
     /**
@@ -258,9 +254,7 @@ class ResellerSettingController extends Controller
                     $cleanPhone = '62' . $cleanPhone;
                 }
 
-                $minDeposit = $r->tier === 'master'
-                    ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000))
-                    : (int) Setting::get('reseller_min_deposit', 20000);
+                $minDeposit = ResellerDepositPolicy::getMinDepositForTier($r->tier);
 
                 $masterName = $r->master
                     ? ($r->master->outlet_name ?: ($r->master->customer?->name ?: ($r->master->user?->name ?: ('Master #' . $r->master->id))))
@@ -288,8 +282,8 @@ class ResellerSettingController extends Controller
                 ];
             });
 
-        $resellerMinDeposit = (int) Setting::get('reseller_min_deposit', 20000);
-        $billerMinDeposit = (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000));
+        $resellerMinDeposit = ResellerDepositPolicy::getResellerMinDeposit();
+        $billerMinDeposit = ResellerDepositPolicy::getMasterBillerMinDeposit();
         $billerFeeMode = (string) Setting::get('biller_fee_mode', 'potong_paket');
         if (!in_array($billerFeeMode, ['potong_paket', 'tambah_admin'], true)) {
             $billerFeeMode = 'potong_paket';
@@ -308,7 +302,11 @@ class ResellerSettingController extends Controller
             'biller_default_package_fee' => $billerDefaultPackageFee,
             'biller_admin_fee' => $billerAdminFee,
             'reseller_registration_require_approval' => (bool) ((int) Setting::get('reseller_registration_require_approval', '1')),
-            'reseller_registration_terms' => Setting::get('reseller_registration_terms', null) ?: self::getDefaultTerms(),
+            'reseller_registration_terms' => ResellerDepositPolicy::syncTermsWithDeposits(
+                Setting::get('reseller_registration_terms', null),
+                $resellerMinDeposit,
+                $billerMinDeposit
+            ),
             'company_phone' => Setting::get('company_phone', '088976397034'),
         ];
 
@@ -359,13 +357,21 @@ class ResellerSettingController extends Controller
             'reseller_registration_terms' => 'nullable|string|max:5000',
         ]);
 
+        $newResellerMin = max(0, (int) $validated['reseller_min_deposit']);
+        $newBillerMin = max(0, (int) $validated['biller_min_deposit']);
+        $syncedTerms = ResellerDepositPolicy::syncTermsWithDeposits(
+            $validated['reseller_registration_terms'] ?? null,
+            $newResellerMin,
+            $newBillerMin
+        );
+
         Setting::set('reseller_registration_enabled', $validated['reseller_registration_enabled'] ? '1' : '0');
         Setting::set('biller_registration_enabled', $validated['biller_registration_enabled'] ? '1' : '0');
         Setting::set('reseller_feature_vouchers_enabled', $request->boolean('reseller_feature_vouchers_enabled', false) ? '1' : '0');
         Setting::set('reseller_feature_billing_enabled', $request->boolean('reseller_feature_billing_enabled', true) ? '1' : '0');
-        Setting::set('reseller_min_deposit', (string) ((int) $validated['reseller_min_deposit']));
-        Setting::set('biller_min_deposit', (string) ((int) $validated['biller_min_deposit']));
-        Setting::set('master_reseller_min_deposit', (string) ((int) $validated['biller_min_deposit'])); // sinkronkan master biller
+        Setting::set('reseller_min_deposit', (string) $newResellerMin);
+        Setting::set('biller_min_deposit', (string) $newBillerMin);
+        Setting::set('master_reseller_min_deposit', (string) $newBillerMin); // sinkronkan master biller
         Setting::set('biller_fee_mode', $validated['biller_fee_mode'] ?? 'potong_paket');
         if (array_key_exists('biller_default_package_fee', $validated) && $validated['biller_default_package_fee'] !== null) {
             Setting::set('biller_default_package_fee', (string) ((int) $validated['biller_default_package_fee']));
@@ -374,7 +380,8 @@ class ResellerSettingController extends Controller
             Setting::set('biller_admin_fee', (string) ((int) $validated['biller_admin_fee']));
         }
         Setting::set('reseller_registration_require_approval', $validated['reseller_registration_require_approval'] ? '1' : '0');
-        Setting::set('reseller_registration_terms', $validated['reseller_registration_terms'] ?: self::getDefaultTerms());
+        Setting::set('reseller_registration_terms', $syncedTerms);
+        Setting::clearCache();
         \Illuminate\Support\Facades\Cache::put('inertia_rbac_ver', time(), 86400);
 
         // Catat Audit Log

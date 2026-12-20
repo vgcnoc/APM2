@@ -406,7 +406,7 @@
                                     <strong class="font-mono font-black text-xs">Rp {{ formatRupiah(settingsForm.reseller_min_deposit) }}</strong>
                                 </div>
                                 <p class="text-[10.5px] text-slate-500 leading-relaxed">
-                                    Default SOP: <strong>Rp 20.000</strong>. Calon reseller wajib mengisi saldo modal awal minimal sejumlah ini.
+                                    Berlaku otomatis di form pendaftaran, syarat &amp; ketentuan, dan batas minimal top-up <strong>Mitra Reseller</strong> (aktif: <strong>Rp {{ formatRupiah(settingsForm.reseller_min_deposit) }}</strong>).
                                 </p>
                             </div>
 
@@ -433,7 +433,7 @@
                                     <strong class="font-mono font-black text-xs">Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}</strong>
                                 </div>
                                 <p class="text-[10.5px] text-slate-500 leading-relaxed">
-                                    Default SOP: <strong>Rp 2.000.000</strong>. Calon master biller wajib mengisi modal awal minimal sejumlah ini.
+                                    Berlaku otomatis di form pendaftaran, syarat &amp; ketentuan, dan batas minimal top-up <strong>Master Biller</strong> (aktif: <strong>Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}</strong>).
                                 </p>
                             </div>
                         </div>
@@ -2053,7 +2053,7 @@
                                         Saldo Modal Awal (Rp)
                                     </label>
                                     <span class="text-[11px] text-slate-400">
-                                        Min rekomendasi: {{ createResellerForm.tier === 'master' ? 'Rp 2.000.000' : 'Rp 20.000' }}
+                                        Min rekomendasi: Rp {{ formatRupiah(createResellerForm.tier === 'master' ? settingsForm.biller_min_deposit : settingsForm.reseller_min_deposit) }}
                                     </span>
                                 </div>
                                 <input
@@ -2203,7 +2203,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useForm, router, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import Swal from 'sweetalert2';
@@ -2248,12 +2248,41 @@ const props = defineProps({
     filters: Object,
 });
 
-const defaultTermsText = `1. Calon mitra wajib mengisi data identitas diri dan lokasi konter/toko/loket usaha secara benar dan valid.
-2. Pendaftaran Mitra Reseller (Voucher & Eceran) memiliki ketentuan minimal pengisian saldo modal awal Rp 20.000.
-3. Pendaftaran Master Biller (Loket Pembayaran) memiliki ketentuan minimal pengisian saldo modal awal Rp 2.000.000.
+const buildDefaultTermsText = (resellerMin = 20000, billerMin = 2000000) => {
+    const rFmt = 'Rp ' + Number(resellerMin || 0).toLocaleString('id-ID');
+    const bFmt = 'Rp ' + Number(billerMin || 0).toLocaleString('id-ID');
+    return `1. Calon mitra wajib mengisi data identitas diri dan lokasi konter/toko/loket usaha secara benar dan valid.
+2. Pendaftaran Mitra Reseller (Voucher & Eceran) memiliki ketentuan minimal pengisian saldo modal awal ${rFmt}.
+3. Pendaftaran Master Biller (Loket Pembayaran) memiliki ketentuan minimal pengisian saldo modal awal ${bFmt}.
 4. Setiap pendaftaran mandiri melalui sistem wajib melalui proses verifikasi dan persetujuan (approval) resmi dari Administrator.
 5. Akun kemitraan bebas dari iuran bulanan dan saldo modal dapat langsung digunakan melayani transaksi setelah akun disetujui.
 6. Mitra wajib menjaga kerahasiaan kredensial akun dan mematuhi etika operasional serta tarif resmi yang berlaku.`;
+};
+
+const syncTermsNominalText = (rawTerms, resellerMin, billerMin) => {
+    if (!rawTerms || !String(rawTerms).trim()) {
+        return buildDefaultTermsText(resellerMin, billerMin);
+    }
+    const rFmt = 'Rp ' + Number(resellerMin || 0).toLocaleString('id-ID');
+    const bFmt = 'Rp ' + Number(billerMin || 0).toLocaleString('id-ID');
+    return String(rawTerms)
+        .split(/\r?\n/)
+        .map((line) => {
+            const lower = line.toLowerCase();
+            const mentionsDeposit = lower.includes('saldo') || lower.includes('modal') || lower.includes('deposit') || lower.includes('minimal');
+            if (!mentionsDeposit || !/Rp\s*[\d\.\,]+/i.test(line)) {
+                return line;
+            }
+            if (lower.includes('master biller') || lower.includes('master reseller') || (lower.includes('biller') && !lower.includes('mitra reseller'))) {
+                return line.replace(/Rp\s*[\d\.\,]+/i, bFmt);
+            }
+            if (lower.includes('reseller')) {
+                return line.replace(/Rp\s*[\d\.\,]+/i, rFmt);
+            }
+            return line;
+        })
+        .join('\n');
+};
 
 // Tab State: 'settings', 'pending', 'vouchers'
 const activeTab = ref(props.filters?.tab || (props.pendingResellers?.length > 0 ? 'pending' : 'settings'));
@@ -2303,8 +2332,38 @@ const settingsForm = useForm({
     biller_default_package_fee: props.settings?.biller_default_package_fee ?? 2500,
     biller_admin_fee: props.settings?.biller_admin_fee ?? 2500,
     reseller_registration_require_approval: props.settings?.reseller_registration_require_approval ?? true,
-    reseller_registration_terms: props.settings?.reseller_registration_terms || defaultTermsText,
+    reseller_registration_terms: syncTermsNominalText(
+        props.settings?.reseller_registration_terms,
+        props.settings?.reseller_min_deposit ?? 20000,
+        props.settings?.biller_min_deposit ?? 2000000
+    ),
 });
+
+watch(
+    () => [settingsForm.reseller_min_deposit, settingsForm.biller_min_deposit],
+    ([rMin, bMin]) => {
+        if (rMin === '' || rMin === null || bMin === '' || bMin === null) return;
+        const synced = syncTermsNominalText(settingsForm.reseller_registration_terms, rMin, bMin);
+        if (synced !== settingsForm.reseller_registration_terms) {
+            settingsForm.reseller_registration_terms = synced;
+        }
+    }
+);
+
+watch(
+    () => props.settings,
+    (newSettings) => {
+        if (!newSettings) return;
+        settingsForm.reseller_min_deposit = newSettings.reseller_min_deposit ?? 20000;
+        settingsForm.biller_min_deposit = newSettings.biller_min_deposit ?? 2000000;
+        settingsForm.reseller_registration_terms = syncTermsNominalText(
+            newSettings.reseller_registration_terms,
+            settingsForm.reseller_min_deposit,
+            settingsForm.biller_min_deposit
+        );
+    },
+    { deep: true }
+);
 
 const setFeaturePreset = (mode) => {
     if (mode === 'billing_only') {
@@ -2336,7 +2395,10 @@ const setRegistrationPreset = (mode) => {
 };
 
 const resetTermsToDefault = () => {
-    settingsForm.reseller_registration_terms = defaultTermsText;
+    settingsForm.reseller_registration_terms = buildDefaultTermsText(
+        settingsForm.reseller_min_deposit,
+        settingsForm.biller_min_deposit
+    );
 };
 
 const saveRegistrationSettings = () => {
@@ -2779,7 +2841,7 @@ const openCreateResellerModal = () => {
     createResellerForm.phone = '';
     createResellerForm.password = 'reseller123';
     createResellerForm.tier = 'regular';
-    createResellerForm.balance = props.settings?.reseller_min_deposit || 20000;
+    createResellerForm.balance = Number(settingsForm.reseller_min_deposit ?? props.settings?.reseller_min_deposit ?? 20000);
     createResellerForm.override_fee = '';
     createResellerForm.area_id = '';
     createResellerForm.can_sell_vouchers = Boolean(props.settings?.reseller_feature_vouchers_enabled ?? false);
@@ -2789,6 +2851,19 @@ const openCreateResellerModal = () => {
     limitVouchers.value = false;
     showCreateResellerModal.value = true;
 };
+
+watch(
+    () => createResellerForm.tier,
+    (newTier, oldTier) => {
+        if (!showCreateResellerModal.value || newTier === oldTier) return;
+        const rMin = Number(settingsForm.reseller_min_deposit ?? props.settings?.reseller_min_deposit ?? 20000);
+        const bMin = Number(settingsForm.biller_min_deposit ?? props.settings?.biller_min_deposit ?? 2000000);
+        const prevDefault = oldTier === 'master' ? bMin : rMin;
+        if (!createResellerForm.balance || Number(createResellerForm.balance) === prevDefault) {
+            createResellerForm.balance = newTier === 'master' ? bMin : rMin;
+        }
+    }
+);
 
 const toggleLimitVouchers = () => {
     limitVouchers.value = !limitVouchers.value;

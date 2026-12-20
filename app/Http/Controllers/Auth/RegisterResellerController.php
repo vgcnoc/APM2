@@ -10,6 +10,7 @@ use App\Models\Reseller;
 use App\Models\Area;
 use App\Models\Setting;
 use App\Models\AuditLog;
+use App\Support\ResellerDepositPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -42,10 +43,14 @@ class RegisterResellerController extends Controller
 
         $resellerEnabled = (bool) ((int) Setting::get('reseller_registration_enabled', '1'));
         $billerEnabled = (bool) ((int) Setting::get('biller_registration_enabled', '1'));
-        $minDepositRegular = (int) Setting::get('reseller_min_deposit', 20000);
-        $minDepositMaster = (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000));
+        $minDepositRegular = ResellerDepositPolicy::getResellerMinDeposit();
+        $minDepositMaster = ResellerDepositPolicy::getMasterBillerMinDeposit();
         $requireApproval = (bool) ((int) Setting::get('reseller_registration_require_approval', '1'));
-        $termsText = Setting::get('reseller_registration_terms', null) ?: ResellerSettingController::getDefaultTerms();
+        $termsText = ResellerDepositPolicy::syncTermsWithDeposits(
+            Setting::get('reseller_registration_terms', null),
+            $minDepositRegular,
+            $minDepositMaster
+        );
         $companyPhone = Setting::get('company_phone', '088976397034');
 
         return Inertia::render('Auth/RegisterReseller', [
@@ -207,10 +212,8 @@ class RegisterResellerController extends Controller
         });
 
         // 6. Alur respon berdasarkan kebijakan Persetujuan Admin
+        $minDeposit = ResellerDepositPolicy::getMinDepositForTier($validated['tier']);
         if ($requireApproval) {
-            $minDeposit = $validated['tier'] === 'master'
-                ? (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000))
-                : (int) Setting::get('reseller_min_deposit', 20000);
 
             $cleanAdminPhone = preg_replace('/[^0-9]/', '', (string) Setting::get('company_phone', '088976397034'));
             if (str_starts_with($cleanAdminPhone, '0')) {
@@ -242,10 +245,11 @@ class RegisterResellerController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
+        $formattedMinDeposit = number_format($minDeposit, 0, ',', '.');
         if ($reseller && $reseller->tier === 'master') {
-            $msg = "Selamat bergabung sebagai Master Biller & Distributor Wilayah! Kode Referral Anda: {$reseller->referral_code}. Silakan isi saldo modal (min. Rp 2.000.000) untuk mulai mendistribusikan saldo dan melayani loket.";
+            $msg = "Selamat bergabung sebagai Master Biller & Distributor Wilayah! Kode Referral Anda: {$reseller->referral_code}. Silakan isi saldo modal (min. Rp {$formattedMinDeposit}) untuk mulai mendistribusikan saldo dan melayani loket.";
         } else {
-            $msg = "Selamat bergabung sebagai Mitra Reseller Voucher & Loket Biller! Silakan isi saldo modal (min. Rp 20.000) untuk mulai melayani transaksi.";
+            $msg = "Selamat bergabung sebagai Mitra Reseller Voucher & Loket Biller! Silakan isi saldo modal (min. Rp {$formattedMinDeposit}) untuk mulai melayani transaksi.";
         }
 
         return redirect()->route('client-area.dashboard')->with('success', $msg);
@@ -269,8 +273,8 @@ class RegisterResellerController extends Controller
             'registeredMitra' => $data,
             'companyPhone' => Setting::get('company_phone', '088976397034'),
             'adminWhatsapp' => $cleanAdminPhone,
-            'resellerMinDeposit' => (int) Setting::get('reseller_min_deposit', 20000),
-            'billerMinDeposit' => (int) Setting::get('biller_min_deposit', Setting::get('master_reseller_min_deposit', 2000000)),
+            'resellerMinDeposit' => ResellerDepositPolicy::getResellerMinDeposit(),
+            'billerMinDeposit' => ResellerDepositPolicy::getMasterBillerMinDeposit(),
         ]);
     }
 }

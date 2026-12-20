@@ -553,6 +553,22 @@ const props = defineProps({
         type: Number,
         default: 20000
     },
+    max_deposit: {
+        type: Number,
+        default: null
+    },
+    reseller_min_deposit: {
+        type: Number,
+        default: 20000
+    },
+    biller_min_deposit: {
+        type: Number,
+        default: 2000000
+    },
+    topup_presets: {
+        type: Array,
+        default: () => []
+    },
     total_override_royalty: {
         type: Number,
         default: 0
@@ -616,10 +632,17 @@ const effectiveMinDeposit = computed(() => {
     if (props.min_deposit !== undefined && props.min_deposit !== null) {
         return Math.max(1000, Number(props.min_deposit));
     }
-    return props.is_master ? 2000000 : 20000;
+    return props.is_master
+        ? Math.max(1000, Number(props.biller_min_deposit ?? 2000000))
+        : Math.max(1000, Number(props.reseller_min_deposit ?? 20000));
 });
 
-const effectiveMaxDeposit = computed(() => props.is_master ? 50000000 : 10000000);
+const effectiveMaxDeposit = computed(() => {
+    if (props.max_deposit && Number(props.max_deposit) >= effectiveMinDeposit.value) {
+        return Number(props.max_deposit);
+    }
+    return Math.max(props.is_master ? 50000000 : 10000000, effectiveMinDeposit.value * 5);
+});
 
 const defaultPaymentChannels = [
     { id: 'QRIS', name: 'QRIS', desc: 'GoPay, OVO, Dana, ShopeePay, BCA/BRI/Mandiri QR' },
@@ -636,7 +659,7 @@ const paymentChannels = computed(() => {
 });
 
 const topUpForm = useForm({
-    amount: props.is_master ? Math.max(2000000, Number(props.min_deposit || 2000000)) : Math.max(20000, Number(props.min_deposit || 20000)),
+    amount: effectiveMinDeposit.value,
     channel: paymentChannels.value[0]?.id || 'QRIS',
 });
 
@@ -659,9 +682,19 @@ const openTopUpModal = () => {
 };
 
 const presetAmounts = computed(() => {
-    return props.is_master
-        ? [2000000, 3000000, 5000000, 10000000, 15000000, 25000000]
-        : [20000, 50000, 100000, 200000, 500000, 1000000];
+    if (Array.isArray(props.topup_presets) && props.topup_presets.length > 0) {
+        return props.topup_presets.map((n) => Number(n)).filter((n) => n >= effectiveMinDeposit.value && n <= effectiveMaxDeposit.value);
+    }
+    const min = effectiveMinDeposit.value;
+    const max = effectiveMaxDeposit.value;
+    const ladder = props.is_master
+        ? [100000, 250000, 500000, 1000000, 1500000, 2000000, 3000000, 5000000, 10000000, 15000000, 25000000, 50000000]
+        : [10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000];
+    const items = [min];
+    for (const c of ladder) {
+        if (c > min && c <= max && items.length < 6) items.push(c);
+    }
+    return items;
 });
 
 const formatPresetLabel = (amt) => {

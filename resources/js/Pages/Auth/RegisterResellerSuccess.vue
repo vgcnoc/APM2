@@ -30,15 +30,27 @@ const formatRupiah = (val) => {
     return 'Rp ' + Number(val || 0).toLocaleString('id-ID');
 };
 
-const partner = computed(() => props.registeredMitra || {
-    name: 'Calon Mitra',
-    store_name: '',
-    display_name: 'Calon Mitra',
-    email: '-',
-    phone: '-',
-    tier: 'regular',
-    tier_label: 'Mitra Reseller (Voucher & Eceran)',
-    min_deposit: props.resellerMinDeposit || 20000,
+const partner = computed(() => {
+    if (props.registeredMitra) {
+        const tier = props.registeredMitra.tier || 'regular';
+        const fallbackMin = tier === 'master'
+            ? (props.billerMinDeposit ?? 2000000)
+            : (props.resellerMinDeposit ?? 20000);
+        return {
+            ...props.registeredMitra,
+            min_deposit: props.registeredMitra.min_deposit ?? fallbackMin,
+        };
+    }
+    return {
+        name: 'Calon Mitra',
+        store_name: '',
+        display_name: 'Calon Mitra',
+        email: '-',
+        phone: '-',
+        tier: 'regular',
+        tier_label: 'Mitra Reseller (Voucher & Eceran)',
+        min_deposit: props.resellerMinDeposit ?? 20000,
+    };
 });
 
 const waMessage = computed(() => {

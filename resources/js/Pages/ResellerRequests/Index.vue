@@ -672,10 +672,16 @@
                             />
                             
                             <!-- Quick Chips Presets -->
+                            <div v-if="selectedReseller" class="flex items-center justify-between text-[11px] mt-1.5 px-1">
+                                <span class="text-gray-500 dark:text-slate-400">
+                                    Ketentuan Min. {{ selectedReseller.is_master ? 'Master Biller' : 'Mitra Reseller' }}:
+                                    <strong class="font-mono text-indigo-600 dark:text-indigo-400">Rp {{ formatRupiah(selectedResellerMinDeposit) }}</strong>
+                                </span>
+                            </div>
                             <div class="flex items-center gap-1.5 flex-wrap mt-2">
                                 <button 
                                     type="button" 
-                                    v-for="preset in [50000, 100000, 200000, 500000, 1000000]" 
+                                    v-for="preset in adminTopUpPresets" 
                                     :key="preset"
                                     @click="form.amount = preset"
                                     class="text-[11px] font-bold px-2.5 py-1 rounded-lg border transition cursor-pointer"
@@ -1018,6 +1024,15 @@ const props = defineProps({
             pending_requests_amount: 0,
         })
     },
+    deposit_policy: {
+        type: Object,
+        default: () => ({
+            reseller_min_deposit: 20000,
+            biller_min_deposit: 2000000,
+            regular_presets: [20000, 50000, 100000, 200000, 500000, 1000000],
+            master_presets: [2000000, 3000000, 5000000, 10000000, 15000000, 25000000],
+        })
+    },
     filters: {
         type: Object,
         default: () => ({})
@@ -1127,6 +1142,27 @@ const form = useForm({
 const selectedReseller = computed(() => {
     if (!form.reseller_id) return null;
     return props.resellers.find(r => String(r.id) === String(form.reseller_id));
+});
+
+const selectedResellerMinDeposit = computed(() => {
+    if (selectedReseller.value?.is_master) {
+        return Number(props.deposit_policy?.biller_min_deposit ?? 2000000);
+    }
+    return Number(props.deposit_policy?.reseller_min_deposit ?? 20000);
+});
+
+const adminTopUpPresets = computed(() => {
+    if (selectedReseller.value?.is_master) {
+        const masterPresets = props.deposit_policy?.master_presets;
+        if (Array.isArray(masterPresets) && masterPresets.length > 0) {
+            return masterPresets;
+        }
+    }
+    const regularPresets = props.deposit_policy?.regular_presets;
+    if (Array.isArray(regularPresets) && regularPresets.length > 0) {
+        return regularPresets;
+    }
+    return [50000, 100000, 200000, 500000, 1000000];
 });
 
 const amountInputRef = ref(null);
