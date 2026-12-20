@@ -99,23 +99,29 @@ class HandleInertiaRequests extends Middleware
                         }
                     }
                     if ($resellerObj) {
+                        $resellerCompanyId = $resellerObj->company_id ?: ($user->company_id ?: null);
                         $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($resellerObj);
                         $resellerFeatures = [
                             'can_sell_vouchers' => (bool) $resellerObj->canSellVouchers(),
                             'can_pay_bills' => (bool) $resellerObj->canPayBills(),
                             'tier' => $resellerObj->tier,
                             'partner_type' => $partnerType,
-                            'partner_label' => \App\Support\ResellerDepositPolicy::getLabel($partnerType),
-                            'min_deposit' => \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($resellerObj),
+                            'partner_label' => \App\Support\ResellerDepositPolicy::getLabel($partnerType, $resellerCompanyId),
+                            'min_deposit' => \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($resellerObj, $resellerCompanyId),
                             'is_active' => (bool) ($resellerObj->is_active && $resellerObj->status !== 'pending'),
                         ];
                     }
+
+                    $userCompany = \App\Models\Company::forUser($user);
+                    $affiliatesAllowed = !$userCompany
+                        || $userCompany->is_holding
+                        || ($userCompany->isOperational() && $userCompany->hasModule('affiliates'));
 
                     return [
                         'roles' => $user->getRoleNames()->values()->toArray(),
                         'permissions' => $user->getAllPermissions()->pluck('name')->values()->toArray(),
                         'accessible_areas' => $user->getAccessibleAreaIds(),
-                        'is_affiliate' => (bool) (
+                        'is_affiliate' => $affiliatesAllowed && (bool) (
                             $user->role === 'sales'
                             || $user->role === 'affiliate'
                             || \App\Models\AffiliateProfile::where('user_id', $user->id)->exists()

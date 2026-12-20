@@ -45,7 +45,7 @@ class AffiliatePortalController extends Controller
             ->selectRaw("customer_id, SUM(CASE WHEN type IN ('clawback_booking', 'clawback_survey', 'clawback_monthly') THEN -ABS(amount) ELSE amount END) AS total")
             ->groupBy('customer_id')->pluck('total', 'customer_id');
 
-        $settings = AffiliateService::getSettings();
+        $settings = AffiliateService::getSettings($user->company_id ?: null);
         $directMonthlyRate = (float) ($settings['affiliate_commission_monthly'] ?? 5000);
         $upline1CommissionRate = (float) ($settings['affiliate_commission_upline_1'] ?? 2000);
         $upline2CommissionRate = (float) ($settings['affiliate_commission_upline_2'] ?? 1000);

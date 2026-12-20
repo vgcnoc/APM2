@@ -138,6 +138,8 @@ class CompanyController extends Controller
                 ['id' => 'materials', 'name' => 'Logistik & Stok Gudang Mitra', 'desc' => 'Pendataan stok modem, kabel, dan surat jalan material'],
                 ['id' => 'vouchers', 'name' => 'Sistem Hotspot & Voucher', 'desc' => 'Generate dan cetak voucher hotspot WiFi'],
                 ['id' => 'resellers', 'name' => 'Mitra Loket & Reseller Kasbon', 'desc' => 'Manajemen loket pembayaran tagihan agen mitra'],
+                ['id' => 'affiliates', 'name' => 'Afiliasi, Sales & Komisi Mitra', 'desc' => 'Portal sales/afiliasi (/affiliate), booking komisi, jaringan multi-tier & pencairan saldo'],
+                ['id' => 'customer_portal', 'name' => 'Portal Pelanggan Mandiri (/my)', 'desc' => 'Portal login pelanggan (/my) untuk cek tagihan, unggah bukti bayar, & kelola WiFi hotspot'],
                 ['id' => 'network', 'name' => 'Topologi, GIS Map & Perangkat FTTH', 'desc' => 'Peta GIS, topologi, data OLT, ODC, ODP, ONT, dan rollout FTTH mitra'],
                 ['id' => 'network_data', 'name' => 'Data Jaringan', 'desc' => 'Monitoring rekap Data Jaringan per area/ODP serta data cabut perangkat (independen tanpa wajib OSP FTTH penuh)'],
                 ['id' => 'radar_tikor', 'name' => 'Radar Tikor (Koordinat & Rute)', 'desc' => 'Pemindaian titik koordinat (Tikor) pelanggan, pencarian ODP terdekat, & rute lapangan'],
@@ -159,8 +161,8 @@ class CompanyController extends Controller
                 [
                     'id' => 'full_isp',
                     'name' => 'ISP Lengkap (Standar Pusat)',
-                    'desc' => 'Semua modul & alur operasional penuh aktif (Absen, Survey/Pasang, Fee, Material, FTTH, Data Jaringan, Radar Tikor, CBP, Voucher, Target Market, Migrasi)',
-                    'allowed_modules' => ['customers', 'billing', 'tickets', 'attendance', 'best_attendance', 'payroll', 'target_market', 'materials', 'vouchers', 'resellers', 'network', 'network_data', 'radar_tikor', 'dashboard_realtime', 'data_migration'],
+                    'desc' => 'Semua modul & alur operasional penuh aktif (Absen, Survey/Pasang, Fee, Material, FTTH, Data Jaringan, Radar Tikor, CBP, Voucher, Reseller, Afiliasi, Portal Pelanggan, Migrasi)',
+                    'allowed_modules' => ['customers', 'billing', 'tickets', 'attendance', 'best_attendance', 'payroll', 'target_market', 'materials', 'vouchers', 'resellers', 'affiliates', 'customer_portal', 'network', 'network_data', 'radar_tikor', 'dashboard_realtime', 'data_migration'],
                     'features' => array_fill_keys(Company::FEATURE_KEYS, true),
                     'pg_mode' => 'inherit_holding',
                     'bank_mode' => 'inherit_holding',
@@ -168,8 +170,8 @@ class CompanyController extends Controller
                 [
                     'id' => 'network_radar_isp',
                     'name' => 'ISP + Data Jaringan & Radar Tikor',
-                    'desc' => 'Pelanggan, Billing, Komplain, Voucher, Reseller, Realtime, Data Jaringan & Radar Tikor. Tanpa Absen, Payroll, Material, & Rollout OLT/ODP berat',
-                    'allowed_modules' => ['customers', 'billing', 'tickets', 'vouchers', 'resellers', 'network_data', 'radar_tikor', 'dashboard_realtime', 'data_migration'],
+                    'desc' => 'Pelanggan, Billing, Komplain, Voucher, Reseller, Portal Pelanggan, Realtime, Data Jaringan & Radar Tikor. Tanpa Absen, Payroll, Material, & Rollout OLT/ODP berat',
+                    'allowed_modules' => ['customers', 'billing', 'tickets', 'vouchers', 'resellers', 'customer_portal', 'network_data', 'radar_tikor', 'dashboard_realtime', 'data_migration'],
                     'features' => [
                         'psb_survey_required' => false,
                         'fee_booking_enabled' => false,
@@ -185,6 +187,7 @@ class CompanyController extends Controller
                         'dashboard_tickets_enabled' => true,
                         'dashboard_ftth_enabled' => false,
                         'dashboard_attendance_enabled' => false,
+                        'affiliate_customer_booking_enabled' => false,
                         'mitra_self_manage_features' => true,
                     ],
                     'pg_mode' => 'disabled',
@@ -193,8 +196,8 @@ class CompanyController extends Controller
                 [
                     'id' => 'compact_isp',
                     'name' => 'Mitra ISP Ringkas',
-                    'desc' => 'Fokus Pelanggan, Billing, Komplain, Voucher, Realtime & Migrasi Mandiri. Tanpa Data Jaringan, Radar Tikor, Absen, Payroll, Material, & FTTH',
-                    'allowed_modules' => ['customers', 'billing', 'tickets', 'vouchers', 'resellers', 'dashboard_realtime', 'data_migration'],
+                    'desc' => 'Fokus Pelanggan, Billing, Komplain, Voucher, Portal Pelanggan, Realtime & Migrasi Mandiri. Tanpa Data Jaringan, Radar Tikor, Afiliasi, Absen, Payroll, Material, & FTTH',
+                    'allowed_modules' => ['customers', 'billing', 'tickets', 'vouchers', 'resellers', 'customer_portal', 'dashboard_realtime', 'data_migration'],
                     'features' => [
                         'psb_survey_required' => false,
                         'fee_booking_enabled' => false,
@@ -210,6 +213,7 @@ class CompanyController extends Controller
                         'dashboard_tickets_enabled' => true,
                         'dashboard_ftth_enabled' => false,
                         'dashboard_attendance_enabled' => false,
+                        'affiliate_customer_booking_enabled' => false,
                         'mitra_self_manage_features' => true,
                     ],
                     'pg_mode' => 'disabled',
@@ -218,8 +222,8 @@ class CompanyController extends Controller
                 [
                     'id' => 'rtrw_manual',
                     'name' => 'Mitra RT/RW Net Simpel',
-                    'desc' => 'Pelanggan langsung aktif, pembayaran manual/tunai tanpa Payment Gateway, tanpa Data Jaringan, Radar Tikor, Fee, Absen, FTTH & CBP',
-                    'allowed_modules' => ['customers', 'billing', 'vouchers', 'data_migration'],
+                    'desc' => 'Pelanggan langsung aktif, Portal Pelanggan, pembayaran manual/tunai tanpa Payment Gateway, tanpa Afiliasi, Data Jaringan, Radar Tikor, Fee, Absen, FTTH & CBP',
+                    'allowed_modules' => ['customers', 'billing', 'vouchers', 'customer_portal', 'data_migration'],
                     'features' => [
                         'psb_survey_required' => false,
                         'fee_booking_enabled' => false,
@@ -235,6 +239,7 @@ class CompanyController extends Controller
                         'dashboard_tickets_enabled' => false,
                         'dashboard_ftth_enabled' => false,
                         'dashboard_attendance_enabled' => false,
+                        'affiliate_customer_booking_enabled' => false,
                         'mitra_self_manage_features' => true,
                     ],
                     'pg_mode' => 'disabled',

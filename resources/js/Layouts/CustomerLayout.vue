@@ -374,6 +374,15 @@ const isReseller = computed(() => {
 
 const canAffiliateBook = computed(() => {
     if (isStaff.value) return false;
+    const company = page.props.current_company;
+    if (company && !company.is_holding) {
+        if (Array.isArray(company.allowed_modules) && !company.allowed_modules.includes('affiliates')) {
+            return false;
+        }
+        if (company.features && company.features.affiliate_customer_booking_enabled === false) {
+            return false;
+        }
+    }
     return Boolean(page.props.auth?.user?.is_affiliate)
         && (Boolean(page.props.auth?.user?.customer) || Boolean(page.props.affiliateSummary));
 });

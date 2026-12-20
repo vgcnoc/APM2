@@ -2,27 +2,35 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Admin\AffiliateManagementController;
 use App\Http\Controllers\BestAttendanceController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataMigrationController;
 use App\Http\Controllers\NetworkDataController;
 use App\Http\Controllers\NetworkRadarController;
+use App\Http\Controllers\ResellerClientController;
+use App\Http\Controllers\ResellerSettingController;
 use App\Http\Controllers\TargetMarketController;
+use App\Http\Middleware\EnsureAffiliatePortalAccess;
 use App\Http\Middleware\EnsureCompanyModule;
+use App\Models\AffiliateProfile;
 use App\Models\Area;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\InternetPackage;
 use App\Models\Radius\Nas;
+use App\Models\Reseller;
 use App\Models\Router;
 use App\Models\Setting;
 use App\Models\TargetMarketLog;
 use App\Models\TargetMarketProgram;
 use App\Models\User;
+use App\Services\AffiliateService;
 use App\Services\AttendanceCalculatorService;
 use App\Services\InstantExternalMigrationService;
 use App\Services\TargetMarketService;
+use App\Support\ResellerDepositPolicy;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -854,5 +862,281 @@ class MitraModuleFlexibilityTest extends TestCase
             $ndBlocked = $e->getStatusCode() === 403;
         }
         $this->assertTrue($ndBlocked);
+    }
+
+    public function test_partner_portals_enforce_modules_and_operational_status(): void
+    {
+        if (!Schema::hasTable('resellers')) {
+            Schema::create('resellers', function (Blueprint $t) {
+                $t->id();
+                $t->unsignedBigInteger('company_id')->default(1);
+                $t->unsignedBigInteger('user_id')->nullable();
+                $t->unsignedBigInteger('customer_id')->nullable();
+                $t->unsignedBigInteger('parent_id')->nullable();
+                $t->decimal('balance', 12, 2)->default(0);
+                $t->decimal('override_fee', 12, 2)->nullable();
+                $t->boolean('is_active')->default(true);
+                $t->string('tier')->default('regular');
+                $t->boolean('can_sell_vouchers')->default(true);
+                $t->boolean('can_pay_bills')->default(true);
+                $t->string('status')->default('active');
+                $t->string('referral_code')->nullable();
+                $t->string('outlet_name')->nullable();
+                $t->json('allowed_voucher_profile_ids')->nullable();
+                $t->timestamps();
+                $t->softDeletes();
+            });
+        }
+
+        if (!Schema::hasTable('affiliate_profiles')) {
+            Schema::create('affiliate_profiles', function (Blueprint $t) {
+                $t->id();
+                $t->unsignedBigInteger('company_id')->default(1);
+                $t->unsignedBigInteger('user_id');
+                $t->unsignedBigInteger('upline_id')->nullable();
+                $t->string('referral_code')->nullable();
+                $t->decimal('balance', 12, 2)->default(0);
+                $t->string('status')->default('active');
+                $t->timestamps();
+            });
+        }
+
+        // Aktifkan resellers & customer_portal TANPA vouchers dan TANPA affiliates di Mitra B
+        $this->mitraB->update([
+            'allowed_modules' => ['customers', 'billing', 'resellers', 'customer_portal'],
+        ]);
+        Cache::forget("company_safe_{$this->mitraB->id}");
+        $this->mitraBAdmin->unsetRelation('company');
+
+        $resellerUser = User::create([
+            'company_id' => $this->mitraB->id,
+            'name' => 'Reseller Mitra B',
+            'email' => 'reseller-b@mitrab.test',
+            'role' => 'reseller',
+            'is_active' => true,
+        ]);
+        $resellerRecord = Reseller::create([
+            'company_id' => $this->mitraB->id,
+            'user_id' => $resellerUser->id,
+            'balance' => 500000,
+            'is_active' => true,
+            'tier' => 'regular',
+            'can_sell_vouchers' => true,
+            'can_pay_bills' => true,
+            'status' => 'active',
+        ]);
+        AffiliateProfile::create([
+            'company_id' => $this->mitraB->id,
+            'user_id' => $resellerUser->id,
+            'referral_code' => 'AFF-B',
+            'status' => 'active',
+        ]);
+
+        Auth::login($resellerUser);
+        $moduleMiddleware = new EnsureCompanyModule();
+        $affMiddleware = new EnsureAffiliatePortalAccess();
+
+        // /client-area & /my diizinkan karena resellers & customer_portal aktif
+        $reqClient = Request::create('/client-area/dashboard', 'GET');
+        $reqClient->setUserResolver(fn () => $resellerUser);
+        $this->assertSame('OK', $moduleMiddleware->handle($reqClient, fn () => response('OK'), 'resellers')->getContent());
+
+        $reqMy = Request::create('/my/dashboard', 'GET');
+        $reqMy->setUserResolver(fn () => $resellerUser);
+        $this->assertSame('OK', $moduleMiddleware->handle($reqMy, fn () => response('OK'), 'customer_portal')->getContent());
+
+        // /affiliate ditolak karena modul affiliates nonaktif di Mitra B
+        $affBlocked = false;
+        try {
+            $affMiddleware->handle(Request::create('/affiliate/dashboard', 'GET')->setUserResolver(fn () => $resellerUser), fn () => response('OK'));
+        } catch (HttpException $e) {
+            $affBlocked = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($affBlocked);
+
+        // Generate voucher di client-area ditolak jika modul vouchers nonaktif di Mitra B
+        $rcCtrl = new ResellerClientController();
+        $genResp = $rcCtrl->generateVouchers(Request::create('/client-area/generate-vouchers', 'POST', [
+            'profile_id' => 1,
+            'qty' => 1,
+        ]));
+        $this->assertTrue(session()->has('error'));
+        $this->assertStringContainsString('Modul Sistem Hotspot & Voucher', (string) session('error'));
+
+        // Fitur affiliate_customer_booking_enabled terkunci jika modul affiliates belum aktif
+        $this->assertFalse($this->mitraB->fresh()->hasFeature('affiliate_customer_booking_enabled'));
+
+        // Aktifkan affiliates -> affiliate_customer_booking_enabled ikut aktif, lalu bisa dimatikan mandiri
+        $this->mitraB->update([
+            'allowed_modules' => ['customers', 'billing', 'resellers', 'affiliates', 'customer_portal'],
+        ]);
+        Cache::forget("company_safe_{$this->mitraB->id}");
+        $resellerUser->unsetRelation('company');
+        $this->assertTrue($this->mitraB->fresh()->hasFeature('affiliate_customer_booking_enabled'));
+
+        $this->mitraB->setSetting('feature_affiliate_customer_booking_enabled', '0');
+        $this->assertFalse($this->mitraB->fresh()->hasFeature('affiliate_customer_booking_enabled'));
+
+        // Jika perusahaan Mitra B disuspend -> semua portal (resellers, affiliates, customer_portal) wajib 403
+        $this->mitraB->update(['status' => 'suspended']);
+        Cache::forget("company_safe_{$this->mitraB->id}");
+        $resellerUser->unsetRelation('company');
+
+        foreach (['resellers', 'customer_portal'] as $mod) {
+            $blocked = false;
+            try {
+                $moduleMiddleware->handle(Request::create('/test', 'GET')->setUserResolver(fn () => $resellerUser), fn () => response('OK'), $mod);
+            } catch (HttpException $e) {
+                $blocked = $e->getStatusCode() === 403;
+            }
+            $this->assertTrue($blocked, "Expected module {$mod} to return 403 on suspended company");
+        }
+
+        $affSuspendedBlocked = false;
+        try {
+            $affMiddleware->handle(Request::create('/affiliate/dashboard', 'GET')->setUserResolver(fn () => $resellerUser), fn () => response('OK'));
+        } catch (HttpException $e) {
+            $affSuspendedBlocked = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($affSuspendedBlocked);
+
+        // Uji migrasi backfill untuk perusahaan existing agar zero-regression
+        $legacyCompany = Company::create([
+            'name' => 'Legacy ISP',
+            'code' => 'LEG',
+            'status' => 'active',
+            'is_holding' => false,
+            'allowed_modules' => ['customers', 'billing'],
+        ]);
+        $migration = require database_path('migrations/2026_12_21_002500_backfill_affiliates_and_customer_portal_on_companies.php');
+        $migration->up();
+        $freshLegacy = $legacyCompany->fresh();
+        $this->assertTrue($freshLegacy->hasModule('customer_portal'));
+        $this->assertTrue($freshLegacy->hasModule('affiliates'));
+    }
+
+    public function test_reseller_and_affiliate_settings_are_isolated_per_company(): void
+    {
+        if (!Schema::hasTable('resellers')) {
+            Schema::create('resellers', function (Blueprint $t) {
+                $t->id();
+                $t->unsignedBigInteger('company_id')->default(1);
+                $t->unsignedBigInteger('user_id')->nullable();
+                $t->unsignedBigInteger('customer_id')->nullable();
+                $t->unsignedBigInteger('parent_id')->nullable();
+                $t->decimal('balance', 12, 2)->default(0);
+                $t->decimal('override_fee', 12, 2)->nullable();
+                $t->boolean('is_active')->default(true);
+                $t->string('tier')->default('regular');
+                $t->boolean('can_sell_vouchers')->default(true);
+                $t->boolean('can_pay_bills')->default(true);
+                $t->string('status')->default('active');
+                $t->string('referral_code')->nullable();
+                $t->string('outlet_name')->nullable();
+                $t->json('allowed_voucher_profile_ids')->nullable();
+                $t->timestamps();
+                $t->softDeletes();
+            });
+        }
+
+        if (!Schema::hasTable('voucher_profiles')) {
+            Schema::create('voucher_profiles', function (Blueprint $t) {
+                $t->id();
+                $t->unsignedBigInteger('company_id')->default(1);
+                $t->string('name');
+                $t->decimal('price', 12, 2)->default(5000);
+                $t->decimal('fee_reseller', 12, 2)->default(1000);
+                $t->boolean('is_reseller_enabled')->default(true);
+                $t->boolean('is_customer_free')->default(false);
+                $t->timestamps();
+            });
+        }
+
+        // Beri izin modul resellers & affiliates pada Mitra A & Mitra B
+        $this->mitraA->update(['allowed_modules' => ['customers', 'billing', 'resellers', 'affiliates', 'customer_portal']]);
+        $this->mitraB->update(['allowed_modules' => ['customers', 'billing', 'resellers', 'affiliates', 'customer_portal']]);
+        Cache::forget("company_safe_{$this->mitraA->id}");
+        Cache::forget("company_safe_{$this->mitraB->id}");
+
+        Setting::set('affiliate_commission_booking', '35000');
+        Setting::set('reseller_min_deposit', '20000');
+        Setting::set('partner_label_reseller', 'Reseller Voucher');
+
+        // Mitra A mengubah pengaturan komisi afiliasi sendiri
+        $this->mitraAAdmin->unsetRelation('company');
+        Auth::login($this->mitraAAdmin);
+        $affAdminCtrl = new AffiliateManagementController();
+        $affReq = Request::create('/marketing/affiliates/settings', 'POST', [
+            'affiliate_commission_booking' => 75000,
+            'affiliate_commission_monthly' => 12000,
+            'affiliate_commission_upline_1' => 4000,
+            'affiliate_commission_upline_2' => 2000,
+            'affiliate_min_withdraw' => 100000,
+            'affiliate_contract_min_months' => 6,
+            'affiliate_payout_day' => 20,
+        ]);
+        $affReq->setUserResolver(fn () => $this->mitraAAdmin);
+        $affAdminCtrl->saveSettings($affReq);
+
+        // Pastikan Holding & Mitra B tidak ikut berubah, sementara Mitra A membaca nilai barunya
+        $this->assertEquals(35000.0, AffiliateService::getSettings($this->holding->id)['affiliate_commission_booking']);
+        $this->assertEquals(35000.0, AffiliateService::getSettings($this->mitraB->id)['affiliate_commission_booking']);
+        $this->assertEquals(75000.0, AffiliateService::getSettings($this->mitraA->id)['affiliate_commission_booking']);
+        $this->assertEquals(12000.0, AffiliateService::getSettings($this->mitraA->id)['affiliate_commission_monthly']);
+
+        // Mitra B mengubah pengaturan Reseller & Biller sendiri tanpa menyentuh Holding / Mitra A
+        $this->mitraBAdmin->unsetRelation('company');
+        Auth::login($this->mitraBAdmin);
+        $resellerSettingCtrl = new ResellerSettingController();
+        $rsReq = Request::create('/settings/resellers/save-registration-settings', 'POST', [
+            'reseller_registration_enabled' => true,
+            'biller_registration_enabled' => true,
+            'reseller_feature_vouchers_enabled' => true,
+            'reseller_feature_billing_enabled' => true,
+            'reseller_min_deposit' => 55000,
+            'biller_regular_min_deposit' => 250000,
+            'biller_reseller_min_deposit' => 350000,
+            'biller_min_deposit' => 1500000,
+            'partner_label_reseller' => 'Agen Voucher B',
+            'partner_label_biller' => 'Loket B',
+            'partner_label_biller_reseller' => 'Biller + Agen B',
+            'partner_label_master_biller' => 'Master B',
+            'biller_fee_mode' => 'tambah_admin',
+            'biller_default_package_fee' => 3000,
+            'biller_admin_fee' => 3500,
+            'master_transfer_fee_enabled' => true,
+            'master_transfer_fee_mode' => 'fixed',
+            'master_transfer_fee_fixed' => 2500,
+            'partner_benefit_banner_enabled' => true,
+            'partner_benefit_banner_promo' => 'Promo Khusus Mitra B',
+            'partner_voucher_policy_enabled' => true,
+            'partner_voucher_policy_title' => 'Kebijakan Khusus Mitra B',
+            'reseller_registration_require_approval' => true,
+        ]);
+        $rsReq->setUserResolver(fn () => $this->mitraBAdmin);
+        $resellerSettingCtrl->saveRegistrationSettings($rsReq);
+
+        // Verifikasi isolasi total ResellerDepositPolicy antar company
+        $this->assertEquals(20000, ResellerDepositPolicy::getResellerMinDeposit($this->holding->id));
+        $this->assertEquals(20000, ResellerDepositPolicy::getResellerMinDeposit($this->mitraA->id));
+        $this->assertEquals(55000, ResellerDepositPolicy::getResellerMinDeposit($this->mitraB->id));
+        $this->assertEquals('Reseller Voucher', ResellerDepositPolicy::getLabel(ResellerDepositPolicy::TYPE_RESELLER, $this->holding->id));
+        $this->assertEquals('Agen Voucher B', ResellerDepositPolicy::getLabel(ResellerDepositPolicy::TYPE_RESELLER, $this->mitraB->id));
+        $this->assertEquals('Kebijakan Khusus Mitra B', ResellerDepositPolicy::getVoucherPolicyNotice($this->mitraB->id)['title']);
+
+        $resellerA = Reseller::create([
+            'company_id' => $this->mitraA->id,
+            'user_id' => $this->mitraAAdmin->id,
+            'tier' => 'regular',
+            'can_sell_vouchers' => true,
+            'can_pay_bills' => false,
+            'is_active' => true,
+            'status' => 'active',
+        ]);
+        $bannerA = ResellerDepositPolicy::getBenefitBannerConfig($resellerA);
+        $bannerB = ResellerDepositPolicy::getBenefitBannerConfig(null, $this->mitraB->id);
+        $this->assertStringContainsString('75.000', json_encode($bannerA));
+        $this->assertSame('Promo Khusus Mitra B', $bannerB['promo_text']);
+        $this->assertStringContainsString('35.000', json_encode($bannerB));
     }
 }

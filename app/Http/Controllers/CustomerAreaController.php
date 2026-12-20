@@ -288,7 +288,10 @@ class CustomerAreaController extends Controller
         $isIsolated = $customer->isCurrentlyIsolated();
         $isolationData = $isIsolated ? \App\Http\Controllers\CustomerIsolationController::getCustomerIsolationData($customer, $user->id) : null;
 
-        $custCompany = $customer->company ?: ($customer->company_id ? \App\Models\Company::find($customer->company_id) : null);
+        $custCompany = ($customer->company_id ? \App\Models\Company::findSafe((int) $customer->company_id) : null) ?: \App\Models\Company::forUser($user);
+        if ($denial = \App\Models\Company::resolveAccessDenialMessage($user, $custCompany, 'customer_portal')) {
+            abort(403, $denial);
+        }
         $paymentBanks = \App\Http\Controllers\CustomerIsolationController::resolveOfficialBanks($custCompany);
 
         $hotspotAccount = $this->buildHotspotAccountProp($customer, $ownCustomer !== null, $isIsolated, $radius);
@@ -318,6 +321,13 @@ class CustomerAreaController extends Controller
             return null;
         }
 
+        $custCompany = ($customer->company_id ? \App\Models\Company::findSafe((int) $customer->company_id) : null) ?: \App\Models\Company::forUser($user);
+        if ($custCompany && !$custCompany->is_holding) {
+            if (!$custCompany->hasModule('affiliates') || !$custCompany->hasFeature('affiliate_customer_booking_enabled')) {
+                return null;
+            }
+        }
+
         if (!AffiliateService::isCustomerPartner($user)) {
             return null;
         }
@@ -329,7 +339,7 @@ class CustomerAreaController extends Controller
             } catch (\Throwable $e) {}
         }
 
-        $affiliateSettings = AffiliateService::getSettings();
+        $affiliateSettings = AffiliateService::getSettings($custCompany?->id ?: ($user->company_id ?: null));
 
         $bookedCustomers = Customer::withoutGlobalScopes()
             ->where('sales_id', $user->id)
@@ -965,6 +975,10 @@ class CustomerAreaController extends Controller
         }
 
         // Pastikan relasi paket & area selalu dimuat untuk pelanggan yang login
+        $custCompany = ($customer->company_id ? \App\Models\Company::findSafe((int) $customer->company_id) : null) ?: \App\Models\Company::forUser($user);
+        if ($denial = \App\Models\Company::resolveAccessDenialMessage($user, $custCompany, 'customer_portal')) {
+            abort(403, $denial);
+        }
         $customer->load([
             'package' => fn ($q) => $q->withoutGlobalScopes(),
             'areaModel' => fn ($q) => $q->withoutGlobalScopes(),
@@ -1015,7 +1029,10 @@ class CustomerAreaController extends Controller
         $isIsolated = $customer->isCurrentlyIsolated();
         $isolationData = $isIsolated ? \App\Http\Controllers\CustomerIsolationController::getCustomerIsolationData($customer, $user->id) : null;
 
-        $custCompany = $customer->company ?: ($customer->company_id ? \App\Models\Company::find($customer->company_id) : null);
+        $custCompany = ($customer->company_id ? \App\Models\Company::findSafe((int) $customer->company_id) : null) ?: \App\Models\Company::forUser($user);
+        if ($denial = \App\Models\Company::resolveAccessDenialMessage($user, $custCompany, 'customer_portal')) {
+            abort(403, $denial);
+        }
         $paymentBanks = \App\Http\Controllers\CustomerIsolationController::resolveOfficialBanks($custCompany);
 
         return Inertia::render('CustomerArea/Billing', [

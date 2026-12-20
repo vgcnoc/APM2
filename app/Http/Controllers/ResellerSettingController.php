@@ -260,8 +260,9 @@ class ResellerSettingController extends Controller
                 }
 
                 $partnerType = ResellerDepositPolicy::resolvePartnerType($r);
-                $minDeposit = ResellerDepositPolicy::getMinDepositForType($partnerType);
-                $partnerLabel = ResellerDepositPolicy::getLabel($partnerType);
+                $resellerCid = $r->company_id ?: null;
+                $minDeposit = ResellerDepositPolicy::getMinDepositForType($partnerType, $resellerCid);
+                $partnerLabel = ResellerDepositPolicy::getLabel($partnerType, $resellerCid);
 
                 $masterName = $r->master
                     ? ($r->master->outlet_name ?: ($r->master->customer?->name ?: ($r->master->user?->name ?: ('Master #' . $r->master->id))))
@@ -296,19 +297,19 @@ class ResellerSettingController extends Controller
         $billerMinDeposit = ResellerDepositPolicy::getMasterBillerMinDeposit();
         $partnerLabels = ResellerDepositPolicy::getAllLabels();
         $partnerTypes = ResellerDepositPolicy::getAllTypesConfig();
-        $billerFeeMode = (string) Setting::get('biller_fee_mode', 'potong_paket');
+        $billerFeeMode = (string) Setting::forActiveCompany('biller_fee_mode', 'potong_paket');
         if (!in_array($billerFeeMode, ['potong_paket', 'tambah_admin'], true)) {
             $billerFeeMode = 'potong_paket';
         }
-        $billerDefaultPackageFee = (int) Setting::get('biller_default_package_fee', 2500);
-        $billerAdminFee = (int) Setting::get('biller_admin_fee', 2500);
+        $billerDefaultPackageFee = (int) Setting::forActiveCompany('biller_default_package_fee', 2500);
+        $billerAdminFee = (int) Setting::forActiveCompany('biller_admin_fee', 2500);
         $masterTransferFeeConfig = ResellerDepositPolicy::getMasterTransferFeeConfig();
 
         $settings = [
-            'reseller_registration_enabled' => (bool) ((int) Setting::get('reseller_registration_enabled', '1')),
-            'biller_registration_enabled' => (bool) ((int) Setting::get('biller_registration_enabled', '1')),
-            'reseller_feature_vouchers_enabled' => (bool) ((int) Setting::get('reseller_feature_vouchers_enabled', '0')),
-            'reseller_feature_billing_enabled' => (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1')),
+            'reseller_registration_enabled' => (bool) ((int) Setting::forActiveCompany('reseller_registration_enabled', '1')),
+            'biller_registration_enabled' => (bool) ((int) Setting::forActiveCompany('biller_registration_enabled', '1')),
+            'reseller_feature_vouchers_enabled' => (bool) ((int) Setting::forActiveCompany('reseller_feature_vouchers_enabled', '0')),
+            'reseller_feature_billing_enabled' => (bool) ((int) Setting::forActiveCompany('reseller_feature_billing_enabled', '1')),
             'reseller_min_deposit' => $resellerMinDeposit,
             'biller_regular_min_deposit' => $billerRegularMinDeposit,
             'biller_reseller_min_deposit' => $billerResellerMinDeposit,
@@ -325,21 +326,21 @@ class ResellerSettingController extends Controller
             'master_transfer_fee_percent' => $masterTransferFeeConfig['percent'],
             'master_transfer_fee_fixed' => $masterTransferFeeConfig['fixed'],
             'master_transfer_fee_max' => $masterTransferFeeConfig['max_fee'],
-            'partner_benefit_banner_enabled' => (bool) ((int) Setting::get('partner_benefit_banner_enabled', '1')),
-            'partner_benefit_banner_promo' => (string) Setting::get('partner_benefit_banner_promo', ''),
-            'partner_voucher_policy_enabled' => (bool) ((int) Setting::get('partner_voucher_policy_enabled', '1')),
-            'partner_voucher_policy_title' => (string) Setting::get('partner_voucher_policy_title', ResellerDepositPolicy::DEFAULT_VOUCHER_POLICY_TITLE),
-            'partner_voucher_policy_body' => (string) Setting::get('partner_voucher_policy_body', ResellerDepositPolicy::getDefaultVoucherPolicyBody()),
-            'reseller_registration_require_approval' => (bool) ((int) Setting::get('reseller_registration_require_approval', '1')),
+            'partner_benefit_banner_enabled' => (bool) ((int) Setting::forActiveCompany('partner_benefit_banner_enabled', '1')),
+            'partner_benefit_banner_promo' => (string) Setting::forActiveCompany('partner_benefit_banner_promo', ''),
+            'partner_voucher_policy_enabled' => (bool) ((int) Setting::forActiveCompany('partner_voucher_policy_enabled', '1')),
+            'partner_voucher_policy_title' => (string) Setting::forActiveCompany('partner_voucher_policy_title', ResellerDepositPolicy::DEFAULT_VOUCHER_POLICY_TITLE),
+            'partner_voucher_policy_body' => (string) Setting::forActiveCompany('partner_voucher_policy_body', ResellerDepositPolicy::getDefaultVoucherPolicyBody()),
+            'reseller_registration_require_approval' => (bool) ((int) Setting::forActiveCompany('reseller_registration_require_approval', '1')),
             'reseller_registration_terms' => ResellerDepositPolicy::syncTermsWithDeposits(
-                Setting::get('reseller_registration_terms', null),
+                Setting::forActiveCompany('reseller_registration_terms', null),
                 $resellerMinDeposit,
                 $billerMinDeposit,
                 $billerRegularMinDeposit,
                 $billerResellerMinDeposit,
                 $partnerLabels
             ),
-            'company_phone' => Setting::get('company_phone', '088976397034'),
+            'company_phone' => Setting::forActiveCompany('company_phone', '088976397034'),
         ];
 
         return Inertia::render('Settings/Reseller/Index', [
@@ -375,8 +376,23 @@ class ResellerSettingController extends Controller
     public function saveRegistrationSettings(Request $request)
     {
         $actor = $request->user();
-        if (!$actor || !method_exists($actor, 'isSuperAdmin') || !$actor->isSuperAdmin()) {
-            abort(403, 'Hanya Super Admin Holding yang dapat mengubah pengaturan global pendaftaran Reseller & Biller.');
+        if (!$actor) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $isSuperAdmin = method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
+        $isAuthorizedAdmin = $isSuperAdmin
+            || $actor->isAdmin()
+            || $actor->can('menu_settings_resellers')
+            || $actor->can('menu_settings_roles');
+        if (!$isAuthorizedAdmin) {
+            abort(403, 'Hanya Admin perusahaan yang berwenang yang dapat mengubah pengaturan Reseller & Biller.');
+        }
+
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        $targetCompany = \App\Models\Company::findSafe($activeCompanyId);
+        if ($denial = \App\Models\Company::resolveAccessDenialMessage($actor, $targetCompany, 'resellers')) {
+            abort(403, $denial);
         }
 
         $validated = $request->validate([
@@ -434,25 +450,25 @@ class ResellerSettingController extends Controller
             $newLabels
         );
 
-        Setting::set('reseller_registration_enabled', $validated['reseller_registration_enabled'] ? '1' : '0');
-        Setting::set('biller_registration_enabled', $validated['biller_registration_enabled'] ? '1' : '0');
-        Setting::set('reseller_feature_vouchers_enabled', $request->boolean('reseller_feature_vouchers_enabled', false) ? '1' : '0');
-        Setting::set('reseller_feature_billing_enabled', $request->boolean('reseller_feature_billing_enabled', true) ? '1' : '0');
-        Setting::set('reseller_min_deposit', (string) $newResellerMin);
-        Setting::set('biller_regular_min_deposit', (string) $newBillerRegularMin);
-        Setting::set('biller_reseller_min_deposit', (string) $newBillerResellerMin);
-        Setting::set('biller_min_deposit', (string) $newBillerMin);
-        Setting::set('master_reseller_min_deposit', (string) $newBillerMin); // sinkronkan master biller
-        Setting::set('partner_label_reseller', $newLabels[ResellerDepositPolicy::TYPE_RESELLER]);
-        Setting::set('partner_label_biller', $newLabels[ResellerDepositPolicy::TYPE_BILLER]);
-        Setting::set('partner_label_biller_reseller', $newLabels[ResellerDepositPolicy::TYPE_BILLER_RESELLER]);
-        Setting::set('partner_label_master_biller', $newLabels[ResellerDepositPolicy::TYPE_MASTER_BILLER]);
-        Setting::set('biller_fee_mode', $validated['biller_fee_mode'] ?? 'potong_paket');
+        Setting::setForActiveCompany('reseller_registration_enabled', $validated['reseller_registration_enabled'] ? '1' : '0');
+        Setting::setForActiveCompany('biller_registration_enabled', $validated['biller_registration_enabled'] ? '1' : '0');
+        Setting::setForActiveCompany('reseller_feature_vouchers_enabled', $request->boolean('reseller_feature_vouchers_enabled', false) ? '1' : '0');
+        Setting::setForActiveCompany('reseller_feature_billing_enabled', $request->boolean('reseller_feature_billing_enabled', true) ? '1' : '0');
+        Setting::setForActiveCompany('reseller_min_deposit', (string) $newResellerMin);
+        Setting::setForActiveCompany('biller_regular_min_deposit', (string) $newBillerRegularMin);
+        Setting::setForActiveCompany('biller_reseller_min_deposit', (string) $newBillerResellerMin);
+        Setting::setForActiveCompany('biller_min_deposit', (string) $newBillerMin);
+        Setting::setForActiveCompany('master_reseller_min_deposit', (string) $newBillerMin); // sinkronkan master biller
+        Setting::setForActiveCompany('partner_label_reseller', $newLabels[ResellerDepositPolicy::TYPE_RESELLER]);
+        Setting::setForActiveCompany('partner_label_biller', $newLabels[ResellerDepositPolicy::TYPE_BILLER]);
+        Setting::setForActiveCompany('partner_label_biller_reseller', $newLabels[ResellerDepositPolicy::TYPE_BILLER_RESELLER]);
+        Setting::setForActiveCompany('partner_label_master_biller', $newLabels[ResellerDepositPolicy::TYPE_MASTER_BILLER]);
+        Setting::setForActiveCompany('biller_fee_mode', $validated['biller_fee_mode'] ?? 'potong_paket');
         if (array_key_exists('biller_default_package_fee', $validated) && $validated['biller_default_package_fee'] !== null) {
-            Setting::set('biller_default_package_fee', (string) ((int) $validated['biller_default_package_fee']));
+            Setting::setForActiveCompany('biller_default_package_fee', (string) ((int) $validated['biller_default_package_fee']));
         }
         if (array_key_exists('biller_admin_fee', $validated) && $validated['biller_admin_fee'] !== null) {
-            Setting::set('biller_admin_fee', (string) ((int) $validated['biller_admin_fee']));
+            Setting::setForActiveCompany('biller_admin_fee', (string) ((int) $validated['biller_admin_fee']));
         }
         $masterFeeEnabled = $request->has('master_transfer_fee_enabled')
             ? $request->boolean('master_transfer_fee_enabled', true)
@@ -468,32 +484,32 @@ class ResellerSettingController extends Controller
             ? (int) $validated['master_transfer_fee_max']
             : ResellerDepositPolicy::getMasterTransferFeeConfig()['max_fee'];
 
-        Setting::set('master_transfer_fee_enabled', $masterFeeEnabled ? '1' : '0');
-        Setting::set('master_transfer_fee_mode', $masterFeeMode);
-        Setting::set('master_transfer_fee_percent', (string) $masterFeePercent);
-        Setting::set('master_transfer_fee_fixed', (string) $masterFeeFixed);
-        Setting::set('master_transfer_fee_max', (string) $masterFeeMax);
+        Setting::setForActiveCompany('master_transfer_fee_enabled', $masterFeeEnabled ? '1' : '0');
+        Setting::setForActiveCompany('master_transfer_fee_mode', $masterFeeMode);
+        Setting::setForActiveCompany('master_transfer_fee_percent', (string) $masterFeePercent);
+        Setting::setForActiveCompany('master_transfer_fee_fixed', (string) $masterFeeFixed);
+        Setting::setForActiveCompany('master_transfer_fee_max', (string) $masterFeeMax);
         $bannerEnabled = $request->has('partner_benefit_banner_enabled')
             ? $request->boolean('partner_benefit_banner_enabled', true)
-            : (bool) ((int) Setting::get('partner_benefit_banner_enabled', '1'));
-        Setting::set('partner_benefit_banner_enabled', $bannerEnabled ? '1' : '0');
+            : (bool) ((int) Setting::forActiveCompany('partner_benefit_banner_enabled', '1'));
+        Setting::setForActiveCompany('partner_benefit_banner_enabled', $bannerEnabled ? '1' : '0');
         if ($request->has('partner_benefit_banner_promo')) {
-            Setting::set('partner_benefit_banner_promo', trim((string) ($validated['partner_benefit_banner_promo'] ?? '')));
+            Setting::setForActiveCompany('partner_benefit_banner_promo', trim((string) ($validated['partner_benefit_banner_promo'] ?? '')));
         }
         $policyEnabled = $request->has('partner_voucher_policy_enabled')
             ? $request->boolean('partner_voucher_policy_enabled', true)
-            : (bool) ((int) Setting::get('partner_voucher_policy_enabled', '1'));
-        Setting::set('partner_voucher_policy_enabled', $policyEnabled ? '1' : '0');
+            : (bool) ((int) Setting::forActiveCompany('partner_voucher_policy_enabled', '1'));
+        Setting::setForActiveCompany('partner_voucher_policy_enabled', $policyEnabled ? '1' : '0');
         if ($request->has('partner_voucher_policy_title')) {
             $pTitle = trim((string) ($validated['partner_voucher_policy_title'] ?? ''));
-            Setting::set('partner_voucher_policy_title', $pTitle !== '' ? $pTitle : ResellerDepositPolicy::DEFAULT_VOUCHER_POLICY_TITLE);
+            Setting::setForActiveCompany('partner_voucher_policy_title', $pTitle !== '' ? $pTitle : ResellerDepositPolicy::DEFAULT_VOUCHER_POLICY_TITLE);
         }
         if ($request->has('partner_voucher_policy_body')) {
             $pBody = trim((string) ($validated['partner_voucher_policy_body'] ?? ''));
-            Setting::set('partner_voucher_policy_body', $pBody !== '' ? $pBody : ResellerDepositPolicy::getDefaultVoucherPolicyBody());
+            Setting::setForActiveCompany('partner_voucher_policy_body', $pBody !== '' ? $pBody : ResellerDepositPolicy::getDefaultVoucherPolicyBody());
         }
-        Setting::set('reseller_registration_require_approval', $validated['reseller_registration_require_approval'] ? '1' : '0');
-        Setting::set('reseller_registration_terms', $syncedTerms);
+        Setting::setForActiveCompany('reseller_registration_require_approval', $validated['reseller_registration_require_approval'] ? '1' : '0');
+        Setting::setForActiveCompany('reseller_registration_terms', $syncedTerms);
         Setting::clearCache();
         \Illuminate\Support\Facades\Cache::put('inertia_rbac_ver', time(), 86400);
 
@@ -551,10 +567,10 @@ class ResellerSettingController extends Controller
             }
 
             if ($reseller->can_sell_vouchers === null) {
-                $reseller->can_sell_vouchers = (bool) ((int) Setting::get('reseller_feature_vouchers_enabled', '0'));
+                $reseller->can_sell_vouchers = (bool) ((int) Setting::forCompany($reseller->company_id, 'reseller_feature_vouchers_enabled', '0'));
             }
             if ($reseller->can_pay_bills === null) {
-                $reseller->can_pay_bills = (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1'));
+                $reseller->can_pay_bills = (bool) ((int) Setting::forCompany($reseller->company_id, 'reseller_feature_billing_enabled', '1'));
             }
 
             $reseller->save();
@@ -754,10 +770,10 @@ class ResellerSettingController extends Controller
             // 2. Buat Entitas Reseller (Murni Reseller, Tanpa Record Customer)
             $canSellVouchers = array_key_exists('can_sell_vouchers', $validated)
                 ? (bool) $validated['can_sell_vouchers']
-                : (bool) ((int) Setting::get('reseller_feature_vouchers_enabled', '0'));
+                : (bool) ((int) Setting::forActiveCompany('reseller_feature_vouchers_enabled', '0'));
             $canPayBills = array_key_exists('can_pay_bills', $validated)
                 ? (bool) $validated['can_pay_bills']
-                : (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1'));
+                : (bool) ((int) Setting::forActiveCompany('reseller_feature_billing_enabled', '1'));
 
             $profileIds = array_values(array_unique(array_map('intval', $validated['voucher_profile_ids'] ?? [])));
 

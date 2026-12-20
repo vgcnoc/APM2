@@ -34,29 +34,46 @@ class ResellerDepositPolicy
     public const DEFAULT_LABEL_BILLER_RESELLER = 'Biller + Reseller';
     public const DEFAULT_LABEL_MASTER_BILLER = 'Master Biller';
 
-    public static function getResellerMinDeposit(): int
+    private static function resolveCompanyId(?Reseller $reseller = null, ?int $companyId = null): ?int
     {
-        return max(0, (int) Setting::get('reseller_min_deposit', self::DEFAULT_RESELLER_MIN));
+        if ($companyId !== null && $companyId > 0) {
+            return $companyId;
+        }
+        if ($reseller && !empty($reseller->company_id)) {
+            return (int) $reseller->company_id;
+        }
+
+        return null;
     }
 
-    public static function getBillerRegularMinDeposit(): int
+    private static function getSetting(string $key, $default = null, ?int $companyId = null)
     {
-        return max(0, (int) Setting::get('biller_regular_min_deposit', self::DEFAULT_BILLER_REGULAR_MIN));
+        return Setting::forCompany($companyId, $key, $default);
     }
 
-    public static function getBillerResellerMinDeposit(): int
+    public static function getResellerMinDeposit(?int $companyId = null): int
     {
-        return max(0, (int) Setting::get('biller_reseller_min_deposit', self::DEFAULT_BILLER_RESELLER_MIN));
+        return max(0, (int) self::getSetting('reseller_min_deposit', self::DEFAULT_RESELLER_MIN, $companyId));
     }
 
-    public static function getMasterBillerMinDeposit(): int
+    public static function getBillerRegularMinDeposit(?int $companyId = null): int
     {
-        $biller = Setting::get('biller_min_deposit', null);
+        return max(0, (int) self::getSetting('biller_regular_min_deposit', self::DEFAULT_BILLER_REGULAR_MIN, $companyId));
+    }
+
+    public static function getBillerResellerMinDeposit(?int $companyId = null): int
+    {
+        return max(0, (int) self::getSetting('biller_reseller_min_deposit', self::DEFAULT_BILLER_RESELLER_MIN, $companyId));
+    }
+
+    public static function getMasterBillerMinDeposit(?int $companyId = null): int
+    {
+        $biller = self::getSetting('biller_min_deposit', null, $companyId);
         if ($biller !== null && $biller !== '') {
             return max(0, (int) $biller);
         }
 
-        $legacyMaster = Setting::get('master_reseller_min_deposit', null);
+        $legacyMaster = self::getSetting('master_reseller_min_deposit', null, $companyId);
         if ($legacyMaster !== null && $legacyMaster !== '') {
             return max(0, (int) $legacyMaster);
         }
@@ -64,7 +81,7 @@ class ResellerDepositPolicy
         return self::DEFAULT_MASTER_BILLER_MIN;
     }
 
-    public static function getLabel(string $type): string
+    public static function getLabel(string $type, ?int $companyId = null): string
     {
         $map = [
             self::TYPE_RESELLER => ['partner_label_reseller', self::DEFAULT_LABEL_RESELLER],
@@ -76,39 +93,39 @@ class ResellerDepositPolicy
             return self::DEFAULT_LABEL_RESELLER;
         }
         [$key, $default] = $map[$type];
-        $val = trim((string) Setting::get($key, $default));
+        $val = trim((string) self::getSetting($key, $default, $companyId));
         return $val !== '' ? $val : $default;
     }
 
-    public static function getAllLabels(): array
+    public static function getAllLabels(?int $companyId = null): array
     {
         return [
-            self::TYPE_RESELLER => self::getLabel(self::TYPE_RESELLER),
-            self::TYPE_BILLER => self::getLabel(self::TYPE_BILLER),
-            self::TYPE_BILLER_RESELLER => self::getLabel(self::TYPE_BILLER_RESELLER),
-            self::TYPE_MASTER_BILLER => self::getLabel(self::TYPE_MASTER_BILLER),
+            self::TYPE_RESELLER => self::getLabel(self::TYPE_RESELLER, $companyId),
+            self::TYPE_BILLER => self::getLabel(self::TYPE_BILLER, $companyId),
+            self::TYPE_BILLER_RESELLER => self::getLabel(self::TYPE_BILLER_RESELLER, $companyId),
+            self::TYPE_MASTER_BILLER => self::getLabel(self::TYPE_MASTER_BILLER, $companyId),
         ];
     }
 
-    public static function getAllMinDeposits(): array
+    public static function getAllMinDeposits(?int $companyId = null): array
     {
         return [
-            self::TYPE_RESELLER => self::getResellerMinDeposit(),
-            self::TYPE_BILLER => self::getBillerRegularMinDeposit(),
-            self::TYPE_BILLER_RESELLER => self::getBillerResellerMinDeposit(),
-            self::TYPE_MASTER_BILLER => self::getMasterBillerMinDeposit(),
+            self::TYPE_RESELLER => self::getResellerMinDeposit($companyId),
+            self::TYPE_BILLER => self::getBillerRegularMinDeposit($companyId),
+            self::TYPE_BILLER_RESELLER => self::getBillerResellerMinDeposit($companyId),
+            self::TYPE_MASTER_BILLER => self::getMasterBillerMinDeposit($companyId),
         ];
     }
 
     /**
      * Paket konfigurasi lengkap ke-4 jenis akun mitra untuk Frontend & Controller.
      */
-    public static function getAllTypesConfig(): array
+    public static function getAllTypesConfig(?int $companyId = null): array
     {
-        $rMin = self::getResellerMinDeposit();
-        $bMin = self::getBillerRegularMinDeposit();
-        $brMin = self::getBillerResellerMinDeposit();
-        $mMin = self::getMasterBillerMinDeposit();
+        $rMin = self::getResellerMinDeposit($companyId);
+        $bMin = self::getBillerRegularMinDeposit($companyId);
+        $brMin = self::getBillerResellerMinDeposit($companyId);
+        $mMin = self::getMasterBillerMinDeposit($companyId);
 
         return [
             self::TYPE_RESELLER => [
@@ -116,7 +133,7 @@ class ResellerDepositPolicy
                 'tier' => 'regular',
                 'can_pay_bills' => false,
                 'can_sell_vouchers' => true,
-                'label' => self::getLabel(self::TYPE_RESELLER),
+                'label' => self::getLabel(self::TYPE_RESELLER, $companyId),
                 'min_deposit' => $rMin,
                 'min_deposit_formatted' => 'Rp ' . number_format($rMin, 0, ',', '.'),
                 'presets' => self::getPresetAmounts(false, $rMin),
@@ -127,7 +144,7 @@ class ResellerDepositPolicy
                 'tier' => 'regular',
                 'can_pay_bills' => true,
                 'can_sell_vouchers' => false,
-                'label' => self::getLabel(self::TYPE_BILLER),
+                'label' => self::getLabel(self::TYPE_BILLER, $companyId),
                 'min_deposit' => $bMin,
                 'min_deposit_formatted' => 'Rp ' . number_format($bMin, 0, ',', '.'),
                 'presets' => self::getPresetAmounts(false, $bMin),
@@ -194,51 +211,53 @@ class ResellerDepositPolicy
     /**
      * Sebutan status mitra aktif (mengikuti pengaturan custom Admin di Pengaturan Reseller).
      */
-    public static function resolvePartnerLabel(?Reseller $reseller): string
+    public static function resolvePartnerLabel(?Reseller $reseller, ?int $companyId = null): string
     {
-        return self::getLabel(self::resolvePartnerType($reseller));
+        $cid = self::resolveCompanyId($reseller, $companyId);
+        return self::getLabel(self::resolvePartnerType($reseller), $cid);
     }
 
     /**
      * Ambil minimal isi saldo berdasarkan tipe akun (1 dari 4 tipe).
      */
-    public static function getMinDepositForType(string $type): int
+    public static function getMinDepositForType(string $type, ?int $companyId = null): int
     {
         return match ($type) {
-            self::TYPE_MASTER_BILLER => self::getMasterBillerMinDeposit(),
-            self::TYPE_BILLER_RESELLER => self::getBillerResellerMinDeposit(),
-            self::TYPE_BILLER => self::getBillerRegularMinDeposit(),
-            default => self::getResellerMinDeposit(),
+            self::TYPE_MASTER_BILLER => self::getMasterBillerMinDeposit($companyId),
+            self::TYPE_BILLER_RESELLER => self::getBillerResellerMinDeposit($companyId),
+            self::TYPE_BILLER => self::getBillerRegularMinDeposit($companyId),
+            default => self::getResellerMinDeposit($companyId),
         };
     }
 
     /**
      * Ambil minimal isi saldo berdasarkan kombinasi tier + fitur (atau default global bila flag null).
      */
-    public static function getMinDepositForTier(?string $tier, ?bool $canPayBills = null, ?bool $canSellVouchers = null): int
+    public static function getMinDepositForTier(?string $tier, ?bool $canPayBills = null, ?bool $canSellVouchers = null, ?int $companyId = null): int
     {
         if (strtolower((string) $tier) === 'master') {
-            return self::getMasterBillerMinDeposit();
+            return self::getMasterBillerMinDeposit($companyId);
         }
-        $pay = $canPayBills ?? (bool) ((int) Setting::get('reseller_feature_billing_enabled', '1'));
-        $vch = $canSellVouchers ?? (bool) ((int) Setting::get('reseller_feature_vouchers_enabled', '0'));
-        return self::getMinDepositForType(self::resolveTypeFromFlags($tier, $pay, $vch));
+        $pay = $canPayBills ?? (bool) ((int) self::getSetting('reseller_feature_billing_enabled', '1', $companyId));
+        $vch = $canSellVouchers ?? (bool) ((int) self::getSetting('reseller_feature_vouchers_enabled', '0', $companyId));
+        return self::getMinDepositForType(self::resolveTypeFromFlags($tier, $pay, $vch), $companyId);
     }
 
     /**
      * Ambil minimal isi saldo aktual untuk instance model Reseller (memperhitungkan 4 jenis akun).
      */
-    public static function getMinDepositForReseller(?Reseller $reseller): int
+    public static function getMinDepositForReseller(?Reseller $reseller, ?int $companyId = null): int
     {
-        return self::getMinDepositForType(self::resolvePartnerType($reseller));
+        $cid = self::resolveCompanyId($reseller, $companyId);
+        return self::getMinDepositForType(self::resolvePartnerType($reseller), $cid);
     }
 
     /**
      * Batas minimal top-up online via Payment Gateway (floor Rp 1.000 agar valid di gateway).
      */
-    public static function getEffectiveTopUpMin(?Reseller $reseller): int
+    public static function getEffectiveTopUpMin(?Reseller $reseller, ?int $companyId = null): int
     {
-        return max(1000, self::getMinDepositForReseller($reseller));
+        return max(1000, self::getMinDepositForReseller($reseller, $companyId));
     }
 
     /**
@@ -398,17 +417,17 @@ class ResellerDepositPolicy
      *
      * @return array<string, mixed>
      */
-    public static function getMasterTransferFeeConfig(): array
+    public static function getMasterTransferFeeConfig(?int $companyId = null): array
     {
-        $enabled = (bool) ((int) Setting::get('master_transfer_fee_enabled', self::DEFAULT_MASTER_TRANSFER_FEE_ENABLED ? '1' : '0'));
-        $mode = (string) Setting::get('master_transfer_fee_mode', self::DEFAULT_MASTER_TRANSFER_FEE_MODE);
+        $enabled = (bool) ((int) self::getSetting('master_transfer_fee_enabled', self::DEFAULT_MASTER_TRANSFER_FEE_ENABLED ? '1' : '0', $companyId));
+        $mode = (string) self::getSetting('master_transfer_fee_mode', self::DEFAULT_MASTER_TRANSFER_FEE_MODE, $companyId);
         if (!in_array($mode, ['percent', 'fixed'], true)) {
             $mode = self::DEFAULT_MASTER_TRANSFER_FEE_MODE;
         }
 
-        $percent = max(0.0, min(50.0, (float) Setting::get('master_transfer_fee_percent', (string) self::DEFAULT_MASTER_TRANSFER_FEE_PERCENT)));
-        $fixed = max(0, min(1000000, (int) Setting::get('master_transfer_fee_fixed', (string) self::DEFAULT_MASTER_TRANSFER_FEE_FIXED)));
-        $maxFee = max(0, min(10000000, (int) Setting::get('master_transfer_fee_max', (string) self::DEFAULT_MASTER_TRANSFER_FEE_MAX)));
+        $percent = max(0.0, min(50.0, (float) self::getSetting('master_transfer_fee_percent', (string) self::DEFAULT_MASTER_TRANSFER_FEE_PERCENT, $companyId)));
+        $fixed = max(0, min(1000000, (int) self::getSetting('master_transfer_fee_fixed', (string) self::DEFAULT_MASTER_TRANSFER_FEE_FIXED, $companyId)));
+        $maxFee = max(0, min(10000000, (int) self::getSetting('master_transfer_fee_max', (string) self::DEFAULT_MASTER_TRANSFER_FEE_MAX, $companyId)));
 
         $label = self::formatMasterTransferFeeLabel($enabled, $mode, $percent, $fixed);
 
@@ -475,21 +494,22 @@ class ResellerDepositPolicy
      *
      * @return array<string, mixed>
      */
-    public static function getBenefitBannerConfig(?Reseller $reseller = null): array
+    public static function getBenefitBannerConfig(?Reseller $reseller = null, ?int $companyId = null): array
     {
-        $enabled = (bool) ((int) Setting::get('partner_benefit_banner_enabled', '1'));
-        $promoText = trim((string) Setting::get('partner_benefit_banner_promo', ''));
+        $cid = self::resolveCompanyId($reseller, $companyId);
+        $enabled = (bool) ((int) self::getSetting('partner_benefit_banner_enabled', '1', $cid));
+        $promoText = trim((string) self::getSetting('partner_benefit_banner_promo', '', $cid));
 
-        $types = self::getAllTypesConfig();
-        $transferFee = self::getMasterTransferFeeConfig();
+        $types = self::getAllTypesConfig($cid);
+        $transferFee = self::getMasterTransferFeeConfig($cid);
 
         // Fee Loket Pembayaran Bulanan
-        $billerFeeMode = (string) Setting::get('biller_fee_mode', 'potong_paket');
+        $billerFeeMode = (string) self::getSetting('biller_fee_mode', 'potong_paket', $cid);
         if (!in_array($billerFeeMode, ['potong_paket', 'tambah_admin'], true)) {
             $billerFeeMode = 'potong_paket';
         }
-        $billerDefaultFee = max(0, (int) Setting::get('biller_default_package_fee', 2500));
-        $billerAdminFee = max(0, (int) Setting::get('biller_admin_fee', 2500));
+        $billerDefaultFee = max(0, (int) self::getSetting('biller_default_package_fee', 2500, $cid));
+        $billerAdminFee = max(0, (int) self::getSetting('biller_admin_fee', 2500, $cid));
         $effectiveBillerFee = $billerFeeMode === 'potong_paket' ? $billerDefaultFee : $billerAdminFee;
         $billerFeeDesc = $billerFeeMode === 'potong_paket'
             ? 'Dipotong dari harga paket (pelanggan bayar pas Rp 0 admin).'
@@ -498,15 +518,20 @@ class ResellerDepositPolicy
         // Royalti Override Master Biller
         $overrideFee = ($reseller && $reseller->override_fee !== null)
             ? (int) round((float) $reseller->override_fee)
-            : max(0, (int) round((float) Setting::get('master_reseller_override_fee', 500)));
+            : max(0, (int) round((float) self::getSetting('master_reseller_override_fee', 500, $cid)));
 
-        // Rentang Margin Voucher Hotspot aktif (dinamis dari DB)
+        // Rentang Margin Voucher Hotspot aktif (dinamis dari DB per perusahaan)
         $voucherMinFee = 0;
         $voucherMaxFee = 0;
         try {
-            $vMargins = \App\Models\VoucherProfile::resellerSellable()
-                ->where('fee_reseller', '>', 0)
-                ->pluck('fee_reseller');
+            $fetchVoucherMargins = function () {
+                return \App\Models\VoucherProfile::resellerSellable()
+                    ->where('fee_reseller', '>', 0)
+                    ->pluck('fee_reseller');
+            };
+            $vMargins = ($cid && $cid > 0)
+                ? \App\Models\Company::scoped($cid, $fetchVoucherMargins)
+                : $fetchVoucherMargins();
             if ($vMargins->isNotEmpty()) {
                 $voucherMinFee = (int) round((float) $vMargins->min());
                 $voucherMaxFee = (int) round((float) $vMargins->max());
@@ -521,13 +546,13 @@ class ResellerDepositPolicy
                 : 'Rp ' . number_format($voucherMinFee, 0, ',', '.') . ' – Rp ' . number_format($voucherMaxFee, 0, ',', '.'))
             : 'Sesuai profil voucher aktif';
 
-        // Komisi Affiliate Booking & Pasif Bulanan (dinamis dari AffiliateService)
+        // Komisi Affiliate Booking & Pasif Bulanan (dinamis dari AffiliateService per perusahaan)
         $affBooking = 35000;
         $affMonthly = 5000;
         $affUpline1 = 2000;
         $affUpline2 = 1000;
         try {
-            $aff = \App\Services\AffiliateService::getSettings();
+            $aff = \App\Services\AffiliateService::getSettings($cid);
             $affBooking = (int) round((float) ($aff['affiliate_commission_booking'] ?? 35000));
             $affMonthly = (int) round((float) ($aff['affiliate_commission_monthly'] ?? 5000));
             $affUpline1 = (int) round((float) ($aff['affiliate_commission_upline_1'] ?? 2000));
@@ -540,7 +565,7 @@ class ResellerDepositPolicy
         $affSummaryDesc = 'Komisi pasang baru + pasif bulanan; ajak tim dapat pasif Rp ' . number_format($affUpline1, 0, ',', '.') . ' & Rp ' . number_format($affUpline2, 0, ',', '.') . '/bln.';
 
         // Nomor WA Admin untuk CTA Upgrade Level
-        $rawPhone = (string) Setting::get('company_phone', '088976397034');
+        $rawPhone = (string) self::getSetting('company_phone', '088976397034', $cid);
         $cleanWa = preg_replace('/[^0-9]/', '', $rawPhone);
         if (str_starts_with($cleanWa, '0')) {
             $cleanWa = '62' . substr($cleanWa, 1);
@@ -761,11 +786,11 @@ class ResellerDepositPolicy
      *
      * @return array<string, mixed>
      */
-    public static function getVoucherPolicyNotice(): array
+    public static function getVoucherPolicyNotice(?int $companyId = null): array
     {
-        $enabled = (bool) ((int) Setting::get('partner_voucher_policy_enabled', '1'));
-        $title = trim((string) Setting::get('partner_voucher_policy_title', self::DEFAULT_VOUCHER_POLICY_TITLE));
-        $body = trim((string) Setting::get('partner_voucher_policy_body', self::getDefaultVoucherPolicyBody()));
+        $enabled = (bool) ((int) self::getSetting('partner_voucher_policy_enabled', '1', $companyId));
+        $title = trim((string) self::getSetting('partner_voucher_policy_title', self::DEFAULT_VOUCHER_POLICY_TITLE, $companyId));
+        $body = trim((string) self::getSetting('partner_voucher_policy_body', self::getDefaultVoucherPolicyBody(), $companyId));
 
         if ($title === '') {
             $title = self::DEFAULT_VOUCHER_POLICY_TITLE;
@@ -954,8 +979,8 @@ class ResellerDepositPolicy
                 'email' => $companyEmail,
                 'website' => $companyWebsite,
                 'logo_url' => $companyLogoUrl,
-                'signer_name' => trim((string) Setting::get('company_director_name', 'Manajemen ' . $companyName)),
-                'signer_title' => trim((string) Setting::get('company_director_title', 'Pimpinan Operasional & Kemitraan')),
+                'signer_name' => trim((string) self::getSetting('company_director_name', 'Manajemen ' . $companyName, $isBranch ? $company->id : null)),
+                'signer_title' => trim((string) self::getSetting('company_director_title', 'Pimpinan Operasional & Kemitraan', $isBranch ? $company->id : null)),
             ],
         ];
     }

@@ -129,7 +129,7 @@ Route::middleware(['auth'])->group(function () {
     })->name('switch-portal.staff');
 
     // Client Area (Reseller)
-    Route::middleware(['role:reseller|biller|customer|admin|super admin|superadmin'])->prefix('client-area')->name('client-area.')->group(function () {
+    Route::middleware(['company_module:resellers', 'role:reseller|biller|customer|admin|super admin|superadmin'])->prefix('client-area')->name('client-area.')->group(function () {
         Route::get('/dashboard', [\App\Http\Controllers\ResellerClientController::class, 'dashboard'])->name('dashboard');
         Route::get('/billing', [\App\Http\Controllers\ResellerClientController::class, 'billing'])->name('billing');
         Route::get('/biller', [\App\Http\Controllers\ResellerClientController::class, 'biller'])->name('biller');
@@ -144,7 +144,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // Customer Area (Pelanggan)
-    Route::middleware(['role:customer|pelanggan|reseller|biller|admin|super admin|superadmin|super-admin|dispatcher|auditor|management'])->prefix('my')->name('customer-area.')->group(function () {
+    Route::middleware(['company_module:customer_portal', 'role:customer|pelanggan|reseller|biller|admin|super admin|superadmin|super-admin|dispatcher|auditor|management'])->prefix('my')->name('customer-area.')->group(function () {
         Route::get('/dashboard', [\App\Http\Controllers\CustomerAreaController::class, 'dashboard'])->name('dashboard');
         Route::get('/billing', [\App\Http\Controllers\CustomerAreaController::class, 'billing'])->name('billing');
         Route::get('/billing/{invoice}/print', [\App\Http\Controllers\CustomerAreaController::class, 'printInvoice'])->whereNumber('invoice')->name('billing.print');
@@ -1009,13 +1009,15 @@ Route::middleware(['auth'])->group(function () {
         })->name('settings.api.token');
     });
 
-    Route::middleware(['role_or_permission:admin|super admin|superadmin|menu_settings_roles|menu_data_masking|menu_settings_resellers'])->group(function () {
+    Route::middleware(['role_or_permission:admin|super admin|superadmin|menu_settings_roles|menu_data_masking'])->group(function () {
         // Privasi Data & Masking Omset (juga dicek isHoldingSuperAdmin di controller)
         Route::get('/settings/data-masking', [\App\Http\Controllers\DataMaskingController::class, 'index'])->name('settings.data-masking.index');
         Route::post('/settings/data-masking', [\App\Http\Controllers\DataMaskingController::class, 'update'])->name('settings.data-masking.update');
         Route::post('/settings/data-masking/simulate', [\App\Http\Controllers\DataMaskingController::class, 'simulate'])->name('settings.data-masking.simulate');
         Route::post('/settings/data-masking/toggle-preview', [\App\Http\Controllers\DataMaskingController::class, 'togglePreview'])->name('settings.data-masking.toggle-preview');
+    });
 
+    Route::middleware(['company_module:resellers', 'role_or_permission:admin|super admin|superadmin|menu_settings_roles|menu_settings_resellers'])->group(function () {
         Route::get('/settings/resellers', [\App\Http\Controllers\ResellerSettingController::class, 'index'])->name('settings.resellers.index');
         Route::post('/settings/resellers/save-registration-settings', [\App\Http\Controllers\ResellerSettingController::class, 'saveRegistrationSettings'])->name('settings.resellers.save-registration-settings');
         Route::post('/settings/resellers/{reseller}/approve', [\App\Http\Controllers\ResellerSettingController::class, 'approveReseller'])->name('settings.resellers.approve');
@@ -1124,7 +1126,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Portal Khusus Mitra Afiliasi & Sales ────────────────────
-    Route::middleware(\App\Http\Middleware\EnsureAffiliatePortalAccess::class)->prefix('affiliate')->name('affiliate.')->group(function () {
+    Route::middleware(['company_module:affiliates', \App\Http\Middleware\EnsureAffiliatePortalAccess::class])->prefix('affiliate')->name('affiliate.')->group(function () {
         Route::get('/dashboard', [\App\Http\Controllers\AffiliatePortalController::class, 'dashboard'])->name('dashboard');
         Route::get('/booking/create', [CustomerController::class, 'create'])->name('booking.create');
         Route::post('/booking', [CustomerController::class, 'store'])->name('booking.store');
@@ -1133,7 +1135,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Manajemen Afiliasi & Pengaturan Komisi (Admin) ─────────
-    Route::middleware(['permission:menu_marketing_affiliates|menu_affiliate_settings|affiliate_tab_settings|menu_affiliate_diagram|affiliate_tab_diagram|menu_affiliate_agents|affiliate_tab_affiliates|menu_affiliate_commissions|affiliate_tab_commissions|menu_affiliate_withdrawals|affiliate_tab_withdrawals'])->prefix('marketing/affiliates')->name('admin.affiliates.')->group(function () {
+    Route::middleware(['company_module:affiliates', 'permission:menu_marketing_affiliates|menu_affiliate_settings|affiliate_tab_settings|menu_affiliate_diagram|affiliate_tab_diagram|menu_affiliate_agents|affiliate_tab_affiliates|menu_affiliate_commissions|affiliate_tab_commissions|menu_affiliate_withdrawals|affiliate_tab_withdrawals'])->prefix('marketing/affiliates')->name('admin.affiliates.')->group(function () {
         Route::get('/', [\App\Http\Controllers\Admin\AffiliateManagementController::class, 'index'])->name('index');
         Route::post('/settings', [\App\Http\Controllers\Admin\AffiliateManagementController::class, 'saveSettings'])->name('settings');
         Route::post('/store', [\App\Http\Controllers\Admin\AffiliateManagementController::class, 'storeAffiliate'])->name('store');

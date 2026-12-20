@@ -872,23 +872,30 @@ const FEATURE_MODULE_REQUIREMENTS = {
     dashboard_tickets_enabled: 'tickets',
     dashboard_finance_enabled: 'billing',
     dashboard_attendance_enabled: 'attendance',
+    affiliate_customer_booking_enabled: ['affiliates', 'customer_portal'],
 };
 
-function isFeatureLockedByModule(targetForm, featureKey) {
+function normalizeRequiredModules(featureKey) {
     const reqMod = FEATURE_MODULE_REQUIREMENTS[featureKey];
-    if (!reqMod) return false;
-    return !(targetForm?.allowed_modules || []).includes(reqMod);
+    if (!reqMod) return [];
+    return Array.isArray(reqMod) ? reqMod : [reqMod];
+}
+
+function isFeatureLockedByModule(targetForm, featureKey) {
+    const reqMods = normalizeRequiredModules(featureKey);
+    if (reqMods.length === 0) return false;
+    const activeMods = targetForm?.allowed_modules || [];
+    return reqMods.some((mod) => !activeMods.includes(mod));
 }
 
 function getRequiredModuleName(featureKey) {
-    const reqMod = FEATURE_MODULE_REQUIREMENTS[featureKey];
-    return reqMod ? getModuleName(reqMod) : '';
+    return normalizeRequiredModules(featureKey).map(getModuleName).join(' & ');
 }
 
 function syncDependentFeatures(targetForm) {
     if (!targetForm || !targetForm.features) return;
-    Object.entries(FEATURE_MODULE_REQUIREMENTS).forEach(([featKey, modKey]) => {
-        if (!(targetForm.allowed_modules || []).includes(modKey)) {
+    Object.keys(FEATURE_MODULE_REQUIREMENTS).forEach((featKey) => {
+        if (isFeatureLockedByModule(targetForm, featKey)) {
             targetForm.features[featKey] = false;
         }
     });

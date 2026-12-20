@@ -65,11 +65,22 @@ class ResellerClientController extends Controller
         ]);
     }
 
+    private function resolvePortalCompanyId(?Reseller $reseller, $user = null): int
+    {
+        return (int) ($reseller?->company_id ?: ($user?->company_id ?: \App\Models\Role::resolveActiveCompanyId()));
+    }
+
+    private function resolvePortalCompany(?Reseller $reseller, $user = null): ?\App\Models\Company
+    {
+        return \App\Models\Company::findSafe($this->resolvePortalCompanyId($reseller, $user));
+    }
+
     private function resolveOverrideFee(Reseller $reseller): float
     {
+        $companyId = $this->resolvePortalCompanyId($reseller);
         return $reseller->override_fee !== null
             ? (float) $reseller->override_fee
-            : (float) Setting::get('master_reseller_override_fee', 500);
+            : (float) Setting::forCompany($companyId, 'master_reseller_override_fee', 500);
     }
 
     /**
@@ -77,15 +88,15 @@ class ResellerClientController extends Controller
      * Default 'potong_paket': fee reseller (mis. Rp 2.500) dipotong langsung dari harga paket,
      * sehingga pelanggan membayar tepat sesuai tagihan tanpa tambahan biaya admin.
      */
-    private function resolveBillerFeeConfig(): array
+    private function resolveBillerFeeConfig(?int $companyId = null): array
     {
-        $mode = (string) Setting::get('biller_fee_mode', 'potong_paket');
+        $mode = (string) Setting::forCompany($companyId, 'biller_fee_mode', 'potong_paket');
         if (!in_array($mode, ['potong_paket', 'tambah_admin'], true)) {
             $mode = 'potong_paket';
         }
 
-        $defaultPackageFee = max(0, (int) Setting::get('biller_default_package_fee', 2500));
-        $configuredAdminFee = max(0, (int) Setting::get('biller_admin_fee', 2500));
+        $defaultPackageFee = max(0, (int) Setting::forCompany($companyId, 'biller_default_package_fee', 2500));
+        $configuredAdminFee = max(0, (int) Setting::forCompany($companyId, 'biller_admin_fee', 2500));
 
         return [
             'mode' => $mode,
@@ -435,10 +446,15 @@ class ResellerClientController extends Controller
             ];
         })->values()->all();
 
+        $resellerCompanyId = $this->resolvePortalCompanyId($reseller, $user);
+        $portalCompany = $this->resolvePortalCompany($reseller, $user);
+        $affiliatesAllowed = !$portalCompany || $portalCompany->is_holding || $portalCompany->hasModule('affiliates');
+        $vouchersAllowed = !$portalCompany || $portalCompany->is_holding || $portalCompany->hasModule('vouchers');
+
         $affiliateSummary = null;
-        if (AffiliateService::canAccessPortal($user)) {
+        if ($affiliatesAllowed && AffiliateService::canAccessPortal($user)) {
             $affiliateProfile = AffiliateService::ensureAffiliateProfile($user);
-            $affiliateSettings = AffiliateService::getSettings();
+            $affiliateSettings = AffiliateService::getSettings($resellerCompanyId);
             $bookedCustomersCount = Customer::where('sales_id', $user->id)->count();
             $activeAffiliateCustomersCount = Customer::where('sales_id', $user->id)
                 ->where('status', 'active')
@@ -461,19 +477,18 @@ class ResellerClientController extends Controller
             ];
         }
 
-        $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
-        $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit($resellerCompanyId);
+        $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit($resellerCompanyId);
         $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($reseller);
-        $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType);
-        $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig();
-        $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
+        $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType, $resellerCompanyId);
+        $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig($resellerCompanyId);
+        $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller, $resellerCompanyId);
         $maxDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMax($reseller);
         $topupPresets = \App\Support\ResellerDepositPolicy::getPresetAmounts($reseller->isMaster(), $minDeposit, $maxDeposit);
-        $resellerCompanyId = (int) ($reseller->company_id ?: ($user->company_id ?: 1));
 
-        $masterTransferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig();
-        $benefitBanner = \App\Support\ResellerDepositPolicy::getBenefitBannerConfig($reseller);
-        $voucherPolicyNotice = \App\Support\ResellerDepositPolicy::getVoucherPolicyNotice();
+        $masterTransferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig($resellerCompanyId);
+        $benefitBanner = \App\Support\ResellerDepositPolicy::getBenefitBannerConfig($reseller, $resellerCompanyId);
+        $voucherPolicyNotice = \App\Support\ResellerDepositPolicy::getVoucherPolicyNotice($resellerCompanyId);
         $loginNonce = (string) $request->session()->get('reseller_login_nonce', '');
         if ($loginNonce === '') {
             $loginNonce = (string) \Illuminate\Support\Str::uuid();
@@ -497,7 +512,7 @@ class ResellerClientController extends Controller
             'benefit_banner' => $benefitBanner,
             'voucher_policy_notice' => $voucherPolicyNotice,
             'official_credential' => $officialCredential,
-            'can_sell_vouchers' => $reseller->canSellVouchers(),
+            'can_sell_vouchers' => $reseller->canSellVouchers() && $vouchersAllowed,
             'can_pay_bills' => $reseller->canPayBills(),
             'affiliate_summary' => $affiliateSummary,
             'downlines' => $this->getDownlinesData($reseller),
@@ -600,17 +615,19 @@ class ResellerClientController extends Controller
             'total_count' => (int) ResellerTransaction::where('reseller_id', $reseller->id)->count(),
         ];
 
-        $masterTransferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig();
+        $resellerCompanyId = $this->resolvePortalCompanyId($reseller, $user);
+        $portalCompany = $this->resolvePortalCompany($reseller, $user);
+        $vouchersAllowed = !$portalCompany || $portalCompany->is_holding || $portalCompany->hasModule('vouchers');
+        $masterTransferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig($resellerCompanyId);
 
-        $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
-        $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit($resellerCompanyId);
+        $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit($resellerCompanyId);
         $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($reseller);
-        $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType);
-        $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig();
-        $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
+        $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType, $resellerCompanyId);
+        $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig($resellerCompanyId);
+        $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller, $resellerCompanyId);
         $maxDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMax($reseller);
         $topupPresets = \App\Support\ResellerDepositPolicy::getPresetAmounts($reseller->isMaster(), $minDeposit, $maxDeposit);
-        $resellerCompanyId = (int) ($reseller->company_id ?: ($user->company_id ?: 1));
 
         return Inertia::render('ClientArea/Billing', [
             'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
@@ -618,7 +635,7 @@ class ResellerClientController extends Controller
             'partner_type' => $partnerType,
             'partner_label' => $partnerLabel,
             'partner_types' => $partnerTypes,
-            'can_sell_vouchers' => $reseller->canSellVouchers(),
+            'can_sell_vouchers' => $reseller->canSellVouchers() && $vouchersAllowed,
             'can_pay_bills' => $reseller->canPayBills(),
             'downlines' => $this->getDownlinesData($reseller),
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
@@ -659,6 +676,11 @@ class ResellerClientController extends Controller
 
         if (!$reseller->canSellVouchers()) {
             return redirect()->back()->with('error', 'Layanan penjualan voucher hotspot belum dibuka untuk akun Anda.');
+        }
+
+        $portalCompany = $this->resolvePortalCompany($reseller, $user);
+        if ($portalCompany && !$portalCompany->is_holding && !$portalCompany->hasModule('vouchers')) {
+            return redirect()->back()->with('error', 'Modul Sistem Hotspot & Voucher belum diaktifkan untuk perusahaan Anda.');
         }
 
         $validated = $request->validate([
@@ -886,7 +908,10 @@ class ResellerClientController extends Controller
             ->where('status', 'verified')
             ->count();
 
-        $feeConfig = $this->resolveBillerFeeConfig();
+        $resellerCompanyId = $this->resolvePortalCompanyId($reseller, $user);
+        $portalCompany = $this->resolvePortalCompany($reseller, $user);
+        $vouchersAllowed = !$portalCompany || $portalCompany->is_holding || $portalCompany->hasModule('vouchers');
+        $feeConfig = $this->resolveBillerFeeConfig($resellerCompanyId);
 
         // Hitung total keuntungan tunai / fee reseller yang didapatkan reseller dari loket internet
         $totalFeeProfit = (float) \App\Models\Payment::with('customer.package')
@@ -901,15 +926,14 @@ class ResellerClientController extends Controller
                 return $this->resolvePackageResellerFee($p->customer, (float) $p->amount, $feeConfig);
             });
 
-        $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
-        $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
+        $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit($resellerCompanyId);
+        $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit($resellerCompanyId);
         $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($reseller);
-        $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType);
-        $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig();
-        $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
+        $partnerLabel = \App\Support\ResellerDepositPolicy::getLabel($partnerType, $resellerCompanyId);
+        $partnerTypes = \App\Support\ResellerDepositPolicy::getAllTypesConfig($resellerCompanyId);
+        $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller, $resellerCompanyId);
         $maxDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMax($reseller);
         $topupPresets = \App\Support\ResellerDepositPolicy::getPresetAmounts($reseller->isMaster(), $minDeposit, $maxDeposit);
-        $resellerCompanyId = (int) ($reseller->company_id ?: ($user->company_id ?: 1));
 
         return Inertia::render('ClientArea/Biller', [
             'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
@@ -917,13 +941,13 @@ class ResellerClientController extends Controller
             'partner_type' => $partnerType,
             'partner_label' => $partnerLabel,
             'partner_types' => $partnerTypes,
-            'can_sell_vouchers' => $reseller->canSellVouchers(),
+            'can_sell_vouchers' => $reseller->canSellVouchers() && $vouchersAllowed,
             'can_pay_bills' => $reseller->canPayBills(),
             'downlines' => $this->getDownlinesData($reseller),
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
             'total_transfer_fee' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'TRF-FEE-%')->sum('amount') : 0,
-            'master_transfer_fee_config' => \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig(),
+            'master_transfer_fee_config' => \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig($resellerCompanyId),
             'min_deposit' => $minDeposit,
             'max_deposit' => $maxDeposit,
             'reseller_min_deposit' => $resellerMinDeposit,
@@ -1132,7 +1156,7 @@ class ResellerClientController extends Controller
                 return back()->with('info', 'Tagihan ini sudah lunas.');
             }
 
-            $feeConfig = $this->resolveBillerFeeConfig();
+            $feeConfig = $this->resolveBillerFeeConfig($this->resolvePortalCompanyId($reseller, $user));
             $feeReseller = $this->resolvePackageResellerFee($customer, $invoiceRemaining, $feeConfig);
             $costToDeduct = max(0, $invoiceRemaining - $feeReseller);
 
@@ -1356,7 +1380,7 @@ class ResellerClientController extends Controller
             }
 
             // Hitung Fee Bonus Isi Saldo Master Biller (Subsidi Perusahaan — penerima terima utuh 100%, Master dapat bonus masuk saldo)
-            $transferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig();
+            $transferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig($this->resolvePortalCompanyId($lockedSender, $user));
             $transferFee = \App\Support\ResellerDepositPolicy::calculateMasterTransferFee($amount, $transferFeeConfig);
 
             // Catatan keamanan: JANGAN ubah $lockedTarget->parent_id secara diam-diam saat transfer P2P

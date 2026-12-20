@@ -514,8 +514,10 @@ class AffiliateManagementController extends Controller
     public function saveSettings(Request $request)
     {
         $this->authorizeAffiliatePermission('marketing_affiliates_manage');
-        if (!Auth::user()?->isSuperAdmin() && Role::resolveActiveCompanyId() > 1) {
-            abort(403, 'Hanya Super Admin Holding yang dapat mengubah pengaturan komisi afiliasi global.');
+        $activeCompanyId = Role::resolveActiveCompanyId();
+        $targetCompany = \App\Models\Company::findSafe($activeCompanyId);
+        if ($denial = \App\Models\Company::resolveAccessDenialMessage(Auth::user(), $targetCompany, 'affiliates')) {
+            abort(403, $denial);
         }
 
         $validated = $request->validate([
@@ -535,7 +537,7 @@ class AffiliateManagementController extends Controller
             'affiliate_payout_day.integer' => 'Tanggal pencairan harus berupa angka 1 s/d 31.',
         ]);
 
-        AffiliateService::saveSettings($validated);
+        AffiliateService::saveSettings($validated, $activeCompanyId);
 
         return back()->with('success', 'Pengaturan Komisi Sales & Afiliasi berhasil disimpan!');
     }

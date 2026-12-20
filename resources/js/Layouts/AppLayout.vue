@@ -1337,6 +1337,7 @@ const menuItems = [
         icon: 'gift',
         label: 'Marketing Afiliasi',
         theme: 'orange',
+        module: 'affiliates',
         active: (url) => (url || '').startsWith('/marketing/affiliates'),
         permission: [
             'menu_marketing_affiliates',
@@ -1360,6 +1361,7 @@ const menuItems = [
         icon: 'sparkles',
         label: 'Portal Mitra Saya',
         theme: 'orange',
+        module: 'affiliates',
         active: (url) => (url || '').startsWith('/affiliate'),
         permission: ['menu_affiliate_portal', 'menu_marketing_affiliates_portal', 'affiliate_portal'],
     },

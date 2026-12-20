@@ -854,6 +854,10 @@ const canPayBills = computed(() => {
 });
 
 const canAccessAffiliate = computed(() => {
+    const company = page.props.current_company;
+    if (company && !company.is_holding && Array.isArray(company.allowed_modules) && !company.allowed_modules.includes('affiliates')) {
+        return false;
+    }
     if (isAdmin.value) return true;
     const role = String(page.props.auth?.user?.role || '').toLowerCase();
     const roles = (page.props.auth?.user?.roles || []).map((r) => String(typeof r === 'string' ? r : (r?.name || '')).toLowerCase());

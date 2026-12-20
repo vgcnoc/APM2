@@ -218,53 +218,47 @@ class AffiliateService
     /**
      * Ambil pengaturan komisi sales & afiliasi bertingkat.
      */
-    public static function getSettings(): array
+    public static function getSettings(?int $companyId = null): array
     {
         return [
-            'affiliate_commission_booking' => (float) Setting::get('affiliate_commission_booking', 35000),
-            'affiliate_commission_monthly' => (float) Setting::get('affiliate_commission_monthly', 5000),
-            'affiliate_commission_upline_1' => (float) Setting::get('affiliate_commission_upline_1', 2000),
-            'affiliate_commission_upline_2' => (float) Setting::get('affiliate_commission_upline_2', 1000),
-            'affiliate_min_withdraw' => (float) Setting::get('affiliate_min_withdraw', 50000),
-            'affiliate_auto_approve' => Setting::get('affiliate_auto_approve', '1') === '1',
-            'affiliate_contract_min_months' => (int) Setting::get('affiliate_contract_min_months', 4),
-            'affiliate_payout_day' => (int) Setting::get('affiliate_payout_day', 15),
-            'invoice_issue_date' => (int) Setting::get('invoice_issue_date', 1),
-            'isolate_day' => (int) Setting::get('isolate_day', 12),
-            'billing_cycle' => Setting::get('billing_cycle', 'calendar'),
-            'billing_type' => Setting::get('billing_type', 'pascabayar'),
+            'affiliate_commission_booking' => (float) Setting::forCompany($companyId, 'affiliate_commission_booking', 35000),
+            'affiliate_commission_monthly' => (float) Setting::forCompany($companyId, 'affiliate_commission_monthly', 5000),
+            'affiliate_commission_upline_1' => (float) Setting::forCompany($companyId, 'affiliate_commission_upline_1', 2000),
+            'affiliate_commission_upline_2' => (float) Setting::forCompany($companyId, 'affiliate_commission_upline_2', 1000),
+            'affiliate_min_withdraw' => (float) Setting::forCompany($companyId, 'affiliate_min_withdraw', 50000),
+            'affiliate_auto_approve' => Setting::forCompany($companyId, 'affiliate_auto_approve', '1') === '1',
+            'affiliate_contract_min_months' => (int) Setting::forCompany($companyId, 'affiliate_contract_min_months', 4),
+            'affiliate_payout_day' => (int) Setting::forCompany($companyId, 'affiliate_payout_day', 15),
+            'invoice_issue_date' => (int) Setting::forCompany($companyId, 'invoice_issue_date', 1),
+            'isolate_day' => (int) Setting::forCompany($companyId, 'isolate_day', 12),
+            'billing_cycle' => Setting::forCompany($companyId, 'billing_cycle', 'calendar'),
+            'billing_type' => Setting::forCompany($companyId, 'billing_type', 'pascabayar'),
         ];
     }
 
     /**
-     * Simpan pengaturan komisi sales & afiliasi.
+     * Simpan pengaturan komisi sales & afiliasi per perusahaan.
      */
-    public static function saveSettings(array $data): void
+    public static function saveSettings(array $data, ?int $companyId = null): void
     {
-        if (isset($data['affiliate_commission_booking'])) {
-            Setting::set('affiliate_commission_booking', (string) $data['affiliate_commission_booking']);
-        }
-        if (isset($data['affiliate_commission_monthly'])) {
-            Setting::set('affiliate_commission_monthly', (string) $data['affiliate_commission_monthly']);
-        }
-        if (isset($data['affiliate_commission_upline_1'])) {
-            Setting::set('affiliate_commission_upline_1', (string) $data['affiliate_commission_upline_1']);
-        }
-        if (isset($data['affiliate_commission_upline_2'])) {
-            Setting::set('affiliate_commission_upline_2', (string) $data['affiliate_commission_upline_2']);
-        }
-        if (isset($data['affiliate_min_withdraw'])) {
-            Setting::set('affiliate_min_withdraw', (string) $data['affiliate_min_withdraw']);
+        $numericKeys = [
+            'affiliate_commission_booking',
+            'affiliate_commission_monthly',
+            'affiliate_commission_upline_1',
+            'affiliate_commission_upline_2',
+            'affiliate_min_withdraw',
+            'affiliate_contract_min_months',
+            'affiliate_payout_day',
+        ];
+        foreach ($numericKeys as $key) {
+            if (isset($data[$key])) {
+                Setting::setForCompany($companyId, $key, (string) $data[$key]);
+            }
         }
         if (isset($data['affiliate_auto_approve'])) {
-            Setting::set('affiliate_auto_approve', !empty($data['affiliate_auto_approve']) ? '1' : '0');
+            Setting::setForCompany($companyId, 'affiliate_auto_approve', !empty($data['affiliate_auto_approve']) ? '1' : '0');
         }
-        if (isset($data['affiliate_contract_min_months'])) {
-            Setting::set('affiliate_contract_min_months', (string) $data['affiliate_contract_min_months']);
-        }
-        if (isset($data['affiliate_payout_day'])) {
-            Setting::set('affiliate_payout_day', (string) $data['affiliate_payout_day']);
-        }
+        Setting::clearCache();
     }
 
     /**
@@ -401,7 +395,7 @@ class AffiliateService
             return null;
         }
 
-        $settings = self::getSettings();
+        $settings = self::getSettings($customer->company_id ?: ($user->company_id ?: null));
         $amount = (float) $settings['affiliate_commission_booking'];
 
         // Jika karyawan memiliki custom fee booking di user atau MasterFee
@@ -513,7 +507,7 @@ class AffiliateService
         $diffInDays = (int) $startDate->diffInDays($endDate);
         $diffInMonths = (int) $startDate->diffInMonths($endDate);
 
-        $settings = self::getSettings();
+        $settings = self::getSettings($customer->company_id ?: null);
         $minContractMonths = (int) ($settings['affiliate_contract_min_months'] ?? 4);
 
         // Jika masa aktif >= batas bulan kontrak, maka bebas pinalti
@@ -884,7 +878,7 @@ class AffiliateService
             return [];
         }
 
-        $settings = self::getSettings();
+        $settings = self::getSettings($customer->company_id ?: ($invoice->company_id ?: null));
         $commissions = [];
 
         DB::transaction(function () use ($invoice, $customer, $directUser, $directAffiliate, $settings, &$commissions) {
@@ -1174,7 +1168,7 @@ class AffiliateService
             throw new \Exception('Akun afiliasi Anda sedang tidak aktif atau ditangguhkan sehingga tidak dapat melakukan penarikan dana.');
         }
 
-        $settings = self::getSettings();
+        $settings = self::getSettings($user->company_id ?: null);
         $payoutDay = max(1, min(31, (int) ($settings['affiliate_payout_day'] ?? 15)));
         $minWithdraw = $settings['affiliate_min_withdraw'];
 

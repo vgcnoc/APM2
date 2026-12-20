@@ -141,6 +141,18 @@ class Company extends Model
     }
 
     /**
+     * Ambil instance perusahaan milik user secara aman (tahan jika tabel companies belum ada di test).
+     */
+    public static function forUser(?User $user): ?self
+    {
+        if (!$user || empty($user->company_id)) {
+            return null;
+        }
+
+        return self::findSafe((int) $user->company_id);
+    }
+
+    /**
      * Jalankan eksekusi query / fungsi dalam lingkup company tertentu secara terisolasi
      */
     public static function scoped(int $companyId, callable $callback)
@@ -176,6 +188,7 @@ class Company extends Model
         'dashboard_ftth_enabled',
         'dashboard_tickets_enabled',
         'dashboard_attendance_enabled',
+        'affiliate_customer_booking_enabled',
         'mitra_self_manage_features',
     ];
 
@@ -264,6 +277,12 @@ class Company extends Model
                 'key' => 'dashboard_attendance_enabled',
                 'label' => 'Dashboard: Widget Presensi & Evaluasi Absen',
                 'desc' => 'Tampilkan widget presensi staf & evaluasi kedisiplinan pada Dashboard (membutuhkan modul Absensi).',
+                'default' => true,
+            ],
+            [
+                'key' => 'affiliate_customer_booking_enabled',
+                'label' => 'Afiliasi & Booking Pelanggan dari Portal Pelanggan (/my)',
+                'desc' => 'Izinkan pelanggan merekomendasikan pemasangan baru dan mendapat komisi di Portal Pelanggan (butuh modul Afiliasi & Portal Pelanggan).',
                 'default' => true,
             ],
             [
@@ -475,10 +494,36 @@ class Company extends Model
 
         if (empty($this->allowed_modules)) {
             // Default modul dasar jika belum diset khusus
-            return in_array($module, ['billing', 'customers', 'tickets']);
+            return in_array($module, ['billing', 'customers', 'tickets', 'customer_portal']);
         }
 
         return in_array($module, $this->allowed_modules);
+    }
+
+    /**
+     * Evaluasi tunggal kelayakan akses perusahaan mitra (status aktif + izin modul).
+     * Mengembalikan pesan penolakan jika diblokir, atau null jika diizinkan.
+     */
+    public static function resolveAccessDenialMessage(?User $user, ?self $company, ?string $module = null): ?string
+    {
+        if ($user && method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
+            return null;
+        }
+
+        if (!$company || $company->is_holding) {
+            return null;
+        }
+
+        if (!$company->isOperational()) {
+            $statusLabel = $company->status === 'suspended' ? 'ditangguhkan (Suspend)' : 'dinonaktifkan';
+            return "Akses perusahaan mitra ({$company->name}) sedang {$statusLabel}. Silakan hubungi Holding Pusat.";
+        }
+
+        if ($module !== null && !$company->hasModule($module)) {
+            return "Akses modul '{$module}' belum diaktifkan oleh Administrator Holding untuk perusahaan Anda.";
+        }
+
+        return null;
     }
 
     /**
@@ -515,6 +560,9 @@ class Company extends Model
             return false;
         }
         if ($feature === 'dashboard_attendance_enabled' && !$this->hasModule('attendance')) {
+            return false;
+        }
+        if ($feature === 'affiliate_customer_booking_enabled' && (!$this->hasModule('affiliates') || !$this->hasModule('customer_portal'))) {
             return false;
         }
 
