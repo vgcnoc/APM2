@@ -855,9 +855,16 @@
 
                                 <!-- Mini Live Preview 4 Level -->
                                 <div class="p-3 rounded-xl bg-white/90 border border-indigo-200/70 space-y-2">
-                                    <div class="flex items-center justify-between text-[10.5px] font-extrabold uppercase tracking-wider text-indigo-700">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-extrabold uppercase tracking-wider text-indigo-700">
                                         <span>Pratinjau Live Data Banner (Auto-Update)</span>
-                                        <span class="font-mono text-slate-500">4 Jenjang Akun</span>
+                                        <button
+                                            type="button"
+                                            @click="handleDownloadAdminPoster"
+                                            class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10.5px] font-extrabold normal-case tracking-normal shadow-2xs transition cursor-pointer inline-flex items-center gap-1.5"
+                                        >
+                                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                            <span>Download Poster 4 Level (PNG)</span>
+                                        </button>
                                     </div>
                                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
                                         <div class="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
@@ -2563,6 +2570,7 @@
 import { ref, computed, watch } from 'vue';
 import { useForm, router, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { downloadAllTiersPoster } from '@/Utils/partnerBenefitPoster';
 import Swal from 'sweetalert2';
 
 function debounce(func, wait) {
@@ -2791,6 +2799,78 @@ const simulateMasterTransferFee = (amount) => {
     const maxCap = Math.max(0, Number(settingsForm.master_transfer_fee_max || 0));
     if (maxCap > 0) fee = Math.min(fee, maxCap);
     return Math.max(0, Math.min(fee, amt));
+};
+
+const handleDownloadAdminPoster = () => {
+    const billerFee = Number(settingsForm.biller_fee_mode === 'potong_paket' ? settingsForm.biller_default_package_fee : settingsForm.biller_admin_fee) || 0;
+    const billerFeeText = `Rp ${formatRupiah(billerFee)} / tagihan`;
+    const billerFeeDesc = settingsForm.biller_fee_mode === 'potong_paket'
+        ? 'Dipotong dari harga paket (pelanggan bayar pas Rp 0 admin).'
+        : 'Biaya admin tunai tambahan di loket dari pelanggan.';
+
+    const masterP2pLabel = settingsForm.master_transfer_fee_enabled
+        ? (settingsForm.master_transfer_fee_mode === 'fixed'
+            ? `+Rp ${formatRupiah(settingsForm.master_transfer_fee_fixed)}/Transfer`
+            : `+${settingsForm.master_transfer_fee_percent}%`)
+        : 'Transfer P2P Instan';
+
+    const tiers = [
+        {
+            type: 'reseller',
+            rank: 1,
+            label: settingsForm.partner_label_reseller || 'Reseller Voucher',
+            min_deposit_formatted: `Rp ${formatRupiah(settingsForm.reseller_min_deposit)}`,
+            accent: 'emerald',
+            highlights: [
+                { key: 'voucher', title: 'Keuntungan Voucher', value: 'Margin Langsung', desc: 'Harga modal lebih murah dari harga jual; untung langsung di tangan.' },
+                { key: 'branding', title: 'Cetak & Branding', value: 'Nama Konter Sendiri', desc: 'Generate voucher instan, cetak struk thermal/PDF, atau kirim WA.' },
+                { key: 'affiliate', title: 'Bonus Affiliate', value: 'Komisi + Pasif/Bln', desc: 'Raih komisi pasang baru & penghasilan pasif bulanan.' },
+            ],
+        },
+        {
+            type: 'biller',
+            rank: 2,
+            label: settingsForm.partner_label_biller || 'Loket Biller',
+            min_deposit_formatted: `Rp ${formatRupiah(settingsForm.biller_regular_min_deposit)}`,
+            accent: 'sky',
+            highlights: [
+                { key: 'biller_fee', title: 'Fee Tagihan Bulanan', value: billerFeeText, desc: billerFeeDesc },
+                { key: 'realtime', title: 'Buka Isolir Otomatis', value: 'Real-Time & Struk WA', desc: 'Invoice lunas otomatis & koneksi pelanggan langsung aktif.' },
+                { key: 'affiliate', title: 'Bonus Affiliate', value: 'Komisi + Pasif/Bln', desc: 'Tambahan penghasilan dari booking pelanggan internet baru.' },
+            ],
+        },
+        {
+            type: 'biller_reseller',
+            rank: 3,
+            label: settingsForm.partner_label_biller_reseller || 'Biller + Reseller',
+            min_deposit_formatted: `Rp ${formatRupiah(settingsForm.biller_reseller_min_deposit)}`,
+            accent: 'indigo',
+            highlights: [
+                { key: 'biller_fee', title: 'Fee Tagihan Bulanan', value: billerFeeText, desc: billerFeeDesc },
+                { key: 'voucher', title: 'Margin Voucher', value: '2 Layanan 1 Saldo', desc: 'Jual voucher hotspot eceran & terima pembayaran tagihan sekaligus.' },
+                { key: 'affiliate', title: 'Bonus Affiliate', value: 'Komisi + Pasif/Bln', desc: 'Komisi pasang baru & pasif bulanan dari program affiliate.' },
+            ],
+        },
+        {
+            type: 'master_biller',
+            rank: 4,
+            label: settingsForm.partner_label_master_biller || 'Master Biller',
+            min_deposit_formatted: `Rp ${formatRupiah(settingsForm.biller_min_deposit)}`,
+            accent: 'amber',
+            highlights: [
+                { key: 'p2p_fee', title: 'Fee Isi Saldo P2P', value: masterP2pLabel, desc: 'Subsidi perusahaan otomatis masuk saldo saat isi saldo ke level bawah.' },
+                { key: 'royalty', title: 'Royalti Downline', value: 'Royalti Pasif/Tagihan', desc: 'Masuk otomatis setiap loket binaan melunasi tagihan pelanggan.' },
+                { key: 'all', title: 'Semua Fitur Aktif', value: billerFeeText, desc: 'Loket tagihan + voucher + jaringan distribusi + affiliate.' },
+            ],
+        },
+    ];
+
+    downloadAllTiersPoster({
+        tiers,
+        brandName: 'VIRUZS GLOBAL CONNECTION',
+        promoText: settingsForm.partner_benefit_banner_promo || '',
+        contactWa: props.settings?.company_phone || '',
+    });
 };
 
 const getPartnerBadgeClass = (res) => {
