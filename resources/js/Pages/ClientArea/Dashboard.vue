@@ -2789,24 +2789,8 @@
                         </div>
                     </div>
 
-                    <!-- Clean Footer with Snooze & Close Controls -->
-                    <div class="px-5 py-3.5 sm:px-6 bg-white dark:bg-slate-900 border-t border-slate-200/85 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button
-                                type="button"
-                                @click="snoozeVoucherPolicyModal(7)"
-                                class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 transition cursor-pointer"
-                            >
-                                Ingatkan 7 hari lagi
-                            </button>
-                            <button
-                                type="button"
-                                @click="snoozeVoucherPolicyModal(30)"
-                                class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30 transition cursor-pointer"
-                            >
-                                Ingatkan 30 hari lagi
-                            </button>
-                        </div>
+                    <!-- Clean Footer -->
+                    <div class="px-5 py-3.5 sm:px-6 bg-white dark:bg-slate-900 border-t border-slate-200/85 dark:border-slate-800 flex items-center justify-end gap-2.5 shrink-0">
                         <button
                             type="button"
                             @click="dismissVoucherPolicyForSession"
@@ -3057,16 +3041,6 @@ const toggleBenefitBanner = () => {
 // ── Pengumuman Resmi Kebijakan Voucher & Popup Pasca-Login ─────
 const showVoucherPolicyModal = ref(false);
 
-const getVoucherPolicyHash = () => {
-    const raw = `${props.voucher_policy_notice?.title || ''}|${props.voucher_policy_notice?.body || ''}`;
-    let hash = 0;
-    for (let i = 0; i < raw.length; i++) {
-        hash = ((hash << 5) - hash) + raw.charCodeAt(i);
-        hash |= 0;
-    }
-    return String(hash);
-};
-
 const getPolicyStorageSuffix = () => {
     const uid = page.props?.auth?.user?.id || props.reseller?.id || 'guest';
     return String(uid);
@@ -3082,28 +3056,6 @@ const dismissVoucherPolicyForSession = () => {
         const nonce = props.voucher_policy_notice?.login_nonce || 'session';
         window.sessionStorage.setItem(`vizbill_voucher_policy_seen_${getPolicyStorageSuffix()}`, nonce);
     }
-};
-
-const snoozeVoucherPolicyModal = (days) => {
-    showVoucherPolicyModal.value = false;
-    if (typeof window !== 'undefined') {
-        const suffix = getPolicyStorageSuffix();
-        const nonce = props.voucher_policy_notice?.login_nonce || 'session';
-        const until = Date.now() + Number(days) * 24 * 60 * 60 * 1000;
-        window.sessionStorage.setItem(`vizbill_voucher_policy_seen_${suffix}`, nonce);
-        window.localStorage.setItem(`vizbill_voucher_policy_snooze_${suffix}`, JSON.stringify({
-            until,
-            hash: getVoucherPolicyHash(),
-        }));
-    }
-    Swal.fire({
-        toast: true,
-        position: 'top-end',
-        icon: 'info',
-        title: `Pengumuman akan diingatkan kembali dalam ${days} hari.`,
-        showConfirmButton: false,
-        timer: 2600,
-    });
 };
 
 const higherBenefitTiers = computed(() => {
@@ -3136,18 +3088,6 @@ onMounted(() => {
     if (!props.voucher_policy_notice?.enabled || typeof window === 'undefined') return;
     const suffix = getPolicyStorageSuffix();
     const nonce = props.voucher_policy_notice?.login_nonce || 'session';
-    const currentHash = getVoucherPolicyHash();
-
-    // Cek snooze 7/30 hari (otomatis reset jika Admin mengubah isi pengumuman)
-    try {
-        const rawSnooze = window.localStorage.getItem(`vizbill_voucher_policy_snooze_${suffix}`);
-        if (rawSnooze) {
-            const parsed = JSON.parse(rawSnooze);
-            if (parsed && Number(parsed.until) > Date.now() && parsed.hash === currentHash) {
-                return;
-            }
-        }
-    } catch (e) {}
 
     // Cek apakah sudah ditutup di sesi login saat ini
     const seenNonce = window.sessionStorage.getItem(`vizbill_voucher_policy_seen_${suffix}`);
