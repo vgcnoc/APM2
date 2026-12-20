@@ -905,6 +905,61 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Pengumuman Resmi Kebijakan Voucher Mitra (Biller & Reseller) -->
+                        <div class="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-rose-50/50 via-white to-amber-50/50 border border-amber-200/90 space-y-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="text-xs font-extrabold uppercase tracking-wider text-amber-950">
+                                            📢 Pengumuman Resmi Kebijakan Voucher (Portal Reseller / Biller)
+                                        </span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-200">
+                                            Info Resmi Mitra
+                                        </span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                                        Menampilkan kolom informasi kebijakan resmi mengenai voucher yang sudah digunakan saat kendala pemadaman listrik atau gangguan massal (putus jalur utama / sistem) di akun Reseller &amp; Biller.
+                                    </p>
+                                </div>
+                                <label class="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border cursor-pointer shrink-0 transition"
+                                    :class="settingsForm.partner_voucher_policy_enabled ? 'bg-amber-100/80 border-amber-400 text-amber-950' : 'bg-slate-100 border-slate-200 text-slate-500'">
+                                    <input
+                                        type="checkbox"
+                                        v-model="settingsForm.partner_voucher_policy_enabled"
+                                        class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer"
+                                    />
+                                    <span class="text-xs font-extrabold">{{ settingsForm.partner_voucher_policy_enabled ? 'Pengumuman Tampil' : 'Disembunyikan' }}</span>
+                                </label>
+                            </div>
+
+                            <div v-if="settingsForm.partner_voucher_policy_enabled" class="space-y-3">
+                                <div>
+                                    <label for="partner_voucher_policy_title" class="block text-xs font-extrabold uppercase tracking-wider text-amber-950 mb-1.5">
+                                        Judul Pengumuman
+                                    </label>
+                                    <input
+                                        id="partner_voucher_policy_title"
+                                        type="text"
+                                        v-model="settingsForm.partner_voucher_policy_title"
+                                        maxlength="160"
+                                        class="w-full px-3.5 py-2.5 bg-white border border-amber-200 rounded-xl text-xs font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label for="partner_voucher_policy_body" class="block text-xs font-extrabold uppercase tracking-wider text-amber-950 mb-1.5">
+                                        Isi Pengumuman (Gunakan awalan <code>• </code> untuk poin rincian)
+                                    </label>
+                                    <textarea
+                                        id="partner_voucher_policy_body"
+                                        v-model="settingsForm.partner_voucher_policy_body"
+                                        rows="6"
+                                        maxlength="3000"
+                                        class="w-full px-3.5 py-2.5 bg-white border border-amber-200 rounded-xl text-xs text-slate-700 leading-relaxed focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                                    ></textarea>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Section 3: Kebijakan Persetujuan (Approve) Admin -->
@@ -2764,6 +2819,9 @@ const settingsForm = useForm({
     master_transfer_fee_max: Number(props.settings?.master_transfer_fee_max ?? 0),
     partner_benefit_banner_enabled: Boolean(props.settings?.partner_benefit_banner_enabled ?? true),
     partner_benefit_banner_promo: props.settings?.partner_benefit_banner_promo ?? '',
+    partner_voucher_policy_enabled: Boolean(props.settings?.partner_voucher_policy_enabled ?? true),
+    partner_voucher_policy_title: props.settings?.partner_voucher_policy_title ?? 'Kebijakan Resmi Layanan & Garansi Voucher Hotspot',
+    partner_voucher_policy_body: props.settings?.partner_voucher_policy_body ?? '',
     reseller_registration_require_approval: props.settings?.reseller_registration_require_approval ?? true,
     reseller_registration_terms: syncTermsNominalText(
         props.settings?.reseller_registration_terms,

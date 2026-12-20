@@ -95,6 +95,100 @@
                 </button>
             </div>
 
+            <!-- PENGUMUMAN RESMI: KEBIJAKAN LAYANAN & GARANSI VOUCHER (Kolom Info Elegan) -->
+            <div
+                v-if="voucher_policy_notice?.enabled"
+                class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-amber-50/75 via-white to-rose-50/45 dark:from-slate-900 dark:via-slate-900/95 dark:to-amber-950/25 border border-amber-200/90 dark:border-amber-500/30 shadow-xs transition-all"
+            >
+                <div class="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500"></div>
+                <div class="p-4 sm:p-5 space-y-3.5">
+                    <!-- Header -->
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-start sm:items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-sm shadow-amber-500/25 shrink-0">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap mb-0.5">
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300/70 dark:border-amber-500/35">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                                        Pengumuman Resmi
+                                    </span>
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30">
+                                        Kebijakan Voucher
+                                    </span>
+                                </div>
+                                <h3 class="text-sm sm:text-[15px] font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug">
+                                    {{ voucher_policy_notice.title }}
+                                </h3>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                @click="copyVoucherPolicyNotice"
+                                class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-amber-100/80 hover:bg-amber-200/80 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 text-amber-900 dark:text-amber-300 border border-amber-300/70 dark:border-amber-500/30 transition cursor-pointer inline-flex items-center gap-1.5"
+                                title="Salin teks pengumuman resmi untuk dibagikan ke pelanggan"
+                            >
+                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                <span>Salin Info</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="toggleVoucherPolicyNotice"
+                                class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-white/80 hover:bg-white dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 transition cursor-pointer inline-flex items-center gap-1.5"
+                            >
+                                <span>{{ voucherPolicyCollapsed ? 'Baca Detail' : 'Ringkas' }}</span>
+                                <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="voucherPolicyCollapsed ? '' : 'rotate-180'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 9l-7 7-7-7"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Body -->
+                    <div v-if="!voucherPolicyCollapsed" class="space-y-3 pt-1 border-t border-amber-200/60 dark:border-slate-800">
+                        <div class="space-y-2 text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                            <p
+                                v-for="(para, pIdx) in voucherPolicyLeadParagraphs"
+                                :key="'lead-' + pIdx"
+                                :class="pIdx === 0 ? 'font-bold text-slate-900 dark:text-white' : ''"
+                            >
+                                {{ para }}
+                            </p>
+                        </div>
+
+                        <!-- Structured Exception Cards -->
+                        <div
+                            v-if="(voucher_policy_notice.bullets || []).length > 0"
+                            class="grid grid-cols-1 md:grid-cols-2 gap-2.5"
+                        >
+                            <div
+                                v-for="(bullet, bIdx) in voucher_policy_notice.bullets"
+                                :key="'bullet-' + bIdx"
+                                class="p-3 rounded-2xl bg-white/90 dark:bg-slate-800/75 border border-amber-200/80 dark:border-amber-500/25 flex items-start gap-2.5 shadow-2xs"
+                            >
+                                <div class="w-7 h-7 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                                    <svg v-if="bIdx === 0" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                                    <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                </div>
+                                <p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed font-medium">
+                                    {{ bullet }}
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Closing Advisory -->
+                        <p
+                            v-if="voucherPolicyClosingParagraph"
+                            class="text-[11.5px] sm:text-xs text-slate-600 dark:text-slate-400 leading-relaxed pt-1 flex items-start gap-2"
+                        >
+                            <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span>{{ voucherPolicyClosingParagraph }}</span>
+                        </p>
+                    </div>
+                </div>
+            </div>
+
             <!-- MASTER BILLER & DISTRIBUTOR HUB (Khusus Master Reseller) -->
             <div v-if="is_master" class="relative overflow-hidden bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 rounded-3xl border border-amber-400/25 shadow-2xl text-white">
                 <!-- Luminous Top Hairline & Ambient Glow -->
@@ -2037,6 +2131,17 @@
                         </button>
                     </div>
 
+                    <!-- POLICY REMINDER STRIP -->
+                    <div
+                        v-if="voucher_policy_notice?.enabled"
+                        class="px-5 py-2.5 bg-amber-50/90 dark:bg-amber-950/35 border-b border-amber-200/80 dark:border-amber-500/25 flex items-start gap-2 text-[11px] text-amber-950 dark:text-amber-200 leading-relaxed shrink-0"
+                    >
+                        <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span>
+                            <strong>Info Kebijakan Voucher:</strong> Voucher yang telah digunakan tidak dapat diganti/refund apabila terjadi pemadaman listrik maupun gangguan massal (putus jalur utama/sistem). Mohon sampaikan ke pelanggan sebelum transaksi.
+                        </span>
+                    </div>
+
                     <!-- TAB SELECTOR -->
                     <div class="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 px-6 pt-2.5 flex gap-2 shrink-0">
                         <button 
@@ -2637,6 +2742,10 @@ const props = defineProps({
         type: Object,
         default: null
     },
+    voucher_policy_notice: {
+        type: Object,
+        default: null
+    },
     override_fee_amount: {
         type: Number,
         default: 500
@@ -2765,6 +2874,54 @@ const toggleBenefitBanner = () => {
     benefitBannerCollapsed.value = !benefitBannerCollapsed.value;
     if (typeof window !== 'undefined') {
         window.localStorage.setItem('vizbill_partner_benefit_banner_collapsed', benefitBannerCollapsed.value ? '1' : '0');
+    }
+};
+
+// ── Pengumuman Resmi Kebijakan Voucher Mitra ───────────────────
+const voucherPolicyCollapsed = ref(
+    typeof window !== 'undefined' && window.localStorage.getItem('vizbill_voucher_policy_collapsed') === '1'
+);
+
+const toggleVoucherPolicyNotice = () => {
+    voucherPolicyCollapsed.value = !voucherPolicyCollapsed.value;
+    if (typeof window !== 'undefined') {
+        window.localStorage.setItem('vizbill_voucher_policy_collapsed', voucherPolicyCollapsed.value ? '1' : '0');
+    }
+};
+
+const voucherPolicyLeadParagraphs = computed(() => {
+    const paras = props.voucher_policy_notice?.paragraphs || [];
+    const hasBullets = (props.voucher_policy_notice?.bullets || []).length > 0;
+    if (hasBullets && paras.length > 1) {
+        return paras.slice(0, paras.length - 1);
+    }
+    return paras;
+});
+
+const voucherPolicyClosingParagraph = computed(() => {
+    const paras = props.voucher_policy_notice?.paragraphs || [];
+    const hasBullets = (props.voucher_policy_notice?.bullets || []).length > 0;
+    if (hasBullets && paras.length > 1) {
+        return paras[paras.length - 1];
+    }
+    return '';
+});
+
+const copyVoucherPolicyNotice = () => {
+    const title = props.voucher_policy_notice?.title || 'Pengumuman Resmi Kebijakan Voucher';
+    const body = props.voucher_policy_notice?.body || '';
+    const fullText = `*${title}*\n\n${body}`;
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        navigator.clipboard.writeText(fullText).then(() => {
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'success',
+                title: 'Teks pengumuman resmi disalin — siap dikirim ke pelanggan!',
+                showConfirmButton: false,
+                timer: 2600,
+            });
+        });
     }
 };
 

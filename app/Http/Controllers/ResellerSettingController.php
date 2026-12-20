@@ -327,6 +327,9 @@ class ResellerSettingController extends Controller
             'master_transfer_fee_max' => $masterTransferFeeConfig['max_fee'],
             'partner_benefit_banner_enabled' => (bool) ((int) Setting::get('partner_benefit_banner_enabled', '1')),
             'partner_benefit_banner_promo' => (string) Setting::get('partner_benefit_banner_promo', ''),
+            'partner_voucher_policy_enabled' => (bool) ((int) Setting::get('partner_voucher_policy_enabled', '1')),
+            'partner_voucher_policy_title' => (string) Setting::get('partner_voucher_policy_title', ResellerDepositPolicy::DEFAULT_VOUCHER_POLICY_TITLE),
+            'partner_voucher_policy_body' => (string) Setting::get('partner_voucher_policy_body', ResellerDepositPolicy::getDefaultVoucherPolicyBody()),
             'reseller_registration_require_approval' => (bool) ((int) Setting::get('reseller_registration_require_approval', '1')),
             'reseller_registration_terms' => ResellerDepositPolicy::syncTermsWithDeposits(
                 Setting::get('reseller_registration_terms', null),
@@ -399,6 +402,9 @@ class ResellerSettingController extends Controller
             'master_transfer_fee_max' => 'nullable|numeric|min:0|max:10000000',
             'partner_benefit_banner_enabled' => 'nullable|boolean',
             'partner_benefit_banner_promo' => 'nullable|string|max:300',
+            'partner_voucher_policy_enabled' => 'nullable|boolean',
+            'partner_voucher_policy_title' => 'nullable|string|max:160',
+            'partner_voucher_policy_body' => 'nullable|string|max:3000',
             'reseller_registration_require_approval' => 'required|boolean',
             'reseller_registration_terms' => 'nullable|string|max:5000',
         ]);
@@ -473,6 +479,18 @@ class ResellerSettingController extends Controller
         Setting::set('partner_benefit_banner_enabled', $bannerEnabled ? '1' : '0');
         if ($request->has('partner_benefit_banner_promo')) {
             Setting::set('partner_benefit_banner_promo', trim((string) ($validated['partner_benefit_banner_promo'] ?? '')));
+        }
+        $policyEnabled = $request->has('partner_voucher_policy_enabled')
+            ? $request->boolean('partner_voucher_policy_enabled', true)
+            : (bool) ((int) Setting::get('partner_voucher_policy_enabled', '1'));
+        Setting::set('partner_voucher_policy_enabled', $policyEnabled ? '1' : '0');
+        if ($request->has('partner_voucher_policy_title')) {
+            $pTitle = trim((string) ($validated['partner_voucher_policy_title'] ?? ''));
+            Setting::set('partner_voucher_policy_title', $pTitle !== '' ? $pTitle : ResellerDepositPolicy::DEFAULT_VOUCHER_POLICY_TITLE);
+        }
+        if ($request->has('partner_voucher_policy_body')) {
+            $pBody = trim((string) ($validated['partner_voucher_policy_body'] ?? ''));
+            Setting::set('partner_voucher_policy_body', $pBody !== '' ? $pBody : ResellerDepositPolicy::getDefaultVoucherPolicyBody());
         }
         Setting::set('reseller_registration_require_approval', $validated['reseller_registration_require_approval'] ? '1' : '0');
         Setting::set('reseller_registration_terms', $syncedTerms);

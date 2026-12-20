@@ -740,4 +740,59 @@ class ResellerDepositPolicy
             'tiers' => $tiers,
         ];
     }
+
+    /**
+     * Default judul & isi Pengumuman Resmi Kebijakan Voucher Mitra (Biller & Reseller).
+     */
+    public const DEFAULT_VOUCHER_POLICY_TITLE = 'Kebijakan Resmi Layanan & Garansi Voucher Hotspot';
+
+    public static function getDefaultVoucherPolicyBody(): string
+    {
+        return "Yth. Seluruh Mitra Reseller & Biller,\n\n"
+            . "Demi menjaga transparansi dan kelancaran operasional bersama, kami sampaikan bahwa Perusahaan tidak menyediakan penggantian voucher, pengembalian dana (refund), maupun perpanjangan masa aktif atas voucher yang telah diaktifkan atau digunakan apabila terjadi kendala layanan di luar kendali operasional normal (force majeure), meliputi:\n"
+            . "• Pemadaman listrik (PLN maupun catu daya perangkat di lokasi pengguna atau jalur distribusi).\n"
+            . "• Gangguan jaringan internet bersifat massal, termasuk putus kabel jalur utama (backbone/FO), gangguan perangkat pusat, maupun gangguan sistem/server secara menyeluruh.\n\n"
+            . "Mohon seluruh mitra dapat menyampaikan informasi kebijakan ini secara jelas kepada pelanggan sebelum transaksi pembelian voucher berlangsung. Atas perhatian, pengertian, dan kerja sama yang baik, kami ucapkan terima kasih.";
+    }
+
+    /**
+     * Ambil konfigurasi Pengumuman Resmi Kebijakan Voucher untuk Portal Mitra (Reseller/Biller).
+     *
+     * @return array<string, mixed>
+     */
+    public static function getVoucherPolicyNotice(): array
+    {
+        $enabled = (bool) ((int) Setting::get('partner_voucher_policy_enabled', '1'));
+        $title = trim((string) Setting::get('partner_voucher_policy_title', self::DEFAULT_VOUCHER_POLICY_TITLE));
+        $body = trim((string) Setting::get('partner_voucher_policy_body', self::getDefaultVoucherPolicyBody()));
+
+        if ($title === '') {
+            $title = self::DEFAULT_VOUCHER_POLICY_TITLE;
+        }
+        if ($body === '') {
+            $body = self::getDefaultVoucherPolicyBody();
+        }
+
+        $paragraphs = [];
+        $bullets = [];
+        foreach (preg_split("/\r\n|\r|\n/", $body) as $rawLine) {
+            $line = trim($rawLine);
+            if ($line === '') {
+                continue;
+            }
+            if (preg_match('/^(?:•|-|\*)\s*(.+)$/u', $line, $m)) {
+                $bullets[] = trim($m[1]);
+            } else {
+                $paragraphs[] = $line;
+            }
+        }
+
+        return [
+            'enabled' => $enabled,
+            'title' => $title,
+            'body' => $body,
+            'paragraphs' => $paragraphs,
+            'bullets' => $bullets,
+        ];
+    }
 }
