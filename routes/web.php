@@ -324,6 +324,7 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(['company_module:network'])->group(function () {
         // Data OLT
         Route::middleware(['permission:menu_network_olt'])->group(function () {
+            Route::get('olts/create', fn () => redirect()->route('olts.index', ['create' => 1]))->name('olts.create');
             Route::post('olts/bulk-destroy', [OltController::class, 'bulkDestroy'])->name('olts.bulk-destroy');
             Route::resource('olts', OltController::class)->except(['create', 'edit']);
             Route::post('olts/{olt}/update', [OltController::class, 'update'])->name('olts.update.post');
@@ -344,6 +345,7 @@ Route::middleware(['auth'])->group(function () {
         });
 
         Route::middleware(['permission:menu_network_odc'])->group(function () {
+            Route::get('odcs/create', fn () => redirect()->route('odcs.index', ['create' => 1]))->name('odcs.create');
             Route::post('odcs/bulk-destroy', [OdcController::class, 'bulkDestroy'])->name('odcs.bulk-destroy');
             Route::resource('odcs', OdcController::class)->except(['create', 'edit']);
             Route::post('odcs/{odc}/update', [OdcController::class, 'update'])->name('odcs.update.post');
@@ -351,6 +353,7 @@ Route::middleware(['auth'])->group(function () {
         });
 
         Route::middleware(['permission:menu_network_odp|menu_network_map|menu_network_capacity|menu_customers_survey'])->group(function () {
+            Route::get('odps/create', fn () => redirect()->route('odps.index', ['create' => 1]))->name('odps.create');
             Route::post('odps/bulk-destroy', [OdpController::class, 'bulkDestroy'])->name('odps.bulk-destroy');
             Route::resource('odps', OdpController::class)->except(['create', 'edit']);
             Route::post('odps/{odp}/update', [OdpController::class, 'update'])->name('odps.update.post');

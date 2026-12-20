@@ -1259,7 +1259,7 @@ onUnmounted(() => {
                         </div>
                         <h2 class="text-base font-extrabold text-slate-800 mb-1">Tidak Ada Data Topologi</h2>
                         <p class="text-xs text-slate-500 mb-4">Belum ada perangkat OLT terdaftar pada area ini atau Anda belum memiliki hak akses scope jaringan.</p>
-                        <Link href="/olts/create" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-md transition-colors">
+                        <Link href="/olts?create=1" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-md transition-colors">
                             + Daftarkan OLT Baru
                         </Link>
                     </div>

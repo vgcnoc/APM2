@@ -761,7 +761,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useForm, router, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
@@ -831,6 +831,15 @@ function openCreateModal() {
     form.area_ids = [];
     isModalOpen.value = true;
 }
+
+onMounted(() => {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('create') === '1') {
+            openCreateModal();
+        }
+    } catch (e) {}
+});
 
 function openEditModal(olt) {
     isEditing.value = true;
