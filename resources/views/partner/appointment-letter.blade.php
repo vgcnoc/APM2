@@ -23,8 +23,8 @@
             font-family: "Times New Roman", Georgia, serif;
             background: #e2e8f0;
             color: #111827;
-            line-height: 1.45;
-            padding: 20px 12px 48px;
+            line-height: 1.4;
+            padding: 18px 12px 44px;
         }
 
         /* Screen-only Action Toolbar */
@@ -112,61 +112,61 @@
             display: block;
         }
 
-        /* Safe Content Container calibrated strictly between Kop Header (45mm) & Footer Ribbon (40mm) */
+        /* Safe Content Container calibrated strictly between Kop Header (45mm) & Footer Ribbon (40.5mm) */
         .sheet-content {
             position: relative;
             z-index: 1;
             width: 100%;
             height: 100%;
-            padding: 49mm 20mm 43mm 20mm;
+            padding: 47mm 20mm 44mm 20mm;
             display: flex;
             flex-direction: column;
         }
 
         .doc-title-wrap {
             text-align: center;
-            margin-bottom: 12px;
+            margin-bottom: 10px;
         }
         .doc-title {
             font-family: Inter, "Segoe UI", Arial, sans-serif;
-            font-size: 14.5pt;
+            font-size: 13.5pt;
             font-weight: 900;
             text-transform: uppercase;
             letter-spacing: 0.06em;
             color: #2e1065;
             display: inline-block;
-            padding-bottom: 3px;
+            padding-bottom: 2px;
             border-bottom: 2px solid #581c87;
         }
         .doc-number {
             font-family: ui-monospace, Consolas, "Courier New", monospace;
-            font-size: 10.5pt;
+            font-size: 9.8pt;
             font-weight: 700;
             color: #374151;
-            margin-top: 4px;
+            margin-top: 3px;
         }
 
         p.body-p {
-            font-size: 11pt;
-            line-height: 1.5;
+            font-size: 10.2pt;
+            line-height: 1.44;
             text-align: justify;
-            margin-bottom: 8px;
+            margin-bottom: 7px;
             color: #111827;
         }
 
         table.identity {
             width: 100%;
             border-collapse: collapse;
-            margin: 6px 0 10px;
-            font-size: 10.8pt;
-            background: rgba(255, 255, 255, 0.72);
-            border: 1px solid rgba(88, 28, 135, 0.14);
+            margin: 4px 0 8px;
+            font-size: 10pt;
+            background: rgba(255, 255, 255, 0.78);
+            border: 1px solid rgba(88, 28, 135, 0.15);
             border-radius: 6px;
         }
         table.identity td {
-            padding: 3.5px 8px;
+            padding: 2.5px 8px;
             vertical-align: top;
-            line-height: 1.38;
+            line-height: 1.32;
             border-bottom: 1px solid rgba(88, 28, 135, 0.07);
         }
         table.identity tr:last-child td {
@@ -191,9 +191,9 @@
         .badge-inline {
             display: inline-block;
             font-family: Inter, "Segoe UI", Arial, sans-serif;
-            font-size: 9pt;
+            font-size: 8.5pt;
             font-weight: 800;
-            padding: 1.5px 9px;
+            padding: 1px 8px;
             border-radius: 5px;
             background: #f3e8ff;
             color: #581c87;
@@ -201,25 +201,25 @@
         }
 
         ol.scope-list {
-            margin: 4px 0 10px 20px;
-            font-size: 10.8pt;
-            line-height: 1.44;
+            margin: 3px 0 8px 20px;
+            font-size: 10pt;
+            line-height: 1.38;
         }
         ol.scope-list li {
-            margin-bottom: 3.5px;
+            margin-bottom: 2.5px;
             text-align: justify;
             padding-left: 2px;
         }
 
         .notice-box {
-            background: rgba(248, 245, 255, 0.90);
-            border: 1px solid rgba(109, 40, 217, 0.20);
+            background: rgba(248, 245, 255, 0.92);
+            border: 1px solid rgba(109, 40, 217, 0.22);
             border-left: 4px solid #581c87;
             border-radius: 6px;
-            padding: 8px 12px;
-            font-size: 9.8pt;
-            line-height: 1.45;
-            margin: 6px 0 10px;
+            padding: 7px 11px;
+            font-size: 9.2pt;
+            line-height: 1.4;
+            margin: 5px 0 8px;
             color: #1f2937;
             text-align: justify;
         }
@@ -233,19 +233,35 @@
             gap: 18px;
         }
         .qr-box {
-            border: 1px solid rgba(109, 40, 217, 0.28);
+            border: 1px solid rgba(109, 40, 217, 0.30);
             border-radius: 10px;
-            padding: 8px 10px;
+            padding: 7px 10px;
             text-align: center;
-            width: 156px;
+            width: 146px;
             font-family: Inter, "Segoe UI", Arial, sans-serif;
-            background: rgba(255, 255, 255, 0.94);
+            background: rgba(255, 255, 255, 0.96);
+            box-shadow: 0 2px 8px rgba(46, 16, 101, 0.06);
+        }
+        .qr-img-wrap {
+            width: 86px;
+            height: 86px;
+            margin: 0 auto 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #ffffff;
+        }
+        .qr-img-wrap img {
+            width: 86px;
+            height: 86px;
+            display: block;
+            object-fit: contain;
         }
         .qr-caption {
-            font-size: 8px;
-            font-weight: 700;
+            font-size: 7.5px;
+            font-weight: 800;
             color: #4c1d95;
-            line-height: 1.35;
+            line-height: 1.3;
         }
         .qr-code-id {
             font-family: ui-monospace, Consolas, monospace;
@@ -255,52 +271,53 @@
 
         .sign-right {
             text-align: center;
-            width: 245px;
-            background: rgba(255, 255, 255, 0.72);
-            padding: 4px 8px;
+            width: 265px;
+            background: rgba(255, 255, 255, 0.80);
+            padding: 5px 8px;
             border-radius: 8px;
         }
         .sign-date {
-            font-size: 10.5pt;
+            font-size: 9.8pt;
             margin-bottom: 2px;
             color: #111827;
         }
         .sign-role {
-            font-size: 10.5pt;
+            font-size: 9.8pt;
             font-weight: 700;
             color: #2e1065;
+            white-space: nowrap;
         }
         .stamp-box {
-            height: 60px;
+            height: 46px;
             display: flex;
             align-items: center;
             justify-content: center;
-            margin: 3px 0;
+            margin: 2px 0;
         }
         .digital-stamp {
             display: inline-block;
-            border: 2px solid #581c87;
+            border: 1.8px solid #581c87;
             color: #581c87;
-            border-radius: 8px;
-            padding: 4px 11px;
+            border-radius: 7px;
+            padding: 3px 10px;
             font-family: Inter, "Segoe UI", Arial, sans-serif;
-            font-size: 8.5px;
+            font-size: 8px;
             font-weight: 900;
-            letter-spacing: 0.06em;
+            letter-spacing: 0.05em;
             text-transform: uppercase;
-            transform: rotate(-4deg);
-            background: rgba(243, 232, 255, 0.78);
-            line-height: 1.35;
+            transform: rotate(-3.5deg);
+            background: rgba(243, 232, 255, 0.84);
+            line-height: 1.3;
         }
         .sign-name {
-            font-size: 11pt;
+            font-size: 10.2pt;
             font-weight: 700;
             text-decoration: underline;
-            text-underline-offset: 3px;
+            text-underline-offset: 2px;
             color: #111827;
         }
         .sign-title {
-            font-size: 9.8pt;
+            font-size: 9pt;
             color: #374151;
             margin-top: 1px;
         }
@@ -441,7 +458,7 @@
 
             <div class="sign-area">
                 <div class="qr-box">
-                    <div id="letter-qr-container" style="display:flex;justify-content:center;margin-bottom:4px;"></div>
+                    <div id="letter-qr-container" class="qr-img-wrap"></div>
                     <div class="qr-caption">
                         SCAN QR VERIFIKASI RESMI<br>
                         <span class="qr-code-id">{{ $credential['partner_code'] }}</span>
@@ -453,7 +470,7 @@
                     <div class="sign-role">PT VIRUZS GLOBAL CONNECTION</div>
                     <div class="stamp-box">
                         <div class="digital-stamp">
-                            ✓ TERVERIFIKASI DIGITAL<br>
+                            &#10003; TERVERIFIKASI DIGITAL<br>
                             {{ $credential['partner_code'] }}
                         </div>
                     </div>
@@ -464,21 +481,21 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+    <script src="{{ asset('js/qrcode-bundle.js') }}"></script>
     <script>
         (function () {
             var verifyUrl = @json($credential['verify_url']);
             var container = document.getElementById('letter-qr-container');
-            if (window.QRCode && container) {
-                var canvas = document.createElement('canvas');
-                window.QRCode.toCanvas(
-                    canvas,
+            if (window.QRCode && typeof window.QRCode.toDataURL === 'function' && container) {
+                window.QRCode.toDataURL(
                     verifyUrl,
-                    { width: 96, margin: 1, color: { dark: '#2e1065', light: '#ffffff' } },
-                    function (err) {
-                        if (!err) container.appendChild(canvas);
-                    }
-                );
+                    { width: 240, margin: 1, color: { dark: '#2e1065', light: '#ffffff' } }
+                ).then(function (dataUrl) {
+                    var img = document.createElement('img');
+                    img.src = dataUrl;
+                    img.alt = 'QR Verifikasi Mitra Resmi';
+                    container.appendChild(img);
+                }).catch(function () {});
             }
         })();
     </script>
