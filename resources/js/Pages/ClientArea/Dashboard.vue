@@ -2837,94 +2837,86 @@
                             </div>
                         </div>
 
-                        <!-- TAB 2: SURAT PENUNJUKAN MITRA RESMI -->
-                        <div v-else class="space-y-4">
-                            <!-- Formal Paper Preview -->
-                            <div class="bg-white text-slate-900 rounded-2xl border border-slate-300 shadow-md p-6 sm:p-8 max-w-3xl mx-auto space-y-5 font-serif">
-                                <!-- Kop Surat -->
-                                <div class="flex items-center gap-4 pb-3.5 border-b-4 border-double border-slate-900">
-                                    <div v-if="official_credential.company?.logo_url" class="w-16 h-16 flex items-center justify-center shrink-0">
-                                        <img :src="official_credential.company.logo_url" :alt="official_credential.company.name" class="max-w-full max-h-full object-contain" />
-                                    </div>
-                                    <div v-else class="w-14 h-14 rounded-xl bg-slate-900 text-amber-400 font-sans font-black text-lg flex items-center justify-center shrink-0">
-                                        VGC
-                                    </div>
-                                    <div class="flex-1 text-center font-sans">
-                                        <div class="text-base sm:text-lg font-black uppercase tracking-wide text-slate-900">
-                                            {{ official_credential.company?.name }}
+                        <!-- TAB 2: SURAT PENUNJUKAN MITRA RESMI (KOP SURAT ASLI A4) -->
+                        <div v-else class="overflow-x-auto pb-2">
+                            <div class="relative w-[700px] h-[990px] mx-auto bg-white text-slate-900 rounded-xl border border-slate-300 shadow-xl overflow-hidden font-serif">
+                                <!-- Kop Surat Resmi Asli PT VIRUZS GLOBAL CONNECTION (Utuh Tanpa Perubahan) -->
+                                <img
+                                    src="/images/kop-surat-viruzs-a4.png"
+                                    alt="Kop Surat Resmi PT VIRUZS GLOBAL CONNECTION"
+                                    class="absolute inset-0 w-full h-full object-fill pointer-events-none select-none"
+                                />
+
+                                <!-- Zona Isi Surat Presisi A4 (Aman dari Kop Atas & Footer Bawah) -->
+                                <div class="relative z-10 w-full h-full pt-[164px] pb-[144px] px-[66px] flex flex-col">
+                                    <!-- Judul Surat -->
+                                    <div class="text-center font-sans mb-3">
+                                        <div class="inline-block text-[15px] font-black uppercase tracking-wider text-purple-950 border-b-2 border-purple-800 pb-0.5">
+                                            SURAT PENUNJUKAN MITRA RESMI
                                         </div>
-                                        <div class="text-[11px] text-slate-600 leading-snug mt-0.5">
-                                            {{ official_credential.company?.address }}<br />
-                                            Telp/WA: {{ official_credential.company?.phone }}
-                                            <span v-if="official_credential.company?.email"> • {{ official_credential.company.email }}</span>
-                                            <span v-if="official_credential.company?.website"> • {{ official_credential.company.website }}</span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Judul Surat -->
-                                <div class="text-center font-sans">
-                                    <div class="text-sm sm:text-base font-black uppercase tracking-wider underline underline-offset-4">
-                                        SURAT PENUNJUKAN MITRA RESMI
-                                    </div>
-                                    <div class="text-xs font-mono font-bold text-slate-600 mt-1">
-                                        Nomor: {{ official_credential.letter_number }}
-                                    </div>
-                                </div>
-
-                                <p class="text-xs sm:text-[13.5px] leading-relaxed text-justify">
-                                    Yang bertanda tangan di bawah ini, Manajemen <strong>{{ official_credential.company?.name }}</strong>, dengan ini menerangkan dan menunjuk secara resmi pihak di bawah ini sebagai Mitra Usaha Resmi kami:
-                                </p>
-
-                                <!-- Tabel Identitas -->
-                                <div class="overflow-x-auto">
-                                    <table class="w-full text-xs sm:text-[13px] border-collapse">
-                                        <tbody>
-                                            <tr><td class="py-1 font-bold w-44 sm:w-52">Nama Lengkap Mitra</td><td class="py-1 w-4">:</td><td class="py-1 font-bold">{{ official_credential.full_name }}</td></tr>
-                                            <tr><td class="py-1 font-bold">Nama Konter / Loket</td><td class="py-1">:</td><td class="py-1 font-bold">{{ official_credential.outlet_name }}</td></tr>
-                                            <tr><td class="py-1 font-bold">ID Registrasi Mitra</td><td class="py-1">:</td><td class="py-1 font-mono font-bold">{{ official_credential.partner_code }}</td></tr>
-                                            <tr><td class="py-1 font-bold">Status Kemitraan</td><td class="py-1">:</td><td class="py-1"><span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-sans text-[11px] font-extrabold">{{ official_credential.partner_label }}</span></td></tr>
-                                            <tr><td class="py-1 font-bold">Telepon / WhatsApp</td><td class="py-1">:</td><td class="py-1">{{ official_credential.phone }}</td></tr>
-                                            <tr><td class="py-1 font-bold">Wilayah Layanan</td><td class="py-1">:</td><td class="py-1">{{ official_credential.area_name }}</td></tr>
-                                            <tr><td class="py-1 font-bold">Alamat Usaha</td><td class="py-1">:</td><td class="py-1">{{ official_credential.address }}</td></tr>
-                                            <tr v-if="official_credential.referral_code"><td class="py-1 font-bold">Kode Referral Master</td><td class="py-1">:</td><td class="py-1 font-mono font-bold">{{ official_credential.referral_code }}</td></tr>
-                                            <tr><td class="py-1 font-bold">Terdaftar Sejak</td><td class="py-1">:</td><td class="py-1">{{ official_credential.joined_date }}</td></tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-
-                                <p class="text-xs sm:text-[13.5px] leading-relaxed text-justify">
-                                    Mitra yang bersangkutan diberikan hak dan wewenang resmi untuk menjalankan operasional layanan sebagai berikut:
-                                </p>
-
-                                <ol class="list-decimal pl-5 space-y-1 text-xs sm:text-[13px] leading-relaxed">
-                                    <li v-for="(authItem, idx) in official_credential.authorities" :key="'l-auth-' + idx">{{ authItem }}</li>
-                                </ol>
-
-                                <div class="p-3 bg-slate-50 border-l-4 border-slate-900 text-[11.5px] leading-relaxed text-slate-700 font-sans">
-                                    <strong>Ketentuan &amp; Keabsahan:</strong> Surat Penunjukan ini berlaku selama status akun Mitra tercatat <strong>AKTIF</strong> pada sistem resmi {{ official_credential.company?.name }}. Keaslian dokumen dapat diverifikasi langsung dengan memindai QR Code di bawah ini.
-                                </div>
-
-                                <!-- QR & Digital Signature -->
-                                <div class="pt-3 flex flex-col sm:flex-row items-center sm:items-end justify-between gap-5">
-                                    <div class="p-2.5 rounded-xl border border-slate-300 bg-slate-50 text-center font-sans w-40">
-                                        <img v-if="credentialQrDataUrl" :src="credentialQrDataUrl" alt="QR Verifikasi Surat" class="w-24 h-24 mx-auto mb-1.5" />
-                                        <div class="text-[9px] font-bold text-slate-600 uppercase leading-tight">
-                                            Scan Verifikasi Resmi<br />
-                                            <span class="font-mono text-slate-900">{{ official_credential.partner_code }}</span>
+                                        <div class="text-[11px] font-mono font-bold text-slate-600 mt-1">
+                                            Nomor: {{ official_credential.letter_number }}
                                         </div>
                                     </div>
 
-                                    <div class="text-center w-60 space-y-1">
-                                        <div class="text-xs">Diterbitkan pada, {{ official_credential.issued_date }}</div>
-                                        <div class="text-xs font-bold">{{ official_credential.company?.name }}</div>
-                                        <div class="py-3 flex justify-center">
-                                            <span class="inline-block border-2 border-blue-700 text-blue-700 bg-blue-50/70 rounded-lg px-3 py-1 font-sans text-[9.5px] font-black uppercase tracking-wider -rotate-3">
-                                                ✓ Terverifikasi Digital<br />{{ official_credential.partner_code }}
-                                            </span>
+                                    <p class="text-[12px] leading-relaxed text-justify mb-2">
+                                        Yang bertanda tangan di bawah ini, Manajemen <strong>PT VIRUZS GLOBAL CONNECTION</strong>, dengan ini menerangkan dan menunjuk secara resmi pihak di bawah ini sebagai Mitra Usaha Resmi kami:
+                                    </p>
+
+                                    <!-- Tabel Identitas -->
+                                    <div class="rounded-lg border border-purple-900/15 bg-white/75 mb-2.5 overflow-hidden">
+                                        <table class="w-full text-[11.5px] border-collapse">
+                                            <tbody class="divide-y divide-purple-900/10">
+                                                <tr><td class="py-1 px-2.5 font-bold w-48 text-slate-800">Nama Lengkap Mitra</td><td class="py-1 w-3 text-center font-bold">:</td><td class="py-1 px-2 font-bold text-slate-950">{{ official_credential.full_name }}</td></tr>
+                                                <tr><td class="py-1 px-2.5 font-bold text-slate-800">Nama Konter / Loket Usaha</td><td class="py-1 text-center font-bold">:</td><td class="py-1 px-2 font-bold text-slate-950">{{ official_credential.outlet_name }}</td></tr>
+                                                <tr><td class="py-1 px-2.5 font-bold text-slate-800">ID Registrasi Mitra</td><td class="py-1 text-center font-bold">:</td><td class="py-1 px-2 font-mono font-bold text-purple-900">{{ official_credential.partner_code }}</td></tr>
+                                                <tr><td class="py-1 px-2.5 font-bold text-slate-800">Status / Jenjang Kemitraan</td><td class="py-1 text-center font-bold">:</td><td class="py-1 px-2"><span class="px-2 py-0.5 rounded bg-purple-100 text-purple-900 border border-purple-300 font-sans text-[10px] font-extrabold">{{ official_credential.partner_label }}</span></td></tr>
+                                                <tr><td class="py-1 px-2.5 font-bold text-slate-800">Nomor Telepon / WhatsApp</td><td class="py-1 text-center font-bold">:</td><td class="py-1 px-2">{{ official_credential.phone }}</td></tr>
+                                                <tr><td class="py-1 px-2.5 font-bold text-slate-800">Wilayah / Area Layanan</td><td class="py-1 text-center font-bold">:</td><td class="py-1 px-2">{{ official_credential.area_name }}</td></tr>
+                                                <tr><td class="py-1 px-2.5 font-bold text-slate-800">Alamat Usaha / Domisili</td><td class="py-1 text-center font-bold">:</td><td class="py-1 px-2">{{ official_credential.address }}</td></tr>
+                                                <tr v-if="official_credential.referral_code"><td class="py-1 px-2.5 font-bold text-slate-800">Kode Referral Distributor</td><td class="py-1 text-center font-bold">:</td><td class="py-1 px-2 font-mono font-bold text-purple-900">{{ official_credential.referral_code }}</td></tr>
+                                                <tr><td class="py-1 px-2.5 font-bold text-slate-800">Terdaftar Resmi Sejak</td><td class="py-1 text-center font-bold">:</td><td class="py-1 px-2">{{ official_credential.joined_date }}</td></tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    <p class="text-[12px] leading-relaxed text-justify mb-1.5">
+                                        Sehubungan dengan penunjukan tersebut, Mitra yang bersangkutan diberikan hak dan wewenang resmi untuk menjalankan operasional layanan sebagai berikut:
+                                    </p>
+
+                                    <ol class="list-decimal pl-5 space-y-1 text-[11.5px] leading-snug mb-2.5">
+                                        <li v-for="(authItem, idx) in official_credential.authorities" :key="'l-auth-' + idx" class="text-justify">{{ authItem }}</li>
+                                    </ol>
+
+                                    <div class="p-2.5 bg-purple-50/90 border border-purple-200/80 border-l-4 border-l-purple-900 rounded-md text-[10.5px] leading-relaxed text-slate-800 font-sans text-justify mb-2">
+                                        <strong>Ketentuan &amp; Keabsahan Dokumen:</strong> Surat Penunjukan ini berlaku selama status akun Mitra tercatat <strong>AKTIF</strong> pada sistem resmi PT VIRUZS GLOBAL CONNECTION. Keaslian dokumen dapat diverifikasi langsung (<em>real-time</em>) dengan memindai QR Code di bawah ini.
+                                    </div>
+
+                                    <p class="text-[11.5px] leading-relaxed text-justify">
+                                        Demikian Surat Penunjukan Mitra Resmi ini diterbitkan untuk dipergunakan sebagaimana mestinya sebagai bukti legalitas kemitraan yang sah.
+                                    </p>
+
+                                    <!-- QR & Digital Signature -->
+                                    <div class="mt-auto pt-2 flex items-end justify-between gap-5">
+                                        <div class="p-2 rounded-xl border border-purple-300/80 bg-white/95 text-center font-sans w-36 shrink-0">
+                                            <img v-if="credentialQrDataUrl" :src="credentialQrDataUrl" alt="QR Verifikasi Surat" class="w-20 h-20 mx-auto mb-1" />
+                                            <div class="text-[8px] font-bold text-purple-900 uppercase leading-tight">
+                                                Scan QR Verifikasi Resmi<br />
+                                                <span class="font-mono text-slate-900 font-extrabold">{{ official_credential.partner_code }}</span>
+                                            </div>
                                         </div>
-                                        <div class="text-xs font-bold underline underline-offset-2">{{ official_credential.company?.signer_name }}</div>
-                                        <div class="text-[11px] text-slate-600">{{ official_credential.company?.signer_title }}</div>
+
+                                        <div class="text-center w-56 bg-white/75 rounded-lg py-1 px-2 space-y-0.5">
+                                            <div class="text-[11px]">Sukabumi, {{ official_credential.issued_date }}</div>
+                                            <div class="text-[11px] font-bold text-purple-950">PT VIRUZS GLOBAL CONNECTION</div>
+                                            <div class="py-2 flex justify-center">
+                                                <span class="inline-block border-2 border-purple-800 text-purple-800 bg-purple-50/80 rounded-lg px-2.5 py-1 font-sans text-[8.5px] font-black uppercase tracking-wider -rotate-3 leading-tight">
+                                                    ✓ Terverifikasi Digital<br />{{ official_credential.partner_code }}
+                                                </span>
+                                            </div>
+                                            <div class="text-[11.5px] font-bold underline underline-offset-2">{{ official_credential.company?.signer_name }}</div>
+                                            <div class="text-[10px] text-slate-600">{{ official_credential.company?.signer_title }}</div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
