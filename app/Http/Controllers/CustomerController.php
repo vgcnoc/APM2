@@ -3783,6 +3783,9 @@ class CustomerController extends Controller
             'reseller_password' => 'nullable|string|min:6',
             'reseller_balance' => 'nullable|numeric|min:0',
             'service_status' => 'nullable|in:berbayar,gratis,free_home',
+            'direct_activate' => 'nullable|boolean',
+            'pppoe_user' => 'nullable|string|max:120',
+            'pppoe_password' => 'nullable|string|max:120',
             'enable_tax' => 'nullable|boolean',
             'tax_ppn' => 'nullable|numeric|min:0|max:100',
             'tax_bhp' => 'nullable|numeric|min:0|max:100',
@@ -3902,18 +3905,21 @@ class CustomerController extends Controller
             || auth()->user()?->hasRole('super admin')
             || auth()->user()?->hasRole('finance');
 
+        $activeCompany = \App\Models\Company::resolveActiveCompany() ?: \App\Models\Company::holding();
+        $getCustSetting = fn (string $k, $def = null) => $activeCompany ? $activeCompany->getSetting($k, $def) : \App\Models\Setting::get($k, $def);
+
         if ($canToggleTax && $request->has('enable_tax') && !$request->boolean('enable_tax')) {
             $validated['tax_ppn'] = 0;
             $validated['tax_bhp'] = 0;
             $validated['tax_uso'] = 0;
         } else {
-            $globalPpn = max(0.0, (float) \App\Models\Setting::get('tax_ppn', '0'));
+            $globalPpn = max(0.0, (float) $getCustSetting('tax_ppn', '0'));
             $inputPpn = $request->input('tax_ppn');
             $validated['tax_ppn'] = ($inputPpn !== null && is_numeric($inputPpn) && $canToggleTax)
                 ? max(0.0, (float) $inputPpn)
                 : $globalPpn;
-            $globalBhp = max(0.0, (float) \App\Models\Setting::get('tax_bhp', '0'));
-            $globalUso = max(0.0, (float) \App\Models\Setting::get('tax_uso', '0'));
+            $globalBhp = max(0.0, (float) $getCustSetting('tax_bhp', '0'));
+            $globalUso = max(0.0, (float) $getCustSetting('tax_uso', '0'));
             $validated['tax_bhp'] = ($canToggleTax && $request->has('tax_bhp') && is_numeric($request->input('tax_bhp')))
                 ? max(0.0, (float) $request->input('tax_bhp'))
                 : $globalBhp;
@@ -3932,11 +3938,28 @@ class CustomerController extends Controller
             $validated['tax_uso'] = 0;
         }
 
-        // Reseller Voucher yang didaftarkan melalui booking WAJIB melalui alur PSB lengkap: Booking -> Survey -> Jadwal -> Instalasi ONT -> Aktivasi
-        $validated['status'] = 'booking';
+        // Jika perusahaan mitra menonaktifkan wajib survey/jadwal PSB, admin/staf dapat langsung mengaktifkan pelanggan baru
+        $allowDirectActivate = !$isAffiliatePortal
+            && !$isPureReseller
+            && $activeCompany
+            && !$activeCompany->hasFeature('psb_survey_required')
+            && $request->boolean('direct_activate', true);
+
+        $pppoeDirectUser = trim((string) ($validated['pppoe_user'] ?? ''));
+        $pppoeDirectPassword = (string) ($validated['pppoe_password'] ?? '');
+        unset($validated['direct_activate'], $validated['pppoe_user'], $validated['pppoe_password']);
+
+        if ($allowDirectActivate) {
+            $validated['status'] = 'active';
+            $validated['activation_date'] = $validated['registration_date'] ?? now()->toDateString();
+            $validated['is_audited'] = true;
+        } else {
+            // Reseller Voucher & alur PSB standar: Booking -> Survey -> Jadwal -> Instalasi -> Aktivasi
+            $validated['status'] = 'booking';
+        }
 
         if (empty($validated['billing_type'])) {
-            $validated['billing_type'] = \App\Models\Setting::get('billing_type', 'prabayar');
+            $validated['billing_type'] = $getCustSetting('billing_type', 'prabayar');
         }
         if (empty($validated['billing_cycle'])) {
             $validated['billing_cycle'] = 'default';
@@ -3946,8 +3969,22 @@ class CustomerController extends Controller
         $maxRetries = 5;
         for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
             try {
-                DB::transaction(function () use ($validated, $request, $isPureReseller, &$customer, &$resellerUser) {
+                DB::transaction(function () use ($validated, $request, $isPureReseller, $allowDirectActivate, $pppoeDirectUser, $pppoeDirectPassword, &$customer, &$resellerUser) {
                     $customer = Customer::create($validated);
+
+                    if ($allowDirectActivate && $pppoeDirectUser !== '') {
+                        \App\Models\Ont::updateOrCreate(
+                            ['customer_id' => $customer->id],
+                            [
+                                'company_id' => $customer->company_id,
+                                'serial_number' => 'DIR-' . strtoupper(\Illuminate\Support\Str::random(8)),
+                                'pppoe_user' => $pppoeDirectUser,
+                                'pppoe_password' => $pppoeDirectPassword ?: '123456',
+                                'access_mode' => 'PPPOE',
+                                'status' => 'active',
+                            ]
+                        );
+                    }
 
                     if (!empty($validated['is_reseller']) && $validated['is_reseller']) {
                         $tier = $request->input('reseller_tier', 'regular');
@@ -4011,6 +4048,18 @@ class CustomerController extends Controller
                 }
                 throw $e;
             }
+        }
+
+        if ($allowDirectActivate ?? false) {
+            if ($customer->service_status !== 'free_home') {
+                try {
+                    app(\App\Services\RadiusService::class)->syncCustomer($customer);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[RADIUS] Direct activation sync error: ' . $e->getMessage());
+                }
+            }
+            return redirect()->route('customers.index')
+                ->with('success', "Pelanggan '{$customer->name}' berhasil didaftarkan dan langsung diaktifkan.");
         }
 
         if ($isPureReseller) {
@@ -5142,6 +5191,9 @@ class CustomerController extends Controller
             'reseller_password' => 'nullable|string|min:6',
             'reseller_balance' => 'nullable|numeric|min:0',
             'service_status' => 'nullable|in:berbayar,gratis,free_home',
+            'direct_activate' => 'nullable|boolean',
+            'pppoe_user' => 'nullable|string|max:120',
+            'pppoe_password' => 'nullable|string|max:120',
             'enable_tax' => 'nullable|boolean',
             'tax_ppn' => 'nullable|numeric|min:0|max:100',
             'tax_bhp' => 'nullable|numeric|min:0|max:100',
@@ -5401,10 +5453,16 @@ class CustomerController extends Controller
             $request->merge(['rx_power' => number_format($parsedRx, 2, '.', '')]);
         }
 
+        $custCompany = $customer->company_id
+            ? \App\Models\Company::findSafe($customer->company_id)
+            : (\App\Models\Company::resolveActiveCompany() ?: \App\Models\Company::holding());
+        $ftthRequired = !$custCompany || $custCompany->hasFeature('ftth_required');
+        $materialTrackingEnabled = !$custCompany || $custCompany->hasFeature('material_tracking_enabled');
+
         $rules = [
-            'odp_id' => 'required|exists:odps,id',
-            'port_number' => 'required|integer|min:1',
-            'rx_power' => 'required|string',
+            'odp_id' => ($ftthRequired ? 'required' : 'nullable') . '|exists:odps,id',
+            'port_number' => ($ftthRequired ? 'required' : 'nullable') . '|integer|min:1',
+            'rx_power' => ($ftthRequired ? 'required' : 'nullable') . '|string',
             'start_time' => 'required|date_format:H:i',
             'end_time' => 'required|date_format:H:i',
             'wifi_ssid' => 'nullable|string|max:100',
@@ -5419,7 +5477,9 @@ class CustomerController extends Controller
         $rules['photo_redaman'] = 'nullable|image|max:10240';
 
         $validated = $request->validate($rules);
-        $validated['rx_power'] = number_format(\App\Services\DataMigrationService::parseRxPower($validated['rx_power'] ?? null), 2, '.', '');
+        if (!empty($validated['rx_power'])) {
+            $validated['rx_power'] = number_format(\App\Services\DataMigrationService::parseRxPower($validated['rx_power']), 2, '.', '');
+        }
         $wifiSsid = !empty($validated['wifi_ssid']) ? trim($validated['wifi_ssid']) : null;
         $wifiPass = !empty($validated['wifi_password']) ? (string)$validated['wifi_password'] : null;
 
@@ -5429,9 +5489,9 @@ class CustomerController extends Controller
         if ($request->hasFile('photo_customer')) $validated['photo_customer'] = $request->file('photo_customer')->store('installations', 'public');
         if ($request->hasFile('photo_redaman')) $validated['photo_redaman'] = $request->file('photo_redaman')->store('installations', 'public');
 
-        $odp = Odp::findOrFail($validated['odp_id']);
+        $odp = !empty($validated['odp_id']) ? Odp::findOrFail($validated['odp_id']) : null;
         $customerAreaId = $customer->area_id ?: ($customer->area ? \App\Models\Area::where('name', $customer->area)->value('id') : null);
-        if ($customerAreaId && (int) $odp->area_id !== (int) $customerAreaId) {
+        if ($odp && $customerAreaId && (int) $odp->area_id !== (int) $customerAreaId) {
             return back()->withErrors(['odp_id' => 'ODP tidak sesuai dengan Area/Wilayah pelanggan.']);
         }
 
@@ -5441,10 +5501,10 @@ class CustomerController extends Controller
 
         $usageDetails = [];
         try {
-            DB::transaction(function () use ($validated, $customer, $odp, $request, $ont, &$usageDetails, $wifiSsid, $wifiPass) {
+            DB::transaction(function () use ($validated, $customer, $odp, $request, $ont, &$usageDetails, $wifiSsid, $wifiPass, $materialTrackingEnabled) {
             $ontPayload = [
-                'odp_id' => $validated['odp_id'],
-                'port_number' => $validated['port_number'],
+                'odp_id' => $validated['odp_id'] ?? $ont?->odp_id,
+                'port_number' => $validated['port_number'] ?? $ont?->port_number,
                 'rx_power' => $validated['rx_power'] ?? null,
                 'initial_rx_power' => $ont?->initial_rx_power ?? ($validated['rx_power'] ?? null),
                 'start_time' => $validated['start_time'] ?? null,
@@ -5520,8 +5580,8 @@ class CustomerController extends Controller
             $returnFormattedDetails = [];
             $returnTrx = null;
 
-            // Handle material usage
-            if ($request->has('materials_returned') && is_array($request->materials_returned)) {
+            // Handle material usage (hanya jika fitur pelacakan material aktif di perusahaan mitra)
+            if ($materialTrackingEnabled && $request->has('materials_returned') && is_array($request->materials_returned)) {
                 $items = $request->materials_returned;
                 $usedItems = [];
                 $returnItems = [];
@@ -6012,6 +6072,9 @@ class CustomerController extends Controller
             'billing_day' => 'nullable|integer|min:1|max:28',
             'is_prorata' => 'nullable|boolean',
             'service_status' => 'nullable|in:berbayar,gratis,free_home',
+            'direct_activate' => 'nullable|boolean',
+            'pppoe_user' => 'nullable|string|max:120',
+            'pppoe_password' => 'nullable|string|max:120',
             'wifi_ssid' => 'nullable|string|max:100',
             'wifi_password' => 'nullable|string|max:100',
             'pppoe_user' => 'nullable|string',
@@ -6036,8 +6099,14 @@ class CustomerController extends Controller
             'psb_notes' => 'nullable|string',
         ]);
 
-        if ($customer->status === 'installing' && $customer->is_audited && $customer->ont) {
-            DB::transaction(function () use ($customer, $validated, $request) {
+        $custCompany = $customer->company_id
+            ? \App\Models\Company::findSafe($customer->company_id)
+            : (\App\Models\Company::resolveActiveCompany() ?: \App\Models\Company::holding());
+        $ftthRequired = !$custCompany || $custCompany->hasFeature('ftth_required');
+        $getCustSetting = fn (string $k, $def = null) => $custCompany ? $custCompany->getSetting($k, $def) : \App\Models\Setting::get($k, $def);
+
+        if ($customer->status === 'installing' && $customer->is_audited && ($customer->ont || !$ftthRequired)) {
+            DB::transaction(function () use ($customer, $validated, $request, $custCompany, $getCustSetting) {
                 $isResellerVoucher = !empty($customer->is_reseller) && (empty($customer->package_id) || (float)($customer->base_amount ?? 0) <= 0);
 
                 if ($isResellerVoucher) {
@@ -6049,7 +6118,7 @@ class CustomerController extends Controller
                     $taxBhp = 0.0;
                     $taxUso = 0.0;
                 } else {
-                    $billingType = $validated['billing_type'] ?? $customer->billing_type ?? \App\Models\Setting::get('billing_type', 'prabayar');
+                    $billingType = $validated['billing_type'] ?? $customer->billing_type ?? $getCustSetting('billing_type', 'prabayar');
                     if (!in_array($billingType, ['prabayar', 'pascabayar'])) {
                         $billingType = 'pascabayar';
                     }
@@ -6071,13 +6140,13 @@ class CustomerController extends Controller
                         $taxBhp = 0.0;
                         $taxUso = 0.0;
                     } else {
-                        $globalPpn = (float) \App\Models\Setting::get('tax_ppn', '11');
+                        $globalPpn = (float) $getCustSetting('tax_ppn', '11');
                         $inputPpn = $validated['tax_ppn'] ?? null;
                         $taxPpn = ($inputPpn !== null && is_numeric($inputPpn) && $canToggleTax)
                             ? (float) $inputPpn
                             : ($customer->tax_ppn > 0 ? (float) $customer->tax_ppn : ($globalPpn > 0 ? $globalPpn : 11));
-                        $taxBhp = (float) ($validated['tax_bhp'] ?? \App\Models\Setting::get('tax_bhp', '0'));
-                        $taxUso = (float) ($validated['tax_uso'] ?? \App\Models\Setting::get('tax_uso', '0'));
+                        $taxBhp = (float) ($validated['tax_bhp'] ?? $getCustSetting('tax_bhp', '0'));
+                        $taxUso = (float) ($validated['tax_uso'] ?? $getCustSetting('tax_uso', '0'));
                     }
                 }
 
@@ -6120,7 +6189,7 @@ class CustomerController extends Controller
                 }
 
                 if (!empty($pppoeUser)) {
-                    $dup = \App\Http\Controllers\OntController::findPppoeDuplicate($pppoeUser, $customer->ont->id, $customer->id);
+                    $dup = \App\Http\Controllers\OntController::findPppoeDuplicate($pppoeUser, $customer->ont?->id, $customer->id);
                     if ($dup) {
                         $detail = $dup->customer ? " (digunakan pelanggan {$dup->customer->name} / {$dup->customer->customer_code})" : " (digunakan ONT SN: {$dup->serial_number})";
                         throw \Illuminate\Validation\ValidationException::withMessages([
@@ -6134,7 +6203,7 @@ class CustomerController extends Controller
                     $hsTrim = trim((string) ($hotspotUser ?? ''));
                     $ppTrim = trim((string) ($pppoeUser ?? ''));
                     if ($hsTrim !== '') {
-                        $hsConflict = \App\Http\Controllers\OntController::findHotspotUserConflict($hsTrim, $customer->ont->id, $customer->id, $ppTrim);
+                        $hsConflict = \App\Http\Controllers\OntController::findHotspotUserConflict($hsTrim, $customer->ont?->id, $customer->id, $ppTrim);
                         if ($hsConflict) {
                             throw \Illuminate\Validation\ValidationException::withMessages([
                                 'hotspot_user' => $hsConflict,
@@ -6149,31 +6218,54 @@ class CustomerController extends Controller
                     }
                 }
                 $hotspotVlan = $validated['hotspot_vlan_id'] ?? null;
-                if (empty($hotspotVlan) && ($isFreeHotspot || $isHotspot)) {
+                if (empty($hotspotVlan) && ($isFreeHotspot || $isHotspot) && $customer->ont) {
                     $hotspotVlan = $customer->ont->resolveHotspotVlanId();
                 }
 
-                $vlanId = $validated['vlan_id'] ?? $customer->ont->vlan_id;
-                if (empty($vlanId)) {
+                $vlanId = $validated['vlan_id'] ?? $customer->ont?->vlan_id;
+                if (empty($vlanId) && $customer->ont) {
                     $vlanId = $customer->ont->resolvePppoeVlanId();
                 }
 
-                $customer->ont->update([
-                    'wifi_ssid' => $validated['wifi_ssid'] ?? $customer->ont->wifi_ssid,
-                    'wifi_password' => $validated['wifi_password'] ?? $customer->ont->wifi_password,
-                    'pppoe_user' => $pppoeUser,
-                    'pppoe_password' => $pppoePassword,
-                    'vlan_mode' => $validated['vlan_mode'] ?? $customer->ont->vlan_mode,
-                    'vlan_id' => $vlanId,
-                    'access_mode' => $accessMode,
-                    'free_hotspot' => $isFreeHotspot,
-                    'hotspot_user' => $hotspotUser,
-                    'hotspot_password' => $hotspotPassword,
-                    'hotspot_vlan_id' => $hotspotVlan,
-                    'ip_login' => $validated['ip_login'] ?? $customer->ont->ip_login,
-                    'login_user' => $validated['login_user'] ?? $customer->ont->login_user,
-                    'login_password' => $validated['login_password'] ?? $customer->ont->login_password,
-                ]);
+                if ($customer->ont) {
+                    $customer->ont->update([
+                        'wifi_ssid' => $validated['wifi_ssid'] ?? $customer->ont->wifi_ssid,
+                        'wifi_password' => $validated['wifi_password'] ?? $customer->ont->wifi_password,
+                        'pppoe_user' => $pppoeUser,
+                        'pppoe_password' => $pppoePassword,
+                        'vlan_mode' => $validated['vlan_mode'] ?? $customer->ont->vlan_mode,
+                        'vlan_id' => $vlanId,
+                        'access_mode' => $accessMode,
+                        'free_hotspot' => $isFreeHotspot,
+                        'hotspot_user' => $hotspotUser,
+                        'hotspot_password' => $hotspotPassword,
+                        'hotspot_vlan_id' => $hotspotVlan,
+                        'ip_login' => $validated['ip_login'] ?? $customer->ont->ip_login,
+                        'login_user' => $validated['login_user'] ?? $customer->ont->login_user,
+                        'login_password' => $validated['login_password'] ?? $customer->ont->login_password,
+                    ]);
+                } elseif (!empty($pppoeUser) || !empty($hotspotUser) || !empty($validated['wifi_ssid'])) {
+                    \App\Models\Ont::create([
+                        'company_id' => $customer->company_id,
+                        'customer_id' => $customer->id,
+                        'serial_number' => 'ACT-' . strtoupper(\Illuminate\Support\Str::random(8)),
+                        'wifi_ssid' => $validated['wifi_ssid'] ?? null,
+                        'wifi_password' => $validated['wifi_password'] ?? null,
+                        'pppoe_user' => $pppoeUser,
+                        'pppoe_password' => $pppoePassword,
+                        'vlan_mode' => $validated['vlan_mode'] ?? null,
+                        'vlan_id' => $vlanId,
+                        'access_mode' => $accessMode,
+                        'free_hotspot' => $isFreeHotspot,
+                        'hotspot_user' => $hotspotUser,
+                        'hotspot_password' => $hotspotPassword,
+                        'hotspot_vlan_id' => $hotspotVlan,
+                        'ip_login' => $validated['ip_login'] ?? null,
+                        'login_user' => $validated['login_user'] ?? null,
+                        'login_password' => $validated['login_password'] ?? null,
+                        'status' => 'active',
+                    ]);
+                }
 
                 if (isset($validated['wifi_ssid']) || isset($validated['wifi_password'])) {
                     $customer->update(array_filter([
@@ -6189,12 +6281,12 @@ class CustomerController extends Controller
                 $amount = $basePrice;
                 $isProrata = false;
 
-                $prorataFormula = \App\Models\Setting::get('prorata_formula', 'exact_days');
-                $issueDateSetting = (int) \App\Models\Setting::get('invoice_issue_date', '1');
+                $prorataFormula = $getCustSetting('prorata_formula', 'exact_days');
+                $issueDateSetting = (int) $getCustSetting('invoice_issue_date', '1');
 
                 $isProrataFirstMonth = $request->has('is_prorata') 
                     ? $request->boolean('is_prorata') 
-                    : (\App\Models\Setting::get('prorata_first_month', '1') === '1');
+                    : ($getCustSetting('prorata_first_month', '1') === '1');
                 $invoiceBillingType = $billingType;
 
                 // Cek apakah aktivasi pelanggan adalah aktivasi masa lalu (pelanggan lama / susulan migrasi)
@@ -6214,7 +6306,7 @@ class CustomerController extends Controller
                 } else {
                     $targetPeriodMonth = $activationDate->month;
                     $targetPeriodYear = $activationDate->year;
-                    $effectiveCycle = ($billingCycle === 'default') ? \App\Models\Setting::get('billing_cycle', 'anniversary') : $billingCycle;
+                    $effectiveCycle = ($billingCycle === 'default') ? $getCustSetting('billing_cycle', 'anniversary') : $billingCycle;
 
                     if ($billingType === 'pascabayar') {
                         if ($effectiveCycle === 'anniversary') {
@@ -6284,7 +6376,7 @@ class CustomerController extends Controller
                         'status' => 'unpaid',
                         'is_prorata' => $isProrata,
                         'billing_type' => $invoiceBillingType,
-                        'billing_cycle' => $billingCycle === 'default' ? \App\Models\Setting::get('billing_cycle', 'anniversary') : $billingCycle,
+                        'billing_cycle' => $billingCycle === 'default' ? $getCustSetting('billing_cycle', 'anniversary') : $billingCycle,
                         'notes' => $invoiceNotes,
                     ]);
                 }
@@ -6317,10 +6409,13 @@ class CustomerController extends Controller
                     : '';
 
                 $isOperationalFeeEligible = !$isResellerVoucher && \App\Services\AffiliateService::isOperationalFeeEligible($customer);
+                $feeBookingEnabled = !$custCompany || $custCompany->hasFeature('fee_booking_enabled');
+                $feeSurveyEnabled = !$custCompany || $custCompany->hasFeature('fee_survey_enabled');
+                $feeInstallationEnabled = !$custCompany || $custCompany->hasFeature('fee_installation_enabled');
                 $targetIncentiveDate = $validated['activation_date'] ?? $customer->activation_date ?? now();
 
                 // 1. Fee Booking (Sales / Referral)
-                if ($customer->sales_id) {
+                if ($feeBookingEnabled && $customer->sales_id) {
                     $salesUser = \App\Models\User::find($customer->sales_id);
                     if ($salesUser) {
                         $isEmployee = \App\Services\AffiliateService::isInternalEmployee($salesUser);
@@ -6372,7 +6467,7 @@ class CustomerController extends Controller
                 }
 
                 // 2. Fee Survey (Surveyor / Teknisi Survey)
-                if ($isOperationalFeeEligible) {
+                if ($isOperationalFeeEligible && $feeSurveyEnabled) {
                     $surveyorIds = collect();
                     $allSurveys = $customer->surveys()->get();
                     foreach ($allSurveys as $survey) {
@@ -6431,7 +6526,7 @@ class CustomerController extends Controller
                     ->update(['status' => 'done']);
 
                 // 3. Fee Pasang / Instalasi (Setiap Teknisi yang bertugas mendapatkan insentif penuh masing-masing)
-                if ($isOperationalFeeEligible) {
+                if ($isOperationalFeeEligible && $feeInstallationEnabled) {
                     $installSchedules = $customer->technicianSchedules()
                         ->where('type', 'installation')
                         ->whereIn('status', ['scheduled', 'on_the_way', 'working', 'done'])

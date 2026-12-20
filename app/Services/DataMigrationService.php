@@ -1474,6 +1474,76 @@ class DataMigrationService
                     ],
                 ]
             ],
+
+            'resellers' => [
+                'title' => 'Data Mitra Reseller & Biller',
+                'description' => 'Migrasi data loket/konter reseller, tier kemitraan (regular/master), saldo awal, hak akses jual voucher/bayar tagihan, serta akun login.',
+                'target_table' => 'resellers',
+                'id_column' => 'nomor_wa',
+                'headers' => [
+                    'nama_outlet' => ['label' => 'Nama Konter / Loket Reseller', 'required' => true, 'db' => 'outlet_name'],
+                    'nama_pemilik' => ['label' => 'Nama Pemilik / PIC (Default: Nama Outlet)', 'required' => false, 'db' => 'owner_name'],
+                    'nomor_wa' => ['label' => 'Nomor WhatsApp / HP', 'required' => true, 'db' => 'phone'],
+                    'email' => ['label' => 'Email Login (Opsional)', 'required' => false, 'db' => 'email'],
+                    'nama_area' => ['label' => 'Area / Wilayah', 'required' => false, 'db' => 'area'],
+                    'tier' => ['label' => 'Level Kemitraan (regular / master)', 'required' => false, 'db' => 'tier'],
+                    'saldo_awal' => ['label' => 'Saldo Awal Loket (Rp)', 'required' => false, 'db' => 'balance'],
+                    'status' => ['label' => 'Status (active / inactive / pending)', 'required' => false, 'db' => 'status'],
+                    'bisa_voucher' => ['label' => 'Boleh Jual Voucher? (ya/tidak)', 'required' => false, 'db' => 'can_sell_vouchers'],
+                    'bisa_bayar_tagihan' => ['label' => 'Boleh Loket Tagihan? (ya/tidak)', 'required' => false, 'db' => 'can_pay_bills'],
+                    'kode_referral' => ['label' => 'Kode Referral (Opsional)', 'required' => false, 'db' => 'referral_code'],
+                    'password_login' => ['label' => 'Password Login Awal (Kosongkan = 123456)', 'required' => false, 'db' => 'password'],
+                ],
+                'sample' => [
+                    [
+                        'nama_outlet' => 'Konter Jaya Cell',
+                        'nama_pemilik' => 'Hendri Wijaya',
+                        'nomor_wa' => '081299887766',
+                        'email' => 'jaya.cell@example.com',
+                        'nama_area' => 'Pusat',
+                        'tier' => 'regular',
+                        'saldo_awal' => 250000,
+                        'status' => 'active',
+                        'bisa_voucher' => 'ya',
+                        'bisa_bayar_tagihan' => 'ya',
+                        'kode_referral' => '',
+                        'password_login' => '123456',
+                    ],
+                ],
+            ],
+
+            'vouchers' => [
+                'title' => 'Data Voucher Hotspot',
+                'description' => 'Migrasi stok voucher hotspot aktif maupun belum terpakai, profil paket voucher, harga jual, dan kepemilikan reseller.',
+                'target_table' => 'vouchers',
+                'id_column' => 'kode_voucher',
+                'headers' => [
+                    'kode_voucher' => ['label' => 'Kode / Username Voucher', 'required' => true, 'db' => 'username'],
+                    'password' => ['label' => 'Password Voucher (Default sama dengan kode)', 'required' => false, 'db' => 'password'],
+                    'nama_profil' => ['label' => 'Nama Profil / Paket Voucher (cth: 3 Jam, 1 Hari)', 'required' => true, 'db' => 'profile_name'],
+                    'harga_jual' => ['label' => 'Harga Jual (Rp)', 'required' => false, 'db' => 'sell_price'],
+                    'status' => ['label' => 'Status (unused / used / expired)', 'required' => false, 'db' => 'status'],
+                    'durasi' => ['label' => 'Durasi Profil (cth: 3 Jam, 1 Hari - jika buat profil baru)', 'required' => false, 'db' => 'duration'],
+                    'limit_kecepatan' => ['label' => 'Limit Kecepatan (cth: 5M/5M)', 'required' => false, 'db' => 'limit_rate'],
+                    'nama_reseller' => ['label' => 'Nama Konter / Reseller Pemilik (Opsional)', 'required' => false, 'db' => 'reseller_name'],
+                    'pembeli' => ['label' => 'Nama Pembeli (Opsional)', 'required' => false, 'db' => 'buyer_name'],
+                    'no_hp_pembeli' => ['label' => 'No. HP Pembeli (Opsional)', 'required' => false, 'db' => 'buyer_phone'],
+                ],
+                'sample' => [
+                    [
+                        'kode_voucher' => 'VGC88123',
+                        'password' => 'VGC88123',
+                        'nama_profil' => 'Voucher 1 Hari',
+                        'harga_jual' => 5000,
+                        'status' => 'unused',
+                        'durasi' => '1 Hari',
+                        'limit_kecepatan' => '5M/5M',
+                        'nama_reseller' => 'Konter Jaya Cell',
+                        'pembeli' => '',
+                        'no_hp_pembeli' => '',
+                    ],
+                ],
+            ],
         ];
     }
 
@@ -1695,6 +1765,12 @@ class DataMigrationService
                 case 'employees':
                     $this->validateEmployeeRow($row, $rowErrors, $rowWarnings, $mapped, $areasCache, $employeesCache, $employeesIakCache, $options, $areasNormalizedCache, $rowInfos, $seenEmployeeEmails);
                     break;
+                case 'resellers':
+                    $this->validateResellerRow($row, $rowErrors, $rowWarnings, $mapped, $areasCache, $areasNormalizedCache, $rowInfos);
+                    break;
+                case 'vouchers':
+                    $this->validateVoucherRow($row, $rowErrors, $rowWarnings, $mapped, $rowInfos);
+                    break;
             }
 
             $status = count($rowErrors) > 0 ? 'error' : (count($rowWarnings) > 0 ? 'warning' : 'valid');
@@ -1799,6 +1875,12 @@ class DataMigrationService
                     case 'employees':
                         $res = $this->importEmployeeItem($data, $duplicateMode, $autoCreateArea);
                         break;
+                    case 'resellers':
+                        $res = $this->importResellerItem($data, $duplicateMode, $autoCreateArea);
+                        break;
+                    case 'vouchers':
+                        $res = $this->importVoucherItem($data, $duplicateMode, $bypassRadius);
+                        break;
                     default:
                         $res = 'skip';
                 }
@@ -1830,6 +1912,8 @@ class DataMigrationService
                 'employees' => new Employee(),
                 'invoices' => new Invoice(),
                 'payments' => new Payment(),
+                'resellers' => new \App\Models\Reseller(),
+                'vouchers' => new \App\Models\Voucher(),
                 default => new Customer(),
             };
 
@@ -2640,10 +2724,7 @@ class DataMigrationService
         array &$runtimePackagesCache = []
     ): string
     {
-        $sessionCompany = session('active_company_id');
-        $activeCompanyId = ($sessionCompany && $sessionCompany !== 'all')
-            ? (int) $sessionCompany
-            : (int) (auth()->user()?->company_id ?: 1);
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
 
         // 1. Resolve area flexibly
         $areaId = $data['area_id'] ?? null;
@@ -4042,10 +4123,7 @@ class DataMigrationService
 
         // Auto Create or Sync User Account
         if (!empty($data['create_user'])) {
-            $sessionCompany = session('active_company_id');
-        $activeCompanyId = ($sessionCompany && $sessionCompany !== 'all')
-            ? (int) $sessionCompany
-            : (int) (auth()->user()?->company_id ?: 1);
+            $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
             $user = User::forCurrentCompany()->whereRaw('LOWER(email) = ?', [$email])->first();
             $initialPassword = !empty($data['initial_password']) ? $data['initial_password'] : 'password123';
             $mappedRole = !empty($data['position']) ? \App\Http\Controllers\EmployeeController::mapPositionToRole($data['position']) : 'cs';
@@ -4523,6 +4601,237 @@ class DataMigrationService
             'materials' => $ontMaterialResults,
             'areas' => $ontAreaResults,
         ];
+    }
+
+    protected function validateResellerRow(array $row, array &$errors, array &$warnings, array &$mapped, array $areasCache, array $areasNormalizedCache, array &$infos): void
+    {
+        $outletName = trim((string) ($row['nama_outlet'] ?? $row['outlet_name'] ?? ''));
+        $ownerName = trim((string) ($row['nama_pemilik'] ?? $row['owner_name'] ?? $outletName));
+        $phone = trim((string) ($row['nomor_wa'] ?? $row['phone'] ?? ''));
+        $email = trim((string) ($row['email'] ?? ''));
+        $areaRaw = trim((string) ($row['nama_area'] ?? $row['area'] ?? ''));
+        $tierRaw = strtolower(trim((string) ($row['tier'] ?? 'regular')));
+        $tier = in_array($tierRaw, ['master', 'master_biller'], true) ? 'master' : 'regular';
+        $balance = self::parseCurrencyAmount($row['saldo_awal'] ?? $row['balance'] ?? 0);
+        $statusRaw = strtolower(trim((string) ($row['status'] ?? 'active')));
+        $status = in_array($statusRaw, ['active', 'inactive', 'pending', 'suspended'], true) ? $statusRaw : 'active';
+
+        if ($outletName === '') {
+            $errors[] = 'Kolom nama_outlet wajib diisi.';
+        }
+        if ($phone === '') {
+            $errors[] = 'Kolom nomor_wa wajib diisi.';
+        }
+
+        $parseBoolStr = static fn ($val, bool $def = true) => ($val === null || $val === '')
+            ? $def
+            : in_array(strtolower(trim((string) $val)), ['1', 'ya', 'yes', 'true', 'aktif'], true);
+
+        $mapped = [
+            'outlet_name' => $outletName,
+            'owner_name' => $ownerName ?: $outletName,
+            'phone' => User::sanitizePhone($phone),
+            'email' => $email !== '' ? strtolower($email) : null,
+            'area_name' => $areaRaw,
+            'tier' => $tier,
+            'balance' => max(0.0, $balance),
+            'status' => $status,
+            'is_active' => $status === 'active',
+            'can_sell_vouchers' => $parseBoolStr($row['bisa_voucher'] ?? $row['can_sell_vouchers'] ?? null, true),
+            'can_pay_bills' => $parseBoolStr($row['bisa_bayar_tagihan'] ?? $row['can_pay_bills'] ?? null, true),
+            'referral_code' => trim((string) ($row['kode_referral'] ?? $row['referral_code'] ?? '')),
+            'password' => trim((string) ($row['password_login'] ?? $row['password'] ?? '')) ?: '123456',
+        ];
+
+        $existing = $mapped['phone']
+            ? \App\Models\Reseller::whereHas('user', fn ($q) => $q->where('phone', $mapped['phone']))
+                ->orWhereHas('customer', fn ($q) => $q->where('phone', $mapped['phone']))
+                ->first()
+            : null;
+        if ($existing) {
+            $warnings[] = "Reseller dengan No. WA '{$mapped['phone']}' sudah ada (Mode duplikat menentukan update/skip).";
+        }
+        if ($mapped['balance'] > 0) {
+            $infos[] = 'Saldo awal Rp ' . number_format($mapped['balance'], 0, ',', '.');
+        }
+    }
+
+    protected function importResellerItem(array $data, string $dupMode, bool $autoCreateArea): string
+    {
+        $companyId = \App\Models\Role::resolveActiveCompanyId();
+        $areaId = null;
+        if (!empty($data['area_name'])) {
+            $area = self::findAreaByFlexibleName($data['area_name']);
+            if (!$area && $autoCreateArea) {
+                $area = Area::firstOrCreate(['name' => $data['area_name']], ['company_id' => $companyId]);
+            }
+            $areaId = $area?->id;
+        }
+
+        $existing = \App\Models\Reseller::where('outlet_name', $data['outlet_name'])
+            ->when(!empty($data['phone']), fn ($q) => $q->orWhereHas('user', fn ($uq) => $uq->where('phone', $data['phone'])))
+            ->first();
+
+        if ($existing && $dupMode === 'skip') {
+            return 'skipped';
+        }
+
+        if ($existing) {
+            $existing->update([
+                'outlet_name' => $data['outlet_name'],
+                'tier' => $data['tier'],
+                'status' => $data['status'],
+                'is_active' => $data['is_active'],
+                'can_sell_vouchers' => $data['can_sell_vouchers'],
+                'can_pay_bills' => $data['can_pay_bills'],
+            ]);
+            return 'updated';
+        }
+
+        $email = $data['email'] ?: ('reseller.' . preg_replace('/\D/', '', $data['phone']) . "@c{$companyId}.local");
+        if (User::withoutGlobalScopes()->whereRaw('LOWER(email) = ?', [strtolower($email)])->exists()) {
+            $email = 'reseller.' . Str::random(5) . preg_replace('/\D/', '', $data['phone']) . "@c{$companyId}.local";
+        }
+
+        $user = User::create([
+            'company_id' => $companyId,
+            'name' => $data['owner_name'],
+            'email' => $email,
+            'phone' => $data['phone'],
+            'password' => bcrypt($data['password'] ?: '123456'),
+            'role' => 'reseller',
+            'area_id' => $areaId,
+            'is_active' => $data['is_active'],
+        ]);
+
+        $reseller = \App\Models\Reseller::create([
+            'company_id' => $companyId,
+            'user_id' => $user->id,
+            'outlet_name' => $data['outlet_name'],
+            'balance' => $data['balance'],
+            'is_active' => $data['is_active'],
+            'status' => $data['status'],
+            'tier' => $data['tier'],
+            'can_sell_vouchers' => $data['can_sell_vouchers'],
+            'can_pay_bills' => $data['can_pay_bills'],
+            'referral_code' => $data['referral_code'] ?: ($data['tier'] === 'master' ? \App\Models\Reseller::generateReferralCode() : null),
+        ]);
+
+        if ((float) $data['balance'] > 0) {
+            \App\Models\ResellerTransaction::create([
+                'company_id' => $companyId,
+                'reseller_id' => $reseller->id,
+                'type' => 'credit',
+                'amount' => $data['balance'],
+                'description' => 'Saldo Awal Hasil Migrasi Data',
+                'reference_id' => 'MIG-RSL-' . $reseller->id . '-' . date('His'),
+            ]);
+        }
+
+        return 'inserted';
+    }
+
+    protected function validateVoucherRow(array $row, array &$errors, array &$warnings, array &$mapped, array &$infos): void
+    {
+        $code = trim((string) ($row['kode_voucher'] ?? $row['username'] ?? $row['code'] ?? ''));
+        $password = trim((string) ($row['password'] ?? '')) ?: $code;
+        $profileName = trim((string) ($row['nama_profil'] ?? $row['profile_name'] ?? ''));
+        $price = self::parseCurrencyAmount($row['harga_jual'] ?? $row['sell_price'] ?? 0);
+        $statusRaw = strtolower(trim((string) ($row['status'] ?? 'unused')));
+        if ($statusRaw === 'available') {
+            $statusRaw = 'unused';
+        } elseif ($statusRaw === 'active') {
+            $statusRaw = 'used';
+        }
+        $status = in_array($statusRaw, ['unused', 'used', 'expired'], true) ? $statusRaw : 'unused';
+
+        if ($code === '') {
+            $errors[] = 'Kolom kode_voucher wajib diisi.';
+        }
+        if ($profileName === '') {
+            $errors[] = 'Kolom nama_profil wajib diisi.';
+        }
+
+        $mapped = [
+            'code' => $code,
+            'username' => $code,
+            'password' => $password,
+            'profile_name' => $profileName,
+            'sell_price' => max(0.0, $price),
+            'status' => $status,
+            'duration' => trim((string) ($row['durasi'] ?? $row['duration'] ?? '1 Hari')) ?: '1 Hari',
+            'limit_rate' => trim((string) ($row['limit_kecepatan'] ?? $row['limit_rate'] ?? '5M/5M')) ?: '5M/5M',
+            'reseller_name' => trim((string) ($row['nama_reseller'] ?? $row['reseller_name'] ?? '')),
+            'buyer_name' => trim((string) ($row['pembeli'] ?? $row['buyer_name'] ?? '')),
+            'buyer_phone' => trim((string) ($row['no_hp_pembeli'] ?? $row['buyer_phone'] ?? '')),
+        ];
+
+        if ($code !== '' && \App\Models\Voucher::where('username', $code)->orWhere('code', $code)->exists()) {
+            $warnings[] = "Voucher '{$code}' sudah terdaftar di perusahaan tujuan.";
+        }
+    }
+
+    protected function importVoucherItem(array $data, string $dupMode, bool $bypassRadius): string
+    {
+        $companyId = \App\Models\Role::resolveActiveCompanyId();
+        $profile = \App\Models\VoucherProfile::where('name', $data['profile_name'])->first();
+        if (!$profile) {
+            $profile = \App\Models\VoucherProfile::create([
+                'name' => $data['profile_name'],
+                'price' => $data['sell_price'] > 0 ? $data['sell_price'] : 5000,
+                'duration' => $data['duration'],
+                'limit_rate' => $data['limit_rate'],
+                'shared_users' => 1,
+                'is_public_hotspot' => true,
+            ]);
+        }
+
+        $resellerId = null;
+        if (!empty($data['reseller_name'])) {
+            $reseller = \App\Models\Reseller::where('outlet_name', $data['reseller_name'])->first();
+            $resellerId = $reseller?->id;
+        }
+
+        $existing = \App\Models\Voucher::where('username', $data['username'])
+            ->orWhere('code', $data['code'])
+            ->first();
+        if ($existing && $dupMode === 'skip') {
+            return 'skipped';
+        }
+
+        $payload = [
+            'company_id' => $companyId,
+            'voucher_profile_id' => $profile->id,
+            'reseller_id' => $resellerId,
+            'code' => $data['code'],
+            'username' => $data['username'],
+            'password' => $data['password'],
+            'sell_price' => $data['sell_price'] > 0 ? $data['sell_price'] : (float) $profile->price,
+            'status' => $data['status'],
+            'is_active' => $data['status'] !== 'expired',
+            'buyer_name' => $data['buyer_name'] ?: null,
+            'buyer_phone' => $data['buyer_phone'] ?: null,
+            'used_at' => $data['status'] === 'used' ? now() : null,
+        ];
+
+        if ($existing) {
+            $existing->update($payload);
+            $voucher = $existing;
+            $action = 'updated';
+        } else {
+            $voucher = \App\Models\Voucher::create($payload);
+            $action = 'inserted';
+        }
+
+        if (!$bypassRadius) {
+            try {
+                app(\App\Services\RadiusService::class)->syncVouchers([$voucher]);
+            } catch (\Throwable $e) {
+                Log::warning('[DataMigration] Voucher RADIUS sync skipped: ' . $e->getMessage());
+            }
+        }
+
+        return $action;
     }
 }
 

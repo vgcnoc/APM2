@@ -413,7 +413,9 @@ Route::middleware(['auth'])->group(function () {
         });
     });
 
-    Route::resource('materials', MaterialController::class)->except(['create', 'show', 'edit']);
+    Route::middleware(['company_module:materials'])->group(function () {
+        Route::resource('materials', MaterialController::class)->except(['create', 'show', 'edit']);
+    });
     Route::post('employees/bulk-destroy', [\App\Http\Controllers\EmployeeController::class, 'bulkDestroy'])->name('employees.bulk-destroy');
     Route::post('employees/{employee}/resign', [\App\Http\Controllers\EmployeeController::class, 'resign'])->name('employees.resign');
     Route::post('employees/{employee}/reactivate', [\App\Http\Controllers\EmployeeController::class, 'reactivate'])->name('employees.reactivate');
@@ -446,8 +448,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/employee-locations', [\App\Http\Controllers\EmployeeLocationController::class, 'index'])->name('employee-locations.index');
     Route::get('/employee-locations/live-data', [\App\Http\Controllers\EmployeeLocationController::class, 'liveData'])->name('employee-locations.live-data');
 
-    // Jadwal Kerja & Roster Shift
-    Route::get('work-schedules/technician-availability', [\App\Http\Controllers\WorkScheduleController::class, 'technicianAvailability'])->name('work-schedules.technician-availability');
+    Route::middleware(['company_module:attendance'])->group(function () {
+        // Jadwal Kerja & Roster Shift
+        Route::get('work-schedules/technician-availability', [\App\Http\Controllers\WorkScheduleController::class, 'technicianAvailability'])->name('work-schedules.technician-availability');
     Route::get('work-schedules', [\App\Http\Controllers\WorkScheduleController::class, 'index'])->name('work-schedules.index');
     Route::post('work-schedules/save-batch', [\App\Http\Controllers\WorkScheduleController::class, 'saveBatch'])->name('work-schedules.save-batch');
     Route::post('work-schedules/generate', [\App\Http\Controllers\WorkScheduleController::class, 'generate'])->name('work-schedules.generate');
@@ -508,12 +511,15 @@ Route::middleware(['auth'])->group(function () {
     Route::post('absen-tugas-luar/{fieldDuty}/check-in', [\App\Http\Controllers\FieldDutyController::class, 'checkIn'])->name('field-duties.check-in');
     Route::post('absen-tugas-luar/{fieldDuty}/check-out', [\App\Http\Controllers\FieldDutyController::class, 'checkOut'])->name('field-duties.check-out');
     Route::delete('absen-tugas-luar/{fieldDuty}', [\App\Http\Controllers\FieldDutyController::class, 'destroy'])->name('field-duties.destroy');
-    Route::post('absen-tugas-luar/import', [\App\Http\Controllers\FieldDutyController::class, 'import'])->name('field-duties.import');
-    Route::post('materials/bulk-destroy', [MaterialController::class, 'bulkDestroy'])->name('materials.bulk-destroy');
-    Route::post('materials/{material}/update', [MaterialController::class, 'update'])->name('materials.update.post');
-    Route::post('materials/{material}/add-stock', [MaterialController::class, 'addStock'])->name('materials.add-stock');
-    Route::post('materials/{material}/send-to-ont', [MaterialController::class, 'sendToOnt'])->name('materials.send-to-ont');
-    Route::post('materials/{material}/delete', [MaterialController::class, 'destroy'])->name('materials.destroy.post');
+        Route::post('absen-tugas-luar/import', [\App\Http\Controllers\FieldDutyController::class, 'import'])->name('field-duties.import');
+    });
+    Route::middleware(['company_module:materials'])->group(function () {
+        Route::post('materials/bulk-destroy', [MaterialController::class, 'bulkDestroy'])->name('materials.bulk-destroy');
+        Route::post('materials/{material}/update', [MaterialController::class, 'update'])->name('materials.update.post');
+        Route::post('materials/{material}/add-stock', [MaterialController::class, 'addStock'])->name('materials.add-stock');
+        Route::post('materials/{material}/send-to-ont', [MaterialController::class, 'sendToOnt'])->name('materials.send-to-ont');
+        Route::post('materials/{material}/delete', [MaterialController::class, 'destroy'])->name('materials.destroy.post');
+    });
 
     // FTTH Mapping
     Route::middleware(['company_module:network', 'permission:menu_ftth|ftth_manage'])->group(function () {
@@ -530,7 +536,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('ftth/devices/{device}/position', [\App\Http\Controllers\FtthController::class, 'updateDevicePosition'])->name('ftth.devices.position');
     });
 
-    Route::post('material-transactions/bulk-destroy', [MaterialTransactionController::class, 'bulkDestroy'])->name('material-transactions.bulk-destroy');
+    Route::middleware(['company_module:materials'])->group(function () {
+        Route::post('material-transactions/bulk-destroy', [MaterialTransactionController::class, 'bulkDestroy'])->name('material-transactions.bulk-destroy');
     Route::resource('material-transactions', MaterialTransactionController::class)->except(['destroy']);
     Route::post('material-transactions/{item}/register-ont', [MaterialTransactionController::class, 'registerOnt'])->name('material-transactions.register-ont');
     Route::post('material-transactions/{item}/reset-ont', [MaterialTransactionController::class, 'resetOnt'])->name('material-transactions.reset-ont');
@@ -569,14 +576,13 @@ Route::middleware(['auth'])->group(function () {
         Route::post('material-handovers/request', [\App\Http\Controllers\MaterialHandoverController::class, 'storeRequest'])->name('material-handovers.store-request');
         Route::post('material-handovers/{transaction}/approve-request', [\App\Http\Controllers\MaterialHandoverController::class, 'approveRequest'])->name('material-handovers.approve-request');
         Route::post('material-handovers/{transaction}/reject-request', [\App\Http\Controllers\MaterialHandoverController::class, 'rejectRequest'])->name('material-handovers.reject-request');
-        Route::post('material-handovers/dismantles/{dismantle}/receive', [\App\Http\Controllers\MaterialHandoverController::class, 'receiveDismantle'])->name('material-handovers.receive-dismantle');
+            Route::post('material-handovers/dismantles/{dismantle}/receive', [\App\Http\Controllers\MaterialHandoverController::class, 'receiveDismantle'])->name('material-handovers.receive-dismantle');
+        });
     });
 
-
-
-
     // ── Vouchers & Profil Voucher ─────────────────────────────
-    Route::middleware(['permission:menu_vouchers_profiles'])->group(function () {
+    Route::middleware(['company_module:vouchers'])->group(function () {
+        Route::middleware(['permission:menu_vouchers_profiles'])->group(function () {
         Route::get('/vouchers/profiles', [\App\Http\Controllers\VoucherProfileController::class, 'index'])->name('vouchers.profiles.index');
         Route::post('/vouchers/profiles', [\App\Http\Controllers\VoucherProfileController::class, 'store'])->name('vouchers.profiles.store');
         Route::post('/vouchers/profiles/sync-all', [\App\Http\Controllers\VoucherProfileController::class, 'syncAll'])->name('vouchers.profiles.sync-all');
@@ -607,10 +613,12 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/vouchers/{voucher}/expire', [\App\Http\Controllers\VoucherController::class, 'forceExpire'])->name('vouchers.force-expire');
     Route::post('/vouchers/bulk-destroy', [\App\Http\Controllers\VoucherController::class, 'bulkDestroy'])->name('vouchers.bulk-destroy');
     Route::post('/vouchers/{voucher}/assign-buyer', [\App\Http\Controllers\VoucherController::class, 'assignBuyer'])->name('vouchers.assign-buyer');
-    Route::post('/vouchers/{voucher}/delete', [\App\Http\Controllers\VoucherController::class, 'destroy'])->name('vouchers.destroy.post');
+        Route::post('/vouchers/{voucher}/delete', [\App\Http\Controllers\VoucherController::class, 'destroy'])->name('vouchers.destroy.post');
+    });
 
     // ── Reseller Voucher ───────────────────────────────────────
-    Route::middleware(['permission:menu_resellers'])->group(function () {
+    Route::middleware(['company_module:resellers'])->group(function () {
+        Route::middleware(['permission:menu_resellers'])->group(function () {
         Route::resource('resellers', \App\Http\Controllers\ResellerController::class)->except(['create', 'show', 'edit']);
         Route::post('/resellers/{reseller}/update', [\App\Http\Controllers\ResellerController::class, 'update'])->name('resellers.update.post');
         Route::post('/resellers/{reseller}/delete', [\App\Http\Controllers\ResellerController::class, 'destroy'])->name('resellers.destroy.post');
@@ -660,6 +668,7 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(['permission:menu_reseller_voucher_sales'])->group(function () {
         Route::get('/reseller-voucher-sales', [\App\Http\Controllers\ResellerVoucherSalesController::class, 'index'])->name('reseller-voucher-sales.index');
         Route::get('/reseller-voucher-sales/{reseller}/detail', [\App\Http\Controllers\ResellerVoucherSalesController::class, 'detail'])->name('reseller-voucher-sales.detail');
+        });
     });
 
     // ── Catat & Hapus Pengeluaran & Pemasukan (Buku Kas & Laporan Keuangan) ──
@@ -882,7 +891,7 @@ Route::middleware(['auth'])->group(function () {
     // Route::resource('schedules', TechnicianScheduleController::class);
 
     // ── Penggajian & Insentif (Payroll) ────────────────────────
-    Route::middleware(['permission:menu_payroll|payroll_view_own|payroll_tab_slip|payroll_tab_incentives|payroll_tab_target|menu_target_market|menu_incentives_deductions|menu_settings_payroll|menu_payroll_categories|menu_master_fees'])->group(function () {
+    Route::middleware(['company_module:payroll', 'permission:menu_payroll|payroll_view_own|payroll_tab_slip|payroll_tab_incentives|payroll_tab_target|menu_target_market|menu_incentives_deductions|menu_settings_payroll|menu_payroll_categories|menu_master_fees'])->group(function () {
         Route::get('/payroll', [\App\Http\Controllers\PayrollController::class, 'index'])->name('payroll.index');
         Route::post('/payroll/settings', [\App\Http\Controllers\PayrollController::class, 'updateSettings'])->middleware(['permission:menu_payroll|menu_settings_payroll'])->name('payroll.settings.update');
         Route::post('/payroll/{user}/incentives', [\App\Http\Controllers\PayrollController::class, 'storeIncentive'])->name('payroll.incentive.store');
@@ -1043,6 +1052,10 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/settings/data-migration/dry-run', [\App\Http\Controllers\DataMigrationController::class, 'dryRun'])->name('settings.data-migration.dry-run');
         Route::post('/settings/data-migration/execute', [\App\Http\Controllers\DataMigrationController::class, 'execute'])->name('settings.data-migration.execute');
         Route::post('/settings/data-migration/error-report', [\App\Http\Controllers\DataMigrationController::class, 'downloadErrorReport'])->name('settings.data-migration.error-report');
+        Route::post('/settings/data-migration/mikrotik/scan', [\App\Http\Controllers\DataMigrationController::class, 'scanMikrotik'])->name('settings.data-migration.mikrotik.scan');
+        Route::post('/settings/data-migration/mikrotik/import', [\App\Http\Controllers\DataMigrationController::class, 'importMikrotik'])->name('settings.data-migration.mikrotik.import');
+        Route::post('/settings/data-migration/freeradius/parse', [\App\Http\Controllers\DataMigrationController::class, 'parseFreeRadius'])->name('settings.data-migration.freeradius.parse');
+        Route::post('/settings/data-migration/freeradius/import', [\App\Http\Controllers\DataMigrationController::class, 'importFreeRadius'])->name('settings.data-migration.freeradius.import');
     });
 
     // ── Manajemen Role & Hak Akses ─────────────────────────────

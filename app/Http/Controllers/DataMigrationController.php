@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Services\DataMigrationService;
+use App\Services\InstantExternalMigrationService;
 use App\Models\Area;
+use App\Models\Company;
 use App\Models\InternetPackage;
+use App\Models\Router;
 use App\Models\User;
 use App\Models\Olt;
 use App\Models\Odc;
@@ -19,14 +22,19 @@ use Inertia\Response;
 class DataMigrationController extends Controller
 {
     protected DataMigrationService $migrationService;
+    protected InstantExternalMigrationService $instantService;
 
-    public function __construct(DataMigrationService $migrationService)
-    {
+    public function __construct(
+        DataMigrationService $migrationService,
+        InstantExternalMigrationService $instantService
+    ) {
         $this->migrationService = $migrationService;
+        $this->instantService = $instantService;
     }
 
     /**
-     * Memastikan hanya Super Admin Holding (Pusat) yang dapat mengakses
+     * Memastikan hanya Super Admin Holding (Pusat) asli yang dapat mengakses,
+     * walaupun saat ini sedang switch tampilan ke Mitra Cabang.
      */
     protected function ensureHoldingAccess(): void
     {
@@ -34,14 +42,37 @@ class DataMigrationController extends Controller
         if (!$user) {
             abort(401);
         }
-        $cId = \App\Models\Role::resolveActiveCompanyId();
-        $company = \App\Models\Company::find($cId);
-        $isHolding = $cId === 1 || ($company && $company->is_holding);
-        $isSuperAdmin = method_exists($user, 'isSuperAdmin') ? $user->isSuperAdmin() : (in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin'], true) || $user->hasRole('admin'));
+        $homeCompanyId = (int) ($user->company_id ?: 1);
+        $homeCompany = Company::findSafe($homeCompanyId);
+        $isHomeHolding = $homeCompanyId === 1 || ($homeCompany && $homeCompany->is_holding);
+        $isSuperAdmin = method_exists($user, 'isSuperAdmin')
+            ? $user->isSuperAdmin()
+            : (in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin'], true) || $user->hasRole('admin'));
 
-        if (!$isHolding || !$isSuperAdmin) {
+        if (!$isHomeHolding || !$isSuperAdmin) {
             abort(403, 'Fitur Data Migration Center hanya dapat diakses oleh Super Admin Holding (Pusat).');
         }
+    }
+
+    /**
+     * Resolve perusahaan tujuan migrasi (query/input > active switcher > Holding)
+     */
+    protected function resolveTargetCompanyId(Request $request): int
+    {
+        $explicit = $request->input('target_company_id') ?? $request->query('company_id');
+        if ($explicit && is_numeric($explicit) && (int) $explicit > 0) {
+            $exists = Company::where('id', (int) $explicit)->exists();
+            if ($exists) {
+                return (int) $explicit;
+            }
+        }
+
+        $switchId = session('active_company_id');
+        if ($switchId && $switchId !== 'all' && is_numeric($switchId) && (int) $switchId > 0) {
+            return (int) $switchId;
+        }
+
+        return 1;
     }
 
     /**
@@ -72,43 +103,54 @@ class DataMigrationController extends Controller
         }
 
         $categories = DataMigrationService::getCategoryDefinitions();
+        $targetCompanyId = $this->resolveTargetCompanyId($request);
+        $companies = Company::where('status', 'active')
+            ->orderBy('id', 'asc')
+            ->get(['id', 'name', 'code', 'brand_name', 'is_holding']);
 
-        // Recent migration logs (eager load user agar nama operator tampil akurat)
-        $logs = AuditLog::with('user:id,name')
-            ->where('action', 'like', 'Data Migration%')
-            ->whereHas('user', function ($q) {
-                $q->forCurrentCompany();
-            })
-            ->latest()
-            ->limit(20)
-            ->get();
+        $scopedData = Company::scoped($targetCompanyId, function () {
+            $logs = AuditLog::with('user:id,name')
+                ->where(function ($q) {
+                    $q->where('action', 'like', 'Data Migration%')
+                      ->orWhere('action', 'like', 'Instant %Migration%');
+                })
+                ->latest()
+                ->limit(20)
+                ->get();
 
-        // Master Reference summary
-        $references = [
-            'areas' => Area::select('id', 'name')->orderBy('name')->get(),
-            'packages' => InternetPackage::select('id', 'name')->where('is_active', true)->orderBy('name')->get(),
-            'sales' => User::forCurrentCompany()->select('id', 'name', 'email', 'role', 'phone')
-                ->where('is_active', true)
-                ->whereNotIn('role', ['customer'])
-                ->with(['employee:id,email,phone,name,position'])
-                ->orderBy('name')
-                ->get()
-                ->map(function ($u) {
-                    $pos = $u->job_position;
-                    $u->display_name = "{$u->name} ({$pos})";
-                    return $u;
-                }),
-            'technicians' => User::forCurrentCompany()->forAssignment()->select('id', 'name', 'email', 'role')->whereIn('role', ['admin', 'teknisi', 'teknisi-2', 'noc', 'maintenance'])->orderBy('name')->get(),
-            'olts' => Olt::select('id', 'name', 'ip_address')->orderBy('name')->get(),
-            'odcs' => Odc::select('id', 'name', 'olt_id', 'pon_port', 'splitter_ratio')->orderBy('name')->get(),
-            'odps' => Odp::select('id', 'name', 'odc_id', 'area_id', 'total_ports', 'used_ports')->orderBy('name')->get(),
-            'employees_count' => \App\Models\Employee::count(),
-        ];
+            $references = [
+                'areas' => Area::select('id', 'name')->orderBy('name')->get(),
+                'packages' => InternetPackage::select('id', 'name', 'price', 'rate_limit')->where('is_active', true)->orderBy('name')->get(),
+                'sales' => User::forCurrentCompany()->select('id', 'name', 'email', 'role', 'phone')
+                    ->where('is_active', true)
+                    ->whereNotIn('role', ['customer'])
+                    ->with(['employee:id,email,phone,name,position'])
+                    ->orderBy('name')
+                    ->get()
+                    ->map(function ($u) {
+                        $pos = $u->job_position;
+                        $u->display_name = "{$u->name} ({$pos})";
+                        return $u;
+                    }),
+                'technicians' => User::forCurrentCompany()->forAssignment()->select('id', 'name', 'email', 'role')->whereIn('role', ['admin', 'teknisi', 'teknisi-2', 'noc', 'maintenance'])->orderBy('name')->get(),
+                'olts' => Olt::select('id', 'name', 'ip_address')->orderBy('name')->get(),
+                'odcs' => Odc::select('id', 'name', 'olt_id', 'pon_port', 'splitter_ratio')->orderBy('name')->get(),
+                'odps' => Odp::select('id', 'name', 'odc_id', 'area_id', 'total_ports', 'used_ports')->orderBy('name')->get(),
+                'routers' => Router::with('nas:id,nasname,vpn_ip')->get(['id', 'name', 'nas_id', 'api_port']),
+                'employees_count' => \App\Models\Employee::count(),
+            ];
+
+            return [$logs, $references];
+        });
+
+        [$logs, $references] = $scopedData;
 
         return Inertia::render('Settings/DataMigration/Index', [
             'categories' => $categories,
             'references' => $references,
             'logs' => $logs,
+            'companies' => $companies,
+            'target_company_id' => $targetCompanyId,
         ]);
     }
 
@@ -151,12 +193,14 @@ class DataMigrationController extends Controller
 
         $request->validate([
             'category' => 'required|string',
+            'target_company_id' => 'nullable|integer|exists:companies,id',
             'rows' => 'nullable|array',
             'file' => 'nullable|file|mimes:csv,txt|max:15360', // max 15MB
             'options' => 'nullable|array',
         ]);
 
         $category = $request->input('category');
+        $targetCompanyId = $this->resolveTargetCompanyId($request);
         $rows = $request->input('rows', []);
         $options = $request->input('options', []);
 
@@ -173,11 +217,12 @@ class DataMigrationController extends Controller
             ], 422);
         }
 
-        $result = $this->migrationService->dryRun($category, $rows, $options);
+        $result = Company::scoped($targetCompanyId, fn () => $this->migrationService->dryRun($category, $rows, $options));
 
         return response()->json([
             'success' => true,
             'category' => $category,
+            'target_company_id' => $targetCompanyId,
             'summary' => $result['summary'],
             'rows' => $result['rows'],
         ]);
@@ -200,17 +245,154 @@ class DataMigrationController extends Controller
 
         $request->validate([
             'category' => 'required|string',
+            'target_company_id' => 'nullable|integer|exists:companies,id',
             'rows' => 'required|array',
             'options' => 'nullable|array',
         ]);
 
         $category = $request->input('category');
+        $targetCompanyId = $this->resolveTargetCompanyId($request);
         $rows = $request->input('rows');
         $options = $request->input('options', []);
 
-        $result = $this->migrationService->execute($category, $rows, $options);
+        $result = Company::scoped($targetCompanyId, fn () => $this->migrationService->execute($category, $rows, $options));
 
         return response()->json($result, $result['success'] ? 200 : 422);
+    }
+
+    /**
+     * 1-Klik Scan MikroTik (PPPoE Secrets / Hotspot Users)
+     */
+    public function scanMikrotik(Request $request): JsonResponse
+    {
+        $this->ensureHoldingAccess();
+        if (!$this->hasMigrationPermission('data_migration_dry_run')) {
+            return response()->json(['message' => 'Akses ditolak.'], 403);
+        }
+
+        $validated = $request->validate([
+            'target_company_id' => 'nullable|integer|exists:companies,id',
+            'mode' => 'required|in:pppoe,hotspot',
+            'router_id' => 'nullable|integer|exists:routers,id',
+            'host' => 'nullable|string|max:120',
+            'port' => 'nullable|integer|min:1|max:65535',
+            'username' => 'nullable|string|max:100',
+            'password' => 'nullable|string|max:150',
+        ]);
+
+        $targetCompanyId = $this->resolveTargetCompanyId($request);
+
+        try {
+            $result = $this->instantService->scanMikrotik($targetCompanyId, $validated, $validated['mode']);
+            return response()->json(['success' => true, 'data' => $result]);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * 1-Klik Impor Hasil Scan MikroTik ke Perusahaan Mitra Tujuan
+     */
+    public function importMikrotik(Request $request): JsonResponse
+    {
+        $this->ensureHoldingAccess();
+        if (!$this->hasMigrationPermission('data_migration_execute')) {
+            return response()->json(['message' => 'Akses ditolak.'], 403);
+        }
+
+        @set_time_limit(600);
+        $validated = $request->validate([
+            'target_company_id' => 'nullable|integer|exists:companies,id',
+            'mode' => 'required|in:pppoe,hotspot',
+            'profiles' => 'required|array',
+            'rows' => 'required|array',
+            'options' => 'nullable|array',
+        ]);
+
+        $targetCompanyId = $this->resolveTargetCompanyId($request);
+        $result = $this->instantService->importMikrotik(
+            $targetCompanyId,
+            $validated['mode'],
+            $validated['profiles'],
+            $validated['rows'],
+            $validated['options'] ?? []
+        );
+
+        return response()->json($result, ($result['success'] ?? false) ? 200 : 422);
+    }
+
+    /**
+     * Parse FreeRADIUS dari SQL Dump atau Koneksi MySQL Read-Only Billing Sebelah
+     */
+    public function parseFreeRadius(Request $request): JsonResponse
+    {
+        $this->ensureHoldingAccess();
+        if (!$this->hasMigrationPermission('data_migration_dry_run')) {
+            return response()->json(['message' => 'Akses ditolak.'], 403);
+        }
+
+        $request->validate([
+            'target_company_id' => 'nullable|integer|exists:companies,id',
+            'source' => 'required|in:sql,mysql',
+            'sql_file' => 'nullable|file|max:20480',
+            'sql_content' => 'nullable|string',
+            'db_host' => 'nullable|string|max:120',
+            'db_port' => 'nullable|integer|min:1|max:65535',
+            'db_name' => 'nullable|string|max:120',
+            'db_user' => 'nullable|string|max:120',
+            'db_pass' => 'nullable|string|max:200',
+        ]);
+
+        $targetCompanyId = $this->resolveTargetCompanyId($request);
+
+        try {
+            if ($request->input('source') === 'sql') {
+                $sql = $request->hasFile('sql_file')
+                    ? file_get_contents($request->file('sql_file')->getRealPath())
+                    : (string) $request->input('sql_content', '');
+
+                if (trim($sql) === '') {
+                    return response()->json(['success' => false, 'message' => 'Berkas SQL atau isi SQL dump belum diberikan.'], 422);
+                }
+
+                $result = $this->instantService->parseFreeRadiusSql($targetCompanyId, $sql);
+            } else {
+                $result = $this->instantService->parseFreeRadiusMysql($targetCompanyId, $request->only(['db_host', 'db_port', 'db_name', 'db_user', 'db_pass']));
+            }
+
+            return response()->json(['success' => true, 'data' => $result]);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * Impor Hasil Scan FreeRADIUS ke Perusahaan Mitra Tujuan
+     */
+    public function importFreeRadius(Request $request): JsonResponse
+    {
+        $this->ensureHoldingAccess();
+        if (!$this->hasMigrationPermission('data_migration_execute')) {
+            return response()->json(['message' => 'Akses ditolak.'], 403);
+        }
+
+        @set_time_limit(600);
+        $validated = $request->validate([
+            'target_company_id' => 'nullable|integer|exists:companies,id',
+            'groups' => 'required|array',
+            'rows' => 'required|array',
+            'options' => 'nullable|array',
+        ]);
+
+        $targetCompanyId = $this->resolveTargetCompanyId($request);
+        $result = $this->instantService->importFreeRadius(
+            $targetCompanyId,
+            $validated['groups'],
+            $validated['rows'],
+            $validated['options'] ?? []
+        );
+
+        return response()->json($result, ($result['success'] ?? false) ? 200 : 422);
     }
 
     /**

@@ -16,16 +16,15 @@
                                 </span>
                                 <span class="flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
                                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                                    Sistem Siap Migrasi
+                                    Multi-Company & Instant Sync Ready
                                 </span>
                             </div>
                             <h1 class="text-2xl sm:text-3xl font-black tracking-tight mt-2 !text-white drop-shadow-sm">
                                 ⚡ Data Migration Center
                             </h1>
                             <p class="text-sm sm:text-base !text-indigo-100/90 mt-1 max-w-3xl leading-relaxed">
-                                Pusat migrasi data massal terintegrasi (Excel & CSV) untuk aplikasi billing ISP. Dilengkapi simulasi 
-                                <span class="!text-indigo-200 font-bold">Dry-Run</span>, verifikasi integritas database, dan pelindung 
-                                <span class="!text-indigo-200 font-bold">Safe Bypass</span> untuk mencegah efek samping pada operasional berjalan.
+                                Pusat migrasi massal lintas perusahaan: impor Excel/CSV (dengan <span class="!text-indigo-200 font-bold">Smart Column Mapper</span>),
+                                tarik langsung 1-klik dari <span class="!text-indigo-200 font-bold">Router MikroTik</span>, hingga migrasi <span class="!text-indigo-200 font-bold">FreeRADIUS Billing Sebelah</span>.
                             </p>
                         </div>
 
@@ -53,18 +52,299 @@
                                 <span class="!text-slate-400 ml-1">orang</span>
                             </div>
                         </div>
+                    </div>
 
-                        <!-- Info Tips Mitra Baru -->
-                        <div v-if="(references?.packages?.length || 0) === 0" class="mt-3 flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-500/15 border border-indigo-400/25 text-indigo-100 text-xs">
-                            <span class="font-bold text-amber-300 shrink-0">💡 Info Mitra:</span>
-                            <span>Master data mitra Anda saat ini masih kosong (0 layanan). Anda tetap dapat langsung melakukan migrasi pelanggan; sistem akan otomatis menduplikasi template paket dari Pusat atau membuatkannya untuk mitra ini secara otomatis!</span>
+                    <!-- TARGET COMPANY & MIGRATION MODE BAR -->
+                    <div class="relative z-10 mt-6 pt-5 border-t border-indigo-800/60 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span class="text-xs font-bold uppercase tracking-wider text-indigo-200">🏢 Perusahaan / Mitra Tujuan:</span>
+                            <select
+                                v-model="selectedTargetCompanyId"
+                                @change="switchTargetCompany"
+                                class="rounded-xl bg-slate-900/90 border border-indigo-500/60 text-white text-xs sm:text-sm font-bold px-3.5 py-2 focus:ring-2 focus:ring-cyan-400"
+                            >
+                                <option v-for="comp in companies" :key="comp.id" :value="comp.id">
+                                    {{ comp.name }} ({{ comp.code || 'ID ' + comp.id }}) {{ comp.is_holding ? '— PUSAT' : '— MITRA' }}
+                                </option>
+                            </select>
+                            <span class="text-[11px] text-indigo-200/90">
+                                Seluruh data migrasi akan otomatis terisolasi ke perusahaan ini.
+                            </span>
+                        </div>
+
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                @click="activeMigrationMode = 'file'"
+                                :class="activeMigrationMode === 'file' ? 'bg-white text-indigo-900 shadow-md' : 'bg-slate-800/80 text-indigo-100 hover:bg-slate-800 border border-indigo-700/60'"
+                                class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer"
+                            >
+                                📊 Impor Excel / CSV
+                            </button>
+                            <button
+                                type="button"
+                                @click="activeMigrationMode = 'mikrotik'"
+                                :class="activeMigrationMode === 'mikrotik' ? 'bg-amber-400 text-slate-900 shadow-md' : 'bg-slate-800/80 text-indigo-100 hover:bg-slate-800 border border-indigo-700/60'"
+                                class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer"
+                            >
+                                ⚡ 1-Klik Tarik MikroTik
+                            </button>
+                            <button
+                                type="button"
+                                @click="activeMigrationMode = 'freeradius'"
+                                :class="activeMigrationMode === 'freeradius' ? 'bg-cyan-400 text-slate-900 shadow-md' : 'bg-slate-800/80 text-indigo-100 hover:bg-slate-800 border border-indigo-700/60'"
+                                class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer"
+                            >
+                                🗄️ Billing RADIUS Sebelah
+                            </button>
                         </div>
                     </div>
                 </div>
 
+                <!-- ══════════════════════════════════════════════════════════════ -->
+                <!-- MODE 2: 1-KLIK TARIK INSTAN DARI ROUTER MIKROTIK               -->
+                <!-- ══════════════════════════════════════════════════════════════ -->
+                <div v-if="activeMigrationMode === 'mikrotik'" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 space-y-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                        <div>
+                            <h2 class="text-lg font-black text-slate-900">⚡ 1-Klik Tarik Data Pelanggan & Voucher dari MikroTik</h2>
+                            <p class="text-xs text-slate-500 mt-0.5">Terhubung langsung ke API RouterOS (`/ppp/secret` & `/ip/hotspot/user`) lalu impor ke <strong>{{ targetCompanyLabel }}</strong>.</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="button" @click="mikrotikForm.mode = 'pppoe'; mikrotikScanResult = null" :class="mikrotikForm.mode === 'pppoe' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">PPPoE Secrets</button>
+                            <button type="button" @click="mikrotikForm.mode = 'hotspot'; mikrotikScanResult = null" :class="mikrotikForm.mode === 'hotspot' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Hotspot Users</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-5 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        <div class="md:col-span-2">
+                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Pilih Router Terdaftar (Opsional)</label>
+                            <select v-model="mikrotikForm.router_id" class="w-full rounded-lg border-slate-300 text-xs">
+                                <option value="">— Input IP & Kredensial Manual —</option>
+                                <option v-for="rt in (references?.routers || [])" :key="rt.id" :value="rt.id">
+                                    {{ rt.name }} ({{ rt.nas?.vpn_ip || rt.nas?.nasname || 'No IP' }}:{{ rt.api_port || 8728 }})
+                                </option>
+                            </select>
+                        </div>
+                        <template v-if="!mikrotikForm.router_id">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-700 mb-1">IP / Host Router</label>
+                                <input v-model="mikrotikForm.host" type="text" placeholder="103.x.x.x / 10.8.0.x" class="w-full rounded-lg border-slate-300 text-xs" />
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-700 mb-1">Port API</label>
+                                <input v-model="mikrotikForm.port" type="number" placeholder="8728" class="w-full rounded-lg border-slate-300 text-xs" />
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Username</label>
+                                    <input v-model="mikrotikForm.username" type="text" placeholder="admin" class="w-full rounded-lg border-slate-300 text-xs" />
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Password</label>
+                                    <input v-model="mikrotikForm.password" type="password" placeholder="••••••" class="w-full rounded-lg border-slate-300 text-xs" />
+                                </div>
+                            </div>
+                        </template>
+                        <div class="md:col-span-5 flex items-center justify-end pt-1">
+                            <button type="button" @click="scanMikrotikRouter" :disabled="isScanningMikrotik" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold shadow-sm cursor-pointer disabled:opacity-50">
+                                {{ isScanningMikrotik ? '⏳ Menghubungi Router MikroTik...' : '🔍 Scan Router MikroTik Sekarang' }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div v-if="mikrotikScanResult" class="space-y-5">
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                            <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200"><span class="text-slate-500 block">Total Ditemukan</span><strong class="text-lg text-indigo-800">{{ mikrotikScanResult.stats?.total || 0 }}</strong></div>
+                            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><span class="text-slate-500 block">Status Aktif</span><strong class="text-lg text-emerald-700">{{ mikrotikScanResult.stats?.active || 0 }}</strong></div>
+                            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200"><span class="text-slate-500 block">Disabled / Isolir</span><strong class="text-lg text-amber-700">{{ mikrotikScanResult.stats?.disabled || 0 }}</strong></div>
+                            <div class="p-3 rounded-xl bg-cyan-50 border border-cyan-200"><span class="text-slate-500 block">Profil Paket</span><strong class="text-lg text-cyan-800">{{ mikrotikScanResult.profiles?.length || 0 }}</strong></div>
+                        </div>
+
+                        <!-- Pemetaan Harga & Paket per Profil MikroTik -->
+                        <div class="border border-slate-200 rounded-xl overflow-hidden">
+                            <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 text-xs font-extrabold text-slate-800">
+                                Mapping Profil MikroTik → Paket Layanan ({{ targetCompanyLabel }})
+                            </div>
+                            <table class="min-w-full divide-y divide-slate-200 text-xs">
+                                <thead class="bg-slate-50">
+                                    <tr>
+                                        <th class="px-3 py-2 text-left">Profil MikroTik</th>
+                                        <th class="px-3 py-2 text-left">Rate-Limit</th>
+                                        <th class="px-3 py-2 text-center">Jumlah User</th>
+                                        <th class="px-3 py-2 text-left">Cocokkan ke Paket Ada (Opsional)</th>
+                                        <th class="px-3 py-2 text-left">Harga (Jika Buat Baru)</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <tr v-for="prof in mikrotikScanResult.profiles" :key="prof.name">
+                                        <td class="px-3 py-2 font-bold text-slate-800">{{ prof.name }}</td>
+                                        <td class="px-3 py-2 font-mono text-slate-600">{{ prof.rate_limit || '-' }}</td>
+                                        <td class="px-3 py-2 text-center font-bold">{{ prof.count }}</td>
+                                        <td class="px-3 py-2">
+                                            <select v-if="mikrotikScanResult.mode === 'pppoe'" v-model="prof.matched_id" class="rounded-lg border-slate-300 text-xs w-full">
+                                                <option :value="null">+ Buat Paket Baru "{{ prof.name }}"</option>
+                                                <option v-for="pkg in (references?.packages || [])" :key="pkg.id" :value="pkg.id">{{ pkg.name }} (Rp {{ Number(pkg.price || 0).toLocaleString('id-ID') }})</option>
+                                            </select>
+                                            <span v-else class="text-slate-500 italic">Auto-sinkron Profil Voucher</span>
+                                        </td>
+                                        <td class="px-3 py-2">
+                                            <input v-model.number="prof.price" type="number" min="0" class="rounded-lg border-slate-300 text-xs w-32" />
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Pratinjau User/Secret -->
+                        <div class="border border-slate-200 rounded-xl overflow-x-auto max-h-64">
+                            <table class="min-w-full divide-y divide-slate-200 text-xs">
+                                <thead class="bg-slate-50 sticky top-0">
+                                    <tr>
+                                        <th class="px-3 py-2 text-left">Username</th>
+                                        <th class="px-3 py-2 text-left">Nama / Komentar</th>
+                                        <th class="px-3 py-2 text-left">No. WA Terdeteksi</th>
+                                        <th class="px-3 py-2 text-left">Profil</th>
+                                        <th class="px-3 py-2 text-left">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <tr v-for="(r, idx) in mikrotikScanResult.rows.slice(0, 50)" :key="idx">
+                                        <td class="px-3 py-1.5 font-mono font-bold">{{ r.username }}</td>
+                                        <td class="px-3 py-1.5">{{ r.name || r.comment || '-' }}</td>
+                                        <td class="px-3 py-1.5 font-mono">{{ r.phone || '-' }}</td>
+                                        <td class="px-3 py-1.5">{{ r.profile }}</td>
+                                        <td class="px-3 py-1.5">
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" :class="r.status === 'active' || r.status === 'unused' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'">{{ r.status }}</span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Opsi Impor & Tombol Eksekusi -->
+                        <div class="flex flex-wrap items-center justify-between gap-4 bg-indigo-50/70 p-4 rounded-xl border border-indigo-200">
+                            <div class="flex flex-wrap items-center gap-4 text-xs">
+                                <div>
+                                    <label class="font-bold text-slate-700 mr-1.5">Area Default:</label>
+                                    <input v-model="instantImportOptions.default_area" type="text" class="rounded-lg border-slate-300 text-xs w-32" />
+                                </div>
+                                <div>
+                                    <label class="font-bold text-slate-700 mr-1.5">Duplikat:</label>
+                                    <select v-model="instantImportOptions.duplicate_mode" class="rounded-lg border-slate-300 text-xs">
+                                        <option value="skip">Lewati (Skip)</option>
+                                        <option value="update">Timpa (Update)</option>
+                                    </select>
+                                </div>
+                                <label class="inline-flex items-center gap-1.5 font-bold text-slate-700 cursor-pointer">
+                                    <input type="checkbox" v-model="instantImportOptions.bypass_radius" class="rounded text-indigo-600" />
+                                    <span>Mode Zero-Downtime (Jangan sentuh RADIUS dulu)</span>
+                                </label>
+                            </div>
+                            <button type="button" @click="executeMikrotikImport" :disabled="isImportingInstant" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm cursor-pointer disabled:opacity-50">
+                                {{ isImportingInstant ? '⏳ Mengimpor...' : `🚀 Impor ${mikrotikScanResult.rows.length} Data ke ${targetCompanyLabel}` }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ══════════════════════════════════════════════════════════════ -->
+                <!-- MODE 3: IMPOR INSTAN BILLING RADIUS DEVELOPER SEBELAH         -->
+                <!-- ══════════════════════════════════════════════════════════════ -->
+                <div v-else-if="activeMigrationMode === 'freeradius'" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 space-y-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                        <div>
+                            <h2 class="text-lg font-black text-slate-900">🗄️ Migrasi Instan Billing RADIUS Developer Sebelah (FreeRADIUS)</h2>
+                            <p class="text-xs text-slate-500 mt-0.5">Ekstrak langsung tabel `radcheck`, `radusergroup`, & `radgroupreply` dari backup `.sql` atau MySQL Read-Only ke <strong>{{ targetCompanyLabel }}</strong>.</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="button" @click="freeRadiusForm.source = 'sql'; freeRadiusScanResult = null" :class="freeRadiusForm.source === 'sql' ? 'bg-cyan-600 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Upload File SQL Dump (.sql)</button>
+                            <button type="button" @click="freeRadiusForm.source = 'mysql'; freeRadiusScanResult = null" :class="freeRadiusForm.source === 'mysql' ? 'bg-cyan-600 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Koneksi MySQL Read-Only</button>
+                        </div>
+                    </div>
+
+                    <div v-if="freeRadiusForm.source === 'sql'" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                        <label class="block text-xs font-bold text-slate-700">Pilih berkas backup `.sql` database FreeRADIUS lama (atau tempel isi INSERT radcheck/radusergroup/radgroupreply):</label>
+                        <input type="file" accept=".sql,.txt" @change="(e) => freeRadiusSqlFile = e.target.files?.[0] || null" class="text-xs block w-full" />
+                        <textarea v-model="freeRadiusForm.sql_content" rows="4" placeholder="Opsional: tempel potongan INSERT INTO radcheck / radusergroup / radgroupreply di sini jika tidak upload file..." class="w-full rounded-xl border-slate-300 text-xs font-mono"></textarea>
+                    </div>
+                    <div v-else class="grid grid-cols-1 sm:grid-cols-5 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        <div><label class="block text-[11px] font-bold text-slate-700 mb-1">Host MySQL</label><input v-model="freeRadiusForm.db_host" type="text" placeholder="103.x.x.x" class="w-full rounded-lg border-slate-300 text-xs" /></div>
+                        <div><label class="block text-[11px] font-bold text-slate-700 mb-1">Port</label><input v-model="freeRadiusForm.db_port" type="number" class="w-full rounded-lg border-slate-300 text-xs" /></div>
+                        <div><label class="block text-[11px] font-bold text-slate-700 mb-1">Nama Database</label><input v-model="freeRadiusForm.db_name" type="text" placeholder="radius" class="w-full rounded-lg border-slate-300 text-xs" /></div>
+                        <div><label class="block text-[11px] font-bold text-slate-700 mb-1">User MySQL</label><input v-model="freeRadiusForm.db_user" type="text" placeholder="radius_ro" class="w-full rounded-lg border-slate-300 text-xs" /></div>
+                        <div><label class="block text-[11px] font-bold text-slate-700 mb-1">Password</label><input v-model="freeRadiusForm.db_pass" type="password" class="w-full rounded-lg border-slate-300 text-xs" /></div>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button type="button" @click="scanFreeRadiusSource" :disabled="isScanningFreeRadius" class="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-extrabold shadow-sm cursor-pointer disabled:opacity-50">
+                            {{ isScanningFreeRadius ? '⏳ Membaca Tabel FreeRADIUS...' : '🔍 Ekstrak & Preview Data FreeRADIUS' }}
+                        </button>
+                    </div>
+
+                    <div v-if="freeRadiusScanResult" class="space-y-5">
+                        <div class="grid grid-cols-3 gap-3 text-xs">
+                            <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200"><span class="text-slate-500 block">Total User PPPoE</span><strong class="text-lg text-indigo-800">{{ freeRadiusScanResult.stats?.total || 0 }}</strong></div>
+                            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><span class="text-slate-500 block">Dengan Cleartext Password</span><strong class="text-lg text-emerald-700">{{ freeRadiusScanResult.stats?.with_password || 0 }}</strong></div>
+                            <div class="p-3 rounded-xl bg-cyan-50 border border-cyan-200"><span class="text-slate-500 block">Grup Paket Terdeteksi</span><strong class="text-lg text-cyan-800">{{ freeRadiusScanResult.groups?.length || 0 }}</strong></div>
+                        </div>
+
+                        <div class="border border-slate-200 rounded-xl overflow-hidden">
+                            <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 text-xs font-extrabold text-slate-800">
+                                Mapping Group FreeRADIUS → Paket Layanan ({{ targetCompanyLabel }})
+                            </div>
+                            <table class="min-w-full divide-y divide-slate-200 text-xs">
+                                <thead class="bg-slate-50">
+                                    <tr>
+                                        <th class="px-3 py-2 text-left">Groupname Lama</th>
+                                        <th class="px-3 py-2 text-left">Mikrotik-Rate-Limit</th>
+                                        <th class="px-3 py-2 text-center">User</th>
+                                        <th class="px-3 py-2 text-left">Cocokkan Paket Ada</th>
+                                        <th class="px-3 py-2 text-left">Harga Paket Baru</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <tr v-for="grp in freeRadiusScanResult.groups" :key="grp.name">
+                                        <td class="px-3 py-2 font-bold text-slate-800">{{ grp.name }}</td>
+                                        <td class="px-3 py-2 font-mono text-slate-600">{{ grp.rate_limit || '-' }}</td>
+                                        <td class="px-3 py-2 text-center font-bold">{{ grp.count }}</td>
+                                        <td class="px-3 py-2">
+                                            <select v-model="grp.matched_id" class="rounded-lg border-slate-300 text-xs w-full">
+                                                <option :value="null">+ Buat Paket Baru "{{ grp.name }}"</option>
+                                                <option v-for="pkg in (references?.packages || [])" :key="pkg.id" :value="pkg.id">{{ pkg.name }} (Rp {{ Number(pkg.price || 0).toLocaleString('id-ID') }})</option>
+                                            </select>
+                                        </td>
+                                        <td class="px-3 py-2"><input v-model.number="grp.price" type="number" min="0" class="rounded-lg border-slate-300 text-xs w-32" /></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-4 bg-cyan-50/70 p-4 rounded-xl border border-cyan-200">
+                            <div class="flex flex-wrap items-center gap-4 text-xs">
+                                <div>
+                                    <label class="font-bold text-slate-700 mr-1.5">Area Default:</label>
+                                    <input v-model="instantImportOptions.default_area" type="text" class="rounded-lg border-slate-300 text-xs w-32" />
+                                </div>
+                                <label class="inline-flex items-center gap-1.5 font-bold text-slate-700 cursor-pointer">
+                                    <input type="checkbox" v-model="instantImportOptions.bypass_radius" class="rounded text-cyan-600" />
+                                    <span>Tunda Sync RADIUS VizBill (centang jika belum cutover IP RADIUS)</span>
+                                </label>
+                            </div>
+                            <button type="button" @click="executeFreeRadiusImport" :disabled="isImportingInstant" class="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-extrabold shadow-sm cursor-pointer disabled:opacity-50">
+                                {{ isImportingInstant ? '⏳ Mengimpor...' : `🚀 Impor ${freeRadiusScanResult.rows.length} Akun ke ${targetCompanyLabel}` }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ══════════════════════════════════════════════════════════════ -->
+                <!-- MODE 1: IMPOR EXCEL / CSV + SMART COLUMN MAPPER                -->
+                <!-- ══════════════════════════════════════════════════════════════ -->
+                <template v-else>
                 <!-- CATEGORY SELECTION TABS -->
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-2 sm:p-3">
-                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
                         <button
                             v-for="(cat, key) in categories"
                             :key="key"
@@ -261,12 +541,47 @@
                             </div>
                         </div>
 
-                        <!-- STEP 2: PREVIEW & SMART AUTO-MAPPER -->
-                        <div v-if="parsedRows.length > 0" class="space-y-3">
+                        <!-- STEP 2: SMART COLUMN MAPPER + PREVIEW -->
+                        <div v-if="parsedRows.length > 0" class="space-y-4">
+                            <!-- Smart Column Mapper untuk File Export Billing Developer Sebelah -->
+                            <div class="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <p class="text-xs sm:text-sm font-extrabold text-indigo-950 flex items-center gap-2">
+                                            <span>🧠 Smart Column Mapper (Khusus File Export Billing Lain / Custom Excel)</span>
+                                            <span v-if="hasUnmatchedHeaders" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">Perlu Cek Mapping</span>
+                                            <span v-else class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-300">Kolom Cocok</span>
+                                        </p>
+                                        <p class="text-[11px] text-indigo-700">Pasangkan nama kolom dari file Excel/CSV asal ke kolom standar VizBill tanpa perlu mengedit ulang file Excel Anda.</p>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <button type="button" @click="autoMapColumns" class="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-700 text-[11px] font-bold hover:bg-indigo-100 cursor-pointer">
+                                            ↻ Auto-Cocokkan
+                                        </button>
+                                        <button type="button" @click="showColumnMapper = !showColumnMapper" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 cursor-pointer">
+                                            {{ showColumnMapper ? 'Tutup Mapper' : 'Atur Mapping Kolom' }}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div v-if="showColumnMapper" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-indigo-200/70 max-h-72 overflow-y-auto pr-1">
+                                    <div v-for="(meta, targetKey) in (currentCategory.headers || {})" :key="targetKey" class="bg-white p-2.5 rounded-xl border border-indigo-100 space-y-1">
+                                        <label class="block text-[11px] font-bold text-slate-700 truncate" :title="meta.label">
+                                            {{ targetKey }} <span v-if="meta.required" class="text-rose-600">*</span>
+                                            <span class="block text-[10px] font-normal text-slate-400 truncate">{{ meta.label }}</span>
+                                        </label>
+                                        <select v-model="columnMapping[targetKey]" class="w-full rounded-lg border-slate-300 text-xs py-1">
+                                            <option value="">— Kosong / Tidak Dipetakan —</option>
+                                            <option v-for="srcCol in detectedHeaders" :key="srcCol" :value="srcCol">{{ srcCol }}</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div class="flex items-center justify-between">
                                 <label class="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-2">
                                     <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-xs flex items-center justify-center font-bold">2</span>
-                                    Pratinjau Data (5 Baris Pertama)
+                                    Pratinjau Data Setelah Mapping (5 Baris Pertama)
                                 </label>
                                 <span class="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600">
                                     {{ detectedHeaders.length }} Kolom Terbaca
@@ -279,7 +594,7 @@
                                         <tr>
                                             <th class="px-3 py-2 text-left font-bold text-slate-500 uppercase tracking-wider w-12">#</th>
                                             <th
-                                                v-for="h in detectedHeaders"
+                                                v-for="h in previewDisplayHeaders"
                                                 :key="h"
                                                 class="px-3 py-2 text-left font-bold text-slate-700 whitespace-nowrap"
                                             >
@@ -293,10 +608,10 @@
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-100">
-                                        <tr v-for="(row, idx) in parsedRows.slice(0, 5)" :key="idx" class="hover:bg-slate-50/70">
+                                        <tr v-for="(row, idx) in getMappedRowsForUpload().slice(0, 5)" :key="idx" class="hover:bg-slate-50/70">
                                             <td class="px-3 py-2 text-slate-400 font-mono text-[11px]">{{ idx + 1 }}</td>
                                             <td
-                                                v-for="h in detectedHeaders"
+                                                v-for="h in previewDisplayHeaders"
                                                 :key="h"
                                                 class="px-3 py-2 text-slate-700 whitespace-nowrap font-mono text-[11px]"
                                             >
@@ -672,6 +987,7 @@
 
                     </div>
                 </div>
+                </template>
 
                 <!-- SHORTCUTS & RECENT AUDIT LOGS -->
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -884,7 +1200,126 @@ const props = defineProps({
     categories: { type: Object, required: true },
     references: { type: Object, default: () => ({}) },
     logs: { type: Array, default: () => [] },
+    companies: { type: Array, default: () => [] },
+    target_company_id: { type: Number, default: 1 },
 });
+
+const activeMigrationMode = ref('file');
+const selectedTargetCompanyId = ref(props.target_company_id || 1);
+const targetCompanyLabel = computed(() => {
+    const found = props.companies.find(c => Number(c.id) === Number(selectedTargetCompanyId.value));
+    return found ? `${found.name} (${found.code || 'ID ' + found.id})` : `Company #${selectedTargetCompanyId.value}`;
+});
+
+function switchTargetCompany() {
+    router.get('/settings/data-migration', { company_id: selectedTargetCompanyId.value }, {
+        preserveScroll: true,
+    });
+}
+
+// Instant MikroTik & FreeRADIUS State
+const isScanningMikrotik = ref(false);
+const isScanningFreeRadius = ref(false);
+const isImportingInstant = ref(false);
+const mikrotikForm = ref({
+    mode: 'pppoe',
+    router_id: '',
+    host: '',
+    port: 8728,
+    username: 'admin',
+    password: '',
+});
+const mikrotikScanResult = ref(null);
+const freeRadiusForm = ref({
+    source: 'sql',
+    sql_content: '',
+    db_host: '',
+    db_port: 3306,
+    db_name: 'radius',
+    db_user: '',
+    db_pass: '',
+});
+const freeRadiusSqlFile = ref(null);
+const freeRadiusScanResult = ref(null);
+const instantImportOptions = ref({
+    default_area: 'Pusat',
+    duplicate_mode: 'skip',
+    bypass_radius: true,
+});
+
+// Smart Column Mapper State
+const showColumnMapper = ref(false);
+const columnMapping = ref({});
+
+const COLUMN_ALIASES = {
+    kode_pelanggan: ['kode_pelanggan', 'customer_code', 'id_pelanggan', 'cid', 'no_pelanggan', 'kode'],
+    nama_lengkap: ['nama_lengkap', 'nama', 'nama_pelanggan', 'customer_name', 'full_name', 'pelanggan'],
+    nomor_wa: ['nomor_wa', 'no_wa', 'no_hp', 'hp', 'wa', 'whatsapp', 'phone', 'no_telp', 'telepon', 'telp'],
+    email: ['email', 'alamat_email', 'mail'],
+    nama_area: ['nama_area', 'area', 'wilayah', 'lokasi', 'cabang', 'site', 'pop'],
+    alamat_jalan: ['alamat_jalan', 'alamat', 'address', 'alamat_lengkap', 'jalan'],
+    nama_paket: ['nama_paket', 'paket', 'profile', 'profil', 'package', 'plan', 'layanan', 'bandwidth'],
+    tarif_bulanan: ['tarif_bulanan', 'harga', 'tarif', 'price', 'nominal', 'tagihan', 'biaya'],
+    pppoe_user: ['pppoe_user', 'user_pppoe', 'username_pppoe', 'ppp_user', 'username', 'user', 'id_pppoe'],
+    pppoe_password: ['pppoe_password', 'pass_pppoe', 'password_pppoe', 'ppp_pass', 'password', 'pass'],
+    sn_ont: ['sn_ont', 'sn', 'serial_number', 'serial', 'modem_sn', 'ont_sn'],
+    nama_odp: ['nama_odp', 'odp', 'odp_name'],
+    tgl_aktivasi: ['tgl_aktivasi', 'activation_date', 'tgl_pasang', 'tanggal_aktivasi', 'register_date', 'tgl_daftar'],
+    status_pelanggan: ['status_pelanggan', 'status', 'state'],
+    nama_outlet: ['nama_outlet', 'outlet_name', 'nama_konter', 'konter', 'loket', 'mitra', 'nama_reseller'],
+    nama_pemilik: ['nama_pemilik', 'owner_name', 'pemilik', 'pic', 'nama'],
+    saldo_awal: ['saldo_awal', 'balance', 'saldo', 'deposit'],
+    kode_voucher: ['kode_voucher', 'voucher', 'kode', 'username', 'code'],
+    nama_profil: ['nama_profil', 'profile_name', 'profil', 'profile', 'paket'],
+    harga_jual: ['harga_jual', 'sell_price', 'harga', 'price'],
+    durasi: ['durasi', 'duration', 'uptime', 'masa_aktif'],
+    limit_kecepatan: ['limit_kecepatan', 'limit_rate', 'rate_limit', 'speed'],
+};
+
+function autoMapColumns() {
+    const targetHeaders = Object.keys(currentCategory.value?.headers || {});
+    const srcHeaders = detectedHeaders.value || [];
+    const nextMap = {};
+
+    targetHeaders.forEach((tKey) => {
+        if (srcHeaders.includes(tKey)) {
+            nextMap[tKey] = tKey;
+            return;
+        }
+        const aliases = COLUMN_ALIASES[tKey] || [tKey];
+        const matched = srcHeaders.find((sh) => aliases.includes(sh) || sh === tKey);
+        nextMap[tKey] = matched || '';
+    });
+
+    columnMapping.value = nextMap;
+}
+
+const hasUnmatchedHeaders = computed(() => {
+    const headers = currentCategory.value?.headers || {};
+    return Object.entries(headers).some(([key, meta]) => meta?.required && !columnMapping.value[key]);
+});
+
+const previewDisplayHeaders = computed(() => {
+    const targetKeys = Object.keys(currentCategory.value?.headers || {});
+    const mapped = targetKeys.filter(k => Boolean(columnMapping.value[k]));
+    return mapped.length > 0 ? mapped : detectedHeaders.value;
+});
+
+function getMappedRowsForUpload() {
+    if (!parsedRows.value.length) return [];
+    const mapEntries = Object.entries(columnMapping.value || {}).filter(([, src]) => Boolean(src));
+    if (mapEntries.length === 0) return parsedRows.value;
+
+    return parsedRows.value.map((raw) => {
+        const out = { ...raw };
+        for (const [targetKey, srcKey] of mapEntries) {
+            if (raw[srcKey] !== undefined && raw[srcKey] !== '') {
+                out[targetKey] = raw[srcKey];
+            }
+        }
+        return out;
+    });
+}
 
 // Category State
 const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
@@ -935,6 +1370,8 @@ const categoryShortLabels = {
     invoices: 'Tagihan / Invoice',
     payments: 'Pembayaran',
     employees: 'Karyawan & SDM',
+    resellers: 'Reseller & Biller',
+    vouchers: 'Voucher Hotspot',
 };
 
 function getCategoryShortLabel(key, fallback) {
@@ -996,6 +1433,11 @@ async function processFile(file) {
             await parseExcelFile(file);
         } else {
             await parseCsvFile(file);
+        }
+
+        if (parsedRows.value.length > 0) {
+            autoMapColumns();
+            showColumnMapper.value = hasUnmatchedHeaders.value || Object.keys(columnMapping.value).some(k => columnMapping.value[k] && columnMapping.value[k] !== k);
         }
 
         if (parsedRows.value.length === 0) {
@@ -1283,8 +1725,9 @@ async function runDryRun() {
 
     isDryRunning.value = true;
     try {
+        const sourceRows = getMappedRowsForUpload();
         const chunkSize = 500;
-        const totalInput = parsedRows.value.length;
+        const totalInput = sourceRows.length;
         const totalChunks = Math.ceil(totalInput / chunkSize);
 
         let mergedRows = [];
@@ -1294,10 +1737,11 @@ async function runDryRun() {
 
         for (let c = 0; c < totalChunks; c++) {
             const offset = c * chunkSize;
-            const chunk = parsedRows.value.slice(offset, offset + chunkSize);
+            const chunk = sourceRows.slice(offset, offset + chunkSize);
 
             const payload = {
                 category: selectedCategoryKey.value,
+                target_company_id: selectedTargetCompanyId.value,
                 rows: chunk,
                 options: migrationOptions.value,
             };
@@ -1423,7 +1867,8 @@ async function downloadErrorReport() {
 async function executeImport() {
     if (parsedRows.value.length === 0) return;
 
-    const totalRows = parsedRows.value.length;
+    const sourceRows = getMappedRowsForUpload();
+    const totalRows = sourceRows.length;
 
     const activeBypasses = [];
     if (migrationOptions.value.bypass_commission) activeBypasses.push('Komisi');
@@ -1503,7 +1948,7 @@ async function executeImport() {
         for (let b = 0; b < totalBatches; b++) {
             const start = b * batchSize;
             const end = Math.min(start + batchSize, totalRows);
-            const chunk = parsedRows.value.slice(start, end);
+            const chunk = sourceRows.slice(start, end);
 
             // Update UI Elements
             const currentPercent = Math.round((start / totalRows) * 100);
@@ -1525,6 +1970,7 @@ async function executeImport() {
 
             const payload = {
                 category: selectedCategoryKey.value,
+                target_company_id: selectedTargetCompanyId.value,
                 rows: chunk,
                 options: {
                     ...migrationOptions.value,
@@ -1635,6 +2081,130 @@ function formatDate(dateStr) {
         });
     } catch (e) {
         return dateStr;
+    }
+}
+
+// ── 1-KLIK MIKROTIK SCAN & IMPORT ──────────────────────────────────────
+async function scanMikrotikRouter() {
+    isScanningMikrotik.value = true;
+    mikrotikScanResult.value = null;
+    try {
+        const res = await axios.post('/settings/data-migration/mikrotik/scan', {
+            target_company_id: selectedTargetCompanyId.value,
+            ...mikrotikForm.value,
+        });
+        if (!res.data?.success) {
+            throw new Error(res.data?.message || 'Gagal memindai router MikroTik.');
+        }
+        mikrotikScanResult.value = res.data.data;
+    } catch (err) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Gagal Scan MikroTik',
+            text: err.response?.data?.message || err.message || 'Pastikan IP, Port API, dan kredensial benar.',
+        });
+    } finally {
+        isScanningMikrotik.value = false;
+    }
+}
+
+async function executeMikrotikImport() {
+    if (!mikrotikScanResult.value || !mikrotikScanResult.value.rows?.length) return;
+    isImportingInstant.value = true;
+    try {
+        const res = await axios.post('/settings/data-migration/mikrotik/import', {
+            target_company_id: selectedTargetCompanyId.value,
+            mode: mikrotikScanResult.value.mode,
+            profiles: mikrotikScanResult.value.profiles,
+            rows: mikrotikScanResult.value.rows,
+            options: instantImportOptions.value,
+        });
+        if (res.data?.success) {
+            await Swal.fire({
+                icon: 'success',
+                title: 'Impor MikroTik Berhasil!',
+                text: res.data.message,
+            });
+            router.reload();
+        } else {
+            throw new Error(res.data?.message || 'Gagal mengimpor data MikroTik.');
+        }
+    } catch (err) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Gagal Impor MikroTik',
+            text: err.response?.data?.message || err.message,
+        });
+    } finally {
+        isImportingInstant.value = false;
+    }
+}
+
+// ── 1-KLIK FREERADIUS SCAN & IMPORT ────────────────────────────────────
+async function scanFreeRadiusSource() {
+    isScanningFreeRadius.value = true;
+    freeRadiusScanResult.value = null;
+    try {
+        const fd = new FormData();
+        fd.append('target_company_id', String(selectedTargetCompanyId.value));
+        fd.append('source', freeRadiusForm.value.source);
+        if (freeRadiusForm.value.source === 'sql') {
+            if (freeRadiusSqlFile.value) {
+                fd.append('sql_file', freeRadiusSqlFile.value);
+            } else {
+                fd.append('sql_content', freeRadiusForm.value.sql_content || '');
+            }
+        } else {
+            fd.append('db_host', freeRadiusForm.value.db_host || '');
+            fd.append('db_port', String(freeRadiusForm.value.db_port || 3306));
+            fd.append('db_name', freeRadiusForm.value.db_name || '');
+            fd.append('db_user', freeRadiusForm.value.db_user || '');
+            fd.append('db_pass', freeRadiusForm.value.db_pass || '');
+        }
+        const res = await axios.post('/settings/data-migration/freeradius/parse', fd);
+        if (!res.data?.success) {
+            throw new Error(res.data?.message || 'Gagal membaca data FreeRADIUS.');
+        }
+        freeRadiusScanResult.value = res.data.data;
+    } catch (err) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Gagal Ekstrak FreeRADIUS',
+            text: err.response?.data?.message || err.message,
+        });
+    } finally {
+        isScanningFreeRadius.value = false;
+    }
+}
+
+async function executeFreeRadiusImport() {
+    if (!freeRadiusScanResult.value || !freeRadiusScanResult.value.rows?.length) return;
+    isImportingInstant.value = true;
+    try {
+        const res = await axios.post('/settings/data-migration/freeradius/import', {
+            target_company_id: selectedTargetCompanyId.value,
+            groups: freeRadiusScanResult.value.groups,
+            rows: freeRadiusScanResult.value.rows,
+            options: instantImportOptions.value,
+        });
+        if (res.data?.success) {
+            await Swal.fire({
+                icon: 'success',
+                title: 'Migrasi FreeRADIUS Berhasil!',
+                text: res.data.message,
+            });
+            router.reload();
+        } else {
+            throw new Error(res.data?.message || 'Gagal mengimpor data FreeRADIUS.');
+        }
+    } catch (err) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Gagal Impor FreeRADIUS',
+            text: err.response?.data?.message || err.message,
+        });
+    } finally {
+        isImportingInstant.value = false;
     }
 }
 </script>

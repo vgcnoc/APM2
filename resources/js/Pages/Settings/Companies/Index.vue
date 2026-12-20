@@ -191,17 +191,72 @@
                             <div class="flex items-center justify-between text-xs py-1.5 border-b border-gray-100 dark:border-gray-700/60">
                                 <span class="text-slate-700 dark:text-slate-300 font-bold">Rekening Pembayaran:</span>
                                 <div class="text-right">
-                                    <span v-if="company.payment_banks && company.payment_banks.length > 0" class="font-extrabold text-emerald-700 dark:text-emerald-400">
-                                        {{ company.payment_banks.length }} Rekening Bank Terdaftar
+                                    <span v-if="company.bank_mode === 'disabled'" class="text-slate-600 dark:text-slate-300 font-bold">
+                                        💵 Tunai / Nonaktif
                                     </span>
-                                    <span v-else class="text-amber-700 dark:text-amber-400 font-bold italic">Mengikuti Rekening Pusat</span>
+                                    <span v-else-if="company.bank_mode === 'custom' && company.payment_banks && company.payment_banks.length > 0" class="font-extrabold text-emerald-700 dark:text-emerald-400">
+                                        ✅ {{ company.payment_banks.length }} Rekening Mandiri
+                                    </span>
+                                    <span v-else-if="company.bank_mode === 'custom'" class="text-rose-600 dark:text-rose-400 font-bold italic">
+                                        ⚠️ Mandiri (Belum diisi)
+                                    </span>
+                                    <span v-else class="text-amber-700 dark:text-amber-400 font-bold italic">🏛️ Mengikuti Rekening Pusat</span>
                                 </div>
                             </div>
 
                             <div class="flex items-center justify-between text-xs py-1.5">
-                                <span class="text-slate-700 dark:text-slate-300 font-bold">Payment Gateway (Midtrans):</span>
-                                <span class="font-extrabold" :class="company.midtrans_server_key ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-300'">
-                                    {{ company.midtrans_server_key ? '✅ Aktif (Mandiri)' : '⚪ Belum Dikonfigurasi' }}
+                                <span class="text-slate-700 dark:text-slate-300 font-bold">Payment Gateway:</span>
+                                <span v-if="company.pg_mode === 'custom'" class="font-extrabold text-emerald-700 dark:text-emerald-400">
+                                    ✅ Mandiri ({{ (company.pg_provider || 'midtrans').toUpperCase() }})
+                                </span>
+                                <span v-else-if="company.pg_mode === 'disabled'" class="font-bold text-slate-600 dark:text-slate-300">
+                                    ⚪ Nonaktif (Manual Saja)
+                                </span>
+                                <span v-else class="font-bold text-amber-700 dark:text-amber-400 italic">
+                                    🏛️ Mengikuti PG Pusat
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Ringkasan Alur Operasional -->
+                        <div v-if="!company.is_holding && company.features">
+                            <p class="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5">Alur Kerja Mitra:</p>
+                            <div class="flex flex-wrap gap-1.5">
+                                <span
+                                    v-if="company.features.psb_survey_required === false"
+                                    class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800"
+                                >
+                                    ⚡ PSB Langsung Aktif
+                                </span>
+                                <span
+                                    v-if="company.features.cbp_dismantle_enabled === false"
+                                    class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                                >
+                                    🛑 Stop Permanen Tanpa CBP
+                                </span>
+                                <span
+                                    v-if="company.features.material_tracking_enabled === false"
+                                    class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-gray-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-gray-600"
+                                >
+                                    📦 Tanpa Potong Material
+                                </span>
+                                <span
+                                    v-if="company.features.ftth_required === false"
+                                    class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-gray-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-gray-600"
+                                >
+                                    🌐 Non-FTTH / Bebas ODP
+                                </span>
+                                <span
+                                    v-if="company.features.fee_booking_enabled === false && company.features.fee_survey_enabled === false && company.features.fee_installation_enabled === false"
+                                    class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-gray-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-gray-600"
+                                >
+                                    💸 Tanpa Auto Fee PSB
+                                </span>
+                                <span
+                                    v-if="Object.values(company.features).every(Boolean)"
+                                    class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                                >
+                                    ✓ Alur Operasional Penuh
                                 </span>
                             </div>
                         </div>
@@ -361,6 +416,94 @@
                             </div>
                         </div>
 
+                        <!-- Preset Cepat Profil Mitra -->
+                        <div class="p-4 rounded-2xl bg-violet-50/60 dark:bg-violet-950/30 border border-violet-200/80 dark:border-violet-800 space-y-2.5">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-violet-900 dark:text-violet-300">
+                                ✨ Preset Cepat Profil Operasional Mitra
+                            </h4>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <button
+                                    v-for="preset in company_presets"
+                                    :key="preset.id"
+                                    type="button"
+                                    @click="applyPreset(createForm, preset)"
+                                    class="text-left p-2.5 rounded-xl border bg-white dark:bg-gray-800 border-violet-200 dark:border-violet-700 hover:border-violet-500 hover:bg-violet-50/70 transition cursor-pointer"
+                                >
+                                    <p class="text-[11px] font-extrabold text-gray-900 dark:text-white">{{ preset.name }}</p>
+                                    <p class="text-[10px] text-slate-600 dark:text-slate-300 leading-tight mt-0.5">{{ preset.desc }}</p>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Rekening & Payment Gateway Mitra (Create) -->
+                        <div class="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-800 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <h4 class="text-xs font-extrabold uppercase tracking-wider text-emerald-900 dark:text-emerald-300">
+                                    🏦 Mode Rekening Bank Mitra
+                                </h4>
+                                <select v-model="createForm.bank_mode" class="input-text text-xs py-1">
+                                    <option value="inherit_holding">🏛️ Ikut Rekening Pusat (Holding)</option>
+                                    <option value="custom">🏦 Rekening Bank Mandiri Mitra</option>
+                                    <option value="disabled">💵 Tunai / Tanpa Rekening Bank</option>
+                                </select>
+                            </div>
+                            <div v-if="createForm.bank_mode === 'custom'" class="space-y-2">
+                                <button type="button" @click="addBankRowTo(createForm)" class="text-xs text-emerald-700 font-bold hover:underline">+ Tambah Rekening</button>
+                                <div v-for="(bank, bIdx) in createForm.payment_banks" :key="bIdx" class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-white dark:bg-gray-800 p-2.5 rounded-xl border border-emerald-100 dark:border-emerald-800">
+                                    <input v-model="bank.bank_name" type="text" placeholder="Nama Bank (cth: BRI)" class="input-text text-xs" />
+                                    <input v-model="bank.account_number" type="text" placeholder="No. Rekening" class="input-text text-xs" />
+                                    <div class="flex items-center gap-1">
+                                        <input v-model="bank.account_name" type="text" placeholder="Atas Nama PT/Orang" class="input-text text-xs flex-1" />
+                                        <button type="button" @click="removeBankRowFrom(createForm, bIdx)" class="p-1 text-red-500 hover:bg-red-50 rounded">✕</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="p-4 rounded-2xl bg-blue-50/50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-800 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <h4 class="text-xs font-extrabold uppercase tracking-wider text-blue-900 dark:text-blue-300">
+                                    ⚡ Mode Payment Gateway Mitra
+                                </h4>
+                                <select v-model="createForm.pg_mode" class="input-text text-xs py-1">
+                                    <option value="disabled">⚪ Nonaktif (Tunai & Transfer Manual)</option>
+                                    <option value="inherit_holding">🏛️ Ikut Payment Gateway Pusat</option>
+                                    <option value="custom">⚡ Payment Gateway Mandiri Mitra</option>
+                                </select>
+                            </div>
+                            <div v-if="createForm.pg_mode === 'custom'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Provider Gateway</label>
+                                    <select v-model="createForm.pg_provider" class="input-text w-full text-xs">
+                                        <option v-for="p in available_pg_providers" :key="p.id" :value="p.id">{{ p.name }}</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Mode Environment</label>
+                                    <select v-model="createForm.pg_environment" class="input-text w-full text-xs">
+                                        <option value="sandbox">Sandbox / Testing</option>
+                                        <option value="production">Production / Live</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Merchant ID / Kode Merchant</label>
+                                    <input v-model="createForm.pg_merchant_id" type="text" placeholder="Kode Merchant / Store ID" class="input-text w-full text-xs" />
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">API Key / Server Key</label>
+                                    <input v-model="createForm.pg_api_key" type="password" placeholder="API Key / Server Key" class="input-text w-full text-xs" />
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Private Key / Client Key</label>
+                                    <input v-model="createForm.pg_private_key" type="password" placeholder="Opsional sesuai provider" class="input-text w-full text-xs" />
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Callback Token / Webhook Secret</label>
+                                    <input v-model="createForm.pg_callback_token" type="password" placeholder="Token verifikasi webhook" class="input-text w-full text-xs" />
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Checklist Modul yang Diizinkan -->
                         <div>
                             <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-2">Pilih Modul yang Boleh Diakses Mitra:</label>
@@ -375,6 +518,25 @@
                                     <div>
                                         <p class="text-xs font-bold text-gray-900 dark:text-white">{{ mod.name }}</p>
                                         <p class="text-[10px] text-slate-600 dark:text-slate-300 font-medium leading-tight">{{ mod.desc }}</p>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Saklar Fitur & Alur Kerja Granular -->
+                        <div class="p-4 rounded-2xl bg-slate-50/80 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 space-y-2.5">
+                            <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">⚙️ Fleksibilitas Alur Kerja & Biaya Mitra:</label>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <label
+                                    v-for="feat in available_features"
+                                    :key="feat.key"
+                                    class="flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer"
+                                    :class="createForm.features[feat.key] ? 'bg-emerald-50/60 border-emerald-300 dark:bg-emerald-950/30' : 'bg-white dark:bg-gray-700/40 border-gray-200 dark:border-gray-600'"
+                                >
+                                    <input type="checkbox" v-model="createForm.features[feat.key]" class="rounded mt-0.5 text-emerald-600 focus:ring-emerald-500" />
+                                    <div>
+                                        <p class="text-xs font-bold text-gray-900 dark:text-white">{{ feat.label }}</p>
+                                        <p class="text-[10px] text-slate-600 dark:text-slate-300 font-medium leading-tight">{{ feat.desc }}</p>
                                     </div>
                                 </label>
                             </div>
@@ -467,39 +629,87 @@
 
                         <!-- Rekening Bank Mitra -->
                         <div class="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-800 space-y-3">
-                            <div class="flex items-center justify-between">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
                                 <h4 class="text-xs font-extrabold uppercase tracking-wider text-emerald-900 dark:text-emerald-300 flex items-center gap-1.5">
                                     <span>🏦 Rekening Bank Mitra (Untuk Invoice)</span>
                                 </h4>
-                                <button type="button" @click="addBankRow" class="text-xs text-emerald-700 font-bold hover:underline">+ Tambah Rekening</button>
+                                <select v-if="!selectedEditCompany?.is_holding" v-model="editForm.bank_mode" class="input-text text-xs py-1">
+                                    <option value="inherit_holding">🏛️ Ikut Rekening Pusat (Holding)</option>
+                                    <option value="custom">🏦 Rekening Bank Mandiri Mitra</option>
+                                    <option value="disabled">💵 Tunai / Tanpa Rekening Bank</option>
+                                </select>
                             </div>
 
-                            <div v-for="(bank, bIdx) in editForm.payment_banks" :key="bIdx" class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-white dark:bg-gray-800 p-2.5 rounded-xl border border-emerald-100 dark:border-emerald-800 relative">
-                                <input v-model="bank.bank_name" type="text" placeholder="Nama Bank (cth: BRI)" class="input-text text-xs" />
-                                <input v-model="bank.account_number" type="text" placeholder="No. Rekening" class="input-text text-xs" />
-                                <div class="flex items-center gap-1">
-                                    <input v-model="bank.account_name" type="text" placeholder="Atas Nama PT/Orang" class="input-text text-xs flex-1" />
-                                    <button type="button" @click="removeBankRow(bIdx)" class="p-1 text-red-500 hover:bg-red-50 rounded">✕</button>
+                            <div v-if="selectedEditCompany?.is_holding || editForm.bank_mode === 'custom'" class="space-y-2">
+                                <div class="flex justify-end">
+                                    <button type="button" @click="addBankRowTo(editForm)" class="text-xs text-emerald-700 font-bold hover:underline">+ Tambah Rekening</button>
                                 </div>
+                                <div v-for="(bank, bIdx) in editForm.payment_banks" :key="bIdx" class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-white dark:bg-gray-800 p-2.5 rounded-xl border border-emerald-100 dark:border-emerald-800 relative">
+                                    <input v-model="bank.bank_name" type="text" placeholder="Nama Bank (cth: BRI)" class="input-text text-xs" />
+                                    <input v-model="bank.account_number" type="text" placeholder="No. Rekening" class="input-text text-xs" />
+                                    <div class="flex items-center gap-1">
+                                        <input v-model="bank.account_name" type="text" placeholder="Atas Nama PT/Orang" class="input-text text-xs flex-1" />
+                                        <button type="button" @click="removeBankRowFrom(editForm, bIdx)" class="p-1 text-red-500 hover:bg-red-50 rounded">✕</button>
+                                    </div>
+                                </div>
+                                <p v-if="!editForm.payment_banks || editForm.payment_banks.length === 0" class="text-xs text-rose-600 dark:text-rose-400 font-medium italic">Belum ada rekening mandiri yang ditambahkan.</p>
                             </div>
-                            <p v-if="!editForm.payment_banks || editForm.payment_banks.length === 0" class="text-xs text-slate-600 dark:text-slate-300 font-medium italic">Belum ada rekening khusus, invoice akan memakai rekening default holding.</p>
+                            <p v-else-if="editForm.bank_mode === 'disabled'" class="text-xs text-slate-600 dark:text-slate-300 font-medium italic">Rekening transfer bank dinonaktifkan; halaman tagihan hanya menampilkan pembayaran tunai/loket.</p>
+                            <p v-else class="text-xs text-amber-700 dark:text-amber-300 font-medium italic">Tagihan & halaman isolir mitra akan memakai daftar rekening resmi Pusat (Holding).</p>
                         </div>
 
-                        <!-- Payment Gateway Mandiri -->
+                        <!-- Payment Gateway Mitra -->
                         <div class="p-4 rounded-2xl bg-blue-50/50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-800 space-y-3">
-                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-blue-900 dark:text-blue-300">
-                                ⚡ Payment Gateway Midtrans (Khusus Mitra)
-                            </h4>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <h4 class="text-xs font-extrabold uppercase tracking-wider text-blue-900 dark:text-blue-300">
+                                    ⚡ Payment Gateway Mitra (Multi-Provider)
+                                </h4>
+                                <select v-if="!selectedEditCompany?.is_holding" v-model="editForm.pg_mode" class="input-text text-xs py-1">
+                                    <option value="disabled">⚪ Nonaktif (Tunai & Transfer Manual)</option>
+                                    <option value="inherit_holding">🏛️ Ikut Payment Gateway Pusat</option>
+                                    <option value="custom">⚡ Payment Gateway Mandiri Mitra</option>
+                                </select>
+                            </div>
+                            <p v-if="selectedEditCompany?.is_holding" class="text-xs text-slate-600 dark:text-slate-300 font-medium">
+                                Konfigurasi Payment Gateway Holding Pusat dikelola terpusat pada menu <strong>Setting → Pengaturan Billing & PG</strong>.
+                            </p>
+                            <div v-else-if="editForm.pg_mode === 'custom'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Server Key Midtrans Mitra</label>
-                                    <input v-model="editForm.midtrans_server_key" type="password" placeholder="SB-Mid-server-xxx" class="input-text w-full text-xs" />
+                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Provider Gateway</label>
+                                    <select v-model="editForm.pg_provider" class="input-text w-full text-xs">
+                                        <option v-for="p in available_pg_providers" :key="p.id" :value="p.id">{{ p.name }}</option>
+                                    </select>
                                 </div>
                                 <div>
-                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Merchant ID Midtrans</label>
-                                    <input v-model="editForm.midtrans_merchant_id" type="text" placeholder="G123456789" class="input-text w-full text-xs" />
+                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Mode Environment</label>
+                                    <select v-model="editForm.pg_environment" class="input-text w-full text-xs">
+                                        <option value="sandbox">Sandbox / Testing</option>
+                                        <option value="production">Production / Live</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Merchant ID / Kode Merchant</label>
+                                    <input v-model="editForm.pg_merchant_id" type="text" placeholder="Kode Merchant / Store ID" class="input-text w-full text-xs" />
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">API Key / Server Key</label>
+                                    <input v-model="editForm.pg_api_key" type="password" placeholder="API Key / Server Key" class="input-text w-full text-xs" />
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Private Key / Client Key</label>
+                                    <input v-model="editForm.pg_private_key" type="password" placeholder="Opsional sesuai provider" class="input-text w-full text-xs" />
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-700 dark:text-gray-300 mb-1">Callback Token / Webhook Secret</label>
+                                    <input v-model="editForm.pg_callback_token" type="password" placeholder="Token verifikasi webhook" class="input-text w-full text-xs" />
                                 </div>
                             </div>
+                            <p v-else-if="editForm.pg_mode === 'disabled'" class="text-xs text-slate-600 dark:text-slate-300 font-medium italic">
+                                Payment Gateway dimatikan penuh (tidak fallback ke Pusat). Pelanggan hanya membayar manual ke rekening/loket mitra.
+                            </p>
+                            <p v-else class="text-xs text-amber-700 dark:text-amber-300 font-medium italic">
+                                Pelanggan mitra dapat membayar online lewat Payment Gateway milik Holding Pusat.
+                            </p>
                         </div>
 
                         <!-- Siklus Penagihan & Pajak -->
@@ -526,22 +736,60 @@
                             </div>
                         </div>
 
-                        <!-- Checklist Modul -->
-                        <div v-if="!selectedEditCompany?.is_holding">
-                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-2">Modul yang Diizinkan untuk Mitra Ini:</label>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                <label 
-                                    v-for="mod in available_modules" 
-                                    :key="mod.id" 
-                                    class="flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer"
-                                    :class="editForm.allowed_modules.includes(mod.id) ? 'bg-indigo-50/70 border-indigo-300 dark:bg-indigo-950/40' : 'bg-gray-50 dark:bg-gray-700/50 border-gray-200 dark:border-gray-700'"
-                                >
-                                    <input type="checkbox" :value="mod.id" v-model="editForm.allowed_modules" class="rounded mt-0.5 text-indigo-600 focus:ring-indigo-500" />
-                                    <div>
-                                        <p class="text-xs font-bold text-gray-900 dark:text-white">{{ mod.name }}</p>
-                                        <p class="text-[10px] text-slate-600 dark:text-slate-300 font-medium leading-tight">{{ mod.desc }}</p>
-                                    </div>
-                                </label>
+                        <!-- Preset & Checklist Modul + Saklar Fitur Granular -->
+                        <div v-if="!selectedEditCompany?.is_holding" class="space-y-4">
+                            <div class="p-4 rounded-2xl bg-violet-50/60 dark:bg-violet-950/30 border border-violet-200/80 dark:border-violet-800 space-y-2.5">
+                                <h4 class="text-xs font-extrabold uppercase tracking-wider text-violet-900 dark:text-violet-300">
+                                    ✨ Terapkan Preset Profil Operasional (Opsional)
+                                </h4>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <button
+                                        v-for="preset in company_presets"
+                                        :key="preset.id"
+                                        type="button"
+                                        @click="applyPreset(editForm, preset)"
+                                        class="text-left p-2.5 rounded-xl border bg-white dark:bg-gray-800 border-violet-200 dark:border-violet-700 hover:border-violet-500 hover:bg-violet-50/70 transition cursor-pointer"
+                                    >
+                                        <p class="text-[11px] font-extrabold text-gray-900 dark:text-white">{{ preset.name }}</p>
+                                        <p class="text-[10px] text-slate-600 dark:text-slate-300 leading-tight mt-0.5">{{ preset.desc }}</p>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-2">Modul yang Diizinkan untuk Mitra Ini:</label>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <label 
+                                        v-for="mod in available_modules" 
+                                        :key="mod.id" 
+                                        class="flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer"
+                                        :class="editForm.allowed_modules.includes(mod.id) ? 'bg-indigo-50/70 border-indigo-300 dark:bg-indigo-950/40' : 'bg-gray-50 dark:bg-gray-700/50 border-gray-200 dark:border-gray-700'"
+                                    >
+                                        <input type="checkbox" :value="mod.id" v-model="editForm.allowed_modules" class="rounded mt-0.5 text-indigo-600 focus:ring-indigo-500" />
+                                        <div>
+                                            <p class="text-xs font-bold text-gray-900 dark:text-white">{{ mod.name }}</p>
+                                            <p class="text-[10px] text-slate-600 dark:text-slate-300 font-medium leading-tight">{{ mod.desc }}</p>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="p-4 rounded-2xl bg-slate-50/80 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 space-y-2.5">
+                                <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">⚙️ Fleksibilitas Alur Kerja & Biaya Mitra:</label>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <label
+                                        v-for="feat in available_features"
+                                        :key="feat.key"
+                                        class="flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer"
+                                        :class="editForm.features[feat.key] ? 'bg-emerald-50/60 border-emerald-300 dark:bg-emerald-950/30' : 'bg-white dark:bg-gray-700/40 border-gray-200 dark:border-gray-600'"
+                                    >
+                                        <input type="checkbox" v-model="editForm.features[feat.key]" class="rounded mt-0.5 text-emerald-600 focus:ring-emerald-500" />
+                                        <div>
+                                            <p class="text-xs font-bold text-gray-900 dark:text-white">{{ feat.label }}</p>
+                                            <p class="text-[10px] text-slate-600 dark:text-slate-300 font-medium leading-tight">{{ feat.desc }}</p>
+                                        </div>
+                                    </label>
+                                </div>
                             </div>
                         </div>
 
@@ -567,6 +815,9 @@ const props = defineProps({
     companies: { type: Array, default: () => [] },
     active_company_id: { type: [String, Number], default: 'all' },
     available_modules: { type: Array, default: () => [] },
+    available_features: { type: Array, default: () => [] },
+    available_pg_providers: { type: Array, default: () => [] },
+    company_presets: { type: Array, default: () => [] },
 });
 
 const isSubmitting = ref(false);
@@ -587,6 +838,26 @@ function getModuleName(id) {
     return found ? found.name : id;
 }
 
+function buildDefaultFeatures(source = null) {
+    const out = {};
+    props.available_features.forEach(f => {
+        if (source && typeof source === 'object' && f.key in source) {
+            out[f.key] = Boolean(source[f.key]);
+        } else {
+            out[f.key] = f.default !== undefined ? Boolean(f.default) : true;
+        }
+    });
+    return out;
+}
+
+function applyPreset(targetForm, preset) {
+    if (!preset) return;
+    targetForm.allowed_modules = Array.isArray(preset.allowed_modules) ? [...preset.allowed_modules] : [];
+    targetForm.features = buildDefaultFeatures(preset.features || {});
+    if (preset.pg_mode) targetForm.pg_mode = preset.pg_mode;
+    if (preset.bank_mode) targetForm.bank_mode = preset.bank_mode;
+}
+
 // ── CREATE FORM ──
 const createForm = ref({
     name: '',
@@ -597,15 +868,22 @@ const createForm = ref({
     address: '',
     max_customers: null,
     allowed_modules: ['billing', 'customers', 'tickets', 'attendance'],
+    features: buildDefaultFeatures(),
     admin_name: '',
     admin_email: '',
     admin_password: '',
+    bank_mode: 'inherit_holding',
     payment_banks: [],
     invoice_issue_date: 1,
     billing_cycle: 'calendar',
     tax_ppn: 0,
-    midtrans_server_key: '',
-    midtrans_merchant_id: '',
+    pg_mode: 'disabled',
+    pg_provider: 'duitku',
+    pg_environment: 'sandbox',
+    pg_merchant_id: '',
+    pg_api_key: '',
+    pg_private_key: '',
+    pg_callback_token: '',
 });
 
 function openCreateModal() {
@@ -618,15 +896,22 @@ function openCreateModal() {
         address: '',
         max_customers: null,
         allowed_modules: ['billing', 'customers', 'tickets', 'attendance'],
+        features: buildDefaultFeatures(),
         admin_name: '',
         admin_email: '',
         admin_password: '',
+        bank_mode: 'inherit_holding',
         payment_banks: [],
         invoice_issue_date: 1,
         billing_cycle: 'calendar',
         tax_ppn: 0,
-        midtrans_server_key: '',
-        midtrans_merchant_id: '',
+        pg_mode: 'disabled',
+        pg_provider: 'duitku',
+        pg_environment: 'sandbox',
+        pg_merchant_id: '',
+        pg_api_key: '',
+        pg_private_key: '',
+        pg_callback_token: '',
     };
     showCreateModal.value = true;
 }
@@ -655,12 +940,19 @@ const editForm = ref({
     status: 'active',
     max_customers: null,
     allowed_modules: [],
+    features: buildDefaultFeatures(),
+    bank_mode: 'inherit_holding',
     payment_banks: [],
     invoice_issue_date: 1,
     billing_cycle: 'calendar',
     tax_ppn: 0,
-    midtrans_server_key: '',
-    midtrans_merchant_id: '',
+    pg_mode: 'disabled',
+    pg_provider: 'duitku',
+    pg_environment: 'sandbox',
+    pg_merchant_id: '',
+    pg_api_key: '',
+    pg_private_key: '',
+    pg_callback_token: '',
 });
 
 function openEditModal(company) {
@@ -681,29 +973,36 @@ function openEditModal(company) {
         status: company.status || 'active',
         max_customers: company.max_customers,
         allowed_modules: cleanMods,
+        features: buildDefaultFeatures(company.features || {}),
+        bank_mode: company.bank_mode || 'inherit_holding',
         payment_banks: Array.isArray(company.payment_banks) ? JSON.parse(JSON.stringify(company.payment_banks)) : [],
         invoice_issue_date: company.invoice_issue_date || 1,
         billing_cycle: company.billing_cycle || 'calendar',
         tax_ppn: company.tax_ppn || 0,
-        midtrans_server_key: company.midtrans_server_key || '',
-        midtrans_merchant_id: company.midtrans_merchant_id || '',
+        pg_mode: company.pg_mode || 'disabled',
+        pg_provider: (company.pg_provider && company.pg_provider !== 'none') ? company.pg_provider : 'duitku',
+        pg_environment: company.pg_environment || 'sandbox',
+        pg_merchant_id: company.pg_merchant_id || '',
+        pg_api_key: company.pg_api_key || '',
+        pg_private_key: company.pg_private_key || '',
+        pg_callback_token: company.pg_callback_token || '',
     };
     showEditModal.value = true;
 }
 
-function addBankRow() {
-    if (!Array.isArray(editForm.value.payment_banks)) {
-        editForm.value.payment_banks = [];
+function addBankRowTo(targetForm) {
+    if (!Array.isArray(targetForm.payment_banks)) {
+        targetForm.payment_banks = [];
     }
-    editForm.value.payment_banks.push({
+    targetForm.payment_banks.push({
         bank_name: '',
         account_number: '',
         account_name: '',
     });
 }
 
-function removeBankRow(idx) {
-    editForm.value.payment_banks.splice(idx, 1);
+function removeBankRowFrom(targetForm, idx) {
+    targetForm.payment_banks.splice(idx, 1);
 }
 
 function submitEditCompany() {

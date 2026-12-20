@@ -1146,8 +1146,8 @@ const menuItems = [
         permission: ['menu_customers_booking', 'menu_customers_survey', 'menu_customers_installed', 'menu_customers_activation'],
         children: [
             { href: '/customers/booking', label: '1. Booking Baru', active: (url) => (url || '').startsWith('/customers/booking'), permission: 'menu_customers_booking' },
-            { href: '/customers/survey', label: '2. Survey Lokasi', active: (url) => (url || '').startsWith('/customers/survey'), permission: 'menu_customers_survey' },
-            { href: '/customers/installed', label: '3. Instalasi Jaringan', active: (url) => (url || '').startsWith('/customers/installed'), permission: 'menu_customers_installed' },
+            { href: '/customers/survey', label: '2. Survey Lokasi', active: (url) => (url || '').startsWith('/customers/survey'), permission: 'menu_customers_survey', feature: 'psb_survey_required' },
+            { href: '/customers/installed', label: '3. Instalasi Jaringan', active: (url) => (url || '').startsWith('/customers/installed'), permission: 'menu_customers_installed', feature: 'psb_survey_required' },
             { href: '/customers/activation', label: '4. Aktivasi Layanan', active: (url) => (url || '').startsWith('/customers/activation'), permission: 'menu_customers_activation' },
             { href: '/customers/canceled', label: '5. Dibatalkan', active: (url) => (url || '').startsWith('/customers/canceled'), permission: 'menu_customers_booking' },
         ]
@@ -1275,6 +1275,7 @@ const menuItems = [
         icon: 'scissors',
         label: 'Cabut Perangkat (CBP)',
         theme: 'rose',
+        feature: 'cbp_dismantle_enabled',
         active: (url) => (url || '').startsWith('/cbp'),
         permission: ['menu_cbp', 'menu_cbp_jadwal', 'menu_cbp_laporan'],
         children: [
@@ -1585,6 +1586,14 @@ const isModuleAllowed = (moduleKey) => {
     return company.allowed_modules.includes(moduleKey);
 };
 
+const isFeatureAllowed = (featureKey) => {
+    if (!featureKey) return true;
+    const company = page.props?.current_company;
+    if (!company || company.is_holding) return true;
+    if (!company.features || typeof company.features !== 'object') return true;
+    return company.features[featureKey] !== false;
+};
+
 const isHoldingSuperAdmin = () => {
     const isHolding = Boolean(page.props?.current_company?.is_holding);
     const uRole = String(page.props?.auth?.user?.role || '').toLowerCase();
@@ -1593,12 +1602,24 @@ const isHoldingSuperAdmin = () => {
     return isHolding && hasAdminRole;
 };
 
+const isActualHoldingSuperAdmin = () => {
+    const authUser = page.props?.auth?.user;
+    if (!authUser) return false;
+    const homeCid = Number(authUser.company_id || 1);
+    const uRole = String(authUser.role || '').toLowerCase();
+    const userRoles = Array.isArray(authUser.roles) ? authUser.roles.map(r => String(typeof r === 'object' && r !== null ? (r.name || '') : r).toLowerCase()) : [];
+    const hasAdminRole = ['admin', 'super admin', 'superadmin', 'super-admin'].includes(uRole) || userRoles.some(r => ['admin', 'super admin', 'superadmin', 'super-admin'].includes(r));
+    return homeCid === 1 && hasAdminRole;
+};
+
 const isChildVisible = (c) => {
     if (!c) return false;
     if (c.module && !isModuleAllowed(c.module)) return false;
+    if (c.feature && !isFeatureAllowed(c.feature)) return false;
     if (c.href === '/settings/companies' && !isHoldingSuperAdmin()) return false;
-    // Data Migration Center & Privasi Target Omset khusus Holding Pusat Super Admin (tidak tampil di mitra)
-    if (['/settings/data-migration', '/settings/data-masking'].includes(c.href) && !isHoldingSuperAdmin()) return false;
+    // Data Migration Center dapat diakses Super Admin Holding asli meski sedang switch ke mitra cabang
+    if (c.href === '/settings/data-migration' && !isActualHoldingSuperAdmin()) return false;
+    if (c.href === '/settings/data-masking' && !isHoldingSuperAdmin()) return false;
     if (isPathHiddenByMasking(c.href)) return false;
     // Menu Progress Rollout ODC & ODP khusus manajemen / infrastruktur / NOC / maintenance, tidak tampil di akun teknisi tim serbu (tetap tampil untuk Admin / Super Admin)
     const rawRole = String(page.props?.auth?.user?.role || '').toLowerCase();
@@ -1630,8 +1651,11 @@ const filteredMenuItems = computed(() => {
                 if (currentGroup?.module && !isModuleAllowed(currentGroup.module)) {
                     return;
                 }
-                // Saring jika modul di level item dropdown/link tidak diizinkan untuk mitra
+                // Saring jika modul / fitur di level item dropdown/link tidak diizinkan untuk mitra
                 if (item.module && !isModuleAllowed(item.module)) {
+                    return;
+                }
+                if (item.feature && !isFeatureAllowed(item.feature)) {
                     return;
                 }
 

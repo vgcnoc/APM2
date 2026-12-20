@@ -742,6 +742,29 @@
                             </div>
                         </div>
 
+                        <!-- Mode Aktivasi Langsung (Jika Mitra menonaktifkan Wajib Survey & Jadwal Pasang) -->
+                        <div v-if="canDirectActivate && registration_type !== 'reseller'" class="p-4 sm:p-5 rounded-xl border border-sky-200 bg-sky-50/60 space-y-3">
+                            <div class="flex items-start justify-between gap-3">
+                                <label class="flex items-start gap-2.5 cursor-pointer">
+                                    <input type="checkbox" v-model="form.direct_activate" class="mt-0.5 rounded text-sky-600 focus:ring-sky-500" />
+                                    <div>
+                                        <p class="text-xs font-extrabold text-sky-900">⚡ Langsung Aktifkan Pelanggan (Tanpa Survey & Jadwal Pasang)</p>
+                                        <p class="text-[11px] text-sky-700 leading-snug">Aktif sesuai pengaturan mitra ini. Centang agar pelanggan langsung masuk status Aktif tanpa antrean PSB bertahap.</p>
+                                    </div>
+                                </label>
+                            </div>
+                            <div v-if="form.direct_activate" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Username PPPoE / Hotspot (Opsional)</label>
+                                    <input v-model="form.pppoe_user" type="text" placeholder="Contoh: budi@net" class="w-full px-3 py-2 bg-white border border-sky-200 rounded-lg text-xs" />
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Password PPPoE / Hotspot (Opsional)</label>
+                                    <input v-model="form.pppoe_password" type="text" placeholder="Default: 123456 jika dikosongkan" class="w-full px-3 py-2 bg-white border border-sky-200 rounded-lg text-xs" />
+                                </div>
+                            </div>
+                        </div>
+
                     </div>
                     
                     <!-- Footer Actions -->
@@ -1368,6 +1391,13 @@ function handleKtpUpload(e) {
     }
 }
 
+const canDirectActivate = computed(() => {
+    if (props.affiliatePortal) return false;
+    const company = page.props?.current_company;
+    if (!company || company.is_holding) return false;
+    return company.features?.psb_survey_required === false;
+});
+
 const form = useForm({
     name: '',
     email: '',
@@ -1397,6 +1427,9 @@ const form = useForm({
     tax_ppn: Number(props.taxSettings?.tax_ppn ?? page.props.billingSettings?.tax_ppn ?? 11),
     tax_bhp: Number(props.taxSettings?.tax_bhp ?? page.props.billingSettings?.tax_bhp ?? 0),
     tax_uso: Number(props.taxSettings?.tax_uso ?? page.props.billingSettings?.tax_uso ?? 0),
+    direct_activate: !props.affiliatePortal && page.props?.current_company?.is_holding === false && page.props?.current_company?.features?.psb_survey_required === false,
+    pppoe_user: '',
+    pppoe_password: '',
 });
 
 const ppnPercent = computed(() => {

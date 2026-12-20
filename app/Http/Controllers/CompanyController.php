@@ -44,12 +44,34 @@ class CompanyController extends Controller
                     'users_count' => $c->users_count,
                     'customers_count' => $c->customers_count,
                     'invoices_count' => $c->invoices_count,
-                    'payment_banks' => json_decode($c->getSetting('payment_banks', '[]'), true),
+                    'bank_mode' => $c->getBankMode(),
+                    'payment_banks' => json_decode((string) ($c->getOwnSetting('payment_banks', '[]') ?: '[]'), true) ?: [],
                     'invoice_issue_date' => (int) $c->getSetting('invoice_issue_date', 1),
                     'billing_cycle' => $c->getSetting('billing_cycle', 'calendar'),
                     'tax_ppn' => (float) $c->getSetting('tax_ppn', 0),
-                    'midtrans_server_key' => $c->getSetting('midtrans_server_key'),
-                    'midtrans_merchant_id' => $c->getSetting('midtrans_merchant_id'),
+                    'pg_mode' => $c->getPgMode(),
+                    'pg_provider' => $c->getOwnSetting('pg_provider')
+                        ?: ($c->getOwnSetting('midtrans_server_key') ? 'midtrans'
+                            : ($c->getOwnSetting('tripay_api_key') ? 'tripay'
+                                : ($c->is_holding ? \App\Models\Setting::get('pg_provider', 'none') : 'none'))),
+                    'pg_environment' => $c->getOwnSetting('pg_environment')
+                        ?: ($c->is_holding ? \App\Models\Setting::get('pg_environment', 'sandbox') : 'sandbox'),
+                    'pg_merchant_id' => $c->getOwnSetting('pg_merchant_id')
+                        ?: ($c->getOwnSetting('midtrans_merchant_id')
+                            ?: ($c->getOwnSetting('tripay_merchant_code')
+                                ?: ($c->is_holding ? \App\Models\Setting::get('pg_merchant_id', '') : ''))),
+                    'pg_api_key' => $c->getOwnSetting('pg_api_key')
+                        ?: ($c->getOwnSetting('midtrans_server_key')
+                            ?: ($c->getOwnSetting('tripay_api_key')
+                                ?: ($c->is_holding ? \App\Models\Setting::get('pg_api_key', '') : ''))),
+                    'pg_private_key' => $c->getOwnSetting('pg_private_key')
+                        ?: ($c->getOwnSetting('tripay_private_key')
+                            ?: ($c->is_holding ? \App\Models\Setting::get('pg_private_key', '') : '')),
+                    'pg_callback_token' => $c->getOwnSetting('pg_callback_token')
+                        ?: ($c->is_holding ? \App\Models\Setting::get('pg_callback_token', '') : ''),
+                    'midtrans_server_key' => $c->getOwnSetting('midtrans_server_key'),
+                    'midtrans_merchant_id' => $c->getOwnSetting('midtrans_merchant_id'),
+                    'features' => $c->getFeatures(),
                     'created_at' => $c->created_at ? $c->created_at->format('d M Y') : '-',
                 ];
             });
@@ -67,6 +89,54 @@ class CompanyController extends Controller
                 ['id' => 'vouchers', 'name' => 'Sistem Hotspot & Voucher', 'desc' => 'Generate dan cetak voucher hotspot WiFi'],
                 ['id' => 'resellers', 'name' => 'Mitra Loket & Reseller Kasbon', 'desc' => 'Manajemen loket pembayaran tagihan agen mitra'],
                 ['id' => 'network', 'name' => 'Infrastruktur & Data Jaringan', 'desc' => 'Peta GIS, topologi, data OLT, ODC, ODP, ONT, dan router mandiri mitra'],
+            ],
+            'available_features' => Company::featureDefinitions(),
+            'available_pg_providers' => [
+                ['id' => 'tripay', 'name' => 'Tripay (QRIS, VA Bank Lengkap, Retail)'],
+                ['id' => 'midtrans', 'name' => 'Midtrans (Snap PopUp, QRIS, VA)'],
+                ['id' => 'xendit', 'name' => 'Xendit (XenPayments, VA, QRIS, E-Wallet)'],
+                ['id' => 'duitku', 'name' => 'Duitku (PopUp & Redirect, Semua Bank)'],
+                ['id' => 'ipaymu', 'name' => 'iPaymu (Direct Payment ISP)'],
+                ['id' => 'paydisini', 'name' => 'Paydisini (Fee Kompetitif MikroTik)'],
+                ['id' => 'mayar', 'name' => 'Mayar (Invoice Modern & Link Instan)'],
+                ['id' => 'simulator', 'name' => 'Sandbox Simulator Testing'],
+            ],
+            'company_presets' => [
+                [
+                    'id' => 'full_isp',
+                    'name' => 'ISP Lengkap (Standar Pusat)',
+                    'desc' => 'Semua modul & alur operasional penuh aktif (Absen, Survey/Pasang, Fee, Material, FTTH, CBP, Voucher)',
+                    'allowed_modules' => ['customers', 'billing', 'tickets', 'attendance', 'payroll', 'materials', 'vouchers', 'resellers', 'network'],
+                    'features' => array_fill_keys(Company::FEATURE_KEYS, true),
+                    'pg_mode' => 'inherit_holding',
+                    'bank_mode' => 'inherit_holding',
+                ],
+                [
+                    'id' => 'compact_isp',
+                    'name' => 'Mitra ISP Ringkas',
+                    'desc' => 'Fokus Pelanggan, Billing, Komplain, & Voucher. Tanpa Absen, Payroll, Material, & FTTH',
+                    'allowed_modules' => ['customers', 'billing', 'tickets', 'vouchers', 'resellers'],
+                    'features' => [
+                        'psb_survey_required' => false,
+                        'fee_booking_enabled' => false,
+                        'fee_survey_enabled' => false,
+                        'fee_installation_enabled' => false,
+                        'material_tracking_enabled' => false,
+                        'ftth_required' => false,
+                        'cbp_dismantle_enabled' => false,
+                    ],
+                    'pg_mode' => 'disabled',
+                    'bank_mode' => 'custom',
+                ],
+                [
+                    'id' => 'rtrw_manual',
+                    'name' => 'Mitra RT/RW Net Simpel',
+                    'desc' => 'Pelanggan langsung aktif, pembayaran manual/tunai tanpa Payment Gateway, tanpa Fee & CBP',
+                    'allowed_modules' => ['customers', 'billing', 'vouchers'],
+                    'features' => array_fill_keys(Company::FEATURE_KEYS, false),
+                    'pg_mode' => 'disabled',
+                    'bank_mode' => 'custom',
+                ],
             ],
         ]);
     }
@@ -93,12 +163,21 @@ class CompanyController extends Controller
             'admin_name' => 'required|string|max:100',
             'admin_email' => 'required|email|max:100|unique:users,email',
             'admin_password' => 'required|string|min:6',
+            'bank_mode' => 'nullable|in:inherit_holding,custom,disabled',
             'payment_banks' => 'nullable|array',
             'invoice_issue_date' => 'nullable|integer|min:1|max:28',
             'billing_cycle' => 'nullable|string|in:calendar,anniversary',
             'tax_ppn' => 'nullable|numeric|min:0|max:100',
+            'pg_mode' => 'nullable|in:disabled,inherit_holding,custom',
+            'pg_provider' => 'nullable|string|max:40',
+            'pg_environment' => 'nullable|in:sandbox,production',
+            'pg_merchant_id' => 'nullable|string|max:150',
+            'pg_api_key' => 'nullable|string|max:255',
+            'pg_private_key' => 'nullable|string|max:255',
+            'pg_callback_token' => 'nullable|string|max:255',
             'midtrans_server_key' => 'nullable|string',
             'midtrans_merchant_id' => 'nullable|string',
+            'features' => 'nullable|array',
         ]);
 
         $result = \Illuminate\Support\Facades\DB::transaction(function () use ($validated) {
@@ -115,25 +194,7 @@ class CompanyController extends Controller
                 'is_holding' => false,
             ]);
 
-            // Simpan setting khusus mitra
-            if (!empty($validated['payment_banks'])) {
-                $company->setSetting('payment_banks', json_encode($validated['payment_banks']));
-            }
-            if (isset($validated['invoice_issue_date'])) {
-                $company->setSetting('invoice_issue_date', (string) $validated['invoice_issue_date']);
-            }
-            if (isset($validated['billing_cycle'])) {
-                $company->setSetting('billing_cycle', $validated['billing_cycle']);
-            }
-            if (isset($validated['tax_ppn'])) {
-                $company->setSetting('tax_ppn', (string) $validated['tax_ppn']);
-            }
-            if (!empty($validated['midtrans_server_key'])) {
-                $company->setSetting('midtrans_server_key', $validated['midtrans_server_key']);
-            }
-            if (!empty($validated['midtrans_merchant_id'])) {
-                $company->setSetting('midtrans_merchant_id', $validated['midtrans_merchant_id']);
-            }
+            $this->persistCompanySettings($company, $validated);
 
             // Buat Akun Admin Utama untuk Mitra tersebut
             $adminUser = User::create([
@@ -185,12 +246,21 @@ class CompanyController extends Controller
             'status' => 'required|in:active,suspended,inactive',
             'max_customers' => 'nullable|integer|min:1',
             'allowed_modules' => 'nullable|array',
+            'bank_mode' => 'nullable|in:inherit_holding,custom,disabled',
             'payment_banks' => 'nullable|array',
             'invoice_issue_date' => 'nullable|integer|min:1|max:28',
             'billing_cycle' => 'nullable|string|in:calendar,anniversary',
             'tax_ppn' => 'nullable|numeric|min:0|max:100',
+            'pg_mode' => 'nullable|in:disabled,inherit_holding,custom',
+            'pg_provider' => 'nullable|string|max:40',
+            'pg_environment' => 'nullable|in:sandbox,production',
+            'pg_merchant_id' => 'nullable|string|max:150',
+            'pg_api_key' => 'nullable|string|max:255',
+            'pg_private_key' => 'nullable|string|max:255',
+            'pg_callback_token' => 'nullable|string|max:255',
             'midtrans_server_key' => 'nullable|string',
             'midtrans_merchant_id' => 'nullable|string',
+            'features' => 'nullable|array',
         ]);
 
         $company->update([
@@ -205,25 +275,7 @@ class CompanyController extends Controller
             'allowed_modules' => $company->is_holding ? null : ($validated['allowed_modules'] ?? []),
         ]);
 
-        // Update settings
-        if (isset($validated['payment_banks'])) {
-            $company->setSetting('payment_banks', json_encode($validated['payment_banks']));
-        }
-        if (isset($validated['invoice_issue_date'])) {
-            $company->setSetting('invoice_issue_date', (string) $validated['invoice_issue_date']);
-        }
-        if (isset($validated['billing_cycle'])) {
-            $company->setSetting('billing_cycle', $validated['billing_cycle']);
-        }
-        if (isset($validated['tax_ppn'])) {
-            $company->setSetting('tax_ppn', (string) $validated['tax_ppn']);
-        }
-        if (array_key_exists('midtrans_server_key', $validated)) {
-            $company->setSetting('midtrans_server_key', $validated['midtrans_server_key'] ?? '');
-        }
-        if (array_key_exists('midtrans_merchant_id', $validated)) {
-            $company->setSetting('midtrans_merchant_id', $validated['midtrans_merchant_id'] ?? '');
-        }
+        $this->persistCompanySettings($company, $validated);
 
         \Illuminate\Support\Facades\Cache::forget('inertia_all_active_companies');
         \Illuminate\Support\Facades\Cache::forget("inertia_company_{$company->id}");
@@ -278,6 +330,74 @@ class CompanyController extends Controller
         \Illuminate\Support\Facades\Cache::forget("inertia_company_{$companyId}");
 
         return redirect()->back()->with('success', "Mitra '{$name}' berhasil dinonaktifkan.");
+    }
+
+    /**
+     * Simpan pengaturan billing, bank, payment gateway, dan saklar fitur granular per mitra.
+     */
+    protected function persistCompanySettings(Company $company, array $validated): void
+    {
+        if (isset($validated['bank_mode'])) {
+            $company->setSetting('bank_mode', $validated['bank_mode']);
+        }
+        if (isset($validated['payment_banks'])) {
+            $company->setSetting('payment_banks', json_encode($validated['payment_banks']));
+        }
+        if (isset($validated['invoice_issue_date'])) {
+            $company->setSetting('invoice_issue_date', (string) $validated['invoice_issue_date']);
+        }
+        if (isset($validated['billing_cycle'])) {
+            $company->setSetting('billing_cycle', $validated['billing_cycle']);
+        }
+        if (isset($validated['tax_ppn'])) {
+            $company->setSetting('tax_ppn', (string) $validated['tax_ppn']);
+        }
+
+        if (!$company->is_holding) {
+            if (isset($validated['pg_mode'])) {
+                $company->setSetting('pg_mode', $validated['pg_mode']);
+                if ($validated['pg_mode'] === 'disabled') {
+                    $company->setSetting('pg_provider', 'none');
+                    $company->setSetting('midtrans_server_key', '');
+                    $company->setSetting('tripay_api_key', '');
+                } elseif ($validated['pg_mode'] === 'inherit_holding') {
+                    $company->setSetting('pg_provider', '');
+                    $company->setSetting('midtrans_server_key', '');
+                    $company->setSetting('tripay_api_key', '');
+                }
+            }
+
+            if (($validated['pg_mode'] ?? null) === 'custom') {
+                $provider = $validated['pg_provider'] ?? 'none';
+                $company->setSetting('pg_provider', $provider);
+                $company->setSetting('pg_environment', $validated['pg_environment'] ?? 'sandbox');
+                $company->setSetting('pg_merchant_id', $validated['pg_merchant_id'] ?? '');
+                $company->setSetting('pg_api_key', $validated['pg_api_key'] ?? '');
+                $company->setSetting('pg_private_key', $validated['pg_private_key'] ?? '');
+                $company->setSetting('pg_callback_token', $validated['pg_callback_token'] ?? '');
+
+                if ($provider === 'midtrans') {
+                    $company->setSetting('midtrans_server_key', $validated['pg_api_key'] ?? ($validated['midtrans_server_key'] ?? ''));
+                    $company->setSetting('midtrans_merchant_id', $validated['pg_merchant_id'] ?? ($validated['midtrans_merchant_id'] ?? ''));
+                }
+            } elseif (array_key_exists('midtrans_server_key', $validated) || array_key_exists('midtrans_merchant_id', $validated)) {
+                if (array_key_exists('midtrans_server_key', $validated)) {
+                    $company->setSetting('midtrans_server_key', $validated['midtrans_server_key'] ?? '');
+                }
+                if (array_key_exists('midtrans_merchant_id', $validated)) {
+                    $company->setSetting('midtrans_merchant_id', $validated['midtrans_merchant_id'] ?? '');
+                }
+            }
+        }
+
+        if (isset($validated['features']) && is_array($validated['features'])) {
+            foreach (Company::FEATURE_KEYS as $fKey) {
+                if (array_key_exists($fKey, $validated['features'])) {
+                    $val = filter_var($validated['features'][$fKey], FILTER_VALIDATE_BOOLEAN);
+                    $company->setSetting("feature_{$fKey}", $val ? '1' : '0');
+                }
+            }
+        }
     }
 }
 

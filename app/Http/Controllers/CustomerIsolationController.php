@@ -94,15 +94,32 @@ class CustomerIsolationController extends Controller
     public static function resolveOfficialBanks(?\App\Models\Company $company = null): array
     {
         $savedBanks = null;
-        if ($company) {
-            $rawCompanyBanks = $company->getSetting('payment_banks', '[]');
+        if ($company && !$company->is_holding) {
+            $bankMode = $company->getBankMode();
+            if ($bankMode === 'disabled') {
+                return [];
+            }
+            if ($bankMode === 'custom') {
+                $rawCompanyBanks = $company->getOwnSetting('payment_banks', '[]');
+                $decoded = json_decode((string) ($rawCompanyBanks ?: '[]'), true);
+                $savedBanks = is_array($decoded) ? $decoded : [];
+            } else {
+                // inherit_holding: gunakan rekening Holding (atau rekening mitra jika terisi)
+                $rawCompanyBanks = $company->getOwnSetting('payment_banks', '[]');
+                $decoded = json_decode((string) ($rawCompanyBanks ?: '[]'), true);
+                if (is_array($decoded) && !empty($decoded)) {
+                    $savedBanks = $decoded;
+                }
+            }
+        } elseif ($company) {
+            $rawCompanyBanks = $company->getOwnSetting('payment_banks', '[]');
             $decoded = json_decode((string) ($rawCompanyBanks ?: '[]'), true);
             if (is_array($decoded) && !empty($decoded)) {
                 $savedBanks = $decoded;
             }
         }
 
-        if (empty($savedBanks)) {
+        if ($savedBanks === null) {
             $decodedGlobal = json_decode((string) Setting::get('payment_banks', '[]'), true);
             if (is_array($decodedGlobal) && !empty($decodedGlobal)) {
                 $savedBanks = $decodedGlobal;

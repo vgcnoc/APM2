@@ -186,19 +186,23 @@ class HandleInertiaRequests extends Middleware
                 'client_account_created' => fn () => $request->session()->get('client_account_created'),
             ],
             'dataMasking' => fn () => \App\Services\DataPrivacyMaskingService::getMaskingInfoForUser($request->user()),
-            'billingSettings' => fn () => [
-                'billing_cycle' => \App\Models\Setting::get('billing_cycle', 'anniversary'),
-                'billing_type' => \App\Models\Setting::get('billing_type', 'prabayar'),
-                'prorata_formula' => \App\Models\Setting::get('prorata_formula', 'exact_days'),
-                'prorata_first_month' => \App\Models\Setting::get('prorata_first_month', '1') === '1',
-                'invoice_issue_date' => (int) \App\Models\Setting::get('invoice_issue_date', '1'),
-                'isolate_days' => (int) \App\Models\Setting::get('isolate_days', '3'),
-                'isolate_day' => \App\Models\Setting::get('isolate_day'),
-                'isolate_time' => \App\Models\Setting::get('isolate_time', '00:00'),
-                'tax_ppn' => (float) \App\Models\Setting::get('tax_ppn', '0'),
-                'tax_bhp' => (float) \App\Models\Setting::get('tax_bhp', '0'),
-                'tax_uso' => (float) \App\Models\Setting::get('tax_uso', '0'),
-            ],
+            'billingSettings' => function () {
+                $company = \App\Models\Company::resolveActiveCompany();
+                $get = fn (string $key, $default = null) => $company ? $company->getSetting($key, $default) : \App\Models\Setting::get($key, $default);
+                return [
+                    'billing_cycle' => $get('billing_cycle', 'anniversary'),
+                    'billing_type' => $get('billing_type', 'prabayar'),
+                    'prorata_formula' => $get('prorata_formula', 'exact_days'),
+                    'prorata_first_month' => $get('prorata_first_month', '1') === '1',
+                    'invoice_issue_date' => (int) $get('invoice_issue_date', '1'),
+                    'isolate_days' => (int) $get('isolate_days', '3'),
+                    'isolate_day' => $get('isolate_day'),
+                    'isolate_time' => $get('isolate_time', '00:00'),
+                    'tax_ppn' => (float) $get('tax_ppn', '0'),
+                    'tax_bhp' => (float) $get('tax_bhp', '0'),
+                    'tax_uso' => (float) $get('tax_uso', '0'),
+                ];
+            },
             'active_company_id' => fn () => session('active_company_id') ?: 'all',
             'current_company' => function () use ($request) {
                 $user = $request->user();
@@ -222,6 +226,9 @@ class HandleInertiaRequests extends Middleware
                         'logo_url' => $c->logo_url ? asset('storage/' . $c->logo_url) : null,
                         'is_holding' => (bool) $c->is_holding,
                         'allowed_modules' => $c->allowed_modules,
+                        'features' => $c->getFeatures(),
+                        'pg_mode' => $c->getPgMode(),
+                        'bank_mode' => $c->getBankMode(),
                     ] : null;
                 });
             },
@@ -237,14 +244,56 @@ class HandleInertiaRequests extends Middleware
                 }
                 return [];
             },
-            'app_logo' => fn () => \App\Models\Setting::get('app_logo') ? asset('storage/' . \App\Models\Setting::get('app_logo')) : null,
+            'app_logo' => function () {
+                $c = \App\Models\Company::resolveActiveCompany();
+                if ($c && !$c->is_holding && $c->logo_url) {
+                    return asset('storage/' . $c->logo_url);
+                }
+                return \App\Models\Setting::get('app_logo') ? asset('storage/' . \App\Models\Setting::get('app_logo')) : null;
+            },
             'app_favicon' => fn () => \App\Models\Setting::get('app_favicon') ? asset('storage/' . \App\Models\Setting::get('app_favicon')) : null,
-            'company_logo' => fn () => \App\Models\Setting::get('company_logo') ? asset('storage/' . \App\Models\Setting::get('company_logo')) : null,
-            'app_name' => fn () => \App\Models\Setting::get('app_name', 'ISP Manager'),
-            'company_name' => fn () => \App\Models\Setting::get('company_name'),
-            'company_address' => fn () => \App\Models\Setting::get('company_address'),
-            'company_phone' => fn () => \App\Models\Setting::get('company_phone'),
-            'company_email' => fn () => \App\Models\Setting::get('company_email'),
+            'company_logo' => function () {
+                $c = \App\Models\Company::resolveActiveCompany();
+                if ($c && !$c->is_holding && $c->logo_url) {
+                    return asset('storage/' . $c->logo_url);
+                }
+                return \App\Models\Setting::get('company_logo') ? asset('storage/' . \App\Models\Setting::get('company_logo')) : null;
+            },
+            'app_name' => function () {
+                $c = \App\Models\Company::resolveActiveCompany();
+                if ($c && !$c->is_holding) {
+                    return $c->brand_name ?: $c->name;
+                }
+                return \App\Models\Setting::get('app_name', 'ISP Manager');
+            },
+            'company_name' => function () {
+                $c = \App\Models\Company::resolveActiveCompany();
+                if ($c && !$c->is_holding) {
+                    return $c->name;
+                }
+                return \App\Models\Setting::get('company_name');
+            },
+            'company_address' => function () {
+                $c = \App\Models\Company::resolveActiveCompany();
+                if ($c && !$c->is_holding && $c->address) {
+                    return $c->address;
+                }
+                return \App\Models\Setting::get('company_address');
+            },
+            'company_phone' => function () {
+                $c = \App\Models\Company::resolveActiveCompany();
+                if ($c && !$c->is_holding && $c->phone) {
+                    return $c->phone;
+                }
+                return \App\Models\Setting::get('company_phone');
+            },
+            'company_email' => function () {
+                $c = \App\Models\Company::resolveActiveCompany();
+                if ($c && !$c->is_holding && $c->email) {
+                    return $c->email;
+                }
+                return \App\Models\Setting::get('company_email');
+            },
             'company_website' => fn () => \App\Models\Setting::get('company_website'),
             'app_theme' => fn () => \App\Http\Controllers\SettingController::resolveAppTheme(),
         ];

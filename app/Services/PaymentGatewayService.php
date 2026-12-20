@@ -32,53 +32,81 @@ class PaymentGatewayService
 
         // 2. Jika ada companyId spesifik (termasuk holding id 1 jika diset di company_settings)
         if ($companyId) {
-            $company = \App\Models\Company::find($companyId);
-            if ($company) {
-                $companyKeys = $company->settings()
-                    ->whereIn('key', [
-                        'pg_provider', 'pg_environment', 'pg_merchant_id', 'pg_api_key', 'pg_private_key', 'pg_callback_token',
-                        'midtrans_server_key', 'midtrans_environment', 'midtrans_merchant_id',
-                        'tripay_api_key', 'tripay_environment', 'tripay_merchant_code', 'tripay_private_key',
-                    ])
-                    ->pluck('value', 'key');
+            $company = \App\Models\Company::findSafe($companyId);
+            if ($company && !$company->is_holding) {
+                $pgMode = $company->getPgMode();
 
-                $provider = $companyKeys->get('pg_provider');
-                if ($provider && $provider !== 'none') {
+                // Jika mitra secara eksplisit memilih mode Nonaktif / Manual, hentikan fallback ke Holding
+                if ($pgMode === 'disabled') {
                     return [
-                        'provider' => $provider,
-                        'environment' => $companyKeys->get('pg_environment', 'sandbox'),
-                        'merchant_id' => $companyKeys->get('pg_merchant_id', ''),
-                        'api_key' => $companyKeys->get('pg_api_key', ''),
-                        'private_key' => $companyKeys->get('pg_private_key', ''),
-                        'callback_token' => $companyKeys->get('pg_callback_token', ''),
-                    ];
-                }
-
-                // Cek Midtrans mandiri mitra
-                $midtransKey = $companyKeys->get('midtrans_server_key');
-                if ($midtransKey) {
-                    return [
-                        'provider' => 'midtrans',
-                        'environment' => $companyKeys->get('midtrans_environment', 'production'),
-                        'merchant_id' => $companyKeys->get('midtrans_merchant_id', ''),
-                        'api_key' => $midtransKey,
+                        'provider' => 'none',
+                        'environment' => 'sandbox',
+                        'merchant_id' => '',
+                        'api_key' => '',
                         'private_key' => '',
                         'callback_token' => '',
                     ];
                 }
 
-                // Cek Tripay mandiri mitra
-                $tripayKey = $companyKeys->get('tripay_api_key');
-                if ($tripayKey) {
-                    return [
-                        'provider' => 'tripay',
-                        'environment' => $companyKeys->get('tripay_environment', 'production'),
-                        'merchant_id' => $companyKeys->get('tripay_merchant_code', ''),
-                        'api_key' => $tripayKey,
-                        'private_key' => $companyKeys->get('tripay_private_key', ''),
-                        'callback_token' => '',
-                    ];
+                if ($pgMode === 'custom') {
+                    $companyKeys = $company->settings()
+                        ->whereIn('key', [
+                            'pg_provider', 'pg_environment', 'pg_merchant_id', 'pg_api_key', 'pg_private_key', 'pg_callback_token',
+                            'midtrans_server_key', 'midtrans_environment', 'midtrans_merchant_id',
+                            'tripay_api_key', 'tripay_environment', 'tripay_merchant_code', 'tripay_private_key',
+                        ])
+                        ->pluck('value', 'key');
+
+                    $provider = $companyKeys->get('pg_provider');
+                    if ($provider && $provider !== 'none') {
+                        $apiKey = $companyKeys->get('pg_api_key', '');
+                        $merchantId = $companyKeys->get('pg_merchant_id', '');
+                        if ($provider === 'midtrans' && $apiKey === '') {
+                            $apiKey = (string) $companyKeys->get('midtrans_server_key', '');
+                            $merchantId = $merchantId !== '' ? $merchantId : (string) $companyKeys->get('midtrans_merchant_id', '');
+                        }
+                        if ($provider === 'tripay' && $apiKey === '') {
+                            $apiKey = (string) $companyKeys->get('tripay_api_key', '');
+                            $merchantId = $merchantId !== '' ? $merchantId : (string) $companyKeys->get('tripay_merchant_code', '');
+                        }
+
+                        return [
+                            'provider' => $provider,
+                            'environment' => $companyKeys->get('pg_environment', 'sandbox'),
+                            'merchant_id' => $merchantId,
+                            'api_key' => $apiKey,
+                            'private_key' => $companyKeys->get('pg_private_key', ''),
+                            'callback_token' => $companyKeys->get('pg_callback_token', ''),
+                        ];
+                    }
+
+                    // Cek Midtrans mandiri mitra (legacy key)
+                    $midtransKey = $companyKeys->get('midtrans_server_key');
+                    if ($midtransKey) {
+                        return [
+                            'provider' => 'midtrans',
+                            'environment' => $companyKeys->get('midtrans_environment', 'production'),
+                            'merchant_id' => $companyKeys->get('midtrans_merchant_id', ''),
+                            'api_key' => $midtransKey,
+                            'private_key' => '',
+                            'callback_token' => '',
+                        ];
+                    }
+
+                    // Cek Tripay mandiri mitra (legacy key)
+                    $tripayKey = $companyKeys->get('tripay_api_key');
+                    if ($tripayKey) {
+                        return [
+                            'provider' => 'tripay',
+                            'environment' => $companyKeys->get('tripay_environment', 'production'),
+                            'merchant_id' => $companyKeys->get('tripay_merchant_code', ''),
+                            'api_key' => $tripayKey,
+                            'private_key' => $companyKeys->get('tripay_private_key', ''),
+                            'callback_token' => '',
+                        ];
+                    }
                 }
+                // Jika pgMode === 'inherit_holding', lanjutkan ke fallback Holding di bawah
             }
         }
 

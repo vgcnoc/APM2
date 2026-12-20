@@ -1106,7 +1106,14 @@ class InvoiceController extends Controller
             );
         }
 
-        // 2. Otomatis buat data CBP / Cabut Perangkat HANYA jika masih ada perangkat yang belum selesai dicabut
+        // 2. Otomatis buat data CBP / Cabut Perangkat HANYA jika fitur CBP aktif untuk mitra & masih ada perangkat yang belum selesai dicabut
+        $custCompany = $customer->company_id
+            ? \App\Models\Company::findSafe($customer->company_id)
+            : \App\Models\Company::holding();
+        if ($custCompany && !$custCompany->hasFeature('cbp_dismantle_enabled')) {
+            return redirect()->back()->with('success', "Pelanggan {$customer->name} berhasil di-Stop Permanen (Tanpa antrean tarik perangkat CBP sesuai pengaturan mitra).");
+        }
+
         $existingCbp = \App\Models\CbpRequest::where('customer_id', $customer->id)
             ->whereIn('status', ['pending', 'assigned'])
             ->first();
