@@ -696,27 +696,41 @@ class InvoiceController extends Controller
             $updateData['promise_proof_photo'] = null;
         }
 
+        $oldPromiseDate = $invoice->promise_date ? $invoice->promise_date->format('Y-m-d') : null;
         $invoice->update($updateData);
+
+        $customer = $invoice->customer;
+        $billingIsolation = app(\App\Services\BillingIsolationService::class);
+        if ($customer && !empty($request->promise_date)) {
+            // Sinkronkan tanggal janji bayar ke seluruh tagihan terbuka milik pelanggan ini
+            // agar tagihan bulan sebelumnya yang menunggak tidak memicu auto-isolir mendadak dalam 5 menit.
+            $billingIsolation->syncPromiseDateAcrossOpenInvoices($customer, (string) $request->promise_date);
+        }
 
         $operatorName = auth()->user()?->name ?? 'Petugas';
         \App\Models\AuditLog::createLog(
             'Atur Janji Bayar',
             $invoice,
-            $invoice->promise_date ? $invoice->promise_date->format('Y-m-d') : null,
+            $oldPromiseDate,
             $request->promise_date,
             "Janji bayar diatur ke " . ($request->promise_date ?: 'Dibatalkan') . " oleh {$operatorName}" . ($request->notes ? " ({$request->notes})" : "")
         );
 
-        $customer = $invoice->customer;
         $internetAction = $request->input('internet_action');
         $internetMessage = '';
 
         if (!empty($request->promise_date)) {
             if ($customer) {
                 $oldStatus = $customer->status;
+                $promiseEnd = \Carbon\CarbonImmutable::parse((string) $request->promise_date, config('billing.timezone', 'Asia/Jakarta'))->endOfDay();
+                $promiseIsPast = now()->gt($promiseEnd);
 
                 if ($internetAction === 'on') {
-                    $connectionResult = app(\App\Services\BillingIsolationService::class)->setConnectionForBilling($customer, true);
+                    // Jika janji bayar masih berlaku (>= hari ini), promise_date melindungi seluruh tagihan terbuka
+                    // hingga pukul 23:59 tanggal janji bayar (lalu auto-isolir lagi bila tidak dilunasi).
+                    // Jika tanggal janji bayar yang diinput ternyata sudah lewat namun petugas eksplisit memilih Nyalakan,
+                    // aktifkan exemptCurrentOverdue agar tidak langsung terisolir dalam 5 menit.
+                    $connectionResult = $billingIsolation->setConnectionForBilling($customer, true, deferSync: false, exemptCurrentOverdue: $promiseIsPast);
                     $customer->refresh();
 
                     if ($oldStatus !== $customer->status) {
@@ -730,7 +744,7 @@ class InvoiceController extends Controller
                     }
                     $internetMessage = $this->billingConnectionMessage($connectionResult);
                 } elseif ($internetAction === 'off') {
-                    $connectionResult = app(\App\Services\BillingIsolationService::class)->setConnectionForBilling($customer, false);
+                    $connectionResult = $billingIsolation->setConnectionForBilling($customer, false);
                     $customer->refresh();
 
                     if ($oldStatus !== $customer->status) {
@@ -744,19 +758,20 @@ class InvoiceController extends Controller
                     }
                     $internetMessage = $this->billingConnectionMessage($connectionResult);
                 } else {
-                    // Fallback default: jika pelanggan sedang isolir/suspended, aktifkan
+                    // Fallback default: jika pelanggan sedang isolir/suspended dan janji bayar masih berlaku, buka isolir via BillingIsolationService
                     if (in_array($customer->status, ['isolir', 'suspended']) && !$customer->suspend_start && !$customer->suspend_end
-                        && !app(\App\Services\BillingIsolationService::class)->hasDueBalance($customer)) {
-                        app(\App\Services\BillingIsolationService::class)->releaseAfterPayment($customer);
+                        && !$billingIsolation->hasDueBalance($customer)) {
+                        $connectionResult = $billingIsolation->setConnectionForBilling($customer, true, deferSync: false, exemptCurrentOverdue: false);
+                        $customer->refresh();
 
                         \App\Models\AuditLog::createLog(
                             'Buka Isolir (Janji Bayar)',
                             $customer,
                             'suspended',
-                            'active',
+                            $customer->status,
                             "Otomatis membuka isolir saat mengatur janji bayar hingga {$request->promise_date} (Tagihan #{$invoice->invoice_number})"
                         );
-                        $internetMessage = $this->billingConnectionMessage(app(\App\Services\BillingIsolationService::class)->connectionState($customer));
+                        $internetMessage = $this->billingConnectionMessage($connectionResult);
                     }
                 }
             }
@@ -1012,27 +1027,11 @@ class InvoiceController extends Controller
             $resumeResult = $cutiBilling->resumeFromCuti($customer, now($cutiBilling->timezone()), $user, true);
             $customer->refresh();
         } else {
-            $hasDue = app(\App\Services\BillingIsolationService::class)->hasDueBalance($customer);
-            $customer->update([
-                'status' => 'active',
-                'suspend_start' => null,
-                'suspend_end' => null,
-                'billing_isolated_at' => null,
-                'billing_isolation_pending' => false,
-            ]);
-            if (\Illuminate\Support\Facades\Schema::hasColumn('customers', 'billing_manual_active_at')) {
-                $customer->forceFill(['billing_manual_active_at' => $hasDue ? now() : null])->saveQuietly();
-            }
-
-            try {
-                $radius->syncCustomer($customer);
-                $accounts = $radius->customerAccounts($customer);
-                foreach (array_keys($accounts) as $username) {
-                    $radius->disconnect($username);
-                }
-            } catch (\Throwable $e) {
-                \Log::warning('[RADIUS] Lanjutkan langganan sync error: ' . $e->getMessage());
-            }
+            // Buka isolir manual via BillingIsolationService agar pembebasan isolir & retry sinkronisasi RADIUS 100% andal
+            $billingIsolation = app(\App\Services\BillingIsolationService::class);
+            $hasDue = $billingIsolation->hasDueBalance($customer, respectOverrides: false);
+            $billingIsolation->setConnectionForBilling($customer, true, deferSync: false, exemptCurrentOverdue: $hasDue);
+            $customer->refresh();
         }
 
         $actionTitle = $wasCuti ? 'Lanjut Berlangganan (Selesai Cuti)' : 'Buka Isolir Layanan';

@@ -393,39 +393,25 @@ class CustomerMonitoringController extends Controller
             return back()->with('success', "Masa cuti untuk {$customer->name} ({$customer->customer_code}) selesai dan layanan diaktifkan kembali.");
         }
 
-        $hasDue = app(\App\Services\BillingIsolationService::class)->hasDueBalance($customer);
+        $billingIsolation = app(\App\Services\BillingIsolationService::class);
+        $hasDue = $billingIsolation->hasDueBalance($customer, respectOverrides: false);
         $promiseDate = $request->input('promise_date');
-        $hasManualActiveCol = \Illuminate\Support\Facades\Schema::hasColumn('customers', 'billing_manual_active_at');
 
-        if ($hasDue && ($promiseDate || !$hasManualActiveCol)) {
-            $promiseDate = $promiseDate ?: now()->toDateString();
-            Invoice::where('customer_id', $customer->id)
-                ->where('is_reseller_balance', false)
-                ->where('invoice_number', 'not like', 'INV-MIG-%')
-                ->whereIn('status', ['unpaid', 'partial', 'overdue'])
-                ->update(['promise_date' => $promiseDate]);
+        if ($hasDue && $promiseDate) {
+            $billingIsolation->syncPromiseDateAcrossOpenInvoices($customer, (string) $promiseDate);
         }
 
-        $customer->update([
-            'status' => 'active',
-            'suspend_start' => null,
-            'suspend_end' => null,
-            'billing_isolated_at' => null,
-            'billing_isolation_pending' => false,
-        ]);
-        if ($hasManualActiveCol) {
-            $customer->forceFill(['billing_manual_active_at' => ($hasDue && !$promiseDate) ? now() : null])->saveQuietly();
-        }
+        $promiseIsPast = $promiseDate
+            ? now()->gt(\Carbon\CarbonImmutable::parse((string) $promiseDate, config('billing.timezone', 'Asia/Jakarta'))->endOfDay())
+            : false;
 
-        try {
-            $radius->syncCustomer($customer);
-            $accounts = $radius->customerAccounts($customer);
-            foreach (array_keys($accounts) as $username) {
-                $radius->disconnect($username);
-            }
-        } catch (\Throwable $e) {
-            \Log::warning('[RADIUS] Unsuspend sync error in CustomerMonitoring: ' . $e->getMessage());
-        }
+        $billingIsolation->setConnectionForBilling(
+            $customer,
+            true,
+            deferSync: false,
+            exemptCurrentOverdue: $hasDue && (!$promiseDate || $promiseIsPast),
+        );
+        $customer->refresh();
 
         $notes = 'Membuka isolir pelanggan';
         if ($hasDue && $promiseDate) {
@@ -543,28 +529,18 @@ class CustomerMonitoringController extends Controller
         }
 
         // Jika pelanggan sedang di-isolir dan admin mengatur janji bayar,
-        // buka isolirnya sementara agar bisa beraktivitas hingga tanggal janji bayar
+        // buka isolirnya via BillingIsolationService agar sinkronisasi RADIUS/MikroTik andal & retry otomatis bila gagal
         if ($customer && $customer->status === 'suspended' && $request->boolean('auto_unsuspend', true)) {
-            $customer->update([
-                'status' => 'active',
-                'suspend_start' => null,
-                'suspend_end' => null,
-                'billing_isolated_at' => null,
-                'billing_isolation_pending' => false,
-            ]);
+            $promiseIsPast = now()->gt(\Carbon\CarbonImmutable::parse((string) $promiseDate, config('billing.timezone', 'Asia/Jakarta'))->endOfDay());
+            app(\App\Services\BillingIsolationService::class)->setConnectionForBilling(
+                $customer,
+                true,
+                deferSync: false,
+                exemptCurrentOverdue: $promiseIsPast,
+            );
+            $customer->refresh();
 
-            try {
-                $radius = app(\App\Services\RadiusService::class);
-                $radius->syncCustomer($customer);
-                $accounts = $radius->customerAccounts($customer);
-                foreach (array_keys($accounts) as $username) {
-                    $radius->disconnect($username);
-                }
-            } catch (\Throwable $e) {
-                \Log::warning('[RADIUS] Auto-unsuspend on setPromise error: ' . $e->getMessage());
-            }
-
-            \App\Models\AuditLog::createLog('Buka Isolir (Janji Bayar)', $customer, 'suspended', 'active', "Buka isolir otomatis s/d {$promiseDate} melalui penetapan janji bayar");
+            \App\Models\AuditLog::createLog('Buka Isolir (Janji Bayar)', $customer, 'suspended', $customer->status, "Buka isolir otomatis s/d {$promiseDate} melalui penetapan janji bayar");
         }
 
         return back()->with('success', "Janji bayar untuk invoice {$invoice->invoice_number} berhasil disimpan dan diterapkan ke seluruh tagihan aktif pelanggan.");

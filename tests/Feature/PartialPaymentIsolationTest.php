@@ -107,6 +107,7 @@ class PartialPaymentIsolationTest extends TestCase
             $t->date('issued_date');
             $t->date('due_date');
             $t->date('promise_date')->nullable();
+            $t->text('notes')->nullable();
             $t->boolean('is_reseller_balance')->default(false);
             $t->timestamps();
         });
@@ -297,7 +298,7 @@ class PartialPaymentIsolationTest extends TestCase
         [$customer, $invoice] = $this->createSuspendedInvoiceCustomer();
 
         $request = Request::create('/invoices/'.$invoice->id.'/lanjutkan-langganan', 'POST');
-        app(InvoiceController::class)->lanjutkanLangganan($request, $invoice, $this->radius);
+        app(InvoiceController::class)->lanjutkanLangganan($request, $invoice, $this->radius, app(\App\Services\CutiBillingService::class));
 
         $customer->refresh();
         $this->assertSame('active', $customer->status);
@@ -329,6 +330,91 @@ class PartialPaymentIsolationTest extends TestCase
         $customer->refresh();
         $this->assertSame('suspended', $customer->status);
         $this->assertSame('isolir', $this->radius->group);
+    }
+
+    public function test_promise_with_internet_on_covers_older_unpaid_invoices_and_survives_cron_until_promise_expires(): void
+    {
+        [$customer, $decInvoice] = $this->createSuspendedInvoiceCustomer();
+
+        // Older unpaid invoice from previous month without promise_date (root cause of sudden re-isolation!)
+        $novInvoiceId = DB::table('invoices')->insertGetId([
+            'customer_id' => $customer->id,
+            'invoice_number' => 'INV-202611-0755',
+            'amount' => 166500,
+            'status' => 'unpaid',
+            'issued_date' => '2026-11-01',
+            'due_date' => '2026-11-12',
+            'isolation_at' => '2026-11-12 16:59:00',
+            'promise_date' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $request = Request::create('/invoices/'.$decInvoice->id.'/promise', 'POST', [
+            'promise_date' => '2026-12-31',
+            'internet_action' => 'on',
+            'notes' => 'Janji bayar akhir bulan',
+        ]);
+        app(InvoiceController::class)->promise($request, $decInvoice, $this->radius);
+
+        $customer->refresh();
+        $this->assertSame('active', $customer->status);
+        $this->assertSame('pkg_1', $this->radius->group);
+        $this->assertSame('2026-12-31', Invoice::find($novInvoiceId)->promise_date->format('Y-m-d'));
+
+        // 5-min cron runs -> MUST stay active while promise_date is valid
+        Carbon::setTestNow(Carbon::parse('2026-12-19 08:15:00', 'UTC'));
+        $this->artisan('billing:suspend-overdue')->assertExitCode(0);
+        $this->assertSame('active', $customer->fresh()->status);
+        $this->assertSame('pkg_1', $this->radius->group);
+
+        // After promise_date expires (Jan 1 2027 00:05 WIB = Dec 31 2026 17:05 UTC) -> MUST auto-isolate
+        Carbon::setTestNow(Carbon::parse('2026-12-31 17:05:00', 'UTC'));
+        $this->artisan('billing:suspend-overdue')->assertExitCode(0);
+        $this->assertSame('suspended', $customer->fresh()->status);
+        $this->assertSame('isolir', $this->radius->group);
+    }
+
+    public function test_promise_without_explicit_internet_action_reopens_isolated_customer(): void
+    {
+        [$customer, $invoice] = $this->createSuspendedInvoiceCustomer();
+
+        $request = Request::create('/invoices/'.$invoice->id.'/promise', 'POST', [
+            'promise_date' => '2026-12-28',
+        ]);
+        app(InvoiceController::class)->promise($request, $invoice, $this->radius);
+
+        $customer->refresh();
+        $this->assertSame('active', $customer->status);
+        $this->assertSame('pkg_1', $this->radius->group);
+    }
+
+    public function test_partial_payment_before_isolation_deadline_with_internet_on_stays_active_past_same_month_deadline(): void
+    {
+        // Dec 10 2026 (2 days BEFORE Dec 12 23:59 WIB isolation deadline)
+        Carbon::setTestNow(Carbon::parse('2026-12-10 08:00:00', 'UTC'));
+        [$customer, $invoice] = $this->createSuspendedInvoiceCustomer();
+        $customer->forceFill(['status' => 'active', 'billing_isolated_at' => null])->saveQuietly();
+        $this->radius->group = 'pkg_1';
+
+        $request = Request::create('/invoices/'.$invoice->id.'/pay', 'POST', [
+            'amount' => 100000,
+            'method' => 'cash',
+            'internet_action' => 'on',
+            'request_key' => (string) Str::uuid(),
+        ]);
+        app(InvoiceController::class)->pay($request, $invoice, $this->radius);
+
+        // Run cron on Dec 10 (before deadline) - must NOT wipe billing_manual_active_at
+        $this->artisan('billing:sync-pending')->assertExitCode(0);
+        $this->artisan('billing:suspend-overdue')->assertExitCode(0);
+        $this->assertNotNull($customer->fresh()->billing_manual_active_at);
+
+        // Run cron on Dec 13 (past Dec 12 23:59 WIB deadline) - must STAY active
+        Carbon::setTestNow(Carbon::parse('2026-12-13 01:00:00', 'UTC'));
+        $this->artisan('billing:suspend-overdue')->assertExitCode(0);
+        $this->assertSame('active', $customer->fresh()->status);
+        $this->assertSame('pkg_1', $this->radius->group);
     }
 }
 

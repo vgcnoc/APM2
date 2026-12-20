@@ -38,14 +38,127 @@ class BillingIsolationService
             ->whereNotNull('issued_date')
             ->withSum(['payments as verified_paid' => fn ($q) => $q->withoutGlobalScopes()->where('status', 'verified')], 'amount')
             ->get();
+
+        // Jika pelanggan memiliki janji bayar aktif di salah satu invoice terbuka (masa berlaku >= sekarang),
+        // gunakan tanggal janji bayar paling jauh sebagai perlindungan menyeluruh agar tagihan bulan lain
+        // tidak memicu isolir mendadak selama periode janji bayar yang disetujui petugas masih berlaku.
+        $activePromiseDeadline = null;
+        if ($respectOverrides) {
+            foreach ($invoices as $inv) {
+                if ((float) $inv->amount <= (float) ($inv->verified_paid ?? 0)) continue;
+                if ($inv->promise_date) {
+                    $pEnd = \Carbon\CarbonImmutable::parse($inv->promise_date->format('Y-m-d'), $this->schedule->timezone())->endOfDay();
+                    if ($now->lte($pEnd) && ($activePromiseDeadline === null || $pEnd->gt($activePromiseDeadline))) {
+                        $activePromiseDeadline = $pEnd;
+                    }
+                }
+            }
+        }
+
         foreach ($invoices as $invoice) {
             if ((float) $invoice->amount <= (float) ($invoice->verified_paid ?? 0)) continue;
+            if ($respectOverrides && $activePromiseDeadline && $now->lte($activePromiseDeadline)) continue;
             if ($respectOverrides && $invoice->promise_date && $now->lte(\Carbon\CarbonImmutable::parse($invoice->promise_date->format('Y-m-d'), $this->schedule->timezone())->endOfDay())) continue;
             $deadline = $this->schedule->deadline($invoice, $settings);
             if ($manualActiveAt && $deadline->lte($manualActiveAt)) continue;
             if ($deadline->lte($now)) return true;
         }
         return false;
+    }
+
+    /**
+     * Apakah pelanggan masih memiliki invoice terbuka yang dilindungi oleh billing_manual_active_at.
+     */
+    private function hasOpenInvoicesCoveredByManualActive(Customer $customer): bool
+    {
+        if (!$this->hasManualActiveColumn() || !$customer->billing_manual_active_at) {
+            return false;
+        }
+        $settings = $this->schedule->settings();
+        $manualActiveAt = \Carbon\CarbonImmutable::parse($customer->billing_manual_active_at);
+        $invoices = Invoice::withoutGlobalScopes()
+            ->where('customer_id', $customer->id)
+            ->where(fn ($q) => $q->where('is_reseller_balance', false)->orWhereNull('is_reseller_balance'))
+            ->where(fn ($q) => $q->whereNull('invoice_number')->orWhere('invoice_number', 'not like', 'INV-MIG-%'))
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+            ->whereNotNull('issued_date')
+            ->withSum(['payments as verified_paid' => fn ($q) => $q->withoutGlobalScopes()->where('status', 'verified')], 'amount')
+            ->get();
+
+        foreach ($invoices as $invoice) {
+            if ((float) $invoice->amount <= (float) ($invoice->verified_paid ?? 0)) continue;
+            $deadline = $this->schedule->deadline($invoice, $settings);
+            if ($deadline->lte($manualActiveAt)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Hitung batas waktu pembebasan isolir manual agar mencakup seluruh invoice terbuka saat ini
+     * (termasuk jika bayar sebagian + nyalakan internet dilakukan sebelum tanggal isolir bulan berjalan),
+     * tanpa membebaskan invoice baru yang terbit di bulan-bulan berikutnya.
+     */
+    private function resolveManualActiveUntil(Customer $customer): \Carbon\CarbonImmutable
+    {
+        $now = \Carbon\CarbonImmutable::now();
+        $settings = $this->schedule->settings();
+        $until = $now;
+
+        $openInvoices = Invoice::withoutGlobalScopes()
+            ->where('customer_id', $customer->id)
+            ->where(fn ($q) => $q->where('is_reseller_balance', false)->orWhereNull('is_reseller_balance'))
+            ->where(fn ($q) => $q->whereNull('invoice_number')->orWhere('invoice_number', 'not like', 'INV-MIG-%'))
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+            ->whereNotNull('issued_date')
+            ->withSum(['payments as verified_paid' => fn ($q) => $q->withoutGlobalScopes()->where('status', 'verified')], 'amount')
+            ->get();
+
+        foreach ($openInvoices as $inv) {
+            if ((float) $inv->amount <= (float) ($inv->verified_paid ?? 0)) continue;
+            $deadline = $this->schedule->deadline($inv, $settings);
+            if ($deadline->gt($until)) {
+                $until = $deadline;
+            }
+        }
+
+        return $until;
+    }
+
+    /**
+     * Sinkronkan tanggal janji bayar ke seluruh invoice terbuka milik pelanggan yang belum memiliki
+     * janji bayar atau tanggal janjinya lebih awal, agar tagihan bulan sebelumnya tidak memicu auto-isolir.
+     */
+    public function syncPromiseDateAcrossOpenInvoices(Customer $customer, ?string $promiseDate, ?array $extraFields = null): int
+    {
+        $query = Invoice::withoutGlobalScopes()
+            ->where('customer_id', $customer->id)
+            ->where(fn ($q) => $q->where('is_reseller_balance', false)->orWhereNull('is_reseller_balance'))
+            ->where(fn ($q) => $q->whereNull('invoice_number')->orWhere('invoice_number', 'not like', 'INV-MIG-%'))
+            ->whereIn('status', ['unpaid', 'partial', 'overdue']);
+
+        if (empty($promiseDate)) {
+            return 0;
+        }
+
+        $targetDate = \Carbon\Carbon::parse($promiseDate)->toDateString();
+        $updated = 0;
+
+        foreach ($query->get() as $inv) {
+            $currentPromise = $inv->promise_date ? $inv->promise_date->format('Y-m-d') : null;
+            if ($currentPromise === null || $currentPromise < $targetDate) {
+                $payload = ['promise_date' => $targetDate];
+                if (!empty($extraFields)) {
+                    $payload = array_merge($payload, $extraFields);
+                }
+                $inv->forceFill($payload)->saveQuietly();
+                $updated++;
+            }
+        }
+
+        return $updated;
     }
 
     public function reconcile(Customer $customer): bool
@@ -79,7 +192,7 @@ class BillingIsolationService
                     );
                     $customer->refresh();
                     Log::info('[BILLING] Cuti stop sementara ended, auto resumed with grace isolation date', ['customer_id' => $customer->id]);
-                } elseif ($customer->status === 'active' && !$unpaidPastDeadline && $hasManualActiveCol && $customer->billing_manual_active_at) {
+                } elseif ($customer->status === 'active' && !$unpaidPastDeadline && $hasManualActiveCol && $customer->billing_manual_active_at && !$this->hasOpenInvoicesCoveredByManualActive($customer)) {
                     $customer->forceFill(['billing_manual_active_at' => null])->saveQuietly();
                 }
                 return $customer->billing_isolation_pending ? $customer : null;
@@ -96,7 +209,7 @@ class BillingIsolationService
             $customer = Customer::withoutGlobalScopes()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
             $hasManualActiveCol = $this->hasManualActiveColumn();
             if ($customer->status === 'active') {
-                if ($hasManualActiveCol && $customer->billing_manual_active_at && !$this->hasDueBalance($customer, respectOverrides: false)) {
+                if ($hasManualActiveCol && $customer->billing_manual_active_at && !$this->hasDueBalance($customer, respectOverrides: false) && !$this->hasOpenInvoicesCoveredByManualActive($customer)) {
                     $customer->forceFill(['billing_manual_active_at' => null])->saveQuietly();
                 }
                 return;
@@ -127,7 +240,9 @@ class BillingIsolationService
                 'billing_isolation_pending' => true,
             ];
             if ($this->hasManualActiveColumn()) {
-                $changes['billing_manual_active_at'] = ($enabled && $exemptCurrentOverdue) ? now() : null;
+                $changes['billing_manual_active_at'] = ($enabled && $exemptCurrentOverdue)
+                    ? $this->resolveManualActiveUntil($target)
+                    : null;
             }
             return $changes;
         };
@@ -135,17 +250,33 @@ class BillingIsolationService
         if ($deferSync) {
             // The pending flag is the durable outbox. A background worker performs network I/O.
             // Do not wait on the network worker's cache lock while recording a payment.
+            $targetId = $customer->id;
             DB::transaction(function () use ($customer, $buildChanges) {
                 $target = Customer::withoutGlobalScopes()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
                 if (!in_array($target->status, ['active', 'suspended'], true)) return;
                 $target->forceFill($buildChanges($target))->saveQuietly();
+            });
+            // Coba sinkronkan tepat setelah HTTP response selesai dikirim agar internet langsung menyala,
+            // namun tetap dilindungi oleh flag billing_isolation_pending + cron billing:sync-pending jika gagal.
+            app()->terminating(function () use ($targetId) {
+                try {
+                    $fresh = Customer::withoutGlobalScopes()->find($targetId);
+                    if ($fresh && $fresh->billing_isolation_pending) {
+                        $this->reconcile($fresh);
+                    }
+                } catch (Throwable $e) {
+                    Log::warning('[BILLING] Deferred terminating sync failed; scheduler will retry', [
+                        'customer_id' => $targetId,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
             });
             return $this->connectionState($customer);
         }
         try {
             return Cache::lock('customer:connection-access:'.$customer->id, 180)->block(3, function () use ($customer, $buildChanges) {
                 $target = DB::transaction(function () use ($customer, $buildChanges) {
-                    $target = Customer::whereKey($customer->id)->lockForUpdate()->firstOrFail();
+                    $target = Customer::withoutGlobalScopes()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
                     if (!in_array($target->status, ['active', 'suspended'], true)) return null;
                     // Avoid observer syncs before pending state is durably recorded.
                     $target->forceFill($buildChanges($target))->saveQuietly();
@@ -205,11 +336,14 @@ class BillingIsolationService
             }
             // A newer payment/manual action may change the desired state while networking runs.
             // Never acknowledge that newer state using an older router result.
-            $ack = Customer::whereKey($customer->id);
+            $ack = Customer::withoutGlobalScopes()->whereKey($customer->id);
             foreach ($expected as $field => $value) $ack->where($field, $value);
             $ack->update(['billing_isolation_pending' => false]);
         } catch (Throwable $e) {
-            Log::warning('[BILLING] Connection sync pending; scheduler will retry', ['customer_id' => $customer->id]);
+            Log::warning('[BILLING] Connection sync pending; scheduler will retry', [
+                'customer_id' => $customer->id,
+                'error' => $e->getMessage(),
+            ]);
         }
     }
 }
