@@ -345,6 +345,7 @@ class ResellerSettingController extends Controller
             'pendingResellers' => $pendingResellers,
             'settings' => $settings,
             'partnerTypes' => $partnerTypes,
+            'benefitBanner' => ResellerDepositPolicy::getBenefitBannerConfig(),
             'areas' => Area::orderBy('name')->get(['id', 'name']),
             'stats' => [
                 'total_resellers' => $totalResellers,

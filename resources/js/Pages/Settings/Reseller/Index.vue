@@ -867,27 +867,39 @@
                                         </button>
                                     </div>
                                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
-                                        <div class="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
-                                            <div class="font-black text-emerald-900 truncate">{{ settingsForm.partner_label_reseller || 'Reseller Voucher' }}</div>
-                                            <div class="font-mono text-emerald-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.reseller_min_deposit) }}</div>
-                                            <div class="text-[10px] text-slate-500 mt-0.5">Margin Voucher + Affiliate</div>
-                                        </div>
-                                        <div class="p-2.5 rounded-lg bg-sky-50/70 border border-sky-200/80">
-                                            <div class="font-black text-sky-900 truncate">{{ settingsForm.partner_label_biller || 'Loket Biller' }}</div>
-                                            <div class="font-mono text-sky-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.biller_regular_min_deposit) }}</div>
-                                            <div class="text-[10px] text-slate-500 mt-0.5">Fee Rp {{ formatRupiah(settingsForm.biller_fee_mode === 'potong_paket' ? settingsForm.biller_default_package_fee : settingsForm.biller_admin_fee) }}/tagihan</div>
-                                        </div>
-                                        <div class="p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200/80">
-                                            <div class="font-black text-indigo-900 truncate">{{ settingsForm.partner_label_biller_reseller || 'Biller + Reseller' }}</div>
-                                            <div class="font-mono text-indigo-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.biller_reseller_min_deposit) }}</div>
-                                            <div class="text-[10px] text-slate-500 mt-0.5">Loket + Voucher 2-in-1</div>
-                                        </div>
-                                        <div class="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200/80">
-                                            <div class="font-black text-amber-900 truncate">{{ settingsForm.partner_label_master_biller || 'Master Biller' }}</div>
-                                            <div class="font-mono text-amber-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}</div>
-                                            <div class="text-[10px] text-slate-500 mt-0.5">
-                                                {{ settingsForm.master_transfer_fee_enabled ? (settingsForm.master_transfer_fee_mode === 'fixed' ? ('Fee P2P +Rp ' + formatRupiah(settingsForm.master_transfer_fee_fixed)) : ('Fee P2P +' + settingsForm.master_transfer_fee_percent + '%')) : 'P2P Instan' }} • Royalti + Loket + Voucher + Affiliate
+                                        <div class="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80 flex flex-col justify-between gap-1.5">
+                                            <div>
+                                                <div class="font-black text-emerald-900 truncate">{{ settingsForm.partner_label_reseller || 'Reseller Voucher' }}</div>
+                                                <div class="font-mono text-emerald-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.reseller_min_deposit) }}</div>
+                                                <div class="text-[10px] text-slate-500 mt-0.5">Margin Voucher + Affiliate</div>
                                             </div>
+                                            <button type="button" @click="handleDownloadSingleAdminPoster('reseller')" class="self-start text-[10px] font-extrabold text-emerald-700 hover:text-emerald-900 hover:underline cursor-pointer">⬇️ Unduh PNG</button>
+                                        </div>
+                                        <div class="p-2.5 rounded-lg bg-sky-50/70 border border-sky-200/80 flex flex-col justify-between gap-1.5">
+                                            <div>
+                                                <div class="font-black text-sky-900 truncate">{{ settingsForm.partner_label_biller || 'Loket Biller' }}</div>
+                                                <div class="font-mono text-sky-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.biller_regular_min_deposit) }}</div>
+                                                <div class="text-[10px] text-slate-500 mt-0.5">Fee Rp {{ formatRupiah(settingsForm.biller_fee_mode === 'potong_paket' ? settingsForm.biller_default_package_fee : settingsForm.biller_admin_fee) }}/tagihan + Affiliate</div>
+                                            </div>
+                                            <button type="button" @click="handleDownloadSingleAdminPoster('biller')" class="self-start text-[10px] font-extrabold text-sky-700 hover:text-sky-900 hover:underline cursor-pointer">⬇️ Unduh PNG</button>
+                                        </div>
+                                        <div class="p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200/80 flex flex-col justify-between gap-1.5">
+                                            <div>
+                                                <div class="font-black text-indigo-900 truncate">{{ settingsForm.partner_label_biller_reseller || 'Biller + Reseller' }}</div>
+                                                <div class="font-mono text-indigo-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.biller_reseller_min_deposit) }}</div>
+                                                <div class="text-[10px] text-slate-500 mt-0.5">Loket + Voucher + Affiliate</div>
+                                            </div>
+                                            <button type="button" @click="handleDownloadSingleAdminPoster('biller_reseller')" class="self-start text-[10px] font-extrabold text-indigo-700 hover:text-indigo-900 hover:underline cursor-pointer">⬇️ Unduh PNG</button>
+                                        </div>
+                                        <div class="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200/80 flex flex-col justify-between gap-1.5">
+                                            <div>
+                                                <div class="font-black text-amber-900 truncate">{{ settingsForm.partner_label_master_biller || 'Master Biller' }}</div>
+                                                <div class="font-mono text-amber-700 font-bold">Min. Rp {{ formatRupiah(settingsForm.biller_min_deposit) }}</div>
+                                                <div class="text-[10px] text-slate-500 mt-0.5">
+                                                    {{ settingsForm.master_transfer_fee_enabled ? (settingsForm.master_transfer_fee_mode === 'fixed' ? ('Fee P2P +Rp ' + formatRupiah(settingsForm.master_transfer_fee_fixed)) : ('Fee P2P +' + settingsForm.master_transfer_fee_percent + '%')) : 'P2P Instan' }} • Royalti + Loket + Voucher + Affiliate
+                                                </div>
+                                            </div>
+                                            <button type="button" @click="handleDownloadSingleAdminPoster('master_biller')" class="self-start text-[10px] font-extrabold text-amber-800 hover:text-amber-950 hover:underline cursor-pointer">⬇️ Unduh PNG</button>
                                         </div>
                                     </div>
                                 </div>
@@ -2570,7 +2582,7 @@
 import { ref, computed, watch } from 'vue';
 import { useForm, router, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import { downloadAllTiersPoster } from '@/Utils/partnerBenefitPoster';
+import { downloadAllTiersPoster, downloadSingleTierPoster } from '@/Utils/partnerBenefitPoster';
 import Swal from 'sweetalert2';
 
 function debounce(func, wait) {
@@ -2614,6 +2626,10 @@ const props = defineProps({
     partnerTypes: {
         type: Object,
         default: () => ({}),
+    },
+    benefitBanner: {
+        type: Object,
+        default: null,
     },
     areas: {
         type: Array,
@@ -2801,74 +2817,86 @@ const simulateMasterTransferFee = (amount) => {
     return Math.max(0, Math.min(fee, amt));
 };
 
-const handleDownloadAdminPoster = () => {
+const buildLiveAdminPosterTiers = () => {
     const billerFee = Number(settingsForm.biller_fee_mode === 'potong_paket' ? settingsForm.biller_default_package_fee : settingsForm.biller_admin_fee) || 0;
     const billerFeeText = `Rp ${formatRupiah(billerFee)} / tagihan`;
     const billerFeeDesc = settingsForm.biller_fee_mode === 'potong_paket'
         ? 'Dipotong dari harga paket (pelanggan bayar pas Rp 0 admin).'
         : 'Biaya admin tunai tambahan di loket dari pelanggan.';
 
-    const masterP2pLabel = settingsForm.master_transfer_fee_enabled
+    const masterTransferActive = Boolean(settingsForm.master_transfer_fee_enabled) && (
+        settingsForm.master_transfer_fee_mode === 'fixed'
+            ? Number(settingsForm.master_transfer_fee_fixed || 0) > 0
+            : Number(settingsForm.master_transfer_fee_percent || 0) > 0
+    );
+    const masterP2pLabel = masterTransferActive
         ? (settingsForm.master_transfer_fee_mode === 'fixed'
             ? `+Rp ${formatRupiah(settingsForm.master_transfer_fee_fixed)}/Transfer`
             : `+${settingsForm.master_transfer_fee_percent}%`)
-        : 'Transfer P2P Instan';
+        : 'Fitur P2P Instan';
+    const masterP2pDesc = masterTransferActive
+        ? 'Subsidi perusahaan otomatis masuk saldo saat isi saldo ke semua level di bawahnya (penerima utuh 100%).'
+        : 'Distribusi saldo instan P2P ke reseller & loket binaan kapan saja.';
 
-    const tiers = [
-        {
-            type: 'reseller',
-            rank: 1,
-            label: settingsForm.partner_label_reseller || 'Reseller Voucher',
-            min_deposit_formatted: `Rp ${formatRupiah(settingsForm.reseller_min_deposit)}`,
-            accent: 'emerald',
-            highlights: [
-                { key: 'voucher', title: 'Keuntungan Voucher', value: 'Margin Langsung', desc: 'Harga modal lebih murah dari harga jual; untung langsung di tangan.' },
-                { key: 'branding', title: 'Cetak & Branding', value: 'Nama Konter Sendiri', desc: 'Generate voucher instan, cetak struk thermal/PDF, atau kirim WA.' },
-                { key: 'affiliate', title: 'Bonus Affiliate', value: 'Komisi + Pasif/Bln', desc: 'Raih komisi pasang baru & penghasilan pasif bulanan.' },
-            ],
-        },
-        {
-            type: 'biller',
-            rank: 2,
-            label: settingsForm.partner_label_biller || 'Loket Biller',
-            min_deposit_formatted: `Rp ${formatRupiah(settingsForm.biller_regular_min_deposit)}`,
-            accent: 'sky',
-            highlights: [
-                { key: 'biller_fee', title: 'Fee Tagihan Bulanan', value: billerFeeText, desc: billerFeeDesc },
-                { key: 'realtime', title: 'Buka Isolir Otomatis', value: 'Real-Time & Struk WA', desc: 'Invoice lunas otomatis & koneksi pelanggan langsung aktif.' },
-                { key: 'affiliate', title: 'Bonus Affiliate', value: 'Komisi + Pasif/Bln', desc: 'Tambahan penghasilan dari booking pelanggan internet baru.' },
-            ],
-        },
-        {
-            type: 'biller_reseller',
-            rank: 3,
-            label: settingsForm.partner_label_biller_reseller || 'Biller + Reseller',
-            min_deposit_formatted: `Rp ${formatRupiah(settingsForm.biller_reseller_min_deposit)}`,
-            accent: 'indigo',
-            highlights: [
-                { key: 'biller_fee', title: 'Fee Tagihan Bulanan', value: billerFeeText, desc: billerFeeDesc },
-                { key: 'voucher', title: 'Margin Voucher', value: '2 Layanan 1 Saldo', desc: 'Jual voucher hotspot eceran & terima pembayaran tagihan sekaligus.' },
-                { key: 'affiliate', title: 'Bonus Affiliate', value: 'Komisi + Pasif/Bln', desc: 'Komisi pasang baru & pasif bulanan dari program affiliate.' },
-            ],
-        },
-        {
-            type: 'master_biller',
-            rank: 4,
-            label: settingsForm.partner_label_master_biller || 'Master Biller',
-            min_deposit_formatted: `Rp ${formatRupiah(settingsForm.biller_min_deposit)}`,
-            accent: 'amber',
-            highlights: [
-                { key: 'p2p_fee', title: 'Fee Isi Saldo P2P', value: masterP2pLabel, desc: 'Subsidi perusahaan otomatis masuk saldo saat isi saldo ke level bawah.' },
-                { key: 'royalty', title: 'Royalti Downline', value: 'Royalti Pasif/Tagihan', desc: 'Masuk otomatis setiap loket binaan melunasi tagihan pelanggan.' },
-                { key: 'biller_fee', title: 'Fee Loket Tagihan', value: billerFeeText, desc: billerFeeDesc },
-                { key: 'voucher', title: 'Jualan Voucher', value: 'Margin Voucher', desc: 'Bisa generate & jual voucher hotspot eceran dengan branding konter.' },
-                { key: 'affiliate', title: 'Bonus Affiliate', value: 'Komisi + Pasif/Bln', desc: 'Komisi pasang baru & pasif bulanan + bonus tim affiliate.' },
-            ],
-        },
-    ];
+    const labelMap = {
+        reseller: settingsForm.partner_label_reseller || 'Reseller Voucher',
+        biller: settingsForm.partner_label_biller || 'Loket Biller',
+        biller_reseller: settingsForm.partner_label_biller_reseller || 'Biller + Reseller',
+        master_biller: settingsForm.partner_label_master_biller || 'Master Biller',
+    };
+    const minMap = {
+        reseller: `Rp ${formatRupiah(settingsForm.reseller_min_deposit)}`,
+        biller: `Rp ${formatRupiah(settingsForm.biller_regular_min_deposit)}`,
+        biller_reseller: `Rp ${formatRupiah(settingsForm.biller_reseller_min_deposit)}`,
+        master_biller: `Rp ${formatRupiah(settingsForm.biller_min_deposit)}`,
+    };
 
+    const baseTiers = props.benefitBanner?.tiers || [];
+    if (baseTiers.length > 0) {
+        return baseTiers.map((t) => {
+            const newLabel = labelMap[t.type] || t.label;
+            const newMin = minMap[t.type] || t.min_deposit_formatted;
+            const updatedHighlights = (t.highlights || []).map((h) => {
+                if (h.key === 'min_deposit') {
+                    return { ...h, value: newMin };
+                }
+                if (h.key === 'biller_fee') {
+                    return { ...h, value: billerFeeText, desc: billerFeeDesc };
+                }
+                if (h.key === 'transfer_fee') {
+                    return { ...h, value: masterP2pLabel, desc: masterP2pDesc };
+                }
+                return { ...h };
+            });
+            return {
+                ...t,
+                label: newLabel,
+                min_deposit_formatted: newMin,
+                highlights: updatedHighlights,
+            };
+        });
+    }
+
+    return [];
+};
+
+const handleDownloadAdminPoster = () => {
+    const tiers = buildLiveAdminPosterTiers();
+    if (!tiers.length) return;
     downloadAllTiersPoster({
         tiers,
+        brandName: 'VIRUZS GLOBAL CONNECTION',
+        promoText: settingsForm.partner_benefit_banner_promo || '',
+        contactWa: props.settings?.company_phone || '',
+    });
+};
+
+const handleDownloadSingleAdminPoster = (tierType) => {
+    const tiers = buildLiveAdminPosterTiers();
+    const target = tiers.find((t) => t.type === tierType);
+    if (!target) return;
+    downloadSingleTierPoster({
+        tier: target,
         brandName: 'VIRUZS GLOBAL CONNECTION',
         promoText: settingsForm.partner_benefit_banner_promo || '',
         contactWa: props.settings?.company_phone || '',

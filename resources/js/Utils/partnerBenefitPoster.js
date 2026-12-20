@@ -1,7 +1,8 @@
 /**
  * Auto-Synced HD PNG Poster Generator for Partner Benefit Banners.
- * Renders crisp, agency-grade promotional posters directly from live settings
- * with zero external dependencies or CORS issues.
+ * Uses a 2-pass dynamic auto-height layout so EVERY title, rupiah value,
+ * full description, tagline, promo, and contact footer renders 100% completely
+ * with ZERO truncation ("…") and zero clipping.
  */
 
 const ACCENT_PALETTES = {
@@ -43,6 +44,9 @@ const ACCENT_PALETTES = {
     },
 };
 
+const FONT_SANS = 'Inter, "Segoe UI", system-ui, -apple-system, sans-serif';
+const FONT_MONO = 'Consolas, "SFMono-Regular", ui-monospace, monospace';
+
 function drawRoundedRect(ctx, x, y, w, h, r) {
     const radius = Math.min(r, w / 2, h / 2);
     ctx.beginPath();
@@ -54,34 +58,38 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 
-function wrapText(ctx, text, maxWidth, maxLines = 3) {
-    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) return [];
-    const lines = [];
-    let current = words[0];
+/**
+ * Bungkus teks secara utuh ke beberapa baris tanpa pernah memotong/menyingkat ("…").
+ */
+function wrapTextFull(ctx, text, maxWidth) {
+    const paragraphs = String(text || '').trim().split(/\r?\n/);
+    const allLines = [];
 
-    for (let i = 1; i < words.length; i++) {
-        const test = `${current} ${words[i]}`;
-        if (ctx.measureText(test).width <= maxWidth) {
-            current = test;
-        } else {
-            lines.push(current);
-            current = words[i];
-            if (lines.length >= maxLines) break;
+    paragraphs.forEach((para) => {
+        const words = para.trim().split(/\s+/).filter(Boolean);
+        if (words.length === 0) return;
+        let current = words[0];
+
+        for (let i = 1; i < words.length; i++) {
+            const test = `${current} ${words[i]}`;
+            if (ctx.measureText(test).width <= maxWidth) {
+                current = test;
+            } else {
+                allLines.push(current);
+                current = words[i];
+            }
         }
-    }
-    if (lines.length < maxLines) {
-        lines.push(current);
-    } else if (lines.length === maxLines) {
-        let last = lines[maxLines - 1];
-        while (ctx.measureText(`${last}…`).width > maxWidth && last.length > 4) {
-            last = last.slice(0, -1);
-        }
-        if (words.join(' ') !== lines.join(' ')) {
-            lines[maxLines - 1] = `${last}…`;
-        }
-    }
-    return lines;
+        allLines.push(current);
+    });
+
+    return allLines;
+}
+
+function createMeasureCtx() {
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 16;
+    return c.getContext('2d');
 }
 
 function triggerDownload(canvas, filename) {
@@ -108,8 +116,7 @@ function drawBackground(ctx, width, height, accentColor = '#6366f1', secondaryCo
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle radial glows
-    const g1 = ctx.createRadialGradient(width * 0.85, height * 0.12, 10, width * 0.85, height * 0.12, width * 0.45);
+    const g1 = ctx.createRadialGradient(width * 0.85, height * 0.10, 10, width * 0.85, height * 0.10, width * 0.45);
     g1.addColorStop(0, `${accentColor}38`);
     g1.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g1;
@@ -121,7 +128,6 @@ function drawBackground(ctx, width, height, accentColor = '#6366f1', secondaryCo
     ctx.fillStyle = g2;
     ctx.fillRect(0, 0, width, height);
 
-    // Top accent bar
     const barGrad = ctx.createLinearGradient(0, 0, width, 0);
     barGrad.addColorStop(0, accentColor);
     barGrad.addColorStop(0.5, secondaryColor);
@@ -131,7 +137,7 @@ function drawBackground(ctx, width, height, accentColor = '#6366f1', secondaryCo
 }
 
 /**
- * Download Poster Khusus 1 Level Akun (Portrait HD 1080x1350 - ideal untuk Status WA / IG / Cetak)
+ * Download Poster Khusus 1 Level Akun (Portrait HD 1080px wide, tinggi otomatis pas & LENGKAP tanpa terpotong).
  */
 export function downloadSingleTierPoster({
     tier,
@@ -142,17 +148,107 @@ export function downloadSingleTierPoster({
     contactWa = '',
 }) {
     if (!tier) return;
+    const mCtx = createMeasureCtx();
+    if (!mCtx) return;
+
     const width = 1080;
-    const height = 1350;
+    const padX = 84;
+    const innerW = width - padX * 2;
+    const palette = ACCENT_PALETTES[tier.accent] || ACCENT_PALETTES.indigo;
+
+    // ── PASS 1: Ukur seluruh blok teks tanpa pemotongan ──
+    let cursorY = 96; // brand header baseline
+    cursorY += 76; // "Keuntungan Akun"
+    cursorY += 68; // tier label start
+
+    mCtx.font = `900 60px ${FONT_SANS}`;
+    const labelLines = wrapTextFull(mCtx, tier.label, innerW);
+    cursorY += (labelLines.length - 1) * 66 + 38;
+
+    mCtx.font = `500 24px ${FONT_SANS}`;
+    const tagLines = wrapTextFull(mCtx, tier.tagline || '', innerW);
+    cursorY += tagLines.length * 34 + 24;
+
+    let promoLines = [];
+    let promoBoxH = 0;
+    const cleanPromo = String(promoText || '').trim();
+    if (cleanPromo !== '') {
+        mCtx.font = `700 22px ${FONT_SANS}`;
+        promoLines = wrapTextFull(mCtx, cleanPromo, innerW - 144);
+        promoBoxH = Math.max(70, promoLines.length * 30 + 36);
+        cursorY += promoBoxH + 26;
+    }
+
+    const cardsStartY = cursorY;
+    const highlights = tier.highlights || [];
+    const cardGap = 22;
+    const cardW = (innerW - cardGap) / 2;
+    const cardTextW = cardW - 52;
+
+    // Ukur tinggi tiap kartu secara utuh, lalu samakan tinggi per baris (2 kartu/baris)
+    const measuredCards = highlights.map((item) => {
+        mCtx.font = `800 18px ${FONT_SANS}`;
+        const titleLines = wrapTextFull(mCtx, String(item.title || '').toUpperCase(), cardTextW);
+
+        mCtx.font = `900 29px ${FONT_SANS}`;
+        const valLines = wrapTextFull(mCtx, item.value || '-', cardTextW);
+
+        mCtx.font = `500 20px ${FONT_SANS}`;
+        const descLines = wrapTextFull(mCtx, item.desc || '', cardTextW);
+
+        const contentH =
+            26 + // top padding + accent bar
+            22 + // gap to title
+            titleLines.length * 24 +
+            14 + // gap to value
+            valLines.length * 36 +
+            14 + // gap to desc
+            descLines.length * 28 +
+            26; // bottom padding
+
+        return {
+            item,
+            titleLines,
+            valLines,
+            descLines,
+            minH: Math.max(210, contentH),
+        };
+    });
+
+    const rowHeights = [];
+    for (let i = 0; i < measuredCards.length; i += 2) {
+        const left = measuredCards[i]?.minH || 210;
+        const right = measuredCards[i + 1]?.minH || left;
+        rowHeights.push(Math.max(left, right));
+    }
+
+    const totalCardsH = rowHeights.reduce((sum, h) => sum + h, 0) + Math.max(0, rowHeights.length - 1) * cardGap;
+
+    // Ukur Footer CTA box secara utuh
+    const ctaTitle = partnerName
+        ? `Bergabung Bersama ${partnerName}`
+        : `Tertarik Bergabung / Upgrade ke ${tier.label}?`;
+    const subParts = [];
+    if (referralCode) subParts.push(`Kode Referral: ${referralCode}`);
+    if (contactWa) subParts.push(`WhatsApp: ${contactWa}`);
+    if (tier.min_deposit_formatted) subParts.push(`Modal Awal: ${tier.min_deposit_formatted}`);
+    const subLineStr = subParts.join('  •  ');
+
+    mCtx.font = `800 23px ${FONT_SANS}`;
+    const ctaTitleLines = wrapTextFull(mCtx, ctaTitle, innerW - 60);
+    mCtx.font = `600 21px ${FONT_SANS}`;
+    const ctaSubLines = wrapTextFull(mCtx, subLineStr, innerW - 60);
+    const footerBoxH = 30 + ctaTitleLines.length * 30 + 10 + ctaSubLines.length * 28 + 38;
+
+    const footerY = cardsStartY + totalCardsH + 30;
+    const height = Math.max(1350, footerY + footerBoxH + 84);
+
+    // ── PASS 2: Render HD Canvas dengan tinggi presisi ──
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-
-    const palette = ACCENT_PALETTES[tier.accent] || ACCENT_PALETTES.indigo;
-    const fontSans = 'Inter, "Segoe UI", system-ui, -apple-system, sans-serif';
-    const fontMono = 'Consolas, "SFMono-Regular", ui-monospace, monospace';
 
     drawBackground(ctx, width, height, palette.primary, palette.secondary);
 
@@ -164,168 +260,160 @@ export function downloadSingleTierPoster({
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Header brand pill
-    let y = 94;
-    ctx.font = `800 22px ${fontSans}`;
+    // Header brand + Level badge
+    let y = 96;
+    ctx.font = `800 22px ${FONT_SANS}`;
     ctx.fillStyle = palette.text;
-    ctx.fillText(brandName.toUpperCase(), 84, y);
+    ctx.fillText(brandName.toUpperCase(), padX, y);
 
-    // Level pill on top-right
     const lvlText = `LEVEL ${tier.rank || 1} KEMITRAAN`;
-    ctx.font = `800 20px ${fontSans}`;
+    ctx.font = `800 20px ${FONT_SANS}`;
     const lvlW = ctx.measureText(lvlText).width + 44;
-    drawRoundedRect(ctx, width - 84 - lvlW, y - 30, lvlW, 44, 22);
+    drawRoundedRect(ctx, width - padX - lvlW, y - 30, lvlW, 44, 22);
     ctx.fillStyle = palette.softBg;
     ctx.fill();
     ctx.strokeStyle = palette.border;
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = palette.text;
-    ctx.fillText(lvlText, width - 84 - lvlW + 22, y - 1);
+    ctx.fillText(lvlText, width - padX - lvlW + 22, y - 1);
 
-    // Title
-    y += 78;
-    ctx.font = `900 58px ${fontSans}`;
+    // Main title
+    y += 76;
+    ctx.font = `900 54px ${FONT_SANS}`;
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(`Keuntungan Akun`, 84, y);
+    ctx.fillText('Keuntungan Akun', padX, y);
 
     y += 68;
-    const titleGrad = ctx.createLinearGradient(84, y - 50, 760, y);
+    const titleGrad = ctx.createLinearGradient(padX, y - 50, 780, y);
     titleGrad.addColorStop(0, '#ffffff');
     titleGrad.addColorStop(1, palette.text);
     ctx.fillStyle = titleGrad;
-    ctx.font = `900 62px ${fontSans}`;
-    const labelLines = wrapText(ctx, tier.label, width - 168, 2);
+    ctx.font = `900 60px ${FONT_SANS}`;
     labelLines.forEach((line, idx) => {
-        ctx.fillText(line, 84, y + idx * 66);
+        ctx.fillText(line, padX, y + idx * 66);
     });
     y += (labelLines.length - 1) * 66 + 38;
 
     // Tagline
-    ctx.font = `500 25px ${fontSans}`;
+    ctx.font = `500 24px ${FONT_SANS}`;
     ctx.fillStyle = '#cbd5e1';
-    const tagLines = wrapText(ctx, tier.tagline || '', width - 168, 2);
     tagLines.forEach((line, idx) => {
-        ctx.fillText(line, 84, y + idx * 34);
+        ctx.fillText(line, padX, y + idx * 34);
     });
-    y += tagLines.length * 34 + 26;
+    y += tagLines.length * 34 + 24;
 
-    // Promo Ribbon (if provided)
-    if (promoText && promoText.trim() !== '') {
-        drawRoundedRect(ctx, 84, y, width - 168, 72, 20);
+    // Promo Ribbon (utuh tanpa terpotong)
+    if (cleanPromo !== '') {
+        drawRoundedRect(ctx, padX, y, innerW, promoBoxH, 20);
         ctx.fillStyle = 'rgba(251, 191, 36, 0.15)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        drawRoundedRect(ctx, 104, y + 18, 96, 36, 10);
+        drawRoundedRect(ctx, padX + 20, y + 18, 96, 36, 10);
         ctx.fillStyle = '#fbbf24';
         ctx.fill();
-        ctx.font = `900 18px ${fontSans}`;
+        ctx.font = `900 18px ${FONT_SANS}`;
         ctx.fillStyle = '#451a03';
-        ctx.fillText('PROMO', 118, y + 43);
+        ctx.fillText('PROMO', padX + 34, y + 43);
 
-        ctx.font = `700 22px ${fontSans}`;
+        ctx.font = `700 22px ${FONT_SANS}`;
         ctx.fillStyle = '#fef3c7';
-        const promoLines = wrapText(ctx, promoText.trim(), width - 310, 2);
         promoLines.forEach((line, idx) => {
-            ctx.fillText(line, 218, y + (promoLines.length === 1 ? 43 : 30 + idx * 26));
+            ctx.fillText(line, padX + 132, y + 42 + idx * 30);
         });
-        y += 96;
+        y += promoBoxH + 26;
     }
 
-    // Benefit Highlight Cards (2x2 Grid untuk <=4 kartu, 2x3 Grid rapi untuk 6 kartu Master Biller)
-    const highlights = (tier.highlights || []).slice(0, 6);
-    const isSixCards = highlights.length > 4;
-    const footerY = height - (isSixCards ? 196 : 220);
-    const cardGap = isSixCards ? 16 : 24;
-    const cardW = (width - 168 - cardGap) / 2;
-    const rowsCount = Math.ceil(highlights.length / 2);
-    const availableH = Math.max(360, footerY - y - 24);
-    const cardH = isSixCards
-        ? Math.min(208, Math.floor((availableH - cardGap * (rowsCount - 1)) / rowsCount))
-        : 265;
+    // Draw all Benefit Cards (2 per row, full text, zero ellipsis)
+    let rowY = y;
+    for (let r = 0; r < rowHeights.length; r++) {
+        const rh = rowHeights[r];
+        for (let col = 0; col < 2; col++) {
+            const idx = r * 2 + col;
+            const mc = measuredCards[idx];
+            if (!mc) continue;
 
-    highlights.forEach((item, idx) => {
-        const col = idx % 2;
-        const row = Math.floor(idx / 2);
-        const cx = 84 + col * (cardW + cardGap);
-        const cy = y + row * (cardH + cardGap);
+            const isSingleLast = idx === measuredCards.length - 1 && col === 0;
+            const cx = padX + col * (cardW + cardGap);
+            const cw = isSingleLast ? innerW : cardW;
 
-        drawRoundedRect(ctx, cx, cy, cardW, cardH, isSixCards ? 22 : 26);
-        ctx.fillStyle = 'rgba(30, 41, 59, 0.78)';
-        ctx.fill();
-        ctx.strokeStyle = idx === 0 || idx === 1 ? palette.border : 'rgba(148, 163, 184, 0.25)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+            drawRoundedRect(ctx, cx, rowY, cw, rh, 24);
+            ctx.fillStyle = 'rgba(30, 41, 59, 0.80)';
+            ctx.fill();
+            ctx.strokeStyle = idx < 2 ? palette.border : 'rgba(148, 163, 184, 0.25)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
 
-        // Top mini bar inside card
-        drawRoundedRect(ctx, cx + 24, cy + (isSixCards ? 18 : 26), 44, 5, 3);
-        ctx.fillStyle = palette.primary;
-        ctx.fill();
+            // Accent mini bar
+            drawRoundedRect(ctx, cx + 26, rowY + 22, 46, 5, 3);
+            ctx.fillStyle = palette.primary;
+            ctx.fill();
 
-        // Card title
-        ctx.font = `800 ${isSixCards ? 16 : 19}px ${fontSans}`;
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillText(String(item.title || '').toUpperCase(), cx + 24, cy + (isSixCards ? 48 : 66));
+            let ty = rowY + 56;
+            ctx.font = `800 18px ${FONT_SANS}`;
+            ctx.fillStyle = '#94a3b8';
+            mc.titleLines.forEach((tl, ti) => {
+                ctx.fillText(tl, cx + 26, ty + ti * 24);
+            });
+            ty += mc.titleLines.length * 24 + 18;
 
-        // Card main value
-        ctx.font = `900 ${isSixCards ? 25 : 32}px ${fontSans}`;
-        ctx.fillStyle = '#ffffff';
-        const valLines = wrapText(ctx, item.value || '-', cardW - 48, isSixCards ? 1 : 2);
-        valLines.forEach((vl, vi) => {
-            ctx.fillText(vl, cx + 24, cy + (isSixCards ? 82 : 112) + vi * (isSixCards ? 30 : 38));
-        });
+            ctx.font = `900 29px ${FONT_SANS}`;
+            ctx.fillStyle = '#ffffff';
+            mc.valLines.forEach((vl, vi) => {
+                ctx.fillText(vl, cx + 26, ty + vi * 36);
+            });
+            ty += mc.valLines.length * 36 + 10;
 
-        // Card description
-        ctx.font = `500 ${isSixCards ? 17 : 20}px ${fontSans}`;
-        ctx.fillStyle = '#cbd5e1';
-        const descStartY = isSixCards
-            ? cy + 112
-            : cy + 126 + valLines.length * 36;
-        const descLines = wrapText(ctx, item.desc || '', cardW - 48, isSixCards ? 3 : 3);
-        descLines.forEach((dl, di) => {
-            ctx.fillText(dl, cx + 24, descStartY + di * (isSixCards ? 22 : 27));
-        });
-    });
+            ctx.font = `500 20px ${FONT_SANS}`;
+            ctx.fillStyle = '#cbd5e1';
+            mc.descLines.forEach((dl, di) => {
+                ctx.fillText(dl, cx + 26, ty + di * 28);
+            });
+        }
+        rowY += rh + cardGap;
+    }
 
-    // Footer CTA Box
-    drawRoundedRect(ctx, 84, footerY, width - 168, isSixCards ? 124 : 132, 26);
-    const footGrad = ctx.createLinearGradient(84, footerY, width - 84, footerY + 132);
+    // Draw Footer CTA Box (utuh)
+    const actualFooterY = height - footerBoxH - 66;
+    drawRoundedRect(ctx, padX, actualFooterY, innerW, footerBoxH, 26);
+    const footGrad = ctx.createLinearGradient(padX, actualFooterY, width - padX, actualFooterY + footerBoxH);
     footGrad.addColorStop(0, palette.softBg);
-    footGrad.addColorStop(1, 'rgba(30, 41, 59, 0.85)');
+    footGrad.addColorStop(1, 'rgba(30, 41, 59, 0.88)');
     ctx.fillStyle = footGrad;
     ctx.fill();
     ctx.strokeStyle = palette.border;
     ctx.lineWidth = 1.8;
     ctx.stroke();
 
-    ctx.font = `800 22px ${fontSans}`;
+    let fy = actualFooterY + 42;
+    ctx.font = `800 23px ${FONT_SANS}`;
     ctx.fillStyle = '#ffffff';
-    const ctaTitle = partnerName
-        ? `Bergabung Bersama ${partnerName}`
-        : `Tertarik Bergabung / Upgrade ke ${tier.label}?`;
-    ctx.fillText(wrapText(ctx, ctaTitle, width - 260, 1)[0] || ctaTitle, 114, footerY + 48);
+    ctaTitleLines.forEach((line, i) => {
+        ctx.fillText(line, padX + 30, fy + i * 30);
+    });
+    fy += ctaTitleLines.length * 30 + 8;
 
-    ctx.font = `600 21px ${fontSans}`;
-    ctx.fillStyle = '#cbd5e1';
-    const subParts = [];
-    if (referralCode) subParts.push(`Kode Referral: ${referralCode}`);
-    if (contactWa) subParts.push(`WhatsApp: ${contactWa}`);
-    subParts.push(`Modal Awal ${tier.min_deposit_formatted}`);
-    ctx.fillText(wrapText(ctx, subParts.join('  •  '), width - 260, 1)[0] || '', 114, footerY + 84);
+    ctx.font = `600 21px ${FONT_SANS}`;
+    ctx.fillStyle = '#e2e8f0';
+    ctaSubLines.forEach((line, i) => {
+        ctx.fillText(line, padX + 30, fy + i * 28);
+    });
+    fy += ctaSubLines.length * 28 + 10;
 
-    ctx.font = `600 17px ${fontMono}`;
+    ctx.font = `600 17px ${FONT_MONO}`;
     ctx.fillStyle = '#94a3b8';
     const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-    ctx.fillText(`Info Resmi & Terbaru per ${todayStr}`, 114, footerY + 114);
+    ctx.fillText(`Info Resmi & Terbaru per ${todayStr}`, padX + 30, fy);
 
     triggerDownload(canvas, `banner-keuntungan-${slugify(tier.label)}.png`);
 }
 
 /**
- * Download Poster Perbandingan Lengkap 4 Level Akun (Landscape HD 1600x1040 - ideal untuk Presentasi / Grup WA / Cetak)
+ * Download Poster Perbandingan Lengkap 4 Level Akun
+ * (Landscape HD 1720px wide, tinggi otomatis dinamis — 100% seluruh fitur & teks LENGKAP tanpa terpotong "…").
  */
 export function downloadAllTiersPoster({
     tiers = [],
@@ -336,21 +424,100 @@ export function downloadAllTiersPoster({
     contactWa = '',
 }) {
     if (!tiers || tiers.length === 0) return;
-    const width = 1600;
-    const height = 1140;
+    const mCtx = createMeasureCtx();
+    if (!mCtx) return;
+
+    const width = 1720;
+    const padX = 68;
+    const innerW = width - padX * 2;
+    const colGap = 20;
+    const colW = (innerW - colGap * 3) / 4;
+    const cardInnerW = colW - 40;
+    const itemTextW = cardInnerW - 28;
+
+    // ── PASS 1: Ukur header + promo + 4 kolom secara penuh ──
+    const cleanPromo = String(promoText || '').trim();
+    let promoLines = [];
+    let promoBoxH = 0;
+    let topY = 202;
+
+    if (cleanPromo !== '') {
+        mCtx.font = `700 20px ${FONT_SANS}`;
+        promoLines = wrapTextFull(mCtx, cleanPromo, innerW - 140);
+        promoBoxH = Math.max(54, promoLines.length * 28 + 26);
+        topY = 162 + promoBoxH + 22;
+    }
+
+    const measuredCols = tiers.slice(0, 4).map((tier) => {
+        mCtx.font = `900 26px ${FONT_SANS}`;
+        const nameLines = wrapTextFull(mCtx, tier.label, cardInnerW);
+
+        mCtx.font = `500 14.5px ${FONT_SANS}`;
+        const tagLines = wrapTextFull(mCtx, tier.tagline || '', cardInnerW);
+
+        const listItems = (tier.highlights || []).filter((h) => h.key !== 'min_deposit');
+        const measuredItems = listItems.map((item) => {
+            mCtx.font = `800 13px ${FONT_SANS}`;
+            const tLines = wrapTextFull(mCtx, String(item.title || '').toUpperCase(), itemTextW);
+
+            mCtx.font = `900 19px ${FONT_SANS}`;
+            const vLines = wrapTextFull(mCtx, item.value || '-', itemTextW);
+
+            mCtx.font = `500 14.5px ${FONT_SANS}`;
+            const dLines = wrapTextFull(mCtx, item.desc || '', itemTextW);
+
+            const ih =
+                18 + // top pad
+                tLines.length * 17 +
+                6 +
+                vLines.length * 24 +
+                6 +
+                dLines.length * 19 +
+                16; // bottom pad
+
+            return { item, tLines, vLines, dLines, h: ih };
+        });
+
+        const headerPartH =
+            26 + // top pad to badge
+            28 + // badge
+            16 +
+            nameLines.length * 32 +
+            8 +
+            tagLines.length * 19 +
+            16 +
+            66 + // min deposit hero pill
+            18; // gap before items
+
+        const itemsPartH =
+            measuredItems.reduce((sum, it) => sum + it.h, 0) +
+            Math.max(0, measuredItems.length - 1) * 12 +
+            22; // bottom pad
+
+        return {
+            tier,
+            nameLines,
+            tagLines,
+            measuredItems,
+            totalH: headerPartH + itemsPartH,
+        };
+    });
+
+    const maxColH = Math.max(...measuredCols.map((c) => c.totalH), 700);
+    const footerAreaH = 88;
+    const height = Math.max(1120, topY + maxColH + footerAreaH + 46);
+
+    // ── PASS 2: Render HD Canvas dengan tinggi presisi ──
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const fontSans = 'Inter, "Segoe UI", system-ui, -apple-system, sans-serif';
-    const fontMono = 'Consolas, "SFMono-Regular", ui-monospace, monospace';
-
     drawBackground(ctx, width, height, '#6366f1', '#10b981');
 
     // Outer frame
-    drawRoundedRect(ctx, 36, 36, width - 72, height - 72, 32);
+    drawRoundedRect(ctx, 34, 34, width - 68, height - 68, 32);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.025)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
@@ -358,150 +525,157 @@ export function downloadAllTiersPoster({
     ctx.stroke();
 
     // Header
-    ctx.font = `800 20px ${fontSans}`;
+    ctx.font = `800 20px ${FONT_SANS}`;
     ctx.fillStyle = '#a5b4fc';
-    ctx.fillText(brandName.toUpperCase(), 72, 86);
+    ctx.fillText(brandName.toUpperCase(), padX, 84);
 
-    ctx.font = `900 44px ${fontSans}`;
+    ctx.font = `900 44px ${FONT_SANS}`;
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('Perbandingan 4 Jenjang Kemitraan & Keuntungan', 72, 140);
+    ctx.fillText('Perbandingan 4 Jenjang Kemitraan & Keuntungan', padX, 138);
 
-    // Promo Pill on top-right or subtitle below
-    if (promoText && promoText.trim() !== '') {
-        drawRoundedRect(ctx, 72, 160, width - 144, 52, 14);
+    if (cleanPromo !== '') {
+        drawRoundedRect(ctx, padX, 160, innerW, promoBoxH, 14);
         ctx.fillStyle = 'rgba(251, 191, 36, 0.14)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        drawRoundedRect(ctx, 86, 171, 86, 30, 8);
+        drawRoundedRect(ctx, padX + 14, 172, 86, 30, 8);
         ctx.fillStyle = '#fbbf24';
         ctx.fill();
-        ctx.font = `900 15px ${fontSans}`;
+        ctx.font = `900 15px ${FONT_SANS}`;
         ctx.fillStyle = '#451a03';
-        ctx.fillText('PROMO', 99, 191);
+        ctx.fillText('PROMO', padX + 27, 192);
 
-        ctx.font = `700 19px ${fontSans}`;
+        ctx.font = `700 20px ${FONT_SANS}`;
         ctx.fillStyle = '#fef3c7';
-        ctx.fillText(wrapText(ctx, promoText.trim(), width - 280, 1)[0] || '', 186, 193);
+        promoLines.forEach((pl, pi) => {
+            ctx.fillText(pl, padX + 114, 194 + pi * 28);
+        });
     } else {
-        ctx.font = `500 21px ${fontSans}`;
+        ctx.font = `500 21px ${FONT_SANS}`;
         ctx.fillStyle = '#94a3b8';
-        ctx.fillText('Pilih jenjang akun mitra sesuai kebutuhan usaha Anda — bebas iuran bulanan, saldo tidak hangus, dan cuan berlipat.', 72, 178);
+        ctx.fillText('Pilih jenjang akun mitra sesuai kebutuhan usaha Anda — bebas iuran bulanan, saldo tidak hangus, dan cuan berlipat.', padX, 178);
     }
 
-    // 4 Columns Grid
-    const topY = promoText && promoText.trim() !== '' ? 234 : 208;
-    const colGap = 22;
-    const colW = (width - 144 - colGap * 3) / 4;
-    const colH = 760;
-
-    tiers.slice(0, 4).forEach((tier, idx) => {
+    // Draw 4 Columns (Equal Height, 100% Complete Content)
+    measuredCols.forEach((colData, idx) => {
+        const { tier, nameLines, tagLines, measuredItems } = colData;
         const pal = ACCENT_PALETTES[tier.accent] || ACCENT_PALETTES.indigo;
-        const x = 72 + idx * (colW + colGap);
+        const x = padX + idx * (colW + colGap);
         const y = topY;
 
-        drawRoundedRect(ctx, x, y, colW, colH, 24);
-        ctx.fillStyle = tier.type === 'master_biller' ? 'rgba(30, 27, 75, 0.85)' : 'rgba(15, 23, 42, 0.82)';
+        drawRoundedRect(ctx, x, y, colW, maxColH, 24);
+        ctx.fillStyle = tier.type === 'master_biller' ? 'rgba(30, 27, 75, 0.86)' : 'rgba(15, 23, 42, 0.84)';
         ctx.fill();
         ctx.strokeStyle = pal.border;
-        ctx.lineWidth = tier.type === 'master_biller' ? 2.5 : 1.8;
+        ctx.lineWidth = tier.type === 'master_biller' ? 2.6 : 1.8;
         ctx.stroke();
 
-        // Top color bar
+        // Top accent bar
         drawRoundedRect(ctx, x, y, colW, 8, 8);
         ctx.fillStyle = pal.primary;
         ctx.fill();
 
-        // Level badge
-        const badgeText = `LEVEL ${tier.rank || idx + 1}`;
-        ctx.font = `800 14px ${fontSans}`;
+        // Level Badge
+        let cy = y + 26;
+        const badgeText = tier.type === 'master_biller' ? `LEVEL ${tier.rank || idx + 1} • TERTINGGI` : `LEVEL ${tier.rank || idx + 1}`;
+        ctx.font = `800 13.5px ${FONT_SANS}`;
         const bw = ctx.measureText(badgeText).width + 24;
-        drawRoundedRect(ctx, x + 22, y + 26, bw, 28, 14);
+        drawRoundedRect(ctx, x + 20, cy, bw, 28, 14);
         ctx.fillStyle = pal.softBg;
         ctx.fill();
         ctx.fillStyle = pal.text;
-        ctx.fillText(badgeText, x + 34, y + 45);
+        ctx.fillText(badgeText, x + 32, cy + 19);
+        cy += 44;
 
         // Tier Name
-        ctx.font = `900 26px ${fontSans}`;
+        ctx.font = `900 26px ${FONT_SANS}`;
         ctx.fillStyle = '#ffffff';
-        const nameLines = wrapText(ctx, tier.label, colW - 44, 2);
         nameLines.forEach((nl, ni) => {
-            ctx.fillText(nl, x + 22, y + 90 + ni * 31);
+            ctx.fillText(nl, x + 20, cy + 16 + ni * 32);
         });
+        cy += nameLines.length * 32 + 6;
 
-        // Min Deposit Pill
-        const minY = y + 98 + nameLines.length * 30;
-        drawRoundedRect(ctx, x + 22, minY, colW - 44, 58, 14);
+        // Tagline
+        ctx.font = `500 14.5px ${FONT_SANS}`;
+        ctx.fillStyle = '#94a3b8';
+        tagLines.forEach((tl, ti) => {
+            ctx.fillText(tl, x + 20, cy + 12 + ti * 19);
+        });
+        cy += tagLines.length * 19 + 16;
+
+        // Hero Min Deposit Pill
+        drawRoundedRect(ctx, x + 20, cy, cardInnerW, 64, 14);
         ctx.fillStyle = pal.softBg;
         ctx.fill();
         ctx.strokeStyle = pal.border;
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.4;
         ctx.stroke();
 
-        ctx.font = `700 13px ${fontSans}`;
+        ctx.font = `800 13px ${FONT_SANS}`;
         ctx.fillStyle = pal.text;
-        ctx.fillText('MINIMAL MODAL AWAL', x + 36, minY + 21);
-        ctx.font = `900 24px ${fontMono}`;
+        ctx.fillText('MINIMAL MODAL AWAL', x + 34, cy + 23);
+        ctx.font = `900 25px ${FONT_MONO}`;
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(tier.min_deposit_formatted || '-', x + 36, minY + 48);
+        ctx.fillText(tier.min_deposit_formatted || '-', x + 34, cy + 52);
+        cy += 80;
 
-        // Highlights List (skip min_deposit since already shown as hero pill, support up to 5 items so Master Biller shows ALL benefits!)
-        const listItems = (tier.highlights || []).filter((h) => h.key !== 'min_deposit').slice(0, 5);
-        const startItemY = minY + 78;
-        const availColH = (y + colH - 22) - startItemY;
-        const itemCount = Math.max(1, listItems.length);
-        const isDense = itemCount > 3;
-        const itemGap = isDense ? 10 : 14;
-        const itemH = Math.floor((availColH - itemGap * (itemCount - 1)) / itemCount);
-
-        let iy = startItemY;
-        listItems.forEach((item) => {
-            drawRoundedRect(ctx, x + 20, iy, colW - 40, itemH, isDense ? 13 : 16);
+        // Draw ALL Benefit Item Cards (zero truncation)
+        measuredItems.forEach(({ tLines, vLines, dLines, h }) => {
+            drawRoundedRect(ctx, x + 20, cy, cardInnerW, h, 15);
             ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
             ctx.fill();
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
             ctx.lineWidth = 1;
             ctx.stroke();
 
-            ctx.font = `700 ${isDense ? 12 : 13}px ${fontSans}`;
+            let iy = cy + 26;
+            ctx.font = `800 13px ${FONT_SANS}`;
             ctx.fillStyle = '#94a3b8';
-            ctx.fillText(String(item.title || '').toUpperCase(), x + 32, iy + (isDense ? 20 : 26));
+            tLines.forEach((tl, ti) => {
+                ctx.fillText(tl, x + 34, iy + ti * 17);
+            });
+            iy += tLines.length * 17 + 10;
 
-            ctx.font = `900 ${isDense ? 17 : 20}px ${fontSans}`;
+            ctx.font = `900 19px ${FONT_SANS}`;
             ctx.fillStyle = pal.text;
-            const vLines = wrapText(ctx, item.value || '-', colW - 64, 1);
-            ctx.fillText(vLines[0] || '-', x + 32, iy + (isDense ? 42 : 54));
+            vLines.forEach((vl, vi) => {
+                ctx.fillText(vl, x + 34, iy + vi * 24);
+            });
+            iy += vLines.length * 24 + 4;
 
-            ctx.font = `500 ${isDense ? 12.5 : 14.5}px ${fontSans}`;
-            ctx.fillStyle = '#cbd5e1';
-            const dLines = wrapText(ctx, item.desc || '', colW - 64, isDense ? 2 : 3);
+            ctx.font = `500 14.5px ${FONT_SANS}`;
+            ctx.fillStyle = '#e2e8f0';
             dLines.forEach((dl, di) => {
-                ctx.fillText(dl, x + 32, iy + (isDense ? 62 : 80) + di * (isDense ? 16 : 20));
+                ctx.fillText(dl, x + 34, iy + di * 19);
             });
 
-            iy += itemH + itemGap;
+            cy += h + 12;
         });
     });
 
     // Bottom Footer Strip
-    const fy = height - 108;
-    ctx.font = `700 19px ${fontSans}`;
+    const fy = height - 74;
+    ctx.font = `700 19px ${FONT_SANS}`;
     ctx.fillStyle = '#e2e8f0';
     const footLeft = [];
     if (partnerName) footLeft.push(`Mitra: ${partnerName}`);
     if (referralCode) footLeft.push(`Kode Referral: ${referralCode}`);
     if (contactWa) footLeft.push(`Hubungi WA: ${contactWa}`);
-    ctx.fillText(footLeft.length > 0 ? footLeft.join('   •   ') : 'Daftar mandiri atau hubungi Admin untuk upgrade jenjang kemitraan Anda.', 72, fy + 26);
+    ctx.fillText(
+        footLeft.length > 0 ? footLeft.join('   •   ') : 'Daftar mandiri atau hubungi Admin untuk aktivasi & upgrade jenjang kemitraan Anda.',
+        padX,
+        fy
+    );
 
-    ctx.font = `600 16px ${fontMono}`;
+    ctx.font = `600 16px ${FONT_MONO}`;
     ctx.fillStyle = '#94a3b8';
     const dateStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
     const rightTxt = `Update Resmi: ${dateStr}`;
     const rw = ctx.measureText(rightTxt).width;
-    ctx.fillText(rightTxt, width - 72 - rw, fy + 26);
+    ctx.fillText(rightTxt, width - padX - rw, fy);
 
     triggerDownload(canvas, 'banner-keuntungan-4-jenjang-mitra.png');
 }
