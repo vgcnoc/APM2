@@ -2585,10 +2585,10 @@
 
                 <div class="relative w-full max-w-4xl max-h-[93vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-700/80 flex flex-col overflow-hidden my-auto z-10 animate-fade-in-up">
                     <!-- Top Accent Hairline -->
-                    <div class="h-1.5 w-full bg-gradient-to-r from-emerald-500 via-sky-500 to-amber-400 shrink-0"></div>
+                    <div class="h-1.5 w-full bg-gradient-to-r from-purple-700 via-fuchsia-500 to-indigo-500 shrink-0"></div>
 
                     <!-- Modal Header -->
-                    <div class="px-5 py-4 sm:px-6 bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+                    <div class="px-5 py-4 sm:px-6 bg-gradient-to-r from-purple-950 via-indigo-950 to-slate-950 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
                         <div class="flex items-center gap-3 min-w-0">
                             <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-500 text-slate-950 flex items-center justify-center shadow-lg shrink-0">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
@@ -2641,91 +2641,134 @@
                     <div class="p-5 sm:p-6 overflow-y-auto flex-1 bg-slate-100/80 dark:bg-slate-950/60">
                         <!-- TAB 1: ID CARD MITRA RESMI -->
                         <div v-if="credentialActiveTab === 'idcard'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                            <!-- Visual PVC ID Card Preview -->
+                            <!-- Visual PVC ID Card Preview (Official Purple-Pearl Corporate Design) -->
                             <div class="lg:col-span-6 flex justify-center">
-                                <div class="relative w-full max-w-[330px] rounded-[28px] overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950 text-white shadow-2xl border-2" :class="credentialCardBorderClass">
-                                    <!-- Top metallic bar -->
-                                    <div class="h-2 w-full" :class="credentialCardAccentBarClass"></div>
-                                    <!-- Lanyard slot visual -->
-                                    <div class="flex justify-center pt-3">
-                                        <div class="w-16 h-2 rounded-full bg-white/15"></div>
+                                <div
+                                    class="relative w-full max-w-[356px] rounded-[28px] overflow-hidden shadow-2xl border border-purple-300/70 select-none bg-[#f8f6fd]"
+                                    style="background-image: url('/images/partner-id-card-bg.jpg'); background-size: 100% 100%; background-position: center; background-repeat: no-repeat;"
+                                >
+                                    <!-- Lanyard Punch Slot Visual -->
+                                    <div class="flex justify-center pt-2.5">
+                                        <div class="w-14 h-2 rounded-full bg-white/75 border border-purple-900/20 shadow-inner"></div>
                                     </div>
 
-                                    <!-- Card Header -->
-                                    <div class="px-5 pt-3 pb-4 flex items-center gap-3 border-b border-white/10">
-                                        <div v-if="official_credential.company?.logo_url" class="w-11 h-11 rounded-xl bg-white p-1.5 flex items-center justify-center shrink-0">
-                                            <img :src="official_credential.company.logo_url" :alt="official_credential.company.name" class="max-w-full max-h-full object-contain" />
+                                    <!-- Centered Corporate Brand Lockup -->
+                                    <div class="px-6 pt-5 pb-2 text-center">
+                                        <div v-if="official_credential.company?.logo_url" class="inline-flex items-center justify-center px-3.5 py-2 rounded-2xl bg-white/95 border border-purple-200/80 shadow-md shadow-purple-900/10 max-w-[170px] h-12">
+                                            <img :src="official_credential.company.logo_url" :alt="official_credential.company.name" class="max-h-8 max-w-full object-contain" />
                                         </div>
-                                        <div v-else class="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-yellow-500 text-slate-950 font-black text-sm flex items-center justify-center shrink-0">
+                                        <div v-else class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-purple-800 to-fuchsia-600 text-white font-black text-sm flex items-center justify-center shadow-md shadow-purple-900/20">
                                             VGC
                                         </div>
-                                        <div class="min-w-0">
-                                            <div class="text-[9.5px] font-extrabold uppercase tracking-widest text-amber-300">Kartu Identitas Mitra Resmi</div>
-                                            <div class="text-xs font-black text-white uppercase truncate">{{ official_credential.company?.name }}</div>
+                                        <div class="text-[13px] font-black uppercase tracking-wide text-purple-950 mt-2 truncate">
+                                            {{ official_credential.company?.name }}
+                                        </div>
+                                        <div class="flex items-center justify-center gap-2 mt-0.5">
+                                            <span class="h-px w-5 bg-purple-400/60"></span>
+                                            <span class="text-[9px] font-extrabold uppercase tracking-[0.18em] text-purple-700">Kartu Identitas Mitra Resmi</span>
+                                            <span class="h-px w-5 bg-purple-400/60"></span>
                                         </div>
                                     </div>
 
-                                    <!-- Card Center Profile -->
-                                    <div class="px-5 pt-5 pb-4 text-center space-y-2">
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider bg-emerald-500 text-white shadow-xs">
-                                            ✓ {{ official_credential.status_label }}
-                                        </span>
-
-                                        <div class="w-16 h-16 mx-auto rounded-full bg-gradient-to-br from-amber-400 via-yellow-400 to-emerald-400 text-slate-950 font-black text-xl flex items-center justify-center ring-4 ring-white/15 shadow-lg">
-                                            {{ credentialInitials }}
+                                    <!-- Executive Avatar Emblem + Verified Checkmark Seal -->
+                                    <div class="px-5 pt-2 pb-3 text-center">
+                                        <div class="relative inline-flex items-center justify-center">
+                                            <div class="p-1.5 rounded-full bg-purple-500/10">
+                                                <div class="p-1 rounded-full bg-white shadow-lg shadow-purple-900/15 ring-2" :class="credentialCardRingClass">
+                                                    <div class="w-16 h-16 rounded-full bg-gradient-to-br from-purple-950 via-purple-700 to-fuchsia-600 text-white font-black text-xl flex items-center justify-center">
+                                                        {{ credentialInitials }}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <span
+                                                class="absolute bottom-1 right-1 w-6 h-6 rounded-full border-2 border-white flex items-center justify-center text-[11px] font-black text-white shadow-md"
+                                                :class="official_credential.is_verified_active ? 'bg-emerald-500' : 'bg-rose-500'"
+                                            >
+                                                {{ official_credential.is_verified_active ? '✓' : '✕' }}
+                                            </span>
                                         </div>
 
-                                        <div>
-                                            <div class="text-base font-black text-white leading-tight">{{ official_credential.full_name }}</div>
-                                            <div class="text-[11px] text-slate-300 font-semibold mt-0.5">Loket: {{ official_credential.outlet_name }}</div>
+                                        <div class="mt-2.5">
+                                            <div class="text-[17px] font-black text-purple-950 leading-tight">{{ official_credential.full_name }}</div>
+                                            <div class="text-[11px] text-purple-800/75 font-semibold mt-0.5 truncate">
+                                                Konter / Loket: {{ official_credential.outlet_name }}
+                                            </div>
                                         </div>
 
-                                        <div>
-                                            <span class="inline-block px-3.5 py-1 rounded-full text-[10.5px] font-black uppercase tracking-wider" :class="credentialTierPillClass">
-                                                {{ official_credential.partner_label }}
+                                        <div class="mt-2 flex flex-col items-center gap-1.5">
+                                            <span class="inline-flex items-center gap-1 px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-md shadow-purple-900/15" :class="credentialTierPillClass">
+                                                <span>★</span>
+                                                <span>{{ official_credential.partner_label }}</span>
+                                            </span>
+                                            <span
+                                                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider border"
+                                                :class="official_credential.is_verified_active ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30' : 'bg-rose-500/10 text-rose-700 border-rose-500/30'"
+                                            >
+                                                <span class="w-1.5 h-1.5 rounded-full" :class="official_credential.is_verified_active ? 'bg-emerald-500' : 'bg-rose-500'"></span>
+                                                <span>{{ official_credential.is_verified_active ? 'Terverifikasi & Aktif Resmi' : 'Status Nonaktif' }}</span>
                                             </span>
                                         </div>
                                     </div>
 
-                                    <!-- Identity Details -->
-                                    <div class="mx-4 p-3 rounded-2xl bg-white/[0.06] border border-white/10 space-y-1.5 text-[11px]">
-                                        <div class="flex justify-between gap-2">
-                                            <span class="text-slate-400 font-semibold">ID Mitra</span>
-                                            <span class="font-mono font-bold text-white">{{ official_credential.partner_code }}</span>
+                                    <!-- Smart Frosted Glass Identity Grid -->
+                                    <div class="mx-4 rounded-2xl bg-white/90 backdrop-blur-sm border border-purple-200/80 shadow-md shadow-purple-900/10 overflow-hidden">
+                                        <div class="px-3.5 py-2 bg-purple-600/[0.06] border-b border-purple-200/60 flex items-center justify-between gap-2">
+                                            <span class="text-[9.5px] font-extrabold uppercase tracking-wider text-purple-900/65">ID Registrasi Mitra</span>
+                                            <span class="font-mono text-xs font-black text-purple-800">{{ official_credential.partner_code }}</span>
                                         </div>
-                                        <div class="flex justify-between gap-2">
-                                            <span class="text-slate-400 font-semibold">Wilayah</span>
-                                            <span class="font-bold text-white truncate text-right">{{ official_credential.area_name }}</span>
+                                        <div class="grid grid-cols-2 divide-x divide-purple-200/60 text-[10.5px]">
+                                            <div class="p-2.5 border-b border-purple-200/50 min-w-0">
+                                                <div class="text-[8.5px] font-extrabold uppercase tracking-wider text-purple-900/55">Wilayah Layanan</div>
+                                                <div class="font-extrabold text-purple-950 truncate mt-0.5">{{ official_credential.area_name }}</div>
+                                            </div>
+                                            <div class="p-2.5 border-b border-purple-200/50 min-w-0">
+                                                <div class="text-[8.5px] font-extrabold uppercase tracking-wider text-purple-900/55">Kontak WhatsApp</div>
+                                                <div class="font-mono font-extrabold text-purple-950 truncate mt-0.5">{{ official_credential.phone }}</div>
+                                            </div>
+                                            <div class="p-2.5 min-w-0">
+                                                <div class="text-[8.5px] font-extrabold uppercase tracking-wider text-purple-900/55">Terdaftar Sejak</div>
+                                                <div class="font-extrabold text-purple-950 truncate mt-0.5">{{ official_credential.joined_date }}</div>
+                                            </div>
+                                            <div class="p-2.5 min-w-0">
+                                                <div class="text-[8.5px] font-extrabold uppercase tracking-wider text-purple-900/55">No. Surat Resmi</div>
+                                                <div class="font-mono font-extrabold text-purple-950 truncate mt-0.5">{{ official_credential.letter_number }}</div>
+                                            </div>
                                         </div>
-                                        <div class="flex justify-between gap-2">
-                                            <span class="text-slate-400 font-semibold">WhatsApp</span>
-                                            <span class="font-mono font-bold text-white">{{ official_credential.phone }}</span>
-                                        </div>
-                                        <div class="flex justify-between gap-2">
-                                            <span class="text-slate-400 font-semibold">Aktif Sejak</span>
-                                            <span class="font-bold text-white">{{ official_credential.joined_date }}</span>
-                                        </div>
-                                        <div v-if="official_credential.referral_code" class="flex justify-between gap-2 pt-1 border-t border-white/10">
-                                            <span class="text-amber-300 font-semibold">Ref Master</span>
-                                            <span class="font-mono font-black text-amber-300">{{ official_credential.referral_code }}</span>
+                                        <div v-if="official_credential.referral_code" class="mx-2.5 mb-2.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-between gap-2">
+                                            <span class="text-[9px] font-extrabold uppercase tracking-wider text-amber-900">Kode Referral Master</span>
+                                            <span class="font-mono text-[11px] font-black text-amber-700">{{ official_credential.referral_code }}</span>
                                         </div>
                                     </div>
 
-                                    <!-- QR Verification Footer inside Card -->
-                                    <div class="m-4 p-3 rounded-2xl bg-slate-950/75 border border-white/10 flex items-center gap-3">
-                                        <div class="w-16 h-16 rounded-xl bg-white p-1 flex items-center justify-center shrink-0">
+                                    <!-- Smart QR Verification Dock -->
+                                    <div class="mx-4 mt-3 mb-7 p-3 rounded-2xl bg-white/95 backdrop-blur-sm border border-purple-200/90 shadow-lg shadow-purple-950/15 flex items-center gap-3">
+                                        <div class="relative w-16 h-16 rounded-xl bg-white p-1.5 border border-purple-200/80 flex items-center justify-center shrink-0">
+                                            <span class="absolute top-0.5 left-0.5 w-2.5 h-2.5 border-t-2 border-l-2 border-purple-600 rounded-tl-sm"></span>
+                                            <span class="absolute top-0.5 right-0.5 w-2.5 h-2.5 border-t-2 border-r-2 border-purple-600 rounded-tr-sm"></span>
+                                            <span class="absolute bottom-0.5 left-0.5 w-2.5 h-2.5 border-b-2 border-l-2 border-purple-600 rounded-bl-sm"></span>
+                                            <span class="absolute bottom-0.5 right-0.5 w-2.5 h-2.5 border-b-2 border-r-2 border-purple-600 rounded-br-sm"></span>
                                             <img v-if="credentialQrDataUrl" :src="credentialQrDataUrl" alt="QR Verifikasi Mitra" class="w-full h-full object-contain" />
-                                            <div v-else class="text-[9px] text-slate-400 font-bold text-center">QR</div>
+                                            <div v-else class="text-[9px] text-purple-400 font-bold text-center">QR</div>
                                         </div>
                                         <div class="min-w-0">
-                                            <div class="text-[10px] font-black uppercase tracking-wider text-emerald-300">Scan QR Verifikasi</div>
-                                            <p class="text-[10px] text-slate-300 leading-snug mt-0.5">
-                                                Scan dengan kamera HP untuk cek status resmi &amp; keaslian mitra secara real-time.
+                                            <span class="inline-block px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[8.5px] font-extrabold uppercase tracking-wider">
+                                                Digital Verified QR
+                                            </span>
+                                            <div class="text-[11.5px] font-black text-purple-950 mt-0.5">Verifikasi Keaslian Mitra</div>
+                                            <p class="text-[9.5px] text-slate-600 leading-snug mt-0.5">
+                                                Scan QR dengan kamera HP untuk cek status aktif &amp; legalitas mitra secara real-time.
                                             </p>
-                                            <div class="text-[9.5px] font-mono text-slate-400 mt-1 truncate">
+                                            <div class="text-[9px] font-mono font-bold text-purple-700 mt-1 truncate">
                                                 Hotline: {{ official_credential.company?.phone }}
                                             </div>
                                         </div>
+                                    </div>
+
+                                    <!-- Micro-caption nestled on the bottom royal purple wave -->
+                                    <div class="px-4 pb-2.5 text-right">
+                                        <span class="text-[8px] font-extrabold uppercase tracking-widest text-white/90 drop-shadow-sm">
+                                            Authorized Partner • {{ official_credential.company?.website || 'vizbill.viruzs.net' }}
+                                        </span>
                                     </div>
                                 </div>
                             </div>
@@ -2758,7 +2801,7 @@
                                         Unduh &amp; Verifikasi Kredensial
                                     </h3>
                                     <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                                        Unduh ID Card resolusi HD (`1000×1560 px`, standar kartu PVC/lanyard) untuk dicetak, dipasang di konter, atau dikirim ke pelanggan sebagai bukti mitra resmi.
+                                        Unduh ID Card resolusi HD (`1024×1536 px`, rasio 2:3 standar kartu PVC/lanyard resmi) untuk dicetak, dipasang di konter, atau dikirim ke pelanggan sebagai bukti mitra resmi.
                                     </p>
 
                                     <div class="space-y-2">
@@ -3426,28 +3469,20 @@ const credentialInitials = computed(() => {
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 });
 
-const credentialCardBorderClass = computed(() => {
+const credentialCardRingClass = computed(() => {
     const acc = props.official_credential?.accent || 'indigo';
-    if (acc === 'amber') return 'border-amber-400/60';
-    if (acc === 'emerald') return 'border-emerald-400/60';
-    if (acc === 'sky') return 'border-sky-400/60';
-    return 'border-indigo-400/60';
-});
-
-const credentialCardAccentBarClass = computed(() => {
-    const acc = props.official_credential?.accent || 'indigo';
-    if (acc === 'amber') return 'bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400';
-    if (acc === 'emerald') return 'bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-500';
-    if (acc === 'sky') return 'bg-gradient-to-r from-sky-400 via-cyan-300 to-blue-500';
-    return 'bg-gradient-to-r from-indigo-400 via-violet-400 to-purple-500';
+    if (acc === 'amber') return 'ring-amber-500';
+    if (acc === 'emerald') return 'ring-emerald-500';
+    if (acc === 'sky') return 'ring-sky-500';
+    return 'ring-purple-600';
 });
 
 const credentialTierPillClass = computed(() => {
     const acc = props.official_credential?.accent || 'indigo';
-    if (acc === 'amber') return 'bg-amber-400 text-slate-950';
-    if (acc === 'emerald') return 'bg-emerald-400 text-slate-950';
-    if (acc === 'sky') return 'bg-sky-400 text-slate-950';
-    return 'bg-indigo-400 text-slate-950';
+    if (acc === 'amber') return 'bg-gradient-to-r from-amber-700 to-amber-500 text-amber-50';
+    if (acc === 'emerald') return 'bg-gradient-to-r from-emerald-600 to-teal-500 text-white';
+    if (acc === 'sky') return 'bg-gradient-to-r from-sky-600 to-blue-600 text-white';
+    return 'bg-gradient-to-r from-purple-700 to-indigo-600 text-white';
 });
 
 const openCredentialModal = async (tab = 'idcard') => {
