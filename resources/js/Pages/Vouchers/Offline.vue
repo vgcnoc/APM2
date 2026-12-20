@@ -1,18 +1,34 @@
 <template>
     <component :is="layoutComponent" title="Voucher Offline" subtitle="Daftar voucher yang sedang tidak terhubung / offline">
-        <div v-if="layoutComponent === ClientAreaLayout" class="mb-6">
-            <h1 class="text-2xl font-bold text-gray-900">Voucher Offline</h1>
-            <p class="text-sm text-gray-500">Daftar voucher yang sedang tidak terhubung / offline</p>
+        <div v-if="layoutComponent === ClientAreaLayout" class="relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-700/70 px-5 py-4 sm:px-6 sm:py-5 mb-6 shadow-xs">
+            <div class="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-slate-500 via-indigo-500 to-violet-500 opacity-85"></div>
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2 mb-2">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700">
+                            <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                            Monitoring Sesi Offline
+                        </span>
+                    </div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug">Voucher Offline</h1>
+                    <p class="text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">Daftar voucher yang sedang tidak terhubung atau terputus dari jaringan hotspot.</p>
+                </div>
+                <Link href="/client-area/dashboard" class="px-4 py-2.5 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto">
+                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                    <span>Dashboard</span>
+                </Link>
+            </div>
         </div>
         <!-- Summary -->
-        <div class="flex flex-wrap items-center gap-3 mb-4">
-            <div class="glass-card px-4 py-3 flex items-center gap-3">
-                <span class="relative flex h-3 w-3">
-                    <span class="relative inline-flex rounded-full h-3 w-3 bg-gray-400"></span>
-                </span>
+        <div class="flex flex-wrap items-center gap-3 mb-5">
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/70 rounded-2xl px-5 py-3.5 shadow-xs flex items-center gap-3.5">
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-slate-400 to-indigo-400"></div>
+                <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 flex items-center justify-center">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636a9 9 0 010 12.728M5.636 18.364a9 9 0 010-12.728M12 12h.01"/></svg>
+                </div>
                 <div>
-                    <p class="text-[11px] uppercase tracking-wider text-gray-500 font-semibold">Voucher Offline</p>
-                    <p class="text-xl font-bold text-gray-900 leading-tight">{{ offlineUsers.length }}</p>
+                    <p class="text-[10.5px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">Total Voucher Offline</p>
+                    <p class="text-xl font-extrabold text-slate-900 dark:text-white leading-tight tabular-nums">{{ offlineUsers.length }}</p>
                 </div>
             </div>
         </div>
@@ -83,10 +99,9 @@
 
 <script setup>
 import { ref, computed } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { router, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
-import { usePage } from '@inertiajs/vue3';
 
 const page = usePage();
 const layoutComponent = computed(() => {

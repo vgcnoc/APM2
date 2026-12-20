@@ -3,123 +3,137 @@
 
     <ClientAreaLayout>
         <div class="w-full min-w-0 space-y-5 sm:space-y-6 pb-10">
-            <!-- Header Section -->
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-gray-200/60">
-                <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-2 mb-1.5">
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60 shrink-0">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                            Reseller Area
-                        </span>
-                        <span class="text-xs text-gray-300">•</span>
-                        <span class="text-xs font-medium text-gray-500 truncate">
-                            {{ reseller.outlet_name || reseller.customer?.name || $page.props.auth?.user?.name || 'Mitra Reseller' }}
-                        </span>
+            <!-- Executive Finance Header -->
+            <div class="relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-700/70 px-5 py-4 sm:px-6 sm:py-5 shadow-xs">
+                <div class="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500 opacity-85"></div>
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2 mb-2">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-500/30 shrink-0">
+                                <span class="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse"></span>
+                                Keuangan &amp; Dompet Mitra
+                            </span>
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 truncate">
+                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10l1.5-5h15L21 10m-18 0h18M5 14v5a1 1 0 001 1h12a1 1 0 001-1v-5"/></svg>
+                                {{ reseller.outlet_name || reseller.customer?.name || $page.props.auth?.user?.name || 'Mitra Reseller' }}
+                            </span>
+                        </div>
+                        <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug">
+                            Tagihan Kasbon, Top Up &amp; Mutasi Saldo
+                        </h1>
+                        <p class="text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Pantau rincian faktur top up/kasbon serta buku mutasi saldo &amp; royalti dompet mitra Anda secara transparan.
+                        </p>
                     </div>
-                    <h1 class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight leading-snug">
-                        Tagihan Kasbon, Top Up &amp; Mutasi Saldo
-                    </h1>
-                    <p class="text-xs sm:text-[13px] text-gray-500 mt-0.5">
-                        Pantau rincian faktur top up/kasbon serta buku mutasi saldo &amp; royalti dompet mitra Anda secara transparan.
-                    </p>
-                </div>
 
-                <div class="flex items-center gap-3 shrink-0">
-                    <Link href="/client-area/dashboard" class="w-full sm:w-auto justify-center px-4 py-2 bg-white border border-gray-200/80 hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-bold transition shadow-2xs flex items-center gap-1.5 whitespace-nowrap">
-                        <svg class="w-4 h-4 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
-                        Kembali ke Dashboard
-                    </Link>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <Link href="/client-area/dashboard" class="w-full sm:w-auto justify-center px-4 py-2.5 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5 whitespace-nowrap">
+                            <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                            <span>Kembali ke Dashboard</span>
+                        </Link>
+                    </div>
                 </div>
             </div>
 
-            <!-- 3 Ringkasan KPI Cards -->
+            <!-- 3 Executive Fintech KPI Cards -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-                <!-- Total Kasbon Belum Lunas -->
-                <div :class="total_unpaid_kasbon > 0 ? 'bg-gradient-to-br from-rose-50/60 via-amber-50/30 to-white dark:from-rose-950/30 dark:via-slate-900 dark:to-slate-900 border-rose-200/80 dark:border-rose-800/60' : 'bg-white dark:bg-slate-900 border-gray-200/80 dark:border-slate-700'" class="rounded-2xl border p-4 sm:p-5 min-w-0 shadow-sm">
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider truncate" :class="total_unpaid_kasbon > 0 ? 'text-rose-700' : 'text-gray-500'">Hutang Kasbon Saldo</span>
-                        <div class="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0" :class="total_unpaid_kasbon > 0 ? 'bg-rose-100 text-rose-600 border-rose-200' : 'bg-emerald-50 text-emerald-600 border-emerald-100'">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <!-- 1. Total Kasbon Belum Lunas -->
+                <div :class="total_unpaid_kasbon > 0 ? 'bg-rose-50/40 dark:bg-rose-950/25 border-rose-200/80 dark:border-rose-500/40' : 'bg-white dark:bg-slate-900/90 border-slate-200/80 dark:border-slate-700/70'" class="relative overflow-hidden rounded-2xl border p-5 min-w-0 shadow-xs hover:shadow-md transition-all group flex flex-col justify-between">
+                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r" :class="total_unpaid_kasbon > 0 ? 'from-rose-500 via-red-500 to-amber-500' : 'from-emerald-500 via-teal-400 to-cyan-400'"></div>
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-3">
+                            <span class="text-[11px] font-bold uppercase tracking-wider truncate" :class="total_unpaid_kasbon > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-slate-500 dark:text-slate-400'">Hutang Kasbon Saldo</span>
+                            <div class="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 group-hover:scale-105 transition-transform" :class="total_unpaid_kasbon > 0 ? 'bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-500/30' : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-100 dark:border-emerald-500/25'">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-baseline gap-1 min-w-0">
+                            <span class="text-xs font-bold" :class="total_unpaid_kasbon > 0 ? 'text-rose-400' : 'text-slate-400'">Rp</span>
+                            <span class="text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums break-words leading-tight" :class="total_unpaid_kasbon > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'">{{ Number(total_unpaid_kasbon || 0).toLocaleString('id-ID') }}</span>
                         </div>
                     </div>
-                    <div class="flex flex-wrap items-baseline gap-1 min-w-0">
-                        <span class="text-xs font-bold" :class="total_unpaid_kasbon > 0 ? 'text-rose-400' : 'text-gray-400'">Rp</span>
-                        <span class="text-xl sm:text-[22px] font-extrabold tracking-tight tabular-nums break-words leading-tight" :class="total_unpaid_kasbon > 0 ? 'text-rose-600' : 'text-emerald-600'">{{ Number(total_unpaid_kasbon || 0).toLocaleString('id-ID') }}</span>
-                    </div>
-                    <p class="text-xs mt-2 flex items-center gap-1.5" :class="total_unpaid_kasbon > 0 ? 'text-rose-600 font-semibold' : 'text-gray-500'">
+                    <p class="text-[11.5px] mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5" :class="total_unpaid_kasbon > 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-500 dark:text-slate-400'">
                         <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="total_unpaid_kasbon > 0 ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'"></span>
                         <span>{{ total_unpaid_kasbon > 0 ? 'Wajib disetor / dilunasi' : 'Tidak ada tunggakan kasbon' }}</span>
                     </p>
                 </div>
 
-                <!-- Sisa Saldo Modal Aktif -->
-                <div class="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-5 min-w-0 shadow-sm">
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 truncate">Sisa Saldo Dompet</span>
-                        <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                <!-- 2. Sisa Saldo Modal Aktif -->
+                <div class="relative overflow-hidden bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 p-5 min-w-0 shadow-xs hover:shadow-md hover:border-blue-300 dark:hover:border-blue-500/50 transition-all group flex flex-col justify-between">
+                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-indigo-500 to-sky-400"></div>
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-3">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">Sisa Saldo Dompet</span>
+                            <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-100 dark:border-blue-500/25 shrink-0 group-hover:scale-105 transition-transform">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                            <div class="flex items-baseline gap-1 min-w-0">
+                                <span class="text-xs font-bold text-slate-400">Rp</span>
+                                <span class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums break-words leading-tight">{{ Number(reseller.balance || 0).toLocaleString('id-ID') }}</span>
+                            </div>
+                            <button @click="openTopUpModal()" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[11px] font-bold shadow-xs transition active:scale-95 cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0">
+                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+                                Isi Saldo
+                            </button>
                         </div>
                     </div>
-                    <div class="flex flex-wrap items-center justify-between gap-2 min-w-0">
-                        <div class="flex items-baseline gap-1 min-w-0">
-                            <span class="text-xs font-bold text-gray-400">Rp</span>
-                            <span class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight tabular-nums break-words leading-tight">{{ Number(reseller.balance || 0).toLocaleString('id-ID') }}</span>
-                        </div>
-                        <button @click="openTopUpModal()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold shadow-xs transition cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0">
-                            <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
-                            Isi Saldo
-                        </button>
-                    </div>
-                    <p class="text-xs text-gray-500 mt-2 flex items-center gap-1.5">
+                    <p class="text-[11.5px] text-slate-500 dark:text-slate-400 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></span>
-                        <span>Saldo modal cetak voucher aktif</span>
+                        <span>Saldo modal aktif loket &amp; voucher</span>
                     </p>
                 </div>
 
-                <!-- Total Mutasi & Faktur -->
-                <div class="bg-white rounded-2xl border border-gray-200/80 p-4 sm:p-5 min-w-0 shadow-sm">
-                    <div class="flex items-center justify-between gap-2 mb-3">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-gray-500 truncate">{{ is_master ? 'Total Royalti Override' : 'Total Aktivitas Mutasi' }}</span>
-                        <div class="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100 shrink-0">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <!-- 3. Total Mutasi & Faktur / Royalti -->
+                <div class="relative overflow-hidden bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 p-5 min-w-0 shadow-xs hover:shadow-md hover:border-violet-300 dark:hover:border-violet-500/50 transition-all group flex flex-col justify-between">
+                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-violet-500 via-purple-500 to-amber-400"></div>
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-3">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">{{ is_master ? 'Total Royalti Override' : 'Total Aktivitas Mutasi' }}</span>
+                            <div class="w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center border border-violet-100 dark:border-violet-500/25 shrink-0 group-hover:scale-105 transition-transform">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
+                            </div>
+                        </div>
+                        <div v-if="is_master" class="flex flex-wrap items-baseline gap-1 min-w-0">
+                            <span class="text-xs font-bold text-slate-400">Rp</span>
+                            <span class="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums">{{ Number(tx_summary?.total_royalty || total_override_royalty || 0).toLocaleString('id-ID') }}</span>
+                        </div>
+                        <div v-else class="flex items-baseline gap-2">
+                            <span class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums">{{ tx_summary?.total_count || 0 }}</span>
+                            <span class="text-[11px] font-bold text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-500/15 px-2 py-0.5 rounded-md border border-violet-200/70 dark:border-violet-500/30">Mutasi</span>
                         </div>
                     </div>
-                    <div v-if="is_master" class="flex flex-wrap items-baseline gap-1 min-w-0">
-                        <span class="text-xs font-bold text-gray-400">Rp</span>
-                        <span class="text-xl sm:text-[22px] font-extrabold text-emerald-600 tracking-tight tabular-nums">{{ Number(tx_summary?.total_royalty || total_override_royalty || 0).toLocaleString('id-ID') }}</span>
-                    </div>
-                    <div v-else class="flex items-baseline gap-2">
-                        <span class="text-xl sm:text-[22px] font-extrabold text-gray-900 tracking-tight tabular-nums">{{ tx_summary?.total_count || 0 }}</span>
-                        <span class="text-[11px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md">Mutasi</span>
-                    </div>
-                    <p class="text-xs text-gray-500 mt-2 flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0"></span>
+                    <p class="text-[11.5px] text-slate-500 dark:text-slate-400 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-violet-500 shrink-0"></span>
                         <span>{{ invoices.total || invoices.data.length }} faktur • {{ tx_summary?.total_count || 0 }} catatan mutasi</span>
                     </p>
                 </div>
             </div>
 
-            <!-- Main Section Switcher: Mutasi Saldo & Royalti vs Faktur Top Up & Kasbon -->
-            <div class="flex flex-wrap items-center gap-2">
+            <!-- Main Section Switcher: Segmented Pill Bar -->
+            <div class="inline-flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700/70 shadow-inner">
                 <button
                     type="button"
                     @click="switchMainTab('mutations')"
-                    class="px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-2 border"
-                    :class="activeTab === 'mutations' ? 'bg-slate-900 text-white border-slate-900 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'"
+                    class="px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2"
+                    :class="activeTab === 'mutations' ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-xs ring-1 ring-slate-200/80 dark:ring-indigo-400/40' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-800/70'"
                 >
-                    <span>📊 Mutasi Saldo &amp; Royalti</span>
-                    <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold" :class="activeTab === 'mutations' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
+                    <span>Mutasi Saldo &amp; Royalti</span>
+                    <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums" :class="activeTab === 'mutations' ? 'bg-indigo-50 dark:bg-white/20 text-indigo-700 dark:text-white' : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'">
                         {{ tx_summary?.total_count || 0 }}
                     </span>
                 </button>
                 <button
                     type="button"
                     @click="switchMainTab('invoices')"
-                    class="px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-2 border"
-                    :class="activeTab === 'invoices' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'"
+                    class="px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2"
+                    :class="activeTab === 'invoices' ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-xs ring-1 ring-slate-200/80 dark:ring-indigo-400/40' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-800/70'"
                 >
-                    <span>🧾 Faktur Top Up &amp; Kasbon</span>
-                    <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold" :class="activeTab === 'invoices' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    <span>Faktur Top Up &amp; Kasbon</span>
+                    <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums" :class="activeTab === 'invoices' ? 'bg-indigo-50 dark:bg-white/20 text-indigo-700 dark:text-white' : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'">
                         {{ invoices.total || invoices.data.length }}
                     </span>
                 </button>
@@ -127,66 +141,73 @@
 
             <!-- TAB 1: RIWAYAT MUTASI SALDO & ROYALTI -->
             <template v-if="activeTab === 'mutations'">
-                <div class="bg-white rounded-2xl border border-gray-200/80 p-3 sm:p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <div class="bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 p-3.5 sm:p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <button type="button" @click="filterTxType('')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="!filters?.tx_type ? 'bg-slate-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'">Semua Mutasi</button>
-                        <button type="button" @click="filterTxType('credit')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="filters?.tx_type === 'credit' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/70'">+ Saldo Masuk</button>
-                        <button type="button" @click="filterTxType('debit')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="filters?.tx_type === 'debit' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200/70'">- Saldo Keluar</button>
-                        <button v-if="is_master" type="button" @click="filterTxType('royalty')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="filters?.tx_type === 'royalty' ? 'bg-amber-500 text-slate-950' : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200/70'">💎 Royalti Override</button>
-                        <button type="button" @click="filterTxType('transfer')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="filters?.tx_type === 'transfer' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/70'">💸 Transfer P2P</button>
+                        <button type="button" @click="filterTxType('')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="!filters?.tx_type ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'">Semua Mutasi</button>
+                        <button type="button" @click="filterTxType('credit')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="filters?.tx_type === 'credit' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 border border-emerald-200/70 dark:border-emerald-500/30'">+ Saldo Masuk</button>
+                        <button type="button" @click="filterTxType('debit')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="filters?.tx_type === 'debit' ? 'bg-rose-600 text-white shadow-xs' : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 hover:bg-rose-100 border border-rose-200/70 dark:border-rose-500/30'">- Saldo Keluar</button>
+                        <button v-if="is_master" type="button" @click="filterTxType('royalty')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1" :class="filters?.tx_type === 'royalty' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 hover:bg-amber-100 border border-amber-200/70 dark:border-amber-500/30'">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <span>Royalti Override</span>
+                        </button>
+                        <button type="button" @click="filterTxType('transfer')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1" :class="filters?.tx_type === 'transfer' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 border border-indigo-200/70 dark:border-indigo-500/30'">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+                            <span>Transfer P2P</span>
+                        </button>
                     </div>
-                    <div class="flex items-center gap-3 text-xs">
-                        <span class="text-gray-500">Masuk: <strong class="text-emerald-700 font-mono">+Rp {{ Number(tx_summary?.total_credit || 0).toLocaleString('id-ID') }}</strong></span>
-                        <span class="text-gray-300">|</span>
-                        <span class="text-gray-500">Keluar: <strong class="text-rose-600 font-mono">-Rp {{ Number(tx_summary?.total_debit || 0).toLocaleString('id-ID') }}</strong></span>
+                    <div class="flex items-center gap-3 text-xs tabular-nums">
+                        <span class="text-slate-500 dark:text-slate-400">Masuk: <strong class="text-emerald-600 dark:text-emerald-400 font-mono">+Rp {{ Number(tx_summary?.total_credit || 0).toLocaleString('id-ID') }}</strong></span>
+                        <span class="text-slate-300 dark:text-slate-700">|</span>
+                        <span class="text-slate-500 dark:text-slate-400">Keluar: <strong class="text-rose-600 dark:text-rose-400 font-mono">-Rp {{ Number(tx_summary?.total_debit || 0).toLocaleString('id-ID') }}</strong></span>
                     </div>
                 </div>
 
-                <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden flex flex-col min-w-0">
+                <div class="relative overflow-hidden bg-white dark:bg-slate-900/90 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-700/70 flex flex-col min-w-0">
+                    <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-400"></div>
                     <div class="overflow-x-auto w-full overscroll-x-contain flex-1">
-                        <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
-                            <thead class="bg-gray-50/75">
+                        <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-800 text-left text-sm">
+                            <thead class="bg-slate-50/80 dark:bg-slate-800/60">
                                 <tr>
-                                    <th class="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-gray-500">Waktu &amp; Referensi</th>
-                                    <th class="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-gray-500">Jenis</th>
-                                    <th class="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-gray-500">Keterangan Transaksi</th>
-                                    <th class="px-5 py-3.5 text-right text-xs font-bold uppercase tracking-wider text-gray-500">Nominal</th>
+                                    <th class="px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Waktu &amp; Referensi</th>
+                                    <th class="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Jenis</th>
+                                    <th class="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Keterangan Transaksi</th>
+                                    <th class="px-5 py-3.5 text-right text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Nominal</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-gray-100 dark:divide-slate-800 bg-white dark:bg-slate-900 text-xs">
-                                <tr v-for="tx in (transactions?.data || [])" :key="tx.id" class="hover:bg-slate-50/70 transition-colors">
+                            <tbody class="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900 text-xs">
+                                <tr v-for="tx in (transactions?.data || [])" :key="tx.id" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
                                     <td class="px-5 py-3.5 whitespace-nowrap">
-                                        <div class="font-mono font-bold text-gray-900">{{ tx.reference_id || ('TRX-' + tx.id) }}</div>
-                                        <div class="text-[11px] text-gray-400 mt-0.5">{{ tx.created_at ? new Date(tx.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-' }}</div>
+                                        <div class="font-mono font-bold text-slate-900 dark:text-white">{{ tx.reference_id || ('TRX-' + tx.id) }}</div>
+                                        <div class="text-[11px] text-slate-400 mt-0.5">{{ tx.created_at ? new Date(tx.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-' }}</div>
                                     </td>
                                     <td class="px-4 py-3.5 whitespace-nowrap">
-                                        <span v-if="(tx.reference_id || '').startsWith('OVR-')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">💎 Royalti</span>
-                                        <span v-else-if="(tx.reference_id || '').startsWith('TRF-')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">💸 Transfer P2P</span>
-                                        <span v-else-if="tx.type === 'credit'" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">+ Kredit</span>
-                                        <span v-else class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">- Debit</span>
+                                        <span v-if="(tx.reference_id || '').startsWith('OVR-')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30">Royalti</span>
+                                        <span v-else-if="(tx.reference_id || '').startsWith('TRF-')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30">Transfer P2P</span>
+                                        <span v-else-if="tx.type === 'credit'" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">+ Kredit</span>
+                                        <span v-else class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30">- Debit</span>
                                     </td>
-                                    <td class="px-4 py-3.5 text-gray-700 leading-relaxed max-w-md">
+                                    <td class="px-4 py-3.5 text-slate-700 dark:text-slate-300 leading-relaxed max-w-md">
                                         {{ tx.description }}
                                     </td>
-                                    <td class="px-5 py-3.5 whitespace-nowrap text-right font-mono text-sm font-extrabold" :class="tx.type === 'credit' ? 'text-emerald-600' : 'text-rose-600'">
+                                    <td class="px-5 py-3.5 whitespace-nowrap text-right font-mono text-sm font-extrabold tabular-nums" :class="tx.type === 'credit' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
                                         {{ tx.type === 'credit' ? '+' : '-' }}Rp {{ Number(tx.amount || 0).toLocaleString('id-ID') }}
                                     </td>
                                 </tr>
                                 <tr v-if="!transactions?.data || transactions.data.length === 0">
-                                    <td colspan="4" class="px-6 py-12 text-center text-gray-400">
-                                        <p class="text-sm font-bold text-gray-700">Belum ada catatan mutasi saldo</p>
-                                        <p class="text-xs text-gray-400 mt-0.5">Semua transaksi isi saldo, transfer P2P, pemotongan loket/voucher, dan royalti override akan tampil otomatis di sini.</p>
+                                    <td colspan="4" class="px-6 py-12 text-center text-slate-400">
+                                        <p class="text-sm font-bold text-slate-700 dark:text-slate-200">Belum ada catatan mutasi saldo</p>
+                                        <p class="text-xs text-slate-400 mt-0.5">Semua transaksi isi saldo, transfer P2P, pemotongan loket/voucher, dan royalti override akan tampil otomatis di sini.</p>
                                     </td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
 
-                    <div v-if="transactions?.links && transactions.links.length > 3" class="px-6 py-4 bg-white border-t border-gray-100">
+                    <div v-if="transactions?.links && transactions.links.length > 3" class="px-6 py-4 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
                         <div class="flex flex-wrap gap-1.5 justify-center sm:justify-start">
                             <template v-for="(link, p) in transactions.links" :key="p">
-                                <div v-if="link.url === null" class="px-3 py-1.5 text-xs font-medium text-gray-300 border border-gray-100 rounded-lg bg-gray-50" v-html="link.label" />
-                                <Link v-else :href="link.url" class="px-3 py-1.5 text-xs font-semibold border rounded-lg hover:bg-indigo-50 focus:border-indigo-500 focus:text-indigo-600 transition-colors shadow-2xs" :class="{ 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700': link.active, 'border-gray-200 text-gray-600 bg-white': !link.active }" v-html="link.label" />
+                                <div v-if="link.url === null" class="px-3 py-1.5 text-xs font-medium text-slate-300 dark:text-slate-600 border border-slate-100 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-800/50" v-html="link.label" />
+                                <Link v-else :href="link.url" class="px-3 py-1.5 text-xs font-semibold border rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-500/20 focus:border-indigo-500 focus:text-indigo-600 transition-colors shadow-2xs" :class="{ 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700': link.active, 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800/80': !link.active }" v-html="link.label" />
                             </template>
                         </div>
                     </div>
@@ -196,20 +217,20 @@
             <!-- TAB 2: FAKTUR TOP UP & KASBON -->
             <template v-if="activeTab === 'invoices'">
             <!-- Filter Tabs Bar -->
-            <div class="bg-white rounded-2xl border border-gray-200/80 p-3 sm:p-4 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 min-w-0">
+            <div class="bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 p-3.5 sm:p-4 shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 min-w-0">
                 <!-- Tipe Tagihan Tabs -->
                 <div class="flex items-center gap-1.5 overflow-x-auto max-w-full overscroll-x-contain pb-1 lg:pb-0">
                     <button 
                         @click="filterType('')" 
                         class="px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer"
-                        :class="!filters.type ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-600 hover:bg-gray-100'"
+                        :class="!filters.type ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
                     >
                         Semua Faktur Saldo
                     </button>
                     <button 
                         @click="filterType('kasbon')" 
                         class="px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5"
-                        :class="filters.type === 'kasbon' ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-600 hover:bg-gray-100'"
+                        :class="filters.type === 'kasbon' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
                     >
                         <span>Kasbon Saldo</span>
                         <span v-if="total_unpaid_kasbon > 0" class="w-2 h-2 rounded-full bg-rose-500"></span>
@@ -217,7 +238,7 @@
                     <button 
                         @click="filterType('topup')" 
                         class="px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer"
-                        :class="filters.type === 'topup' ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-600 hover:bg-gray-100'"
+                        :class="filters.type === 'topup' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'"
                     >
                         Top Up Mandiri
                     </button>
@@ -225,25 +246,25 @@
 
                 <!-- Status Filter -->
                 <div class="flex flex-wrap items-center gap-2">
-                    <span class="text-xs font-semibold text-gray-500 hidden sm:inline">Status:</span>
+                    <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 hidden sm:inline">Status:</span>
                     <button 
                         @click="filterStatus('')" 
                         class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap"
-                        :class="!filters.status ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
+                        :class="!filters.status ? 'bg-slate-900 dark:bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'"
                     >
                         Semua
                     </button>
                     <button 
                         @click="filterStatus('unpaid')" 
                         class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1 whitespace-nowrap"
-                        :class="filters.status === 'unpaid' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200/60'"
+                        :class="filters.status === 'unpaid' ? 'bg-rose-600 text-white' : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 hover:bg-rose-100 border border-rose-200/70 dark:border-rose-500/30'"
                     >
                         Belum Lunas
                     </button>
                     <button 
                         @click="filterStatus('paid')" 
                         class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap"
-                        :class="filters.status === 'paid' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/60'"
+                        :class="filters.status === 'paid' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 border border-emerald-200/70 dark:border-emerald-500/30'"
                     >
                         Lunas
                     </button>
@@ -251,77 +272,78 @@
             </div>
 
             <!-- Tabel Riwayat Tagihan & Kasbon -->
-            <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden flex flex-col min-w-0">
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900/90 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-700/70 flex flex-col min-w-0">
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500"></div>
                 <div class="overflow-x-auto w-full overscroll-x-contain flex-1">
-                    <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
-                        <thead class="bg-gray-50/75">
+                    <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-800 text-left text-sm">
+                        <thead class="bg-slate-50/80 dark:bg-slate-800/60">
                             <tr>
-                                <th class="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-gray-500">No. Invoice & Tanggal</th>
-                                <th class="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-gray-500">Jenis Faktur</th>
-                                <th class="px-4 py-3.5 text-xs font-bold uppercase tracking-wider text-gray-500">Jatuh Tempo</th>
-                                <th class="px-4 py-3.5 text-right text-xs font-bold uppercase tracking-wider text-gray-500">Total Tagihan</th>
-                                <th class="px-4 py-3.5 text-right text-xs font-bold uppercase tracking-wider text-gray-500">Sisa Tagihan</th>
-                                <th class="px-4 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-gray-500">Status</th>
-                                <th class="px-5 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-gray-500">Aksi</th>
+                                <th class="px-5 py-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">No. Invoice &amp; Tanggal</th>
+                                <th class="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Jenis Faktur</th>
+                                <th class="px-4 py-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Jatuh Tempo</th>
+                                <th class="px-4 py-3.5 text-right text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Tagihan</th>
+                                <th class="px-4 py-3.5 text-right text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Sisa Tagihan</th>
+                                <th class="px-4 py-3.5 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Status</th>
+                                <th class="px-5 py-3.5 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Aksi</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-100 dark:divide-slate-800 bg-white dark:bg-slate-900 text-xs">
-                            <tr v-for="inv in invoices.data" :key="inv.id" class="hover:bg-slate-50/70 transition-colors">
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900 text-xs">
+                            <tr v-for="inv in invoices.data" :key="inv.id" class="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
                                 <!-- No. Invoice -->
                                 <td class="px-5 py-4 whitespace-nowrap">
-                                    <div class="font-bold text-gray-900 font-mono text-sm">{{ inv.invoice_number }}</div>
-                                    <div class="text-[11px] text-gray-400 mt-0.5">
+                                    <div class="font-bold text-slate-900 dark:text-white font-mono text-sm">{{ inv.invoice_number }}</div>
+                                    <div class="text-[11px] text-slate-400 mt-0.5">
                                         Terbit: {{ inv.issued_date ? new Date(inv.issued_date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-' }}
                                     </div>
-                                    <div v-if="inv.notes" class="text-[11px] text-gray-500 italic mt-0.5 max-w-xs truncate">{{ inv.notes }}</div>
+                                    <div v-if="inv.notes" class="text-[11px] text-slate-500 dark:text-slate-400 italic mt-0.5 max-w-xs truncate">{{ inv.notes }}</div>
                                 </td>
 
                                 <!-- Jenis Tagihan -->
                                 <td class="px-4 py-4 whitespace-nowrap">
-                                    <span v-if="(inv.notes || '').toLowerCase().includes('top up') || (inv.notes || '').toLowerCase().includes('isi saldo') || (inv.notes || '').toLowerCase().includes('pembelian saldo')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                                    <span v-if="(inv.notes || '').toLowerCase().includes('top up') || (inv.notes || '').toLowerCase().includes('isi saldo') || (inv.notes || '').toLowerCase().includes('pembelian saldo')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30">
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                                         Top Up Mandiri
                                     </span>
-                                    <span v-else class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200/70">
+                                    <span v-else class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200/70 dark:border-purple-500/30">
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                         Kasbon Saldo Modal
                                     </span>
                                 </td>
 
                                 <!-- Jatuh Tempo -->
-                                <td class="px-4 py-4 whitespace-nowrap font-medium text-gray-600">
-                                    <span class="inline-block px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-200/70 font-mono text-[11px]">
+                                <td class="px-4 py-4 whitespace-nowrap font-medium text-slate-600 dark:text-slate-300">
+                                    <span class="inline-block px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 font-mono text-[11px]">
                                         {{ inv.due_date ? new Date(inv.due_date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-' }}
                                     </span>
                                 </td>
 
                                 <!-- Total Tagihan -->
-                                <td class="px-4 py-4 whitespace-nowrap text-right font-bold text-gray-900 font-mono text-sm">
+                                <td class="px-4 py-4 whitespace-nowrap text-right font-bold text-slate-900 dark:text-white font-mono text-sm tabular-nums">
                                     Rp {{ Number(inv.amount || 0).toLocaleString('id-ID') }}
                                 </td>
 
                                 <!-- Sisa Tagihan -->
-                                <td class="px-4 py-4 whitespace-nowrap text-right font-mono text-sm">
-                                    <span :class="getRemaining(inv) > 0 ? 'text-rose-600 font-black' : 'text-emerald-600 font-bold'">
+                                <td class="px-4 py-4 whitespace-nowrap text-right font-mono text-sm tabular-nums">
+                                    <span :class="getRemaining(inv) > 0 ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-emerald-600 dark:text-emerald-400 font-bold'">
                                         Rp {{ Number(getRemaining(inv)).toLocaleString('id-ID') }}
                                     </span>
                                 </td>
 
                                 <!-- Status -->
                                 <td class="px-4 py-4 whitespace-nowrap text-center">
-                                    <span v-if="inv.status === 'paid'" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                                    <span v-if="inv.status === 'paid'" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30">
                                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                                         Lunas
                                     </span>
-                                    <span v-else-if="inv.status === 'cancelled'" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                    <span v-else-if="inv.status === 'cancelled'" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
                                         <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
                                         Dibatalkan
                                     </span>
-                                    <span v-else-if="inv.status === 'partial'" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200/70">
+                                    <span v-else-if="inv.status === 'partial'" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/30">
                                         <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                                         Sebagian
                                     </span>
-                                    <span v-else class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200/70">
+                                    <span v-else class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30">
                                         <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
                                         Belum Lunas
                                     </span>
@@ -332,7 +354,7 @@
                                     <Link 
                                         v-if="inv.status !== 'paid' && inv.status !== 'cancelled'" 
                                         :href="route('payment-gateway.pay', inv.id)" 
-                                        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white rounded-xl font-bold text-xs shadow-xs transition hover:shadow-indigo-200 cursor-pointer"
+                                        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white rounded-xl font-bold text-xs shadow-xs transition cursor-pointer"
                                     >
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
                                         <span>Bayar Online</span>
@@ -340,7 +362,7 @@
                                     <span v-else-if="inv.status === 'cancelled'" class="text-xs font-semibold text-slate-400">
                                         Dibatalkan
                                     </span>
-                                    <span v-else class="text-xs font-bold text-emerald-600 inline-flex items-center gap-1">
+                                    <span v-else class="text-xs font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                                         Lunas
                                     </span>
@@ -350,12 +372,12 @@
                             <!-- Empty State -->
                             <tr v-if="!invoices.data || invoices.data.length === 0">
                                 <td colspan="7" class="px-6 py-12 text-center">
-                                    <div class="flex flex-col items-center justify-center text-gray-400">
-                                        <svg class="w-12 h-12 mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                                        <p class="text-sm font-bold text-gray-700">Tidak ada riwayat tagihan atau kasbon</p>
-                                        <p class="text-xs text-gray-400 mt-0.5">Semua transaksi faktur Anda akan ditampilkan di halaman ini.</p>
+                                    <div class="flex flex-col items-center justify-center text-slate-400">
+                                        <svg class="w-12 h-12 mb-3 text-slate-300 dark:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                        <p class="text-sm font-bold text-slate-700 dark:text-slate-200">Tidak ada riwayat tagihan atau kasbon</p>
+                                        <p class="text-xs text-slate-400 mt-0.5">Semua transaksi faktur Anda akan ditampilkan di halaman ini.</p>
                                         <div v-if="filters.type === 'topup'" class="mt-4">
-                                            <button @click="openTopUpModal()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition inline-flex items-center gap-2 cursor-pointer">
+                                            <button @click="openTopUpModal()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-xs transition inline-flex items-center gap-2 cursor-pointer">
                                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                                                 <span>Top Up Saldo Mandiri Sekarang</span>
                                             </button>
@@ -368,11 +390,11 @@
                 </div>
 
                 <!-- Pagination -->
-                <div v-if="invoices.links && invoices.links.length > 3" class="px-6 py-4 bg-white border-t border-gray-100">
+                <div v-if="invoices.links && invoices.links.length > 3" class="px-6 py-4 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
                     <div class="flex flex-wrap gap-1.5 justify-center sm:justify-start">
                         <template v-for="(link, p) in invoices.links" :key="p">
-                            <div v-if="link.url === null" class="px-3 py-1.5 text-xs font-medium text-gray-300 border border-gray-100 rounded-lg bg-gray-50" v-html="link.label" />
-                            <Link v-else :href="link.url" class="px-3 py-1.5 text-xs font-semibold border rounded-lg hover:bg-indigo-50 focus:border-indigo-500 focus:text-indigo-600 transition-colors shadow-2xs" :class="{ 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700': link.active, 'border-gray-200 text-gray-600 bg-white': !link.active }" v-html="link.label" />
+                            <div v-if="link.url === null" class="px-3 py-1.5 text-xs font-medium text-slate-300 dark:text-slate-600 border border-slate-100 dark:border-slate-800 rounded-lg bg-slate-50 dark:bg-slate-800/50" v-html="link.label" />
+                            <Link v-else :href="link.url" class="px-3 py-1.5 text-xs font-semibold border rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-500/20 focus:border-indigo-500 focus:text-indigo-600 transition-colors shadow-2xs" :class="{ 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700': link.active, 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800/80': !link.active }" v-html="link.label" />
                         </template>
                     </div>
                 </div>

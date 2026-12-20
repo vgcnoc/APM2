@@ -1,88 +1,107 @@
 <template>
     <component :is="layoutComponent" title="Voucher Expired" subtitle="Daftar voucher yang sudah habis masa aktifnya / kedaluwarsa">
-        <div v-if="layoutComponent === ClientAreaLayout" class="mb-6">
-            <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Voucher Expired</h1>
-            <p class="text-sm text-gray-500 dark:text-slate-400">Daftar voucher yang sudah habis masa aktifnya / kedaluwarsa</p>
+        <div v-if="layoutComponent === ClientAreaLayout" class="relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-700/70 px-5 py-4 sm:px-6 sm:py-5 mb-6 shadow-xs">
+            <div class="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-rose-500 via-amber-500 to-indigo-500 opacity-85"></div>
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2 mb-2">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30">
+                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                            Arsip &amp; Perpanjangan Voucher
+                        </span>
+                    </div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug">Voucher Expired</h1>
+                    <p class="text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">Pantau riwayat voucher kedaluwarsa dan perpanjang masa aktif tanpa mengganti kode.</p>
+                </div>
+                <Link href="/client-area/dashboard" class="px-4 py-2.5 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition shadow-2xs inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto">
+                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                    <span>Dashboard</span>
+                </Link>
+            </div>
         </div>
 
         <!-- EXECUTIVE KPI STATS CARDS -->
         <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
             <!-- Card 1: Total Expired -->
-            <div class="border border-rose-200 dark:border-rose-900/60 bg-gradient-to-br from-rose-50/50 via-white to-red-50/30 dark:from-slate-900 dark:via-slate-900 dark:to-rose-950/30 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+            <div class="relative overflow-hidden border border-rose-200/80 dark:border-rose-500/35 bg-white dark:bg-slate-900/90 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-rose-500 via-red-400 to-orange-400"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider">Total Voucher Expired</span>
-                    <div class="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 flex items-center justify-center shrink-0">
+                    <span class="text-[11px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider">Total Expired</span>
+                    <div class="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-500/25 flex items-center justify-center shrink-0">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
                     </div>
                 </div>
                 <div class="mt-3">
-                    <div class="text-2xl font-black text-rose-950 dark:text-rose-100 tracking-tight flex items-center gap-2">
+                    <div class="text-2xl font-extrabold text-rose-700 dark:text-rose-300 tracking-tight tabular-nums flex items-baseline gap-1.5">
                         <span>{{ Number(stats?.total_expired || expiredUsers.length || 0).toLocaleString('id-ID') }}</span>
-                        <span class="text-xs font-semibold text-rose-600 dark:text-rose-400">Voucher</span>
+                        <span class="text-xs font-semibold text-rose-500 dark:text-rose-400">Voucher</span>
                     </div>
-                    <div class="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-0.5">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
                         Masa aktif telah habis
                     </div>
                 </div>
             </div>
 
             <!-- Card 2: Total Durasi Terpakai -->
-            <div class="border border-indigo-200 dark:border-indigo-900/60 bg-gradient-to-br from-indigo-50/50 via-white to-purple-50/30 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+            <div class="relative overflow-hidden border border-indigo-200/80 dark:border-indigo-500/35 bg-white dark:bg-slate-900/90 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-400"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider">Total Durasi Online</span>
-                    <div class="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <span class="text-[11px] font-bold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider">Total Durasi Online</span>
+                    <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-500/25 flex items-center justify-center shrink-0">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     </div>
                 </div>
                 <div class="mt-3">
-                    <div class="text-xl font-black text-indigo-950 dark:text-indigo-100 tracking-tight">
+                    <div class="text-xl font-extrabold text-indigo-700 dark:text-indigo-300 tracking-tight tabular-nums">
                         {{ formatSecondsFull(stats?.total_time || totalDurationSeconds) }}
                     </div>
-                    <div class="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold mt-0.5">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
                         Akumulasi waktu pemakaian
                     </div>
                 </div>
             </div>
 
             <!-- Card 3: Total Traffic Terpakai -->
-            <div class="border border-blue-200 dark:border-blue-900/60 bg-gradient-to-br from-blue-50/50 via-white to-sky-50/30 dark:from-slate-900 dark:via-slate-900 dark:to-blue-950/30 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+            <div class="relative overflow-hidden border border-blue-200/80 dark:border-blue-500/35 bg-white dark:bg-slate-900/90 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between">
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-500 via-sky-400 to-cyan-400"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider">Total Kuota Terpakai</span>
-                    <div class="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <span class="text-[11px] font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider">Kuota Terpakai</span>
+                    <div class="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-500/25 flex items-center justify-center shrink-0">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
                         </svg>
                     </div>
                 </div>
                 <div class="mt-3">
-                    <div class="text-xl font-black text-blue-950 dark:text-blue-100 tracking-tight">
+                    <div class="text-xl font-extrabold text-blue-700 dark:text-blue-300 tracking-tight tabular-nums">
                         {{ formatBytes((stats?.total_download || 0) + (stats?.total_upload || 0) || totalTrafficBytes) }}
                     </div>
-                    <div class="text-[11px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5 tabular-nums">
                         ↓ {{ formatBytes(stats?.total_download || totalDownloadBytes) }} | ↑ {{ formatBytes(stats?.total_upload || totalUploadBytes) }}
                     </div>
                 </div>
             </div>
 
             <!-- Card 4: Total Nilai Tarif -->
-            <div class="border border-emerald-200 dark:border-emerald-900/60 bg-gradient-to-br from-emerald-50/50 via-white to-teal-50/30 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/30 rounded-2xl p-4 shadow-xs flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1">
+            <div class="relative overflow-hidden border border-emerald-200/80 dark:border-emerald-500/35 bg-white dark:bg-slate-900/90 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between col-span-2 sm:col-span-1 lg:col-span-1">
+                <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-green-400"></div>
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-xs font-bold text-emerald-800 dark:text-emerald-400 uppercase tracking-wider">Total Omset Selesai</span>
-                    <div class="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <span class="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">Omset Selesai</span>
+                    <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-500/25 flex items-center justify-center shrink-0">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     </div>
                 </div>
                 <div class="mt-3">
-                    <div class="text-xl font-black text-emerald-950 dark:text-emerald-100 tracking-tight">
+                    <div class="text-xl font-extrabold text-emerald-700 dark:text-emerald-300 tracking-tight tabular-nums">
                         Rp {{ Number(stats?.total_value || totalValueNominal).toLocaleString('id-ID') }}
                     </div>
-                    <div class="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold mt-0.5">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
                         Nilai omset voucher habis
                     </div>
                 </div>
@@ -738,7 +757,7 @@
 
 <script setup>
 import { ref, computed } from 'vue';
-import { router, usePage } from '@inertiajs/vue3';
+import { router, usePage, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
 import VoucherRenewModal from '@/Components/VoucherRenewModal.vue';
