@@ -1635,6 +1635,450 @@ class DashboardController extends Controller
     }
 
     /**
+     * Cek Cepat Mandiri Pelanggan / PPPoE / Voucher langsung di Dashboard (tanpa redirect).
+     */
+    public function quickLookup(Request $request)
+    {
+        $user = auth()->user();
+        $userRole = strtolower(trim((string) ($user?->role ?? '')));
+        $loginPortal = (string) $request->session()->get('login_portal', '');
+        if (
+            !$user
+            || in_array($loginPortal, ['customer', 'reseller', 'affiliate'], true)
+            || in_array($userRole, ['customer', 'reseller', 'affiliate', 'biller'], true)
+        ) {
+            return response()->json(['success' => false, 'message' => 'Forbidden'], 403);
+        }
+
+        $mode = strtolower(trim((string) $request->input('mode', 'customer')));
+        if (!in_array($mode, ['customer', 'voucher'], true)) {
+            $mode = 'customer';
+        }
+
+        $rawQuery = $request->input('q', '');
+        $query = is_scalar($rawQuery) ? trim((string) $rawQuery) : '';
+        if ($query === '') {
+            return response()->json([
+                'success' => false,
+                'mode' => $mode,
+                'count' => 0,
+                'items' => [],
+                'message' => 'Masukkan kata kunci pencarian terlebih dahulu.',
+            ]);
+        }
+
+        $tz = 'Asia/Jakarta';
+        $formatDuration = static function (?int $seconds): string {
+            if ($seconds === null || $seconds <= 0) {
+                return '-';
+            }
+            $d = intdiv($seconds, 86400);
+            $h = intdiv($seconds % 86400, 3600);
+            $m = intdiv($seconds % 3600, 60);
+            if ($d > 0) {
+                return "{$d}h {$h}j {$m}m";
+            }
+            if ($h > 0) {
+                return "{$h}j {$m}m";
+            }
+            return max(1, $m) . ' mnt';
+        };
+
+        // ── MODE 1: VOUCHER HOTSPOT ───────────────────────────────────────────
+        if ($mode === 'voucher') {
+            $canViewVouchers = (method_exists($user, 'hasRole') && ($user->hasRole('admin') || $user->hasRole('super admin')))
+                || in_array($userRole, ['admin', 'super admin'], true)
+                || (method_exists($user, 'can') && $user->can('menu_vouchers'));
+
+            if (!$canViewVouchers) {
+                return response()->json(['success' => false, 'message' => 'Anda tidak memiliki izin melihat data voucher.'], 403);
+            }
+
+            $vouchers = Voucher::query()
+                ->with([
+                    'profile:id,name,duration,limit_rate,shared_users,is_customer_free',
+                    'reseller:id,user_id,customer_id,outlet_name',
+                    'reseller.user:id,name',
+                    'reseller.customer:id,name',
+                    'customer:id,name,customer_code,phone',
+                ])
+                ->where(function ($sub) use ($query) {
+                    $sub->where('code', 'like', "%{$query}%")
+                        ->orWhere('username', 'like', "%{$query}%")
+                        ->orWhere('buyer_name', 'like', "%{$query}%")
+                        ->orWhere('buyer_phone', 'like', "%{$query}%")
+                        ->orWhereHas('customer', function ($cq) use ($query) {
+                            $cq->where('name', 'like', "%{$query}%")
+                                ->orWhere('customer_code', 'like', "%{$query}%");
+                        });
+                })
+                ->orderByRaw("CASE
+                    WHEN code = ? OR username = ? THEN 1
+                    WHEN code LIKE ? OR username LIKE ? THEN 2
+                    ELSE 3
+                END", [$query, $query, "{$query}%", "{$query}%"])
+                ->orderByDesc('id')
+                ->limit(10)
+                ->get();
+
+            $usernames = [];
+            foreach ($vouchers as $v) {
+                foreach ([$v->username, $v->code] as $cand) {
+                    $clean = trim((string) $cand);
+                    if ($clean !== '') {
+                        $usernames[] = $clean;
+                    }
+                }
+            }
+            $usernames = array_values(array_unique($usernames));
+
+            $onlineMap = [];
+            $lastMap = [];
+            $firstStartMap = [];
+            if (!empty($usernames) && class_exists(RadAcct::class)) {
+                try {
+                    $onlineRows = RadAcct::online()
+                        ->whereIn('username', $usernames)
+                        ->orderByDesc('acctstarttime')
+                        ->get(['username', 'acctstarttime', 'framedipaddress', 'callingstationid', 'nasipaddress', 'acctsessiontime', 'acctinputoctets', 'acctoutputoctets']);
+                    foreach ($onlineRows as $row) {
+                        $k = strtolower(trim((string) $row->username));
+                        if (!isset($onlineMap[$k])) {
+                            $onlineMap[$k] = $row;
+                        }
+                    }
+
+                    $lastRows = RadAcct::whereIn('username', $usernames)
+                        ->whereNotNull('acctstoptime')
+                        ->orderByDesc('acctstoptime')
+                        ->get(['username', 'acctstarttime', 'acctstoptime', 'framedipaddress', 'callingstationid', 'nasipaddress', 'acctsessiontime', 'acctterminatecause', 'acctinputoctets', 'acctoutputoctets']);
+                    foreach ($lastRows as $row) {
+                        $k = strtolower(trim((string) $row->username));
+                        if (!isset($lastMap[$k])) {
+                            $lastMap[$k] = $row;
+                        }
+                    }
+
+                    $firstRows = RadAcct::whereIn('username', $usernames)
+                        ->selectRaw('LOWER(TRIM(username)) as ukey, MIN(acctstarttime) as first_start')
+                        ->groupBy('ukey')
+                        ->get();
+                    foreach ($firstRows as $fr) {
+                        if (!empty($fr->first_start)) {
+                            $firstStartMap[(string) $fr->ukey] = $fr->first_start;
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Dashboard quickLookup voucher radacct skipped: ' . $e->getMessage());
+                }
+            }
+
+            $parseDurationSeconds = static function (?string $dur): ?int {
+                if (!$dur) {
+                    return null;
+                }
+                if (\App\Models\VoucherProfile::isUnlimitedDuration($dur) || stripos($dur, 'pelanggan') !== false) {
+                    return null;
+                }
+                if (preg_match('/(\d+)\s*(hari|day|days|d)\b/i', $dur, $m)) {
+                    return ((int) $m[1]) * 86400;
+                }
+                if (preg_match('/(\d+)\s*(jam|hour|hours|h)\b/i', $dur, $m)) {
+                    return ((int) $m[1]) * 3600;
+                }
+                if (preg_match('/(\d+)\s*(menit|mnt|min|m)\b/i', $dur, $m)) {
+                    return ((int) $m[1]) * 60;
+                }
+                return null;
+            };
+
+            $items = $vouchers->map(function (Voucher $v) use ($onlineMap, $lastMap, $firstStartMap, $tz, $formatDuration, $parseDurationSeconds) {
+                $uKey = strtolower(trim((string) ($v->username ?: $v->code)));
+                $cKey = strtolower(trim((string) $v->code));
+                $activeSession = $onlineMap[$uKey] ?? $onlineMap[$cKey] ?? null;
+                $lastSession = $lastMap[$uKey] ?? $lastMap[$cKey] ?? null;
+                $firstStart = $firstStartMap[$uKey] ?? $firstStartMap[$cKey] ?? null;
+
+                $isOnline = !is_null($activeSession);
+                $usedAtRaw = $firstStart ?: ($v->used_at ? $v->used_at->toDateTimeString() : null);
+                $usedAtCarbon = $usedAtRaw ? Carbon::parse($usedAtRaw, $tz)->timezone($tz) : null;
+
+                $durLabel = (string) ($v->profile?->duration ?? '-');
+                $durSec = $parseDurationSeconds($durLabel);
+                $expiresAtCarbon = ($usedAtCarbon && $durSec) ? $usedAtCarbon->copy()->addSeconds($durSec) : null;
+
+                $effectiveStatus = strtolower((string) ($v->status ?? 'available'));
+                if ($isOnline) {
+                    $effectiveStatus = 'online';
+                } elseif ($expiresAtCarbon && $expiresAtCarbon->isPast() && $effectiveStatus !== 'available') {
+                    $effectiveStatus = 'expired';
+                }
+
+                $sessionRef = $activeSession ?: $lastSession;
+                $uptimeSec = null;
+                if ($activeSession && !empty($activeSession->acctstarttime)) {
+                    $uptimeSec = max(0, Carbon::now($tz)->timestamp - Carbon::parse($activeSession->acctstarttime, $tz)->timestamp);
+                } elseif ($lastSession && !empty($lastSession->acctsessiontime)) {
+                    $uptimeSec = (int) $lastSession->acctsessiontime;
+                }
+
+                $ownerName = $v->reseller?->outlet_name
+                    ?: ($v->reseller?->user?->name
+                        ?? $v->reseller?->customer?->name
+                        ?? ($v->customer?->name ? ('Pelanggan: ' . $v->customer->name) : 'Kantor Pusat'));
+
+                $expiresLabel = '-';
+                if (\App\Models\VoucherProfile::isUnlimitedDuration($durLabel)) {
+                    $expiresLabel = 'Unlimited';
+                } elseif (stripos($durLabel, 'pelanggan') !== false) {
+                    $expiresLabel = 'Mengikuti Pelanggan';
+                } elseif ($expiresAtCarbon) {
+                    $expiresLabel = $expiresAtCarbon->translatedFormat('d M Y, H:i') . ' WIB';
+                } elseif ($effectiveStatus === 'available') {
+                    $expiresLabel = 'Belum diaktifkan';
+                }
+
+                $lastSeenLabel = '-';
+                if ($isOnline && !empty($activeSession->acctstarttime)) {
+                    $lastSeenLabel = 'Login ' . Carbon::parse($activeSession->acctstarttime, $tz)->timezone($tz)->translatedFormat('d M Y, H:i') . ' WIB';
+                } elseif ($lastSession && !empty($lastSession->acctstoptime)) {
+                    $lastSeenLabel = Carbon::parse($lastSession->acctstoptime, $tz)->timezone($tz)->translatedFormat('d M Y, H:i') . ' WIB';
+                }
+
+                return [
+                    'id' => $v->id,
+                    'type' => 'voucher',
+                    'code' => (string) $v->code,
+                    'username' => (string) ($v->username ?: $v->code),
+                    'password' => (string) ($v->password ?: $v->code),
+                    'status' => $effectiveStatus,
+                    'raw_status' => (string) ($v->status ?? 'available'),
+                    'is_free' => (bool) ($v->is_free || $v->profile?->is_customer_free),
+                    'profile_name' => (string) ($v->profile?->name ?? 'Hotspot Reguler'),
+                    'duration' => $durLabel,
+                    'limit_rate' => (string) ($v->profile?->limit_rate ?: '-'),
+                    'shared_users' => (int) ($v->profile?->shared_users ?? 1),
+                    'owner_name' => (string) $ownerName,
+                    'buyer_name' => (string) ($v->buyer_name ?: ($v->customer?->name ?? '-')),
+                    'buyer_phone' => (string) ($v->buyer_phone ?: ($v->customer?->phone ?? '-')),
+                    'used_at_label' => $usedAtCarbon ? ($usedAtCarbon->translatedFormat('d M Y, H:i') . ' WIB') : 'Belum dipakai',
+                    'expires_at_label' => $expiresLabel,
+                    'is_online' => $isOnline,
+                    'ip_address' => (string) ($sessionRef?->framedipaddress ?: '-'),
+                    'mac_address' => (string) ($sessionRef?->callingstationid ?: '-'),
+                    'nas_ip' => (string) ($sessionRef?->nasipaddress ?: '-'),
+                    'uptime_label' => $formatDuration($uptimeSec),
+                    'last_seen_label' => $lastSeenLabel,
+                    'disconnect_cause' => $isOnline ? 'Sesi Aktif' : (string) ($lastSession?->acctterminatecause ?: ($effectiveStatus === 'available' ? 'Belum pernah login' : 'Offline')),
+                    'download_mb' => $sessionRef ? round(((float) ($sessionRef->acctoutputoctets ?? 0)) / 1048576, 1) : 0,
+                    'upload_mb' => $sessionRef ? round(((float) ($sessionRef->acctinputoctets ?? 0)) / 1048576, 1) : 0,
+                ];
+            })->values();
+
+            return response()->json([
+                'success' => true,
+                'mode' => 'voucher',
+                'count' => $items->count(),
+                'items' => $items,
+            ]);
+        }
+
+        // ── MODE 2: PELANGGAN / PPPoE ─────────────────────────────────────────
+        $areaId = $request->input('area_id', 'all');
+
+        $customerQuery = Customer::query()
+            ->with([
+                'package:id,name,speed_mbps',
+                'areaModel:id,name',
+                'ont:id,customer_id,odp_id,port_number,serial_number,rx_power,access_mode,pppoe_user,hotspot_user',
+                'ont.odp:id,name',
+            ]);
+
+        $canViewAllAreas = $user && (
+            (method_exists($user, 'hasRole') && ($user->hasRole('admin') || $user->hasRole('super admin')))
+            || in_array($userRole, ['admin', 'super admin'], true)
+            || (method_exists($user, 'can') && ($user->can('dashboard_view_all') || $user->can('customers_all_view_all')))
+        );
+
+        $userAccessibleAreaIds = ($user && method_exists($user, 'getAccessibleAreaIds')) ? $user->getAccessibleAreaIds() : [];
+        if (!$canViewAllAreas) {
+            if (count($userAccessibleAreaIds) > 0) {
+                $customerQuery->whereIn('area_id', $userAccessibleAreaIds);
+            } else {
+                $customerQuery->whereRaw('1 = 0');
+            }
+        }
+
+        if (is_numeric($areaId) && (int) $areaId > 0) {
+            $customerQuery->where('area_id', (int) $areaId);
+        }
+
+        $customerQuery->where(function ($sub) use ($query) {
+            $sub->where('name', 'like', "%{$query}%")
+                ->orWhere('customer_code', 'like', "%{$query}%")
+                ->orWhere('phone', 'like', "%{$query}%")
+                ->orWhere('address', 'like', "%{$query}%")
+                ->orWhereHas('ont', function ($oq) use ($query) {
+                    $oq->where('pppoe_user', 'like', "%{$query}%")
+                        ->orWhere('hotspot_user', 'like', "%{$query}%")
+                        ->orWhere('serial_number', 'like', "%{$query}%");
+                });
+        });
+
+        $customers = $customerQuery
+            ->orderByRaw("CASE
+                WHEN customer_code = ? THEN 1
+                WHEN name LIKE ? THEN 2
+                WHEN customer_code LIKE ? THEN 3
+                ELSE 4
+            END", [$query, "{$query}%", "{$query}%"])
+            ->limit(10)
+            ->get();
+
+        $custIds = $customers->pluck('id')->all();
+        $unpaidCounts = [];
+        if (!empty($custIds)) {
+            $unpaidRows = Invoice::whereIn('customer_id', $custIds)
+                ->whereIn('status', ['unpaid', 'overdue', 'partial'])
+                ->selectRaw('customer_id, COUNT(*) as cnt')
+                ->groupBy('customer_id')
+                ->get();
+            foreach ($unpaidRows as $ur) {
+                $unpaidCounts[(int) $ur->customer_id] = (int) $ur->cnt;
+            }
+        }
+
+        $radUsernames = [];
+        foreach ($customers as $c) {
+            foreach ([$c->ont?->pppoe_user, $c->ont?->hotspot_user, $c->customer_code] as $cand) {
+                $clean = trim((string) $cand);
+                if ($clean !== '') {
+                    $radUsernames[] = $clean;
+                }
+            }
+        }
+        $radUsernames = array_values(array_unique($radUsernames));
+
+        $onlineMap = [];
+        $lastMap = [];
+        if (!empty($radUsernames) && class_exists(RadAcct::class)) {
+            try {
+                $onlineRows = RadAcct::online()
+                    ->whereIn('username', $radUsernames)
+                    ->orderByDesc('acctstarttime')
+                    ->get(['username', 'acctstarttime', 'framedipaddress', 'callingstationid', 'nasipaddress', 'acctsessiontime', 'acctinputoctets', 'acctoutputoctets']);
+                foreach ($onlineRows as $row) {
+                    $k = strtolower(trim((string) $row->username));
+                    if (!isset($onlineMap[$k])) {
+                        $onlineMap[$k] = $row;
+                    }
+                }
+
+                $lastRows = RadAcct::whereIn('username', $radUsernames)
+                    ->whereNotNull('acctstoptime')
+                    ->orderByDesc('acctstoptime')
+                    ->get(['username', 'acctstoptime', 'framedipaddress', 'callingstationid', 'nasipaddress', 'acctsessiontime', 'acctterminatecause', 'acctinputoctets', 'acctoutputoctets']);
+                foreach ($lastRows as $row) {
+                    $k = strtolower(trim((string) $row->username));
+                    if (!isset($lastMap[$k])) {
+                        $lastMap[$k] = $row;
+                    }
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Dashboard quickLookup customer radacct skipped: ' . $e->getMessage());
+            }
+        }
+
+        $items = $customers->map(function (Customer $c) use ($onlineMap, $lastMap, $unpaidCounts, $tz, $formatDuration) {
+            $keys = array_filter([
+                strtolower(trim((string) ($c->ont?->pppoe_user ?? ''))),
+                strtolower(trim((string) ($c->ont?->hotspot_user ?? ''))),
+                strtolower(trim((string) ($c->customer_code ?? ''))),
+            ]);
+
+            $activeSession = null;
+            $lastSession = null;
+            foreach ($keys as $k) {
+                if (!$activeSession && isset($onlineMap[$k])) {
+                    $activeSession = $onlineMap[$k];
+                }
+                if (!$lastSession && isset($lastMap[$k])) {
+                    $lastSession = $lastMap[$k];
+                }
+            }
+
+            $isOnline = !is_null($activeSession);
+            $sessionRef = $activeSession ?: $lastSession;
+
+            $uptimeSec = null;
+            if ($activeSession && !empty($activeSession->acctstarttime)) {
+                $uptimeSec = max(0, Carbon::now($tz)->timestamp - Carbon::parse($activeSession->acctstarttime, $tz)->timestamp);
+            } elseif ($lastSession && !empty($lastSession->acctsessiontime)) {
+                $uptimeSec = (int) $lastSession->acctsessiontime;
+            }
+
+            $lastSeenLabel = '-';
+            if ($isOnline && !empty($activeSession->acctstarttime)) {
+                $lastSeenLabel = 'Online sejak ' . Carbon::parse($activeSession->acctstarttime, $tz)->timezone($tz)->translatedFormat('d M Y, H:i') . ' WIB';
+            } elseif ($lastSession && !empty($lastSession->acctstoptime)) {
+                $lastSeenLabel = 'Putus ' . Carbon::parse($lastSession->acctstoptime, $tz)->timezone($tz)->translatedFormat('d M Y, H:i') . ' WIB';
+            }
+
+            $waNumber = preg_replace('/[^0-9]/', '', (string) ($c->phone ?? ''));
+            if (\Illuminate\Support\Str::startsWith($waNumber, '0')) {
+                $waNumber = '62' . substr($waNumber, 1);
+            }
+
+            $pppoeUser = trim((string) ($c->ont?->pppoe_user ?? ''));
+            $hotspotUser = trim((string) ($c->ont?->hotspot_user ?? ''));
+            $accessMode = $c->ont?->access_mode
+                ? strtoupper((string) $c->ont->access_mode)
+                : ($pppoeUser !== '' ? 'PPPOE' : ($hotspotUser !== '' ? 'HOTSPOT' : '-'));
+
+            return [
+                'id' => $c->id,
+                'type' => 'customer',
+                'customer_code' => (string) ($c->customer_code ?: '-'),
+                'name' => (string) $c->name,
+                'initial' => strtoupper(mb_substr((string) $c->name, 0, 1)),
+                'phone' => (string) ($c->phone ?: '-'),
+                'wa_url' => $waNumber ? "https://wa.me/{$waNumber}" : null,
+                'address' => (string) ($c->address ?: '-'),
+                'status' => (string) ($c->status ?? '-'),
+                'service_status' => (string) ($c->service_status ?? 'active'),
+                'area_name' => (string) ($c->areaModel?->name ?? $c->area ?? '-'),
+                'package_name' => (string) ($c->package?->name ?? '-'),
+                'speed_mbps' => $c->package?->speed_mbps ? ($c->package->speed_mbps . ' Mbps') : null,
+                'access_mode' => $accessMode,
+                'pppoe_user' => $pppoeUser ?: ($hotspotUser ?: '-'),
+                'ont_sn' => (string) ($c->ont?->serial_number ?: '-'),
+                'rx_power' => $c->ont?->rx_power !== null && $c->ont?->rx_power !== '' ? (string) $c->ont->rx_power : null,
+                'odp_name' => (string) ($c->ont?->odp?->name ?: '-'),
+                'port_number' => $c->ont?->port_number ? ('Port ' . $c->ont->port_number) : null,
+                'activation_date' => $c->activation_date ? Carbon::parse($c->activation_date)->translatedFormat('d M Y') : '-',
+                'unpaid_count' => $unpaidCounts[(int) $c->id] ?? 0,
+                'is_online' => $isOnline,
+                'ip_address' => (string) ($sessionRef?->framedipaddress ?: '-'),
+                'mac_address' => (string) ($sessionRef?->callingstationid ?: '-'),
+                'nas_ip' => (string) ($sessionRef?->nasipaddress ?: '-'),
+                'uptime_label' => $formatDuration($uptimeSec),
+                'last_seen_label' => $lastSeenLabel,
+                'disconnect_cause' => $isOnline ? 'Koneksi Aktif' : (string) ($lastSession?->acctterminatecause ?: 'Tidak ada sesi aktif'),
+                'download_mb' => $sessionRef ? round(((float) ($sessionRef->acctoutputoctets ?? 0)) / 1048576, 1) : 0,
+                'upload_mb' => $sessionRef ? round(((float) ($sessionRef->acctinputoctets ?? 0)) / 1048576, 1) : 0,
+                'detail_url' => '/customers/' . $c->id,
+            ];
+        })->values();
+
+        return response()->json([
+            'success' => true,
+            'mode' => 'customer',
+            'count' => $items->count(),
+            'items' => $items,
+        ]);
+    }
+
+    /**
      * Format satu item sesi koneksi (Carbon WIB + diffForHumans + WhatsApp URL) HANYA untuk baris yang tampil.
      */
     private function formatRealtimeFeedItem(array $item): array
