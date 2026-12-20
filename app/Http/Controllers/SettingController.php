@@ -10,11 +10,6 @@ use Illuminate\Support\Facades\Storage;
 class SettingController extends Controller
 {
     public const VALID_THEMES = [
-        'obsidian-cyber',
-        'matrix-noc',
-        'royal-purple',
-        'carbon-amber',
-        'stealth-crimson',
         'midnight-cobalt',
         'arctic-clean',
         'azure-ocean',
@@ -24,11 +19,22 @@ class SettingController extends Controller
         'slate-platinum',
     ];
 
+    public const LEGACY_REMOVED_DARK_THEMES = [
+        'obsidian-cyber',
+        'matrix-noc',
+        'royal-purple',
+        'carbon-amber',
+        'stealth-crimson',
+    ];
+
     public const DEFAULT_THEME = 'arctic-clean';
 
     public static function resolveAppTheme(): string
     {
         $saved = (string) Setting::get('app_theme', self::DEFAULT_THEME);
+        if (in_array($saved, self::LEGACY_REMOVED_DARK_THEMES, true)) {
+            return 'midnight-cobalt';
+        }
         return in_array($saved, self::VALID_THEMES, true) ? $saved : self::DEFAULT_THEME;
     }
 

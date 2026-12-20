@@ -3,108 +3,16 @@ import { computed, ref } from 'vue';
 export const THEME_STORAGE_KEY = 'apm_ui_theme';
 export const FALLBACK_THEME_ID = 'arctic-clean';
 
+export const LEGACY_REMOVED_DARK_THEME_IDS = [
+    'obsidian-cyber',
+    'matrix-noc',
+    'royal-purple',
+    'carbon-amber',
+    'stealth-crimson',
+];
+
 export const AVAILABLE_THEMES = [
-    // ── 6 MODE GELAP ──────────────────────────────────────────────────────
-    {
-        id: 'obsidian-cyber',
-        name: 'Obsidian Cyber',
-        mode: 'dark',
-        modeLabel: 'Gelap',
-        description: 'Default klasik NOC cyan elektrik',
-        preview: {
-            canvas: '#050a14',
-            sidebar: '#0a1222',
-            topbar: '#0c1629',
-            card: '#0e192e',
-            border: '#1a2f4d',
-            accent: '#06b6d4',
-            accent2: '#38bdf8',
-            pill1: '#06b6d4',
-            pill2: '#475569',
-            pill3: '#334155',
-            text: '#f1f7ff',
-        },
-    },
-    {
-        id: 'matrix-noc',
-        name: 'Matrix NOC',
-        mode: 'dark',
-        modeLabel: 'Gelap',
-        description: 'Hijau emerald tajam ala ruang NOC',
-        preview: {
-            canvas: '#04100a',
-            sidebar: '#071b12',
-            topbar: '#092217',
-            card: '#0b2519',
-            border: '#164530',
-            accent: '#10b981',
-            accent2: '#34d399',
-            pill1: '#10b981',
-            pill2: '#2d6a4f',
-            pill3: '#1f4e3a',
-            text: '#ecfdf5',
-        },
-    },
-    {
-        id: 'royal-purple',
-        name: 'Royal Purple',
-        mode: 'dark',
-        modeLabel: 'Gelap',
-        description: 'Ungu midnight & aksen emas mewah',
-        preview: {
-            canvas: '#0c0618',
-            sidebar: '#150c29',
-            topbar: '#190f30',
-            card: '#1d1238',
-            border: '#3b2469',
-            accent: '#a855f7',
-            accent2: '#f59e0b',
-            pill1: '#c084fc',
-            pill2: '#ca8a04',
-            pill3: '#4c3575',
-            text: '#f8f5ff',
-        },
-    },
-    {
-        id: 'carbon-amber',
-        name: 'Carbon Amber',
-        mode: 'dark',
-        modeLabel: 'Gelap',
-        description: 'Hangat & nyaman untuk shift malam',
-        preview: {
-            canvas: '#100c08',
-            sidebar: '#1a140e',
-            topbar: '#201810',
-            card: '#241b12',
-            border: '#453421',
-            accent: '#f59e0b',
-            accent2: '#fb923c',
-            pill1: '#f59e0b',
-            pill2: '#785a37',
-            pill3: '#523e27',
-            text: '#fef7ec',
-        },
-    },
-    {
-        id: 'stealth-crimson',
-        name: 'Stealth Crimson',
-        mode: 'dark',
-        modeLabel: 'Gelap',
-        description: 'Kontras taktis merah ruby gelap',
-        preview: {
-            canvas: '#120609',
-            sidebar: '#1d0b10',
-            topbar: '#240e14',
-            card: '#281017',
-            border: '#52202d',
-            accent: '#f43f5e',
-            accent2: '#fb7185',
-            pill1: '#f43f5e',
-            pill2: '#7f3548',
-            pill3: '#572432',
-            text: '#fff1f4',
-        },
-    },
+    // ── 1 MODE GELAP ──────────────────────────────────────────────────────
     {
         id: 'midnight-cobalt',
         name: 'Midnight Cobalt',
@@ -322,7 +230,15 @@ export function initTheme(serverDefaultTheme = null) {
 
         try {
             const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-            personalThemeOverride.value = isValidThemeId(saved) ? saved : null;
+            if (saved && LEGACY_REMOVED_DARK_THEME_IDS.includes(saved)) {
+                window.localStorage.setItem(THEME_STORAGE_KEY, 'midnight-cobalt');
+                personalThemeOverride.value = 'midnight-cobalt';
+            } else {
+                personalThemeOverride.value = isValidThemeId(saved) ? saved : null;
+                if (saved && !isValidThemeId(saved)) {
+                    window.localStorage.removeItem(THEME_STORAGE_KEY);
+                }
+            }
         } catch {
             personalThemeOverride.value = null;
         }
@@ -397,7 +313,7 @@ export function resetToCompanyDefault() {
 }
 
 export function toggleTheme() {
-    const nextId = isDarkMode.value ? 'arctic-clean' : 'obsidian-cyber';
+    const nextId = isDarkMode.value ? 'arctic-clean' : 'midnight-cobalt';
     setTheme(nextId, { persist: true });
 }
 

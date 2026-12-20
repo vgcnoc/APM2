@@ -30,13 +30,17 @@
         (function() {
             try {
                 var validThemes = [
-                    'obsidian-cyber', 'matrix-noc', 'royal-purple', 'carbon-amber', 'stealth-crimson', 'midnight-cobalt',
+                    'midnight-cobalt',
                     'arctic-clean', 'azure-ocean', 'ivory-executive', 'emerald-breeze', 'lavender-mist', 'slate-platinum'
                 ];
                 var darkThemes = [
-                    'obsidian-cyber', 'matrix-noc', 'royal-purple', 'carbon-amber', 'stealth-crimson', 'midnight-cobalt'
+                    'midnight-cobalt'
+                ];
+                var legacyRemovedDarkThemes = [
+                    'obsidian-cyber', 'matrix-noc', 'royal-purple', 'carbon-amber', 'stealth-crimson'
                 ];
                 var serverDefault = @json($defaultTheme);
+                if (legacyRemovedDarkThemes.indexOf(serverDefault) !== -1) serverDefault = 'midnight-cobalt';
                 if (validThemes.indexOf(serverDefault) === -1) serverDefault = 'arctic-clean';
                 window.__APP_DEFAULT_THEME__ = serverDefault;
 
@@ -45,6 +49,10 @@
                 localStorage.removeItem('apm_bg_pattern');
 
                 var saved = localStorage.getItem('apm_ui_theme');
+                if (saved && legacyRemovedDarkThemes.indexOf(saved) !== -1) {
+                    saved = 'midnight-cobalt';
+                    localStorage.setItem('apm_ui_theme', saved);
+                }
                 var active = (saved && validThemes.indexOf(saved) !== -1) ? saved : serverDefault;
                 var isDark = darkThemes.indexOf(active) !== -1;
 

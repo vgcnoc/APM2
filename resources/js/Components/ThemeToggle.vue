@@ -160,7 +160,7 @@ onBeforeUnmount(() => {
                         <p class="text-[10px] font-extrabold uppercase tracking-wider mb-1.5 px-0.5" :style="{ color: 'var(--ws-muted)' }">
                             🌙 Mode Gelap ({{ darkThemes.length }})
                         </p>
-                        <div class="grid grid-cols-2 gap-1.5">
+                        <div class="grid gap-1.5" :class="darkThemes.length === 1 ? 'grid-cols-1' : 'grid-cols-2'">
                             <button
                                 v-for="t in darkThemes"
                                 :key="t.id"
