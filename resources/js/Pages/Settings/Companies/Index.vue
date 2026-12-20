@@ -351,6 +351,12 @@
 
                     <!-- Modal Body / Tabs -->
                     <form @submit.prevent="submitCreateCompany" class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                        <div v-if="activeModalErrors.length > 0" class="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs space-y-1">
+                            <p class="font-extrabold flex items-center gap-1.5">⚠️ Gagal menyimpan data mitra:</p>
+                            <ul class="list-disc pl-4 space-y-0.5 font-medium">
+                                <li v-for="(err, eIdx) in activeModalErrors" :key="eIdx">{{ err }}</li>
+                            </ul>
+                        </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Nama Perusahaan / Mitra *</label>
@@ -419,7 +425,7 @@
                                 </div>
                                 <div>
                                     <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Tarif PPN (%)</label>
-                                    <input v-model="createForm.tax_ppn" type="number" min="0" max="100" class="input-text w-full text-xs" />
+                                    <input v-model="createForm.tax_ppn" type="number" step="0.01" min="0" max="100" class="input-text w-full text-xs" />
                                 </div>
                             </div>
                         </div>
@@ -522,7 +528,7 @@
                                     class="flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer"
                                     :class="createForm.allowed_modules.includes(mod.id) ? 'bg-indigo-50/70 border-indigo-300 dark:bg-indigo-950/40' : 'bg-gray-50 dark:bg-gray-700/50 border-gray-200 dark:border-gray-700'"
                                 >
-                                    <input type="checkbox" :value="mod.id" v-model="createForm.allowed_modules" class="rounded mt-0.5 text-indigo-600 focus:ring-indigo-500" />
+                                    <input type="checkbox" :value="mod.id" v-model="createForm.allowed_modules" @change="syncDependentFeatures(createForm)" class="rounded mt-0.5 text-indigo-600 focus:ring-indigo-500" />
                                     <div>
                                         <p class="text-xs font-bold text-gray-900 dark:text-white">{{ mod.name }}</p>
                                         <p class="text-[10px] text-slate-600 dark:text-slate-300 font-medium leading-tight">{{ mod.desc }}</p>
@@ -531,20 +537,26 @@
                             </div>
                         </div>
 
-                        <!-- Saklar Fitur & Alur Kerja Granular -->
+                        <!-- Saklar Fitur & Alur Kerja Granular (Create) -->
                         <div class="p-4 rounded-2xl bg-slate-50/80 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 space-y-2.5">
-                            <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">⚙️ Fleksibilitas Alur Kerja & Biaya Mitra:</label>
+                            <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">⚙️ Fleksibilitas Alur Kerja &amp; Dashboard Mitra:</label>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <label
                                     v-for="feat in available_features"
                                     :key="feat.key"
-                                    class="flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer"
-                                    :class="createForm.features[feat.key] ? 'bg-emerald-50/60 border-emerald-300 dark:bg-emerald-950/30' : 'bg-white dark:bg-gray-700/40 border-gray-200 dark:border-gray-600'"
+                                    class="flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors"
+                                    :class="[
+                                        isFeatureLockedByModule(createForm, feat.key) ? 'opacity-55 cursor-not-allowed bg-slate-100 dark:bg-gray-800 border-slate-200 dark:border-gray-700' : 'cursor-pointer',
+                                        !isFeatureLockedByModule(createForm, feat.key) && createForm.features[feat.key] ? 'bg-emerald-50/60 border-emerald-300 dark:bg-emerald-950/30' : (!isFeatureLockedByModule(createForm, feat.key) ? 'bg-white dark:bg-gray-700/40 border-gray-200 dark:border-gray-600' : '')
+                                    ]"
                                 >
-                                    <input type="checkbox" v-model="createForm.features[feat.key]" class="rounded mt-0.5 text-emerald-600 focus:ring-emerald-500" />
+                                    <input type="checkbox" :disabled="isFeatureLockedByModule(createForm, feat.key)" v-model="createForm.features[feat.key]" class="rounded mt-0.5 text-emerald-600 focus:ring-emerald-500" />
                                     <div>
                                         <p class="text-xs font-bold text-gray-900 dark:text-white">{{ feat.label }}</p>
                                         <p class="text-[10px] text-slate-600 dark:text-slate-300 font-medium leading-tight">{{ feat.desc }}</p>
+                                        <p v-if="isFeatureLockedByModule(createForm, feat.key)" class="text-[10px] font-bold text-amber-700 dark:text-amber-300 mt-1">
+                                            🔒 Membutuhkan modul "{{ getRequiredModuleName(feat.key) }}" aktif
+                                        </p>
                                     </div>
                                 </label>
                             </div>
@@ -580,6 +592,12 @@
 
                     <!-- Modal Body -->
                     <form @submit.prevent="submitEditCompany" class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                        <div v-if="activeModalErrors.length > 0" class="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs space-y-1">
+                            <p class="font-extrabold flex items-center gap-1.5">⚠️ Gagal menyimpan perubahan:</p>
+                            <ul class="list-disc pl-4 space-y-0.5 font-medium">
+                                <li v-for="(err, eIdx) in activeModalErrors" :key="eIdx">{{ err }}</li>
+                            </ul>
+                        </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Nama Perusahaan *</label>
@@ -739,7 +757,7 @@
                                 </div>
                                 <div>
                                     <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Tarif PPN (%)</label>
-                                    <input v-model="editForm.tax_ppn" type="number" min="0" max="100" class="input-text w-full text-xs" />
+                                    <input v-model="editForm.tax_ppn" type="number" step="0.01" min="0" max="100" class="input-text w-full text-xs" />
                                 </div>
                             </div>
                         </div>
@@ -773,7 +791,7 @@
                                         class="flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer"
                                         :class="editForm.allowed_modules.includes(mod.id) ? 'bg-indigo-50/70 border-indigo-300 dark:bg-indigo-950/40' : 'bg-gray-50 dark:bg-gray-700/50 border-gray-200 dark:border-gray-700'"
                                     >
-                                        <input type="checkbox" :value="mod.id" v-model="editForm.allowed_modules" class="rounded mt-0.5 text-indigo-600 focus:ring-indigo-500" />
+                                        <input type="checkbox" :value="mod.id" v-model="editForm.allowed_modules" @change="syncDependentFeatures(editForm)" class="rounded mt-0.5 text-indigo-600 focus:ring-indigo-500" />
                                         <div>
                                             <p class="text-xs font-bold text-gray-900 dark:text-white">{{ mod.name }}</p>
                                             <p class="text-[10px] text-slate-600 dark:text-slate-300 font-medium leading-tight">{{ mod.desc }}</p>
@@ -801,14 +819,17 @@
                                         :key="feat.key"
                                         class="flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors"
                                         :class="[
-                                            (is_holding_super_admin || can_self_manage_features) ? 'cursor-pointer' : 'opacity-65 cursor-not-allowed',
-                                            editForm.features[feat.key] ? 'bg-emerald-50/60 border-emerald-300 dark:bg-emerald-950/30' : 'bg-white dark:bg-gray-700/40 border-gray-200 dark:border-gray-600'
+                                            (!is_holding_super_admin && !can_self_manage_features) || isFeatureLockedByModule(editForm, feat.key) ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer',
+                                            !isFeatureLockedByModule(editForm, feat.key) && editForm.features[feat.key] ? 'bg-emerald-50/60 border-emerald-300 dark:bg-emerald-950/30' : 'bg-white dark:bg-gray-700/40 border-gray-200 dark:border-gray-600'
                                         ]"
                                     >
-                                        <input type="checkbox" :disabled="!is_holding_super_admin && !can_self_manage_features" v-model="editForm.features[feat.key]" class="rounded mt-0.5 text-emerald-600 focus:ring-emerald-500" />
+                                        <input type="checkbox" :disabled="(!is_holding_super_admin && !can_self_manage_features) || isFeatureLockedByModule(editForm, feat.key)" v-model="editForm.features[feat.key]" class="rounded mt-0.5 text-emerald-600 focus:ring-emerald-500" />
                                         <div>
                                             <p class="text-xs font-bold text-gray-900 dark:text-white">{{ feat.label }}</p>
                                             <p class="text-[10px] text-slate-600 dark:text-slate-300 font-medium leading-tight">{{ feat.desc }}</p>
+                                            <p v-if="isFeatureLockedByModule(editForm, feat.key)" class="text-[10px] font-bold text-amber-700 dark:text-amber-300 mt-1">
+                                                🔒 Membutuhkan modul "{{ getRequiredModuleName(feat.key) }}" aktif
+                                            </p>
                                         </div>
                                     </label>
                                 </div>
@@ -830,8 +851,46 @@
 
 <script setup>
 import { ref, computed } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+
+const page = usePage();
+const clientValidationErrors = ref([]);
+
+const activeModalErrors = computed(() => {
+    const serverErrs = Object.values(page.props?.errors || {}).flat().filter(Boolean);
+    return [...clientValidationErrors.value, ...serverErrs];
+});
+
+const FEATURE_MODULE_REQUIREMENTS = {
+    material_tracking_enabled: 'materials',
+    ftth_required: 'network',
+    dashboard_ftth_enabled: 'network',
+    dashboard_vouchers_enabled: 'vouchers',
+    dashboard_tickets_enabled: 'tickets',
+    dashboard_finance_enabled: 'billing',
+    dashboard_attendance_enabled: 'attendance',
+};
+
+function isFeatureLockedByModule(targetForm, featureKey) {
+    const reqMod = FEATURE_MODULE_REQUIREMENTS[featureKey];
+    if (!reqMod) return false;
+    return !(targetForm?.allowed_modules || []).includes(reqMod);
+}
+
+function getRequiredModuleName(featureKey) {
+    const reqMod = FEATURE_MODULE_REQUIREMENTS[featureKey];
+    return reqMod ? getModuleName(reqMod) : '';
+}
+
+function syncDependentFeatures(targetForm) {
+    if (!targetForm || !targetForm.features) return;
+    Object.entries(FEATURE_MODULE_REQUIREMENTS).forEach(([featKey, modKey]) => {
+        if (!(targetForm.allowed_modules || []).includes(modKey)) {
+            targetForm.features[featKey] = false;
+        }
+    });
+}
 
 const props = defineProps({
     companies: { type: Array, default: () => [] },
@@ -887,6 +946,7 @@ function applyPreset(targetForm, preset) {
     targetForm.features = buildDefaultFeatures(preset.features || {});
     if (preset.pg_mode) targetForm.pg_mode = preset.pg_mode;
     if (preset.bank_mode) targetForm.bank_mode = preset.bank_mode;
+    syncDependentFeatures(targetForm);
 }
 
 // ── CREATE FORM ──
@@ -918,6 +978,7 @@ const createForm = ref({
 });
 
 function openCreateModal() {
+    clientValidationErrors.value = [];
     createForm.value = {
         name: '',
         code: '',
@@ -947,10 +1008,54 @@ function openCreateModal() {
     showCreateModal.value = true;
 }
 
+function prepareAndValidateFinancialPayload(targetForm, isHolding = false) {
+    const errs = [];
+    if (Array.isArray(targetForm.payment_banks)) {
+        targetForm.payment_banks = targetForm.payment_banks
+            .map(b => ({
+                bank_name: String(b?.bank_name || '').trim(),
+                account_number: String(b?.account_number || '').trim(),
+                account_name: String(b?.account_name || '').trim(),
+            }))
+            .filter(b => b.bank_name !== '' || b.account_number !== '' || b.account_name !== '');
+    } else {
+        targetForm.payment_banks = [];
+    }
+
+    if (!isHolding && targetForm.bank_mode === 'custom') {
+        if (targetForm.payment_banks.length === 0) {
+            errs.push('Jika memilih Rekening Bank Mandiri Mitra, wajib menambahkan minimal 1 rekening bank.');
+        } else {
+            const incomplete = targetForm.payment_banks.some(b => !b.bank_name || !b.account_number || !b.account_name);
+            if (incomplete) {
+                errs.push('Semua kolom rekening bank (Nama Bank, No. Rekening, dan Atas Nama) wajib dilengkapi.');
+            }
+        }
+    }
+
+    if (!isHolding && targetForm.pg_mode === 'custom') {
+        if (!targetForm.pg_provider || targetForm.pg_provider === 'none') {
+            errs.push('Pilih Provider Payment Gateway untuk mode Mandiri.');
+        }
+        if (!String(targetForm.pg_api_key || '').trim()) {
+            errs.push('API Key / Server Key wajib diisi untuk Payment Gateway Mandiri.');
+        }
+    }
+
+    syncDependentFeatures(targetForm);
+    clientValidationErrors.value = errs;
+    return errs.length === 0;
+}
+
 function submitCreateCompany() {
+    if (!prepareAndValidateFinancialPayload(createForm.value, false)) {
+        return;
+    }
     isSubmitting.value = true;
     router.post('/settings/companies', createForm.value, {
+        preserveScroll: true,
         onSuccess: () => {
+            clientValidationErrors.value = [];
             showCreateModal.value = false;
         },
         onFinish: () => {
@@ -987,6 +1092,7 @@ const editForm = ref({
 });
 
 function openEditModal(company) {
+    clientValidationErrors.value = [];
     selectedEditCompany.value = company;
     let rawMods = Array.isArray(company.allowed_modules) ? [...company.allowed_modules] : ['billing', 'customers', 'tickets'];
     // Normalisasi legacy module keys (invoices -> billing, hapus monitoring)
@@ -1018,6 +1124,7 @@ function openEditModal(company) {
         pg_private_key: company.pg_private_key || '',
         pg_callback_token: company.pg_callback_token || '',
     };
+    syncDependentFeatures(editForm.value);
     showEditModal.value = true;
 }
 
@@ -1037,9 +1144,15 @@ function removeBankRowFrom(targetForm, idx) {
 }
 
 function submitEditCompany() {
+    const isHolding = Boolean(selectedEditCompany.value?.is_holding);
+    if (!prepareAndValidateFinancialPayload(editForm.value, isHolding)) {
+        return;
+    }
     isSubmitting.value = true;
     router.post(`/settings/companies/${editForm.value.id}/update`, editForm.value, {
+        preserveScroll: true,
         onSuccess: () => {
+            clientValidationErrors.value = [];
             showEditModal.value = false;
         },
         onFinish: () => {

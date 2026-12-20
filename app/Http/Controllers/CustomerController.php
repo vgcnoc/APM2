@@ -2952,9 +2952,9 @@ class CustomerController extends Controller
             'stats' => $stats,
             'filters' => array_merge(['tab' => $currentTab ?: ''], $request->only(['search', 'tab', 'date_from', 'date_to', 'area', 'area_id', 'technician_id'])),
             'taxSettings' => fn () => [
-                'tax_ppn' => \App\Models\Setting::get('tax_ppn', '0'),
-                'tax_bhp' => \App\Models\Setting::get('tax_bhp', '0'),
-                'tax_uso' => \App\Models\Setting::get('tax_uso', '0'),
+                'tax_ppn' => \App\Models\Setting::forActiveCompany('tax_ppn', '0'),
+                'tax_bhp' => \App\Models\Setting::forActiveCompany('tax_bhp', '0'),
+                'tax_uso' => \App\Models\Setting::forActiveCompany('tax_uso', '0'),
             ],
         ]);
     }
@@ -3092,18 +3092,18 @@ class CustomerController extends Controller
             'areas' => fn () => DataScopeService::getScopedAreaNames($request->user(), 'customers_all'),
             'filters' => array_merge(['tab' => $currentTab], $request->only(['search', 'tab', 'date', 'area', 'date_from', 'date_to'])),
             'taxSettings' => fn () => [
-                'tax_ppn' => \App\Models\Setting::get('tax_ppn', '0'),
-                'tax_bhp' => \App\Models\Setting::get('tax_bhp', '0'),
-                'tax_uso' => \App\Models\Setting::get('tax_uso', '0'),
+                'tax_ppn' => \App\Models\Setting::forActiveCompany('tax_ppn', '0'),
+                'tax_bhp' => \App\Models\Setting::forActiveCompany('tax_bhp', '0'),
+                'tax_uso' => \App\Models\Setting::forActiveCompany('tax_uso', '0'),
             ],
             'billingSettings' => fn () => [
-                'billing_cycle' => \App\Models\Setting::get('billing_cycle', 'anniversary'),
-                'billing_type' => \App\Models\Setting::get('billing_type', 'prabayar'),
-                'invoice_issue_date' => \App\Models\Setting::get('invoice_issue_date', '1'),
-                'isolate_days' => \App\Models\Setting::get('isolate_days', '3'),
-                'isolate_day' => \App\Models\Setting::get('isolate_day'),
-                'isolate_time' => \App\Models\Setting::get('isolate_time', '00:00'),
-                'prorata_formula' => \App\Models\Setting::get('prorata_formula', 'exact_days'),
+                'billing_cycle' => \App\Models\Setting::forActiveCompany('billing_cycle', 'anniversary'),
+                'billing_type' => \App\Models\Setting::forActiveCompany('billing_type', 'prabayar'),
+                'invoice_issue_date' => \App\Models\Setting::forActiveCompany('invoice_issue_date', '1'),
+                'isolate_days' => \App\Models\Setting::forActiveCompany('isolate_days', '3'),
+                'isolate_day' => \App\Models\Setting::forActiveCompany('isolate_day'),
+                'isolate_time' => \App\Models\Setting::forActiveCompany('isolate_time', '00:00'),
+                'prorata_formula' => \App\Models\Setting::forActiveCompany('prorata_formula', 'exact_days'),
             ],
             'masterFees' => fn () => [
                 'booking' => \App\Models\MasterFee::getFeeNominal('Fee Booking', 35000),
@@ -3699,9 +3699,9 @@ class CustomerController extends Controller
             'isAffiliate' => $isAffiliate,
             'affiliatePortal' => $isAffiliatePortal || $isAffiliate,
             'taxSettings' => [
-                'tax_ppn' => (float) \App\Models\Setting::get('tax_ppn', '0'),
-                'tax_bhp' => (float) \App\Models\Setting::get('tax_bhp', '0'),
-                'tax_uso' => (float) \App\Models\Setting::get('tax_uso', '0'),
+                'tax_ppn' => (float) \App\Models\Setting::forActiveCompany('tax_ppn', '0'),
+                'tax_bhp' => (float) \App\Models\Setting::forActiveCompany('tax_bhp', '0'),
+                'tax_uso' => (float) \App\Models\Setting::forActiveCompany('tax_uso', '0'),
             ],
         ]);
     }
@@ -3712,6 +3712,12 @@ class CustomerController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
+        $activeCompany = \App\Models\Company::resolveActiveCompany();
+        if ($activeCompany && $activeCompany->hasReachedCustomerLimit()) {
+            return back()->withErrors([
+                'name' => "Batas kuota pelanggan maksimal untuk mitra '{$activeCompany->name}' ({$activeCompany->max_customers} pelanggan) telah tercapai. Hubungi Holding Pusat untuk menambah kuota.",
+            ])->withInput();
+        }
         $isAffiliate = \App\Services\AffiliateService::isAffiliateAccount($user);
         $isAffiliatePortal = $request->routeIs('affiliate.booking.store') || $request->routeIs('affiliate.booking.*') || $isAffiliate;
 
@@ -5139,9 +5145,9 @@ class CustomerController extends Controller
             'village_lookup' => \App\Services\GeoLocationMasterService::getVillageLookupMap(),
             'isAffiliate' => $isAffiliate,
             'taxSettings' => [
-                'tax_ppn' => (float) \App\Models\Setting::get('tax_ppn', '0'),
-                'tax_bhp' => (float) \App\Models\Setting::get('tax_bhp', '0'),
-                'tax_uso' => (float) \App\Models\Setting::get('tax_uso', '0'),
+                'tax_ppn' => (float) \App\Models\Setting::forCompany($customer->company_id ?: null, 'tax_ppn', '0'),
+                'tax_bhp' => (float) \App\Models\Setting::forCompany($customer->company_id ?: null, 'tax_bhp', '0'),
+                'tax_uso' => (float) \App\Models\Setting::forCompany($customer->company_id ?: null, 'tax_uso', '0'),
             ],
         ]);
     }
@@ -5213,13 +5219,13 @@ class CustomerController extends Controller
             $validated['tax_bhp'] = 0;
             $validated['tax_uso'] = 0;
         } else {
-            $globalPpn = (float) \App\Models\Setting::get('tax_ppn', '11');
+            $globalPpn = (float) \App\Models\Setting::forCompany($customer->company_id ?: null, 'tax_ppn', '0');
             $inputPpn = $request->input('tax_ppn');
             $validated['tax_ppn'] = ($inputPpn !== null && is_numeric($inputPpn) && $canToggleTax)
                 ? (float) $inputPpn
-                : ($customer->tax_ppn > 0 ? (float) $customer->tax_ppn : ($globalPpn > 0 ? $globalPpn : 11));
-            $validated['tax_bhp'] = (float) ($request->input('tax_bhp') ?? \App\Models\Setting::get('tax_bhp', '0'));
-            $validated['tax_uso'] = (float) ($request->input('tax_uso') ?? \App\Models\Setting::get('tax_uso', '0'));
+                : ($customer->tax_ppn !== null ? (float) $customer->tax_ppn : $globalPpn);
+            $validated['tax_bhp'] = (float) ($request->input('tax_bhp') ?? \App\Models\Setting::forCompany($customer->company_id ?: null, 'tax_bhp', '0'));
+            $validated['tax_uso'] = (float) ($request->input('tax_uso') ?? \App\Models\Setting::forCompany($customer->company_id ?: null, 'tax_uso', '0'));
         }
 
         $user = auth()->user();

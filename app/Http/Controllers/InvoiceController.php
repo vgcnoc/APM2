@@ -383,7 +383,7 @@ class InvoiceController extends Controller
             $stats['total_stop_permanen_amount'] = 0;
         }
 
-        $defaultTaxPpn = (float) \App\Models\Setting::get('tax_ppn', '0');
+        $defaultTaxPpn = (float) \App\Models\Setting::forActiveCompany('tax_ppn', '0');
 
         $invoices = $query->latest('id')
             ->paginate($request->per_page ?? 10)
@@ -501,7 +501,7 @@ class InvoiceController extends Controller
         return Inertia::render('Invoices/Index', [
             'invoices' => $invoices,
             'stats' => $stats,
-            'invoice_issue_date' => fn () => (int) \App\Models\Setting::get('invoice_issue_date', '1'),
+            'invoice_issue_date' => fn () => (int) \App\Models\Setting::forActiveCompany('invoice_issue_date', '1'),
             'packages' => fn () => \App\Models\InternetPackage::active()->orderBy('price')->get(['id', 'name', 'price', 'speed_mbps']),
             'areas' => fn () => $isAreaRestricted
                 ? \App\Models\Area::whereIn('id', $userAreaIds)->orderBy('name')->get(['id', 'name'])
@@ -510,13 +510,9 @@ class InvoiceController extends Controller
             'filters' => array_merge($request->only(['search', 'status', 'start_date', 'end_date', 'area_id', 'package_id', 'billing_type', 'tab', 'bank']), ['period' => $listingPeriod]),
             'available_banks' => fn () => $this->getAvailableBanks(),
             'payment_banks' => function () {
-                $userCompanyId = auth()->user()?->company_id;
-                if ($userCompanyId && $userCompanyId > 1) {
-                    $c = \App\Models\Company::find($userCompanyId);
-                    $b = $c ? json_decode($c->getSetting('payment_banks', '[]') ?: '[]', true) : null;
-                    if (!empty($b)) {
-                        return $b;
-                    }
+                $company = \App\Models\Company::resolveActiveCompany();
+                if ($company) {
+                    return $company->getEffectivePaymentBanks();
                 }
                 return json_decode(\App\Models\Setting::get('payment_banks', '[]'), true) ?: [];
             },
@@ -1305,8 +1301,7 @@ class InvoiceController extends Controller
                 'website' => $invCompany->website ?: \App\Models\Setting::get('company_website', ''),
                 'logo' => $invCompany->logo_url ?: \App\Models\Setting::get('company_logo', null),
             ];
-            $savedBanks = json_decode($invCompany->getSetting('payment_banks', '[]') ?: '[]', true) ?: [];
-            $banks = !empty($savedBanks) ? $savedBanks : (json_decode(\App\Models\Setting::get('payment_banks', '[]'), true) ?: []);
+            $banks = $invCompany->getEffectivePaymentBanks();
         } else {
             $company = [
                 'name' => \App\Models\Setting::get('company_name', config('app.name', 'VIRUZS')),
@@ -1461,7 +1456,7 @@ class InvoiceController extends Controller
         $actionLabel = $isUpgrade ? 'Upgrade' : 'Downgrade';
         $actionType = $isUpgrade ? 'upgrade' : 'downgrade';
 
-        $issueDateSetting = (int) \App\Models\Setting::get('invoice_issue_date', '1');
+        $issueDateSetting = (int) \App\Models\Setting::forCompany($invoice->company_id ?: ($customer->company_id ?? null), 'invoice_issue_date', '1');
 
         // 1. Tentukan tanggal awal terbit invoice / awal siklus penagihan ($startDate)
         if ($request->filled('start_date')) {
@@ -1497,7 +1492,7 @@ class InvoiceController extends Controller
             $futureAmount = (int) round(($newPrice / $totalCycleDays) * $futureDays);
 
             // Terapkan PPN jika ada
-            $taxPpn = (float) ($customer->tax_ppn ?? \App\Models\Setting::get('tax_ppn', '0'));
+            $taxPpn = (float) ($customer->tax_ppn ?? \App\Models\Setting::forCompany($invoice->company_id ?: ($customer->company_id ?? null), 'tax_ppn', '0'));
             if ($taxPpn > 0) {
                 $pastAmount = (int) round($pastAmount + ($pastAmount * ($taxPpn / 100)));
                 $futureAmount = (int) round($futureAmount + ($futureAmount * ($taxPpn / 100)));

@@ -93,44 +93,16 @@ class CustomerIsolationController extends Controller
      */
     public static function resolveOfficialBanks(?\App\Models\Company $company = null): array
     {
-        $savedBanks = null;
-        if ($company && !$company->is_holding) {
-            $bankMode = $company->getBankMode();
-            if ($bankMode === 'disabled') {
-                return [];
-            }
-            if ($bankMode === 'custom') {
-                $rawCompanyBanks = $company->getOwnSetting('payment_banks', '[]');
-                $decoded = json_decode((string) ($rawCompanyBanks ?: '[]'), true);
-                $savedBanks = is_array($decoded) ? $decoded : [];
-            } else {
-                // inherit_holding: gunakan rekening Holding (atau rekening mitra jika terisi)
-                $rawCompanyBanks = $company->getOwnSetting('payment_banks', '[]');
-                $decoded = json_decode((string) ($rawCompanyBanks ?: '[]'), true);
-                if (is_array($decoded) && !empty($decoded)) {
-                    $savedBanks = $decoded;
-                }
-            }
-        } elseif ($company) {
-            $rawCompanyBanks = $company->getOwnSetting('payment_banks', '[]');
-            $decoded = json_decode((string) ($rawCompanyBanks ?: '[]'), true);
-            if (is_array($decoded) && !empty($decoded)) {
-                $savedBanks = $decoded;
-            }
+        if ($company) {
+            return $company->getEffectivePaymentBanks();
         }
 
-        if ($savedBanks === null) {
-            $decodedGlobal = json_decode((string) Setting::get('payment_banks', '[]'), true);
-            if (is_array($decodedGlobal) && !empty($decodedGlobal)) {
-                $savedBanks = $decodedGlobal;
-            }
-        }
-
-        if (empty($savedBanks) || !is_array($savedBanks)) {
+        $decodedGlobal = json_decode((string) Setting::get('payment_banks', '[]'), true);
+        if (empty($decodedGlobal) || !is_array($decodedGlobal)) {
             return [];
         }
 
-        return collect($savedBanks)
+        return collect($decodedGlobal)
             ->filter(fn ($b) => is_array($b) && !empty(trim((string) ($b['account_number'] ?? ''))))
             ->map(fn ($b) => [
                 'bank_name' => trim((string) ($b['bank_name'] ?? 'Transfer Bank')),

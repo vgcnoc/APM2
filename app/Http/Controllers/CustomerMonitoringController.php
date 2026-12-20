@@ -346,10 +346,9 @@ class CustomerMonitoringController extends Controller
 
         $companyName = $userCompany ? ($userCompany->brand_name ?: $userCompany->name) : Setting::get('company_name', config('app.name', 'ISP Provider'));
         $companyPhone = $userCompany ? ($userCompany->phone ?: Setting::get('company_phone', '')) : Setting::get('company_phone', '');
-        $paymentBanks = $userCompany ? json_decode($userCompany->getSetting('payment_banks', '[]') ?: '[]', true) : null;
-        if (empty($paymentBanks)) {
-            $paymentBanks = json_decode(Setting::get('payment_banks', '[]'), true) ?: [];
-        }
+        $paymentBanks = $userCompany
+            ? $userCompany->getEffectivePaymentBanks()
+            : (json_decode(Setting::get('payment_banks', '[]'), true) ?: []);
 
         return Inertia::render('Monitoring/CustomerMonitoring', [
             'tab' => $tab,

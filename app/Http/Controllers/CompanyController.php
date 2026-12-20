@@ -87,7 +87,9 @@ class CompanyController extends Controller
                     'customers_count' => $c->customers_count,
                     'invoices_count' => $c->invoices_count,
                     'bank_mode' => $c->getBankMode(),
-                    'payment_banks' => json_decode((string) ($c->getOwnSetting('payment_banks', '[]') ?: '[]'), true) ?: [],
+                    'payment_banks' => $c->is_holding
+                        ? (json_decode((string) ($c->getOwnSetting('payment_banks') ?: \App\Models\Setting::get('payment_banks', '[]')), true) ?: [])
+                        : (json_decode((string) ($c->getOwnSetting('payment_banks', '[]') ?: '[]'), true) ?: []),
                     'invoice_issue_date' => (int) $c->getSetting('invoice_issue_date', 1),
                     'billing_cycle' => $c->getSetting('billing_cycle', 'calendar'),
                     'tax_ppn' => (float) $c->getSetting('tax_ppn', 0),
@@ -221,6 +223,8 @@ class CompanyController extends Controller
             abort(403, 'Akses terbatas hanya untuk Super Admin Holding.');
         }
 
+        $this->sanitizeRequestFinancialFields($request);
+
         $validated = $request->validate([
             'name' => 'required|string|max:100',
             'code' => 'required|string|max:20|unique:companies,code|alpha_dash',
@@ -234,27 +238,38 @@ class CompanyController extends Controller
             'admin_email' => 'required|email|max:100|unique:users,email',
             'admin_password' => 'required|string|min:6',
             'bank_mode' => 'nullable|in:inherit_holding,custom,disabled',
-            'payment_banks' => 'nullable|array',
+            'payment_banks' => ['nullable', 'array', 'required_if:bank_mode,custom'],
+            'payment_banks.*.bank_name' => 'required|string|max:80',
+            'payment_banks.*.account_number' => 'required|string|max:80',
+            'payment_banks.*.account_name' => 'required|string|max:120',
             'invoice_issue_date' => 'nullable|integer|min:1|max:28',
             'billing_cycle' => 'nullable|string|in:calendar,anniversary',
             'tax_ppn' => 'nullable|numeric|min:0|max:100',
             'pg_mode' => 'nullable|in:disabled,inherit_holding,custom',
-            'pg_provider' => 'nullable|string|max:40',
+            'pg_provider' => 'required_if:pg_mode,custom|nullable|in:tripay,midtrans,xendit,duitku,ipaymu,paydisini,mayar,simulator',
             'pg_environment' => 'nullable|in:sandbox,production',
             'pg_merchant_id' => 'nullable|string|max:150',
-            'pg_api_key' => 'nullable|string|max:255',
+            'pg_api_key' => 'required_if:pg_mode,custom|nullable|string|max:255',
             'pg_private_key' => 'nullable|string|max:255',
             'pg_callback_token' => 'nullable|string|max:255',
             'midtrans_server_key' => 'nullable|string',
             'midtrans_merchant_id' => 'nullable|string',
             'features' => 'nullable|array',
+        ], [
+            'payment_banks.required_if' => 'Jika memilih Rekening Bank Mandiri Mitra, wajib menambahkan minimal 1 rekening bank yang lengkap.',
+            'payment_banks.*.bank_name.required' => 'Nama Bank pada daftar rekening wajib diisi.',
+            'payment_banks.*.account_number.required' => 'Nomor Rekening wajib diisi.',
+            'payment_banks.*.account_name.required' => 'Nama Pemilik Rekening wajib diisi.',
+            'pg_provider.required_if' => 'Provider Payment Gateway wajib dipilih untuk mode Mandiri.',
+            'pg_api_key.required_if' => 'API Key / Server Key wajib diisi untuk Payment Gateway Mandiri.',
         ]);
 
         $result = \Illuminate\Support\Facades\DB::transaction(function () use ($validated) {
+            $cleanBrand = trim((string) ($validated['brand_name'] ?? ''));
             $company = Company::create([
                 'name' => trim($validated['name']),
                 'code' => strtoupper(trim($validated['code'])),
-                'brand_name' => trim($validated['brand_name'] ?? $validated['name']),
+                'brand_name' => $cleanBrand !== '' ? $cleanBrand : trim($validated['name']),
                 'phone' => $validated['phone'] ?? null,
                 'email' => $validated['email'] ?? null,
                 'address' => $validated['address'] ?? null,
@@ -312,6 +327,8 @@ class CompanyController extends Controller
             abort(403, 'Anda hanya dapat mengelola profil dan pengaturan perusahaan Anda sendiri.');
         }
 
+        $this->sanitizeRequestFinancialFields($request);
+
         $rules = [
             'name' => 'required|string|max:100',
             'brand_name' => 'nullable|string|max:100',
@@ -319,15 +336,18 @@ class CompanyController extends Controller
             'email' => 'nullable|email|max:100',
             'address' => 'nullable|string',
             'bank_mode' => 'nullable|in:inherit_holding,custom,disabled',
-            'payment_banks' => 'nullable|array',
+            'payment_banks' => $company->is_holding ? 'nullable|array' : ['nullable', 'array', 'required_if:bank_mode,custom'],
+            'payment_banks.*.bank_name' => 'required|string|max:80',
+            'payment_banks.*.account_number' => 'required|string|max:80',
+            'payment_banks.*.account_name' => 'required|string|max:120',
             'invoice_issue_date' => 'nullable|integer|min:1|max:28',
             'billing_cycle' => 'nullable|string|in:calendar,anniversary',
             'tax_ppn' => 'nullable|numeric|min:0|max:100',
             'pg_mode' => 'nullable|in:disabled,inherit_holding,custom',
-            'pg_provider' => 'nullable|string|max:40',
+            'pg_provider' => $company->is_holding ? 'nullable|string|max:40' : 'required_if:pg_mode,custom|nullable|in:tripay,midtrans,xendit,duitku,ipaymu,paydisini,mayar,simulator',
             'pg_environment' => 'nullable|in:sandbox,production',
             'pg_merchant_id' => 'nullable|string|max:150',
-            'pg_api_key' => 'nullable|string|max:255',
+            'pg_api_key' => $company->is_holding ? 'nullable|string|max:255' : 'required_if:pg_mode,custom|nullable|string|max:255',
             'pg_private_key' => 'nullable|string|max:255',
             'pg_callback_token' => 'nullable|string|max:255',
             'midtrans_server_key' => 'nullable|string',
@@ -342,13 +362,23 @@ class CompanyController extends Controller
             $rules['allowed_modules'] = 'nullable|array';
         }
 
-        $validated = $request->validate($rules);
+        $validated = $request->validate($rules, [
+            'payment_banks.required_if' => 'Jika memilih Rekening Bank Mandiri Mitra, wajib menambahkan minimal 1 rekening bank yang lengkap.',
+            'payment_banks.*.bank_name.required' => 'Nama Bank pada daftar rekening wajib diisi.',
+            'payment_banks.*.account_number.required' => 'Nomor Rekening wajib diisi.',
+            'payment_banks.*.account_name.required' => 'Nama Pemilik Rekening wajib diisi.',
+            'pg_provider.required_if' => 'Provider Payment Gateway wajib dipilih untuk mode Mandiri.',
+            'pg_api_key.required_if' => 'API Key / Server Key wajib diisi untuk Payment Gateway Mandiri.',
+        ]);
+
+        $cleanBrand = trim((string) ($validated['brand_name'] ?? ''));
+        $resolvedBrand = $cleanBrand !== '' ? $cleanBrand : trim($validated['name']);
 
         if ($isHoldingSuperAdmin) {
             $company->update([
                 'name' => trim($validated['name']),
                 'code' => strtoupper(trim($validated['code'])),
-                'brand_name' => trim($validated['brand_name'] ?? $validated['name']),
+                'brand_name' => $resolvedBrand,
                 'phone' => $validated['phone'] ?? null,
                 'email' => $validated['email'] ?? null,
                 'address' => $validated['address'] ?? null,
@@ -361,7 +391,7 @@ class CompanyController extends Controller
             // Kode unik, status aktif/suspend, kuota pelanggan, dan hak modul berbayar tetap dikunci oleh Holding.
             $company->update([
                 'name' => trim($validated['name']),
-                'brand_name' => trim($validated['brand_name'] ?? $validated['name']),
+                'brand_name' => $resolvedBrand,
                 'phone' => $validated['phone'] ?? null,
                 'email' => $validated['email'] ?? null,
                 'address' => $validated['address'] ?? null,
@@ -433,37 +463,81 @@ class CompanyController extends Controller
     }
 
     /**
+     * Bersihkan baris rekening bank kosong & field kosong sebelum validasi agar tidak memblokir atau meninggalkan baris hantu.
+     */
+    protected function sanitizeRequestFinancialFields(Request $request): void
+    {
+        if (is_array($request->input('payment_banks'))) {
+            $cleanedBanks = [];
+            foreach ($request->input('payment_banks') as $bank) {
+                if (!is_array($bank)) {
+                    continue;
+                }
+                $bankName = trim((string) ($bank['bank_name'] ?? ''));
+                $accNum = trim((string) ($bank['account_number'] ?? ''));
+                $accName = trim((string) ($bank['account_name'] ?? ''));
+                if ($bankName === '' && $accNum === '' && $accName === '') {
+                    continue;
+                }
+                $cleanedBanks[] = [
+                    'bank_name' => $bankName,
+                    'account_number' => $accNum,
+                    'account_name' => $accName,
+                ];
+            }
+            $request->merge(['payment_banks' => $cleanedBanks]);
+        }
+    }
+
+    /**
      * Simpan pengaturan billing, bank, payment gateway, dan saklar fitur granular per mitra.
      */
     protected function persistCompanySettings(Company $company, array $validated): void
     {
         if (isset($validated['bank_mode'])) {
             $company->setSetting('bank_mode', $validated['bank_mode']);
+            if ($validated['bank_mode'] !== 'custom' && !$company->is_holding) {
+                $company->setSetting('payment_banks', '[]');
+            }
         }
-        if (isset($validated['payment_banks'])) {
-            $company->setSetting('payment_banks', json_encode($validated['payment_banks']));
+        if (array_key_exists('payment_banks', $validated) && ($company->is_holding || ($validated['bank_mode'] ?? $company->getBankMode()) === 'custom')) {
+            $banksJson = json_encode(array_values($validated['payment_banks'] ?? []));
+            $company->setSetting('payment_banks', $banksJson);
+            if ($company->is_holding) {
+                \App\Models\Setting::set('payment_banks', $banksJson);
+            }
         }
         if (isset($validated['invoice_issue_date'])) {
             $company->setSetting('invoice_issue_date', (string) $validated['invoice_issue_date']);
+            if ($company->is_holding) {
+                \App\Models\Setting::set('invoice_issue_date', (string) $validated['invoice_issue_date']);
+            }
         }
         if (isset($validated['billing_cycle'])) {
             $company->setSetting('billing_cycle', $validated['billing_cycle']);
+            if ($company->is_holding) {
+                \App\Models\Setting::set('billing_cycle', $validated['billing_cycle']);
+            }
         }
         if (isset($validated['tax_ppn'])) {
             $company->setSetting('tax_ppn', (string) $validated['tax_ppn']);
+            if ($company->is_holding) {
+                \App\Models\Setting::set('tax_ppn', (string) $validated['tax_ppn']);
+            }
         }
 
         if (!$company->is_holding) {
             if (isset($validated['pg_mode'])) {
                 $company->setSetting('pg_mode', $validated['pg_mode']);
-                if ($validated['pg_mode'] === 'disabled') {
-                    $company->setSetting('pg_provider', 'none');
-                    $company->setSetting('midtrans_server_key', '');
-                    $company->setSetting('tripay_api_key', '');
-                } elseif ($validated['pg_mode'] === 'inherit_holding') {
-                    $company->setSetting('pg_provider', '');
-                    $company->setSetting('midtrans_server_key', '');
-                    $company->setSetting('tripay_api_key', '');
+                if (in_array($validated['pg_mode'], ['disabled', 'inherit_holding'], true)) {
+                    $company->setSetting('pg_provider', $validated['pg_mode'] === 'disabled' ? 'none' : '');
+                    foreach ([
+                        'pg_environment', 'pg_merchant_id', 'pg_api_key', 'pg_private_key', 'pg_callback_token',
+                        'midtrans_server_key', 'midtrans_merchant_id',
+                        'tripay_api_key', 'tripay_merchant_code', 'tripay_private_key',
+                    ] as $pgKey) {
+                        $company->setSetting($pgKey, '');
+                    }
                 }
             }
 
@@ -471,14 +545,29 @@ class CompanyController extends Controller
                 $provider = $validated['pg_provider'] ?? 'none';
                 $company->setSetting('pg_provider', $provider);
                 $company->setSetting('pg_environment', $validated['pg_environment'] ?? 'sandbox');
-                $company->setSetting('pg_merchant_id', $validated['pg_merchant_id'] ?? '');
-                $company->setSetting('pg_api_key', $validated['pg_api_key'] ?? '');
-                $company->setSetting('pg_private_key', $validated['pg_private_key'] ?? '');
-                $company->setSetting('pg_callback_token', $validated['pg_callback_token'] ?? '');
+                $company->setSetting('pg_merchant_id', trim((string) ($validated['pg_merchant_id'] ?? '')));
+                $company->setSetting('pg_api_key', trim((string) ($validated['pg_api_key'] ?? '')));
+                $company->setSetting('pg_private_key', trim((string) ($validated['pg_private_key'] ?? '')));
+                $company->setSetting('pg_callback_token', trim((string) ($validated['pg_callback_token'] ?? '')));
 
                 if ($provider === 'midtrans') {
-                    $company->setSetting('midtrans_server_key', $validated['pg_api_key'] ?? ($validated['midtrans_server_key'] ?? ''));
-                    $company->setSetting('midtrans_merchant_id', $validated['pg_merchant_id'] ?? ($validated['midtrans_merchant_id'] ?? ''));
+                    $company->setSetting('midtrans_server_key', trim((string) ($validated['pg_api_key'] ?? ($validated['midtrans_server_key'] ?? ''))));
+                    $company->setSetting('midtrans_merchant_id', trim((string) ($validated['pg_merchant_id'] ?? ($validated['midtrans_merchant_id'] ?? ''))));
+                    $company->setSetting('tripay_api_key', '');
+                    $company->setSetting('tripay_merchant_code', '');
+                    $company->setSetting('tripay_private_key', '');
+                } elseif ($provider === 'tripay') {
+                    $company->setSetting('tripay_api_key', trim((string) ($validated['pg_api_key'] ?? '')));
+                    $company->setSetting('tripay_merchant_code', trim((string) ($validated['pg_merchant_id'] ?? '')));
+                    $company->setSetting('tripay_private_key', trim((string) ($validated['pg_private_key'] ?? '')));
+                    $company->setSetting('midtrans_server_key', '');
+                    $company->setSetting('midtrans_merchant_id', '');
+                } else {
+                    $company->setSetting('midtrans_server_key', '');
+                    $company->setSetting('midtrans_merchant_id', '');
+                    $company->setSetting('tripay_api_key', '');
+                    $company->setSetting('tripay_merchant_code', '');
+                    $company->setSetting('tripay_private_key', '');
                 }
             } elseif (array_key_exists('midtrans_server_key', $validated) || array_key_exists('midtrans_merchant_id', $validated)) {
                 if (array_key_exists('midtrans_server_key', $validated)) {

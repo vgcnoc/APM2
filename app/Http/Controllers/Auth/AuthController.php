@@ -57,6 +57,18 @@ class AuthController extends Controller
                 return back()->withErrors(['email' => 'Akun Anda berstatus non-aktif. Silakan hubungi administrator.'])->onlyInput('email');
             }
 
+            if ($user->company_id) {
+                $company = \App\Models\Company::findSafe((int) $user->company_id);
+                if ($company && !$company->isOperational()) {
+                    Auth::logout();
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+                    $statusLabel = $company->status === 'suspended' ? 'ditangguhkan (Suspend)' : 'non-aktif';
+
+                    return back()->withErrors(['email' => "Akses perusahaan mitra ({$company->name}) sedang {$statusLabel}. Silakan hubungi administrator Holding Pusat."])->onlyInput('email');
+                }
+            }
+
             $userRole = strtolower(trim((string) $user->role));
             $portal = $request->input('portal');
 

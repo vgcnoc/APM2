@@ -31,6 +31,18 @@ class AuthenticatedSessionController extends Controller
 
         if (Auth::attempt($request->only('email', 'password'), $request->boolean('remember'))) {
             $request->session()->regenerate();
+            $user = $request->user();
+            if ($user && $user->company_id) {
+                $company = \App\Models\Company::findSafe((int) $user->company_id);
+                if ($company && !$company->isOperational()) {
+                    Auth::guard('web')->logout();
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+                    $statusLabel = $company->status === 'suspended' ? 'ditangguhkan (Suspend)' : 'non-aktif';
+
+                    return back()->withErrors(['email' => "Akses perusahaan mitra ({$company->name}) sedang {$statusLabel}. Hubungi Holding Pusat."]);
+                }
+            }
             return redirect()->intended(route('dashboard'));
         }
 

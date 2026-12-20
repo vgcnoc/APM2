@@ -20,16 +20,27 @@ class EnsureCompanyModule
                 return $next($request);
             }
 
-            // Periksa perusahaan user mitra
+            // Periksa status operasional & izin modul perusahaan mitra
             $company = $user->company;
-            if ($company && !$company->is_holding && !$company->hasModule($module)) {
-                if ($request->wantsJson()) {
-                    return response()->json([
-                        'message' => "Akses modul '{$module}' belum diaktifkan oleh Administrator Holding untuk perusahaan Anda.",
-                    ], 403);
+            if ($company && !$company->is_holding) {
+                if (!$company->isOperational()) {
+                    $statusLabel = $company->status === 'suspended' ? 'ditangguhkan (Suspend)' : 'dinonaktifkan';
+                    $msg = "Akses perusahaan mitra ({$company->name}) sedang {$statusLabel}. Silakan hubungi Holding Pusat.";
+                    if ($request->wantsJson()) {
+                        return response()->json(['message' => $msg], 403);
+                    }
+                    abort(403, $msg);
                 }
 
-                abort(403, "Akses modul '{$module}' belum diaktifkan oleh Administrator Holding untuk perusahaan Anda.");
+                if (!$company->hasModule($module)) {
+                    if ($request->wantsJson()) {
+                        return response()->json([
+                            'message' => "Akses modul '{$module}' belum diaktifkan oleh Administrator Holding untuk perusahaan Anda.",
+                        ], 403);
+                    }
+
+                    abort(403, "Akses modul '{$module}' belum diaktifkan oleh Administrator Holding untuk perusahaan Anda.");
+                }
             }
         }
 

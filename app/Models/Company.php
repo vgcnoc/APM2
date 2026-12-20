@@ -352,6 +352,76 @@ class Company extends Model
     }
 
     /**
+     * Daftar rekening bank efektif sesuai mode rekening (disabled -> [], custom -> own only, inherit_holding -> fallback Pusat)
+     */
+    public function getEffectivePaymentBanks(): array
+    {
+        $savedBanks = null;
+
+        if (!$this->is_holding) {
+            $bankMode = $this->getBankMode();
+            if ($bankMode === 'disabled') {
+                return [];
+            }
+            if ($bankMode === 'custom') {
+                $decoded = json_decode((string) ($this->getOwnSetting('payment_banks', '[]') ?: '[]'), true);
+                $savedBanks = is_array($decoded) ? $decoded : [];
+            } else {
+                $decoded = json_decode((string) ($this->getOwnSetting('payment_banks', '[]') ?: '[]'), true);
+                if (is_array($decoded) && !empty($decoded)) {
+                    $savedBanks = $decoded;
+                }
+            }
+        } else {
+            $decoded = json_decode((string) ($this->getOwnSetting('payment_banks', '[]') ?: '[]'), true);
+            if (is_array($decoded) && !empty($decoded)) {
+                $savedBanks = $decoded;
+            }
+        }
+
+        if ($savedBanks === null) {
+            $decodedGlobal = json_decode((string) Setting::get('payment_banks', '[]'), true);
+            $savedBanks = is_array($decodedGlobal) ? $decodedGlobal : [];
+        }
+
+        return collect($savedBanks)
+            ->filter(fn ($b) => is_array($b) && trim((string) ($b['account_number'] ?? '')) !== '')
+            ->map(fn ($b) => [
+                'bank_name' => trim((string) ($b['bank_name'] ?? 'Transfer Bank')),
+                'account_number' => trim((string) ($b['account_number'] ?? '')),
+                'account_name' => trim((string) ($b['account_name'] ?? '')),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Apakah perusahaan mitra berstatus aktif dan boleh beroperasi.
+     */
+    public function isOperational(): bool
+    {
+        if ($this->is_holding) {
+            return true;
+        }
+        return ($this->status ?: 'active') === 'active';
+    }
+
+    /**
+     * Periksa apakah jumlah pelanggan aktif/terdaftar telah mencapai batas max_customers mitra.
+     */
+    public function hasReachedCustomerLimit(): bool
+    {
+        if ($this->is_holding || !$this->max_customers || $this->max_customers <= 0) {
+            return false;
+        }
+
+        return Customer::withoutGlobalScopes()
+            ->where('company_id', $this->id)
+            ->whereNull('deleted_at')
+            ->count() >= (int) $this->max_customers;
+    }
+
+    /**
      * Mode Payment Gateway Mitra: disabled | inherit_holding | custom
      */
     public function getPgMode(): string

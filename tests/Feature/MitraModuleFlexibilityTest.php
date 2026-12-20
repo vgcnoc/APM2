@@ -695,4 +695,91 @@ class MitraModuleFlexibilityTest extends TestCase
         $lookupRes = $dashCtrl->quickLookup($lookupReq);
         $this->assertSame(403, $lookupRes->getStatusCode());
     }
+
+    public function test_edit_mitra_bank_mode_pg_cleanup_status_enforcement_and_max_customers_quota(): void
+    {
+        $ctrl = new CompanyController();
+        Setting::set('payment_banks', json_encode([
+            ['bank_name' => 'BCA Holding', 'account_number' => '111222333', 'account_name' => 'PT Holding'],
+        ]));
+
+        // 1. custom bank_mode MUST reject empty banks
+        Auth::login($this->superAdmin);
+        $emptyBankReq = Request::create("/settings/companies/{$this->mitraA->id}/update", 'POST', [
+            'name' => 'BOINET Mandiri',
+            'code' => 'BOI',
+            'status' => 'active',
+            'bank_mode' => 'custom',
+            'payment_banks' => [['bank_name' => '', 'account_number' => '', 'account_name' => '']],
+        ]);
+        $emptyBankReq->setUserResolver(fn () => $this->superAdmin);
+        $validationFailed = false;
+        try {
+            $ctrl->update($emptyBankReq, $this->mitraA);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $validationFailed = true;
+        }
+        $this->assertTrue($validationFailed);
+
+        // 2. custom PG -> save -> then switch to disabled MUST wipe all secret keys
+        $pgCustomReq = Request::create("/settings/companies/{$this->mitraA->id}/update", 'POST', [
+            'name' => 'BOINET Mandiri',
+            'code' => 'BOI',
+            'status' => 'active',
+            'bank_mode' => 'disabled',
+            'pg_mode' => 'custom',
+            'pg_provider' => 'midtrans',
+            'pg_environment' => 'production',
+            'pg_merchant_id' => 'M-123',
+            'pg_api_key' => 'SB-Mid-secret-key',
+        ]);
+        $pgCustomReq->setUserResolver(fn () => $this->superAdmin);
+        $ctrl->update($pgCustomReq, $this->mitraA);
+
+        $freshA = $this->mitraA->fresh();
+        $this->assertSame([], $freshA->getEffectivePaymentBanks()); // disabled NEVER falls back to Holding banks!
+        $this->assertSame('SB-Mid-secret-key', $freshA->getOwnSetting('midtrans_server_key'));
+
+        $pgDisableReq = Request::create("/settings/companies/{$this->mitraA->id}/update", 'POST', [
+            'name' => 'BOINET Mandiri',
+            'code' => 'BOI',
+            'status' => 'active',
+            'bank_mode' => 'disabled',
+            'pg_mode' => 'disabled',
+        ]);
+        $pgDisableReq->setUserResolver(fn () => $this->superAdmin);
+        $ctrl->update($pgDisableReq, $this->mitraA);
+
+        $freshA2 = $this->mitraA->fresh();
+        $this->assertSame('', (string) $freshA2->getOwnSetting('pg_api_key', ''));
+        $this->assertSame('', (string) $freshA2->getOwnSetting('midtrans_server_key', ''));
+
+        // 3. Suspended company MUST block EnsureCompanyModule (403)
+        $this->mitraA->update(['status' => 'suspended']);
+        Cache::forget("company_safe_{$this->mitraA->id}");
+        $this->mitraAAdmin->unsetRelation('company');
+
+        Auth::login($this->mitraAAdmin);
+        $middleware = new EnsureCompanyModule();
+        $reqSusp = Request::create('/customers', 'GET');
+        $reqSusp->setUserResolver(fn () => $this->mitraAAdmin);
+        $suspendedBlocked = false;
+        try {
+            $middleware->handle($reqSusp, fn () => response('OK'), 'customers');
+        } catch (HttpException $e) {
+            $suspendedBlocked = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($suspendedBlocked);
+
+        // 4. max_customers quota enforcement helper
+        Auth::login($this->mitraBAdmin);
+        $this->mitraB->update(['max_customers' => 1]);
+        $this->assertFalse($this->mitraB->hasReachedCustomerLimit());
+        \App\Models\Customer::create([
+            'company_id' => $this->mitraB->id,
+            'name' => 'Quota Cust 1',
+            'status' => 'active',
+        ]);
+        $this->assertTrue($this->mitraB->fresh()->hasReachedCustomerLimit());
+    }
 }
