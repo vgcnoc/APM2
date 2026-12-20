@@ -313,6 +313,7 @@ class ResellerClientController extends Controller
             ->get()
             ->reject(fn ($r) => $this->isStaffTargetUser($r->user))
             ->map(function ($r) use ($reseller) {
+                $pType = \App\Support\ResellerDepositPolicy::resolvePartnerType($r);
                 return [
                     'id' => $r->id,
                     'name' => $this->resolveResellerDisplayName($r),
@@ -320,6 +321,8 @@ class ResellerClientController extends Controller
                     'balance' => (float) $r->balance,
                     'parent_id' => $r->parent_id,
                     'is_downline' => (int) $r->parent_id === (int) $reseller->id,
+                    'partner_type' => $pType,
+                    'partner_label' => \App\Support\ResellerDepositPolicy::getLabel($pType),
                 ];
             })
             ->values()
@@ -468,6 +471,14 @@ class ResellerClientController extends Controller
         $topupPresets = \App\Support\ResellerDepositPolicy::getPresetAmounts($reseller->isMaster(), $minDeposit, $maxDeposit);
         $resellerCompanyId = (int) ($reseller->company_id ?: ($user->company_id ?: 1));
 
+        $masterTransferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig();
+        $totalOverrideRoyalty = $reseller->isMaster()
+            ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount')
+            : 0.0;
+        $totalTransferFee = $reseller->isMaster()
+            ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'TRF-FEE-%')->sum('amount')
+            : 0.0;
+
         return Inertia::render('ClientArea/Dashboard', [
             'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
             'is_master' => $reseller->isMaster(),
@@ -479,7 +490,9 @@ class ResellerClientController extends Controller
             'affiliate_summary' => $affiliateSummary,
             'downlines' => $this->getDownlinesData($reseller),
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
-            'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
+            'total_override_royalty' => $totalOverrideRoyalty,
+            'total_transfer_fee' => $totalTransferFee,
+            'master_transfer_fee_config' => $masterTransferFeeConfig,
             'min_deposit' => $minDeposit,
             'max_deposit' => $maxDeposit,
             'reseller_min_deposit' => $resellerMinDeposit,
@@ -555,18 +568,27 @@ class ResellerClientController extends Controller
         } elseif ($txType === 'debit') {
             $txQuery->where('type', 'debit');
         } elseif ($txType === 'royalty') {
-            $txQuery->where('reference_id', 'like', 'OVR-%');
+            $txQuery->where(function ($q) {
+                $q->where('reference_id', 'like', 'OVR-%')
+                  ->orWhere('reference_id', 'like', 'TRF-FEE-%');
+            });
         } elseif ($txType === 'transfer') {
             $txQuery->where('reference_id', 'like', 'TRF-%');
         }
         $transactions = $txQuery->paginate(15, ['*'], 'tx_page')->withQueryString();
 
+        $totalRoyalty = (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount');
+        $totalTransferFee = (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'TRF-FEE-%')->sum('amount');
         $txSummary = [
             'total_credit' => (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('type', 'credit')->sum('amount'),
             'total_debit' => (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('type', 'debit')->sum('amount'),
-            'total_royalty' => (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount'),
+            'total_royalty' => $totalRoyalty,
+            'total_transfer_fee' => $totalTransferFee,
+            'total_master_bonus' => $totalRoyalty + $totalTransferFee,
             'total_count' => (int) ResellerTransaction::where('reseller_id', $reseller->id)->count(),
         ];
+
+        $masterTransferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig();
 
         $resellerMinDeposit = \App\Support\ResellerDepositPolicy::getResellerMinDeposit();
         $billerMinDeposit = \App\Support\ResellerDepositPolicy::getMasterBillerMinDeposit();
@@ -589,6 +611,8 @@ class ResellerClientController extends Controller
             'downlines' => $this->getDownlinesData($reseller),
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? $txSummary['total_royalty'] : 0,
+            'total_transfer_fee' => $reseller->isMaster() ? $txSummary['total_transfer_fee'] : 0,
+            'master_transfer_fee_config' => $masterTransferFeeConfig,
             'min_deposit' => $minDeposit,
             'max_deposit' => $maxDeposit,
             'reseller_min_deposit' => $resellerMinDeposit,
@@ -886,6 +910,8 @@ class ResellerClientController extends Controller
             'downlines' => $this->getDownlinesData($reseller),
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
             'total_override_royalty' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount') : 0,
+            'total_transfer_fee' => $reseller->isMaster() ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'TRF-FEE-%')->sum('amount') : 0,
+            'master_transfer_fee_config' => \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig(),
             'min_deposit' => $minDeposit,
             'max_deposit' => $maxDeposit,
             'reseller_min_deposit' => $resellerMinDeposit,
@@ -1317,40 +1343,65 @@ class ResellerClientController extends Controller
                 return back()->with('error', 'Saldo modal Anda tidak mencukupi! Saldo saat ini: Rp ' . number_format($lockedSender->balance, 0, ',', '.') . ', dibutuhkan Rp ' . number_format($amount, 0, ',', '.'));
             }
 
+            // Hitung Fee Bonus Isi Saldo Master Biller (Subsidi Perusahaan — penerima terima utuh 100%, Master dapat bonus masuk saldo)
+            $transferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig();
+            $transferFee = \App\Support\ResellerDepositPolicy::calculateMasterTransferFee($amount, $transferFeeConfig);
+
             // Catatan keamanan: JANGAN ubah $lockedTarget->parent_id secara diam-diam saat transfer P2P
             // (keterikatan sponsor/downline hanya ditetapkan saat pendaftaran kode referral atau oleh Admin).
-            $lockedSender->balance = (float) $lockedSender->balance - $amount;
+            $lockedSender->balance = (float) $lockedSender->balance - $amount + $transferFee;
             $lockedSender->save();
 
             $lockedTarget->balance = (float) $lockedTarget->balance + $amount;
             $lockedTarget->save();
 
-            $ref = 'TRF-' . date('YmdHis') . '-' . $lockedSender->id . '-' . $lockedTarget->id;
+            $refSuffix = date('YmdHis') . '-' . $lockedSender->id . '-' . $lockedTarget->id;
+            $ref = 'TRF-' . $refSuffix;
+            $feeRef = 'TRF-FEE-' . $refSuffix;
             $targetName = $this->resolveResellerDisplayName($lockedTarget);
+            $targetPartnerLabel = \App\Support\ResellerDepositPolicy::resolvePartnerLabel($lockedTarget);
             $masterName = $this->resolveResellerDisplayName($lockedSender, $user);
+            $masterPartnerLabel = \App\Support\ResellerDepositPolicy::resolvePartnerLabel($lockedSender);
             $noteText = !empty($validated['notes']) ? " ({$validated['notes']})" : '';
 
-            // 1. Debet Saldo Master
+            // 1. Debet Saldo Master (Nominal pokok transfer)
             ResellerTransaction::create([
                 'reseller_id' => $lockedSender->id,
                 'type' => 'debit',
                 'amount' => $amount,
-                'description' => "Transfer Saldo ke Sub-Reseller: {$targetName}{$noteText}",
+                'description' => "Transfer Saldo ke {$targetPartnerLabel}: {$targetName}{$noteText}",
                 'reference_id' => $ref,
             ]);
 
-            // 2. Kredit Saldo Sub-Reseller
+            // 2. Kredit Saldo Penerima (Utuh 100%)
             ResellerTransaction::create([
                 'reseller_id' => $lockedTarget->id,
                 'type' => 'credit',
                 'amount' => $amount,
-                'description' => "Terima Saldo dari Master Reseller: {$masterName}{$noteText}",
+                'description' => "Terima Saldo dari {$masterPartnerLabel}: {$masterName}{$noteText}",
                 'reference_id' => $ref,
             ]);
 
+            // 3. Kredit Fee Bonus Isi Saldo Master Biller (Subsidi Perusahaan) jika aktif & > 0
+            if ($transferFee > 0) {
+                $feeLabelStr = $transferFeeConfig['label'] ?? '';
+                ResellerTransaction::create([
+                    'reseller_id' => $lockedSender->id,
+                    'type' => 'credit',
+                    'amount' => $transferFee,
+                    'description' => "Fee Bonus Isi Saldo ({$feeLabelStr}) ke {$targetPartnerLabel}: {$targetName}{$noteText}",
+                    'reference_id' => $feeRef,
+                ]);
+            }
+
             \Illuminate\Support\Facades\DB::commit();
 
-            return back()->with('success', "Transfer saldo modal sebesar Rp " . number_format($amount, 0, ',', '.') . " ke loket {$targetName} BERHASIL!");
+            $successMsg = "Transfer saldo modal sebesar Rp " . number_format($amount, 0, ',', '.') . " ke {$targetPartnerLabel} {$targetName} BERHASIL!";
+            if ($transferFee > 0) {
+                $successMsg .= " Anda otomatis mendapatkan Fee Bonus Isi Saldo Rp " . number_format($transferFee, 0, ',', '.') . " langsung masuk ke saldo dompet.";
+            }
+
+            return back()->with('success', $successMsg);
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\DB::rollBack();
             return back()->with('error', 'Gagal memproses transfer saldo: ' . $e->getMessage());

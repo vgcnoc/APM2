@@ -90,14 +90,14 @@
                     <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-violet-500 via-purple-500 to-amber-400"></div>
                     <div>
                         <div class="flex items-center justify-between gap-2 mb-3">
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">{{ is_master ? 'Total Royalti Override' : 'Total Aktivitas Mutasi' }}</span>
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">{{ is_master ? 'Total Royalti & Fee Master' : 'Total Aktivitas Mutasi' }}</span>
                             <div class="w-10 h-10 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center border border-violet-100 dark:border-violet-500/25 shrink-0 group-hover:scale-105 transition-transform">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
                             </div>
                         </div>
                         <div v-if="is_master" class="flex flex-wrap items-baseline gap-1 min-w-0">
                             <span class="text-xs font-bold text-slate-400">Rp</span>
-                            <span class="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums">{{ Number(tx_summary?.total_royalty || total_override_royalty || 0).toLocaleString('id-ID') }}</span>
+                            <span class="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight tabular-nums">{{ Number(tx_summary?.total_master_bonus ?? ((tx_summary?.total_royalty || total_override_royalty || 0) + (tx_summary?.total_transfer_fee || total_transfer_fee || 0))).toLocaleString('id-ID') }}</span>
                         </div>
                         <div v-else class="flex items-baseline gap-2">
                             <span class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight tabular-nums">{{ tx_summary?.total_count || 0 }}</span>
@@ -106,7 +106,8 @@
                     </div>
                     <p class="text-[11.5px] text-slate-500 dark:text-slate-400 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-violet-500 shrink-0"></span>
-                        <span>{{ invoices.total || invoices.data.length }} faktur • {{ tx_summary?.total_count || 0 }} catatan mutasi</span>
+                        <span v-if="is_master">Royalti: Rp {{ Number(tx_summary?.total_royalty || total_override_royalty || 0).toLocaleString('id-ID') }} • Fee Isi Saldo: Rp {{ Number(tx_summary?.total_transfer_fee || total_transfer_fee || 0).toLocaleString('id-ID') }}</span>
+                        <span v-else>{{ invoices.total || invoices.data.length }} faktur • {{ tx_summary?.total_count || 0 }} catatan mutasi</span>
                     </p>
                 </div>
             </div>
@@ -148,7 +149,7 @@
                         <button type="button" @click="filterTxType('debit')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer" :class="filters?.tx_type === 'debit' ? 'bg-rose-600 text-white shadow-xs' : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 hover:bg-rose-100 border border-rose-200/70 dark:border-rose-500/30'">- Saldo Keluar</button>
                         <button v-if="is_master" type="button" @click="filterTxType('royalty')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1" :class="filters?.tx_type === 'royalty' ? 'bg-amber-400 text-slate-950 shadow-xs' : 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 hover:bg-amber-100 border border-amber-200/70 dark:border-amber-500/30'">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                            <span>Royalti Override</span>
+                            <span>Royalti &amp; Fee</span>
                         </button>
                         <button type="button" @click="filterTxType('transfer')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1" :class="filters?.tx_type === 'transfer' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 border border-indigo-200/70 dark:border-indigo-500/30'">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
@@ -182,6 +183,7 @@
                                     </td>
                                     <td class="px-4 py-3.5 whitespace-nowrap">
                                         <span v-if="(tx.reference_id || '').startsWith('OVR-')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30">Royalti</span>
+                                        <span v-else-if="(tx.reference_id || '').startsWith('TRF-FEE-')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">🎁 Fee Isi Saldo</span>
                                         <span v-else-if="(tx.reference_id || '').startsWith('TRF-')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30">Transfer P2P</span>
                                         <span v-else-if="tx.type === 'credit'" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">+ Kredit</span>
                                         <span v-else class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30">- Debit</span>
@@ -585,6 +587,14 @@ const props = defineProps({
         type: Number,
         default: 0
     },
+    total_transfer_fee: {
+        type: Number,
+        default: 0
+    },
+    master_transfer_fee_config: {
+        type: Object,
+        default: () => ({ enabled: true, mode: 'percent', percent: 1, fixed: 1000, max_fee: 0, label: '1%' })
+    },
     payment_channels: {
         type: Array,
         default: () => []
@@ -596,7 +606,7 @@ const props = defineProps({
     },
     tx_summary: {
         type: Object,
-        default: () => ({ total_credit: 0, total_debit: 0, total_royalty: 0, total_count: 0 })
+        default: () => ({ total_credit: 0, total_debit: 0, total_royalty: 0, total_transfer_fee: 0, total_master_bonus: 0, total_count: 0 })
     },
     total_unpaid_kasbon: Number,
     filters: {

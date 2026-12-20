@@ -378,4 +378,89 @@ class ResellerDepositPolicy
 
         return implode("\n", $lines);
     }
+
+    /**
+     * Default konfigurasi Fee Bonus Master Biller saat isi saldo (Transfer P2P) ke reseller & level bawahnya.
+     */
+    public const DEFAULT_MASTER_TRANSFER_FEE_ENABLED = true;
+    public const DEFAULT_MASTER_TRANSFER_FEE_MODE = 'percent'; // 'percent' | 'fixed'
+    public const DEFAULT_MASTER_TRANSFER_FEE_PERCENT = 1.0;    // 1%
+    public const DEFAULT_MASTER_TRANSFER_FEE_FIXED = 1000;     // Rp 1.000
+    public const DEFAULT_MASTER_TRANSFER_FEE_MAX = 0;          // 0 = tanpa batas maksimal
+
+    /**
+     * Ambil konfigurasi aktif Fee Bonus Isi Saldo Master Biller (Subsidi Perusahaan).
+     *
+     * @return array<string, mixed>
+     */
+    public static function getMasterTransferFeeConfig(): array
+    {
+        $enabled = (bool) ((int) Setting::get('master_transfer_fee_enabled', self::DEFAULT_MASTER_TRANSFER_FEE_ENABLED ? '1' : '0'));
+        $mode = (string) Setting::get('master_transfer_fee_mode', self::DEFAULT_MASTER_TRANSFER_FEE_MODE);
+        if (!in_array($mode, ['percent', 'fixed'], true)) {
+            $mode = self::DEFAULT_MASTER_TRANSFER_FEE_MODE;
+        }
+
+        $percent = max(0.0, min(50.0, (float) Setting::get('master_transfer_fee_percent', (string) self::DEFAULT_MASTER_TRANSFER_FEE_PERCENT)));
+        $fixed = max(0, min(1000000, (int) Setting::get('master_transfer_fee_fixed', (string) self::DEFAULT_MASTER_TRANSFER_FEE_FIXED)));
+        $maxFee = max(0, min(10000000, (int) Setting::get('master_transfer_fee_max', (string) self::DEFAULT_MASTER_TRANSFER_FEE_MAX)));
+
+        $label = self::formatMasterTransferFeeLabel($enabled, $mode, $percent, $fixed);
+
+        return [
+            'enabled' => $enabled,
+            'mode' => $mode,
+            'percent' => $percent,
+            'fixed' => $fixed,
+            'max_fee' => $maxFee,
+            'source' => 'subsidy',
+            'label' => $label,
+        ];
+    }
+
+    /**
+     * Format label singkat fee isi saldo Master Biller untuk badge & deskripsi mutasi.
+     */
+    public static function formatMasterTransferFeeLabel(bool $enabled, string $mode, float $percent, int $fixed): string
+    {
+        if (!$enabled) {
+            return 'Nonaktif';
+        }
+
+        if ($mode === 'fixed') {
+            if ($fixed <= 0) {
+                return 'Rp 0';
+            }
+            return 'Rp ' . number_format($fixed, 0, ',', '.') . '/Transfer';
+        }
+
+        $pctFormatted = rtrim(rtrim(number_format($percent, 2, '.', ''), '0'), '.');
+        return ($pctFormatted !== '' ? $pctFormatted : '0') . '%';
+    }
+
+    /**
+     * Hitung nominal Fee Bonus Master Biller saat isi saldo ke reseller / level bawahnya.
+     */
+    public static function calculateMasterTransferFee(float $amount, ?array $config = null): float
+    {
+        $cfg = $config ?? self::getMasterTransferFeeConfig();
+        if (empty($cfg['enabled']) || $amount <= 0) {
+            return 0.0;
+        }
+
+        $mode = (string) ($cfg['mode'] ?? 'percent');
+        if ($mode === 'fixed') {
+            $fee = (float) max(0, (int) ($cfg['fixed'] ?? 0));
+        } else {
+            $pct = max(0.0, min(50.0, (float) ($cfg['percent'] ?? 0)));
+            $fee = (float) round($amount * ($pct / 100));
+        }
+
+        $maxFee = max(0, (int) ($cfg['max_fee'] ?? 0));
+        if ($maxFee > 0) {
+            $fee = min($fee, (float) $maxFee);
+        }
+
+        return max(0.0, min($fee, $amount));
+    }
 }

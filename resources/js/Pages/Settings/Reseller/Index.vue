@@ -653,6 +653,160 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Fee Bonus Master Biller Saat Isi Saldo (Transfer P2P) ke Reseller & Level Bawahnya -->
+                        <div class="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-amber-50/70 via-white to-purple-50/40 border border-amber-200/80 space-y-4">
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="text-xs font-extrabold uppercase tracking-wider text-amber-950">
+                                            👑 Fee Bonus {{ settingsForm.partner_label_master_biller || 'Master Biller' }} Saat Isi Saldo ke Level Bawahnya
+                                        </span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                            Subsidi Perusahaan
+                                        </span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                                        Berlaku saat <strong>{{ settingsForm.partner_label_master_biller || 'Master Biller' }}</strong> mengisi saldo (Transfer P2P) ke <strong>{{ settingsForm.partner_label_reseller || 'Reseller Voucher' }}</strong>, <strong>{{ settingsForm.partner_label_biller || 'Loket Biller' }}</strong>, maupun <strong>{{ settingsForm.partner_label_biller_reseller || 'Biller + Reseller' }}</strong> (baik binaan maupun lepas). Penerima tetap terima saldo <strong>utuh 100%</strong>, dan Master otomatis mendapat bonus fee masuk saldonya.
+                                    </p>
+                                </div>
+                                <label class="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border cursor-pointer shrink-0 transition"
+                                    :class="settingsForm.master_transfer_fee_enabled ? 'bg-amber-100/80 border-amber-400 text-amber-950' : 'bg-slate-100 border-slate-200 text-slate-500'">
+                                    <input
+                                        type="checkbox"
+                                        v-model="settingsForm.master_transfer_fee_enabled"
+                                        class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer"
+                                    />
+                                    <span class="text-xs font-extrabold">{{ settingsForm.master_transfer_fee_enabled ? 'Bonus Aktif' : 'Nonaktif' }}</span>
+                                </label>
+                            </div>
+
+                            <div v-if="settingsForm.master_transfer_fee_enabled" class="space-y-4">
+                                <!-- Pilihan Mode: Persentase vs Nominal Tetap -->
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <label
+                                        class="p-3.5 rounded-xl border-2 cursor-pointer transition-all flex items-start gap-3"
+                                        :class="settingsForm.master_transfer_fee_mode === 'percent' ? 'border-amber-500 bg-amber-50/70 shadow-xs' : 'border-slate-200 bg-white hover:border-slate-300'"
+                                    >
+                                        <input
+                                            type="radio"
+                                            value="percent"
+                                            v-model="settingsForm.master_transfer_fee_mode"
+                                            class="mt-1 text-amber-600 focus:ring-amber-500"
+                                        />
+                                        <div>
+                                            <div class="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                                                <span>Persentase (%) dari Nominal Transfer</span>
+                                                <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold">Rekomendasi</span>
+                                            </div>
+                                            <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                                                Fee mengikuti besar nominal isi saldo (default <strong>1%</strong>). Semakin besar transfer ke reseller, semakin besar bonus Master.
+                                            </p>
+                                        </div>
+                                    </label>
+
+                                    <label
+                                        class="p-3.5 rounded-xl border-2 cursor-pointer transition-all flex items-start gap-3"
+                                        :class="settingsForm.master_transfer_fee_mode === 'fixed' ? 'border-purple-500 bg-purple-50/70 shadow-xs' : 'border-slate-200 bg-white hover:border-slate-300'"
+                                    >
+                                        <input
+                                            type="radio"
+                                            value="fixed"
+                                            v-model="settingsForm.master_transfer_fee_mode"
+                                            class="mt-1 text-purple-600 focus:ring-purple-500"
+                                        />
+                                        <div>
+                                            <div class="text-xs font-black text-slate-900">Nominal Tetap (Rp / Transaksi)</div>
+                                            <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                                                Fee flat per transaksi transfer P2P ke reseller/level bawahnya (default <strong>Rp 1.000</strong>), tidak bergantung nominal transfer.
+                                            </p>
+                                        </div>
+                                    </label>
+                                </div>
+
+                                <!-- Input Besaran Fee + Batas Maksimal Opsional -->
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div v-if="settingsForm.master_transfer_fee_mode === 'percent'">
+                                        <label for="master_transfer_fee_percent" class="block text-xs font-extrabold uppercase tracking-wider text-amber-950 mb-1.5">
+                                            Persentase Fee Bonus (%)
+                                        </label>
+                                        <div class="relative">
+                                            <input
+                                                id="master_transfer_fee_percent"
+                                                type="number"
+                                                v-model.number="settingsForm.master_transfer_fee_percent"
+                                                min="0"
+                                                max="50"
+                                                step="0.1"
+                                                placeholder="1"
+                                                class="w-full pl-4 pr-10 py-2.5 bg-white border border-amber-300 rounded-xl text-sm font-black font-mono text-amber-950 focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                                            />
+                                            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-xs font-black text-amber-700">%</span>
+                                        </div>
+                                        <p class="text-[10.5px] text-slate-500 mt-1">
+                                            Contoh: <code>1</code> = 1% dari nominal transfer (bisa desimal seperti <code>0.5</code> atau <code>1.5</code>).
+                                        </p>
+                                    </div>
+
+                                    <div v-else>
+                                        <label for="master_transfer_fee_fixed" class="block text-xs font-extrabold uppercase tracking-wider text-purple-950 mb-1.5">
+                                            Nominal Fee Tetap (Rp / Transaksi)
+                                        </label>
+                                        <div class="relative">
+                                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-purple-700">Rp</span>
+                                            <input
+                                                id="master_transfer_fee_fixed"
+                                                type="number"
+                                                v-model.number="settingsForm.master_transfer_fee_fixed"
+                                                min="0"
+                                                max="1000000"
+                                                step="500"
+                                                placeholder="1000"
+                                                class="w-full pl-10 pr-4 py-2.5 bg-white border border-purple-300 rounded-xl text-sm font-black font-mono text-purple-950 focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                                            />
+                                        </div>
+                                        <p class="text-[10.5px] text-slate-500 mt-1">
+                                            Default: <strong>Rp 1.000</strong> per transaksi isi saldo ke reseller/biller.
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <label for="master_transfer_fee_max" class="block text-xs font-extrabold uppercase tracking-wider text-slate-700 mb-1.5">
+                                            Batas Maksimal Fee per Transaksi (Opsional)
+                                        </label>
+                                        <div class="relative">
+                                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-xs font-bold text-slate-500">Rp</span>
+                                            <input
+                                                id="master_transfer_fee_max"
+                                                type="number"
+                                                v-model.number="settingsForm.master_transfer_fee_max"
+                                                min="0"
+                                                max="10000000"
+                                                step="5000"
+                                                placeholder="0"
+                                                class="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-black font-mono text-slate-900 focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                                            />
+                                        </div>
+                                        <p class="text-[10.5px] text-slate-500 mt-1">
+                                            Isi <strong>0</strong> untuk tanpa batas maksimal. Berguna jika ingin membatasi subsidi maksimum per transfer besar.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- Simulasi Live -->
+                                <div class="p-3.5 rounded-xl bg-white/90 border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                                    <div class="text-slate-600">
+                                        <span class="font-extrabold text-amber-900">Simulasi Isi Saldo Rp 100.000:</span>
+                                        Penerima terima <strong class="text-slate-900 font-mono">Rp 100.000</strong> utuh,
+                                        {{ settingsForm.partner_label_master_biller || 'Master Biller' }} dapat bonus
+                                        <strong class="text-emerald-700 font-mono">+Rp {{ formatRupiah(simulateMasterTransferFee(100000)) }}</strong>
+                                    </div>
+                                    <div class="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg shrink-0 font-mono">
+                                        Rp 500rb → +Rp {{ formatRupiah(simulateMasterTransferFee(500000)) }}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Section 3: Kebijakan Persetujuan (Approve) Admin -->
@@ -2500,6 +2654,11 @@ const settingsForm = useForm({
     biller_fee_mode: props.settings?.biller_fee_mode ?? 'potong_paket',
     biller_default_package_fee: props.settings?.biller_default_package_fee ?? 2500,
     biller_admin_fee: props.settings?.biller_admin_fee ?? 2500,
+    master_transfer_fee_enabled: Boolean(props.settings?.master_transfer_fee_enabled ?? true),
+    master_transfer_fee_mode: props.settings?.master_transfer_fee_mode ?? 'percent',
+    master_transfer_fee_percent: Number(props.settings?.master_transfer_fee_percent ?? 1),
+    master_transfer_fee_fixed: Number(props.settings?.master_transfer_fee_fixed ?? 1000),
+    master_transfer_fee_max: Number(props.settings?.master_transfer_fee_max ?? 0),
     reseller_registration_require_approval: props.settings?.reseller_registration_require_approval ?? true,
     reseller_registration_terms: syncTermsNominalText(
         props.settings?.reseller_registration_terms,
@@ -2536,6 +2695,21 @@ const resolvePartnerTypeKey = (res) => {
 const resolvePartnerStatusLabel = (res) => {
     const key = resolvePartnerTypeKey(res);
     return currentPartnerLabels.value[key] || 'Reseller Voucher';
+};
+
+const simulateMasterTransferFee = (amount) => {
+    const amt = Math.max(0, Number(amount || 0));
+    if (!settingsForm.master_transfer_fee_enabled || amt <= 0) return 0;
+    let fee = 0;
+    if (settingsForm.master_transfer_fee_mode === 'fixed') {
+        fee = Math.max(0, Number(settingsForm.master_transfer_fee_fixed || 0));
+    } else {
+        const pct = Math.max(0, Math.min(50, Number(settingsForm.master_transfer_fee_percent || 0)));
+        fee = Math.round(amt * (pct / 100));
+    }
+    const maxCap = Math.max(0, Number(settingsForm.master_transfer_fee_max || 0));
+    if (maxCap > 0) fee = Math.min(fee, maxCap);
+    return Math.max(0, Math.min(fee, amt));
 };
 
 const getPartnerBadgeClass = (res) => {

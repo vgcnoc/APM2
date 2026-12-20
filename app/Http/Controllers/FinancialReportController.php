@@ -77,6 +77,11 @@ class FinancialReportController extends Controller
             ->whereBetween('created_at', [$startDate, $endDate])
             ->sum('amount');
 
+        $totalMasterTransferFee = (float) \App\Models\ResellerTransaction::whereHas('reseller')
+            ->where('reference_id', 'like', 'TRF-FEE-%')
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->sum('amount');
+
         // Pemasukan Lain-lain / Non-Tagihan (Manual Incomes)
         $incomesThisMonth = Income::with(['creator', 'category', 'areaModel'])
             ->whereBetween('income_date', [$startDate, $endDate])
@@ -464,6 +469,7 @@ class FinancialReportController extends Controller
                 'omzet_voucher_breakdown' => $voucherSummary,
                 'omzet_loket_reseller' => $omzetLoketReseller,
                 'total_royalti_override' => $totalRoyaltiOverride,
+                'total_master_transfer_fee' => $totalMasterTransferFee,
                 'omzet_manual' => $omzetManual,
                 'total_omzet' => $totalOmzet,
                 'total_pengeluaran' => $totalPengeluaran,

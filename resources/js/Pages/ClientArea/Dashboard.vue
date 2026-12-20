@@ -110,14 +110,18 @@
                             </div>
                             <div>
                                 <div class="flex items-center gap-2 flex-wrap">
-                                    <h2 class="text-base sm:text-lg font-extrabold tracking-tight text-white">Pusat Distributor &amp; Master Biller</h2>
+                                    <h2 class="text-base sm:text-lg font-extrabold tracking-tight text-white">Pusat Distributor &amp; {{ partnerDisplayLabel }}</h2>
                                     <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-400/15 text-amber-300 border border-amber-400/35">
                                         <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
                                         Royalti +Rp {{ Number(override_fee_amount ?? 500).toLocaleString('id-ID') }}/Tagihan
                                     </span>
+                                    <span v-if="masterTransferFeeActive" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-400/15 text-emerald-300 border border-emerald-400/35">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                        Fee Isi Saldo +{{ master_transfer_fee_config?.label }}
+                                    </span>
                                 </div>
                                 <p class="text-xs sm:text-[13px] text-slate-300/90 mt-1 max-w-2xl leading-relaxed">
-                                    Salurkan saldo modal ke loket warung binaan secara instan (P2P) dan nikmati royalti pasif otomatis setiap kali downline melunasi tagihan pelanggan.
+                                    Salurkan saldo modal ke reseller &amp; loket level bawah secara instan (P2P)<span v-if="masterTransferFeeActive"> dengan bonus fee isi saldo <strong class="text-emerald-300">{{ master_transfer_fee_config?.label }}</strong> langsung masuk dompet</span>, plus royalti pasif otomatis setiap kali downline melunasi tagihan pelanggan.
                                 </p>
                             </div>
                         </div>
@@ -188,18 +192,20 @@
                             </div>
                         </div>
 
-                        <!-- Total Royalti Override -->
+                        <!-- Total Royalti & Fee Master -->
                         <div class="bg-white/[0.04] hover:bg-white/[0.07] rounded-2xl p-4 border border-white/10 transition-all flex flex-col justify-between">
                             <div class="flex items-center justify-between mb-1">
-                                <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-300">Total Royalti Override</span>
+                                <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-300">Total Royalti &amp; Fee</span>
                                 <span class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-400/20 flex items-center justify-center">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                 </span>
                             </div>
                             <div class="text-xl font-extrabold text-emerald-400 tracking-tight tabular-nums my-1">
-                                Rp {{ Number(total_override_royalty || 0).toLocaleString('id-ID') }}
+                                Rp {{ Number((total_override_royalty || 0) + (total_transfer_fee || 0)).toLocaleString('id-ID') }}
                             </div>
-                            <p class="text-[11px] text-slate-400">Otomatis masuk ke saldo dompet Anda</p>
+                            <p class="text-[10.5px] text-slate-400 leading-snug">
+                                Royalti: <span class="text-slate-200 font-mono">Rp {{ Number(total_override_royalty || 0).toLocaleString('id-ID') }}</span> • Fee Isi Saldo: <span class="text-emerald-300 font-mono">Rp {{ Number(total_transfer_fee || 0).toLocaleString('id-ID') }}</span>
+                            </p>
                         </div>
 
                         <!-- Loket Binaan Aktif -->
@@ -1349,14 +1355,14 @@
                                     <option v-if="(all_resellers_for_transfer || []).length === 0" value="" disabled>
                                         (Belum ada loket sub-reseller binaan yang terdaftar)
                                     </option>
-                                    <optgroup v-if="myDownlineOptions.length > 0" label="── Loket Binaan Saya ──">
+                                    <optgroup v-if="myDownlineOptions.length > 0" label="── Loket Binaan Saya (Dapat Fee Isi Saldo &amp; Royalti) ──">
                                         <option v-for="r in myDownlineOptions" :key="r.id" :value="r.id">
-                                            🏪 {{ r.name }} {{ r.phone ? `(${r.phone})` : '' }} • Saldo: Rp {{ Number(r.balance || 0).toLocaleString('id-ID') }}
+                                            🏪 {{ r.name }} [{{ r.partner_label || 'Reseller' }}] {{ r.phone ? `(${r.phone})` : '' }} • Saldo: Rp {{ Number(r.balance || 0).toLocaleString('id-ID') }}
                                         </option>
                                     </optgroup>
-                                    <optgroup v-if="freeResellerOptions.length > 0" label="── Loket Mandiri (Non-Binaan / Tanpa Royalti) ──">
+                                    <optgroup v-if="freeResellerOptions.length > 0" label="── Mitra Level Bawah Lainnya (Tetap Dapat Fee Isi Saldo) ──">
                                         <option v-for="r in freeResellerOptions" :key="r.id" :value="r.id">
-                                            🏪 {{ r.name }} {{ r.phone ? `(${r.phone})` : '' }} • Saldo: Rp {{ Number(r.balance || 0).toLocaleString('id-ID') }}
+                                            🏪 {{ r.name }} [{{ r.partner_label || 'Reseller' }}] {{ r.phone ? `(${r.phone})` : '' }} • Saldo: Rp {{ Number(r.balance || 0).toLocaleString('id-ID') }}
                                         </option>
                                     </optgroup>
                                 </select>
@@ -1425,14 +1431,23 @@
 
                             <!-- Ringkasan Kalkulasi -->
                             <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2 text-xs">
+                                <div v-if="estimatedTransferFee > 0" class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                                    <div>
+                                        <span class="font-extrabold text-emerald-900 block">🎁 Bonus Fee Isi Saldo ({{ master_transfer_fee_config?.label }})</span>
+                                        <span class="text-[10.5px] text-emerald-700">Subsidi perusahaan — otomatis masuk ke saldo Anda!</span>
+                                    </div>
+                                    <span class="font-black font-mono text-sm text-emerald-700 shrink-0">
+                                        +Rp {{ Number(estimatedTransferFee).toLocaleString('id-ID') }}
+                                    </span>
+                                </div>
                                 <div class="flex justify-between text-gray-600">
-                                    <span>Estimasi Sisa Saldo Anda:</span>
+                                    <span>Estimasi Sisa Saldo Anda{{ estimatedTransferFee > 0 ? ' (Setelah + Bonus Fee)' : '' }}:</span>
                                     <span class="font-bold font-mono" :class="(Number(reseller.balance || 0) - Number(transferForm.amount || 0)) < 0 ? 'text-rose-600' : 'text-gray-900'">
-                                        Rp {{ Number(Math.max(0, Number(reseller.balance || 0) - Number(transferForm.amount || 0))).toLocaleString('id-ID') }}
+                                        Rp {{ Number(Math.max(0, Number(reseller.balance || 0) - Number(transferForm.amount || 0) + estimatedTransferFee)).toLocaleString('id-ID') }}
                                     </span>
                                 </div>
                                 <div v-if="selectedTransferTarget" class="flex justify-between text-emerald-700 pt-1.5 border-t border-slate-200">
-                                    <span>Saldo {{ selectedTransferTarget.name }} Setelah Terima:</span>
+                                    <span>Saldo {{ selectedTransferTarget.name }} Setelah Terima (Utuh 100%):</span>
                                     <span class="font-black font-mono">
                                         Rp {{ Number(Number(selectedTransferTarget.balance || 0) + Number(transferForm.amount || 0)).toLocaleString('id-ID') }}
                                     </span>
@@ -2386,6 +2401,14 @@ const props = defineProps({
         type: Number,
         default: 0
     },
+    total_transfer_fee: {
+        type: Number,
+        default: 0
+    },
+    master_transfer_fee_config: {
+        type: Object,
+        default: () => ({ enabled: true, mode: 'percent', percent: 1, fixed: 1000, max_fee: 0, label: '1%' })
+    },
     all_resellers_for_transfer: {
         type: Array,
         default: () => []
@@ -2634,6 +2657,28 @@ const selectedTransferTarget = computed(() => {
     return (props.all_resellers_for_transfer || []).find(r => r.id == transferForm.target_reseller_id) || null;
 });
 
+const masterTransferFeeActive = computed(() => {
+    const cfg = props.master_transfer_fee_config;
+    if (!cfg || !cfg.enabled) return false;
+    return cfg.mode === 'fixed' ? Number(cfg.fixed || 0) > 0 : Number(cfg.percent || 0) > 0;
+});
+
+const estimatedTransferFee = computed(() => {
+    const cfg = props.master_transfer_fee_config;
+    const amt = Math.max(0, Number(transferForm.amount || 0));
+    if (!cfg || !cfg.enabled || amt < 10000) return 0;
+    let fee = 0;
+    if (cfg.mode === 'fixed') {
+        fee = Math.max(0, Number(cfg.fixed || 0));
+    } else {
+        const pct = Math.max(0, Math.min(50, Number(cfg.percent || 0)));
+        fee = Math.round(amt * (pct / 100));
+    }
+    const maxCap = Math.max(0, Number(cfg.max_fee || 0));
+    if (maxCap > 0) fee = Math.min(fee, maxCap);
+    return Math.max(0, Math.min(fee, amt));
+});
+
 const openTransferModal = (targetId = '') => {
     transferForm.clearErrors();
     if (targetId) {
@@ -2665,7 +2710,7 @@ const submitTransferBalance = () => {
                 icon: 'success',
                 title: 'Transfer Saldo Berhasil!',
                 text: respPage?.props?.flash?.success || `Saldo modal Rp ${sentAmt} berhasil dikirim ke loket ${targetName}.`,
-                timer: 2500,
+                timer: 3800,
                 showConfirmButton: false,
             });
         },

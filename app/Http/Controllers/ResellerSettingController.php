@@ -302,6 +302,7 @@ class ResellerSettingController extends Controller
         }
         $billerDefaultPackageFee = (int) Setting::get('biller_default_package_fee', 2500);
         $billerAdminFee = (int) Setting::get('biller_admin_fee', 2500);
+        $masterTransferFeeConfig = ResellerDepositPolicy::getMasterTransferFeeConfig();
 
         $settings = [
             'reseller_registration_enabled' => (bool) ((int) Setting::get('reseller_registration_enabled', '1')),
@@ -319,6 +320,11 @@ class ResellerSettingController extends Controller
             'biller_fee_mode' => $billerFeeMode,
             'biller_default_package_fee' => $billerDefaultPackageFee,
             'biller_admin_fee' => $billerAdminFee,
+            'master_transfer_fee_enabled' => $masterTransferFeeConfig['enabled'],
+            'master_transfer_fee_mode' => $masterTransferFeeConfig['mode'],
+            'master_transfer_fee_percent' => $masterTransferFeeConfig['percent'],
+            'master_transfer_fee_fixed' => $masterTransferFeeConfig['fixed'],
+            'master_transfer_fee_max' => $masterTransferFeeConfig['max_fee'],
             'reseller_registration_require_approval' => (bool) ((int) Setting::get('reseller_registration_require_approval', '1')),
             'reseller_registration_terms' => ResellerDepositPolicy::syncTermsWithDeposits(
                 Setting::get('reseller_registration_terms', null),
@@ -383,6 +389,11 @@ class ResellerSettingController extends Controller
             'biller_fee_mode' => 'nullable|in:potong_paket,tambah_admin',
             'biller_default_package_fee' => 'nullable|numeric|min:0|max:100000',
             'biller_admin_fee' => 'nullable|numeric|min:0|max:50000',
+            'master_transfer_fee_enabled' => 'nullable|boolean',
+            'master_transfer_fee_mode' => 'nullable|in:percent,fixed',
+            'master_transfer_fee_percent' => 'nullable|numeric|min:0|max:50',
+            'master_transfer_fee_fixed' => 'nullable|numeric|min:0|max:1000000',
+            'master_transfer_fee_max' => 'nullable|numeric|min:0|max:10000000',
             'reseller_registration_require_approval' => 'required|boolean',
             'reseller_registration_terms' => 'nullable|string|max:5000',
         ]);
@@ -432,6 +443,25 @@ class ResellerSettingController extends Controller
         if (array_key_exists('biller_admin_fee', $validated) && $validated['biller_admin_fee'] !== null) {
             Setting::set('biller_admin_fee', (string) ((int) $validated['biller_admin_fee']));
         }
+        $masterFeeEnabled = $request->has('master_transfer_fee_enabled')
+            ? $request->boolean('master_transfer_fee_enabled', true)
+            : ResellerDepositPolicy::getMasterTransferFeeConfig()['enabled'];
+        $masterFeeMode = (string) ($validated['master_transfer_fee_mode'] ?? ResellerDepositPolicy::getMasterTransferFeeConfig()['mode']);
+        $masterFeePercent = array_key_exists('master_transfer_fee_percent', $validated) && $validated['master_transfer_fee_percent'] !== null
+            ? round((float) $validated['master_transfer_fee_percent'], 2)
+            : ResellerDepositPolicy::getMasterTransferFeeConfig()['percent'];
+        $masterFeeFixed = array_key_exists('master_transfer_fee_fixed', $validated) && $validated['master_transfer_fee_fixed'] !== null
+            ? (int) $validated['master_transfer_fee_fixed']
+            : ResellerDepositPolicy::getMasterTransferFeeConfig()['fixed'];
+        $masterFeeMax = array_key_exists('master_transfer_fee_max', $validated) && $validated['master_transfer_fee_max'] !== null
+            ? (int) $validated['master_transfer_fee_max']
+            : ResellerDepositPolicy::getMasterTransferFeeConfig()['max_fee'];
+
+        Setting::set('master_transfer_fee_enabled', $masterFeeEnabled ? '1' : '0');
+        Setting::set('master_transfer_fee_mode', $masterFeeMode);
+        Setting::set('master_transfer_fee_percent', (string) $masterFeePercent);
+        Setting::set('master_transfer_fee_fixed', (string) $masterFeeFixed);
+        Setting::set('master_transfer_fee_max', (string) $masterFeeMax);
         Setting::set('reseller_registration_require_approval', $validated['reseller_registration_require_approval'] ? '1' : '0');
         Setting::set('reseller_registration_terms', $syncedTerms);
         Setting::clearCache();
