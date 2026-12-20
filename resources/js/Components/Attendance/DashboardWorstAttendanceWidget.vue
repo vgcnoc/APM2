@@ -1,45 +1,51 @@
 <template>
-    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden transition-all duration-300 hover:shadow-md">
-        <!-- TOP ACCENT HEADER -->
-        <div class="px-5 py-4 bg-slate-900 text-white flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-800">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden transition-all duration-200 hover:shadow-md">
+        <!-- TOP MODERN HEADER -->
+        <div class="px-5 py-3.5 bg-gradient-to-r from-rose-50/45 via-white to-slate-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/70 flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800">
             <div class="flex flex-wrap items-center gap-2.5">
-                <span class="px-2.5 py-1 bg-rose-500/20 text-rose-300 rounded-lg text-[11px] font-black tracking-wider uppercase border border-rose-500/30 flex items-center gap-1.5 shadow-xs">
-                    <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
-                    ⚠️ Evaluasi Pelanggaran & Denda Presensi
-                </span>
+                <div class="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/30 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                </div>
 
-                <span class="text-xs text-slate-500">•</span>
-                <span class="text-xs font-semibold text-slate-300">
-                    Periode {{ data?.summary?.month_name || 'Bulan Berjalan' }}
-                </span>
-
-                <span v-if="data?.summary?.total_employees_with_penalties > 0" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                    {{ data.summary.total_employees_with_penalties }} Karyawan Perlu Evaluasi
-                </span>
-                <span v-else class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    Disiplin Normal
-                </span>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
+                            Evaluasi Pelanggaran &amp; Denda Presensi
+                        </h3>
+                        <span v-if="data?.summary?.total_employees_with_penalties > 0" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30">
+                            {{ data.summary.total_employees_with_penalties }} Karyawan Perlu Evaluasi
+                        </span>
+                        <span v-else class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">
+                            Disiplin Normal
+                        </span>
+                    </div>
+                    <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Periode {{ data?.summary?.month_name || 'Bulan Berjalan' }}
+                    </p>
+                </div>
             </div>
 
             <!-- Area & Month Selector -->
             <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
                 <!-- Toggle Personal vs Team if Admin/Manager has own employee record -->
-                <div v-if="myStat && canSendTeguran" class="inline-flex rounded-xl bg-slate-800 p-0.5 border border-slate-700">
+                <div v-if="myStat && canSendTeguran" class="inline-flex rounded-xl bg-slate-100/90 dark:bg-slate-800 p-0.5 border border-slate-200/80 dark:border-slate-700">
                     <button
                         type="button"
                         @click="viewMode = 'team'"
                         class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer"
-                        :class="viewMode === 'team' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-400 hover:text-slate-200'"
+                        :class="viewMode === 'team' ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
                     >
-                        👥 Total Tim
+                        Total Tim
                     </button>
                     <button
                         type="button"
                         @click="viewMode = 'personal'"
                         class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer"
-                        :class="viewMode === 'personal' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-400 hover:text-slate-200'"
+                        :class="viewMode === 'personal' ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
                     >
-                        👤 Presensi Saya
+                        Presensi Saya
                     </button>
                 </div>
 
@@ -48,22 +54,22 @@
                     <select
                         :value="selectedAreaId"
                         @change="onAreaChange($event.target.value)"
-                        class="bg-slate-800 text-slate-100 text-xs font-semibold rounded-xl px-3 py-1.5 border border-slate-700 hover:border-slate-600 focus:outline-hidden focus:ring-2 focus:ring-rose-500/50 focus:border-rose-500 transition shadow-inner cursor-pointer"
+                        class="bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 text-xs font-semibold rounded-xl px-3 py-1.5 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer"
                         title="Filter Wilayah Evaluasi Presensi"
                     >
-                        <option value="all">🌐 Semua Wilayah</option>
+                        <option value="all">Semua Wilayah</option>
                         <option v-for="area in availableAreas" :key="area.id" :value="area.id">
-                            📍 {{ area.name }}
+                            {{ area.name }}
                         </option>
                     </select>
                 </div>
 
-                <label class="text-[11px] text-slate-400 font-semibold uppercase tracking-wider hidden sm:inline">Pilih Bulan:</label>
+                <label class="text-[11px] text-slate-500 dark:text-slate-400 font-semibold hidden sm:inline">Bulan:</label>
                 <input 
                     type="month" 
                     :value="currentMonthValue"
                     @change="onMonthChange($event.target.value)"
-                    class="bg-slate-800 text-slate-100 text-xs font-semibold rounded-xl px-3 py-1.5 border border-slate-700 hover:border-slate-600 focus:outline-hidden focus:ring-2 focus:ring-rose-500/50 focus:border-rose-500 transition shadow-inner cursor-pointer"
+                    class="bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 text-xs font-semibold rounded-xl px-3 py-1.5 border border-slate-200 dark:border-slate-700 hover:border-indigo-300 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer"
                     title="Pilih Bulan Evaluasi Presensi"
                 />
             </div>
@@ -72,25 +78,27 @@
         <!-- MAIN BODY -->
         <div class="p-5 sm:p-6 space-y-6">
             <!-- 1. STAT CARDS ROW (4 METRICS: CERDAS MENYESUAIKAN AKUN STAF VS MANAJEMEN/SUPER ADMIN) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <!-- Card 1: Total Potongan Denda -->
-                <div class="p-4 rounded-2xl bg-rose-50/60 border border-rose-100 dark:border-rose-900/40 relative overflow-hidden group hover:shadow-sm transition">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-700">
+                <div class="dash-pastel-tile dash-tile-rose group hover:shadow-sm transition-all">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-rose-700 dark:text-rose-300">
                             {{ isPersonalView ? 'Potongan Denda Anda' : 'Total Potongan Denda' }}
                         </span>
-                        <div class="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-sm">
-                            {{ isPersonalView ? '👤' : '👥' }}
+                        <div class="w-8 h-8 rounded-xl bg-rose-100/90 dark:bg-rose-500/20 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                            </svg>
                         </div>
                     </div>
-                    <div class="text-2xl font-black text-rose-900 mt-2 tracking-tight font-mono">
+                    <div class="text-2xl font-black text-rose-900 dark:text-rose-100 mt-2 tracking-tight font-mono tabular-nums">
                         {{ formatRupiah(isPersonalView ? (myStat?.total_deduction || 0) : (data?.summary?.total_deductions_amount || 0)) }}
                     </div>
-                    <div class="text-xs text-rose-600 font-semibold mt-1 flex items-center justify-between">
+                    <div class="text-xs text-rose-700/90 dark:text-rose-300 font-semibold mt-1.5 flex items-center justify-between gap-2">
                         <span class="truncate max-w-[140px]">
                             {{ isPersonalView ? (myStat?.name || currentUser?.name || 'Karyawan') : `${data?.summary?.total_employees_with_penalties || 0} / ${data?.summary?.total_monitored_employees || 0} Karyawan` }}
                         </span>
-                        <span :class="(isPersonalView ? (myStat?.total_deduction || 0) : (data?.summary?.total_deductions_amount || 0)) > 0 ? 'text-rose-700 font-bold' : 'text-emerald-700 font-bold'">
+                        <span :class="(isPersonalView ? (myStat?.total_deduction || 0) : (data?.summary?.total_deductions_amount || 0)) > 0 ? 'text-rose-700 dark:text-rose-300 font-bold' : 'text-emerald-700 dark:text-emerald-400 font-bold'">
                             <template v-if="isPersonalView">
                                 {{ (myStat?.total_deduction > 0 || myStat?.infractions_count > 0) ? `${myStat.infractions_count} Penalti` : 'Bebas Denda' }}
                             </template>
@@ -102,63 +110,69 @@
                 </div>
 
                 <!-- Card 2: Keterlambatan -->
-                <div class="p-4 rounded-2xl bg-amber-50/60 border border-amber-100 dark:border-amber-900/40 relative overflow-hidden group hover:shadow-sm transition">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
+                <div class="dash-pastel-tile dash-tile-amber group hover:shadow-sm transition-all">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                             {{ isPersonalView ? 'Keterlambatan Anda' : 'Total Keterlambatan' }}
                         </span>
-                        <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-sm">
-                            ⏱️
+                        <div class="w-8 h-8 rounded-xl bg-amber-100/90 dark:bg-amber-500/20 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
                         </div>
                     </div>
-                    <div class="text-2xl font-black text-amber-900 mt-2 tracking-tight">
-                        {{ isPersonalView ? (myStat?.lates || 0) : (data?.summary?.total_lates_count || 0) }} <span class="text-sm font-bold text-amber-700">Kejadian</span>
+                    <div class="text-2xl font-black text-amber-900 dark:text-amber-100 mt-2 tracking-tight tabular-nums">
+                        {{ isPersonalView ? (myStat?.lates || 0) : (data?.summary?.total_lates_count || 0) }} <span class="text-sm font-bold text-amber-700 dark:text-amber-300">Kejadian</span>
                     </div>
-                    <div class="text-xs text-amber-700 mt-1 flex items-center justify-between">
+                    <div class="text-xs text-amber-700 dark:text-amber-300 mt-1.5 flex items-center justify-between gap-2">
                         <span>Akumulasi: <b>{{ isPersonalView ? (myStat?.late_minutes || 0) : (data?.summary?.total_late_minutes || 0) }} mnt</b></span>
-                        <span class="font-bold text-amber-800 font-mono">
+                        <span class="font-bold text-amber-800 dark:text-amber-200 font-mono">
                             {{ formatRupiah(isPersonalView ? (myStat?.late_deduction || 0) : (data?.summary?.total_late_deductions || 0)) }}
                         </span>
                     </div>
                 </div>
 
                 <!-- Card 3: Lupa Absen Pulang & Cepat -->
-                <div class="p-4 rounded-2xl bg-purple-50/60 border border-purple-100 dark:border-purple-900/40 relative overflow-hidden group hover:shadow-sm transition">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-purple-700">Tanpa Pulang / Cepat</span>
-                        <div class="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-sm">
-                            🚪
+                <div class="dash-pastel-tile dash-tile-violet group hover:shadow-sm transition-all">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-violet-700 dark:text-violet-300">Tanpa Pulang / Cepat</span>
+                        <div class="w-8 h-8 rounded-xl bg-violet-100/90 dark:bg-violet-500/20 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                            </svg>
                         </div>
                     </div>
-                    <div class="text-2xl font-black text-purple-900 mt-2 tracking-tight">
-                        {{ isPersonalView ? ((myStat?.missing_outs || 0) + (myStat?.early_leaves || 0)) : ((data?.summary?.total_missing_outs_count || 0) + (data?.summary?.total_early_leaves_count || 0)) }} <span class="text-sm font-bold text-purple-700">Kejadian</span>
+                    <div class="text-2xl font-black text-violet-900 dark:text-violet-100 mt-2 tracking-tight tabular-nums">
+                        {{ isPersonalView ? ((myStat?.missing_outs || 0) + (myStat?.early_leaves || 0)) : ((data?.summary?.total_missing_outs_count || 0) + (data?.summary?.total_early_leaves_count || 0)) }} <span class="text-sm font-bold text-violet-700 dark:text-violet-300">Kejadian</span>
                     </div>
-                    <div class="text-xs text-purple-700 mt-1 flex items-center justify-between">
+                    <div class="text-xs text-violet-700 dark:text-violet-300 mt-1.5 flex items-center justify-between gap-2">
                         <span>{{ isPersonalView ? (myStat?.missing_outs || 0) : (data?.summary?.total_missing_outs_count || 0) }} No-Out · {{ isPersonalView ? (myStat?.early_leaves || 0) : (data?.summary?.total_early_leaves_count || 0) }} Cepat</span>
-                        <span class="font-bold text-purple-800 font-mono">
+                        <span class="font-bold text-violet-800 dark:text-violet-200 font-mono">
                             {{ formatRupiah(isPersonalView ? ((myStat?.missing_out_deduction || 0) + (myStat?.early_leave_deduction || 0)) : ((data?.summary?.total_missing_out_deductions || 0) + (data?.summary?.total_early_leave_deductions || 0))) }}
                         </span>
                     </div>
                 </div>
 
                 <!-- Card 4: Alpha / Sakit Tanpa Surat / Izin -->
-                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 relative overflow-hidden group hover:shadow-sm transition">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">Alpha / Sakit / Izin</span>
-                        <div class="w-8 h-8 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-sm">
-                            ❌
+                <div class="dash-pastel-tile dash-tile-sky group hover:shadow-sm transition-all">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">Alpha / Sakit / Izin</span>
+                        <div class="w-8 h-8 rounded-xl bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
                         </div>
                     </div>
-                    <div class="text-2xl font-black text-slate-900 mt-2 tracking-tight">
+                    <div class="text-2xl font-black text-slate-900 dark:text-white mt-2 tracking-tight tabular-nums">
                         {{ isPersonalView ? ((myStat?.alphas || 0) + (myStat?.sick_no_cert || 0) + (myStat?.permits || 0)) : ((data?.summary?.total_alphas_count || 0) + (data?.summary?.total_sick_no_cert_count || 0) + (data?.summary?.total_permits_count || 0)) }} <span class="text-sm font-bold text-slate-500">Hari</span>
                     </div>
-                    <div class="text-xs text-slate-600 mt-1 flex items-center justify-between">
-                        <span>
+                    <div class="text-xs text-slate-600 dark:text-slate-300 mt-1.5 flex items-center justify-between gap-2">
+                        <span class="truncate">
                             {{ isPersonalView ? (myStat?.alphas || 0) : (data?.summary?.total_alphas_count || 0) }} Alpha ·
                             {{ isPersonalView ? (myStat?.sick_no_cert || 0) : (data?.summary?.total_sick_no_cert_count || 0) }} Sakit ·
                             {{ isPersonalView ? (myStat?.permits || 0) : (data?.summary?.total_permits_count || 0) }} Izin
                         </span>
-                        <span class="font-bold text-rose-700 font-mono">
+                        <span class="font-bold text-rose-700 dark:text-rose-300 font-mono shrink-0">
                             {{ formatRupiah(isPersonalView ? ((myStat?.alpha_deduction || 0) + (myStat?.sick_no_cert_deduction || 0) + (myStat?.permit_deduction || 0)) : ((data?.summary?.total_alpha_deductions || 0) + (data?.summary?.total_sick_no_cert_deductions || 0) + (data?.summary?.total_permit_deductions || 0))) }}
                         </span>
                     </div>
@@ -167,18 +181,22 @@
 
             <!-- 2. PAPAN PERINGKAT ABSEN TERBURUK (TABEL DAFTAR KARYAWAN) -->
             <div class="space-y-3">
-                <div class="flex items-center justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
-                        <h4 class="text-sm font-black text-slate-900 uppercase tracking-tight flex items-center gap-1.5">
-                            <span>📉</span>
-                            <span>Papan Peringkat Absen Terburuk (Pelanggaran Tertinggi)</span>
+                        <div class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
+                            </svg>
+                        </div>
+                        <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
+                            Papan Peringkat Absen Terburuk (Pelanggaran Tertinggi)
                         </h4>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30">
                             Evaluasi Disiplin
                         </span>
                     </div>
                     <span class="text-[11px] text-slate-400 font-medium hidden sm:inline">
-                        Diurutkan dari total denda potongan & pelanggaran tertinggi
+                        Diurutkan dari total denda potongan &amp; pelanggaran tertinggi
                     </span>
                 </div>
 
@@ -187,24 +205,24 @@
                     <div 
                         v-for="(emp, idx) in paginatedEmployees"
                         :key="emp.id"
-                        class="p-4 rounded-2xl border transition-all duration-200 bg-white hover:bg-slate-50/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4"
+                        class="p-3.5 sm:p-4 rounded-xl border transition-all duration-200 bg-white dark:bg-slate-800/40 hover:bg-slate-50/80 dark:hover:bg-slate-800/70 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4"
                         :class="[
-                            isCurrentUser(emp) ? 'ring-2 ring-blue-400 bg-blue-50/20' : '',
-                            rankOffset + idx === 0 ? 'border-rose-300 ring-1 ring-rose-300/40 bg-rose-50/15' :
-                            rankOffset + idx === 1 ? 'border-amber-300/80 bg-amber-50/10' :
-                            'border-slate-200/80'
+                            isCurrentUser(emp) ? 'ring-2 ring-indigo-400 bg-indigo-50/20' : '',
+                            rankOffset + idx === 0 ? 'border-rose-200 dark:border-rose-500/40 ring-1 ring-rose-200/50 bg-rose-50/15' :
+                            rankOffset + idx === 1 ? 'border-amber-200/80 dark:border-amber-500/30 bg-amber-50/10' :
+                            'border-slate-200/80 dark:border-slate-700/70'
                         ]"
                     >
                         <!-- Left: Rank Badge + Avatar + Info -->
-                        <div class="flex items-center gap-3.5 min-w-0 md:w-1/3">
+                        <div class="flex items-center gap-3 min-w-0 md:w-1/3">
                             <!-- Rank Number -->
                             <div 
-                                class="w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center shrink-0 shadow-2xs"
+                                class="w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center shrink-0"
                                 :class="[
-                                    rankOffset + idx === 0 ? 'bg-rose-600 text-white shadow-rose-500/25 ring-2 ring-rose-200' :
-                                    rankOffset + idx === 1 ? 'bg-amber-500 text-white shadow-amber-500/25' :
+                                    rankOffset + idx === 0 ? 'bg-rose-600 text-white shadow-xs shadow-rose-500/25' :
+                                    rankOffset + idx === 1 ? 'bg-amber-500 text-white shadow-xs shadow-amber-500/25' :
                                     rankOffset + idx === 2 ? 'bg-orange-500 text-white' :
-                                    'bg-slate-100 text-slate-600'
+                                    'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
                                 ]"
                             >
                                 #{{ rankOffset + idx + 1 }}
@@ -220,19 +238,19 @@
 
                             <!-- Name & Position -->
                             <div class="min-w-0 flex-1">
-                                <div class="flex items-center gap-2">
-                                    <h5 class="text-sm font-bold text-slate-900 truncate">
+                                <div class="flex items-center gap-1.5">
+                                    <h5 class="text-sm font-bold text-slate-900 dark:text-white truncate">
                                         {{ emp.name }}
                                     </h5>
-                                    <span v-if="isCurrentUser(emp)" class="px-1.5 py-0.5 rounded text-[9px] font-black bg-blue-100 text-blue-800 border border-blue-200 shrink-0">
+                                    <span v-if="isCurrentUser(emp)" class="px-1.5 py-0.5 rounded text-[9px] font-black bg-indigo-100 text-indigo-800 border border-indigo-200 shrink-0">
                                         Anda
                                     </span>
-                                    <span v-if="rankOffset + idx === 0" class="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-100 text-rose-800 border border-rose-200 shrink-0">
+                                    <span v-if="rankOffset + idx === 0" class="px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-100 text-rose-800 border border-rose-200 shrink-0">
                                         TERBURUK #1
                                     </span>
                                 </div>
-                                <div class="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5 truncate">
-                                    <span class="font-semibold text-slate-700">{{ emp.position }}</span>
+                                <div class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5 truncate">
+                                    <span class="font-semibold text-slate-700 dark:text-slate-300">{{ emp.position }}</span>
                                     <span>•</span>
                                     <span>{{ emp.branch }}</span>
                                 </div>
@@ -240,61 +258,61 @@
                         </div>
 
                         <!-- Center: Breakdown Pelanggaran -->
-                        <div class="flex flex-wrap items-center gap-2.5 text-xs md:flex-1">
+                        <div class="flex flex-wrap items-center gap-2 text-xs md:flex-1">
                             <!-- Kehadiran -->
-                            <div class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700">
-                                <span class="text-[10px] text-slate-400 font-bold block">HADIR</span>
+                            <div class="px-2.5 py-1 rounded-lg bg-slate-100/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                                <span class="text-[9.5px] text-slate-400 font-bold block">HADIR</span>
                                 <span class="font-bold">{{ emp.presents }}/{{ emp.target_days }} Hari</span>
                             </div>
 
                             <!-- Telat -->
-                            <div class="px-2.5 py-1 rounded-xl" :class="emp.lates > 0 ? 'bg-amber-100/70 text-amber-800' : 'bg-slate-50 text-slate-400'">
-                                <span class="text-[10px] font-bold block" :class="emp.lates > 0 ? 'text-amber-700' : 'text-slate-400'">TELAT</span>
+                            <div class="px-2.5 py-1 rounded-lg" :class="emp.lates > 0 ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200/60 dark:border-amber-500/20' : 'bg-slate-50 dark:bg-slate-800/50 text-slate-400'">
+                                <span class="text-[9.5px] font-bold block" :class="emp.lates > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-slate-400'">TELAT</span>
                                 <span class="font-bold">{{ emp.lates }}x ({{ emp.late_minutes }}m)</span>
                             </div>
 
                             <!-- Lupa Pulang -->
-                            <div class="px-2.5 py-1 rounded-xl" :class="emp.missing_outs > 0 ? 'bg-purple-100/70 text-purple-800' : 'bg-slate-50 text-slate-400'">
-                                <span class="text-[10px] font-bold block" :class="emp.missing_outs > 0 ? 'text-purple-700' : 'text-slate-400'">NO-OUT</span>
+                            <div class="px-2.5 py-1 rounded-lg" :class="emp.missing_outs > 0 ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-800 dark:text-violet-300 border border-violet-200/60 dark:border-violet-500/20' : 'bg-slate-50 dark:bg-slate-800/50 text-slate-400'">
+                                <span class="text-[9.5px] font-bold block" :class="emp.missing_outs > 0 ? 'text-violet-700 dark:text-violet-400' : 'text-slate-400'">NO-OUT</span>
                                 <span class="font-bold">{{ emp.missing_outs }}x</span>
                             </div>
 
                             <!-- Pulang Cepat (Tampil jika > 0) -->
-                            <div v-if="emp.early_leaves > 0" class="px-2.5 py-1 rounded-xl bg-indigo-100/70 text-indigo-800">
-                                <span class="text-[10px] font-bold block text-indigo-700">CEPAT</span>
+                            <div v-if="emp.early_leaves > 0" class="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border border-indigo-200/60">
+                                <span class="text-[9.5px] font-bold block text-indigo-700 dark:text-indigo-400">CEPAT</span>
                                 <span class="font-bold">{{ emp.early_leaves }}x</span>
                             </div>
 
                             <!-- Sakit Tanpa Surat Dokter (Tampil jika > 0) -->
-                            <div v-if="emp.sick_no_cert > 0" class="px-2.5 py-1 rounded-xl bg-orange-100/70 text-orange-800">
-                                <span class="text-[10px] font-bold block text-orange-700">SAKIT (TANPA SURAT)</span>
+                            <div v-if="emp.sick_no_cert > 0" class="px-2.5 py-1 rounded-lg bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300 border border-orange-200/60">
+                                <span class="text-[9.5px] font-bold block text-orange-700 dark:text-orange-400">SAKIT (TANPA SURAT)</span>
                                 <span class="font-bold">{{ emp.sick_no_cert }} Hari</span>
                             </div>
 
                             <!-- Izin Tidak Masuk (Tampil jika > 0) -->
-                            <div v-if="emp.permits > 0" class="px-2.5 py-1 rounded-xl bg-blue-100/70 text-blue-800">
-                                <span class="text-[10px] font-bold block text-blue-700">IZIN</span>
+                            <div v-if="emp.permits > 0" class="px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-200/60">
+                                <span class="text-[9.5px] font-bold block text-sky-700 dark:text-sky-400">IZIN</span>
                                 <span class="font-bold">{{ emp.permits }} Hari</span>
                             </div>
 
                             <!-- Alpha -->
-                            <div class="px-2.5 py-1 rounded-xl" :class="emp.alphas > 0 ? 'bg-rose-100/70 text-rose-800' : 'bg-slate-50 text-slate-400'">
-                                <span class="text-[10px] font-bold block" :class="emp.alphas > 0 ? 'text-rose-700' : 'text-slate-400'">ALPHA</span>
+                            <div class="px-2.5 py-1 rounded-lg" :class="emp.alphas > 0 ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-200/60 dark:border-rose-500/20' : 'bg-slate-50 dark:bg-slate-800/50 text-slate-400'">
+                                <span class="text-[9.5px] font-bold block" :class="emp.alphas > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-400'">ALPHA</span>
                                 <span class="font-bold">{{ emp.alphas }} Hari</span>
                             </div>
 
                             <!-- Skor Kehadiran -->
-                            <div class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700">
-                                <span class="text-[10px] text-slate-400 font-bold block">SKOR</span>
-                                <span class="font-black" :class="emp.score < 70 ? 'text-rose-600' : 'text-amber-600'">{{ emp.score }}%</span>
+                            <div class="px-2.5 py-1 rounded-lg bg-slate-100/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                                <span class="text-[9.5px] text-slate-400 font-bold block">SKOR</span>
+                                <span class="font-black" :class="emp.score < 70 ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'">{{ emp.score }}%</span>
                             </div>
                         </div>
 
                         <!-- Right: Total Denda & WhatsApp Action -->
-                        <div class="flex items-center justify-between md:justify-end gap-3 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
+                        <div class="flex items-center justify-between md:justify-end gap-3 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100 dark:border-slate-800">
                             <div class="text-right">
                                 <span class="text-[10px] font-bold text-rose-500 uppercase tracking-wider block">Potongan Denda</span>
-                                <span class="text-base font-black text-rose-700 font-mono">
+                                <span class="text-base font-black text-rose-700 dark:text-rose-400 font-mono tabular-nums">
                                     {{ formatRupiah(emp.total_deduction) }}
                                 </span>
                             </div>
@@ -304,34 +322,34 @@
                                 :href="getWhatsAppTeguranLink(emp)"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition flex items-center gap-1 shadow-2xs"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-200/80 dark:border-emerald-500/30 transition inline-flex items-center gap-1.5"
                                 title="Kirim Pesan Teguran Sopan via WhatsApp"
                             >
-                                <span>💬</span>
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
                                 <span>Teguran WA</span>
                             </a>
                         </div>
                     </div>
                 </div>
 
-                <nav v-if="hasInfractions" aria-label="Halaman peringkat absensi" class="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
-                    <span>Menampilkan {{ rankOffset + 1 }}–{{ rankOffset + paginatedEmployees.length }} dari {{ worstEmployeesWithInfractions.length }} karyawan</span>
+                <nav v-if="hasInfractions" aria-label="Halaman peringkat absensi" class="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 pt-1">
+                    <span>Menampilkan <strong class="text-slate-700 dark:text-slate-200">{{ rankOffset + 1 }}–{{ rankOffset + paginatedEmployees.length }}</strong> dari <strong class="text-slate-700 dark:text-slate-200">{{ worstEmployeesWithInfractions.length }}</strong> karyawan</span>
                     <div v-if="totalPages > 1" class="flex items-center gap-2">
-                        <button type="button" class="rounded-lg border border-slate-200 px-3 py-1.5 font-bold disabled:opacity-40" :disabled="currentPage <= 1" @click="currentPage--">Sebelumnya</button>
-                        <span>Halaman {{ currentPage }} dari {{ totalPages }}</span>
-                        <button type="button" class="rounded-lg border border-slate-200 px-3 py-1.5 font-bold disabled:opacity-40" :disabled="currentPage >= totalPages" @click="currentPage++">Berikutnya</button>
+                        <button type="button" class="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 px-3 py-1.5 font-bold disabled:opacity-40 cursor-pointer transition" :disabled="currentPage <= 1" @click="currentPage--">Sebelumnya</button>
+                        <span class="font-medium">Hal {{ currentPage }} / {{ totalPages }}</span>
+                        <button type="button" class="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 px-3 py-1.5 font-bold disabled:opacity-40 cursor-pointer transition" :disabled="currentPage >= totalPages" @click="currentPage++">Berikutnya</button>
                     </div>
                 </nav>
 
                 <!-- Empty State (Jika Semua Karyawan Tertib Presensi) -->
-                <div v-if="!hasInfractions" class="p-8 text-center rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 text-emerald-800 space-y-2">
-                    <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto text-2xl">
-                        🎖️
+                <div v-if="!hasInfractions" class="p-8 text-center rounded-2xl border border-dashed border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 space-y-2">
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 flex items-center justify-center mx-auto">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     </div>
-                    <h5 class="text-sm font-black text-emerald-900">
+                    <h5 class="text-sm font-extrabold text-emerald-900 dark:text-emerald-200">
                         Seluruh Karyawan Tertib Presensi!
                     </h5>
-                    <p class="text-xs text-emerald-700 max-w-md mx-auto">
+                    <p class="text-xs text-emerald-700 dark:text-emerald-300/80 max-w-md mx-auto">
                         Tidak ditemukan pelanggaran keterlambatan, alpha, atau lupa absen pulang untuk periode {{ data?.summary?.month_name || 'ini' }}. Disiplin kerja berjalan dengan sangat baik.
                     </p>
                 </div>
