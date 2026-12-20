@@ -10,14 +10,23 @@
 
                     <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
                         <div>
-                            <div class="flex items-center gap-3">
+                            <div class="flex flex-wrap items-center gap-3">
                                 <span class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 tracking-wide uppercase">
                                     Enterprise Data Center
                                 </span>
                                 <span class="flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
                                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                                    Multi-Company & Instant Sync Ready
+                                    Multi-Company &amp; Instant Sync Ready
                                 </span>
+                                <button
+                                    type="button"
+                                    @click="showMigrationGuide = !showMigrationGuide"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold transition cursor-pointer border"
+                                    :class="showMigrationGuide ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-sm' : 'bg-white/10 hover:bg-white/20 !text-white border-white/25'"
+                                >
+                                    <span>📖</span>
+                                    <span>{{ showMigrationGuide ? 'Tutup Panduan Migrasi' : 'Panduan Lengkap Migrasi & Cutover' }}</span>
+                                </button>
                             </div>
                             <h1 class="text-2xl sm:text-3xl font-black tracking-tight mt-2 !text-white drop-shadow-sm">
                                 ⚡ Data Migration Center
@@ -106,6 +115,184 @@
                             >
                                 {{ isSyncingRadiusMigration ? '⏳ Sync RADIUS...' : '🔄 Sync Akun → RADIUS' }}
                             </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ══════════════════════════════════════════════════════════════ -->
+                <!-- PANDUAN INTERAKTIF MIGRASI & CUTOVER ZERO-DOWNTIME             -->
+                <!-- ══════════════════════════════════════════════════════════════ -->
+                <div v-if="showMigrationGuide" class="bg-white rounded-2xl shadow-sm border border-indigo-200 overflow-hidden">
+                    <div class="bg-gradient-to-r from-indigo-50 via-cyan-50/70 to-emerald-50 px-6 py-4 border-b border-indigo-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
+                                <span>📖</span>
+                                <span>Panduan Lengkap Migrasi ke VizBill (Zero-Downtime)</span>
+                            </h2>
+                            <p class="text-xs text-slate-600 mt-0.5">
+                                Ikuti 5 tahap di bawah untuk pindah dari <strong>RLRadius, MSRadius, MixRADIUS, Router MikroTik, atau Excel/CSV</strong> ke <strong>{{ targetCompanyLabel }}</strong> tanpa memutus pelanggan.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            @click="showMigrationGuide = false"
+                            class="self-start sm:self-center px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+                        >
+                            ✕ Tutup
+                        </button>
+                    </div>
+
+                    <div class="p-6 space-y-6">
+                        <!-- Ringkasan 5 Tahap Alur -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                                <div class="font-black text-indigo-700 mb-1">1. Pilih Target Perusahaan</div>
+                                <p class="text-slate-600 leading-relaxed">Pastikan dropdown tujuan (Pusat / Mitra seperti <strong>{{ targetCompanyLabel }}</strong>) &amp; Area sudah sesuai.</p>
+                            </div>
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                                <div class="font-black text-cyan-700 mb-1">2. Tarik Data Sistem Lama</div>
+                                <p class="text-slate-600 leading-relaxed">Impor lewat <strong>Billing RADIUS Sebelah</strong>, <strong>Excel/CSV</strong>, atau <strong>1-Klik MikroTik</strong>. Router lama tetap menyala.</p>
+                            </div>
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                                <div class="font-black text-emerald-700 mb-1">3. Sync Akun → RADIUS</div>
+                                <p class="text-slate-600 leading-relaxed">Klik <strong>🔄 Sync Akun → RADIUS</strong> agar seluruh paket &amp; user masuk ke database RADIUS VizBill.</p>
+                            </div>
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                                <div class="font-black text-amber-700 mb-1">4. Daftarkan NAS / Router</div>
+                                <p class="text-slate-600 leading-relaxed">Tambah router di <strong>MikroTik &amp; RADIUS → NAS / Router</strong>, klik <strong>Terapkan NAS</strong> &amp; salin script.</p>
+                            </div>
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                                <div class="font-black text-rose-700 mb-1">5. Cutover &amp; Uji 1-2 User</div>
+                                <p class="text-slate-600 leading-relaxed">Arahkan IP RADIUS MikroTik ke VizBill, disable RLRadius lama, lalu tes reconnect &amp; isolir.</p>
+                            </div>
+                        </div>
+
+                        <!-- Pilih Skenario Sumber Data -->
+                        <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                            <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                                <span class="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Pilih Jalur Sesuai Sistem Lama Anda:</span>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button
+                                        type="button"
+                                        @click="activeGuideTab = 'radius'"
+                                        :class="activeGuideTab === 'radius' ? 'bg-cyan-600 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
+                                        class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition"
+                                    >
+                                        🗄️ RLRadius / MSRadius / MixRADIUS
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="activeGuideTab = 'excel'"
+                                        :class="activeGuideTab === 'excel' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
+                                        class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition"
+                                    >
+                                        📊 Excel / CSV Lengkap
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="activeGuideTab = 'mikrotik'"
+                                        :class="activeGuideTab === 'mikrotik' ? 'bg-amber-500 text-slate-950' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'"
+                                        class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition"
+                                    >
+                                        ⚡ Langsung dari MikroTik
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Tab Detail: RLRadius / MSRadius / MixRADIUS -->
+                            <div v-if="activeGuideTab === 'radius'" class="p-5 space-y-3 text-xs text-slate-700">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div class="font-extrabold text-sm text-slate-900">Jalur A: Dari RLRadius / MSRadius / MixRADIUS (FreeRADIUS + Export Excel)</div>
+                                    <button
+                                        type="button"
+                                        @click="activeMigrationMode = 'freeradius'"
+                                        class="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-bold cursor-pointer shrink-0"
+                                    >
+                                        Buka Tab Billing RADIUS Sebelah →
+                                    </button>
+                                </div>
+                                <ol class="list-decimal pl-5 space-y-1.5 leading-relaxed">
+                                    <li><strong>Jika punya Backup SQL / Akses MySQL FreeRADIUS</strong>: buka tab <strong>🗄️ Billing RADIUS Sebelah</strong>, upload file <code class="px-1 py-0.5 bg-slate-100 rounded">.sql</code> (tabel <code class="px-1 py-0.5 bg-slate-100 rounded">radcheck</code>, <code class="px-1 py-0.5 bg-slate-100 rounded">radusergroup</code>, <code class="px-1 py-0.5 bg-slate-100 rounded">radgroupreply</code>) atau masukkan host MySQL Read-Only, lalu cocokkan <em>Groupname</em> ke Paket Layanan.</li>
+                                    <li><strong>Jika sistem lama Cloud SaaS penuh</strong> (tidak punya akses SQL): export <strong>Excel/CSV Pelanggan</strong> dari panel RLRadius/MSRadius/MixRADIUS, lalu impor di tab <strong>📊 Impor Excel / CSV</strong> (kategori <strong>Data Pelanggan Master 6 Tahap</strong>) memakai <em>Smart Column Mapper</em>.</li>
+                                    <li><strong>Kombinasi terbaik</strong>: impor PPPoE &amp; Paket dari SQL/MySQL dulu (atau langsung dari Excel bila sudah ada kolom PPPoE), lalu bila nama/No. WA masih placeholder dari FreeRADIUS, lengkapi lewat impor Excel/CSV mode duplikat <strong>Update</strong>.</li>
+                                    <li>Terakhir, klik <strong>🔄 Sync Akun → RADIUS</strong> agar seluruh akun masuk ke tabel RADIUS VizBill tanpa menyentuh router lama.</li>
+                                </ol>
+                            </div>
+
+                            <!-- Tab Detail: Excel / CSV Lengkap -->
+                            <div v-else-if="activeGuideTab === 'excel'" class="p-5 space-y-3 text-xs text-slate-700">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div class="font-extrabold text-sm text-slate-900">Jalur B: Impor Excel / CSV Lengkap (Smart Column Mapper)</div>
+                                    <button
+                                        type="button"
+                                        @click="activeMigrationMode = 'file'"
+                                        class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer shrink-0"
+                                    >
+                                        Buka Tab Impor Excel / CSV →
+                                    </button>
+                                </div>
+                                <ol class="list-decimal pl-5 space-y-1.5 leading-relaxed">
+                                    <li>Urutan impor yang disarankan: <strong>1) Data Jaringan (OLT/ODC/ODP)</strong> → <strong>2) Data Pelanggan (Master 6 Tahap)</strong> → <strong>3) Mitra Reseller &amp; Biller</strong> → <strong>4) Voucher Hotspot</strong> → <strong>5) Tagihan &amp; Pembayaran Historis</strong>.</li>
+                                    <li>Upload file <code class="px-1 py-0.5 bg-slate-100 rounded">.xlsx</code> / <code class="px-1 py-0.5 bg-slate-100 rounded">.csv</code>, cocokan kolom sumber ke target di <strong>Smart Column Mapper</strong> (tidak perlu ubah format kolom asli).</li>
+                                    <li>Jalankan <strong>Dry-Run Validasi</strong> terlebih dahulu. Jika ada baris invalid, unduh Laporan Error CSV, perbaiki, lalu klik <strong>Eksekusi Impor</strong>.</li>
+                                </ol>
+                            </div>
+
+                            <!-- Tab Detail: MikroTik -->
+                            <div v-else class="p-5 space-y-3 text-xs text-slate-700">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div class="font-extrabold text-sm text-slate-900">Jalur C: Tarik Langsung dari Router MikroTik (/ppp/secret &amp; /ip/hotspot/user)</div>
+                                    <button
+                                        type="button"
+                                        @click="activeMigrationMode = 'mikrotik'"
+                                        class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold cursor-pointer shrink-0"
+                                    >
+                                        Buka Tab 1-Klik Tarik MikroTik →
+                                    </button>
+                                </div>
+                                <ol class="list-decimal pl-5 space-y-1.5 leading-relaxed">
+                                    <li>Pilih mode <strong>PPPoE Secrets</strong> atau <strong>Hotspot Users</strong>, pilih router atau isi IP + Port API (<code class="px-1 py-0.5 bg-slate-100 rounded">8728</code>) + kredensial RouterOS, lalu klik <strong>🔍 Scan Router MikroTik Sekarang</strong>.</li>
+                                    <li>Nama &amp; No. WA di <em>comment</em> MikroTik otomatis diekstrak, dan profil dicocokkan dengan Paket / Profil Voucher VizBill.</li>
+                                    <li>Centang <strong>Mode Zero-Downtime</strong> jika router belum siap pindah ke RADIUS VizBill, eksekusi impor, lalu klik <strong>🔄 Sync Akun → RADIUS</strong> saat siap cutover.</li>
+                                </ol>
+                            </div>
+                        </div>
+
+                        <!-- Tahap Cutover MikroTik & Checklist Interaktif -->
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+                            <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+                                <div class="font-black text-amber-950 text-sm">⚡ Langkah Cutover di MikroTik (Lakukan saat jam sepi)</div>
+                                <ul class="list-disc pl-4 space-y-1 text-amber-950/90 leading-relaxed">
+                                    <li>Pastikan sudah klik <strong>🔄 Sync Akun → RADIUS</strong> (untuk <strong>{{ targetCompanyLabel }}</strong>).</li>
+                                    <li>Di menu <strong>MikroTik &amp; RADIUS → NAS / Router</strong>, daftarkan router, klik <strong>Validasi &amp; Terapkan NAS</strong> hingga status <em>Live Synced</em>, lalu salin script RouterOS.</li>
+                                    <li>Di Winbox: pastikan OpenVPN tunnel (jika pakai VPN NAS) sudah <em>Running</em>, tambahkan/arahkan <code class="px-1 py-0.5 bg-amber-100 rounded">/radius</code> ke IP VizBill + Secret yang sama, aktifkan <code class="px-1 py-0.5 bg-amber-100 rounded">/ppp aaa use-radius=yes</code> &amp; <strong>RADIUS Incoming (CoA port 3799)</strong>, lalu <strong>Disable</strong> (jangan hapus dulu) entry RLRadius lama.</li>
+                                    <li>Uji <strong>1–2 user PPPoE</strong> (kick session di Winbox agar reconnect), lalu cek <strong>Access-Accept</strong> di Log Autentikasi &amp; tes Isolir/Buka Isolir.</li>
+                                </ul>
+                            </div>
+
+                            <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-3">
+                                <div class="font-black text-emerald-950 text-sm">✅ Checklist Kesiapan Cutover</div>
+                                <div class="space-y-2 text-emerald-950">
+                                    <label v-for="(item, idx) in guideChecklist" :key="idx" class="flex items-start gap-2 cursor-pointer">
+                                        <input type="checkbox" v-model="item.done" class="mt-0.5 rounded text-emerald-600" />
+                                        <span :class="item.done ? 'line-through text-emerald-700/70' : 'font-medium'">{{ item.label }}</span>
+                                    </label>
+                                </div>
+                                <div class="pt-2 border-t border-emerald-200/80 flex flex-wrap gap-2">
+                                    <button type="button" @click="syncMigrationToRadius" :disabled="isSyncingRadiusMigration" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50">
+                                        {{ isSyncingRadiusMigration ? '⏳ Sync RADIUS...' : '🔄 Sync Akun → RADIUS' }}
+                                    </button>
+                                    <Link href="/radius/nas" class="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">
+                                        🌐 NAS / Router
+                                    </Link>
+                                    <Link href="/radius/auth-logs" class="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">
+                                        📜 Log Autentikasi
+                                    </Link>
+                                    <Link href="/radius/online-users" class="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">
+                                        🟢 Pengguna Online
+                                    </Link>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -257,6 +444,7 @@
                     </div>
                 </div>
 
+
                 <!-- ══════════════════════════════════════════════════════════════ -->
                 <!-- MODE 3: IMPOR INSTAN BILLING RADIUS DEVELOPER SEBELAH         -->
                 <!-- ══════════════════════════════════════════════════════════════ -->
@@ -347,6 +535,7 @@
                     </div>
                 </div>
 
+
                 <!-- ══════════════════════════════════════════════════════════════ -->
                 <!-- MODE 1: IMPOR EXCEL / CSV + SMART COLUMN MAPPER                -->
                 <!-- ══════════════════════════════════════════════════════════════ -->
@@ -404,6 +593,7 @@
                         </button>
                     </div>
                 </div>
+
 
                 <!-- MAIN WORKFLOW CARD -->
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
@@ -996,6 +1186,7 @@
 
                     </div>
                 </div>
+
                 </template>
 
                 <!-- SHORTCUTS & RECENT AUDIT LOGS -->
@@ -1200,7 +1391,7 @@
 
 <script setup>
 import { ref, computed } from 'vue';
-import { usePage, router } from '@inertiajs/vue3';
+import { usePage, router, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -1214,6 +1405,15 @@ const props = defineProps({
 });
 
 const activeMigrationMode = ref('file');
+const showMigrationGuide = ref(false);
+const activeGuideTab = ref('radius');
+const guideChecklist = ref([
+    { label: 'Data pelanggan, paket, reseller & voucher sudah masuk dan dicek di perusahaan target.', done: false },
+    { label: 'Tombol Sync Akun → RADIUS sudah dijalankan tanpa error.', done: false },
+    { label: 'Router NAS sudah terdaftar di MikroTik & RADIUS → NAS / Router dan berstatus Live Synced.', done: false },
+    { label: 'Entry /radius baru di Winbox mengarah ke IP & Secret VizBill, dan RLRadius lama sudah di-disable.', done: false },
+    { label: 'Uji coba 1-2 pelanggan reconnect tampil Access-Accept di Log Autentikasi & Pengguna Online.', done: false },
+]);
 const selectedTargetCompanyId = ref(props.target_company_id || 1);
 const targetCompanyLabel = computed(() => {
     const found = props.companies.find(c => Number(c.id) === Number(selectedTargetCompanyId.value));
