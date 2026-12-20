@@ -1079,9 +1079,9 @@ const hasPermission = (permission) => {
 const menuItems = [
     // 1. DASHBOARD & MENU UTAMA
     { type: 'link', href: '/', icon: 'dashboard', label: 'Dashboard', active: (url) => (url || '') === '/' || (url || '').startsWith('/?'), permission: 'menu_dashboard' },
-    { type: 'link', href: '/dashboard/realtime', icon: 'zap', label: 'Dashboard Realtime', active: (url) => (url || '').startsWith('/dashboard/realtime'), permission: 'menu_dashboard_realtime' },
-    { type: 'link', href: '/absen-terbaik', icon: 'trophy', label: 'Absen Terbaik', active: (url) => (url || '').startsWith('/absen-terbaik'), permission: 'attendance_tab_best' },
-    { type: 'link', href: '/bonus-target-market', icon: 'target', label: 'Target Market', active: (url) => (url || '').startsWith('/bonus-target-market'), permission: ['menu_target_market', 'payroll_tab_target'] },
+    { type: 'link', href: '/dashboard/realtime', icon: 'zap', label: 'Dashboard Realtime', active: (url) => (url || '').startsWith('/dashboard/realtime'), permission: 'menu_dashboard_realtime', module: 'dashboard_realtime' },
+    { type: 'link', href: '/absen-terbaik', icon: 'trophy', label: 'Absen Terbaik', active: (url) => (url || '').startsWith('/absen-terbaik'), permission: 'attendance_tab_best', module: 'best_attendance' },
+    { type: 'link', href: '/bonus-target-market', icon: 'target', label: 'Target Market', active: (url) => (url || '').startsWith('/bonus-target-market'), permission: ['menu_target_market', 'payroll_tab_target'], module: 'target_market' },
     
     // 2. PELANGGAN & LAYANAN
     { type: 'group', label: 'PELANGGAN & LAYANAN', theme: 'blue', module: 'customers' },
@@ -1510,7 +1510,7 @@ const menuItems = [
             { href: '/settings/payroll', label: 'Sistem Gaji', active: (url) => (url || '').startsWith('/settings/payroll'), permission: 'menu_settings_payroll', module: 'payroll' },
             { href: '/settings/resellers', label: 'Pengaturan Reseller', active: (url) => (url || '').startsWith('/settings/resellers'), permission: 'menu_settings_resellers', module: 'resellers' },
             { href: '/settings/api', label: 'API & Integrasi', active: (url) => (url || '').startsWith('/settings/api'), permission: 'menu_settings_api' },
-            { href: '/settings/data-migration', label: '⚡ Data Migration Center', active: (url) => (url || '').startsWith('/settings/data-migration'), permission: 'menu_data_migration' },
+            { href: '/settings/data-migration', label: '⚡ Data Migration Center', active: (url) => (url || '').startsWith('/settings/data-migration'), permission: ['menu_data_migration', 'menu_settings_roles'], module: 'data_migration' },
             { href: '/settings/data-masking', label: '🔒 Privasi & Target Omset', active: (url) => (url || '').startsWith('/settings/data-masking'), permission: 'menu_data_masking' },
         ]
     },
@@ -1529,11 +1529,11 @@ const menuItems = [
         label: 'Hak Akses Pengguna',
         theme: 'violet',
         active: (url) => ['/users', '/settings/roles', '/settings/companies'].some(path => (url || '').startsWith(path)),
-        permission: ['menu_users', 'menu_settings_roles'],
+        permission: ['menu_users', 'menu_settings_roles', 'menu_company_profile'],
         children: [
             { href: '/users', label: 'Manajemen User', active: (url) => (url || '').startsWith('/users'), permission: 'menu_users' },
             { href: '/settings/roles', label: 'Role & Akses', active: (url) => (url || '').startsWith('/settings/roles'), permission: 'menu_settings_roles' },
-            { href: '/settings/companies', label: '🏢 Manajemen Mitra (Holding)', active: (url) => (url || '').startsWith('/settings/companies'), permission: 'menu_settings_roles' },
+            { href: '/settings/companies', label: '🏢 Manajemen Mitra (Holding)', active: (url) => (url || '').startsWith('/settings/companies'), permission: ['menu_settings_roles', 'menu_company_profile'] },
         ]
     }
 ];
@@ -1615,19 +1615,29 @@ const isActualHoldingSuperAdmin = () => {
 const isChildVisible = (c) => {
     if (!c) return false;
     const isSuperAdmin = isActualHoldingSuperAdmin();
-    if (c.module && !isSuperAdmin && !isModuleAllowed(c.module)) return false;
-    if (c.feature && !isFeatureAllowed(c.feature)) return false;
-    if (c.href === '/settings/companies' && !isSuperAdmin) return false;
-    // Data Migration, API, & Privasi Holding tetap dapat diakses Super Admin Holding asli meski sedang switch ke mitra cabang
-    if (['/settings/data-migration', '/settings/data-masking', '/settings/api'].includes(c.href) && !isSuperAdmin) return false;
-    if (isPathHiddenByMasking(c.href)) return false;
-    // Menu Progress Rollout ODC & ODP khusus manajemen / infrastruktur / NOC / maintenance, tidak tampil di akun teknisi tim serbu (tetap tampil untuk Admin / Super Admin)
     const rawRole = String(page.props?.auth?.user?.role || '').toLowerCase();
     const rawRoles = Array.isArray(page.props?.auth?.user?.roles)
         ? page.props.auth.user.roles.map(r => String(typeof r === 'string' ? r : (r?.name || '')).toLowerCase())
         : [];
     const isAdminUser = ['admin', 'super admin', 'superadmin', 'super-admin'].includes(rawRole)
         || rawRoles.some(r => ['admin', 'super admin', 'superadmin', 'super-admin'].includes(r));
+
+    if (c.module && !isSuperAdmin && !isModuleAllowed(c.module)) return false;
+    if (c.feature && !isFeatureAllowed(c.feature)) return false;
+
+    if (c.href === '/settings/companies') {
+        if (!isSuperAdmin) {
+            const isMitraNonHolding = page.props?.current_company && !page.props.current_company.is_holding;
+            if (!isMitraNonHolding || (!isAdminUser && !hasPermission(['menu_company_profile', 'menu_settings_roles']))) {
+                return false;
+            }
+        }
+    }
+
+    // API & Privasi Holding hanya untuk Super Admin Holding asli; Data Migration Center boleh diakses Mitra jika modul `data_migration` aktif
+    if (['/settings/data-masking', '/settings/api'].includes(c.href) && !isSuperAdmin) return false;
+    if (isPathHiddenByMasking(c.href)) return false;
+    // Menu Progress Rollout ODC & ODP khusus manajemen / infrastruktur / NOC / maintenance, tidak tampil di akun teknisi tim serbu (tetap tampil untuk Admin / Super Admin)
     const isTeknisiSerbu = !isAdminUser && (
         ['teknisi tim serbu', 'tim serbu', 'teknisi'].includes(rawRole)
         || rawRoles.some(r => ['teknisi tim serbu', 'tim serbu', 'teknisi'].includes(r))
@@ -1642,6 +1652,7 @@ const filteredMenuItems = computed(() => {
     try {
         const filtered = [];
         let currentGroup = null;
+        const isSuperAdmin = isActualHoldingSuperAdmin();
 
         menuItems.forEach(item => {
             if (item.type === 'group') {
@@ -1661,7 +1672,14 @@ const filteredMenuItems = computed(() => {
 
                 let isAllowed = false;
                 if (item.type === 'dropdown' && item.children) {
-                    const allowedChildren = item.children.filter(c => isChildVisible(c));
+                    const allowedChildren = item.children
+                        .filter(c => isChildVisible(c))
+                        .map(c => {
+                            if (c.href === '/settings/companies' && !isSuperAdmin) {
+                                return { ...c, label: '🏢 Profil & Fitur Mitra' };
+                            }
+                            return c;
+                        });
                     // Dropdown diizinkan tampil jika memiliki minimal 1 submenu yang dapat diakses oleh user
                     isAllowed = allowedChildren.length > 0;
                     if (isAllowed) {

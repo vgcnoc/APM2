@@ -84,10 +84,13 @@ class InstantExternalMigrationService
     /**
      * Resolve kredensial router dari Router terdaftar atau input manual
      */
-    public function resolveRouterConnection(array $input): array
+    public function resolveRouterConnection(array $input, ?int $targetCompanyId = null): array
     {
         if (!empty($input['router_id'])) {
             $router = Router::withoutGlobalScopes()->with('nas')->findOrFail((int) $input['router_id']);
+            if ($targetCompanyId !== null && (int) ($router->company_id ?: 1) !== $targetCompanyId) {
+                throw new RuntimeException("Router '{$router->name}' tidak terdaftar pada perusahaan tujuan migrasi.");
+            }
             $nas = $router->nas;
             $host = $nas?->apiHost();
             $user = $nas?->api_user;
@@ -114,7 +117,7 @@ class InstantExternalMigrationService
      */
     public function scanMikrotik(int $targetCompanyId, array $connInput, string $mode = 'pppoe'): array
     {
-        $conn = $this->resolveRouterConnection($connInput);
+        $conn = $this->resolveRouterConnection($connInput, $targetCompanyId);
 
         return Company::scoped($targetCompanyId, function () use ($conn, $mode) {
             $existingPackages = InternetPackage::get(['id', 'name', 'price', 'rate_limit'])->keyBy(fn ($p) => strtolower(trim($p->name)));

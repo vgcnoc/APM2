@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Area;
+use App\Models\Company;
 use App\Models\InternetPackage;
 use App\Models\TargetMarketLog;
 use App\Models\TargetMarketProgram;
@@ -25,6 +26,11 @@ class TargetMarketController extends Controller
             abort(401, 'Silakan login terlebih dahulu.');
         }
 
+        $company = Company::resolveActiveCompany();
+        if ($company && !$company->is_holding && !$company->hasModule('target_market')) {
+            abort(403, "Akses modul 'target_market' belum diaktifkan untuk perusahaan Anda.");
+        }
+
         $isSuperAdmin = $user->isAdmin() || $user->hasRole('super-admin') || $user->hasRole('admin');
         $allowedPerms = is_array($permission) ? $permission : [$permission];
         $hasPerm = false;
@@ -36,6 +42,14 @@ class TargetMarketController extends Controller
         }
         if (!$isSuperAdmin && !$hasPerm && !$user->can('target_market_manage')) {
             abort(403, 'Anda tidak memiliki hak akses untuk fitur Target Market ini.');
+        }
+    }
+
+    private function verifyProgramTenant(TargetMarketProgram $program): void
+    {
+        $company = Company::resolveActiveCompany();
+        if ($company && !$company->is_holding && (int) $program->company_id !== (int) $company->id) {
+            abort(403, 'Program Target Market bukan milik perusahaan Anda.');
         }
     }
 
@@ -193,6 +207,7 @@ class TargetMarketController extends Controller
     public function updateProgram(Request $request, TargetMarketProgram $program)
     {
         $this->checkAccess($request, 'target_market_program_create');
+        $this->verifyProgramTenant($program);
 
         $validated = $request->validate([
             'title' => 'required|string|max:255',
@@ -231,6 +246,7 @@ class TargetMarketController extends Controller
     public function toggleProgram(TargetMarketProgram $program)
     {
         $this->checkAccess(request(), 'target_market_program_toggle');
+        $this->verifyProgramTenant($program);
 
         $program->is_active = !$program->is_active;
         $program->save();
@@ -244,6 +260,7 @@ class TargetMarketController extends Controller
     public function destroyProgram(TargetMarketProgram $program)
     {
         $this->checkAccess(request(), 'target_market_program_delete');
+        $this->verifyProgramTenant($program);
 
         try {
             $title = $program->title;

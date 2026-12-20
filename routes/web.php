@@ -92,8 +92,10 @@ Route::middleware(['auth'])->group(function () {
 
     // Dashboard
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
-    Route::get('/dashboard/realtime', [DashboardController::class, 'realtime'])->name('dashboard.realtime');
-    Route::get('/dashboard/realtime-api', [DashboardController::class, 'realtimeApi'])->name('dashboard.realtime-api');
+    Route::middleware(['company_module:dashboard_realtime'])->group(function () {
+        Route::get('/dashboard/realtime', [DashboardController::class, 'realtime'])->name('dashboard.realtime');
+        Route::get('/dashboard/realtime-api', [DashboardController::class, 'realtimeApi'])->name('dashboard.realtime-api');
+    });
     Route::get('/dashboard/search-customer', [DashboardController::class, 'searchCustomer'])->name('dashboard.search-customer');
     Route::get('/dashboard/quick-lookup', [DashboardController::class, 'quickLookup'])->name('dashboard.quick-lookup');
     Route::post('/dashboard/vouchers/delete-expired', [DashboardController::class, 'deleteExpiredVouchers'])
@@ -487,22 +489,6 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('attendance-reports/log/{attendance}', [\App\Http\Controllers\AttendanceReportController::class, 'destroyLog'])->name('attendance-reports.destroy-log');
     Route::delete('attendance-reports/employee/{employee}', [\App\Http\Controllers\AttendanceReportController::class, 'destroyEmployeeRecap'])->name('attendance-reports.destroy-employee');
 
-    // Absen Terbaik (Papan Peringkat Kedisiplinan & Penghargaan Juara Top 3)
-    Route::get('absen-terbaik', [\App\Http\Controllers\BestAttendanceController::class, 'index'])->name('best-attendances.index');
-    Route::get('absen-terbaik/employee-detail/{employee}', [\App\Http\Controllers\BestAttendanceController::class, 'employeeDetail'])->name('best-attendances.employee-detail');
-    Route::post('absen-terbaik/sync-payroll', [\App\Http\Controllers\BestAttendanceController::class, 'syncPayroll'])->name('best-attendances.sync-payroll');
-
-    // Absen Tim Khusus (Absensi Lapangan, Tanpa Radius, Grup & Potongan)
-    Route::get('absen-khusus', [\App\Http\Controllers\SpecialAttendanceController::class, 'index'])->name('special-attendances.index');
-    Route::post('absen-khusus/clock-in', [\App\Http\Controllers\SpecialAttendanceController::class, 'clockIn'])->name('special-attendances.clock-in');
-    Route::post('absen-khusus/clock-out', [\App\Http\Controllers\SpecialAttendanceController::class, 'clockOut'])->name('special-attendances.clock-out');
-    Route::post('absen-khusus/teams', [\App\Http\Controllers\SpecialAttendanceController::class, 'storeTeam'])->name('special-attendances.teams.store');
-    Route::put('absen-khusus/teams/{team}', [\App\Http\Controllers\SpecialAttendanceController::class, 'updateTeam'])->name('special-attendances.teams.update');
-    Route::delete('absen-khusus/teams/{team}', [\App\Http\Controllers\SpecialAttendanceController::class, 'destroyTeam'])->name('special-attendances.teams.destroy');
-    Route::post('absen-khusus/admin-store', [\App\Http\Controllers\SpecialAttendanceController::class, 'adminStoreAttendance'])->name('special-attendances.admin.store');
-    Route::delete('absen-khusus/attendances/{attendance}', [\App\Http\Controllers\SpecialAttendanceController::class, 'adminDeleteAttendance'])->name('special-attendances.admin.destroy');
-    Route::post('absen-khusus/sync-payroll', [\App\Http\Controllers\SpecialAttendanceController::class, 'syncToPayroll'])->name('special-attendances.sync-payroll');
-
     // Absen Tugas Luar (Pengganti Absen Masuk & Pulang Reguler)
     Route::get('absen-tugas-luar', [\App\Http\Controllers\FieldDutyController::class, 'index'])->name('field-duties.index');
     Route::post('absen-tugas-luar', [\App\Http\Controllers\FieldDutyController::class, 'store'])->name('field-duties.store');
@@ -512,6 +498,13 @@ Route::middleware(['auth'])->group(function () {
     Route::post('absen-tugas-luar/{fieldDuty}/check-out', [\App\Http\Controllers\FieldDutyController::class, 'checkOut'])->name('field-duties.check-out');
     Route::delete('absen-tugas-luar/{fieldDuty}', [\App\Http\Controllers\FieldDutyController::class, 'destroy'])->name('field-duties.destroy');
         Route::post('absen-tugas-luar/import', [\App\Http\Controllers\FieldDutyController::class, 'import'])->name('field-duties.import');
+    });
+
+    // Absen Terbaik (Papan Peringkat Kedisiplinan & Reward Juara — Modul Fleksibel Mandiri)
+    Route::middleware(['company_module:best_attendance'])->group(function () {
+        Route::get('absen-terbaik', [\App\Http\Controllers\BestAttendanceController::class, 'index'])->name('best-attendances.index');
+        Route::get('absen-terbaik/employee-detail/{employee}', [\App\Http\Controllers\BestAttendanceController::class, 'employeeDetail'])->name('best-attendances.employee-detail');
+        Route::post('absen-terbaik/sync-payroll', [\App\Http\Controllers\BestAttendanceController::class, 'syncPayroll'])->name('best-attendances.sync-payroll');
     });
     Route::middleware(['company_module:materials'])->group(function () {
         Route::post('materials/bulk-destroy', [MaterialController::class, 'bulkDestroy'])->name('materials.bulk-destroy');
@@ -907,19 +900,6 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/insentif-potongan', [\App\Http\Controllers\IncentiveDeductionController::class, 'index'])->name('insentif-potongan.index');
         Route::delete('/insentif-potongan/destroy', [\App\Http\Controllers\IncentiveDeductionController::class, 'destroyRecord'])->name('insentif-potongan.destroy');
         Route::post('/insentif-potongan/disburse', [\App\Http\Controllers\IncentiveDeductionController::class, 'disburseIncentive'])->name('insentif-potongan.disburse');
-
-        // Bonus Target Market
-        Route::middleware(['permission:menu_target_market|payroll_tab_target|target_market_manage'])->group(function () {
-            Route::get('/bonus-target-market', [\App\Http\Controllers\TargetMarketController::class, 'index'])->name('bonus-target-market.index');
-            Route::post('/bonus-target-market/programs', [\App\Http\Controllers\TargetMarketController::class, 'storeProgram'])->name('bonus-target-market.programs.store');
-            Route::post('/bonus-target-market/programs/{program}/update', [\App\Http\Controllers\TargetMarketController::class, 'updateProgram'])->name('bonus-target-market.programs.update');
-            Route::post('/bonus-target-market/programs/{program}/toggle', [\App\Http\Controllers\TargetMarketController::class, 'toggleProgram'])->name('bonus-target-market.programs.toggle');
-            Route::delete('/bonus-target-market/programs/{program}', [\App\Http\Controllers\TargetMarketController::class, 'destroyProgram'])->name('bonus-target-market.programs.destroy');
-            Route::post('/bonus-target-market/programs/{program}/destroy', [\App\Http\Controllers\TargetMarketController::class, 'destroyProgram'])->name('bonus-target-market.programs.destroy.post');
-            Route::post('/bonus-target-market/programs/{program}/delete', [\App\Http\Controllers\TargetMarketController::class, 'destroyProgram'])->name('bonus-target-market.programs.delete.post');
-            Route::post('/bonus-target-market/recalculate', [\App\Http\Controllers\TargetMarketController::class, 'recalculate'])->name('bonus-target-market.recalculate');
-            Route::post('/bonus-target-market/sync-payroll', [\App\Http\Controllers\TargetMarketController::class, 'syncToPayroll'])->name('bonus-target-market.sync-payroll');
-        });
         
         // Master Insentif & Potongan (khusus pemegang izin master payroll categories / menu_payroll)
         Route::get('api/payroll-categories/active', [\App\Http\Controllers\PayrollCategoryController::class, 'getActiveCategories'])
@@ -1045,8 +1025,10 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/settings/resellers/record/{reseller}/access', [\App\Http\Controllers\ResellerSettingController::class, 'updateResellerAccess'])->name('settings.resellers.record.access');
         Route::post('/settings/resellers/record/{reseller}/update', [\App\Http\Controllers\ResellerSettingController::class, 'updateResellerRecord'])->name('settings.resellers.record.update');
         Route::delete('/settings/resellers/record/{reseller}', [\App\Http\Controllers\ResellerSettingController::class, 'destroyResellerRecord'])->name('settings.resellers.record.destroy');
+    });
 
-        // Data Migration Center
+    // Data Migration Center (Holding Super Admin + Mitra Admin/Operator dengan modul data_migration aktif)
+    Route::middleware(['company_module:data_migration', 'role_or_permission:admin|super admin|superadmin|menu_data_migration|menu_settings_roles'])->group(function () {
         Route::get('/settings/data-migration', [\App\Http\Controllers\DataMigrationController::class, 'index'])->name('settings.data-migration.index');
         Route::get('/settings/data-migration/template/{category}', [\App\Http\Controllers\DataMigrationController::class, 'downloadTemplate'])->name('settings.data-migration.template');
         Route::post('/settings/data-migration/dry-run', [\App\Http\Controllers\DataMigrationController::class, 'dryRun'])->name('settings.data-migration.dry-run');

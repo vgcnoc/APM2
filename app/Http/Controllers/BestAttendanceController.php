@@ -97,6 +97,10 @@ class BestAttendanceController extends Controller
         $asOfDate = $isCurrentMonth ? $now->copy()->endOfDay() : $endDate->copy()->endOfDay();
 
         $employee = Employee::with(['area', 'shift'])->findOrFail($employeeId);
+        $activeCompany = \App\Models\Company::resolveActiveCompany();
+        if ($activeCompany && !$activeCompany->is_holding && (int) $employee->company_id !== (int) $activeCompany->id) {
+            abort(403, 'Karyawan tidak terdaftar pada perusahaan Anda.');
+        }
         $shiftsById = Shift::all()->keyBy('id');
         $attSettings = AttendanceCalculatorService::getAttendanceSettings();
 

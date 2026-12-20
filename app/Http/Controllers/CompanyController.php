@@ -14,18 +14,60 @@ use Illuminate\Validation\Rule;
 class CompanyController extends Controller
 {
     /**
-     * Tampilkan daftar seluruh mitra / perusahaan
+     * Resolusi konteks akses manajemen mitra:
+     * - Super Admin Holding: akses penuh ke seluruh perusahaan mitra
+     * - Admin Mitra (non-holding): akses self-service khusus profil & pengaturan perusahaan sendiri
+     */
+    protected function resolveManagementContext(?User $user): array
+    {
+        if (!$user) {
+            return ['allowed' => false, 'is_holding_super_admin' => false, 'company_id' => null];
+        }
+
+        if (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
+            return ['allowed' => true, 'is_holding_super_admin' => true, 'company_id' => null];
+        }
+
+        if ($user->company_id) {
+            $company = Company::findSafe((int) $user->company_id);
+            $isMitraManager = $user->role === 'admin'
+                || (method_exists($user, 'isAdmin') && $user->isAdmin())
+                || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin']))
+                || $user->can('menu_company_profile')
+                || $user->can('menu_settings_roles');
+
+            if ($company && !$company->is_holding && $isMitraManager) {
+                return [
+                    'allowed' => true,
+                    'is_holding_super_admin' => false,
+                    'company_id' => (int) $company->id,
+                ];
+            }
+        }
+
+        return ['allowed' => false, 'is_holding_super_admin' => false, 'company_id' => null];
+    }
+
+    /**
+     * Tampilkan daftar seluruh mitra (Holding) atau profil mandiri perusahaan mitra (Self-Service)
      */
     public function index(Request $request)
     {
         $user = $request->user();
-        if (!$user || !method_exists($user, 'isSuperAdmin') || !$user->isSuperAdmin()) {
-            abort(403, 'Akses terbatas hanya untuk Super Admin Holding.');
+        $ctx = $this->resolveManagementContext($user);
+        if (!$ctx['allowed']) {
+            abort(403, 'Akses terbatas hanya untuk Super Admin Holding atau Admin Mitra berwenang.');
         }
 
-        $companies = Company::withCount(['users', 'customers', 'invoices'])
-            ->orderBy('id', 'asc')
-            ->get()
+        $isHoldingSuperAdmin = $ctx['is_holding_super_admin'];
+
+        $companiesQuery = Company::withCount(['users', 'customers', 'invoices'])
+            ->orderBy('id', 'asc');
+        if (!$isHoldingSuperAdmin) {
+            $companiesQuery->where('id', $ctx['company_id']);
+        }
+
+        $companies = $companiesQuery->get()
             ->map(function ($c) {
                 return [
                     'id' => $c->id,
@@ -76,19 +118,27 @@ class CompanyController extends Controller
                 ];
             });
 
+        $myCompany = !$isHoldingSuperAdmin ? Company::findSafe((int) $ctx['company_id']) : null;
+
         return Inertia::render('Settings/Companies/Index', [
             'companies' => $companies,
-            'active_company_id' => session('active_company_id', 'all'),
+            'is_holding_super_admin' => $isHoldingSuperAdmin,
+            'can_self_manage_features' => $isHoldingSuperAdmin ? true : ($myCompany?->hasFeature('mitra_self_manage_features') ?? false),
+            'active_company_id' => $isHoldingSuperAdmin ? session('active_company_id', 'all') : $ctx['company_id'],
             'available_modules' => [
                 ['id' => 'customers', 'name' => 'Data Pelanggan & PSB', 'desc' => 'Manajemen pelanggan, survey, instalasi, dan aktivasi'],
                 ['id' => 'billing', 'name' => 'Billing & Invoice Mandiri', 'desc' => 'Penerbitan tagihan, rekening bank mitra, dan konfirmasi lunas'],
                 ['id' => 'tickets', 'name' => 'Tiket Operasional & Komplain', 'desc' => 'PGK (komplain), PGJ (gangguan jalur), PGS (sigap), CBP (cabut)'],
                 ['id' => 'attendance', 'name' => 'Presensi & GPS Karyawan', 'desc' => 'Absensi harian, tracking GPS teknisi, dan izin/sakit'],
+                ['id' => 'best_attendance', 'name' => 'Absen Terbaik & Leaderboard', 'desc' => 'Papan peringkat kedisiplinan, absen terburuk & reward juara karyawan'],
                 ['id' => 'payroll', 'name' => 'Penggajian & Insentif Internal', 'desc' => 'Hitung gaji dan insentif karyawan mitra'],
+                ['id' => 'target_market', 'name' => 'Target Market & Bonus Closing', 'desc' => 'Program target penjualan, kuota cabang & bonus closing sales/teknisi'],
                 ['id' => 'materials', 'name' => 'Logistik & Stok Gudang Mitra', 'desc' => 'Pendataan stok modem, kabel, dan surat jalan material'],
                 ['id' => 'vouchers', 'name' => 'Sistem Hotspot & Voucher', 'desc' => 'Generate dan cetak voucher hotspot WiFi'],
                 ['id' => 'resellers', 'name' => 'Mitra Loket & Reseller Kasbon', 'desc' => 'Manajemen loket pembayaran tagihan agen mitra'],
                 ['id' => 'network', 'name' => 'Infrastruktur & Data Jaringan', 'desc' => 'Peta GIS, topologi, data OLT, ODC, ODP, ONT, dan router mandiri mitra'],
+                ['id' => 'dashboard_realtime', 'name' => 'Dashboard Realtime Monitoring', 'desc' => 'Monitoring live koneksi PPPoE, voucher, RADIUS & deteksi gangguan massal'],
+                ['id' => 'data_migration', 'name' => 'Data Migration Center Mandiri', 'desc' => 'Impor massal CSV/Excel, 1-klik tarik MikroTik & migrasi FreeRADIUS mandiri'],
             ],
             'available_features' => Company::featureDefinitions(),
             'available_pg_providers' => [
@@ -105,8 +155,8 @@ class CompanyController extends Controller
                 [
                     'id' => 'full_isp',
                     'name' => 'ISP Lengkap (Standar Pusat)',
-                    'desc' => 'Semua modul & alur operasional penuh aktif (Absen, Survey/Pasang, Fee, Material, FTTH, CBP, Voucher)',
-                    'allowed_modules' => ['customers', 'billing', 'tickets', 'attendance', 'payroll', 'materials', 'vouchers', 'resellers', 'network'],
+                    'desc' => 'Semua modul & alur operasional penuh aktif (Absen, Survey/Pasang, Fee, Material, FTTH, CBP, Voucher, Target Market, Migrasi)',
+                    'allowed_modules' => ['customers', 'billing', 'tickets', 'attendance', 'best_attendance', 'payroll', 'target_market', 'materials', 'vouchers', 'resellers', 'network', 'dashboard_realtime', 'data_migration'],
                     'features' => array_fill_keys(Company::FEATURE_KEYS, true),
                     'pg_mode' => 'inherit_holding',
                     'bank_mode' => 'inherit_holding',
@@ -114,8 +164,8 @@ class CompanyController extends Controller
                 [
                     'id' => 'compact_isp',
                     'name' => 'Mitra ISP Ringkas',
-                    'desc' => 'Fokus Pelanggan, Billing, Komplain, & Voucher. Tanpa Absen, Payroll, Material, & FTTH',
-                    'allowed_modules' => ['customers', 'billing', 'tickets', 'vouchers', 'resellers'],
+                    'desc' => 'Fokus Pelanggan, Billing, Komplain, Voucher, Realtime & Migrasi Mandiri. Tanpa Absen, Payroll, Material, & FTTH',
+                    'allowed_modules' => ['customers', 'billing', 'tickets', 'vouchers', 'resellers', 'dashboard_realtime', 'data_migration'],
                     'features' => [
                         'psb_survey_required' => false,
                         'fee_booking_enabled' => false,
@@ -124,6 +174,12 @@ class CompanyController extends Controller
                         'material_tracking_enabled' => false,
                         'ftth_required' => false,
                         'cbp_dismantle_enabled' => false,
+                        'dashboard_finance_enabled' => true,
+                        'dashboard_vouchers_enabled' => true,
+                        'dashboard_tickets_enabled' => true,
+                        'dashboard_ftth_enabled' => false,
+                        'dashboard_attendance_enabled' => false,
+                        'mitra_self_manage_features' => true,
                     ],
                     'pg_mode' => 'disabled',
                     'bank_mode' => 'custom',
@@ -131,9 +187,23 @@ class CompanyController extends Controller
                 [
                     'id' => 'rtrw_manual',
                     'name' => 'Mitra RT/RW Net Simpel',
-                    'desc' => 'Pelanggan langsung aktif, pembayaran manual/tunai tanpa Payment Gateway, tanpa Fee & CBP',
-                    'allowed_modules' => ['customers', 'billing', 'vouchers'],
-                    'features' => array_fill_keys(Company::FEATURE_KEYS, false),
+                    'desc' => 'Pelanggan langsung aktif, pembayaran manual/tunai tanpa Payment Gateway, tanpa Fee, Absen, FTTH & CBP',
+                    'allowed_modules' => ['customers', 'billing', 'vouchers', 'data_migration'],
+                    'features' => [
+                        'psb_survey_required' => false,
+                        'fee_booking_enabled' => false,
+                        'fee_survey_enabled' => false,
+                        'fee_installation_enabled' => false,
+                        'material_tracking_enabled' => false,
+                        'ftth_required' => false,
+                        'cbp_dismantle_enabled' => false,
+                        'dashboard_finance_enabled' => true,
+                        'dashboard_vouchers_enabled' => true,
+                        'dashboard_tickets_enabled' => false,
+                        'dashboard_ftth_enabled' => false,
+                        'dashboard_attendance_enabled' => false,
+                        'mitra_self_manage_features' => true,
+                    ],
                     'pg_mode' => 'disabled',
                     'bank_mode' => 'custom',
                 ],
@@ -232,20 +302,22 @@ class CompanyController extends Controller
     public function update(Request $request, Company $company)
     {
         $user = $request->user();
-        if (!$user || !method_exists($user, 'isSuperAdmin') || !$user->isSuperAdmin()) {
-            abort(403, 'Akses terbatas hanya untuk Super Admin Holding.');
+        $ctx = $this->resolveManagementContext($user);
+        if (!$ctx['allowed']) {
+            abort(403, 'Akses terbatas hanya untuk Super Admin Holding atau Admin Mitra berwenang.');
         }
 
-        $validated = $request->validate([
+        $isHoldingSuperAdmin = $ctx['is_holding_super_admin'];
+        if (!$isHoldingSuperAdmin && ((int) $company->id !== (int) $ctx['company_id'] || $company->is_holding)) {
+            abort(403, 'Anda hanya dapat mengelola profil dan pengaturan perusahaan Anda sendiri.');
+        }
+
+        $rules = [
             'name' => 'required|string|max:100',
-            'code' => ['required', 'string', 'max:20', 'alpha_dash', Rule::unique('companies', 'code')->ignore($company->id)],
             'brand_name' => 'nullable|string|max:100',
             'phone' => 'nullable|string|max:50',
             'email' => 'nullable|email|max:100',
             'address' => 'nullable|string',
-            'status' => 'required|in:active,suspended,inactive',
-            'max_customers' => 'nullable|integer|min:1',
-            'allowed_modules' => 'nullable|array',
             'bank_mode' => 'nullable|in:inherit_holding,custom,disabled',
             'payment_banks' => 'nullable|array',
             'invoice_issue_date' => 'nullable|integer|min:1|max:28',
@@ -261,19 +333,47 @@ class CompanyController extends Controller
             'midtrans_server_key' => 'nullable|string',
             'midtrans_merchant_id' => 'nullable|string',
             'features' => 'nullable|array',
-        ]);
+        ];
 
-        $company->update([
-            'name' => trim($validated['name']),
-            'code' => strtoupper(trim($validated['code'])),
-            'brand_name' => trim($validated['brand_name'] ?? $validated['name']),
-            'phone' => $validated['phone'] ?? null,
-            'email' => $validated['email'] ?? null,
-            'address' => $validated['address'] ?? null,
-            'status' => $company->is_holding ? 'active' : $validated['status'],
-            'max_customers' => $validated['max_customers'] ?? null,
-            'allowed_modules' => $company->is_holding ? null : ($validated['allowed_modules'] ?? []),
-        ]);
+        if ($isHoldingSuperAdmin) {
+            $rules['code'] = ['required', 'string', 'max:20', 'alpha_dash', Rule::unique('companies', 'code')->ignore($company->id)];
+            $rules['status'] = 'required|in:active,suspended,inactive';
+            $rules['max_customers'] = 'nullable|integer|min:1';
+            $rules['allowed_modules'] = 'nullable|array';
+        }
+
+        $validated = $request->validate($rules);
+
+        if ($isHoldingSuperAdmin) {
+            $company->update([
+                'name' => trim($validated['name']),
+                'code' => strtoupper(trim($validated['code'])),
+                'brand_name' => trim($validated['brand_name'] ?? $validated['name']),
+                'phone' => $validated['phone'] ?? null,
+                'email' => $validated['email'] ?? null,
+                'address' => $validated['address'] ?? null,
+                'status' => $company->is_holding ? 'active' : $validated['status'],
+                'max_customers' => $validated['max_customers'] ?? null,
+                'allowed_modules' => $company->is_holding ? null : ($validated['allowed_modules'] ?? []),
+            ]);
+        } else {
+            // Admin Mitra hanya dapat memperbarui profil, kontak, rekening, PG & fitur operasional perusahaan sendiri.
+            // Kode unik, status aktif/suspend, kuota pelanggan, dan hak modul berbayar tetap dikunci oleh Holding.
+            $company->update([
+                'name' => trim($validated['name']),
+                'brand_name' => trim($validated['brand_name'] ?? $validated['name']),
+                'phone' => $validated['phone'] ?? null,
+                'email' => $validated['email'] ?? null,
+                'address' => $validated['address'] ?? null,
+            ]);
+
+            if (!$company->hasFeature('mitra_self_manage_features')) {
+                unset($validated['features']);
+            } elseif (isset($validated['features']) && is_array($validated['features'])) {
+                // Jangan pernah izinkan mitra mengubah saklar tata kelola Holding ini
+                unset($validated['features']['mitra_self_manage_features']);
+            }
+        }
 
         $this->persistCompanySettings($company, $validated);
 

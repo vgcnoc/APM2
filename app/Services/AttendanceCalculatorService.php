@@ -2068,6 +2068,17 @@ class AttendanceCalculatorService
      */
     public static function syncBestAttendanceRewardsToPayroll(string $month, ?string $scope = null, ?int $areaId = null): array
     {
+        $activeCompany = \App\Models\Company::resolveActiveCompany();
+        if ($activeCompany && !$activeCompany->is_holding && !$activeCompany->hasModule('best_attendance')) {
+            return [
+                'success' => false,
+                'message' => 'Modul Absen Terbaik belum diaktifkan untuk perusahaan ini.',
+                'synced_count' => 0,
+                'skipped_paid' => 0,
+                'skipped_no_user' => 0,
+            ];
+        }
+
         $tz = 'Asia/Jakarta';
         $monthStart = Carbon::parse($month . '-01', $tz)->startOfMonth();
         $monthEnd = $monthStart->copy()->endOfMonth();

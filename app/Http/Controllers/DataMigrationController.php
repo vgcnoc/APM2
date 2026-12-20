@@ -34,8 +34,29 @@ class DataMigrationController extends Controller
     }
 
     /**
-     * Memastikan hanya Super Admin Holding (Pusat) asli yang dapat mengakses,
-     * walaupun saat ini sedang switch tampilan ke Mitra Cabang.
+     * Cek apakah user yang login adalah Super Admin Holding Pusat asli.
+     */
+    protected function isHoldingSuperAdmin(?User $user = null): bool
+    {
+        $user = $user ?: auth()->user();
+        if (!$user) {
+            return false;
+        }
+        $homeCompanyId = (int) ($user->company_id ?: 1);
+        $homeCompany = Company::findSafe($homeCompanyId);
+        $isHomeHolding = $homeCompanyId === 1 || ($homeCompany && $homeCompany->is_holding);
+        $isSuperAdmin = method_exists($user, 'isSuperAdmin')
+            ? $user->isSuperAdmin()
+            : (in_array(strtolower($user->role ?? ''), ['super admin', 'superadmin', 'super-admin'], true)
+                || ($isHomeHolding && ($user->role === 'admin' || $user->hasRole('admin'))));
+
+        return $isHomeHolding && $isSuperAdmin;
+    }
+
+    /**
+     * Memastikan akses Data Migration Center:
+     * - Super Admin Holding (Pusat): akses penuh lintas perusahaan.
+     * - Admin/Operator Mitra (non-holding): boleh mengakses HANYA untuk perusahaannya sendiri apabila modul `data_migration` diaktifkan.
      */
     protected function ensureHoldingAccess(): void
     {
@@ -43,23 +64,43 @@ class DataMigrationController extends Controller
         if (!$user) {
             abort(401);
         }
-        $homeCompanyId = (int) ($user->company_id ?: 1);
-        $homeCompany = Company::findSafe($homeCompanyId);
-        $isHomeHolding = $homeCompanyId === 1 || ($homeCompany && $homeCompany->is_holding);
-        $isSuperAdmin = method_exists($user, 'isSuperAdmin')
-            ? $user->isSuperAdmin()
-            : (in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin'], true) || $user->hasRole('admin'));
 
-        if (!$isHomeHolding || !$isSuperAdmin) {
-            abort(403, 'Fitur Data Migration Center hanya dapat diakses oleh Super Admin Holding (Pusat).');
+        if ($this->isHoldingSuperAdmin($user)) {
+            return;
+        }
+
+        $company = $user->company_id ? Company::findSafe((int) $user->company_id) : null;
+        if (!$company || $company->is_holding) {
+            abort(403, 'Fitur Data Migration Center hanya dapat diakses oleh Admin berwenang.');
+        }
+
+        if (!$company->hasModule('data_migration')) {
+            abort(403, "Akses modul 'data_migration' belum diaktifkan untuk perusahaan Anda.");
+        }
+
+        $isMitraManager = $user->role === 'admin'
+            || (method_exists($user, 'isAdmin') && $user->isAdmin())
+            || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin']))
+            || $user->can('menu_data_migration')
+            || $user->can('menu_settings_roles');
+
+        if (!$isMitraManager) {
+            abort(403, 'Anda tidak memiliki hak akses ke Data Migration Center.');
         }
     }
 
     /**
-     * Resolve perusahaan tujuan migrasi (query/input > active switcher > Holding)
+     * Resolve perusahaan tujuan migrasi:
+     * - Super Admin Holding: boleh memilih company mana pun (query/input > active switcher > Holding).
+     * - Admin Mitra: dikunci ketat ke company_id miliknya sendiri (anti-cross-tenant).
      */
     protected function resolveTargetCompanyId(Request $request): int
     {
+        $user = auth()->user();
+        if (!$this->isHoldingSuperAdmin($user)) {
+            return (int) ($user?->company_id ?: 1);
+        }
+
         $explicit = $request->input('target_company_id') ?? $request->query('company_id');
         if ($explicit && is_numeric($explicit) && (int) $explicit > 0) {
             $exists = Company::where('id', (int) $explicit)->exists();
@@ -77,7 +118,7 @@ class DataMigrationController extends Controller
     }
 
     /**
-     * Cek konsisten apakah user merupakan admin/super admin holding atau memiliki permission spesifik
+     * Cek konsisten apakah user merupakan admin holding/mitra atau memiliki permission spesifik migrasi
      */
     protected function hasMigrationPermission(string $permission): bool
     {
@@ -85,11 +126,15 @@ class DataMigrationController extends Controller
         if (!$user) {
             return false;
         }
-        $isSuperAdmin = method_exists($user, 'isSuperAdmin')
-            ? $user->isSuperAdmin()
-            : (in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin'], true) || $user->hasRole('admin'));
+        if ($this->isHoldingSuperAdmin($user)) {
+            return true;
+        }
 
-        return $isSuperAdmin || $user->hasRole('admin') || $user->can($permission);
+        return $user->role === 'admin'
+            || (method_exists($user, 'isAdmin') && $user->isAdmin())
+            || $user->hasRole('admin')
+            || $user->can($permission)
+            || $user->can('menu_data_migration');
     }
 
     /**
@@ -104,10 +149,13 @@ class DataMigrationController extends Controller
         }
 
         $categories = DataMigrationService::getCategoryDefinitions();
+        $isHoldingSuperAdmin = $this->isHoldingSuperAdmin();
         $targetCompanyId = $this->resolveTargetCompanyId($request);
-        $companies = Company::where('status', 'active')
-            ->orderBy('id', 'asc')
-            ->get(['id', 'name', 'code', 'brand_name', 'is_holding']);
+        $companiesQuery = Company::where('status', 'active')->orderBy('id', 'asc');
+        if (!$isHoldingSuperAdmin) {
+            $companiesQuery->where('id', $targetCompanyId);
+        }
+        $companies = $companiesQuery->get(['id', 'name', 'code', 'brand_name', 'is_holding']);
 
         $scopedData = Company::scoped($targetCompanyId, function () {
             $logs = AuditLog::with('user:id,name')
@@ -152,6 +200,7 @@ class DataMigrationController extends Controller
             'logs' => $logs,
             'companies' => $companies,
             'target_company_id' => $targetCompanyId,
+            'is_holding_super_admin' => $isHoldingSuperAdmin,
         ]);
     }
 

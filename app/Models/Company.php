@@ -169,6 +169,12 @@ class Company extends Model
         'material_tracking_enabled',
         'ftth_required',
         'cbp_dismantle_enabled',
+        'dashboard_finance_enabled',
+        'dashboard_vouchers_enabled',
+        'dashboard_ftth_enabled',
+        'dashboard_tickets_enabled',
+        'dashboard_attendance_enabled',
+        'mitra_self_manage_features',
     ];
 
     public static function featureDefinitions(): array
@@ -214,6 +220,42 @@ class Company extends Model
                 'key' => 'cbp_dismantle_enabled',
                 'label' => 'Antrean Tarik Perangkat (CBP) saat Stop Permanen',
                 'desc' => 'Jika dimatikan, Stop Permanen langsung menutup layanan tanpa membuat tiket CBP.',
+                'default' => true,
+            ],
+            [
+                'key' => 'dashboard_finance_enabled',
+                'label' => 'Dashboard: Kartu Jatuh Tempo & Ringkasan Billing',
+                'desc' => 'Tampilkan kartu pelanggan jatuh tempo & shortcut tagihan pada Dashboard Utama mitra.',
+                'default' => true,
+            ],
+            [
+                'key' => 'dashboard_vouchers_enabled',
+                'label' => 'Dashboard: Cek Cepat Voucher & Statistik Hotspot',
+                'desc' => 'Tampilkan tab pengecekan cepat Voucher pada Dashboard Utama (membutuhkan modul Voucher).',
+                'default' => true,
+            ],
+            [
+                'key' => 'dashboard_tickets_enabled',
+                'label' => 'Dashboard: Kartu Tiket Gangguan & Komplain',
+                'desc' => 'Tampilkan statistik antrean tiket gangguan pada Dashboard Utama (membutuhkan modul Tiket).',
+                'default' => true,
+            ],
+            [
+                'key' => 'dashboard_ftth_enabled',
+                'label' => 'Dashboard: Kartu Infrastruktur ODP / FTTH',
+                'desc' => 'Tampilkan kartu jumlah ODP/OLT/ONT pada Dashboard Utama (membutuhkan modul Jaringan).',
+                'default' => true,
+            ],
+            [
+                'key' => 'dashboard_attendance_enabled',
+                'label' => 'Dashboard: Widget Presensi & Evaluasi Absen',
+                'desc' => 'Tampilkan widget presensi staf & evaluasi kedisiplinan pada Dashboard (membutuhkan modul Absensi).',
+                'default' => true,
+            ],
+            [
+                'key' => 'mitra_self_manage_features',
+                'label' => 'Izinkan Admin Mitra Atur Alur Kerja & Tampilan Dashboard Sendiri',
+                'desc' => 'Jika aktif, Admin Mitra dapat menyalakan/mematikan saklar alur kerja & widget dashboard di menu Manajemen Mitra.',
                 'default' => true,
             ],
         ];
@@ -370,7 +412,19 @@ class Company extends Model
         if ($feature === 'material_tracking_enabled' && !$this->hasModule('materials')) {
             return false;
         }
-        if ($feature === 'ftth_required' && !$this->hasModule('network')) {
+        if (in_array($feature, ['ftth_required', 'dashboard_ftth_enabled'], true) && !$this->hasModule('network')) {
+            return false;
+        }
+        if ($feature === 'dashboard_finance_enabled' && !$this->hasModule('billing')) {
+            return false;
+        }
+        if ($feature === 'dashboard_vouchers_enabled' && !$this->hasModule('vouchers')) {
+            return false;
+        }
+        if ($feature === 'dashboard_tickets_enabled' && !$this->hasModule('tickets')) {
+            return false;
+        }
+        if ($feature === 'dashboard_attendance_enabled' && !$this->hasModule('attendance')) {
             return false;
         }
 

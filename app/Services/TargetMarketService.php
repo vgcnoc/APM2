@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Incentive;
 use App\Models\TargetMarketLog;
@@ -50,6 +51,11 @@ class TargetMarketService
     public static function processCustomerActivation(Customer $customer): void
     {
         if (Customer::$isMigrating) {
+            return;
+        }
+
+        $company = $customer->company_id ? Company::findSafe((int) $customer->company_id) : Company::resolveActiveCompany();
+        if ($company && !$company->is_holding && !$company->hasModule('target_market')) {
             return;
         }
 
@@ -243,6 +249,11 @@ class TargetMarketService
      */
     public static function recalculatePeriod(int $month, int $year): array
     {
+        $company = Company::resolveActiveCompany();
+        if ($company && !$company->is_holding && !$company->hasModule('target_market')) {
+            return ['processed' => 0, 'total_bonus' => 0];
+        }
+
         $monthStart = Carbon::create($year, $month, 1)->startOfMonth()->toDateString();
         $monthEnd = Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
 
@@ -382,6 +393,11 @@ class TargetMarketService
      */
     public static function syncToPayroll(int $month, int $year): array
     {
+        $company = Company::resolveActiveCompany();
+        if ($company && !$company->is_holding && !$company->hasModule('target_market')) {
+            return ['synced_users' => 0, 'total_amount' => 0];
+        }
+
         $logs = TargetMarketLog::where('period_month', $month)
             ->where('period_year', $year)
             ->whereIn('status', ['approved', 'synced_payroll'])
@@ -409,7 +425,7 @@ class TargetMarketService
                 $sum = (float) $userLogs->sum('total_reward');
                 $count = $userLogs->pluck('customer_id')->unique()->count();
 
-                $user = User::find($userId);
+                $user = User::forCurrentCompany()->find($userId);
                 if (!$user || $user->isExemptFromAttendanceAndPayroll()) continue;
 
                 $refId = "target_market_{$user->id}_{$year}_{$month}";

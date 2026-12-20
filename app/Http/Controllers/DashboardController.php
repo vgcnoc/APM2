@@ -661,8 +661,15 @@ class DashboardController extends Controller
 
         // PENTING: Jangan cache getAttendanceDashboardData() secara global karena bersifat personal per-user
         // dan wajib langsung berubah seketika setelah karyawan melakukan Absen Masuk / Pulang.
-        $attendanceData = $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null);
-        $worstAttendanceData = \Illuminate\Support\Facades\Cache::remember($worstCacheKey, 180, fn () => $this->getWorstAttendanceData($selectedAreaId, $worstMonth));
+        $activeCompany = \App\Models\Company::resolveActiveCompany();
+        $showDashAttendance = !$activeCompany || $activeCompany->is_holding || $activeCompany->hasFeature('dashboard_attendance_enabled');
+
+        $attendanceData = $showDashAttendance
+            ? $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null)
+            : ['employee' => null, 'today' => null];
+        $worstAttendanceData = $showDashAttendance
+            ? \Illuminate\Support\Facades\Cache::remember($worstCacheKey, 180, fn () => $this->getWorstAttendanceData($selectedAreaId, $worstMonth))
+            : ['summary' => [], 'worst_employees' => []];
 
         return Inertia::render('Dashboard', [
             'customerStats'        => $coreData['customerStats'],
@@ -705,8 +712,16 @@ class DashboardController extends Controller
         $empFilter = $request->input('employee_id');
         // PENTING: Selalu ambil presensi secara real-time per-user agar status Absen Masuk/Pulang langsung ter-update
         // dan tidak pernah tertukar antar akun teknisi/karyawan.
-        $attendanceData = $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null);
-        $worstAttendanceData = \Illuminate\Support\Facades\Cache::remember("dash_worst_v1_c{$companyId}_aall_m{$worstMonth}", 180, fn () => $this->getWorstAttendanceData('all', $worstMonth));
+        $activeCompany = \App\Models\Company::resolveActiveCompany();
+        $hasAttendanceMod = !$activeCompany || $activeCompany->is_holding || $activeCompany->hasModule('attendance');
+        $hasDashAttendanceFeat = !$activeCompany || $activeCompany->is_holding || $activeCompany->hasFeature('dashboard_attendance_enabled');
+
+        $attendanceData = $hasAttendanceMod
+            ? $this->getAttendanceDashboardData($empFilter ? (int) $empFilter : null)
+            : ['employee' => null, 'today' => null];
+        $worstAttendanceData = ($hasAttendanceMod && $hasDashAttendanceFeat)
+            ? \Illuminate\Support\Facades\Cache::remember("dash_worst_v1_c{$companyId}_aall_m{$worstMonth}", 180, fn () => $this->getWorstAttendanceData('all', $worstMonth))
+            : ['summary' => [], 'worst_employees' => []];
 
         // ── Statistik Tugas ─────────────────────────────────
         $stats = [
@@ -1686,6 +1701,11 @@ class DashboardController extends Controller
 
         // ── MODE 1: VOUCHER HOTSPOT ───────────────────────────────────────────
         if ($mode === 'voucher') {
+            $activeCompany = \App\Models\Company::resolveActiveCompany();
+            if ($activeCompany && !$activeCompany->is_holding && !$activeCompany->hasModule('vouchers')) {
+                return response()->json(['success' => false, 'message' => 'Modul Voucher tidak aktif untuk perusahaan ini.'], 403);
+            }
+
             $canViewVouchers = (method_exists($user, 'hasRole') && ($user->hasRole('admin') || $user->hasRole('super admin')))
                 || in_array($userRole, ['admin', 'super admin'], true)
                 || (method_exists($user, 'can') && $user->can('menu_vouchers'));

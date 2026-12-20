@@ -12,8 +12,12 @@
                             </svg>
                         </div>
                         <div>
-                            <h2 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">Cek Cepat Pelanggan / PPP / Voucher</h2>
-                            <p class="text-[11px] text-slate-400 hidden sm:block">Akses cepat profil pelanggan PPPoE maupun kode voucher hotspot</p>
+                            <h2 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
+                                {{ (isDashModuleActive('vouchers') && isDashFeatureActive('dashboard_vouchers_enabled')) ? 'Cek Cepat Pelanggan / PPP / Voucher' : 'Cek Cepat Pelanggan / PPPoE' }}
+                            </h2>
+                            <p class="text-[11px] text-slate-400 hidden sm:block">
+                                {{ (isDashModuleActive('vouchers') && isDashFeatureActive('dashboard_vouchers_enabled')) ? 'Akses cepat profil pelanggan PPPoE maupun kode voucher hotspot' : 'Akses cepat profil pelanggan PPPoE secara mandiri' }}
+                            </p>
                         </div>
                     </div>
                     <div class="inline-flex rounded-xl bg-slate-100/90 dark:bg-slate-800 p-0.5 border border-slate-200/80 dark:border-slate-700 text-xs font-bold">
@@ -26,6 +30,7 @@
                             Pelanggan / PPPoE
                         </button>
                         <button
+                            v-if="isDashModuleActive('vouchers') && isDashFeatureActive('dashboard_vouchers_enabled')"
                             v-can="'menu_vouchers'"
                             type="button"
                             @click="switchQuickLookupMode('voucher')"
@@ -102,6 +107,7 @@
 
                     <div class="flex items-center gap-1.5 flex-wrap">
                         <a
+                            v-if="isDashModuleActive('network')"
                             v-can="'menu_network_map'"
                             href="/network-map"
                             class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-500/30 text-[11px] font-bold transition"
@@ -510,16 +516,16 @@
             </div>
         </transition>
 
-        <!-- ═══ Presensi Reguler Staf Widget (Tetap Utuh) ═══ -->
+        <!-- ═══ Presensi Reguler Staf Widget (Fleksibel sesuai modul & setting mitra) ═══ -->
         <DashboardAttendanceWidget
-            v-if="!['customer', 'reseller', 'toko', 'demo'].includes(String($page.props.auth?.user?.role || '').toLowerCase())"
+            v-if="isDashModuleActive('attendance') && isDashFeatureActive('dashboard_attendance_enabled') && !['customer', 'reseller', 'toko', 'demo'].includes(String($page.props.auth?.user?.role || '').toLowerCase())"
             :attendance-data="attendanceData"
             class="mb-6"
         />
 
-        <!-- ═══ Evaluasi Pelanggaran Presensi, Absen Terburuk & Potongan Denda (Tetap Utuh) ═══ -->
+        <!-- ═══ Evaluasi Pelanggaran Presensi, Absen Terburuk & Potongan Denda ═══ -->
         <DashboardWorstAttendanceWidget
-            v-if="!['customer', 'reseller', 'toko', 'demo'].includes(String($page.props.auth?.user?.role || '').toLowerCase())"
+            v-if="isDashModuleActive('attendance') && isDashFeatureActive('dashboard_attendance_enabled') && !['customer', 'reseller', 'toko', 'demo'].includes(String($page.props.auth?.user?.role || '').toLowerCase())"
             :data="worstAttendanceData"
             :worst-month="worstMonth"
             :selected-area-id="selectedAreaId"
@@ -530,10 +536,10 @@
         <!-- ═══ Pencarian Cepat Pelanggan & Foto Rumah (Tetap Utuh) ═══ -->
         <CustomerSearchWidget class="mb-6" :initial-area-id="selectedAreaId" :available-areas="availableAreas" />
 
-        <!-- ═══ Stat Cards Operasional (6 Kartu — Modern Executive Strip) ═══ -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
+        <!-- ═══ Stat Cards Operasional (Responsif Otomatis sesuai Modul & Fitur Mitra) ═══ -->
+        <div :class="statCardsGridClass" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
             <!-- 1. Pelanggan Aktif -->
-            <div v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+            <div v-if="isDashModuleActive('customers')" v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500"></div>
                 <div class="flex items-start justify-between">
                     <div class="min-w-0">
@@ -557,7 +563,7 @@
             </div>
 
             <!-- 2. Jatuh Tempo -->
-            <div v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+            <div v-if="isDashModuleActive('billing') && isDashFeatureActive('dashboard_finance_enabled')" v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500"></div>
                 <div class="flex items-start justify-between">
                     <div class="min-w-0">
@@ -581,7 +587,7 @@
             </div>
 
             <!-- 3. Stop Permanen -->
-            <div v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+            <div v-if="isDashModuleActive('customers')" v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-rose-500 to-pink-500"></div>
                 <div class="flex items-start justify-between">
                     <div class="min-w-0">
@@ -605,7 +611,7 @@
             </div>
 
             <!-- 4. Antrean PSB -->
-            <div v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+            <div v-if="isDashModuleActive('customers') && isDashFeatureActive('psb_survey_required')" v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-500"></div>
                 <div class="flex items-start justify-between">
                     <div class="min-w-0">
@@ -633,7 +639,7 @@
             </div>
 
             <!-- 5. Tiket Gangguan -->
-            <div v-can="'dashboard_card_tickets'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+            <div v-if="isDashModuleActive('tickets') && isDashFeatureActive('dashboard_tickets_enabled')" v-can="'dashboard_card_tickets'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-orange-400 to-rose-500"></div>
                 <div class="flex items-start justify-between">
                     <div class="min-w-0">
@@ -661,7 +667,7 @@
             </div>
 
             <!-- 6. Infrastruktur ODP & FTTH -->
-            <div v-can="'dashboard_card_infra'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+            <div v-if="isDashModuleActive('network') && isDashFeatureActive('dashboard_ftth_enabled')" v-can="'dashboard_card_infra'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
                 <div class="flex items-start justify-between">
                     <div class="min-w-0">
@@ -688,7 +694,7 @@
         </div>
 
         <!-- ═══ Pipeline Pelanggan (Tetap Utuh) ═══ -->
-        <div v-can="'dashboard_view_stats'" class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 mb-6 hover:shadow-md transition-all duration-200">
+        <div v-if="isDashModuleActive('customers')" v-can="'dashboard_view_stats'" class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 mb-6 hover:shadow-md transition-all duration-200">
             <div class="flex items-center justify-between mb-4">
                 <div class="flex items-center gap-2.5">
                     <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/30 flex items-center justify-center shrink-0">
@@ -709,22 +715,22 @@
                     class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                     Terbaru
                 </button>
-                <button v-can="'menu_customers_booking'" @click="pipelineTab = 'booking'"
+                <button v-if="isDashFeatureActive('psb_survey_required')" v-can="'menu_customers_booking'" @click="pipelineTab = 'booking'"
                     :class="pipelineTab === 'booking' ? 'bg-amber-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
                     class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                     Booking <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'booking' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_booking || 0 }}</span>
                 </button>
-                <button v-can="'menu_customers_survey'" @click="pipelineTab = 'survey'"
+                <button v-if="isDashFeatureActive('psb_survey_required')" v-can="'menu_customers_survey'" @click="pipelineTab = 'survey'"
                     :class="pipelineTab === 'survey' ? 'bg-cyan-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
                     class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                     Survey <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'survey' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_survey || 0 }}</span>
                 </button>
-                <button v-can="'menu_customers_installed'" @click="pipelineTab = 'instalasi'"
+                <button v-if="isDashFeatureActive('psb_survey_required')" v-can="'menu_customers_installed'" @click="pipelineTab = 'instalasi'"
                     :class="pipelineTab === 'instalasi' ? 'bg-indigo-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
                     class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                     Instalasi <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'instalasi' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_installing || 0 }}</span>
                 </button>
-                <button v-can="'menu_customers_activation'" @click="pipelineTab = 'aktivasi'"
+                <button v-if="isDashFeatureActive('psb_survey_required')" v-can="'menu_customers_activation'" @click="pipelineTab = 'aktivasi'"
                     :class="pipelineTab === 'aktivasi' ? 'bg-purple-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
                     class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                     Aktivasi <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'aktivasi' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_activation || 0 }}</span>
@@ -874,15 +880,15 @@
                                     {{ selectedAreaDetail.active_customers }} <span class="text-xs font-normal text-slate-400">/ {{ selectedAreaDetail.total_customers }}</span>
                                 </div>
                             </div>
-                            <div class="dash-pastel-tile dash-tile-emerald">
+                            <div v-if="isDashModuleActive('network') && isDashFeatureActive('dashboard_ftth_enabled')" class="dash-pastel-tile dash-tile-emerald">
                                 <span class="text-[10px] font-bold text-emerald-600 uppercase">ODP</span>
                                 <div class="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">{{ selectedAreaDetail.total_odp }}</div>
                             </div>
-                            <div class="dash-pastel-tile dash-tile-violet">
+                            <div v-if="isDashModuleActive('network') && isDashFeatureActive('dashboard_ftth_enabled')" class="dash-pastel-tile dash-tile-violet">
                                 <span class="text-[10px] font-bold text-violet-600 uppercase">ODC</span>
                                 <div class="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">{{ selectedAreaDetail.total_odc }}</div>
                             </div>
-                            <div class="dash-pastel-tile dash-tile-amber">
+                            <div v-if="isDashModuleActive('network') && isDashFeatureActive('dashboard_ftth_enabled')" class="dash-pastel-tile dash-tile-amber">
                                 <span class="text-[10px] font-bold text-amber-600 uppercase">ONT</span>
                                 <div class="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">{{ selectedAreaDetail.total_ont }}</div>
                             </div>
@@ -949,12 +955,45 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import DashboardAttendanceWidget from '@/Components/Attendance/DashboardAttendanceWidget.vue';
 import DashboardWorstAttendanceWidget from '@/Components/Attendance/DashboardWorstAttendanceWidget.vue';
 import CustomerSearchWidget from '@/Components/Dashboard/CustomerSearchWidget.vue';
+
+const page = usePage();
+const activeCompany = computed(() => page.props?.current_company || null);
+
+const isDashModuleActive = (moduleKey) => {
+    if (!moduleKey) return true;
+    const c = activeCompany.value;
+    if (!c || c.is_holding) return true;
+    if (!Array.isArray(c.allowed_modules)) return false;
+    return c.allowed_modules.includes(moduleKey);
+};
+
+const isDashFeatureActive = (featureKey) => {
+    if (!featureKey) return true;
+    const c = activeCompany.value;
+    if (!c || c.is_holding) return true;
+    if (!c.features || typeof c.features !== 'object') return true;
+    return c.features[featureKey] !== false;
+};
+
+const statCardsGridClass = computed(() => {
+    let count = 0;
+    if (isDashModuleActive('customers')) count += 2;
+    if (isDashModuleActive('billing') && isDashFeatureActive('dashboard_finance_enabled')) count++;
+    if (isDashModuleActive('customers') && isDashFeatureActive('psb_survey_required')) count++;
+    if (isDashModuleActive('tickets') && isDashFeatureActive('dashboard_tickets_enabled')) count++;
+    if (isDashModuleActive('network') && isDashFeatureActive('dashboard_ftth_enabled')) count++;
+    if (count <= 2) return 'xl:grid-cols-2';
+    if (count === 3) return 'xl:grid-cols-3';
+    if (count === 4) return 'xl:grid-cols-4';
+    if (count === 5) return 'xl:grid-cols-5';
+    return 'xl:grid-cols-6';
+});
 
 const props = defineProps({
     customerStats: Object,

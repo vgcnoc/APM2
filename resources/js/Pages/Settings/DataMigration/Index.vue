@@ -68,6 +68,7 @@
                         <div class="flex flex-wrap items-center gap-3">
                             <span class="text-xs font-bold uppercase tracking-wider text-indigo-200">🏢 Perusahaan / Mitra Tujuan:</span>
                             <select
+                                v-if="is_holding_super_admin && companies.length > 1"
                                 v-model="selectedTargetCompanyId"
                                 @change="switchTargetCompany"
                                 class="rounded-xl bg-slate-900/90 border border-indigo-500/60 text-white text-xs sm:text-sm font-bold px-3.5 py-2 focus:ring-2 focus:ring-cyan-400"
@@ -76,6 +77,13 @@
                                     {{ comp.name }} ({{ comp.code || 'ID ' + comp.id }}) {{ comp.is_holding ? '— PUSAT' : '— MITRA' }}
                                 </option>
                             </select>
+                            <span
+                                v-else
+                                class="inline-flex items-center gap-1.5 rounded-xl bg-slate-900/90 border border-cyan-500/50 text-cyan-200 text-xs sm:text-sm font-bold px-3.5 py-2"
+                            >
+                                <span>🔒</span>
+                                <span>{{ targetCompanyLabel }} — Mode Mandiri</span>
+                            </span>
                             <span class="text-[11px] text-indigo-200/90">
                                 Seluruh data migrasi akan otomatis terisolasi ke perusahaan ini.
                             </span>
@@ -1402,6 +1410,7 @@ const props = defineProps({
     logs: { type: Array, default: () => [] },
     companies: { type: Array, default: () => [] },
     target_company_id: { type: Number, default: 1 },
+    is_holding_super_admin: { type: Boolean, default: false },
 });
 
 const activeMigrationMode = ref('file');

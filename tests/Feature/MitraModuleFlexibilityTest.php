@@ -1,0 +1,698 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\BestAttendanceController;
+use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DataMigrationController;
+use App\Http\Controllers\TargetMarketController;
+use App\Http\Middleware\EnsureCompanyModule;
+use App\Models\Area;
+use App\Models\Company;
+use App\Models\Employee;
+use App\Models\InternetPackage;
+use App\Models\Radius\Nas;
+use App\Models\Router;
+use App\Models\Setting;
+use App\Models\TargetMarketLog;
+use App\Models\TargetMarketProgram;
+use App\Models\User;
+use App\Services\AttendanceCalculatorService;
+use App\Services\InstantExternalMigrationService;
+use App\Services\TargetMarketService;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
+
+class MitraModuleFlexibilityTest extends TestCase
+{
+    private Company $holding;
+    private Company $mitraA;
+    private Company $mitraB;
+    private User $superAdmin;
+    private User $mitraAAdmin;
+    private User $mitraBAdmin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->app->instance('env', 'testing');
+        config([
+            'app.env' => 'testing',
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+            'database.connections.radius' => [
+                'driver' => 'sqlite',
+                'database' => ':memory:',
+                'prefix' => '',
+            ],
+            'cache.default' => 'array',
+            'session.driver' => 'array',
+            'app.timezone' => 'Asia/Jakarta',
+        ]);
+        DB::purge('sqlite');
+        DB::purge('radius');
+
+        Schema::create('settings', function (Blueprint $t) {
+            $t->id();
+            $t->string('key')->unique();
+            $t->text('value')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('companies', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('code')->nullable();
+            $t->string('brand_name')->nullable();
+            $t->string('tagline')->nullable();
+            $t->string('logo_url')->nullable();
+            $t->string('phone')->nullable();
+            $t->string('email')->nullable();
+            $t->string('address')->nullable();
+            $t->string('status')->default('active');
+            $t->integer('max_customers')->nullable();
+            $t->json('allowed_modules')->nullable();
+            $t->boolean('is_holding')->default(false);
+            $t->timestamps();
+            $t->softDeletes();
+        });
+
+        Schema::create('company_settings', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id');
+            $t->string('key');
+            $t->text('value')->nullable();
+            $t->timestamps();
+            $t->unique(['company_id', 'key']);
+        });
+
+        Schema::create('users', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->string('email')->unique();
+            $t->string('password')->nullable();
+            $t->string('role')->default('admin');
+            $t->string('phone')->nullable();
+            $t->boolean('is_active')->default(true);
+            $t->boolean('is_on_duty')->default(false);
+            $t->timestamps();
+        });
+
+        Schema::create('roles', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+
+        Schema::create('model_has_roles', function (Blueprint $t) {
+            $t->unsignedBigInteger('role_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+
+        Schema::create('model_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+
+        Schema::create('permissions', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+
+        Schema::create('areas', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->string('name');
+            $t->string('address')->nullable();
+            $t->integer('radius_meters')->default(0);
+            $t->timestamps();
+        });
+
+        Schema::create('internet_packages', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->string('name');
+            $t->decimal('price', 12, 2)->default(150000);
+            $t->string('rate_limit')->nullable();
+            $t->integer('speed_mbps')->default(20);
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
+        });
+
+        Schema::create('customers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->string('customer_code')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->unsignedBigInteger('package_id')->nullable();
+            $t->unsignedBigInteger('sales_id')->nullable();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->unsignedBigInteger('psb_received_by')->nullable();
+            $t->string('name');
+            $t->string('status')->default('active');
+            $t->date('activation_date')->nullable();
+            $t->date('registration_date')->nullable();
+            $t->boolean('is_migrated')->default(false);
+            $t->boolean('is_reseller')->default(false);
+            $t->timestamp('billing_isolated_at')->nullable();
+            $t->date('suspend_start')->nullable();
+            $t->date('suspend_end')->nullable();
+            $t->timestamps();
+            $t->softDeletes();
+        });
+
+        Schema::create('invoices', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->decimal('amount', 12, 2)->default(0);
+            $t->string('status')->default('unpaid');
+            $t->timestamps();
+        });
+
+        Schema::create('olts', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->string('name');
+            $t->string('ip_address')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('odcs', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->unsignedBigInteger('olt_id')->nullable();
+            $t->string('name');
+            $t->string('pon_port')->nullable();
+            $t->string('splitter_ratio')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('odps', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->unsignedBigInteger('odc_id')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->string('name');
+            $t->integer('total_ports')->default(8);
+            $t->integer('used_ports')->default(0);
+            $t->timestamps();
+        });
+
+        Schema::connection('radius')->create('nas', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->string('nasname');
+            $t->string('shortname')->nullable();
+            $t->string('vpn_ip')->nullable();
+            $t->string('api_user')->nullable();
+            $t->string('api_password')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('nas', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->string('nasname');
+            $t->string('shortname')->nullable();
+            $t->string('vpn_ip')->nullable();
+            $t->string('api_user')->nullable();
+            $t->string('api_password')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('routers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->unsignedBigInteger('nas_id')->nullable();
+            $t->string('name');
+            $t->integer('api_port')->default(8728);
+            $t->timestamps();
+        });
+
+        Schema::create('employees', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->unsignedBigInteger('shift_id')->nullable();
+            $t->string('name');
+            $t->string('email')->nullable();
+            $t->string('phone')->nullable();
+            $t->string('position')->nullable();
+            $t->string('status')->default('active');
+            $t->timestamps();
+        });
+
+        Schema::create('shifts', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->string('name');
+            $t->string('start_time')->default('08:00:00');
+            $t->string('end_time')->default('17:00:00');
+            $t->timestamps();
+        });
+
+        Schema::create('audit_logs', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->string('action');
+            $t->string('entity_type')->nullable();
+            $t->unsignedBigInteger('entity_id')->nullable();
+            $t->text('details')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('target_market_programs', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->string('title');
+            $t->string('concept')->default('milestone_volume');
+            $t->date('start_date')->nullable();
+            $t->date('end_date')->nullable();
+            $t->integer('period_month')->default(12);
+            $t->integer('period_year')->default(2026);
+            $t->integer('target_quota')->default(10);
+            $t->string('target_role')->nullable();
+            $t->unsignedBigInteger('target_area_id')->nullable();
+            $t->decimal('reward_flat', 12, 2)->default(50000);
+            $t->decimal('reward_bonus_target', 12, 2)->default(100000);
+            $t->json('rules')->nullable();
+            $t->text('description')->nullable();
+            $t->boolean('auto_disburse')->default(false);
+            $t->boolean('is_active')->default(true);
+            $t->unsignedBigInteger('created_by')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('target_market_logs', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->unsignedBigInteger('program_id');
+            $t->unsignedBigInteger('customer_id');
+            $t->unsignedBigInteger('user_id');
+            $t->unsignedBigInteger('incentive_id')->nullable();
+            $t->integer('period_month')->default(12);
+            $t->integer('period_year')->default(2026);
+            $t->decimal('base_reward', 12, 2)->default(0);
+            $t->decimal('tier_reward', 12, 2)->default(0);
+            $t->decimal('area_reward', 12, 2)->default(0);
+            $t->decimal('package_reward', 12, 2)->default(0);
+            $t->decimal('target_achieved_reward', 12, 2)->default(0);
+            $t->decimal('total_reward', 12, 2)->default(0);
+            $t->string('status')->default('approved');
+            $t->json('breakdown')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('incentives', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->unsignedBigInteger('user_id');
+            $t->string('reference_id')->nullable();
+            $t->string('description')->nullable();
+            $t->decimal('amount', 12, 2)->default(0);
+            $t->string('type')->default('auto');
+            $t->date('incentive_date')->nullable();
+            $t->string('status')->default('pending');
+            $t->timestamps();
+        });
+
+        Cache::flush();
+
+        $this->holding = Company::create([
+            'id' => 1,
+            'name' => 'PT Holding Pusat',
+            'code' => 'HOLD',
+            'status' => 'active',
+            'is_holding' => true,
+        ]);
+
+        $this->mitraA = Company::create([
+            'id' => 2,
+            'name' => 'BOINET Mandiri',
+            'code' => 'BOI',
+            'status' => 'active',
+            'max_customers' => 250,
+            'allowed_modules' => ['customers', 'billing', 'data_migration', 'target_market', 'best_attendance', 'dashboard_realtime'],
+            'is_holding' => false,
+        ]);
+
+        $this->mitraB = Company::create([
+            'id' => 3,
+            'name' => 'Mitra Basic Terbatas',
+            'code' => 'BAS',
+            'status' => 'active',
+            'allowed_modules' => ['customers', 'billing', 'attendance', 'payroll'],
+            'is_holding' => false,
+        ]);
+
+        $this->superAdmin = User::create([
+            'company_id' => $this->holding->id,
+            'name' => 'Super Admin Holding',
+            'email' => 'holding@test.local',
+            'password' => bcrypt('secret'),
+            'role' => 'admin',
+            'is_active' => true,
+        ]);
+
+        $this->mitraAAdmin = User::create([
+            'company_id' => $this->mitraA->id,
+            'name' => 'Admin Mitra A',
+            'email' => 'admin.a@test.local',
+            'password' => bcrypt('secret'),
+            'role' => 'admin',
+            'is_active' => true,
+        ]);
+
+        $this->mitraBAdmin = User::create([
+            'company_id' => $this->mitraB->id,
+            'name' => 'Admin Mitra B',
+            'email' => 'admin.b@test.local',
+            'password' => bcrypt('secret'),
+            'role' => 'admin',
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_manajemen_mitra_self_service_isolation_and_privilege_escalation_protection(): void
+    {
+        $ctrl = new CompanyController();
+
+        Auth::login($this->mitraAAdmin);
+        $indexReq = Request::create('/settings/companies', 'GET');
+        $indexReq->setUserResolver(fn () => $this->mitraAAdmin);
+
+        $response = $ctrl->index($indexReq);
+        $ref = new \ReflectionProperty($response, 'props');
+        $ref->setAccessible(true);
+        $props = $ref->getValue($response);
+
+        $this->assertFalse($props['is_holding_super_admin']);
+        $this->assertTrue($props['can_self_manage_features']);
+        $this->assertCount(1, $props['companies']);
+        $this->assertSame($this->mitraA->id, $props['companies'][0]['id']);
+
+        // Mitra Admin updates own company brand/features, while attempting privilege escalation on code/status/max_customers/allowed_modules/mitra_self_manage_features
+        $updateReq = Request::create("/settings/companies/{$this->mitraA->id}/update", 'POST', [
+            'name' => 'BOINET Enterprise',
+            'code' => 'HACKED',
+            'brand_name' => 'BOINET FIBER',
+            'status' => 'suspended',
+            'max_customers' => 999999,
+            'allowed_modules' => ['customers', 'billing', 'vouchers', 'network', 'payroll'],
+            'features' => [
+                'psb_survey_required' => false,
+                'dashboard_finance_enabled' => false,
+                'mitra_self_manage_features' => false,
+            ],
+        ]);
+        $updateReq->setUserResolver(fn () => $this->mitraAAdmin);
+        $ctrl->update($updateReq, $this->mitraA);
+
+        $fresh = $this->mitraA->fresh();
+        $this->assertSame('BOINET Enterprise', $fresh->name);
+        $this->assertSame('BOINET FIBER', $fresh->brand_name);
+        // Privilege escalation fields MUST stay untouched
+        $this->assertSame('BOI', $fresh->code);
+        $this->assertSame('active', $fresh->status);
+        $this->assertSame(250, $fresh->max_customers);
+        $this->assertSame(['customers', 'billing', 'data_migration', 'target_market', 'best_attendance', 'dashboard_realtime'], $fresh->allowed_modules);
+        // Allowed self-service features updated, governance lock untouched
+        $this->assertFalse($fresh->hasFeature('psb_survey_required'));
+        $this->assertFalse($fresh->hasFeature('dashboard_finance_enabled'));
+        $this->assertTrue($fresh->hasFeature('mitra_self_manage_features'));
+
+        // Cross-tenant update MUST abort 403
+        $crossUpdateReq = Request::create("/settings/companies/{$this->mitraB->id}/update", 'POST', [
+            'name' => 'Hijacked Mitra B',
+        ]);
+        $crossUpdateReq->setUserResolver(fn () => $this->mitraAAdmin);
+        $this->expectException(HttpException::class);
+        $ctrl->update($crossUpdateReq, $this->mitraB);
+    }
+
+    public function test_manajemen_mitra_blocks_feature_changes_when_holding_locks_governance_switch(): void
+    {
+        $ctrl = new CompanyController();
+        $this->mitraA->setSetting('feature_mitra_self_manage_features', '0');
+        $this->mitraA->setSetting('feature_psb_survey_required', '1');
+
+        Auth::login($this->mitraAAdmin);
+        $updateReq = Request::create("/settings/companies/{$this->mitraA->id}/update", 'POST', [
+            'name' => 'BOINET Mandiri',
+            'phone' => '081234567890',
+            'features' => [
+                'psb_survey_required' => false,
+                'dashboard_finance_enabled' => false,
+            ],
+        ]);
+        $updateReq->setUserResolver(fn () => $this->mitraAAdmin);
+        $ctrl->update($updateReq, $this->mitraA);
+
+        $fresh = $this->mitraA->fresh();
+        $this->assertSame('081234567890', $fresh->phone);
+        // Feature flags remained locked by Holding
+        $this->assertTrue($fresh->hasFeature('psb_survey_required'));
+        $this->assertFalse($fresh->hasFeature('mitra_self_manage_features'));
+
+        // Mitra Admin MUST NOT be able to switch company or create new company
+        $switchReq = Request::create('/settings/companies/switch/1', 'POST');
+        $switchReq->setUserResolver(fn () => $this->mitraAAdmin);
+        $this->expectException(HttpException::class);
+        $ctrl->switchCompany($switchReq, 1);
+    }
+
+    public function test_data_migration_allows_authorized_mitra_with_strict_tenant_lock_and_blocks_disabled_mitra(): void
+    {
+        $ctrl = app(DataMigrationController::class);
+        $middleware = new EnsureCompanyModule();
+
+        // Mitra B does NOT have data_migration module -> middleware aborts 403
+        Auth::login($this->mitraBAdmin);
+        $reqB = Request::create('/settings/data-migration', 'GET');
+        $reqB->setUserResolver(fn () => $this->mitraBAdmin);
+
+        $blockedByMiddleware = false;
+        try {
+            $middleware->handle($reqB, fn ($r) => response('OK'), 'data_migration');
+        } catch (HttpException $e) {
+            $blockedByMiddleware = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($blockedByMiddleware);
+
+        // Even directly calling controller for Mitra B MUST abort 403
+        $blockedByCtrl = false;
+        try {
+            $ctrl->index($reqB);
+        } catch (HttpException $e) {
+            $blockedByCtrl = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($blockedByCtrl);
+
+        // Mitra A HAS data_migration module -> succeeds and forces target_company_id to Mitra A (ignoring forged target_company_id=3)
+        Auth::login($this->mitraAAdmin);
+        $reqA = Request::create('/settings/data-migration', 'GET', ['company_id' => $this->mitraB->id]);
+        $reqA->setUserResolver(fn () => $this->mitraAAdmin);
+        $respA = $ctrl->index($reqA);
+
+        $ref = new \ReflectionProperty($respA, 'props');
+        $ref->setAccessible(true);
+        $propsA = $ref->getValue($respA);
+
+        $this->assertFalse($propsA['is_holding_super_admin']);
+        $this->assertSame($this->mitraA->id, $propsA['target_company_id']);
+        $this->assertCount(1, $propsA['companies']);
+        $this->assertSame($this->mitraA->id, $propsA['companies'][0]['id']);
+
+        // Cross-tenant router connection lookup in InstantExternalMigrationService MUST throw
+        $nasB = Nas::create([
+            'company_id' => $this->mitraB->id,
+            'nasname' => '10.99.99.1',
+            'shortname' => 'NAS-B',
+            'api_user' => 'api',
+            'api_password' => 'pass',
+        ]);
+        $routerB = Router::create([
+            'company_id' => $this->mitraB->id,
+            'nas_id' => $nasB->id,
+            'name' => 'MikroTik Mitra B',
+            'api_port' => 8728,
+        ]);
+
+        $instant = app(InstantExternalMigrationService::class);
+        $this->expectException(\RuntimeException::class);
+        $instant->resolveRouterConnection(['router_id' => $routerB->id], $this->mitraA->id);
+    }
+
+    public function test_target_market_is_independent_from_payroll_and_enforces_tenant_isolation(): void
+    {
+        $middleware = new EnsureCompanyModule();
+        $ctrl = new TargetMarketController();
+
+        // Mitra A HAS target_market WITHOUT payroll -> allowed
+        Auth::login($this->mitraAAdmin);
+        $reqA = Request::create('/bonus-target-market', 'GET');
+        $reqA->setUserResolver(fn () => $this->mitraAAdmin);
+        $resA = $middleware->handle($reqA, fn () => response('OK'), 'target_market');
+        $this->assertSame('OK', $resA->getContent());
+
+        // Mitra B HAS payroll WITHOUT target_market -> 403
+        Auth::login($this->mitraBAdmin);
+        $reqB = Request::create('/bonus-target-market', 'GET');
+        $reqB->setUserResolver(fn () => $this->mitraBAdmin);
+        $blocked = false;
+        try {
+            $middleware->handle($reqB, fn () => response('OK'), 'target_market');
+        } catch (HttpException $e) {
+            $blocked = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($blocked);
+
+        // Customer activation in Mitra B (no target_market) MUST NOT generate any TargetMarketLog
+        $pkgB = InternetPackage::create(['company_id' => $this->mitraB->id, 'name' => 'Paket B', 'price' => 150000]);
+        $salesB = User::create([
+            'company_id' => $this->mitraB->id,
+            'name' => 'Sales B',
+            'email' => 'sales.b@test.local',
+            'role' => 'sales',
+            'is_active' => true,
+        ]);
+        TargetMarketProgram::create([
+            'company_id' => $this->mitraB->id,
+            'title' => 'Prog B Legacy',
+            'concept' => 'milestone_volume',
+            'period_month' => 12,
+            'period_year' => 2026,
+            'target_quota' => 5,
+            'reward_flat' => 50000,
+            'is_active' => true,
+        ]);
+        $custB = \App\Models\Customer::create([
+            'company_id' => $this->mitraB->id,
+            'package_id' => $pkgB->id,
+            'sales_id' => $salesB->id,
+            'name' => 'Pelanggan B',
+            'status' => 'active',
+            'activation_date' => '2026-12-15',
+        ]);
+        TargetMarketService::processCustomerActivation($custB);
+        $this->assertSame(0, TargetMarketLog::where('company_id', $this->mitraB->id)->count());
+
+        // Cross-tenant program toggle from Mitra A on Mitra B program MUST abort 403
+        $progB = TargetMarketProgram::first();
+        Auth::login($this->mitraAAdmin);
+        $this->app['request'] = Request::create("/bonus-target-market/programs/{$progB->id}/toggle", 'POST');
+        $this->app['request']->setUserResolver(fn () => $this->mitraAAdmin);
+
+        $crossDenied = false;
+        try {
+            $ctrl->toggleProgram($progB);
+        } catch (HttpException $e) {
+            $crossDenied = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($crossDenied);
+    }
+
+    public function test_best_attendance_is_independent_from_attendance_and_scoped_per_company(): void
+    {
+        $middleware = new EnsureCompanyModule();
+        $ctrl = new BestAttendanceController();
+
+        // Mitra A HAS best_attendance WITHOUT attendance -> middleware allows best_attendance, blocks attendance
+        Auth::login($this->mitraAAdmin);
+        $reqA = Request::create('/absen-terbaik', 'GET');
+        $reqA->setUserResolver(fn () => $this->mitraAAdmin);
+        $this->assertSame('OK', $middleware->handle($reqA, fn () => response('OK'), 'best_attendance')->getContent());
+
+        // Mitra B HAS attendance WITHOUT best_attendance -> middleware blocks best_attendance (403)
+        Auth::login($this->mitraBAdmin);
+        $reqB = Request::create('/absen-terbaik', 'GET');
+        $reqB->setUserResolver(fn () => $this->mitraBAdmin);
+        $blocked = false;
+        try {
+            $middleware->handle($reqB, fn () => response('OK'), 'best_attendance');
+        } catch (HttpException $e) {
+            $blocked = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($blocked);
+
+        // Sync rewards MUST fail cleanly when active company lacks best_attendance
+        $syncRes = AttendanceCalculatorService::syncBestAttendanceRewardsToPayroll('2026-11');
+        $this->assertFalse($syncRes['success']);
+
+        // BestAttendanceController::employeeDetail MUST reject employee belonging to another company
+        $empB = Employee::create([
+            'company_id' => $this->mitraB->id,
+            'name' => 'Teknisi B',
+            'email' => 'teknisi.b@test.local',
+            'status' => 'active',
+        ]);
+        Auth::login($this->mitraAAdmin);
+        $detailReq = Request::create("/absen-terbaik/employee-detail/{$empB->id}", 'GET');
+        $detailReq->setUserResolver(fn () => $this->mitraAAdmin);
+
+        $notFound = false;
+        try {
+            $ctrl->employeeDetail($detailReq, $empB->id);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            $notFound = true;
+        }
+        $this->assertTrue($notFound);
+    }
+
+    public function test_dashboard_realtime_and_feature_toggles_behave_flexibly_per_mitra(): void
+    {
+        $middleware = new EnsureCompanyModule();
+
+        // Mitra A HAS dashboard_realtime -> passes middleware
+        Auth::login($this->mitraAAdmin);
+        $reqA = Request::create('/dashboard/realtime', 'GET');
+        $reqA->setUserResolver(fn () => $this->mitraAAdmin);
+        $this->assertSame('OK', $middleware->handle($reqA, fn () => response('OK'), 'dashboard_realtime')->getContent());
+
+        // Mitra B lacks dashboard_realtime -> 403
+        Auth::login($this->mitraBAdmin);
+        $reqB = Request::create('/dashboard/realtime', 'GET');
+        $reqB->setUserResolver(fn () => $this->mitraBAdmin);
+        $blockedRt = false;
+        try {
+            $middleware->handle($reqB, fn () => response('OK'), 'dashboard_realtime');
+        } catch (HttpException $e) {
+            $blockedRt = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($blockedRt);
+
+        // Parent module coupling for Dashboard features:
+        // Mitra A lacks 'network', 'vouchers', 'tickets', 'attendance' -> those dashboard features evaluate to false automatically
+        $this->assertTrue($this->mitraA->hasFeature('dashboard_finance_enabled')); // billing IS enabled
+        $this->assertFalse($this->mitraA->hasFeature('dashboard_vouchers_enabled')); // no vouchers module
+        $this->assertFalse($this->mitraA->hasFeature('dashboard_ftth_enabled'));     // no network module
+        $this->assertFalse($this->mitraA->hasFeature('dashboard_tickets_enabled'));  // no tickets module
+        $this->assertFalse($this->mitraA->hasFeature('dashboard_attendance_enabled')); // no attendance module
+
+        // Quick lookup mode=voucher when vouchers module is disabled MUST return 403
+        Auth::login($this->mitraAAdmin);
+        $dashCtrl = new DashboardController();
+        $lookupReq = Request::create('/dashboard/quick-lookup', 'GET', ['mode' => 'voucher', 'q' => 'VCR01']);
+        $lookupReq->setLaravelSession(app('session.store'));
+        $lookupReq->setUserResolver(fn () => $this->mitraAAdmin);
+        $lookupRes = $dashCtrl->quickLookup($lookupReq);
+        $this->assertSame(403, $lookupRes->getStatusCode());
+    }
+}

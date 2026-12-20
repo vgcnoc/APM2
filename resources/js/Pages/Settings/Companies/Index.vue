@@ -1,5 +1,5 @@
 <template>
-    <AppLayout title="Manajemen Mitra & Multi-Company" subtitle="Kelola daftar mitra perusahaan, rekening pembayaran mandiri, hak akses modul, dan isolasi data pelanggan">
+    <AppLayout :title="is_holding_super_admin ? 'Manajemen Mitra & Multi-Company' : 'Profil & Pengaturan Fleksibel Mitra'" :subtitle="is_holding_super_admin ? 'Kelola daftar mitra perusahaan, rekening pembayaran mandiri, hak akses modul, dan isolasi data pelanggan' : 'Kelola identitas perusahaan, rekening bank, payment gateway, serta fleksibilitas alur kerja & dashboard mitra'">
         <div class="space-y-6 pb-20">
             <!-- ── SUMMARY STATS ──────────────────────────────────────── -->
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -8,9 +8,11 @@
                         🏢
                     </div>
                     <div>
-                        <p class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">Total Mitra</p>
-                        <h3 class="text-2xl font-black text-gray-900 dark:text-white mt-0.5">{{ companies.length }} Perusahaan</h3>
-                        <p class="text-[11px] text-indigo-700 dark:text-indigo-400 font-bold mt-0.5">1 Holding Pusat + {{ Math.max(0, companies.length - 1) }} Mitra Cabang</p>
+                        <p class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">{{ is_holding_super_admin ? 'Total Mitra' : 'Identitas Mitra' }}</p>
+                        <h3 class="text-2xl font-black text-gray-900 dark:text-white mt-0.5">{{ is_holding_super_admin ? (companies.length + ' Perusahaan') : (companies[0]?.code || 'MITRA') }}</h3>
+                        <p class="text-[11px] text-indigo-700 dark:text-indigo-400 font-bold mt-0.5">
+                            {{ is_holding_super_admin ? ('1 Holding Pusat + ' + Math.max(0, companies.length - 1) + ' Mitra Cabang') : (companies[0]?.name || 'Perusahaan Aktif') }}
+                        </p>
                     </div>
                 </div>
 
@@ -52,17 +54,19 @@
             <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white dark:bg-gray-800 p-4 sm:p-5 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-2xs">
                 <div>
                     <h3 class="text-base sm:text-lg font-black text-gray-900 dark:text-white flex items-center gap-2">
-                        <span>Daftar Mitra Perusahaan</span>
+                        <span>{{ is_holding_super_admin ? 'Daftar Mitra Perusahaan' : 'Pengaturan Perusahaan & Fitur Mitra' }}</span>
                         <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                            {{ companies.length }} Terdaftar
+                            {{ is_holding_super_admin ? (companies.length + ' Terdaftar') : 'Mode Mandiri Mitra' }}
                         </span>
                     </h3>
                     <p class="text-xs text-slate-600 dark:text-slate-300 font-medium mt-1">
-                        Setiap mitra memiliki rekening pembayaran, invoice, dan data pelanggan yang terisolasi secara mandiri.
+                        {{ is_holding_super_admin
+                            ? 'Setiap mitra memiliki rekening pembayaran, invoice, dan data pelanggan yang terisolasi secara mandiri.'
+                            : 'Atur profil merek, kontak, rekening pembayaran, gateway, dan fleksibilitas alur kerja serta widget dashboard perusahaan Anda.' }}
                     </p>
                 </div>
 
-                <div class="flex items-center gap-2 w-full sm:w-auto">
+                <div v-if="is_holding_super_admin" class="flex items-center gap-2 w-full sm:w-auto">
                     <!-- Tombol Reset Tampilan ke Holding jika sedang switch -->
                     <button 
                         v-if="active_company_id && active_company_id !== 'all'"
@@ -286,6 +290,7 @@
                     <!-- Card Footer: Actions -->
                     <div class="p-4 bg-gray-50 dark:bg-gray-800/80 border-t border-gray-100 dark:border-gray-700 flex items-center justify-between gap-2">
                         <button 
+                            v-if="is_holding_super_admin"
                             type="button"
                             @click="switchCompanyView(company.id)"
                             class="px-3 py-1.5 text-xs font-bold rounded-lg border transition shadow-2xs flex items-center gap-1.5 cursor-pointer"
@@ -297,20 +302,23 @@
                             <span v-if="active_company_id == company.id">👁️ Sedang Aktif</span>
                             <span v-else>👁️ Beralih Tampilan</span>
                         </button>
+                        <span v-else class="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1 rounded-lg border border-indigo-200/70 dark:border-indigo-800">
+                            🛡️ Tenant Terisolasi Aktif
+                        </span>
 
                         <div class="flex items-center gap-1.5">
                             <button 
                                 type="button"
                                 @click="openEditModal(company)"
                                 class="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 transition shadow-2xs cursor-pointer flex items-center gap-1.5"
-                                title="Edit profil perusahaan, kontak, rekening, dan izin modul"
+                                :title="is_holding_super_admin ? 'Edit profil perusahaan, kontak, rekening, dan izin modul' : 'Edit profil, rekening, dan pengaturan alur kerja'"
                             >
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                                <span>✏️ Edit Mitra</span>
+                                <span>{{ is_holding_super_admin ? '✏️ Edit Mitra' : '⚙️ Atur Profil & Fitur' }}</span>
                             </button>
 
                             <button 
-                                v-if="!company.is_holding"
+                                v-if="is_holding_super_admin && !company.is_holding"
                                 type="button"
                                 @click="confirmDeleteCompany(company)"
                                 class="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer"
@@ -579,8 +587,8 @@
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Kode Singkatan (Prefix) *</label>
-                                <input v-model="editForm.code" type="text" required class="input-text w-full text-xs uppercase" />
-                                <span class="text-[10px] text-slate-600 dark:text-slate-300 font-medium">Prefix invoice & ID pelanggan mitra</span>
+                                <input v-model="editForm.code" type="text" :disabled="!is_holding_super_admin" :required="is_holding_super_admin" class="input-text w-full text-xs uppercase" :class="!is_holding_super_admin ? 'bg-gray-100 dark:bg-gray-700 cursor-not-allowed opacity-80' : ''" />
+                                <span class="text-[10px] text-slate-600 dark:text-slate-300 font-medium">{{ is_holding_super_admin ? 'Prefix invoice & ID pelanggan mitra' : 'Prefix unik dikunci oleh Holding Pusat' }}</span>
                             </div>
                         </div>
 
@@ -593,9 +601,9 @@
                                 <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Status Kemitraan</label>
                                 <select 
                                     v-model="editForm.status" 
-                                    :disabled="selectedEditCompany?.is_holding"
+                                    :disabled="selectedEditCompany?.is_holding || !is_holding_super_admin"
                                     class="input-text w-full text-xs"
-                                    :class="selectedEditCompany?.is_holding ? 'bg-gray-100 dark:bg-gray-700 cursor-not-allowed opacity-80' : ''"
+                                    :class="(selectedEditCompany?.is_holding || !is_holding_super_admin) ? 'bg-gray-100 dark:bg-gray-700 cursor-not-allowed opacity-80' : ''"
                                 >
                                     <option value="active">Aktif</option>
                                     <option value="suspended">Ditangguhkan (Suspend)</option>
@@ -621,7 +629,7 @@
                             <textarea v-model="editForm.address" rows="2" placeholder="Alamat lengkap operasional kantor mitra" class="input-text w-full text-xs"></textarea>
                         </div>
 
-                        <div v-if="!selectedEditCompany?.is_holding">
+                        <div v-if="is_holding_super_admin && !selectedEditCompany?.is_holding">
                             <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Batas Kuota Pelanggan (Maksimal)</label>
                             <input v-model="editForm.max_customers" type="number" min="1" placeholder="Kosongkan jika unlimited" class="input-text w-full text-xs" />
                             <span class="text-[10px] text-slate-600 dark:text-slate-300 font-medium">Kosongkan jika tidak ada batasan kuota pelanggan untuk mitra ini</span>
@@ -738,7 +746,7 @@
 
                         <!-- Preset & Checklist Modul + Saklar Fitur Granular -->
                         <div v-if="!selectedEditCompany?.is_holding" class="space-y-4">
-                            <div class="p-4 rounded-2xl bg-violet-50/60 dark:bg-violet-950/30 border border-violet-200/80 dark:border-violet-800 space-y-2.5">
+                            <div v-if="is_holding_super_admin" class="p-4 rounded-2xl bg-violet-50/60 dark:bg-violet-950/30 border border-violet-200/80 dark:border-violet-800 space-y-2.5">
                                 <h4 class="text-xs font-extrabold uppercase tracking-wider text-violet-900 dark:text-violet-300">
                                     ✨ Terapkan Preset Profil Operasional (Opsional)
                                 </h4>
@@ -756,7 +764,7 @@
                                 </div>
                             </div>
 
-                            <div>
+                            <div v-if="is_holding_super_admin">
                                 <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-2">Modul yang Diizinkan untuk Mitra Ini:</label>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                     <label 
@@ -773,17 +781,31 @@
                                     </label>
                                 </div>
                             </div>
+                            <div v-else class="p-3.5 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800">
+                                <p class="text-xs font-bold text-indigo-900 dark:text-indigo-200 mb-2">📦 Modul Aktif dari Holding Pusat:</p>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <span v-for="mod in editForm.allowed_modules" :key="mod" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white dark:bg-gray-800 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700">
+                                        {{ getModuleName(mod) }}
+                                    </span>
+                                </div>
+                            </div>
 
                             <div class="p-4 rounded-2xl bg-slate-50/80 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 space-y-2.5">
-                                <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">⚙️ Fleksibilitas Alur Kerja & Biaya Mitra:</label>
+                                <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">⚙️ Fleksibilitas Alur Kerja, Biaya &amp; Dashboard Mitra:</label>
+                                <p v-if="!is_holding_super_admin && !can_self_manage_features" class="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-xl border border-amber-200 dark:border-amber-800">
+                                    🔒 Pengaturan saklar alur kerja &amp; tampilan dashboard saat ini dikunci oleh Administrator Holding Pusat.
+                                </p>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                     <label
-                                        v-for="feat in available_features"
+                                        v-for="feat in visibleEditFeatures"
                                         :key="feat.key"
-                                        class="flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer"
-                                        :class="editForm.features[feat.key] ? 'bg-emerald-50/60 border-emerald-300 dark:bg-emerald-950/30' : 'bg-white dark:bg-gray-700/40 border-gray-200 dark:border-gray-600'"
+                                        class="flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors"
+                                        :class="[
+                                            (is_holding_super_admin || can_self_manage_features) ? 'cursor-pointer' : 'opacity-65 cursor-not-allowed',
+                                            editForm.features[feat.key] ? 'bg-emerald-50/60 border-emerald-300 dark:bg-emerald-950/30' : 'bg-white dark:bg-gray-700/40 border-gray-200 dark:border-gray-600'
+                                        ]"
                                     >
-                                        <input type="checkbox" v-model="editForm.features[feat.key]" class="rounded mt-0.5 text-emerald-600 focus:ring-emerald-500" />
+                                        <input type="checkbox" :disabled="!is_holding_super_admin && !can_self_manage_features" v-model="editForm.features[feat.key]" class="rounded mt-0.5 text-emerald-600 focus:ring-emerald-500" />
                                         <div>
                                             <p class="text-xs font-bold text-gray-900 dark:text-white">{{ feat.label }}</p>
                                             <p class="text-[10px] text-slate-600 dark:text-slate-300 font-medium leading-tight">{{ feat.desc }}</p>
@@ -813,11 +835,20 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 
 const props = defineProps({
     companies: { type: Array, default: () => [] },
+    is_holding_super_admin: { type: Boolean, default: false },
+    can_self_manage_features: { type: Boolean, default: false },
     active_company_id: { type: [String, Number], default: 'all' },
     available_modules: { type: Array, default: () => [] },
     available_features: { type: Array, default: () => [] },
     available_pg_providers: { type: Array, default: () => [] },
     company_presets: { type: Array, default: () => [] },
+});
+
+const visibleEditFeatures = computed(() => {
+    if (props.is_holding_super_admin) {
+        return props.available_features;
+    }
+    return (props.available_features || []).filter(f => f.key !== 'mitra_self_manage_features');
 });
 
 const isSubmitting = ref(false);
