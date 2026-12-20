@@ -665,11 +665,26 @@
                                 type="number" 
                                 v-model.number="form.amount" 
                                 class="w-full px-3.5 py-2.5 bg-gray-50 dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-mono font-bold text-gray-900 dark:text-white" 
+                                :class="isAdminAmountBelowMin ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20' : ''"
                                 required 
-                                min="1000"
+                                :min="selectedResellerMinDeposit"
                                 step="1000"
-                                placeholder="Contoh: 100000"
+                                :placeholder="'Minimal ' + formatRupiah(selectedResellerMinDeposit)"
                             />
+
+                            <!-- Peringatan Penolakan Nominal di Bawah Minimal -->
+                            <div v-if="isAdminAmountBelowMin" class="mt-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-800 dark:text-rose-200 flex items-center justify-between gap-2">
+                                <span>
+                                    <strong class="font-black">Nominal Ditolak:</strong> Minimal untuk {{ selectedReseller?.partner_label || 'mitra ini' }} adalah <strong class="font-mono">Rp {{ formatRupiah(selectedResellerMinDeposit) }}</strong>.
+                                </span>
+                                <button
+                                    type="button"
+                                    @click="form.amount = selectedResellerMinDeposit"
+                                    class="shrink-0 px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px] cursor-pointer"
+                                >
+                                    Pasang Minimal
+                                </button>
+                            </div>
                             
                             <!-- Quick Chips Presets -->
                             <div v-if="selectedReseller" class="flex items-center justify-between text-[11px] mt-1.5 px-1">
@@ -824,7 +839,7 @@
                             </button>
                             <button 
                                 type="submit" 
-                                :disabled="form.processing" 
+                                :disabled="form.processing || isAdminAmountBelowMin" 
                                 class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-200 dark:shadow-indigo-950/50 transition cursor-pointer disabled:opacity-50"
                             >
                                 <svg v-if="form.processing" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
@@ -1158,6 +1173,10 @@ const selectedResellerMinDeposit = computed(() => {
     return Number(props.deposit_policy?.reseller_min_deposit ?? 20000);
 });
 
+const isAdminAmountBelowMin = computed(() => {
+    return form.amount !== null && form.amount !== '' && Number(form.amount) < selectedResellerMinDeposit.value;
+});
+
 const adminTopUpPresets = computed(() => {
     const pType = selectedReseller.value?.partner_type;
     const typePresets = pType ? props.deposit_policy?.partner_types?.[pType]?.presets : null;
@@ -1241,8 +1260,10 @@ const submitTopup = () => {
         Swal.fire('Perhatian', 'Silakan pilih reseller terlebih dahulu.', 'warning');
         return;
     }
-    if (!form.amount || form.amount < 1000) {
-        Swal.fire('Perhatian', 'Nominal saldo minimal Rp 1.000.', 'warning');
+    if (!form.amount || Number(form.amount) < selectedResellerMinDeposit.value) {
+        const minStr = formatRupiah(selectedResellerMinDeposit.value);
+        const pLabel = selectedReseller.value?.partner_label || 'mitra ini';
+        Swal.fire('Nominal Ditolak', `Minimal pengisian saldo untuk ${pLabel} adalah Rp ${minStr}.`, 'warning');
         return;
     }
     if (!form.order_date) {

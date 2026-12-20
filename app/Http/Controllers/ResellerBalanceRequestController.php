@@ -223,6 +223,14 @@ class ResellerBalanceRequestController extends Controller
             $this->assertResellerInCurrentCompany($reseller);
             $customer = $reseller->customer;
 
+            $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
+            if ((float) $validated['amount'] < $minDeposit) {
+                $partnerLabel = \App\Support\ResellerDepositPolicy::resolvePartnerLabel($reseller);
+                DB::rollBack();
+                $msg = "Nominal ditolak! Minimal pengisian saldo untuk {$partnerLabel} adalah Rp " . number_format($minDeposit, 0, ',', '.') . '.';
+                return back()->withErrors(['amount' => $msg])->with('error', $msg);
+            }
+
             if ($validated['payment_method'] === 'kasbon' && !$customer) {
                 DB::rollBack();
                 return back()->with('error', 'Metode Kasbon hanya tersedia untuk reseller bertipe Pelanggan. Mitra User hanya dapat diisi via Transfer atau Tunai.');
@@ -403,6 +411,14 @@ class ResellerBalanceRequestController extends Controller
             $diff = $newAmount - $oldAmount;
             $reseller = Reseller::withoutGlobalScopes()->with(['customer', 'user'])->lockForUpdate()->findOrFail($balanceRequest->reseller_id);
             $this->assertResellerInCurrentCompany($reseller);
+
+            $minDeposit = \App\Support\ResellerDepositPolicy::getEffectiveTopUpMin($reseller);
+            if ($newAmount < $minDeposit) {
+                $partnerLabel = \App\Support\ResellerDepositPolicy::resolvePartnerLabel($reseller);
+                DB::rollBack();
+                $msg = "Nominal koreksi ditolak! Minimal pengisian saldo untuk {$partnerLabel} adalah Rp " . number_format($minDeposit, 0, ',', '.') . '.';
+                return back()->withErrors(['amount' => $msg])->with('error', $msg);
+            }
 
             if ($balanceRequest->status === 'approved') {
                 if ($diff < 0 && ($reseller->balance + $diff) < 0) {
