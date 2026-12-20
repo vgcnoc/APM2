@@ -52,6 +52,16 @@
                             <span>Booking Pelanggan</span>
                         </Link>
                         <button
+                            v-if="voucher_policy_notice?.enabled"
+                            type="button"
+                            @click="openVoucherPolicyModal"
+                            class="bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border border-amber-200/80 dark:border-amber-500/30 text-amber-800 dark:text-amber-300 rounded-xl px-3.5 py-2.5 text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                            title="Baca pengumuman resmi kebijakan voucher & info upgrade level mitra"
+                        >
+                            <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>
+                            <span>Pengumuman</span>
+                        </button>
+                        <button
                             type="button"
                             @click="openTutorialModal"
                             class="bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 rounded-xl px-3.5 py-2.5 text-xs font-bold shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
@@ -93,100 +103,6 @@
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
                     Lihat Rincian Kasbon
                 </button>
-            </div>
-
-            <!-- PENGUMUMAN RESMI: KEBIJAKAN LAYANAN & GARANSI VOUCHER (Kolom Info Elegan) -->
-            <div
-                v-if="voucher_policy_notice?.enabled"
-                class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-amber-50/75 via-white to-rose-50/45 dark:from-slate-900 dark:via-slate-900/95 dark:to-amber-950/25 border border-amber-200/90 dark:border-amber-500/30 shadow-xs transition-all"
-            >
-                <div class="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500"></div>
-                <div class="p-4 sm:p-5 space-y-3.5">
-                    <!-- Header -->
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div class="flex items-start sm:items-center gap-3 min-w-0">
-                            <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-sm shadow-amber-500/25 shrink-0">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>
-                            </div>
-                            <div class="min-w-0">
-                                <div class="flex items-center gap-2 flex-wrap mb-0.5">
-                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border border-amber-300/70 dark:border-amber-500/35">
-                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                                        Pengumuman Resmi
-                                    </span>
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-500/30">
-                                        Kebijakan Voucher
-                                    </span>
-                                </div>
-                                <h3 class="text-sm sm:text-[15px] font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug">
-                                    {{ voucher_policy_notice.title }}
-                                </h3>
-                            </div>
-                        </div>
-
-                        <div class="flex items-center gap-2 shrink-0">
-                            <button
-                                type="button"
-                                @click="copyVoucherPolicyNotice"
-                                class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-amber-100/80 hover:bg-amber-200/80 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 text-amber-900 dark:text-amber-300 border border-amber-300/70 dark:border-amber-500/30 transition cursor-pointer inline-flex items-center gap-1.5"
-                                title="Salin teks pengumuman resmi untuk dibagikan ke pelanggan"
-                            >
-                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                                <span>Salin Info</span>
-                            </button>
-                            <button
-                                type="button"
-                                @click="toggleVoucherPolicyNotice"
-                                class="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-white/80 hover:bg-white dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 transition cursor-pointer inline-flex items-center gap-1.5"
-                            >
-                                <span>{{ voucherPolicyCollapsed ? 'Baca Detail' : 'Ringkas' }}</span>
-                                <svg class="w-3.5 h-3.5 transition-transform duration-200" :class="voucherPolicyCollapsed ? '' : 'rotate-180'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 9l-7 7-7-7"/></svg>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Body -->
-                    <div v-if="!voucherPolicyCollapsed" class="space-y-3 pt-1 border-t border-amber-200/60 dark:border-slate-800">
-                        <div class="space-y-2 text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 leading-relaxed">
-                            <p
-                                v-for="(para, pIdx) in voucherPolicyLeadParagraphs"
-                                :key="'lead-' + pIdx"
-                                :class="pIdx === 0 ? 'font-bold text-slate-900 dark:text-white' : ''"
-                            >
-                                {{ para }}
-                            </p>
-                        </div>
-
-                        <!-- Structured Exception Cards -->
-                        <div
-                            v-if="(voucher_policy_notice.bullets || []).length > 0"
-                            class="grid grid-cols-1 md:grid-cols-2 gap-2.5"
-                        >
-                            <div
-                                v-for="(bullet, bIdx) in voucher_policy_notice.bullets"
-                                :key="'bullet-' + bIdx"
-                                class="p-3 rounded-2xl bg-white/90 dark:bg-slate-800/75 border border-amber-200/80 dark:border-amber-500/25 flex items-start gap-2.5 shadow-2xs"
-                            >
-                                <div class="w-7 h-7 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/30 flex items-center justify-center shrink-0 mt-0.5">
-                                    <svg v-if="bIdx === 0" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                                    <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                                </div>
-                                <p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed font-medium">
-                                    {{ bullet }}
-                                </p>
-                            </div>
-                        </div>
-
-                        <!-- Closing Advisory -->
-                        <p
-                            v-if="voucherPolicyClosingParagraph"
-                            class="text-[11.5px] sm:text-xs text-slate-600 dark:text-slate-400 leading-relaxed pt-1 flex items-start gap-2"
-                        >
-                            <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                            <span>{{ voucherPolicyClosingParagraph }}</span>
-                        </p>
-                    </div>
-                </div>
             </div>
 
             <!-- MASTER BILLER & DISTRIBUTOR HUB (Khusus Master Reseller) -->
@@ -419,6 +335,7 @@
 
             <!-- BANNER AUTO KEUNTUNGAN MASING-MASING AKUN MITRA (100% Sinkron Pengaturan) -->
             <div
+                id="partner-benefit-banner-section"
                 v-if="benefit_banner?.enabled && benefitTiers.length > 0"
                 class="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900/90 border border-slate-200/85 dark:border-slate-700/75 shadow-sm transition-all"
             >
@@ -2642,6 +2559,266 @@
                 </div>
             </div>
         </Teleport>
+        <!-- Modal Popup Pengumuman Resmi Kebijakan Voucher & Upgrade Level (Otomatis Setelah Login) -->
+        <Teleport to="body">
+            <div
+                v-if="showVoucherPolicyModal && voucher_policy_notice?.enabled"
+                class="fixed inset-0 z-[145] flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+                role="dialog"
+                aria-modal="true"
+                :aria-label="voucher_policy_notice.title"
+            >
+                <!-- Backdrop Blur -->
+                <div
+                    class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm transition-opacity"
+                    @click="dismissVoucherPolicyForSession"
+                ></div>
+
+                <!-- Modal Container -->
+                <div class="relative w-full max-w-2xl max-h-[92vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-700/80 flex flex-col overflow-hidden my-auto z-10 animate-fade-in-up">
+                    <!-- Luminous Top Accent Line -->
+                    <div class="h-1.5 w-full bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-600 shrink-0"></div>
+
+                    <!-- Executive Modal Header -->
+                    <div class="relative overflow-hidden px-5 py-4 sm:px-6 sm:py-5 bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 text-white flex items-start justify-between gap-3 shrink-0">
+                        <div class="pointer-events-none absolute -top-12 -right-12 w-40 h-40 rounded-full bg-amber-400/15 blur-2xl"></div>
+                        <div class="relative flex items-start gap-3.5 min-w-0">
+                            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-rose-500 via-orange-500 to-amber-400 text-white flex items-center justify-center shadow-lg shadow-rose-500/25 ring-4 ring-white/10 shrink-0">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap mb-1">
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-rose-500/25 text-rose-200 border border-rose-400/35">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse"></span>
+                                        Pengumuman Resmi
+                                    </span>
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/15 text-amber-200 border border-amber-400/30">
+                                        Portal {{ partnerDisplayLabel }}
+                                    </span>
+                                </div>
+                                <h2 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-snug">
+                                    {{ voucher_policy_notice.title }}
+                                </h2>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            @click="dismissVoucherPolicyForSession"
+                            class="relative w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
+                            title="Tutup"
+                        >
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+
+                    <!-- Scrollable Modal Body -->
+                    <div class="p-5 sm:p-6 space-y-5 overflow-y-auto flex-1 bg-slate-50/50 dark:bg-slate-900">
+                        <!-- SECTION 1: Kebijakan Resmi Layanan & Garansi Voucher -->
+                        <div class="rounded-2xl bg-gradient-to-br from-rose-50/90 via-rose-50/60 to-amber-50/70 dark:from-rose-950/40 dark:via-slate-800/80 dark:to-amber-950/30 border border-rose-200/85 dark:border-rose-500/30 p-4 sm:p-5 space-y-3.5 shadow-2xs">
+                            <div class="space-y-2 text-xs sm:text-[13px] text-rose-950/90 dark:text-slate-200 leading-relaxed">
+                                <p
+                                    v-for="(para, pIdx) in voucherPolicyLeadParagraphs"
+                                    :key="'m-lead-' + pIdx"
+                                    :class="pIdx === 0 ? 'font-extrabold text-rose-900 dark:text-white text-[13.5px]' : ''"
+                                >
+                                    {{ para }}
+                                </p>
+                            </div>
+
+                            <!-- 2 Visual Exception Cards -->
+                            <div
+                                v-if="(voucher_policy_notice.bullets || []).length > 0"
+                                class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                            >
+                                <div
+                                    v-for="(bullet, bIdx) in voucher_policy_notice.bullets"
+                                    :key="'m-bullet-' + bIdx"
+                                    class="p-3.5 rounded-2xl bg-white/95 dark:bg-slate-900/85 border border-rose-200/80 dark:border-rose-500/25 flex items-start gap-3 shadow-2xs"
+                                >
+                                    <div
+                                        class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+                                        :class="bIdx === 0 ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300' : 'bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-300'"
+                                    >
+                                        <svg v-if="bIdx === 0" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                                        <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                    </div>
+                                    <p class="text-[11.5px] sm:text-xs text-slate-700 dark:text-slate-200 leading-relaxed font-semibold">
+                                        {{ bullet }}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- Closing Note + Copy Button -->
+                            <div class="pt-2 border-t border-rose-200/70 dark:border-rose-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <p
+                                    v-if="voucherPolicyClosingParagraph"
+                                    class="text-[11.5px] text-rose-900/85 dark:text-slate-300 leading-relaxed"
+                                >
+                                    {{ voucherPolicyClosingParagraph }}
+                                </p>
+                                <button
+                                    type="button"
+                                    @click="copyVoucherPolicyNotice"
+                                    class="px-3.5 py-2 rounded-xl text-[11px] font-extrabold bg-rose-100 hover:bg-rose-200/90 dark:bg-rose-500/20 dark:hover:bg-rose-500/30 text-rose-800 dark:text-rose-200 border border-rose-200/90 dark:border-rose-500/30 transition cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0"
+                                >
+                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                                    <span>Salin Info ke Pelanggan</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- SECTION 2: Upgrade Level untuk Keuntungan Lebih Besar (Visual Showcase) -->
+                        <div
+                            v-if="benefitTiers.length > 0"
+                            class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-950 via-violet-950 to-slate-900 border border-indigo-400/30 p-4 sm:p-5 text-white shadow-lg"
+                        >
+                            <div class="pointer-events-none absolute -top-16 -right-16 w-48 h-48 rounded-full bg-amber-400/15 blur-3xl"></div>
+                            <div class="pointer-events-none absolute -bottom-16 -left-16 w-44 h-44 rounded-full bg-emerald-400/15 blur-3xl"></div>
+
+                            <div class="relative space-y-3.5">
+                                <!-- For Levels 1-3: Upgrade Opportunity -->
+                                <template v-if="higherBenefitTiers.length > 0">
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                        <div>
+                                            <div class="flex items-center gap-2 flex-wrap mb-1">
+                                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400 text-slate-950">
+                                                    🚀 Raih Cuan Lebih Besar
+                                                </span>
+                                                <span class="text-[11px] font-semibold text-indigo-200">
+                                                    Level Saat Ini: <strong class="text-white">{{ currentBenefitTier?.label || partnerDisplayLabel }}</strong>
+                                                </span>
+                                            </div>
+                                            <h3 class="text-sm sm:text-base font-black text-white tracking-tight">
+                                                Upgrade Level Akun Mitra Anda Sekarang!
+                                            </h3>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            @click="scrollToBenefitBannerFromModal"
+                                            class="self-start sm:self-center px-3 py-1.5 rounded-xl text-[11px] font-bold bg-white/10 hover:bg-white/20 text-indigo-100 border border-white/15 transition cursor-pointer shrink-0"
+                                        >
+                                            Lihat 4 Jenjang ↓
+                                        </button>
+                                    </div>
+
+                                    <!-- Higher Tier Cards -->
+                                    <div
+                                        class="grid grid-cols-1 gap-2.5"
+                                        :class="higherBenefitTiers.length >= 2 ? 'sm:grid-cols-2' : ''"
+                                    >
+                                        <div
+                                            v-for="tier in higherBenefitTiers"
+                                            :key="'up-' + tier.type"
+                                            class="p-3.5 rounded-2xl bg-white/[0.07] hover:bg-white/[0.11] border transition-all flex flex-col justify-between gap-3"
+                                            :class="tier.type === 'master_biller' ? 'border-amber-400/45 sm:col-span-full' : 'border-white/15'"
+                                        >
+                                            <div class="space-y-2">
+                                                <div class="flex items-center justify-between gap-2">
+                                                    <div class="flex items-center gap-2 min-w-0">
+                                                        <span
+                                                            class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider shrink-0"
+                                                            :class="tier.type === 'master_biller' ? 'bg-amber-400 text-slate-950' : 'bg-indigo-400/25 text-indigo-200'"
+                                                        >
+                                                            Level {{ tier.rank }}
+                                                        </span>
+                                                        <span class="font-black text-sm text-white truncate">{{ tier.label }}</span>
+                                                    </div>
+                                                    <span class="text-[11px] font-extrabold font-mono text-emerald-300 shrink-0">
+                                                        Min. {{ tier.min_deposit_formatted }}
+                                                    </span>
+                                                </div>
+
+                                                <div class="flex flex-wrap gap-1.5">
+                                                    <span
+                                                        v-for="h in (tier.highlights || []).filter(x => x.key !== 'min_deposit').slice(0, tier.type === 'master_biller' ? 5 : 3)"
+                                                        :key="'tag-' + tier.type + '-' + h.key"
+                                                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-slate-950/45 border border-white/10 text-slate-200"
+                                                    >
+                                                        <span class="text-amber-300">✦</span>
+                                                        <span>{{ h.title }}: <strong class="text-white">{{ h.value }}</strong></span>
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10">
+                                                <span class="text-[11px] text-slate-300 leading-snug line-clamp-1">{{ tier.tagline }}</span>
+                                                <a
+                                                    v-if="getUpgradeWaUrlForTier(tier)"
+                                                    :href="getUpgradeWaUrlForTier(tier)"
+                                                    target="_blank"
+                                                    rel="noopener"
+                                                    class="px-3 py-1.5 rounded-xl text-[11px] font-black transition active:scale-95 shrink-0 inline-flex items-center gap-1"
+                                                    :class="tier.type === 'master_biller' ? 'bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 shadow-sm' : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'"
+                                                >
+                                                    <span>Upgrade WA</span>
+                                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
+
+                                <!-- For Level 4 (Master Biller): Top Tier Appreciation Card -->
+                                <template v-else>
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div class="space-y-1">
+                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400 text-slate-950">
+                                                👑 Level Tertinggi Aktif
+                                            </span>
+                                            <h3 class="text-sm sm:text-base font-black text-white">
+                                                Anda Berada di Jenjang Puncak — {{ currentBenefitTier?.label || partnerDisplayLabel }}
+                                            </h3>
+                                            <p class="text-xs text-slate-300 leading-relaxed">
+                                                Nikmati keuntungan maksimal: Fee Bonus Isi Saldo P2P, Royalti Pasif Downline, Fee Loket Tagihan, Margin Voucher, dan Bonus Affiliate.
+                                            </p>
+                                        </div>
+                                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                            <button
+                                                type="button"
+                                                @click="handleDownloadAllTiersBanner"
+                                                class="px-3.5 py-2 rounded-xl text-[11px] font-black bg-amber-400 hover:bg-amber-300 text-slate-950 transition cursor-pointer inline-flex items-center gap-1.5"
+                                            >
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                                <span>Download Banner 4 Akun</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Clean Footer with Snooze & Close Controls -->
+                    <div class="px-5 py-3.5 sm:px-6 bg-white dark:bg-slate-900 border-t border-slate-200/85 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                @click="snoozeVoucherPolicyModal(7)"
+                                class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 transition cursor-pointer"
+                            >
+                                Ingatkan 7 hari lagi
+                            </button>
+                            <button
+                                type="button"
+                                @click="snoozeVoucherPolicyModal(30)"
+                                class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30 transition cursor-pointer"
+                            >
+                                Ingatkan 30 hari lagi
+                            </button>
+                        </div>
+                        <button
+                            type="button"
+                            @click="dismissVoucherPolicyForSession"
+                            class="px-5 py-2 rounded-xl text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition active:scale-95 cursor-pointer"
+                        >
+                            Mengerti &amp; Tutup
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Teleport>
+
         <!-- Modal Perpanjang Voucher -->
         <VoucherRenewModal
             :show="showRenewModal"
@@ -2655,7 +2832,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { Head, useForm, Link, router, usePage } from '@inertiajs/vue3';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
 import { downloadAllTiersPoster } from '@/Utils/partnerBenefitPoster';
@@ -2877,17 +3054,112 @@ const toggleBenefitBanner = () => {
     }
 };
 
-// ── Pengumuman Resmi Kebijakan Voucher Mitra ───────────────────
-const voucherPolicyCollapsed = ref(
-    typeof window !== 'undefined' && window.localStorage.getItem('vizbill_voucher_policy_collapsed') === '1'
-);
+// ── Pengumuman Resmi Kebijakan Voucher & Popup Pasca-Login ─────
+const showVoucherPolicyModal = ref(false);
 
-const toggleVoucherPolicyNotice = () => {
-    voucherPolicyCollapsed.value = !voucherPolicyCollapsed.value;
+const getVoucherPolicyHash = () => {
+    const raw = `${props.voucher_policy_notice?.title || ''}|${props.voucher_policy_notice?.body || ''}`;
+    let hash = 0;
+    for (let i = 0; i < raw.length; i++) {
+        hash = ((hash << 5) - hash) + raw.charCodeAt(i);
+        hash |= 0;
+    }
+    return String(hash);
+};
+
+const getPolicyStorageSuffix = () => {
+    const uid = page.props?.auth?.user?.id || props.reseller?.id || 'guest';
+    return String(uid);
+};
+
+const openVoucherPolicyModal = () => {
+    showVoucherPolicyModal.value = true;
+};
+
+const dismissVoucherPolicyForSession = () => {
+    showVoucherPolicyModal.value = false;
     if (typeof window !== 'undefined') {
-        window.localStorage.setItem('vizbill_voucher_policy_collapsed', voucherPolicyCollapsed.value ? '1' : '0');
+        const nonce = props.voucher_policy_notice?.login_nonce || 'session';
+        window.sessionStorage.setItem(`vizbill_voucher_policy_seen_${getPolicyStorageSuffix()}`, nonce);
     }
 };
+
+const snoozeVoucherPolicyModal = (days) => {
+    showVoucherPolicyModal.value = false;
+    if (typeof window !== 'undefined') {
+        const suffix = getPolicyStorageSuffix();
+        const nonce = props.voucher_policy_notice?.login_nonce || 'session';
+        const until = Date.now() + Number(days) * 24 * 60 * 60 * 1000;
+        window.sessionStorage.setItem(`vizbill_voucher_policy_seen_${suffix}`, nonce);
+        window.localStorage.setItem(`vizbill_voucher_policy_snooze_${suffix}`, JSON.stringify({
+            until,
+            hash: getVoucherPolicyHash(),
+        }));
+    }
+    Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'info',
+        title: `Pengumuman akan diingatkan kembali dalam ${days} hari.`,
+        showConfirmButton: false,
+        timer: 2600,
+    });
+};
+
+const higherBenefitTiers = computed(() => {
+    const curRank = currentBenefitTier.value?.rank || 1;
+    return benefitTiers.value.filter((t) => Number(t.rank || 0) > curRank);
+});
+
+const getUpgradeWaUrlForTier = (tier) => {
+    const wa = props.benefit_banner?.admin_wa;
+    if (!wa || !tier) return '';
+    const myName = props.reseller?.outlet_name || props.reseller?.customer?.name || 'Mitra';
+    const curLabel = currentBenefitTier.value?.label || partnerDisplayLabel.value;
+    const msg = `Halo Admin, saya ${myName} (akun saat ini: ${curLabel}) ingin mengajukan upgrade akun kemitraan ke level *${tier.label}* (minimal modal ${tier.min_deposit_formatted}) untuk mendapatkan keuntungan lebih besar. Mohon bantuannya ya, terima kasih.`;
+    return `https://wa.me/${wa}?text=${encodeURIComponent(msg)}`;
+};
+
+const scrollToBenefitBannerFromModal = () => {
+    dismissVoucherPolicyForSession();
+    benefitBannerCollapsed.value = false;
+    if (typeof window !== 'undefined') {
+        window.localStorage.setItem('vizbill_partner_benefit_banner_collapsed', '0');
+        setTimeout(() => {
+            const el = document.getElementById('partner-benefit-banner-section');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+    }
+};
+
+onMounted(() => {
+    if (!props.voucher_policy_notice?.enabled || typeof window === 'undefined') return;
+    const suffix = getPolicyStorageSuffix();
+    const nonce = props.voucher_policy_notice?.login_nonce || 'session';
+    const currentHash = getVoucherPolicyHash();
+
+    // Cek snooze 7/30 hari (otomatis reset jika Admin mengubah isi pengumuman)
+    try {
+        const rawSnooze = window.localStorage.getItem(`vizbill_voucher_policy_snooze_${suffix}`);
+        if (rawSnooze) {
+            const parsed = JSON.parse(rawSnooze);
+            if (parsed && Number(parsed.until) > Date.now() && parsed.hash === currentHash) {
+                return;
+            }
+        }
+    } catch (e) {}
+
+    // Cek apakah sudah ditutup di sesi login saat ini
+    const seenNonce = window.sessionStorage.getItem(`vizbill_voucher_policy_seen_${suffix}`);
+    if (seenNonce === nonce) {
+        return;
+    }
+
+    // Otomatis tampilkan popup visual pengumuman resmi & info upgrade level setelah login
+    setTimeout(() => {
+        showVoucherPolicyModal.value = true;
+    }, 350);
+});
 
 const voucherPolicyLeadParagraphs = computed(() => {
     const paras = props.voucher_policy_notice?.paragraphs || [];

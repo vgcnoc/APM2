@@ -101,6 +101,7 @@ class AuthController extends Controller
                 }
 
                 $request->session()->put('login_portal', 'reseller');
+                $request->session()->put('reseller_login_nonce', (string) \Illuminate\Support\Str::uuid());
                 $request->session()->forget('url.intended');
                 return redirect()->route('client-area.dashboard');
             }

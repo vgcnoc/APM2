@@ -474,6 +474,12 @@ class ResellerClientController extends Controller
         $masterTransferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig();
         $benefitBanner = \App\Support\ResellerDepositPolicy::getBenefitBannerConfig($reseller);
         $voucherPolicyNotice = \App\Support\ResellerDepositPolicy::getVoucherPolicyNotice();
+        $loginNonce = (string) $request->session()->get('reseller_login_nonce', '');
+        if ($loginNonce === '') {
+            $loginNonce = (string) \Illuminate\Support\Str::uuid();
+            $request->session()->put('reseller_login_nonce', $loginNonce);
+        }
+        $voucherPolicyNotice['login_nonce'] = $loginNonce;
         $totalOverrideRoyalty = $reseller->isMaster()
             ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'OVR-%')->sum('amount')
             : 0.0;
