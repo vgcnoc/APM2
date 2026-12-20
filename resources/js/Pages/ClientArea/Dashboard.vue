@@ -3578,7 +3578,7 @@ const bannerProductSummary = computed(() => {
     if (promo.can_sell_vouchers) parts.push('Voucher WiFi Hotspot');
     if (promo.can_pay_bills) parts.push('Loket Bayar Tagihan & Buka Isolir');
     parts.push('Pasang WiFi Baru');
-    if (promo.is_master) parts.push('Daftar Sub-Reseller');
+    if (promo.is_master) parts.push('Isi Saldo & Daftar Sub-Reseller');
     return parts.join(' • ');
 });
 

@@ -123,7 +123,7 @@ export function resolveBannerShowcase(credential) {
         return {
             eyebrow: 'MASTER BILLER & DISTRIBUTOR RESMI',
             headline: ['PUSAT VOUCHER WIFI', '& BAYAR TAGIHAN'],
-            sub: 'Mitra distributor resmi layanan internet: pembelian voucher WiFi, loket tagihan bulanan, pasang baru, hingga kemitraan.',
+            sub: 'Mitra distributor resmi: voucher WiFi, loket tagihan bulanan, pasang baru, hingga isi saldo & daftar sub-reseller.',
             highlights: ['Terdaftar Resmi Pusat', 'Proses Instan & Real-Time', 'Bukti Struk Sah'],
             panelTitle: 'LAYANAN & PRODUK RESMI TERSEDIA',
             panelSub: 'Lengkap • Cepat • Terpercaya',
@@ -159,10 +159,10 @@ export function resolveBannerShowcase(credential) {
                 },
                 {
                     icon: 'network',
-                    badge: 'KEMITRAAN',
+                    badge: 'SALDO & KEMITRAAN',
                     accent: 'fuchsia',
-                    title: 'Pendaftaran Sub-Reseller',
-                    desc: 'Buka peluang usaha loket pembayaran & agen voucher resmi di bawah binaan distributor resmi.',
+                    title: 'Isi Saldo & Daftar Sub-Reseller',
+                    desc: 'Melayani isi saldo mitra reseller/biller secara instan sekaligus pendaftaran sub-reseller baru.',
                 },
                 {
                     icon: 'shield',
