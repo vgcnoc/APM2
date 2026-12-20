@@ -6,6 +6,8 @@ use App\Http\Controllers\BestAttendanceController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataMigrationController;
+use App\Http\Controllers\NetworkDataController;
+use App\Http\Controllers\NetworkRadarController;
 use App\Http\Controllers\TargetMarketController;
 use App\Http\Middleware\EnsureCompanyModule;
 use App\Models\Area;
@@ -781,5 +783,76 @@ class MitraModuleFlexibilityTest extends TestCase
             'status' => 'active',
         ]);
         $this->assertTrue($this->mitraB->fresh()->hasReachedCustomerLimit());
+    }
+
+    public function test_network_data_and_radar_tikor_are_independently_configurable_per_mitra(): void
+    {
+        $ctrl = new CompanyController();
+        Auth::login($this->superAdmin);
+        $indexReq = Request::create('/settings/companies', 'GET');
+        $indexReq->setUserResolver(fn () => $this->superAdmin);
+        $resp = $ctrl->index($indexReq);
+        $ref = new \ReflectionProperty($resp, 'props');
+        $ref->setAccessible(true);
+        $props = $ref->getValue($resp);
+
+        $presetIds = collect($props['company_presets'])->pluck('id')->all();
+        $this->assertContains('network_radar_isp', $presetIds);
+
+        // Beri Mitra B modul network_data & radar_tikor TANPA modul FTTH berat ('network')
+        $this->mitraB->update([
+            'allowed_modules' => ['customers', 'billing', 'network_data', 'radar_tikor'],
+        ]);
+        Cache::forget("company_safe_{$this->mitraB->id}");
+        $this->mitraBAdmin->unsetRelation('company');
+
+        Auth::login($this->mitraBAdmin);
+        $middleware = new EnsureCompanyModule();
+
+        // Lulus network_data & radar_tikor
+        $reqNd = Request::create('/network-data', 'GET');
+        $reqNd->setUserResolver(fn () => $this->mitraBAdmin);
+        $this->assertSame('OK', $middleware->handle($reqNd, fn () => response('OK'), 'network_data')->getContent());
+
+        $reqRt = Request::create('/network-radar', 'GET');
+        $reqRt->setUserResolver(fn () => $this->mitraBAdmin);
+        $this->assertSame('OK', $middleware->handle($reqRt, fn () => response('OK'), 'radar_tikor')->getContent());
+
+        // Ditolak modul FTTH OSP ('network')
+        $reqFtth = Request::create('/olts', 'GET');
+        $reqFtth->setUserResolver(fn () => $this->mitraBAdmin);
+        $ftthBlocked = false;
+        try {
+            $middleware->handle($reqFtth, fn () => response('OK'), 'network');
+        } catch (HttpException $e) {
+            $ftthBlocked = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($ftthBlocked);
+
+        // Self-service toggle off radar_tikor_enabled -> blokir Radar Tikor, Data Jaringan tetap aktif
+        $this->mitraB->setSetting('feature_radar_tikor_enabled', '0');
+        $freshB = $this->mitraB->fresh();
+        $this->assertTrue($freshB->hasFeature('network_data_enabled'));
+        $this->assertFalse($freshB->hasFeature('radar_tikor_enabled'));
+
+        $radarCtrl = new NetworkRadarController();
+        $radarBlocked = false;
+        try {
+            $radarCtrl->index();
+        } catch (HttpException $e) {
+            $radarBlocked = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($radarBlocked);
+
+        // Self-service toggle off network_data_enabled -> blokir Data Jaringan
+        $this->mitraB->setSetting('feature_network_data_enabled', '0');
+        $ndCtrl = new NetworkDataController();
+        $ndBlocked = false;
+        try {
+            $ndCtrl->index($reqNd);
+        } catch (HttpException $e) {
+            $ndBlocked = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($ndBlocked);
     }
 }

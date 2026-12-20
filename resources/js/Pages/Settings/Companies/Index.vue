@@ -435,7 +435,7 @@
                             <h4 class="text-xs font-extrabold uppercase tracking-wider text-violet-900 dark:text-violet-300">
                                 ✨ Preset Cepat Profil Operasional Mitra
                             </h4>
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <button
                                     v-for="preset in company_presets"
                                     :key="preset.id"
@@ -768,7 +768,7 @@
                                 <h4 class="text-xs font-extrabold uppercase tracking-wider text-violet-900 dark:text-violet-300">
                                     ✨ Terapkan Preset Profil Operasional (Opsional)
                                 </h4>
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                     <button
                                         v-for="preset in company_presets"
                                         :key="preset.id"
@@ -865,6 +865,8 @@ const activeModalErrors = computed(() => {
 const FEATURE_MODULE_REQUIREMENTS = {
     material_tracking_enabled: 'materials',
     ftth_required: 'network',
+    network_data_enabled: 'network_data',
+    radar_tikor_enabled: 'radar_tikor',
     dashboard_ftth_enabled: 'network',
     dashboard_vouchers_enabled: 'vouchers',
     dashboard_tickets_enabled: 'tickets',

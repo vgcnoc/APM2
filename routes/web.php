@@ -338,14 +338,9 @@ Route::middleware(['auth'])->group(function () {
             Route::post('network-map/nearby-odps', [\App\Http\Controllers\NetworkMapController::class, 'findNearbyOdps'])->name('network-map.nearby-odps');
         });
 
-        // Network Topology & Radar
+        // Network Topology
         Route::middleware(['permission:menu_network_topology'])->group(function () {
             Route::get('network-topology', [NetworkTopologyController::class, 'index'])->name('network-topology.index');
-        });
-        Route::middleware(['permission:menu_network_radar|menu_network_map'])->group(function () {
-            Route::get('network-radar', [\App\Http\Controllers\NetworkRadarController::class, 'index'])->name('network-radar.index');
-            Route::post('network-radar/nearby', [\App\Http\Controllers\NetworkRadarController::class, 'nearby'])->name('network-radar.nearby');
-            Route::post('network-radar/route', [\App\Http\Controllers\NetworkRadarController::class, 'calculateRoute'])->name('network-radar.route');
         });
 
         Route::middleware(['permission:menu_network_odc'])->group(function () {
@@ -407,12 +402,19 @@ Route::middleware(['auth'])->group(function () {
             Route::post('onts/{ont}/delete', [OntController::class, 'destroy'])->name('onts.destroy.post');
         });
         Route::middleware(['permission:menu_network_find_onu'])->get('find-onu', [OntController::class, 'findOnu'])->name('find-onu.index');
+    });
 
-        // Data Jaringan (Dashboard Topology)
-        Route::middleware(['permission:menu_network_data|menu_network_data_terminated'])->group(function () {
-            Route::get('/network-data', [\App\Http\Controllers\NetworkDataController::class, 'index'])->name('network-data.index');
-            Route::get('/network-data/terminated', [\App\Http\Controllers\NetworkDataController::class, 'terminated'])->name('network-data.terminated');
-        });
+    // ── Radar Tikor (Pemetaan Koordinat & Rute Lapangan — Independen dari FTTH OSP) ──
+    Route::middleware(['company_module:radar_tikor', 'permission:menu_network_radar|menu_network_map'])->group(function () {
+        Route::get('network-radar', [\App\Http\Controllers\NetworkRadarController::class, 'index'])->name('network-radar.index');
+        Route::post('network-radar/nearby', [\App\Http\Controllers\NetworkRadarController::class, 'nearby'])->name('network-radar.nearby');
+        Route::post('network-radar/route', [\App\Http\Controllers\NetworkRadarController::class, 'calculateRoute'])->name('network-radar.route');
+    });
+
+    // ── Data Jaringan & Cabut Perangkat (Independen dari FTTH OSP) ──
+    Route::middleware(['company_module:network_data', 'permission:menu_network_data|menu_network_data_terminated'])->group(function () {
+        Route::get('/network-data', [\App\Http\Controllers\NetworkDataController::class, 'index'])->name('network-data.index');
+        Route::get('/network-data/terminated', [\App\Http\Controllers\NetworkDataController::class, 'terminated'])->name('network-data.terminated');
     });
 
     Route::middleware(['company_module:materials'])->group(function () {

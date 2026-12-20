@@ -1322,7 +1322,11 @@
                         <button @click="shareOutageToWhatsApp" type="button" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer">
                             <span>📲 Kirim ke WA Grup</span>
                         </button>
-                        <Link :href="route('network-data.index')" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer">
+                        <Link
+                            v-if="$page.props.current_company?.is_holding || ((Array.isArray($page.props.current_company?.allowed_modules) && $page.props.current_company.allowed_modules.includes('network_data')) && ($page.props.current_company?.features?.network_data_enabled !== false))"
+                            :href="route('network-data.index')"
+                            class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                        >
                             <span>🗺️ Data Jaringan</span>
                         </Link>
                     </div>

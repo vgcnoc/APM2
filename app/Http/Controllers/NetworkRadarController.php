@@ -97,12 +97,30 @@ class NetworkRadarController extends Controller
         ];
     }
 
+    protected function ensureRadarTikorAccess(): void
+    {
+        $user = auth()->user();
+        if ($user && method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
+            return;
+        }
+        $company = \App\Models\Company::resolveActiveCompany();
+        if ($company && !$company->is_holding) {
+            if (!$company->hasModule('radar_tikor')) {
+                abort(403, 'Akses modul Radar Tikor belum diaktifkan oleh Administrator Holding untuk perusahaan Anda.');
+            }
+            if (!$company->hasFeature('radar_tikor_enabled')) {
+                abort(403, 'Alur Radar Tikor sedang dinonaktifkan pada pengaturan fleksibilitas mitra Anda.');
+            }
+        }
+    }
+
     public function index()
     {
         $user = auth()->user();
         if ($user && !$user->isAdmin() && !$user->can('menu_network_radar') && !$user->can('menu_network_map')) {
             abort(403, 'Anda tidak memiliki hak akses ke menu Radar Tikor Jaringan.');
         }
+        $this->ensureRadarTikorAccess();
 
         $odcQuery = Odc::select('id', 'name', 'latitude', 'longitude', 'location as address', 'capacity', 'status', 'area_id')
             ->whereNotNull('latitude')
@@ -210,6 +228,7 @@ class NetworkRadarController extends Controller
         if ($user && !$user->isAdmin() && !$user->can('menu_network_radar') && !$user->can('menu_network_map')) {
             abort(403, 'Anda tidak memiliki hak akses ke menu Radar Tikor Jaringan.');
         }
+        $this->ensureRadarTikorAccess();
 
         $request->validate([
             'lat' => 'required|numeric',
@@ -401,6 +420,7 @@ class NetworkRadarController extends Controller
      */
     public function calculateRoute(Request $request)
     {
+        $this->ensureRadarTikorAccess();
         $request->validate([
             'origin_lat' => 'required|numeric|between:-90,90',
             'origin_lng' => 'required|numeric|between:-180,180',

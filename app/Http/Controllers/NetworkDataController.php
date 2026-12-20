@@ -66,6 +66,23 @@ class NetworkDataController extends Controller
         return array_values(array_unique(array_merge($rootIds, $children)));
     }
 
+    protected function ensureNetworkDataAccess(): void
+    {
+        $user = auth()->user();
+        if ($user && method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
+            return;
+        }
+        $company = \App\Models\Company::resolveActiveCompany();
+        if ($company && !$company->is_holding) {
+            if (!$company->hasModule('network_data')) {
+                abort(403, 'Akses modul Data Jaringan belum diaktifkan oleh Administrator Holding untuk perusahaan Anda.');
+            }
+            if (!$company->hasFeature('network_data_enabled')) {
+                abort(403, 'Alur Data Jaringan sedang dinonaktifkan pada pengaturan fleksibilitas mitra Anda.');
+            }
+        }
+    }
+
     public function index(Request $request): Response
     {
         @ini_set('memory_limit', '512M');
@@ -76,12 +93,7 @@ class NetworkDataController extends Controller
             abort(403, 'Anda tidak memiliki hak akses ke menu Data Jaringan.');
         }
 
-        if ($user && $user->company_id > 1) {
-            $company = $user->company ?: \App\Models\Company::find($user->company_id);
-            if ($company && !$company->is_holding && !$company->hasModule('network')) {
-                abort(403, 'Akses modul Infrastruktur & Data Jaringan belum diaktifkan oleh Administrator Holding untuk perusahaan Anda.');
-            }
-        }
+        $this->ensureNetworkDataAccess();
 
         // Get filter inputs
         $oltId = $request->input('olt_id');
@@ -630,6 +642,7 @@ class NetworkDataController extends Controller
         if ($user && !$user->isAdmin() && !$user->can('menu_network_data_terminated') && !$user->can('menu_cbp')) {
             abort(403, 'Anda tidak memiliki hak akses ke menu Cabut Perangkat.');
         }
+        $this->ensureNetworkDataAccess();
 
         $search = $request->input('search');
         $statusCbp = $request->input('status_cbp', 'all');

@@ -169,6 +169,8 @@ class Company extends Model
         'material_tracking_enabled',
         'ftth_required',
         'cbp_dismantle_enabled',
+        'network_data_enabled',
+        'radar_tikor_enabled',
         'dashboard_finance_enabled',
         'dashboard_vouchers_enabled',
         'dashboard_ftth_enabled',
@@ -220,6 +222,18 @@ class Company extends Model
                 'key' => 'cbp_dismantle_enabled',
                 'label' => 'Antrean Tarik Perangkat (CBP) saat Stop Permanen',
                 'desc' => 'Jika dimatikan, Stop Permanen langsung menutup layanan tanpa membuat tiket CBP.',
+                'default' => true,
+            ],
+            [
+                'key' => 'network_data_enabled',
+                'label' => 'Alur Data Jaringan (/network-data)',
+                'desc' => 'Tampilkan menu & akses rekap Data Jaringan; matikan secara mandiri jika mitra sedang tidak membutuhkannya (butuh modul Data Jaringan).',
+                'default' => true,
+            ],
+            [
+                'key' => 'radar_tikor_enabled',
+                'label' => 'Alur Radar Tikor & Peta Koordinat (/network-radar)',
+                'desc' => 'Tampilkan menu & pemindaian Radar Tikor serta jarak rute lapangan; matikan jika mitra belum menggunakan tikor (butuh modul Radar Tikor).',
                 'default' => true,
             ],
             [
@@ -483,6 +497,12 @@ class Company extends Model
             return false;
         }
         if (in_array($feature, ['ftth_required', 'dashboard_ftth_enabled'], true) && !$this->hasModule('network')) {
+            return false;
+        }
+        if ($feature === 'network_data_enabled' && !$this->hasModule('network_data')) {
+            return false;
+        }
+        if ($feature === 'radar_tikor_enabled' && !$this->hasModule('radar_tikor')) {
             return false;
         }
         if ($feature === 'dashboard_finance_enabled' && !$this->hasModule('billing')) {
