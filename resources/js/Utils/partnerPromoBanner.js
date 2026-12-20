@@ -1,12 +1,12 @@
 import { generateQrDataUrl } from './partnerCredentialCard';
 
 /**
- * Generator Banner Promosi Cetak Mitra (Reseller / Biller / Biller+Reseller / Master Biller).
+ * Generator Banner Spanduk Resmi Mitra (Reseller / Biller / Biller+Reseller / Master Biller).
  *
- * - Memakai background resmi unggu-putih (/images/partner-promo-banner-bg.jpg) dengan fallback vektor presisi.
- * - Kanvas logis 3600 x 1200 (rasio spanduk standar 3:1), ekspor cetak Ultra-HD 9000 x 3000 px (300x100 cm).
- * - Seluruh konten (logo perusahaan, nama konter, identitas, kontak, QR verifikasi, layanan, daftar harga voucher
- *   & paket internet) menyesuaikan otomatis dengan status kemitraan & data live di portal.
+ * - Memakai background resmi ungu-putih (/images/partner-promo-banner-bg.jpg) dengan fallback vektor presisi.
+ * - Kanvas logis 3600 x 1200 (rasio spanduk 3:1), ekspor cetak Ultra-HD 9000 x 3000 px (300x100 cm).
+ * - Logo perusahaan otomatis dikonversi menjadi warna putih bersih langsung di atas latar ungu (tanpa kotak putih).
+ * - Konten produk & layanan menyesuaikan otomatis status kemitraan tanpa menampilkan nominal harga.
  */
 
 export const PARTNER_PROMO_BG_URL = '/images/partner-promo-banner-bg.jpg';
@@ -18,15 +18,15 @@ const FONT = 'Inter, "Segoe UI", "Helvetica Neue", Arial, sans-serif';
 const FONT_MONO = 'Consolas, "SFMono-Regular", ui-monospace, monospace';
 
 const C = {
-    deep: '#2e0657',
-    royal: '#5b0aa8',
+    deep: '#240447',
+    royal: '#580ba6',
     vivid: '#8b17f0',
     fuchsia: '#c026d3',
     lilac: '#e9d5ff',
     gold: '#fbbf24',
     goldDeep: '#f59e0b',
-    ink: '#21053b',
-    mutedInk: '#5b4b8a',
+    ink: '#1e0538',
+    mutedInk: '#54467c',
     white: '#ffffff',
 };
 
@@ -83,18 +83,6 @@ function wrap(ctx, text, maxW, maxLines = 2) {
     return lines.slice(0, maxLines).map((l) => truncate(ctx, l, maxW));
 }
 
-function rupiah(n) {
-    return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
-}
-
-function rupiahCompact(n) {
-    const val = Number(n || 0);
-    if (val >= 1000 && val % 1000 === 0 && val < 1000000) {
-        return 'Rp ' + (val / 1000) + 'rb';
-    }
-    return rupiah(val);
-}
-
 function loadImage(src) {
     return new Promise((resolve) => {
         if (!src) return resolve(null);
@@ -106,39 +94,212 @@ function loadImage(src) {
     });
 }
 
-export function resolveBannerCopy(credential) {
+/**
+ * Konversi logo perusahaan menjadi monokrom putih bersih dengan tetap menjaga anti-aliasing & proporsi asli,
+ * sehingga tampil menyatu elegan di atas latar belakang ungu tanpa kotak putih.
+ */
+function tintLogoWhite(img, targetW, targetH) {
+    const off = document.createElement('canvas');
+    off.width = Math.max(1, Math.round(targetW));
+    off.height = Math.max(1, Math.round(targetH));
+    const octx = off.getContext('2d');
+    if (!octx) return img;
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(img, 0, 0, off.width, off.height);
+    octx.globalCompositeOperation = 'source-in';
+    octx.fillStyle = '#ffffff';
+    octx.fillRect(0, 0, off.width, off.height);
+    return off;
+}
+
+export function resolveBannerShowcase(credential) {
     const promo = credential?.promo_banner || {};
     const type = credential?.partner_type || 'reseller';
     const canV = Boolean(promo.can_sell_vouchers ?? credential?.can_sell_vouchers);
     const canB = Boolean(promo.can_pay_bills ?? credential?.can_pay_bills);
     const isMaster = Boolean(promo.is_master ?? credential?.is_master);
 
-    let eyebrow = 'AGEN RESMI VOUCHER WIFI HOTSPOT';
-    let headline = ['SEDIA VOUCHER WIFI', 'CEPAT & TERJANGKAU'];
-    let sub = 'Koneksi internet kencang & stabil untuk HP, laptop, sekolah, maupun usaha. Beli voucher langsung di sini!';
-
     if (isMaster || type === 'master_biller') {
-        eyebrow = 'MASTER BILLER & DISTRIBUTOR RESMI';
-        headline = ['PUSAT VOUCHER WIFI', '& BAYAR TAGIHAN'];
-        sub = 'Layanan lengkap: voucher WiFi hotspot, loket resmi bayar tagihan internet, pasang WiFi baru, & pendaftaran mitra loket.';
-    } else if (canV && canB) {
-        eyebrow = 'LOKET RESMI & AGEN VOUCHER WIFI';
-        headline = ['VOUCHER WIFI &', 'BAYAR TAGIHAN'];
-        sub = 'Beli voucher hotspot & bayar tagihan internet bulanan cukup di satu konter — proses instan, aman, & struk resmi.';
-    } else if (canB && !canV) {
-        eyebrow = 'LOKET PEMBAYARAN TAGIHAN RESMI';
-        headline = ['BAYAR TAGIHAN', 'INTERNET DI SINI'];
-        sub = 'Loket resmi pembayaran tagihan internet bulanan: transaksi real-time, internet aktif seketika, dilengkapi bukti struk sah.';
+        return {
+            eyebrow: 'MASTER BILLER & DISTRIBUTOR RESMI',
+            headline: ['PUSAT VOUCHER WIFI', '& BAYAR TAGIHAN'],
+            sub: 'Mitra distributor resmi layanan internet: pembelian voucher WiFi, loket tagihan bulanan, pasang baru, hingga kemitraan.',
+            highlights: ['Terdaftar Resmi Pusat', 'Proses Instan & Real-Time', 'Bukti Struk Sah'],
+            panelTitle: 'LAYANAN & PRODUK RESMI TERSEDIA',
+            panelSub: 'Lengkap • Cepat • Terpercaya',
+            cols: 3,
+            cards: [
+                {
+                    icon: 'wifi',
+                    badge: 'TERSEDIA DI SINI',
+                    accent: 'purple',
+                    title: 'Voucher WiFi Hotspot',
+                    desc: 'Pilihan paket jam-an, harian, mingguan, hingga bulanan. Koneksi kencang & stabil siap pakai.',
+                },
+                {
+                    icon: 'receipt',
+                    badge: 'LOKET RESMI',
+                    accent: 'indigo',
+                    title: 'Bayar Tagihan Bulanan',
+                    desc: 'Loket resmi pembayaran tagihan internet warga. Aman, mudah, & tercatat otomatis di sistem.',
+                },
+                {
+                    icon: 'bolt',
+                    badge: 'REAL-TIME AKTIF',
+                    accent: 'amber',
+                    title: 'Buka Isolir Otomatis',
+                    desc: 'Internet terhenti karena telat bayar? Lunasi di sini dan koneksi langsung aktif kembali seketika.',
+                },
+                {
+                    icon: 'fiber',
+                    badge: 'FIBER UNLIMITED',
+                    accent: 'emerald',
+                    title: 'Pasang Baru WiFi Rumah',
+                    desc: 'Melayani pendaftaran pasang internet fiber tanpa batas kuota untuk rumah, toko, kafe, & kantor.',
+                },
+                {
+                    icon: 'network',
+                    badge: 'KEMITRAAN',
+                    accent: 'fuchsia',
+                    title: 'Pendaftaran Sub-Reseller',
+                    desc: 'Buka peluang usaha loket pembayaran & agen voucher resmi di bawah binaan distributor resmi.',
+                },
+                {
+                    icon: 'shield',
+                    badge: 'AMAN & NYAMAN',
+                    accent: 'sky',
+                    title: 'Jaringan Stabil & Terjamin',
+                    desc: 'Didukung jalur fiber optik andal serta tim teknisi berpengalaman untuk kenyamanan pelanggan.',
+                },
+            ],
+        };
     }
 
-    const services = [];
-    if (canV) services.push('Voucher WiFi Hotspot');
-    if (canB) services.push('Bayar Tagihan Bulanan');
-    if (canB) services.push('Buka Isolir Otomatis');
-    services.push('Daftar Pasang Baru');
-    if (isMaster) services.push('Daftar Sub-Reseller');
+    if (canV && canB) {
+        return {
+            eyebrow: 'LOKET RESMI & AGEN VOUCHER WIFI',
+            headline: ['VOUCHER WIFI &', 'BAYAR TAGIHAN'],
+            sub: 'Satu tempat resmi untuk isi voucher internet WiFi harian maupun pembayaran tagihan bulanan tanpa antre.',
+            highlights: ['Loket Terverifikasi', 'Aktif Seketika', 'Dilengkapi Struk Sah'],
+            panelTitle: 'LAYANAN RESMI YANG KAMI TAWARKAN',
+            panelSub: 'Praktis dalam 1 Loket',
+            cols: 2,
+            cards: [
+                {
+                    icon: 'wifi',
+                    badge: 'PAKET LENGKAP',
+                    accent: 'purple',
+                    title: 'Voucher WiFi Hotspot Lengkap',
+                    desc: 'Tersedia pilihan masa aktif jam-an, harian, mingguan, & bulanan untuk HP maupun laptop.',
+                },
+                {
+                    icon: 'receipt',
+                    badge: 'LOKET RESMI',
+                    accent: 'indigo',
+                    title: 'Pembayaran Tagihan Internet',
+                    desc: 'Bayar tagihan bulanan cukup dengan nama atau ID pelanggan — aman & tercatat otomatis.',
+                },
+                {
+                    icon: 'bolt',
+                    badge: 'AKTIF OTOMATIS',
+                    accent: 'amber',
+                    title: 'Buka Isolir Instan & Struk Sah',
+                    desc: 'Transaksi real-time langsung memulihkan koneksi internet beserta bukti struk pembayaran resmi.',
+                },
+                {
+                    icon: 'fiber',
+                    badge: 'DAFTAR DI SINI',
+                    accent: 'emerald',
+                    title: 'Pasang Baru Internet Fiber',
+                    desc: 'Terima pendaftaran pemasangan jaringan WiFi rumah & usaha unlimited berkecepatan tinggi.',
+                },
+            ],
+        };
+    }
 
-    return { eyebrow, headline, sub, services, canV, canB, isMaster };
+    if (canB && !canV) {
+        return {
+            eyebrow: 'LOKET PEMBAYARAN TAGIHAN RESMI',
+            headline: ['BAYAR TAGIHAN', 'INTERNET DI SINI'],
+            sub: 'Loket resmi penerimaan pembayaran tagihan internet bulanan warga dengan proses instan, aman, & bukti struk sah.',
+            highlights: ['Mitra Resmi Terdaftar', 'Langsung Lunas Real-Time', 'Bukti Struk Resmi'],
+            panelTitle: 'KEUNGGULAN & LAYANAN LOKET RESMI',
+            panelSub: 'Cepat • Aman • Terverifikasi',
+            cols: 2,
+            cards: [
+                {
+                    icon: 'receipt',
+                    badge: 'TANPA ANTRE',
+                    accent: 'purple',
+                    title: 'Bayar Tagihan Bulanan',
+                    desc: 'Cukup sebutkan nama atau ID pelanggan — proses cepat tanpa perlu antre atau transfer rumit.',
+                },
+                {
+                    icon: 'bolt',
+                    badge: 'AKTIF SEKETIKA',
+                    accent: 'amber',
+                    title: 'Buka Isolir Otomatis',
+                    desc: 'Setelah pembayaran diproses di loket ini, koneksi internet pelanggan langsung menyala kembali.',
+                },
+                {
+                    icon: 'shield',
+                    badge: 'TERCATAT SISTEM',
+                    accent: 'sky',
+                    title: 'Bukti Pembayaran Resmi',
+                    desc: 'Setiap pelunasan dilengkapi struk resmi & notifikasi sistem sebagai tanda bukti yang sah.',
+                },
+                {
+                    icon: 'fiber',
+                    badge: 'FIBER UNLIMITED',
+                    accent: 'emerald',
+                    title: 'Pendaftaran Pasang Baru',
+                    desc: 'Melayani konsultasi area jaringan & pendaftaran pemasangan WiFi fiber baru untuk rumah atau toko.',
+                },
+            ],
+        };
+    }
+
+    // Default: Reseller (Voucher + Daftar Pasang Baru)
+    return {
+        eyebrow: 'AGEN RESMI VOUCHER WIFI HOTSPOT',
+        headline: ['SEDIA VOUCHER WIFI', 'CEPAT & STABIL'],
+        sub: 'Solusi internet kencang dan praktis untuk belajar, kerja, gaming, maupun hiburan. Beli voucher resmi langsung di sini.',
+        highlights: ['Koneksi Stabil', 'Tinggal Konek & Login', 'Mitra Resmi Terdaftar'],
+        panelTitle: 'PRODUK & LAYANAN INTERNET TERSEDIA',
+        panelSub: 'Cepat • Praktis • Siap Pakai',
+        cols: 2,
+        cards: [
+            {
+                icon: 'wifi',
+                badge: 'PEMAKAIAN RINGAN',
+                accent: 'purple',
+                title: 'Voucher WiFi Jam-an & Harian',
+                desc: 'Solusi hemat untuk akses internet sesaat: tugas sekolah, chat, sosial media, hingga gaming.',
+            },
+            {
+                icon: 'clock',
+                badge: 'MASA AKTIF PANJANG',
+                accent: 'indigo',
+                title: 'Voucher Mingguan & Bulanan',
+                desc: 'Pilihan paket durasi panjang yang nyaman untuk pemakaian rutin setiap hari tanpa sering isi ulang.',
+            },
+            {
+                icon: 'bolt',
+                badge: 'MUDAH DIGUNAKAN',
+                accent: 'amber',
+                title: 'Koneksi Cepat & Tinggal Login',
+                desc: 'Tanpa instalasi rumit: cukup sambungkan ke WiFi hotspot, masukkan kode voucher, langsung online.',
+            },
+            {
+                icon: 'fiber',
+                badge: 'PASANG DI RUMAH',
+                accent: 'emerald',
+                title: 'Daftar Pasang Baru WiFi Fiber',
+                desc: 'Ingin pasang internet rumah unlimited? Titip pendaftaran pemasangan baru langsung di konter kami.',
+            },
+        ],
+    };
 }
 
 function drawFallbackBackground(ctx, W, H) {
@@ -155,26 +316,6 @@ function drawFallbackBackground(ctx, W, H) {
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    // Top-right diagonal lines
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(W * 0.87, 0);
-    ctx.lineTo(W, 0);
-    ctx.lineTo(W, H * 0.36);
-    ctx.closePath();
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(216, 180, 254, 0.45)';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 20; i++) {
-        const x = W * 0.87 + i * 26;
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x + H * 0.4, H * 0.4);
-        ctx.stroke();
-    }
-    ctx.restore();
-
-    // Bottom sweeping white curve
     ctx.beginPath();
     ctx.moveTo(0, H * 0.86);
     ctx.bezierCurveTo(W * 0.25, H * 0.99, W * 0.72, H * 0.99, W, H * 0.72);
@@ -201,23 +342,6 @@ function iconCheck(ctx, cx, cy, r, bg, fg) {
     ctx.stroke();
 }
 
-function iconWifi(ctx, cx, cy, s, color) {
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineCap = 'round';
-    ctx.lineWidth = s * 0.13;
-    [0.95, 0.62, 0.30].forEach((k) => {
-        ctx.beginPath();
-        ctx.arc(cx, cy + s * 0.35, s * k * 0.75, Math.PI * 1.22, Math.PI * 1.78);
-        ctx.stroke();
-    });
-    ctx.beginPath();
-    ctx.arc(cx, cy + s * 0.35, s * 0.08, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-}
-
 function iconPhone(ctx, cx, cy, r) {
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -227,7 +351,6 @@ function iconPhone(ctx, cx, cy, r) {
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Crisp classic handset silhouette
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(r / 24, r / 24);
@@ -250,6 +373,117 @@ function iconPhone(ctx, cx, cy, r) {
     ctx.restore();
 }
 
+const ACCENT_MAP = {
+    purple: { bar1: '#7c3aed', bar2: '#a855f7', bg: '#f3e8ff', fg: '#6d28d9', pillBg: '#f3e8ff', pillFg: '#5b21b6' },
+    indigo: { bar1: '#4338ca', bar2: '#6366f1', bg: '#e0e7ff', fg: '#4338ca', pillBg: '#e0e7ff', pillFg: '#3730a3' },
+    amber: { bar1: '#d97706', bar2: '#f59e0b', bg: '#fef3c7', fg: '#b45309', pillBg: '#fef3c7', pillFg: '#92400e' },
+    emerald: { bar1: '#059669', bar2: '#10b981', bg: '#d1fae5', fg: '#047857', pillBg: '#dcfce7', pillFg: '#166534' },
+    fuchsia: { bar1: '#a21caf', bar2: '#d946ef', bg: '#fae8ff', fg: '#a21caf', pillBg: '#fae8ff', pillFg: '#86198f' },
+    sky: { bar1: '#0284c7', bar2: '#38bdf8', bg: '#e0f2fe', fg: '#0369a1', pillBg: '#e0f2fe', pillFg: '#075985' },
+};
+
+function drawServiceIcon(ctx, kind, cx, cy, r, accent) {
+    const pal = ACCENT_MAP[accent] || ACCENT_MAP.purple;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = pal.bg;
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = pal.fg;
+    ctx.fillStyle = pal.fg;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const s = r * 0.56;
+    ctx.lineWidth = Math.max(2.5, r * 0.13);
+
+    if (kind === 'wifi') {
+        [0.95, 0.62, 0.28].forEach((k) => {
+            ctx.beginPath();
+            ctx.arc(0, s * 0.42, s * k * 0.92, Math.PI * 1.22, Math.PI * 1.78);
+            ctx.stroke();
+        });
+        ctx.beginPath();
+        ctx.arc(0, s * 0.44, s * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (kind === 'receipt') {
+        rr(ctx, -s * 0.55, -s * 0.72, s * 1.1, s * 1.44, s * 0.16);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.28, -s * 0.26);
+        ctx.lineTo(s * 0.28, -s * 0.26);
+        ctx.moveTo(-s * 0.28, s * 0.08);
+        ctx.lineTo(s * 0.28, s * 0.08);
+        ctx.moveTo(-s * 0.28, s * 0.42);
+        ctx.lineTo(s * 0.1, s * 0.42);
+        ctx.stroke();
+    } else if (kind === 'bolt') {
+        ctx.beginPath();
+        ctx.moveTo(s * 0.12, -s * 0.78);
+        ctx.lineTo(-s * 0.46, s * 0.08);
+        ctx.lineTo(-s * 0.02, s * 0.08);
+        ctx.lineTo(-s * 0.14, s * 0.78);
+        ctx.lineTo(s * 0.48, -s * 0.08);
+        ctx.lineTo(s * 0.04, -s * 0.08);
+        ctx.closePath();
+        ctx.fill();
+    } else if (kind === 'fiber') {
+        // House + signal roof
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.72, -s * 0.04);
+        ctx.lineTo(0, -s * 0.70);
+        ctx.lineTo(s * 0.72, -s * 0.04);
+        ctx.stroke();
+        rr(ctx, -s * 0.48, -s * 0.08, s * 0.96, s * 0.76, s * 0.10);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, s * 0.36, s * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (kind === 'network') {
+        // Connected partner nodes
+        ctx.beginPath();
+        ctx.arc(0, -s * 0.42, s * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(-s * 0.50, s * 0.44, s * 0.20, 0, Math.PI * 2);
+        ctx.arc(s * 0.50, s * 0.44, s * 0.20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 0.22);
+        ctx.lineTo(-s * 0.42, s * 0.30);
+        ctx.moveTo(0, -s * 0.22);
+        ctx.lineTo(s * 0.42, s * 0.30);
+        ctx.moveTo(-s * 0.34, s * 0.44);
+        ctx.lineTo(s * 0.34, s * 0.44);
+        ctx.stroke();
+    } else if (kind === 'clock') {
+        ctx.beginPath();
+        ctx.arc(0, 0, s * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 0.42);
+        ctx.lineTo(0, 0);
+        ctx.lineTo(s * 0.34, s * 0.22);
+        ctx.stroke();
+    } else {
+        // Shield with check
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 0.76);
+        ctx.lineTo(s * 0.62, -s * 0.48);
+        ctx.quadraticCurveTo(s * 0.62, s * 0.32, 0, s * 0.78);
+        ctx.quadraticCurveTo(-s * 0.62, s * 0.32, -s * 0.62, -s * 0.48);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.26, s * 0.02);
+        ctx.lineTo(-s * 0.05, s * 0.24);
+        ctx.lineTo(s * 0.30, -s * 0.20);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
 export async function renderPartnerPromoBanner(credential, scale = 1, customAssets = {}) {
     const W = BANNER_BASE_W;
     const H = BANNER_BASE_H;
@@ -265,10 +499,7 @@ export async function renderPartnerPromoBanner(credential, scale = 1, customAsse
     ctx.textBaseline = 'alphabetic';
 
     const company = credential.company || {};
-    const promo = credential.promo_banner || {};
-    const copy = resolveBannerCopy(credential);
-    const vouchers = Array.isArray(promo.vouchers) ? promo.vouchers : [];
-    const packages = Array.isArray(promo.packages) ? promo.packages : [];
+    const showcase = resolveBannerShowcase(credential);
 
     const [bgImg, logoImg, qrUrl] = await Promise.all([
         loadImage(customAssets.bgSrc || PARTNER_PROMO_BG_URL),
@@ -279,11 +510,10 @@ export async function renderPartnerPromoBanner(credential, scale = 1, customAsse
 
     if (bgImg) {
         ctx.drawImage(bgImg, 0, 0, W, H);
-        // Very subtle uniform depth scrim in center-top so bright text stays ultra crisp for print
-        const scrim = ctx.createLinearGradient(0, 0, 0, H * 0.85);
-        scrim.addColorStop(0, 'rgba(24, 3, 52, 0.22)');
-        scrim.addColorStop(0.5, 'rgba(24, 3, 52, 0.14)');
-        scrim.addColorStop(1, 'rgba(24, 3, 52, 0.0)');
+        const scrim = ctx.createLinearGradient(0, 0, 0, H * 0.88);
+        scrim.addColorStop(0, 'rgba(22, 2, 48, 0.28)');
+        scrim.addColorStop(0.55, 'rgba(22, 2, 48, 0.14)');
+        scrim.addColorStop(1, 'rgba(22, 2, 48, 0.0)');
         ctx.fillStyle = scrim;
         ctx.fillRect(0, 0, W, H);
     } else {
@@ -292,58 +522,69 @@ export async function renderPartnerPromoBanner(credential, scale = 1, customAsse
 
     const M = 115;
 
-    /* ── 1. TOP CORPORATE & OUTLET HEADER BAR (y = 54 .. 238) ── */
-    const logoBoxY = 58;
-    const logoBoxH = 138;
-    let logoBoxW = 420;
-    if (logoImg) {
-        const ratio = logoImg.width / Math.max(1, logoImg.height);
-        logoBoxW = Math.min(540, Math.max(240, (logoBoxH - 40) * ratio + 68));
-    }
-
-    ctx.save();
-    ctx.shadowColor = 'rgba(18, 2, 42, 0.40)';
-    ctx.shadowBlur = 28;
-    ctx.shadowOffsetY = 10;
-    rr(ctx, M, logoBoxY, logoBoxW, logoBoxH, 30);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
-    ctx.fill();
-    ctx.restore();
+    /* ── 1. HEADER BAR: LOGO PUTIH TANPA KOTAK + IDENTITAS KONTER + QR ── */
+    const headerY = 58;
+    let badgeX = M + 480;
 
     if (logoImg) {
-        const s = Math.min((logoBoxW - 56) / logoImg.width, (logoBoxH - 36) / logoImg.height);
-        const lw = logoImg.width * s;
-        const lh = logoImg.height * s;
-        ctx.drawImage(logoImg, M + (logoBoxW - lw) / 2, logoBoxY + (logoBoxH - lh) / 2, lw, lh);
+        const maxLogoH = 116;
+        const maxLogoW = 540;
+        const ls = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
+        const lw = logoImg.width * ls;
+        const lh = logoImg.height * ls;
+        const whiteLogo = tintLogoWhite(logoImg, lw * 2, lh * 2);
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(12, 1, 30, 0.45)';
+        ctx.shadowBlur = 22;
+        ctx.shadowOffsetY = 6;
+        ctx.drawImage(whiteLogo, M, headerY + (128 - lh) / 2, lw, lh);
+        ctx.restore();
+
+        badgeX = M + lw + 42;
     } else {
-        ctx.font = `900 58px ${FONT}`;
-        ctx.fillStyle = C.royal;
-        ctx.textAlign = 'center';
-        ctx.fillText('VGC', M + logoBoxW / 2, logoBoxY + 90);
-        ctx.textAlign = 'left';
+        ctx.save();
+        ctx.font = `900 72px ${FONT}`;
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = 'rgba(12, 1, 30, 0.45)';
+        ctx.shadowBlur = 18;
+        ctx.fillText((company.name || 'VIRUZS').toUpperCase(), M, headerY + 88);
+        const tw = ctx.measureText((company.name || 'VIRUZS').toUpperCase()).width;
+        ctx.restore();
+        badgeX = M + tw + 42;
     }
 
-    // Gold Status Badge & Company Registration next to logo
-    const badgeX = M + logoBoxW + 32;
+    // Subtle vertical divider between white logo and tier badge
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(badgeX - 20, headerY + 18);
+    ctx.lineTo(badgeX - 20, headerY + 112);
+    ctx.stroke();
+
+    // Gold Tier Pill + Authorized subtitle
     const tierText = `MITRA RESMI • ${String(credential.partner_label || 'Mitra').toUpperCase()}`;
-    ctx.font = `900 30px ${FONT}`;
-    const tierW = Math.min(760, ctx.measureText(tierText).width + 82);
-    rr(ctx, badgeX, logoBoxY + 14, tierW, 56, 28);
+    ctx.font = `900 28px ${FONT}`;
+    const tierW = Math.min(720, ctx.measureText(tierText).width + 78);
+    rr(ctx, badgeX, headerY + 16, tierW, 54, 27);
     const tg = ctx.createLinearGradient(badgeX, 0, badgeX + tierW, 0);
-    tg.addColorStop(0, '#fde047');
-    tg.addColorStop(1, C.goldDeep);
+    tg.addColorStop(0, '#fef08a');
+    tg.addColorStop(1, '#f59e0b');
     ctx.fillStyle = tg;
     ctx.fill();
-    iconCheck(ctx, badgeX + 30, logoBoxY + 42, 17, C.ink, C.gold);
+    iconCheck(ctx, badgeX + 28, headerY + 43, 16, C.ink, C.gold);
     ctx.fillStyle = C.ink;
-    ctx.fillText(truncate(ctx, tierText, tierW - 80), badgeX + 56, logoBoxY + 52);
+    ctx.fillText(truncate(ctx, tierText, tierW - 76), badgeX + 54, headerY + 53);
 
-    ctx.font = `700 27px ${FONT}`;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-    const compLine = company.name ? `Mitra Resmi ${company.name}` : 'PT VIRUZS GLOBAL CONNECTION';
-    ctx.fillText(truncate(ctx, compLine, 820), badgeX + 4, logoBoxY + 114);
+    ctx.font = `700 26px ${FONT}`;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+    ctx.fillText(
+        truncate(ctx, `Authorized Partner • ${company.name || 'PT VIRUZS GLOBAL CONNECTION'}`, 820),
+        badgeX + 4,
+        headerY + 106
+    );
 
-    // Far-right QR Verification Box
+    // Top-right QR Card
     const qrBoxSize = 166;
     const qrCardW = 194;
     const qrCardH = 210;
@@ -351,7 +592,7 @@ export async function renderPartnerPromoBanner(credential, scale = 1, customAsse
     const qrCardY = 48;
     ctx.save();
     ctx.shadowColor = 'rgba(18, 2, 42, 0.42)';
-    ctx.shadowBlur = 24;
+    ctx.shadowBlur = 26;
     rr(ctx, qrCardX, qrCardY, qrCardW, qrCardH, 24);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
@@ -366,12 +607,12 @@ export async function renderPartnerPromoBanner(credential, scale = 1, customAsse
     ctx.fillText(qrLabel, qrCardX + qrCardW / 2, qrCardY + qrCardH - 14);
     ctx.textAlign = 'left';
 
-    // Outlet Identity Lockup (aligned right, next to QR)
+    // Top-right Outlet Name & Partner ID
     const idRight = qrCardX - 42;
-    const maxOutletW = Math.max(480, idRight - (badgeX + 760) + 120);
+    const maxOutletW = Math.max(460, idRight - (badgeX + 740) + 120);
     const outletName = String(credential.outlet_name || credential.full_name || 'KONTER MITRA').toUpperCase();
     ctx.textAlign = 'right';
-    ctx.font = `800 25px ${FONT}`;
+    ctx.font = `800 24px ${FONT}`;
     ctx.fillStyle = '#ddd6fe';
     ctx.fillText('NAMA KONTER / LOKET RESMI', idRight, 84);
 
@@ -386,325 +627,249 @@ export async function renderPartnerPromoBanner(credential, scale = 1, customAsse
     ctx.fillText(truncate(ctx, metaRight, 1150), idRight, subIdY);
     ctx.textAlign = 'left';
 
-    /* ── 2. LEFT COLUMN: HERO COPY, LAYANAN & KONTAK KONTER ── */
+    // Subtle luminous hairline under header
+    const hLineGrad = ctx.createLinearGradient(M, 0, qrCardX - 40, 0);
+    hLineGrad.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+    hLineGrad.addColorStop(0.5, 'rgba(253, 224, 71, 0.32)');
+    hLineGrad.addColorStop(1, 'rgba(255, 255, 255, 0.08)');
+    ctx.strokeStyle = hLineGrad;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(M, 240);
+    ctx.lineTo(qrCardX - 42, 240);
+    ctx.stroke();
+
+    /* ── 2. LEFT COLUMN: HERO COPY, TRUST PILLARS & KONTAK ── */
     const leftX = M;
     const leftW = 1280;
-    let y = 278;
+    let y = 282;
 
     // Eyebrow pill
-    ctx.font = `900 29px ${FONT}`;
-    const ebW = Math.min(leftW, ctx.measureText(copy.eyebrow).width + 58);
-    rr(ctx, leftX, y, ebW, 54, 27);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.font = `900 28px ${FONT}`;
+    const ebW = Math.min(leftW, ctx.measureText(showcase.eyebrow).width + 58);
+    rr(ctx, leftX, y, ebW, 52, 26);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = '#fde047';
-    ctx.fillText(truncate(ctx, copy.eyebrow, ebW - 50), leftX + 29, y + 38);
+    ctx.fillText(truncate(ctx, showcase.eyebrow, ebW - 48), leftX + 29, y + 36);
     y += 76;
 
-    // Big 2-line Headline
+    // Hero 2-Line Headline
     const hSize = Math.min(
-        fitText(ctx, copy.headline[0], leftW, 900, 114, 62),
-        fitText(ctx, copy.headline[1], leftW, 900, 114, 62)
+        fitText(ctx, showcase.headline[0], leftW, 900, 114, 62),
+        fitText(ctx, showcase.headline[1], leftW, 900, 114, 62)
     );
     ctx.font = `900 ${hSize}px ${FONT}`;
     ctx.save();
-    ctx.shadowColor = 'rgba(18, 2, 42, 0.45)';
-    ctx.shadowBlur = 20;
+    ctx.shadowColor = 'rgba(12, 1, 30, 0.45)';
+    ctx.shadowBlur = 22;
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(copy.headline[0], leftX, y + hSize * 0.90);
+    ctx.fillText(showcase.headline[0], leftX, y + hSize * 0.90);
     const hg = ctx.createLinearGradient(leftX, 0, leftX + leftW, 0);
     hg.addColorStop(0, '#fef08a');
     hg.addColorStop(1, '#f59e0b');
     ctx.fillStyle = hg;
-    ctx.fillText(copy.headline[1], leftX, y + hSize * 0.90 + hSize * 1.05);
+    ctx.fillText(showcase.headline[1], leftX, y + hSize * 0.90 + hSize * 1.05);
     ctx.restore();
-    y += hSize * 2.02 + 22;
+    y += hSize * 2.02 + 24;
 
     // Subtitle (2 lines max)
     ctx.font = `600 30px ${FONT}`;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-    const subLines = wrap(ctx, copy.sub, leftW - 20, 2);
+    const subLines = wrap(ctx, showcase.sub, leftW - 20, 2);
     subLines.forEach((line, i) => ctx.fillText(line, leftX, y + 30 + i * 42));
-    y += subLines.length * 42 + 30;
+    y += subLines.length * 42 + 34;
 
-    // Service Chips
+    // Clean Trust Pillar Pills (no product/price duplication)
     let cx = leftX;
     let cy = y;
-    ctx.font = `800 26px ${FONT}`;
-    copy.services.forEach((svc) => {
-        const w = ctx.measureText(svc).width + 82;
+    ctx.font = `800 25px ${FONT}`;
+    showcase.highlights.forEach((item) => {
+        const w = ctx.measureText(item).width + 78;
         if (cx + w > leftX + leftW) {
             cx = leftX;
-            cy += 68;
+            cy += 64;
         }
-        rr(ctx, cx, cy, w, 54, 27);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+        rr(ctx, cx, cy, w, 52, 26);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
         ctx.fill();
-        iconCheck(ctx, cx + 28, cy + 27, 15, '#16a34a', '#ffffff');
-        ctx.fillStyle = C.ink;
-        ctx.fillText(svc, cx + 52, cy + 36);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.30)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        iconCheck(ctx, cx + 27, cy + 26, 15, '#22c55e', '#ffffff');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(item, cx + 52, cy + 35);
         cx += w + 14;
     });
-    y = cy + 54 + 34;
+    y = cy + 52 + 36;
 
-    // Partner Contact & Location Card
+    // Elevated WhatsApp & Outlet Location Card
     const phone = String(credential.phone || '-');
-    const contactH = 126;
-    const contactY = Math.min(Math.max(y, 855), 885);
+    const contactH = 132;
+    const contactY = Math.min(Math.max(y, 845), 875);
     ctx.save();
-    ctx.shadowColor = 'rgba(18, 2, 42, 0.35)';
-    ctx.shadowBlur = 24;
-    rr(ctx, leftX, contactY, leftW, contactH, 28);
-    ctx.fillStyle = 'rgba(22, 4, 48, 0.56)';
+    ctx.shadowColor = 'rgba(12, 1, 30, 0.42)';
+    ctx.shadowBlur = 28;
+    rr(ctx, leftX, contactY, leftW, contactH, 30);
+    const cg = ctx.createLinearGradient(leftX, contactY, leftX + leftW, contactY + contactH);
+    cg.addColorStop(0, 'rgba(28, 5, 62, 0.78)');
+    cg.addColorStop(1, 'rgba(59, 7, 100, 0.62)');
+    ctx.fillStyle = cg;
     ctx.fill();
     ctx.restore();
-    rr(ctx, leftX, contactY, leftW, contactH, 28);
-    ctx.strokeStyle = 'rgba(233, 213, 255, 0.35)';
+
+    rr(ctx, leftX, contactY, leftW, contactH, 30);
+    ctx.strokeStyle = 'rgba(233, 213, 255, 0.36)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    iconPhone(ctx, leftX + 60, contactY + contactH / 2, 36);
+    iconPhone(ctx, leftX + 64, contactY + contactH / 2, 38);
     ctx.font = `800 21px ${FONT}`;
-    ctx.fillStyle = '#e9d5ff';
-    ctx.fillText('HUBUNGI / WHATSAPP RESMI KONTER', leftX + 116, contactY + 42);
+    ctx.fillStyle = '#ddd6fe';
+    ctx.fillText('HUBUNGI / WHATSAPP RESMI KONTER', leftX + 122, contactY + 44);
 
-    ctx.font = `900 42px ${FONT}`;
+    ctx.font = `900 44px ${FONT}`;
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(phone, leftX + 116, contactY + 94);
+    ctx.fillText(phone, leftX + 122, contactY + 98);
     const phoneW = ctx.measureText(phone).width;
 
     const areaText = [credential.address, credential.area_name]
         .filter((v) => v && v !== '-' && v !== 'Wilayah Operasional Resmi')
         .join(' • ') || credential.area_name || 'Wilayah Layanan Resmi';
-    const addrX = leftX + 116 + phoneW + 34;
-    const addrMaxW = leftX + leftW - addrX - 28;
+    const addrX = leftX + 122 + phoneW + 36;
+    const addrMaxW = leftX + leftW - addrX - 30;
     if (addrMaxW > 180) {
         ctx.font = `700 24px ${FONT}`;
         ctx.fillStyle = '#fde68a';
-        ctx.fillText(truncate(ctx, `Lokasi: ${areaText}`, addrMaxW), addrX, contactY + 90);
+        ctx.fillText(truncate(ctx, `Lokasi: ${areaText}`, addrMaxW), addrX, contactY + 94);
     }
 
-    /* ── 3. RIGHT COLUMN: DYNAMIC PRODUCTS ACCORDING TO PARTNER STATUS ── */
+    /* ── 3. RIGHT COLUMN: ELEGANT PRICE-FREE SHOWCASE OF SERVICES & PRODUCTS ── */
     const rightX = 1480;
     const rightW = W - M - rightX; // 2005 px
     const topY = 278;
-    const bottomY = 930; // aman di atas lengkung putih kanan bawah (whiteY @ 80% = 1019, @ 95% = 858)
-    const showVouchers = copy.canV && vouchers.length > 0;
-    const showBillPanel = !showVouchers && copy.canB;
-    const pkgList = packages.slice(0, 4);
-    const showPackages = pkgList.length > 0;
+    const bottomY = 930; // aman di atas gelombang putih kanan bawah
+    const totalH = bottomY - topY; // 652 px
 
-    const drawGlassPanel = (x, py, w, h) => {
+    ctx.save();
+    ctx.shadowColor = 'rgba(12, 1, 30, 0.38)';
+    ctx.shadowBlur = 36;
+    ctx.shadowOffsetY = 14;
+    rr(ctx, rightX, topY, rightW, totalH, 34);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+    ctx.fill();
+    ctx.restore();
+    rr(ctx, rightX, topY, rightW, totalH, 34);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.30)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Panel Header
+    ctx.font = `900 34px ${FONT}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(showcase.panelTitle, rightX + 38, topY + 58);
+
+    const pillRightText = showcase.panelSub;
+    ctx.font = `800 21px ${FONT}`;
+    const prW = ctx.measureText(pillRightText).width + 40;
+    rr(ctx, rightX + rightW - prW - 36, topY + 26, prW, 42, 21);
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.18)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.50)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(pillRightText, rightX + rightW - prW / 2 - 36, topY + 54);
+    ctx.textAlign = 'left';
+
+    // Cards Grid (2x2 for 4 cards or 3x2 for 6 cards)
+    const cards = showcase.cards;
+    const cols = showcase.cols || 2;
+    const rows = Math.ceil(cards.length / cols);
+    const gx = 20;
+    const gy = 20;
+    const areaX = rightX + 34;
+    const areaY = topY + 86;
+    const areaW = rightW - 68;
+    const areaH = totalH - 86 - 30;
+    const cw = (areaW - gx * (cols - 1)) / cols;
+    const ch = (areaH - gy * (rows - 1)) / rows;
+
+    cards.forEach((card, i) => {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = areaX + col * (cw + gx);
+        const yy = areaY + row * (ch + gy);
+        const pal = ACCENT_MAP[card.accent] || ACCENT_MAP.purple;
+
         ctx.save();
-        ctx.shadowColor = 'rgba(18, 2, 42, 0.36)';
-        ctx.shadowBlur = 32;
-        ctx.shadowOffsetY = 12;
-        rr(ctx, x, py, w, h, 30);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
+        ctx.shadowColor = 'rgba(18, 2, 42, 0.22)';
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 6;
+        rr(ctx, x, yy, cw, ch, 26);
+        ctx.fillStyle = '#ffffff';
         ctx.fill();
         ctx.restore();
-        rr(ctx, x, py, w, h, 30);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-    };
 
-    const drawPanelHeader = (x, py, title, sub) => {
-        ctx.font = `900 32px ${FONT}`;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(title, x, py);
-        if (sub) {
-            const tw = ctx.measureText(title).width;
-            ctx.font = `700 22px ${FONT}`;
-            ctx.fillStyle = '#fde68a';
-            ctx.fillText(sub, x + tw + 22, py - 2);
-        }
-    };
+        // Top subtle colored accent bar
+        ctx.save();
+        rr(ctx, x, yy, cw, ch, 26);
+        ctx.clip();
+        const barG = ctx.createLinearGradient(x, yy, x + cw, yy);
+        barG.addColorStop(0, pal.bar1);
+        barG.addColorStop(1, pal.bar2);
+        ctx.fillStyle = barG;
+        ctx.fillRect(x, yy, cw, 9);
+        ctx.restore();
 
-    const gap = 20;
-    const totalH = bottomY - topY; // 652 px
-    let vH = 0;
-    let pH = 0;
-    if ((showVouchers || showBillPanel) && showPackages) {
-        vH = Math.round(totalH * 0.60); // 391 px
-        pH = totalH - vH - gap; // 241 px
-    } else if (showVouchers || showBillPanel) {
-        vH = totalH;
-    } else if (showPackages) {
-        pH = totalH;
-    }
+        const isCompact = cols === 3;
+        const pad = isCompact ? 26 : 32;
+        const iconR = isCompact ? 34 : 40;
+        const iconCx = x + pad + iconR;
+        const iconCy = yy + 22 + pad / 2 + iconR;
 
-    // 3A. VOUCHER HOTSPOT GRID
-    if (showVouchers) {
-        drawGlassPanel(rightX, topY, rightW, vH);
-        drawPanelHeader(rightX + 34, topY + 52, 'DAFTAR HARGA VOUCHER WIFI HOTSPOT', 'Praktis • Tinggal Konek & Login');
+        drawServiceIcon(ctx, card.icon, iconCx, iconCy, iconR, card.accent);
 
-        const list = vouchers.slice(0, 10);
-        const cols = list.length <= 4 ? list.length : Math.ceil(list.length / 2);
-        const rows = list.length <= 4 ? 1 : 2;
-        const gx = 16;
-        const gy = 16;
-        const areaX = rightX + 30;
-        const areaY = topY + 74;
-        const areaW = rightW - 60;
-        const areaH = vH - 74 - 24;
-        const cw = (areaW - gx * (cols - 1)) / cols;
-        const ch = (areaH - gy * (rows - 1)) / rows;
+        // Top-right badge pill inside card
+        ctx.font = `900 ${isCompact ? 16 : 18}px ${FONT}`;
+        const bW = Math.min(cw - iconR * 2 - pad * 2 - 14, ctx.measureText(card.badge).width + 28);
+        const bx = x + cw - pad - bW;
+        const by = iconCy - (isCompact ? 16 : 18);
+        const bh = isCompact ? 32 : 36;
+        rr(ctx, bx, by, bW, bh, bh / 2);
+        ctx.fillStyle = pal.pillBg;
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = pal.pillFg;
+        ctx.fillText(truncate(ctx, card.badge, bW - 14), bx + bW / 2, by + bh * 0.68);
+        ctx.textAlign = 'left';
 
-        list.forEach((v, i) => {
-            const col = i % cols;
-            const row = Math.floor(i / cols);
-            const x = areaX + col * (cw + gx);
-            const yy = areaY + row * (ch + gy);
+        // Card Title
+        const titleY = iconCy + iconR + (isCompact ? 42 : 46);
+        const tSize = fitText(ctx, card.title, cw - pad * 2, 900, isCompact ? 31 : 36, 20);
+        ctx.fillStyle = C.ink;
+        ctx.fillText(truncate(ctx, card.title, cw - pad * 2), x + pad, titleY);
 
-            rr(ctx, x, yy, cw, ch, 22);
-            ctx.fillStyle = '#ffffff';
-            ctx.fill();
-
-            // Top purple gradient accent strip
-            ctx.save();
-            rr(ctx, x, yy, cw, ch, 22);
-            ctx.clip();
-            const ag = ctx.createLinearGradient(x, yy, x + cw, yy);
-            ag.addColorStop(0, C.vivid);
-            ag.addColorStop(1, C.fuchsia);
-            ctx.fillStyle = ag;
-            ctx.fillRect(x, yy, cw, 8);
-            ctx.restore();
-
-            iconWifi(ctx, x + cw - 36, yy + 38, Math.min(34, ch * 0.24), 'rgba(139, 23, 240, 0.30)');
-
-            // Safe 3-band vertical stacking inside voucher card (never overlaps!)
-            const durText = v.duration_label || '-';
-            const durSize = fitText(ctx, durText, cw - 78, 900, Math.min(44, ch * 0.28), 22);
-            ctx.fillStyle = C.ink;
-            ctx.fillText(durText, x + 20, yy + 20 + durSize * 0.92);
-
-            const nameSize = Math.min(20, Math.max(15, ch * 0.135));
-            ctx.font = `700 ${nameSize}px ${FONT}`;
-            ctx.fillStyle = C.mutedInk;
-            ctx.fillText(truncate(ctx, v.name, cw - 40), x + 20, yy + 20 + durSize + nameSize * 1.15);
-
-            const priceH = Math.min(54, Math.max(40, ch * 0.32));
-            const py = yy + ch - priceH - 12;
-            rr(ctx, x + 14, py, cw - 28, priceH, priceH / 2);
-            const pg = ctx.createLinearGradient(x, py, x + cw, py);
-            pg.addColorStop(0, C.royal);
-            pg.addColorStop(1, C.vivid);
-            ctx.fillStyle = pg;
-            ctx.fill();
-
-            ctx.textAlign = 'center';
-            const pText = rupiah(v.price);
-            fitText(ctx, pText, cw - 56, 900, priceH * 0.56, 16);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillText(pText, x + cw / 2, py + priceH * 0.68);
-            ctx.textAlign = 'left';
+        // Card Description (2 clean lines)
+        const dSize = isCompact ? 21 : 24;
+        ctx.font = `600 ${dSize}px ${FONT}`;
+        ctx.fillStyle = C.mutedInk;
+        const dLines = wrap(ctx, card.desc, cw - pad * 2, 2);
+        dLines.forEach((dl, di) => {
+            ctx.fillText(dl, x + pad, titleY + (isCompact ? 34 : 38) + di * (isCompact ? 29 : 33));
         });
-    } else if (showBillPanel) {
-        // 3B. BILLER-ONLY OFFICIAL PAYMENT COUNTER PANEL
-        drawGlassPanel(rightX, topY, rightW, vH);
-        drawPanelHeader(rightX + 34, topY + 52, 'LAYANAN LOKET PEMBAYARAN RESMI', 'Cepat • Aman • Struk Sah');
-        const items = [
-            ['Bayar Tagihan Bulanan', 'Cukup sebutkan nama atau ID pelanggan'],
-            ['Buka Isolir Otomatis', 'Internet langsung menyala setelah lunas'],
-            ['Bukti Struk Resmi', 'Tercatat real-time di sistem perusahaan'],
-            ['Terima Titipan & Daftar Baru', 'Bisa daftar pasang WiFi rumah di sini'],
-        ];
-        const areaX = rightX + 30;
-        const areaY = topY + 76;
-        const cw = (rightW - 60 - 18) / 2;
-        const ch = (vH - 76 - 24 - 18) / 2;
-        items.forEach(([t, d], i) => {
-            const x = areaX + (i % 2) * (cw + 18);
-            const yy = areaY + Math.floor(i / 2) * (ch + 18);
-            rr(ctx, x, yy, cw, ch, 22);
-            ctx.fillStyle = '#ffffff';
-            ctx.fill();
-            iconCheck(ctx, x + 48, yy + ch / 2, 26, C.vivid, '#ffffff');
-            ctx.font = `900 ${Math.min(34, ch * 0.28)}px ${FONT}`;
-            ctx.fillStyle = C.ink;
-            ctx.fillText(truncate(ctx, t, cw - 110), x + 94, yy + ch / 2 - 4);
-            ctx.font = `600 ${Math.min(23, ch * 0.18)}px ${FONT}`;
-            ctx.fillStyle = C.mutedInk;
-            ctx.fillText(truncate(ctx, d, cw - 110), x + 94, yy + ch / 2 + 30);
-        });
-    }
-
-    // 3C. PASANG BARU INTERNET RUMAH (FIBER / PPPOE PACKAGES)
-    if (showPackages) {
-        const py0 = topY + (vH ? vH + gap : 0);
-        drawGlassPanel(rightX, py0, rightW, pH);
-        drawPanelHeader(rightX + 34, py0 + 50, 'PASANG BARU INTERNET RUMAH (FIBER)', 'Unlimited Tanpa FUP • Daftar di Konter Ini');
-
-        const n = pkgList.length;
-        const gx = 18;
-        const areaX = rightX + 30;
-        const areaY = py0 + 70;
-        const areaW = rightW - 60;
-        const areaH = pH - 70 - 22;
-        const cw = (areaW - gx * (n - 1)) / n;
-
-        pkgList.forEach((p, i) => {
-            const x = areaX + i * (cw + gx);
-            rr(ctx, x, areaY, cw, areaH, 22);
-            const bg = ctx.createLinearGradient(x, areaY, x + cw, areaY + areaH);
-            bg.addColorStop(0, '#fffdf5');
-            bg.addColorStop(1, '#ffffff');
-            ctx.fillStyle = bg;
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
-            ctx.lineWidth = 3;
-            ctx.stroke();
-
-            // Speed number + Mbps
-            const speed = p.speed_mbps ? `${p.speed_mbps}` : '—';
-            const spSize = Math.min(64, areaH * 0.38);
-            ctx.font = `900 ${spSize}px ${FONT}`;
-            ctx.fillStyle = C.royal;
-            ctx.fillText(speed, x + 22, areaY + 14 + spSize * 0.88);
-            const sw = ctx.measureText(speed).width;
-            ctx.font = `900 ${Math.round(spSize * 0.38)}px ${FONT}`;
-            ctx.fillStyle = C.vivid;
-            ctx.fillText('Mbps', x + 22 + sw + 8, areaY + 14 + spSize * 0.88);
-
-            // Install / Promo Pill at top right
-            const tagText = p.is_promo
-                ? 'PROMO'
-                : (Number(p.installation_fee || 0) <= 0 ? 'GRATIS PASANG' : `PASANG ${rupiahCompact(p.installation_fee)}`);
-            ctx.font = `900 15px ${FONT}`;
-            const tagW = Math.min(cw * 0.48, ctx.measureText(tagText).width + 24);
-            rr(ctx, x + cw - tagW - 16, areaY + 16, tagW, 30, 15);
-            ctx.fillStyle = p.is_promo ? '#ffe4e6' : '#dcfce7';
-            ctx.fill();
-            ctx.fillStyle = p.is_promo ? '#be123c' : '#15803d';
-            ctx.textAlign = 'center';
-            ctx.fillText(truncate(ctx, tagText, tagW - 12), x + cw - tagW / 2 - 16, areaY + 36);
-            ctx.textAlign = 'left';
-
-            // Package name
-            const pNameSize = Math.min(21, Math.max(15, areaH * 0.125));
-            ctx.font = `800 ${pNameSize}px ${FONT}`;
-            ctx.fillStyle = C.mutedInk;
-            ctx.fillText(truncate(ctx, p.name, cw - 44), x + 22, areaY + areaH - 54);
-
-            // Monthly Price
-            const priceText = `${rupiah(p.price)} / bln`;
-            fitText(ctx, priceText, cw - 44, 900, Math.min(34, areaH * 0.22), 18);
-            ctx.fillStyle = C.ink;
-            ctx.fillText(priceText, x + 22, areaY + areaH - 18);
-        });
-    }
+    });
 
     /* ── 4. BOTTOM CORPORATE VERIFICATION RIBBON ── */
     const footerText = [
         company.name || 'PT VIRUZS GLOBAL CONNECTION',
         company.phone ? `Hotline ${company.phone}` : null,
         company.website || null,
-        'Scan QR di kanan atas untuk verifikasi Mitra Resmi',
+        'Scan QR di kanan atas untuk verifikasi keaslian Mitra Resmi',
     ].filter(Boolean).join('   •   ');
 
     ctx.font = `800 25px ${FONT}`;
@@ -712,7 +877,7 @@ export async function renderPartnerPromoBanner(credential, scale = 1, customAsse
     const footX = (W - footW) / 2;
     const footY = H - 84;
     ctx.save();
-    ctx.shadowColor = 'rgba(24, 3, 52, 0.22)';
+    ctx.shadowColor = 'rgba(24, 3, 52, 0.24)';
     ctx.shadowBlur = 18;
     rr(ctx, footX, footY, footW, 52, 26);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';

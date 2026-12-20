@@ -2975,7 +2975,7 @@
                                         🛍️
                                     </div>
                                     <div class="min-w-0">
-                                        <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Produk Ditampilkan Otomatis</div>
+                                        <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Layanan Otomatis Sesuai Level</div>
                                         <div class="text-xs font-extrabold text-slate-900 dark:text-white truncate">
                                             {{ bannerProductSummary }}
                                         </div>
@@ -3013,7 +3013,7 @@
 
                             <div class="p-3.5 rounded-2xl bg-purple-50/80 dark:bg-purple-950/40 border border-purple-200/80 dark:border-purple-500/30 text-xs text-purple-950 dark:text-purple-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                 <span>
-                                    <strong>Tips Cetak Percetakan:</strong> Gunakan tombol <strong>Download Cetak Ultra-HD (9000×3000 px JPG)</strong> untuk cetak spanduk ukuran <strong>3×1 meter</strong>, <strong>2×0,67 meter</strong>, atau <strong>1,5×0,5 meter</strong> tanpa pecah. Logo perusahaan, nama konter, harga voucher/paket, dan QR verifikasi sudah terpasang otomatis.
+                                    <strong>Tips Cetak Percetakan:</strong> Gunakan tombol <strong>Download Cetak Ultra-HD (9000×3000 px JPG)</strong> untuk cetak spanduk ukuran <strong>3×1 meter</strong>, <strong>2×0,67 meter</strong>, atau <strong>1,5×0,5 meter</strong> tanpa pecah. Logo putih bersih, nama konter, layanan resmi sesuai status akun, dan QR verifikasi sudah terpasang otomatis.
                                 </span>
                             </div>
                         </div>
@@ -3575,16 +3575,11 @@ const downloadingPromoBanner = ref(false);
 const bannerProductSummary = computed(() => {
     const promo = props.official_credential?.promo_banner || {};
     const parts = [];
-    if (promo.can_sell_vouchers && Array.isArray(promo.vouchers) && promo.vouchers.length > 0) {
-        parts.push(`${promo.vouchers.length} Paket Voucher WiFi`);
-    }
-    if (promo.can_pay_bills) {
-        parts.push('Loket Bayar Tagihan');
-    }
-    if (Array.isArray(promo.packages) && promo.packages.length > 0) {
-        parts.push(`${promo.packages.length} Paket Fiber Rumah`);
-    }
-    return parts.length > 0 ? parts.join(' + ') : 'Produk & Layanan Resmi';
+    if (promo.can_sell_vouchers) parts.push('Voucher WiFi Hotspot');
+    if (promo.can_pay_bills) parts.push('Loket Bayar Tagihan & Buka Isolir');
+    parts.push('Pasang WiFi Baru');
+    if (promo.is_master) parts.push('Daftar Sub-Reseller');
+    return parts.join(' • ');
 });
 
 const ensurePromoBannerPreview = async () => {
