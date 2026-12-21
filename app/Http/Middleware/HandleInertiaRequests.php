@@ -142,11 +142,14 @@ class HandleInertiaRequests extends Middleware
                     || in_array('admin', array_map('strtolower', $cachedMeta['roles'] ?? []), true)
                 );
 
+                $isOwnerMitra = !$isHomeHolding && method_exists($user, 'isOwnerMitra') && $user->isOwnerMitra();
+
                 return [
                     'user' => [
                         'id' => $user->id,
                         'company_id' => $homeCompanyId,
                         'is_holding_super_admin' => $isHoldingSuperAdmin,
+                        'is_owner_mitra' => $isOwnerMitra,
                         'name' => $user->name,
                         'email' => $user->email,
                         'role' => $user->role,

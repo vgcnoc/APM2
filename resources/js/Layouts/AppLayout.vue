@@ -1628,28 +1628,46 @@ const isActualHoldingSuperAdmin = () => {
     return homeCid === 1 && hasAdminRole;
 };
 
+const isOwnerMitra = () => {
+    const authUser = page.props?.auth?.user;
+    if (!authUser) return false;
+    if (typeof authUser.is_owner_mitra === 'boolean') {
+        return authUser.is_owner_mitra;
+    }
+    const uRole = String(authUser.role || '').toLowerCase();
+    const userRoles = Array.isArray(authUser.roles)
+        ? authUser.roles.map(r => String(typeof r === 'object' && r !== null ? (r.name || '') : r).toLowerCase())
+        : [];
+    return !isActualHoldingSuperAdmin() && (uRole === 'owner mitra' || userRoles.includes('owner mitra'));
+};
+
 const isChildVisible = (c) => {
     if (!c) return false;
     const isSuperAdmin = isActualHoldingSuperAdmin();
+    const isFullMitraOwner = isOwnerMitra();
     const rawRole = String(page.props?.auth?.user?.role || '').toLowerCase();
     const rawRoles = Array.isArray(page.props?.auth?.user?.roles)
         ? page.props.auth.user.roles.map(r => String(typeof r === 'string' ? r : (r?.name || '')).toLowerCase())
         : [];
-    const isAdminUser = ['admin', 'super admin', 'superadmin', 'super-admin'].includes(rawRole)
-        || rawRoles.some(r => ['admin', 'super admin', 'superadmin', 'super-admin'].includes(r));
+    const isAdminUser = ['owner mitra', 'admin', 'super admin', 'superadmin', 'super-admin'].includes(rawRole)
+        || rawRoles.some(r => ['owner mitra', 'admin', 'super admin', 'superadmin', 'super-admin'].includes(r));
 
     if (c.module && !isSuperAdmin && !isModuleAllowed(c.module)) return false;
     if (c.feature && !isFeatureAllowed(c.feature)) return false;
 
-    // Menu khusus Super Admin Holding Pusat (tidak tampil pada akun Admin/karyawan Mitra)
-    if ([
-        '/settings/companies',
-        '/settings/roles',
-        '/settings/data-migration',
-        '/settings/data-masking',
-        '/settings/api',
-    ].includes(c.href) && !isSuperAdmin) {
+    // Menu mutlak khusus Super Admin Holding Pusat
+    if (['/settings/data-masking', '/settings/api'].includes(c.href) && !isSuperAdmin) {
         return false;
+    }
+
+    // Menu khusus Super Admin Holding Pusat & Owner / Full Mitra (tersembunyi untuk Admin Mitra biasa & karyawan Mitra)
+    if (['/settings/companies', '/settings/roles', '/settings/data-migration'].includes(c.href)) {
+        if (!isSuperAdmin && !isFullMitraOwner) {
+            return false;
+        }
+        if (isFullMitraOwner && c.href === '/settings/companies') {
+            return true;
+        }
     }
     if (isPathHiddenByMasking(c.href)) return false;
     // Menu Progress Rollout ODC & ODP khusus manajemen / infrastruktur / NOC / maintenance, tidak tampil di akun teknisi tim serbu (tetap tampil untuk Admin / Super Admin)
@@ -1688,7 +1706,13 @@ const filteredMenuItems = computed(() => {
                 let isAllowed = false;
                 if (item.type === 'dropdown' && item.children) {
                     let allowedChildren = item.children
-                        .filter(c => isChildVisible(c));
+                        .filter(c => isChildVisible(c))
+                        .map(c => {
+                            if (c.href === '/settings/companies' && !isSuperAdmin) {
+                                return { ...c, label: '🏢 Profil & Fitur Mitra' };
+                            }
+                            return c;
+                        });
                     if (item.label === 'Pemasangan Baru (PSB)') {
                         const simpleTechFlow = !isFeatureAllowed('psb_survey_required');
                         allowedChildren = allowedChildren.map((c, idx) => {

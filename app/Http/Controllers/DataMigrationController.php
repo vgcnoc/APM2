@@ -55,8 +55,9 @@ class DataMigrationController extends Controller
 
     /**
      * Memastikan akses Data Migration Center:
-     * - Khusus Super Admin Holding (Pusat): akses penuh lintas perusahaan (termasuk migrasi ke perusahaan Mitra target).
-     * - Admin/karyawan Mitra (non-holding): diblokir 403 (menu Data Migration hanya untuk Holding Pusat).
+     * - Super Admin Holding (Pusat): akses penuh lintas perusahaan.
+     * - Owner / Full Mitra (role 'owner mitra'): boleh mengakses HANYA untuk perusahaannya sendiri apabila modul `data_migration` aktif.
+     * - Admin Mitra biasa & karyawan Mitra: diblokir 403.
      */
     protected function ensureHoldingAccess(): void
     {
@@ -69,7 +70,17 @@ class DataMigrationController extends Controller
             return;
         }
 
-        abort(403, 'Fitur Data Migration Center hanya dapat diakses oleh Super Admin Holding Pusat.');
+        if (method_exists($user, 'isOwnerMitra') && $user->isOwnerMitra()) {
+            $company = $user->company_id ? Company::findSafe((int) $user->company_id) : null;
+            if ($company && !$company->is_holding) {
+                if (!$company->hasModule('data_migration')) {
+                    abort(403, "Akses modul 'data_migration' belum diaktifkan untuk perusahaan Anda.");
+                }
+                return;
+            }
+        }
+
+        abort(403, 'Fitur Data Migration Center hanya dapat diakses oleh Super Admin Holding Pusat atau Owner / Full Mitra.');
     }
 
     /**
@@ -114,6 +125,7 @@ class DataMigrationController extends Controller
         }
 
         return $user->role === 'admin'
+            || (method_exists($user, 'isOwnerMitra') && $user->isOwnerMitra())
             || (method_exists($user, 'isAdmin') && $user->isAdmin())
             || $user->hasRole('admin')
             || $user->can($permission)

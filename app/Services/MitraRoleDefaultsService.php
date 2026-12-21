@@ -70,9 +70,15 @@ class MitraRoleDefaultsService
     ];
 
     /**
-     * Daftar 6 role standar resmi untuk akun Mitra (Admin + 5 Divisi Inti).
+     * Nama role Owner / Full Mitra (akses penuh sesuai Preset Profil Operasional termasuk Profil Mitra, Role & Akses, Data Migration).
+     */
+    public const OWNER_MITRA_ROLE = 'owner mitra';
+
+    /**
+     * Daftar 7 role standar resmi untuk akun Mitra (Owner Mitra + Admin Mitra + 5 Divisi Inti).
      */
     public const MITRA_CORE_ROLES = [
+        'owner mitra',
         'admin',
         'admin cs',
         'collector',
@@ -160,27 +166,38 @@ class MitraRoleDefaultsService
 
     /**
      * Periksa apakah sebuah permission selaras dengan modul & saklar fitur (Preset Profil Operasional) perusahaan.
+     * Parameter opsional $roleName membedakan izin khusus 'owner mitra' (Full Mitra) vs 'admin' (Admin Mitra biasa).
      */
-    public static function isPermissionAllowedForCompany(?Company $company, string $permName): bool
+    public static function isPermissionAllowedForCompany(?Company $company, string $permName, ?string $roleName = null): bool
     {
         if (!$company || $company->is_holding || (int) $company->id === 1) {
             return true;
         }
 
-        if (in_array($permName, self::STRICT_HOLDING_ONLY_PERMISSIONS, true)) {
+        // Privasi & Target Omset (Data Masking) mutlak khusus Holding Pusat (termasuk untuk Owner Mitra)
+        if ($permName === 'menu_data_masking') {
             return false;
         }
 
-        // Data Migration Center, Manajemen Mitra & Role & Akses khusus Super Admin Holding Pusat
+        $isOwnerMitraRole = strtolower(trim((string) $roleName)) === self::OWNER_MITRA_ROLE;
+
+        // Data Migration Center: hanya untuk Holding Pusat atau role 'owner mitra' (bila modul data_migration aktif)
+        if ($permName === 'menu_data_migration' || str_starts_with($permName, 'data_migration_')) {
+            return $isOwnerMitraRole && $company->hasModule('data_migration');
+        }
+
+        // Role & Akses + Manajemen Mitra: hanya untuk Holding Pusat atau role 'owner mitra'
         if (
-            $permName === 'menu_data_migration'
-            || str_starts_with($permName, 'data_migration_')
-            || $permName === 'menu_settings_roles'
+            $permName === 'menu_settings_roles'
             || str_starts_with($permName, 'settings_roles_')
             || $permName === 'menu_company_profile'
             || $permName === 'menu_settings_companies'
             || str_starts_with($permName, 'settings_companies_')
         ) {
+            return $isOwnerMitraRole;
+        }
+
+        if (in_array($permName, self::STRICT_HOLDING_ONLY_PERMISSIONS, true)) {
             return false;
         }
 
@@ -392,7 +409,7 @@ class MitraRoleDefaultsService
     /**
      * Saring daftar permission sesuai modul & preset fitur perusahaan target.
      */
-    public static function filterPermissionsForCompany(?Company $company, array $perms): array
+    public static function filterPermissionsForCompany(?Company $company, array $perms, ?string $roleName = null): array
     {
         $perms = array_values(array_unique(array_filter(array_map('strval', $perms))));
         if (!$company || $company->is_holding || (int) $company->id === 1) {
@@ -401,7 +418,7 @@ class MitraRoleDefaultsService
 
         return array_values(array_filter(
             $perms,
-            fn (string $permName) => self::isPermissionAllowedForCompany($company, $permName)
+            fn (string $permName) => self::isPermissionAllowedForCompany($company, $permName, $roleName)
         ));
     }
 
@@ -515,7 +532,7 @@ class MitraRoleDefaultsService
         $company = self::resolveCompany($companyId);
         $perms = [];
 
-        if (in_array($normalized, ['admin', 'super admin', 'superadmin', 'super-admin'], true)) {
+        if (in_array($normalized, ['owner mitra', 'admin', 'super admin', 'superadmin', 'super-admin'], true)) {
             $perms = PermissionRegistry::allNames();
         } else {
             $holdingRole = $holdingRolesMap[$normalized] ?? Role::where(function ($q) {
@@ -544,8 +561,10 @@ class MitraRoleDefaultsService
 
         if ($isMitra && !empty($perms)) {
             $perms = $company
-                ? self::filterPermissionsForCompany($company, $perms)
-                : array_values(array_diff($perms, self::HOLDING_ONLY_PERMISSIONS));
+                ? self::filterPermissionsForCompany($company, $perms, $normalized)
+                : ($normalized === self::OWNER_MITRA_ROLE
+                    ? array_values(array_diff($perms, ['menu_data_masking']))
+                    : array_values(array_diff($perms, self::HOLDING_ONLY_PERMISSIONS)));
         }
 
         return array_values(array_unique($perms));
@@ -715,8 +734,10 @@ class MitraRoleDefaultsService
                 $disallowedIds = [];
                 foreach ($mr->permissions as $p) {
                     $allowed = $company
-                        ? self::isPermissionAllowedForCompany($company, $p->name)
-                        : !in_array($p->name, self::HOLDING_ONLY_PERMISSIONS, true);
+                        ? self::isPermissionAllowedForCompany($company, $p->name, $mr->name)
+                        : (strtolower(trim((string) $mr->name)) === self::OWNER_MITRA_ROLE
+                            ? $p->name !== 'menu_data_masking'
+                            : !in_array($p->name, self::HOLDING_ONLY_PERMISSIONS, true));
                     if (!$allowed) {
                         $disallowedIds[] = $p->id;
                     }
@@ -841,6 +862,7 @@ class MitraRoleDefaultsService
         }
 
         self::syncMissingPermissions();
+        self::seedAllDefaultRolesForCompany($companyId, false);
 
         $company = self::resolveCompany($companyId);
         if (!$company || $company->is_holding) {
@@ -895,7 +917,7 @@ class MitraRoleDefaultsService
             } else {
                 $disallowedIds = [];
                 foreach ($role->permissions as $p) {
-                    if (!self::isPermissionAllowedForCompany($company, $p->name)) {
+                    if (!self::isPermissionAllowedForCompany($company, $p->name, $roleName)) {
                         $disallowedIds[] = (int) $p->id;
                     }
                 }

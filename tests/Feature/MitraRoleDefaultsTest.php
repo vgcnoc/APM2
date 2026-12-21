@@ -277,9 +277,12 @@ class MitraRoleDefaultsTest extends TestCase
                 "Jabatan standar '{$corePos}' harus langsung terbuat untuk Mitra baru"
             );
         }
-        // 6 role standar Mitra ('admin' + 5 divisi) langsung terbuat, tanpa menyalin 20+ role Holding seperti 'maintenance-1'/'marcom'
+        // 7 role standar Mitra ('owner mitra' + 'admin' + 5 divisi) langsung terbuat, tanpa menyalin 20+ role Holding
         $mitraRoleNames = Role::where('company_id', $mitra->id)->pluck('name')->sort()->values()->all();
-        $this->assertSame(['admin', 'admin cs', 'collector', 'finance', 'noc', 'teknisi'], $mitraRoleNames);
+        $this->assertSame(['admin', 'admin cs', 'collector', 'finance', 'noc', 'owner mitra', 'teknisi'], $mitraRoleNames);
+        $ownerMitraRole = Role::where('company_id', $mitra->id)->where('name', 'owner mitra')->firstOrFail();
+        $this->assertTrue($ownerMitraRole->hasPermissionTo('menu_settings_roles'));
+        $this->assertFalse($ownerMitraRole->hasPermissionTo('menu_data_masking'));
         foreach (['admin cs', 'collector', 'teknisi', 'noc', 'finance'] as $empRole) {
             $r = Role::where('company_id', $mitra->id)->where('name', $empRole)->first();
             $this->assertNotNull($r, "Role {$empRole} harus langsung terbuat untuk Mitra baru");
@@ -480,12 +483,46 @@ class MitraRoleDefaultsTest extends TestCase
 
         $mitra = Company::where('code', 'RTRW')->firstOrFail();
 
-        // Admin Mitra tidak pernah memiliki izin Data Migration, Role & Akses, maupun Data Masking (khusus Super Admin Pusat)
+        // Admin Mitra tidak pernah memiliki izin Data Migration, Role & Akses, maupun Data Masking (khusus Super Admin Pusat / Owner Mitra)
         $adminRole = Role::where('company_id', $mitra->id)->where('name', 'admin')->firstOrFail();
         $this->assertFalse($adminRole->hasPermissionTo('menu_data_migration'));
         $this->assertFalse($adminRole->hasPermissionTo('menu_settings_roles'));
         $this->assertFalse($adminRole->hasPermissionTo('menu_data_masking'));
         $this->assertTrue($adminRole->hasPermissionTo('menu_users'));
+
+        // Owner / Full Mitra memiliki izin penuh sesuai preset (termasuk Role & Akses + Data Migration), tetapi TIDAK Data Masking
+        $ownerRole = Role::where('company_id', $mitra->id)->where('name', 'owner mitra')->firstOrFail();
+        $this->assertTrue($ownerRole->hasPermissionTo('menu_data_migration'));
+        $this->assertTrue($ownerRole->hasPermissionTo('menu_settings_roles'));
+        $this->assertFalse($ownerRole->hasPermissionTo('menu_data_masking'));
+        $this->assertFalse($ownerRole->hasPermissionTo('menu_materials'));
+
+        // Verifikasi akses HTTP Owner Mitra vs Admin Mitra biasa pada 3 menu khusus
+        $ownerUser = User::create([
+            'company_id' => $mitra->id,
+            'name' => 'Owner RTRW',
+            'email' => 'owner@rtrw.test',
+            'password' => bcrypt('secret123'),
+            'role' => 'owner mitra',
+            'is_active' => true,
+        ]);
+        $ownerUser->assignRole($ownerRole);
+        $this->actingAs($ownerUser)->withSession(['active_company_id' => $mitra->id])->get('/settings/roles')->assertStatus(200);
+
+        $companyCtrl = new \App\Http\Controllers\CompanyController();
+        $resolveCtx = new \ReflectionMethod($companyCtrl, 'resolveManagementContext');
+        $resolveCtx->setAccessible(true);
+        $ownerCtx = $resolveCtx->invoke($companyCtrl, $ownerUser);
+        $this->assertTrue($ownerCtx['allowed']);
+        $this->assertFalse($ownerCtx['is_holding_super_admin']);
+        $this->assertSame($mitra->id, $ownerCtx['company_id']);
+
+        \Illuminate\Support\Facades\Auth::login($ownerUser);
+        $migCtrl = app(\App\Http\Controllers\DataMigrationController::class);
+        $ensureMig = new \ReflectionMethod($migCtrl, 'ensureHoldingAccess');
+        $ensureMig->setAccessible(true);
+        $ensureMig->invoke($migCtrl); // Tidak boleh throw 403 untuk Owner Mitra saat modul data_migration aktif
+        $this->assertTrue($ownerUser->isOwnerMitra());
 
         // Role divisi otomatis bersih dari modul yang mati di rtrw_manual
         $nocRole = Role::where('company_id', $mitra->id)->where('name', 'noc')->firstOrFail();

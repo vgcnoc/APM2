@@ -15,7 +15,9 @@ class CompanyController extends Controller
 {
     /**
      * Resolusi konteks akses manajemen mitra:
-     * - Khusus Super Admin Holding Pusat (Mitra tidak boleh mengakses menu Manajemen Mitra).
+     * - Super Admin Holding Pusat: akses penuh ke seluruh perusahaan mitra.
+     * - Owner / Full Mitra (role 'owner mitra'): akses self-service profil & pengaturan perusahaannya sendiri.
+     * - Admin Mitra biasa & karyawan Mitra: diblokir 403.
      */
     protected function resolveManagementContext(?User $user): array
     {
@@ -34,6 +36,14 @@ class CompanyController extends Controller
 
         if ($isHomeHolding && $isSuperAdmin) {
             return ['allowed' => true, 'is_holding_super_admin' => true, 'company_id' => null];
+        }
+
+        if (!$isHomeHolding && $homeCompany && method_exists($user, 'isOwnerMitra') && $user->isOwnerMitra()) {
+            return [
+                'allowed' => true,
+                'is_holding_super_admin' => false,
+                'company_id' => (int) $homeCompany->id,
+            ];
         }
 
         return ['allowed' => false, 'is_holding_super_admin' => false, 'company_id' => null];

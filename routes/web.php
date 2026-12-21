@@ -1065,7 +1065,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // Data Migration Center (Holding Super Admin + Mitra Admin/Operator dengan modul data_migration aktif)
-    Route::middleware(['company_module:data_migration', 'role_or_permission:admin|super admin|superadmin|menu_data_migration|menu_settings_roles'])->group(function () {
+    Route::middleware(['company_module:data_migration', 'role_or_permission:owner mitra|admin|super admin|superadmin|menu_data_migration|menu_settings_roles'])->group(function () {
         Route::get('/settings/data-migration', [\App\Http\Controllers\DataMigrationController::class, 'index'])->name('settings.data-migration.index');
         Route::get('/settings/data-migration/template/{category}', [\App\Http\Controllers\DataMigrationController::class, 'downloadTemplate'])->name('settings.data-migration.template');
         Route::post('/settings/data-migration/dry-run', [\App\Http\Controllers\DataMigrationController::class, 'dryRun'])->name('settings.data-migration.dry-run');
@@ -1079,7 +1079,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Manajemen Role & Hak Akses ─────────────────────────────
-    Route::middleware(['role_or_permission:admin|super admin|superadmin|menu_settings_roles|menu_data_masking|menu_settings_resellers'])->group(function () {
+    Route::middleware(['role_or_permission:owner mitra|admin|super admin|superadmin|menu_settings_roles|menu_data_masking|menu_settings_resellers'])->group(function () {
         Route::resource('settings/roles', \App\Http\Controllers\RoleController::class)->except(['create', 'show', 'edit']);
         Route::post('settings/roles/{role}/update', [\App\Http\Controllers\RoleController::class, 'update'])->name('roles.update.post');
         Route::post('settings/roles/{role}/clone', [\App\Http\Controllers\RoleController::class, 'clone'])->name('roles.clone');

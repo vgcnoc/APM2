@@ -77,8 +77,8 @@ class RoleController extends Controller
     }
 
     /**
-     * Pastikan hanya pengguna Holding Pusat berwenang yang dapat mengakses menu Role & Akses
-     * (Admin/karyawan Mitra non-holding diblokir 403).
+     * Pastikan hanya Super Admin Holding Pusat atau Owner / Full Mitra (role 'owner mitra')
+     * yang dapat mengakses menu Role & Akses (Admin Mitra biasa & karyawan Mitra diblokir 403).
      */
     protected function ensureHoldingRoleManagementAccess(): void
     {
@@ -91,9 +91,15 @@ class RoleController extends Controller
         $homeCompany = \App\Models\Company::findSafe($homeCompanyId);
         $isHomeHolding = $homeCompanyId === 1 || ($homeCompany && $homeCompany->is_holding);
 
-        if (!$isHomeHolding) {
-            abort(403, 'Akses menu Role & Akses hanya diperuntukkan bagi Super Admin Holding Pusat.');
+        if ($isHomeHolding) {
+            return;
         }
+
+        if (method_exists($user, 'isOwnerMitra') && $user->isOwnerMitra()) {
+            return;
+        }
+
+        abort(403, 'Akses menu Role & Akses hanya diperuntukkan bagi Super Admin Holding Pusat atau Owner / Full Mitra.');
     }
 
     public function index(Request $request)
@@ -121,8 +127,10 @@ class RoleController extends Controller
                 $perms = $role->permissions->pluck('name')->toArray();
                 if ($isMitra) {
                     $perms = $activeComp
-                        ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $perms)
-                        : array_values(array_diff($perms, self::$holdingOnlyPermissions));
+                        ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $perms, $role->name)
+                        : (strtolower(trim((string) $role->name)) === \App\Services\MitraRoleDefaultsService::OWNER_MITRA_ROLE
+                            ? array_values(array_diff($perms, ['menu_data_masking']))
+                            : array_values(array_diff($perms, self::$holdingOnlyPermissions)));
                 }
                 return [
                     'id' => $role->id,

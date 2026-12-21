@@ -342,9 +342,22 @@ class User extends Authenticatable
         return $this->hasRole(['admin', 'super admin', 'superadmin']) || in_array($this->role, ['admin', 'super admin', 'superadmin'], true);
     }
 
+    public function isOwnerMitra(): bool
+    {
+        $companyId = (int) ($this->company_id ?: 1);
+        if ($companyId === 1) {
+            return false;
+        }
+        $roleLower = strtolower(trim((string) ($this->role ?? '')));
+        if ($roleLower === 'owner mitra') {
+            return true;
+        }
+        return method_exists($this, 'hasRole') && $this->hasRole('owner mitra');
+    }
+
     public function isAdmin(): bool
     {
-        return $this->role === 'admin';
+        return in_array(strtolower(trim((string) ($this->role ?? ''))), ['admin', 'owner mitra'], true);
     }
 
     public function isTeknisi(): bool
