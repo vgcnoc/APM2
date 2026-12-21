@@ -306,7 +306,7 @@
                     <!-- Aksi Pelanggan Menunggu (Sebelum Nama Pelanggan) -->
                     <td class="w-32 whitespace-nowrap px-2">
                         <div class="flex items-center justify-start gap-1.5 whitespace-nowrap">
-                            <button v-if="row.status === 'installing' && row.ont && row.is_audited" 
+                            <button v-if="isRowReadyForActivation(row)" 
                                 v-can="'customers_activation_activate'" 
                                 @click="openActivationModal(row)" 
                                 class="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm cursor-pointer" 
@@ -489,7 +489,7 @@
                     <!-- Pilihan Aksi untuk Tab Menunggu Aktivasi -->
                     <div v-else class="py-1">
                         <button 
-                            v-if="activeDropdownRow.status === 'installing' && activeDropdownRow.ont && activeDropdownRow.is_audited"
+                            v-if="isRowReadyForActivation(activeDropdownRow)"
                             type="button"
                             @click="openActivationModal(activeDropdownRow); closeDropdown()"
                             class="w-full px-3.5 py-2 text-left flex items-center gap-2.5 text-purple-700 hover:bg-purple-50/80 hover:text-purple-800 transition-colors font-medium group cursor-pointer"
@@ -577,6 +577,109 @@
                                 <div>
                                     <span class="text-gray-500 block text-[10px] uppercase font-semibold">Port ODP</span>
                                     <span class="font-bold text-gray-900">Port {{ activeCustomer.ont?.port_number || '-' }}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Pemilihan / Koreksi Data Jaringan (ONT, ODP, Port ODP, Redaman) -->
+                        <div v-if="showActivationNetworkFields && !isResellerVoucher" class="bg-indigo-50/60 p-4 rounded-xl border border-indigo-200 space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <div>
+                                    <h4 class="text-xs font-bold text-indigo-950 uppercase tracking-wider flex items-center gap-1.5">
+                                        <span>📡</span>
+                                        <span>Data Jaringan FTTH (ONT, ODP &amp; Port)</span>
+                                    </h4>
+                                    <p class="text-[11px] text-indigo-700 mt-0.5">Pilih atau perbarui ODP, Port ODP, dan perangkat ONT sebelum aktivasi layanan.</p>
+                                </div>
+                                <span
+                                    class="text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0"
+                                    :class="props.networkConfig?.ftth_required ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-white text-indigo-700 border-indigo-200'"
+                                >
+                                    {{ props.networkConfig?.ftth_required ? 'Wajib FTTH' : 'Opsional' }}
+                                </span>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-700 mb-1">
+                                        Pilih ODP <span v-if="props.networkConfig?.ftth_required" class="text-rose-500">*</span>
+                                    </label>
+                                    <select
+                                        v-model="activationForm.odp_id"
+                                        :required="Boolean(props.networkConfig?.ftth_required)"
+                                        class="w-full bg-white border border-indigo-200 rounded-lg px-3 py-2 text-xs font-semibold text-gray-800 focus:ring-2 focus:ring-indigo-500"
+                                    >
+                                        <option value="">-- Pilih ODP --</option>
+                                        <option
+                                            v-for="odp in activationFilteredOdps"
+                                            :key="'act-odp-' + odp.id"
+                                            :value="String(odp.id)"
+                                            :disabled="(odp.total_ports - odp.used_ports) <= 0 && String(activeCustomer?.ont?.odp_id || '') !== String(odp.id)"
+                                        >
+                                            {{ odp.name }} ({{ Math.max(0, (odp.total_ports || 0) - (odp.used_ports || 0)) }}/{{ odp.total_ports || 0 }} kosong)
+                                        </option>
+                                    </select>
+                                    <p v-if="activationForm.errors.odp_id" class="mt-1 text-[11px] font-semibold text-rose-600">{{ activationForm.errors.odp_id }}</p>
+                                    <p v-else-if="activationFilteredOdps.length === 0" class="mt-1 text-[10px] text-amber-700">Belum ada ODP aktif pada area ini.</p>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-700 mb-1">
+                                        Port ODP <span v-if="props.networkConfig?.ftth_required" class="text-rose-500">*</span>
+                                    </label>
+                                    <select
+                                        v-model="activationForm.port_number"
+                                        :disabled="!activationForm.odp_id"
+                                        :required="Boolean(props.networkConfig?.ftth_required || activationForm.odp_id)"
+                                        class="w-full bg-white border border-indigo-200 rounded-lg px-3 py-2 text-xs font-semibold text-gray-800 focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-100"
+                                    >
+                                        <option value="">-- Pilih Port --</option>
+                                        <option
+                                            v-for="p in Number(selectedActivationOdp?.total_ports || 0)"
+                                            :key="'act-port-' + p"
+                                            :value="String(p)"
+                                            :disabled="isActivationPortUsed(selectedActivationOdp, p)"
+                                        >
+                                            Port {{ p }} {{ getActivationPortStatus(selectedActivationOdp, p) }}
+                                        </option>
+                                    </select>
+                                    <p v-if="activationForm.errors.port_number" class="mt-1 text-[11px] font-semibold text-rose-600">{{ activationForm.errors.port_number }}</p>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-700 mb-1">Pilih ONT Gudang (Opsional)</label>
+                                    <select
+                                        v-model="activationForm.ont_id"
+                                        class="w-full bg-white border border-indigo-200 rounded-lg px-3 py-2 text-xs font-semibold text-gray-800 focus:ring-2 focus:ring-indigo-500"
+                                    >
+                                        <option value="">-- Gunakan ONT Terpasang / Buat Baru --</option>
+                                        <option v-for="ontOpt in activationFilteredOnts" :key="'act-ont-' + ontOpt.id" :value="String(ontOpt.id)">
+                                            {{ ontOpt.brand || 'ONT' }} {{ ontOpt.model || '' }} - SN: {{ ontOpt.serial_number }}{{ activeCustomer?.ont?.id == ontOpt.id ? ' (Terpasang)' : '' }}
+                                        </option>
+                                    </select>
+                                    <p v-if="activationForm.errors.ont_id" class="mt-1 text-[11px] font-semibold text-rose-600">{{ activationForm.errors.ont_id }}</p>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">SN ONT</label>
+                                        <input
+                                            v-model="activationForm.ont_serial_number"
+                                            type="text"
+                                            class="w-full bg-white border border-indigo-200 rounded-lg px-2.5 py-2 text-xs font-mono text-gray-800 focus:ring-2 focus:ring-indigo-500"
+                                            placeholder="Opsional / SN"
+                                        />
+                                        <p v-if="activationForm.errors.ont_serial_number" class="mt-1 text-[10px] font-semibold text-rose-600">{{ activationForm.errors.ont_serial_number }}</p>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">Redaman (dBm)</label>
+                                        <input
+                                            v-model="activationForm.rx_power"
+                                            type="text"
+                                            class="w-full bg-white border border-indigo-200 rounded-lg px-2.5 py-2 text-xs font-mono text-gray-800 focus:ring-2 focus:ring-indigo-500"
+                                            placeholder="-18.50"
+                                        />
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -2071,6 +2174,12 @@ const props = defineProps({
         type: Object,
         default: () => ({ booking: 35000, survey: 15000, pasang: 35000 })
     },
+    availableOdps: { type: Array, default: () => [] },
+    availableOnts: { type: Array, default: () => [] },
+    networkConfig: {
+        type: Object,
+        default: () => ({ has_network_module: true, ftth_required: true, psb_survey_required: true, network_data_enabled: true })
+    },
 });
 
 // State Dropdown Menu Titik 3
@@ -2704,6 +2813,114 @@ const activationForm = useForm({
     psb_payment_status: 'paid',
     psb_payment_method: 'cash',
     psb_notes: '',
+    ont_id: '',
+    ont_serial_number: '',
+    odp_id: '',
+    port_number: '',
+    rx_power: '',
+});
+
+const showActivationNetworkFields = computed(() => {
+    return Boolean(
+        props.networkConfig?.has_network_module ||
+        props.networkConfig?.ftth_required ||
+        activeCustomer.value?.ont
+    );
+});
+
+const isRowReadyForActivation = (row) => {
+    if (!row || row.status === 'active') return false;
+    const surveyRequired = props.networkConfig?.psb_survey_required !== false;
+    const ftthRequired = props.networkConfig?.ftth_required !== false;
+    if (!surveyRequired) {
+        return ['booking', 'survey', 'installing'].includes(row.status);
+    }
+    return row.status === 'installing' && Boolean(row.is_audited) && (Boolean(row.ont) || !ftthRequired);
+};
+
+const activationFilteredOdps = computed(() => {
+    const cust = activeCustomer.value;
+    const allOdps = props.availableOdps || [];
+    if (!cust) return allOdps;
+    const custAreaId = cust.area_id ? Number(cust.area_id) : null;
+    const custAreaName = String(cust.area || '').trim().toLowerCase();
+    if (!custAreaId && !custAreaName) return allOdps;
+
+    const matched = allOdps.filter((odp) => {
+        if (custAreaId && odp.area_id && Number(odp.area_id) === custAreaId) return true;
+        const odpAreaName = String(odp.area?.name || '').trim().toLowerCase();
+        if (custAreaName && odpAreaName && odpAreaName === custAreaName) return true;
+        return false;
+    });
+    return matched.length > 0 ? matched : allOdps;
+});
+
+const selectedActivationOdp = computed(() => {
+    if (!activationForm.odp_id) return null;
+    return (props.availableOdps || []).find((o) => String(o.id) === String(activationForm.odp_id)) || null;
+});
+
+const activationFilteredOnts = computed(() => {
+    const cust = activeCustomer.value;
+    const list = [...(props.availableOnts || [])];
+    if (cust?.ont && !list.some((o) => String(o.id) === String(cust.ont.id))) {
+        list.unshift(cust.ont);
+    }
+    if (!cust?.area_id) return list;
+    return list.filter((o) => !o.area_id || String(o.area_id) === String(cust.area_id) || String(o.id) === String(cust.ont?.id));
+});
+
+const isActivationPortUsed = (odp, portNumber) => {
+    if (!odp) return false;
+    const custId = activeCustomer.value?.id;
+    const inventoryStatuses = ['in_stock', 'damaged', 'maintenance', 'returned'];
+    if (Array.isArray(odp.onts) && odp.onts.some((ont) => Number(ont.port_number) === Number(portNumber) && !inventoryStatuses.includes(ont.status) && String(ont.customer_id) !== String(custId))) {
+        return true;
+    }
+    if (Array.isArray(odp.ports)) {
+        const port = odp.ports.find((p) => Number(p.port_number) === Number(portNumber));
+        if (port && ['fault', 'stop'].includes(port.status)) return true;
+    }
+    return false;
+};
+
+const getActivationPortStatus = (odp, portNumber) => {
+    if (!odp) return '';
+    const custId = activeCustomer.value?.id;
+    if (Array.isArray(odp.onts)) {
+        const ont = odp.onts.find((o) => Number(o.port_number) === Number(portNumber));
+        if (ont) {
+            if (String(ont.customer_id) === String(custId)) return '(Port Pelanggan Ini)';
+            if (ont.customer) return `(Terpakai - ${ont.customer.name || ont.customer.customer_code})`;
+            return '(Terpakai)';
+        }
+    }
+    if (Array.isArray(odp.ports)) {
+        const port = odp.ports.find((p) => Number(p.port_number) === Number(portNumber));
+        if (port) {
+            if (port.status === 'fault') return '(Rusak)';
+            if (port.status === 'stop') return '(Stop)';
+            if (port.status === 'reserved') return '(Reservasi Survey)';
+        }
+    }
+    return '(Tersedia)';
+};
+
+watch(() => activationForm.odp_id, (newVal, oldVal) => {
+    if (showActivationModal.value && oldVal !== undefined && String(newVal || '') !== String(oldVal || '')) {
+        const maxPort = Number(selectedActivationOdp.value?.total_ports || 0);
+        if (!newVal || Number(activationForm.port_number || 0) > maxPort || isActivationPortUsed(selectedActivationOdp.value, activationForm.port_number)) {
+            activationForm.port_number = '';
+        }
+    }
+});
+
+watch(() => activationForm.ont_id, (newId) => {
+    if (!showActivationModal.value || !newId) return;
+    const found = activationFilteredOnts.value.find((o) => String(o.id) === String(newId));
+    if (found?.serial_number) {
+        activationForm.ont_serial_number = found.serial_number;
+    }
 });
 
 watch(() => activationForm.enable_tax, (val) => {
@@ -3069,6 +3286,11 @@ function openActivationModal(customer) {
     activationForm.notes = '';
     activationForm.free_hotspot = !!customer.ont?.free_hotspot;
     activationForm.hotspot_vlan_id = customer.ont?.hotspot_vlan_id || defaultHsVlan || '';
+    activationForm.ont_id = customer.ont?.id ? String(customer.ont.id) : '';
+    activationForm.ont_serial_number = customer.ont?.serial_number || '';
+    activationForm.odp_id = (customer.ont?.odp_id || customer.surveys?.[0]?.odp_id) ? String(customer.ont?.odp_id || customer.surveys?.[0]?.odp_id) : '';
+    activationForm.port_number = (customer.ont?.port_number || customer.surveys?.[0]?.port_number) ? String(customer.ont?.port_number || customer.surveys?.[0]?.port_number) : '';
+    activationForm.rx_power = customer.ont?.rx_power ? String(customer.ont.rx_power) : '';
     
     // Default to customer's saved PPN or global tax settings (default 11%)
     if (isReseller) {

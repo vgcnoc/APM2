@@ -1388,12 +1388,12 @@ const menuItems = [
         icon: 'server',
         label: 'Perangkat OSP / FTTH',
         theme: 'pink',
-        module: 'network',
+        module: ['network', 'network_data', 'radar_tikor'],
         active: (url) => ['/olts', '/odcs', '/odps', '/onts', '/find-onu', '/infrastructure/work-orders', '/infrastructure/rollout-progress', '/operational/rollout-progress', '/network/capacity-monitoring'].some(path => (url || '').startsWith(path)),
         permission: ['menu_rollout_progress', 'menu_network_capacity', 'menu_infrastructure_work_orders', 'menu_network_olt', 'menu_network_odc', 'menu_network_odp', 'menu_network_ont', 'menu_network_find_onu'],
         children: [
-            { href: '/infrastructure/rollout-progress', label: '⚡ Progress Rollout ODC & ODP', active: (url) => (url || '').startsWith('/infrastructure/rollout-progress') || (url || '').startsWith('/operational/rollout-progress'), permission: 'menu_rollout_progress' },
-            { href: '/infrastructure/work-orders', label: '📋 Work Order Rollout', active: (url) => (url || '').startsWith('/infrastructure/work-orders'), permission: 'menu_infrastructure_work_orders' },
+            { href: '/infrastructure/rollout-progress', label: '⚡ Progress Rollout ODC & ODP', active: (url) => (url || '').startsWith('/infrastructure/rollout-progress') || (url || '').startsWith('/operational/rollout-progress'), permission: 'menu_rollout_progress', module: 'network' },
+            { href: '/infrastructure/work-orders', label: '📋 Work Order Rollout', active: (url) => (url || '').startsWith('/infrastructure/work-orders'), permission: 'menu_infrastructure_work_orders', module: 'network' },
             { href: '/network/capacity-monitoring', label: '📊 Monitoring Kapasitas ODC/ODP', active: (url) => (url || '').startsWith('/network/capacity-monitoring'), permission: 'menu_network_capacity' },
             { href: '/olts', label: 'Data OLT', active: (url) => (url || '').startsWith('/olts'), permission: 'menu_network_olt' },
             { href: '/odcs', label: 'Data ODC', active: (url) => (url || '').startsWith('/odcs'), permission: 'menu_network_odc' },
@@ -1407,7 +1407,7 @@ const menuItems = [
         icon: 'wifi',
         label: 'MikroTik & RADIUS',
         theme: 'pink',
-        module: 'network',
+        module: ['network', 'customers', 'vouchers', 'network_data', 'dashboard_realtime'],
         active: (url) => (url || '').startsWith('/routers') || (url || '').startsWith('/radius'),
         permission: ['menu_routers', 'menu_radius_nas', 'menu_radius_online_users', 'menu_radius_auth_logs'],
         children: [
@@ -1584,6 +1584,12 @@ const isModuleAllowed = (moduleKey) => {
     // Holding pusat selalu memiliki akses penuh ke seluruh modul
     if (company.is_holding) return true;
     if (!Array.isArray(company.allowed_modules)) return false;
+    if (Array.isArray(moduleKey)) {
+        return moduleKey.some((k) => company.allowed_modules.includes(k));
+    }
+    if (typeof moduleKey === 'string' && moduleKey.includes('|')) {
+        return moduleKey.split('|').some((k) => company.allowed_modules.includes(k.trim()));
+    }
     return company.allowed_modules.includes(moduleKey);
 };
 

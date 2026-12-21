@@ -321,7 +321,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Infrastruktur Jaringan & OSP (Module: network) ────────
-    Route::middleware(['company_module:network'])->group(function () {
+    Route::middleware(['company_module:network|network_data|radar_tikor'])->group(function () {
         // Data OLT
         Route::middleware(['permission:menu_network_olt'])->group(function () {
             Route::get('olts/create', fn () => redirect()->route('olts.index', ['create' => 1]))->name('olts.create');
@@ -331,6 +331,44 @@ Route::middleware(['auth'])->group(function () {
             Route::post('olts/{olt}/delete', [OltController::class, 'destroy'])->name('olts.destroy.post');
         });
 
+        Route::middleware(['permission:menu_network_odc'])->group(function () {
+            Route::get('odcs/create', fn () => redirect()->route('odcs.index', ['create' => 1]))->name('odcs.create');
+            Route::post('odcs/bulk-destroy', [OdcController::class, 'bulkDestroy'])->name('odcs.bulk-destroy');
+            Route::resource('odcs', OdcController::class)->except(['create', 'edit']);
+            Route::post('odcs/{odc}/update', [OdcController::class, 'update'])->name('odcs.update.post');
+            Route::post('odcs/{odc}/delete', [OdcController::class, 'destroy'])->name('odcs.destroy.post');
+        });
+
+        Route::middleware(['permission:menu_network_odp|menu_network_map|menu_network_capacity|menu_customers_survey|menu_customers_installed|menu_customers_activation'])->group(function () {
+            Route::get('odps/create', fn () => redirect()->route('odps.index', ['create' => 1]))->name('odps.create');
+            Route::post('odps/bulk-destroy', [OdpController::class, 'bulkDestroy'])->name('odps.bulk-destroy');
+            Route::resource('odps', OdpController::class)->except(['create', 'edit']);
+            Route::post('odps/{odp}/update', [OdpController::class, 'update'])->name('odps.update.post');
+            Route::post('odps/{odp}/delete', [OdpController::class, 'destroy'])->name('odps.destroy.post');
+        });
+
+        // Monitoring Kapasitas ODC & ODP
+        Route::middleware(['permission:menu_network_capacity|menu_network_odc|menu_network_odp|menu_customers_booking'])->get('network/capacity-monitoring', [\App\Http\Controllers\CapacityMonitoringController::class, 'index'])->name('network.capacity-monitoring');
+
+        Route::middleware(['permission:menu_network_ont|menu_customers_installed|menu_customers_activation'])->group(function () {
+            Route::post('onts/update-pppoe-settings', [OntController::class, 'updatePppoeSettings'])->name('onts.update-pppoe-settings');
+            Route::post('onts/bulk-destroy', [OntController::class, 'bulkDestroy'])->name('onts.bulk-destroy');
+            Route::resource('onts', OntController::class)->except(['create', 'edit']);
+            Route::post('onts/{ont}/update', [OntController::class, 'update'])->name('onts.update.post');
+            Route::post('onts/{ont}/delete', [OntController::class, 'destroy'])->name('onts.destroy.post');
+        });
+        Route::middleware(['permission:menu_network_find_onu'])->get('find-onu', [OntController::class, 'findOnu'])->name('find-onu.index');
+    });
+
+    // Helper PPPoE & Hotspot Credential Generator/Checker (dibutuhkan modul Pelanggan, Aktivasi, maupun Jaringan)
+    Route::middleware(['company_module:customers|network|network_data|vouchers', 'permission:menu_network_ont|menu_customers_installed|menu_customers_activation|menu_customers_booking|menu_vouchers'])->group(function () {
+        Route::get('onts/generate-pppoe', [OntController::class, 'generatePppoe'])->name('onts.generate-pppoe');
+        Route::get('onts/check-pppoe-user', [OntController::class, 'checkPppoeUser'])->name('onts.check-pppoe-user');
+        Route::get('onts/check-hotspot-user', [OntController::class, 'checkHotspotUser'])->name('onts.check-hotspot-user');
+    });
+
+    // Smart GIS, Topologi & Rollout ODC/ODP (Khusus Modul network)
+    Route::middleware(['company_module:network'])->group(function () {
         // Smart GIS Network & Customer Map with Routing
         Route::middleware(['permission:menu_network_map|menu_customers_booking|menu_customers_survey'])->group(function () {
             Route::get('network-map', [\App\Http\Controllers\NetworkMapController::class, 'index'])->name('network-map.index');
@@ -343,25 +381,6 @@ Route::middleware(['auth'])->group(function () {
         Route::middleware(['permission:menu_network_topology'])->group(function () {
             Route::get('network-topology', [NetworkTopologyController::class, 'index'])->name('network-topology.index');
         });
-
-        Route::middleware(['permission:menu_network_odc'])->group(function () {
-            Route::get('odcs/create', fn () => redirect()->route('odcs.index', ['create' => 1]))->name('odcs.create');
-            Route::post('odcs/bulk-destroy', [OdcController::class, 'bulkDestroy'])->name('odcs.bulk-destroy');
-            Route::resource('odcs', OdcController::class)->except(['create', 'edit']);
-            Route::post('odcs/{odc}/update', [OdcController::class, 'update'])->name('odcs.update.post');
-            Route::post('odcs/{odc}/delete', [OdcController::class, 'destroy'])->name('odcs.destroy.post');
-        });
-
-        Route::middleware(['permission:menu_network_odp|menu_network_map|menu_network_capacity|menu_customers_survey'])->group(function () {
-            Route::get('odps/create', fn () => redirect()->route('odps.index', ['create' => 1]))->name('odps.create');
-            Route::post('odps/bulk-destroy', [OdpController::class, 'bulkDestroy'])->name('odps.bulk-destroy');
-            Route::resource('odps', OdpController::class)->except(['create', 'edit']);
-            Route::post('odps/{odp}/update', [OdpController::class, 'update'])->name('odps.update.post');
-            Route::post('odps/{odp}/delete', [OdpController::class, 'destroy'])->name('odps.destroy.post');
-        });
-
-        // Monitoring Kapasitas ODC & ODP
-        Route::middleware(['permission:menu_network_capacity|menu_network_odc|menu_network_odp|menu_customers_booking'])->get('network/capacity-monitoring', [\App\Http\Controllers\CapacityMonitoringController::class, 'index'])->name('network.capacity-monitoring');
 
         // Rollout & Penugasan Pembangunan ODC & ODP
         Route::middleware(['permission:menu_infrastructure_work_orders|menu_network_odc|menu_network_odp'])->prefix('infrastructure/work-orders')->name('infrastructure.work-orders.')->group(function () {
@@ -393,18 +412,6 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/operational/rollout-progress', [\App\Http\Controllers\RolloutProgressController::class, 'index'])->name('operational.rollout-progress.index');
             Route::post('/operational/rollout-progress/send-wa', [\App\Http\Controllers\RolloutProgressController::class, 'sendWa'])->name('operational.rollout-progress.send-wa');
         });
-
-        Route::middleware(['permission:menu_network_ont|menu_customers_installed|menu_customers_activation'])->group(function () {
-            Route::get('onts/generate-pppoe', [OntController::class, 'generatePppoe'])->name('onts.generate-pppoe');
-            Route::get('onts/check-pppoe-user', [OntController::class, 'checkPppoeUser'])->name('onts.check-pppoe-user');
-            Route::get('onts/check-hotspot-user', [OntController::class, 'checkHotspotUser'])->name('onts.check-hotspot-user');
-            Route::post('onts/update-pppoe-settings', [OntController::class, 'updatePppoeSettings'])->name('onts.update-pppoe-settings');
-            Route::post('onts/bulk-destroy', [OntController::class, 'bulkDestroy'])->name('onts.bulk-destroy');
-            Route::resource('onts', OntController::class)->except(['create', 'edit']);
-            Route::post('onts/{ont}/update', [OntController::class, 'update'])->name('onts.update.post');
-            Route::post('onts/{ont}/delete', [OntController::class, 'destroy'])->name('onts.destroy.post');
-        });
-        Route::middleware(['permission:menu_network_find_onu'])->get('find-onu', [OntController::class, 'findOnu'])->name('find-onu.index');
     });
 
     // ── Radar Tikor (Pemetaan Koordinat & Rute Lapangan — Independen dari FTTH OSP) ──
@@ -1083,8 +1090,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('internet-packages/{internet_package}/delete', [\App\Http\Controllers\InternetPackageController::class, 'destroy'])->name('internet-packages.destroy.post');
     });
 
-    // ── Data Router & RADIUS (Module: network) ─────────────────
-    Route::middleware(['company_module:network', 'permission:menu_routers|menu_radius_nas'])->group(function () {
+    // ── Data Router & RADIUS (Tersedia untuk seluruh ISP / Voucher / Jaringan) ──
+    Route::middleware(['company_module:network|customers|vouchers|network_data|dashboard_realtime', 'permission:menu_routers|menu_radius_nas'])->group(function () {
         Route::resource('routers', \App\Http\Controllers\RouterController::class)->except(['create', 'show', 'edit']);
         Route::post('routers/{router}/update', [\App\Http\Controllers\RouterController::class, 'update'])->name('routers.update.post');
         Route::post('routers/{router}/delete', [\App\Http\Controllers\RouterController::class, 'destroy'])->name('routers.destroy.post');

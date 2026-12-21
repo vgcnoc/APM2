@@ -943,10 +943,10 @@ const activeModalErrors = computed(() => {
 
 const FEATURE_MODULE_REQUIREMENTS = {
     material_tracking_enabled: 'materials',
-    ftth_required: 'network',
+    ftth_required: 'network|network_data',
     network_data_enabled: 'network_data',
     radar_tikor_enabled: 'radar_tikor',
-    dashboard_ftth_enabled: 'network',
+    dashboard_ftth_enabled: 'network|network_data|radar_tikor',
     dashboard_vouchers_enabled: 'vouchers',
     dashboard_tickets_enabled: 'tickets',
     dashboard_finance_enabled: 'billing',
@@ -964,11 +964,16 @@ function isFeatureLockedByModule(targetForm, featureKey) {
     const reqMods = normalizeRequiredModules(featureKey);
     if (reqMods.length === 0) return false;
     const activeMods = targetForm?.allowed_modules || [];
-    return reqMods.some((mod) => !activeMods.includes(mod));
+    return reqMods.some((modGroup) => {
+        const alternatives = String(modGroup).split('|').map((m) => m.trim()).filter(Boolean);
+        return !alternatives.some((alt) => activeMods.includes(alt));
+    });
 }
 
 function getRequiredModuleName(featureKey) {
-    return normalizeRequiredModules(featureKey).map(getModuleName).join(' & ');
+    return normalizeRequiredModules(featureKey)
+        .map((modGroup) => String(modGroup).split('|').map((m) => getModuleName(m.trim())).join(' / '))
+        .join(' & ');
 }
 
 function syncDependentFeatures(targetForm) {

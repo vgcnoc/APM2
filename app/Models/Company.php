@@ -540,8 +540,18 @@ class Company extends Model
             return "Akses perusahaan mitra ({$company->name}) sedang {$statusLabel}. Silakan hubungi Holding Pusat.";
         }
 
-        if ($module !== null && !$company->hasModule($module)) {
-            return "Akses modul '{$module}' belum diaktifkan oleh Administrator Holding untuk perusahaan Anda.";
+        if ($module !== null) {
+            $candidates = array_values(array_filter(array_map('trim', explode('|', $module))));
+            $hasAny = false;
+            foreach ($candidates as $candidate) {
+                if ($company->hasModule($candidate)) {
+                    $hasAny = true;
+                    break;
+                }
+            }
+            if (!$hasAny) {
+                return "Akses modul '{$module}' belum diaktifkan oleh Administrator Holding untuk perusahaan Anda.";
+            }
         }
 
         return null;
@@ -562,7 +572,10 @@ class Company extends Model
         if ($feature === 'material_tracking_enabled' && !$this->hasModule('materials')) {
             return false;
         }
-        if (in_array($feature, ['ftth_required', 'dashboard_ftth_enabled'], true) && !$this->hasModule('network')) {
+        if ($feature === 'ftth_required' && !$this->hasModule('network') && !$this->hasModule('network_data')) {
+            return false;
+        }
+        if ($feature === 'dashboard_ftth_enabled' && !$this->hasModule('network') && !$this->hasModule('network_data') && !$this->hasModule('radar_tikor')) {
             return false;
         }
         if ($feature === 'network_data_enabled' && !$this->hasModule('network_data')) {

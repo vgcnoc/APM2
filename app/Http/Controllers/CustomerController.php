@@ -2992,11 +2992,20 @@ class CustomerController extends Controller
             [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
         }
 
-        // 1. Antrean Menunggu Aktivasi Reguler (status installing & sudah diaudit)
+        $activeCompany = \App\Models\Company::resolveActiveCompany();
+        $psbSurveyRequired = !$activeCompany || $activeCompany->hasFeature('psb_survey_required');
+
+        // 1. Antrean Menunggu Aktivasi Reguler
+        // Jika alur wajib survey/instalasi aktif -> tunggu installing + audited; jika dimatikan -> booking/survey/installing siap langsung diaktivasi
         $waitingQuery = Customer::query()
             ->excludeTerminatedAndPencabutan()
-            ->where('status', 'installing')
-            ->where('is_audited', true)
+            ->where(function ($q) use ($psbSurveyRequired) {
+                if ($psbSurveyRequired) {
+                    $q->where('status', 'installing')->where('is_audited', true);
+                } else {
+                    $q->whereIn('status', ['booking', 'survey', 'installing']);
+                }
+            })
             ->notPureReseller();
         $applyAreaScope($waitingQuery);
         \App\Services\DataPrivacyMaskingService::applyCustomerFilter($waitingQuery, 'customers.id', null, 'activation');
@@ -3014,10 +3023,11 @@ class CustomerController extends Controller
         \App\Services\DataPrivacyMaskingService::applyCustomerFilter($historyQuery, 'customers.id', null, 'activation');
 
         // 3. Khusus Reseller Voucher (menunggu aktivasi atau riwayat aktivasi reseller)
+        $resellerStatuses = $psbSurveyRequired ? ['installing', 'active'] : ['booking', 'survey', 'installing', 'active'];
         $resellerQuery = Customer::query()
             ->excludeTerminatedAndPencabutan()
             ->where('is_reseller', true)
-            ->whereIn('status', ['installing', 'active']);
+            ->whereIn('status', $resellerStatuses);
         $applyAreaScope($resellerQuery);
         \App\Services\DataPrivacyMaskingService::applyCustomerFilter($resellerQuery, 'customers.id', null, 'activation');
 
@@ -3111,6 +3121,7 @@ class CustomerController extends Controller
                 'pasang' => \App\Models\MasterFee::getFeeNominal('Fee Pasang', 35000),
             ],
             'masterFeePasang' => fn () => \App\Models\MasterFee::getFeeNominal('Fee Pasang', 35000),
+            ...$this->buildNetworkSelectionProps($activeCompany),
         ]);
     }
 
@@ -3703,6 +3714,7 @@ class CustomerController extends Controller
                 'tax_bhp' => (float) \App\Models\Setting::forActiveCompany('tax_bhp', '0'),
                 'tax_uso' => (float) \App\Models\Setting::forActiveCompany('tax_uso', '0'),
             ],
+            ...$this->buildNetworkSelectionProps(),
         ]);
     }
 
@@ -3792,6 +3804,11 @@ class CustomerController extends Controller
             'direct_activate' => 'nullable|boolean',
             'pppoe_user' => 'nullable|string|max:120',
             'pppoe_password' => 'nullable|string|max:120',
+            'ont_id' => 'nullable|integer|exists:onts,id',
+            'ont_serial_number' => 'nullable|string|max:120',
+            'odp_id' => 'nullable|integer|exists:odps,id',
+            'port_number' => 'nullable|integer|min:1',
+            'rx_power' => 'nullable|string|max:20',
             'enable_tax' => 'nullable|boolean',
             'tax_ppn' => 'nullable|numeric|min:0|max:100',
             'tax_bhp' => 'nullable|numeric|min:0|max:100',
@@ -3953,7 +3970,23 @@ class CustomerController extends Controller
 
         $pppoeDirectUser = trim((string) ($validated['pppoe_user'] ?? ''));
         $pppoeDirectPassword = (string) ($validated['pppoe_password'] ?? '');
-        unset($validated['direct_activate'], $validated['pppoe_user'], $validated['pppoe_password']);
+        $networkInput = [
+            'ont_id' => $validated['ont_id'] ?? null,
+            'ont_serial_number' => $validated['ont_serial_number'] ?? null,
+            'odp_id' => $validated['odp_id'] ?? null,
+            'port_number' => $validated['port_number'] ?? null,
+            'rx_power' => $validated['rx_power'] ?? null,
+        ];
+        unset(
+            $validated['direct_activate'],
+            $validated['pppoe_user'],
+            $validated['pppoe_password'],
+            $validated['ont_id'],
+            $validated['ont_serial_number'],
+            $validated['odp_id'],
+            $validated['port_number'],
+            $validated['rx_power']
+        );
 
         if ($allowDirectActivate) {
             $validated['status'] = 'active';
@@ -3975,21 +4008,26 @@ class CustomerController extends Controller
         $maxRetries = 5;
         for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
             try {
-                DB::transaction(function () use ($validated, $request, $isPureReseller, $allowDirectActivate, $pppoeDirectUser, $pppoeDirectPassword, &$customer, &$resellerUser) {
+                DB::transaction(function () use ($validated, $request, $isPureReseller, $allowDirectActivate, $activeCompany, $pppoeDirectUser, $pppoeDirectPassword, $networkInput, &$customer, &$resellerUser) {
                     $customer = Customer::create($validated);
 
-                    if ($allowDirectActivate && $pppoeDirectUser !== '') {
-                        \App\Models\Ont::updateOrCreate(
-                            ['customer_id' => $customer->id],
-                            [
-                                'company_id' => $customer->company_id,
-                                'serial_number' => 'DIR-' . strtoupper(\Illuminate\Support\Str::random(8)),
+                    if ($allowDirectActivate) {
+                        $this->applyActivationPhysicalNetwork($customer, $networkInput, $activeCompany);
+                        $customer->refresh();
+                        if ($pppoeDirectUser !== '') {
+                            $dup = \App\Http\Controllers\OntController::findPppoeDuplicate($pppoeDirectUser, $customer->ont?->id, $customer->id);
+                            if ($dup) {
+                                $detail = $dup->customer ? " (digunakan pelanggan {$dup->customer->name} / {$dup->customer->customer_code})" : " (digunakan ONT SN: {$dup->serial_number})";
+                                throw \Illuminate\Validation\ValidationException::withMessages([
+                                    'pppoe_user' => "Akun Member / PPPoE '{$pppoeDirectUser}' sudah digunakan{$detail}."
+                                ]);
+                            }
+                            $this->applyOntServiceAttributes($customer, [
                                 'pppoe_user' => $pppoeDirectUser,
                                 'pppoe_password' => $pppoeDirectPassword ?: '123456',
                                 'access_mode' => 'PPPOE',
-                                'status' => 'active',
-                            ]
-                        );
+                            ], 'DIR-');
+                        }
                     }
 
                     if (!empty($validated['is_reseller']) && $validated['is_reseller']) {
@@ -5986,7 +6024,12 @@ class CustomerController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        if ($customer->status !== 'installing' || !$customer->ont) {
+        $custCompany = $customer->company_id
+            ? \App\Models\Company::findSafe($customer->company_id)
+            : (\App\Models\Company::resolveActiveCompany() ?: \App\Models\Company::holding());
+        $ftthRequired = !$custCompany || $custCompany->hasFeature('ftth_required');
+
+        if ($customer->status !== 'installing' || ($ftthRequired && !$customer->ont)) {
             return redirect()->back()->withErrors(['error' => 'Pelanggan belum memiliki perangkat ONT terpasang atau status bukan dalam proses instalasi.']);
         }
 
@@ -6067,7 +6110,17 @@ class CustomerController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk melakukan aktivasi.');
         }
 
-        if ($customer->status !== 'installing' || !$customer->is_audited) {
+        $custCompany = $customer->company_id
+            ? \App\Models\Company::findSafe($customer->company_id)
+            : (\App\Models\Company::resolveActiveCompany() ?: \App\Models\Company::holding());
+        $psbSurveyRequired = !$custCompany || $custCompany->hasFeature('psb_survey_required');
+        $getCustSetting = fn (string $k, $def = null) => $custCompany ? $custCompany->getSetting($k, $def) : \App\Models\Setting::get($k, $def);
+
+        $isEligibleForActivation = $psbSurveyRequired
+            ? ($customer->status === 'installing' && $customer->is_audited)
+            : in_array($customer->status, ['booking', 'survey', 'installing'], true);
+
+        if (!$isEligibleForActivation) {
             return redirect()->back()->withErrors(['error' => 'Pelanggan belum memenuhi syarat untuk aktivasi.']);
         }
 
@@ -6081,10 +6134,13 @@ class CustomerController extends Controller
             'direct_activate' => 'nullable|boolean',
             'pppoe_user' => 'nullable|string|max:120',
             'pppoe_password' => 'nullable|string|max:120',
+            'ont_id' => 'nullable|integer|exists:onts,id',
+            'ont_serial_number' => 'nullable|string|max:120',
+            'odp_id' => 'nullable|integer|exists:odps,id',
+            'port_number' => 'nullable|integer|min:1',
+            'rx_power' => 'nullable|string|max:30',
             'wifi_ssid' => 'nullable|string|max:100',
             'wifi_password' => 'nullable|string|max:100',
-            'pppoe_user' => 'nullable|string',
-            'pppoe_password' => 'nullable|string',
             'vlan_mode' => 'nullable|string',
             'vlan_id' => 'nullable|string',
             'access_mode' => 'nullable|string',
@@ -6105,13 +6161,7 @@ class CustomerController extends Controller
             'psb_notes' => 'nullable|string',
         ]);
 
-        $custCompany = $customer->company_id
-            ? \App\Models\Company::findSafe($customer->company_id)
-            : (\App\Models\Company::resolveActiveCompany() ?: \App\Models\Company::holding());
-        $ftthRequired = !$custCompany || $custCompany->hasFeature('ftth_required');
-        $getCustSetting = fn (string $k, $def = null) => $custCompany ? $custCompany->getSetting($k, $def) : \App\Models\Setting::get($k, $def);
-
-        if ($customer->status === 'installing' && $customer->is_audited && ($customer->ont || !$ftthRequired)) {
+        if ($isEligibleForActivation) {
             DB::transaction(function () use ($customer, $validated, $request, $custCompany, $getCustSetting) {
                 $isResellerVoucher = !empty($customer->is_reseller) && (empty($customer->package_id) || (float)($customer->base_amount ?? 0) <= 0);
 
@@ -6158,6 +6208,7 @@ class CustomerController extends Controller
 
                 $customerUpdates = [
                     'status' => 'active',
+                    'is_audited' => true,
                     'activation_date' => $validated['activation_date'],
                     'billing_type' => $billingType,
                     'billing_cycle' => $billingCycle,
@@ -6176,6 +6227,11 @@ class CustomerController extends Controller
                 }
 
                 $customer->update($customerUpdates);
+
+                // Sinkronisasi perangkat fisik ONT, ODP, Port ODP, & Redaman terlebih dahulu
+                // agar resolvePppoeVlanId/resolveHotspotVlanId dapat membaca topologi ODP->ODC->OLT terbaru.
+                $this->applyActivationPhysicalNetwork($customer, $validated, $custCompany);
+                $customer->refresh();
 
                 $accessMode = $validated['access_mode'] ?? 'PPPOE';
                 $isHotspot = in_array(strtoupper($accessMode), ['HOTSPOT', 'HOTSPOT/MEMBER', 'MEMBER']);
@@ -6233,45 +6289,22 @@ class CustomerController extends Controller
                     $vlanId = $customer->ont->resolvePppoeVlanId();
                 }
 
-                if ($customer->ont) {
-                    $customer->ont->update([
-                        'wifi_ssid' => $validated['wifi_ssid'] ?? $customer->ont->wifi_ssid,
-                        'wifi_password' => $validated['wifi_password'] ?? $customer->ont->wifi_password,
-                        'pppoe_user' => $pppoeUser,
-                        'pppoe_password' => $pppoePassword,
-                        'vlan_mode' => $validated['vlan_mode'] ?? $customer->ont->vlan_mode,
-                        'vlan_id' => $vlanId,
-                        'access_mode' => $accessMode,
-                        'free_hotspot' => $isFreeHotspot,
-                        'hotspot_user' => $hotspotUser,
-                        'hotspot_password' => $hotspotPassword,
-                        'hotspot_vlan_id' => $hotspotVlan,
-                        'ip_login' => $validated['ip_login'] ?? $customer->ont->ip_login,
-                        'login_user' => $validated['login_user'] ?? $customer->ont->login_user,
-                        'login_password' => $validated['login_password'] ?? $customer->ont->login_password,
-                    ]);
-                } elseif (!empty($pppoeUser) || !empty($hotspotUser) || !empty($validated['wifi_ssid'])) {
-                    \App\Models\Ont::create([
-                        'company_id' => $customer->company_id,
-                        'customer_id' => $customer->id,
-                        'serial_number' => 'ACT-' . strtoupper(\Illuminate\Support\Str::random(8)),
-                        'wifi_ssid' => $validated['wifi_ssid'] ?? null,
-                        'wifi_password' => $validated['wifi_password'] ?? null,
-                        'pppoe_user' => $pppoeUser,
-                        'pppoe_password' => $pppoePassword,
-                        'vlan_mode' => $validated['vlan_mode'] ?? null,
-                        'vlan_id' => $vlanId,
-                        'access_mode' => $accessMode,
-                        'free_hotspot' => $isFreeHotspot,
-                        'hotspot_user' => $hotspotUser,
-                        'hotspot_password' => $hotspotPassword,
-                        'hotspot_vlan_id' => $hotspotVlan,
-                        'ip_login' => $validated['ip_login'] ?? null,
-                        'login_user' => $validated['login_user'] ?? null,
-                        'login_password' => $validated['login_password'] ?? null,
-                        'status' => 'active',
-                    ]);
-                }
+                $this->applyOntServiceAttributes($customer, [
+                    'wifi_ssid' => $validated['wifi_ssid'] ?? null,
+                    'wifi_password' => $validated['wifi_password'] ?? null,
+                    'pppoe_user' => $pppoeUser,
+                    'pppoe_password' => $pppoePassword,
+                    'vlan_mode' => $validated['vlan_mode'] ?? null,
+                    'vlan_id' => $vlanId,
+                    'access_mode' => $accessMode,
+                    'free_hotspot' => $isFreeHotspot,
+                    'hotspot_user' => $hotspotUser,
+                    'hotspot_password' => $hotspotPassword,
+                    'hotspot_vlan_id' => $hotspotVlan,
+                    'ip_login' => $validated['ip_login'] ?? null,
+                    'login_user' => $validated['login_user'] ?? null,
+                    'login_password' => $validated['login_password'] ?? null,
+                ], 'ACT-');
 
                 if (isset($validated['wifi_ssid']) || isset($validated['wifi_password'])) {
                     $customer->update(array_filter([
@@ -6645,6 +6678,248 @@ class CustomerController extends Controller
             return redirect()->back()->with('success', $successMsg);
         }
         return redirect()->back()->with('error', 'Pelanggan belum siap diaktivasi.');
+    }
+
+    /**
+     * Siapkan props daftar ODP, ONT gudang, dan konfigurasi alur jaringan untuk form registrasi & aktivasi.
+     */
+    private function buildNetworkSelectionProps(?\App\Models\Company $activeCompany = null): array
+    {
+        $activeCompany = $activeCompany ?? \App\Models\Company::resolveActiveCompany();
+        $hasNetworkModule = !$activeCompany
+            || $activeCompany->is_holding
+            || $activeCompany->hasModule('network')
+            || $activeCompany->hasModule('network_data')
+            || $activeCompany->hasModule('radar_tikor');
+
+        $networkConfig = [
+            'has_network_module' => $hasNetworkModule,
+            'ftth_required' => !$activeCompany || $activeCompany->hasFeature('ftth_required'),
+            'psb_survey_required' => !$activeCompany || $activeCompany->hasFeature('psb_survey_required'),
+            'network_data_enabled' => !$activeCompany || $activeCompany->hasFeature('network_data_enabled'),
+        ];
+
+        $availableOdps = [];
+        $availableOnts = [];
+
+        if ($hasNetworkModule) {
+            if (\Illuminate\Support\Facades\Schema::hasTable('odps')) {
+                $odpRows = \App\Models\Odp::whereIn('status', ['active', 'full'])
+                    ->with([
+                        'area:id,name',
+                        'onts:id,odp_id,customer_id,port_number,status',
+                        'onts.customer:id,name,customer_code',
+                        'ports:id,odp_id,port_number,status',
+                    ])
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'area_id', 'total_ports', 'used_ports', 'latitude', 'longitude']);
+
+                $odpRows->each(function ($odp) {
+                    $odp->setAppends([]);
+                    $odp->onts->each(function ($ont) {
+                        $ont->setAppends([]);
+                        $ont->customer?->setAppends([]);
+                    });
+                });
+                $availableOdps = $odpRows->values()->all();
+            }
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('onts')) {
+                $availableOnts = Ont::availableForAssignment()
+                    ->get(['id', 'ont_id', 'serial_number', 'brand', 'model', 'status', 'area_id'])
+                    ->values()
+                    ->all();
+            }
+        }
+
+        return [
+            'networkConfig' => $networkConfig,
+            'availableOdps' => $availableOdps,
+            'availableOnts' => $availableOnts,
+        ];
+    }
+
+    /**
+     * Validasi dan tautkan perangkat fisik ONT, ODP, Port ODP, & Redaman saat aktivasi layanan atau aktivasi langsung.
+     */
+    private function applyActivationPhysicalNetwork(Customer $customer, array $input, ?\App\Models\Company $custCompany): ?Ont
+    {
+        $ftthRequired = !$custCompany || $custCompany->hasFeature('ftth_required');
+        $isResellerVoucher = !empty($customer->is_reseller) && (empty($customer->package_id) || (float) ($customer->base_amount ?? 0) <= 0);
+
+        $ontId = !empty($input['ont_id']) ? (int) $input['ont_id'] : null;
+        $serialNumber = isset($input['ont_serial_number']) ? trim((string) $input['ont_serial_number']) : '';
+        $odpId = !empty($input['odp_id']) ? (int) $input['odp_id'] : null;
+        $portNumber = !empty($input['port_number']) ? (int) $input['port_number'] : null;
+        $rxPower = (isset($input['rx_power']) && trim((string) $input['rx_power']) !== '')
+            ? number_format(\App\Services\DataMigrationService::parseRxPower($input['rx_power']), 2, '.', '')
+            : null;
+
+        if ($odpId && !$portNumber) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'port_number' => 'Port ODP wajib dipilih ketika ODP dipilih.',
+            ]);
+        }
+
+        $existingOnt = $customer->ont ?: $customer->onts()->orderBy('id')->lockForUpdate()->first();
+        $effectiveOdpId = $odpId ?: $existingOnt?->odp_id;
+        $effectivePortNumber = $portNumber ?: ($odpId ? null : $existingOnt?->port_number);
+
+        if ($ftthRequired && !$isResellerVoucher && (!$effectiveOdpId || !$effectivePortNumber)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                !$effectiveOdpId ? 'odp_id' : 'port_number' => !$effectiveOdpId
+                    ? 'ODP wajib dipilih karena fitur Wajib Data Jaringan FTTH aktif pada perusahaan ini.'
+                    : 'Port ODP wajib dipilih karena fitur Wajib Data Jaringan FTTH aktif pada perusahaan ini.',
+            ]);
+        }
+
+        // Jika memilih unit ONT dari stok gudang
+        if ($ontId && (!$existingOnt || (int) $existingOnt->id !== $ontId)) {
+            $pickedOnt = Ont::whereKey($ontId)->lockForUpdate()->first();
+            if (!$pickedOnt || (!is_null($pickedOnt->customer_id) && (int) $pickedOnt->customer_id !== (int) $customer->id)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'ont_id' => 'Perangkat ONT yang dipilih tidak tersedia atau sudah terpasang pada pelanggan lain.',
+                ]);
+            }
+
+            if ($existingOnt && (int) $existingOnt->id !== (int) $pickedOnt->id) {
+                $existingOnt->update([
+                    'customer_id' => null,
+                    'odp_id' => null,
+                    'port_number' => null,
+                    'odp_port_id' => null,
+                    'status' => 'Sudah Set',
+                ]);
+            }
+
+            $pickedOnt->update([
+                'company_id' => $pickedOnt->company_id ?: $customer->company_id,
+                'customer_id' => $customer->id,
+                'status' => 'active',
+            ]);
+            $customer->setRelation('ont', $pickedOnt->fresh());
+            $existingOnt = $customer->ont;
+        } elseif ($serialNumber !== '') {
+            $dupSn = Ont::where('serial_number', $serialNumber)
+                ->whereNotNull('customer_id')
+                ->where('customer_id', '!=', $customer->id)
+                ->exists();
+            if ($dupSn) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'ont_serial_number' => "Serial Number ONT '{$serialNumber}' sudah digunakan pelanggan lain.",
+                ]);
+            }
+        }
+
+        if ($odpId && $portNumber) {
+            $syncPayload = [
+                'odp_id' => $odpId,
+                'port_number' => $portNumber,
+            ];
+            if ($rxPower !== null) {
+                $syncPayload['rx_power'] = $rxPower;
+                $syncPayload['initial_rx_power'] = $existingOnt?->initial_rx_power ?? $rxPower;
+            }
+            if ($serialNumber !== '') {
+                $syncPayload['serial_number'] = $serialNumber;
+            }
+            $syncedOnt = app(\App\Services\SurveyNetworkService::class)->syncInstallation($customer, $syncPayload);
+            $customer->setRelation('ont', $syncedOnt);
+            return $syncedOnt;
+        }
+
+        if ($existingOnt) {
+            $updates = [];
+            if ($serialNumber !== '' && $serialNumber !== $existingOnt->serial_number) {
+                $updates['serial_number'] = $serialNumber;
+            }
+            if ($rxPower !== null) {
+                $updates['rx_power'] = $rxPower;
+                if (empty($existingOnt->initial_rx_power)) {
+                    $updates['initial_rx_power'] = $rxPower;
+                }
+            }
+            if (!empty($updates)) {
+                $existingOnt->update($updates);
+            }
+            return $existingOnt;
+        }
+
+        if ($serialNumber !== '' || $rxPower !== null) {
+            $createdOnt = Ont::create([
+                'company_id' => $customer->company_id,
+                'customer_id' => $customer->id,
+                'area_id' => $customer->area_id,
+                'serial_number' => $serialNumber !== '' ? $serialNumber : ('SN-' . strtoupper(\Illuminate\Support\Str::random(8))),
+                'rx_power' => $rxPower,
+                'initial_rx_power' => $rxPower,
+                'status' => 'active',
+            ]);
+            $customer->setRelation('ont', $createdOnt);
+            return $createdOnt;
+        }
+
+        return null;
+    }
+
+    /**
+     * Terapkan kredensial & parameter layanan (PPPoE/Hotspot/WiFi/VLAN) pada ONT pelanggan.
+     */
+    private function applyOntServiceAttributes(Customer $customer, array $attrs, string $fallbackSnPrefix = 'ACT-'): ?Ont
+    {
+        $ont = $customer->ont;
+        $hasAnyServiceInput = !empty($attrs['pppoe_user'])
+            || !empty($attrs['hotspot_user'])
+            || !empty($attrs['wifi_ssid'])
+            || !empty($attrs['vlan_id']);
+
+        if ($ont) {
+            $ont->update([
+                'wifi_ssid' => $attrs['wifi_ssid'] ?? $ont->wifi_ssid,
+                'wifi_password' => $attrs['wifi_password'] ?? $ont->wifi_password,
+                'pppoe_user' => $attrs['pppoe_user'] ?? $ont->pppoe_user,
+                'pppoe_password' => $attrs['pppoe_password'] ?? $ont->pppoe_password,
+                'vlan_mode' => $attrs['vlan_mode'] ?? $ont->vlan_mode,
+                'vlan_id' => $attrs['vlan_id'] ?? $ont->vlan_id,
+                'access_mode' => $attrs['access_mode'] ?? $ont->access_mode,
+                'free_hotspot' => $attrs['free_hotspot'] ?? $ont->free_hotspot,
+                'hotspot_user' => $attrs['hotspot_user'] ?? $ont->hotspot_user,
+                'hotspot_password' => $attrs['hotspot_password'] ?? $ont->hotspot_password,
+                'hotspot_vlan_id' => $attrs['hotspot_vlan_id'] ?? $ont->hotspot_vlan_id,
+                'ip_login' => $attrs['ip_login'] ?? $ont->ip_login,
+                'login_user' => $attrs['login_user'] ?? $ont->login_user,
+                'login_password' => $attrs['login_password'] ?? $ont->login_password,
+            ]);
+            return $ont;
+        }
+
+        if ($hasAnyServiceInput) {
+            $created = Ont::create([
+                'company_id' => $customer->company_id,
+                'customer_id' => $customer->id,
+                'area_id' => $customer->area_id,
+                'serial_number' => $fallbackSnPrefix . strtoupper(\Illuminate\Support\Str::random(8)),
+                'wifi_ssid' => $attrs['wifi_ssid'] ?? null,
+                'wifi_password' => $attrs['wifi_password'] ?? null,
+                'pppoe_user' => $attrs['pppoe_user'] ?? null,
+                'pppoe_password' => $attrs['pppoe_password'] ?? null,
+                'vlan_mode' => $attrs['vlan_mode'] ?? null,
+                'vlan_id' => $attrs['vlan_id'] ?? null,
+                'access_mode' => $attrs['access_mode'] ?? 'PPPOE',
+                'free_hotspot' => !empty($attrs['free_hotspot']),
+                'hotspot_user' => $attrs['hotspot_user'] ?? null,
+                'hotspot_password' => $attrs['hotspot_password'] ?? null,
+                'hotspot_vlan_id' => $attrs['hotspot_vlan_id'] ?? null,
+                'ip_login' => $attrs['ip_login'] ?? null,
+                'login_user' => $attrs['login_user'] ?? null,
+                'login_password' => $attrs['login_password'] ?? null,
+                'status' => 'active',
+            ]);
+            $customer->setRelation('ont', $created);
+            return $created;
+        }
+
+        return null;
     }
 
     private function authorizeCustomerMutation(Request $request, Customer $customer, array $permissions, string $scopeModule = 'customers_all'): void

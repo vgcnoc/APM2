@@ -753,14 +753,99 @@
                                     </div>
                                 </label>
                             </div>
-                            <div v-if="form.direct_activate" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Username PPPoE / Hotspot (Opsional)</label>
-                                    <input v-model="form.pppoe_user" type="text" placeholder="Contoh: budi@net" class="w-full px-3 py-2 bg-white border border-sky-200 rounded-lg text-xs" />
+                            <div v-if="form.direct_activate" class="space-y-3 pt-1">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Username PPPoE / Hotspot (Opsional)</label>
+                                        <input v-model="form.pppoe_user" type="text" placeholder="Contoh: budi@net" class="w-full px-3 py-2 bg-white border border-sky-200 rounded-lg text-xs" />
+                                        <p v-if="form.errors.pppoe_user" class="mt-1 text-[11px] font-semibold text-rose-600">{{ form.errors.pppoe_user }}</p>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Password PPPoE / Hotspot (Opsional)</label>
+                                        <input v-model="form.pppoe_password" type="text" placeholder="Default: 123456 jika dikosongkan" class="w-full px-3 py-2 bg-white border border-sky-200 rounded-lg text-xs" />
+                                    </div>
                                 </div>
-                                <div>
-                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Password PPPoE / Hotspot (Opsional)</label>
-                                    <input v-model="form.pppoe_password" type="text" placeholder="Default: 123456 jika dikosongkan" class="w-full px-3 py-2 bg-white border border-sky-200 rounded-lg text-xs" />
+
+                                <div v-if="showDirectNetworkFields" class="p-3 bg-white/90 rounded-xl border border-sky-200 space-y-2.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[11px] font-extrabold text-sky-900">📡 Data Jaringan (ONT, ODP &amp; Port ODP)</span>
+                                        <span
+                                            class="text-[10px] font-bold px-2 py-0.5 rounded-full border"
+                                            :class="props.networkConfig?.ftth_required ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-sky-50 text-sky-700 border-sky-200'"
+                                        >
+                                            {{ props.networkConfig?.ftth_required ? 'Wajib FTTH' : 'Opsional' }}
+                                        </span>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-700 mb-1">
+                                                Pilih ODP <span v-if="props.networkConfig?.ftth_required" class="text-rose-500">*</span>
+                                            </label>
+                                            <select
+                                                v-model="form.odp_id"
+                                                :required="Boolean(form.direct_activate && props.networkConfig?.ftth_required)"
+                                                class="w-full px-3 py-2 bg-white border border-sky-200 rounded-lg text-xs"
+                                            >
+                                                <option value="">-- Pilih ODP --</option>
+                                                <option
+                                                    v-for="odp in directFilteredOdps"
+                                                    :key="'dir-odp-' + odp.id"
+                                                    :value="String(odp.id)"
+                                                    :disabled="(odp.total_ports - odp.used_ports) <= 0"
+                                                >
+                                                    {{ odp.name }} ({{ Math.max(0, (odp.total_ports || 0) - (odp.used_ports || 0)) }}/{{ odp.total_ports || 0 }} kosong)
+                                                </option>
+                                            </select>
+                                            <p v-if="form.errors.odp_id" class="mt-1 text-[11px] font-semibold text-rose-600">{{ form.errors.odp_id }}</p>
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-700 mb-1">
+                                                Port ODP <span v-if="props.networkConfig?.ftth_required" class="text-rose-500">*</span>
+                                            </label>
+                                            <select
+                                                v-model="form.port_number"
+                                                :disabled="!form.odp_id"
+                                                :required="Boolean(form.direct_activate && (props.networkConfig?.ftth_required || form.odp_id))"
+                                                class="w-full px-3 py-2 bg-white border border-sky-200 rounded-lg text-xs disabled:bg-gray-100"
+                                            >
+                                                <option value="">-- Pilih Port --</option>
+                                                <option
+                                                    v-for="p in Number(selectedDirectOdp?.total_ports || 0)"
+                                                    :key="'dir-port-' + p"
+                                                    :value="String(p)"
+                                                    :disabled="isDirectPortUsed(selectedDirectOdp, p)"
+                                                >
+                                                    Port {{ p }} {{ getDirectPortStatus(selectedDirectOdp, p) }}
+                                                </option>
+                                            </select>
+                                            <p v-if="form.errors.port_number" class="mt-1 text-[11px] font-semibold text-rose-600">{{ form.errors.port_number }}</p>
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-700 mb-1">Stok ONT Gudang (Opsional)</label>
+                                            <select v-model="form.ont_id" class="w-full px-3 py-2 bg-white border border-sky-200 rounded-lg text-xs">
+                                                <option value="">-- Buat Otomatis / Input SN Manual --</option>
+                                                <option v-for="ontOpt in directFilteredOnts" :key="'dir-ont-' + ontOpt.id" :value="String(ontOpt.id)">
+                                                    {{ ontOpt.brand || 'ONT' }} {{ ontOpt.model || '' }} - SN: {{ ontOpt.serial_number }}
+                                                </option>
+                                            </select>
+                                            <p v-if="form.errors.ont_id" class="mt-1 text-[11px] font-semibold text-rose-600">{{ form.errors.ont_id }}</p>
+                                        </div>
+
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <div>
+                                                <label class="block text-[11px] font-bold text-slate-700 mb-1">SN ONT</label>
+                                                <input v-model="form.ont_serial_number" type="text" placeholder="Opsional SN" class="w-full px-2.5 py-2 bg-white border border-sky-200 rounded-lg text-xs font-mono" />
+                                                <p v-if="form.errors.ont_serial_number" class="mt-1 text-[10px] font-semibold text-rose-600">{{ form.errors.ont_serial_number }}</p>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[11px] font-bold text-slate-700 mb-1">Redaman (dBm)</label>
+                                                <input v-model="form.rx_power" type="text" placeholder="-18.50" class="w-full px-2.5 py-2 bg-white border border-sky-200 rounded-lg text-xs font-mono" />
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -923,6 +1008,18 @@ const props = defineProps({
     taxSettings: {
         type: Object,
         default: () => ({}),
+    },
+    availableOdps: {
+        type: Array,
+        default: () => [],
+    },
+    availableOnts: {
+        type: Array,
+        default: () => [],
+    },
+    networkConfig: {
+        type: Object,
+        default: () => ({ has_network_module: true, ftth_required: true, psb_survey_required: true, network_data_enabled: true }),
     },
 });
 
@@ -1430,6 +1527,84 @@ const form = useForm({
     direct_activate: !props.affiliatePortal && page.props?.current_company?.is_holding === false && page.props?.current_company?.features?.psb_survey_required === false,
     pppoe_user: '',
     pppoe_password: '',
+    ont_id: '',
+    ont_serial_number: '',
+    odp_id: '',
+    port_number: '',
+    rx_power: '',
+});
+
+const showDirectNetworkFields = computed(() => {
+    return Boolean(props.networkConfig?.has_network_module || props.networkConfig?.ftth_required);
+});
+
+const directFilteredOdps = computed(() => {
+    const allOdps = props.availableOdps || [];
+    const areaName = String(form.area || '').trim().toLowerCase();
+    if (!areaName || areaName === 'new') return allOdps;
+    const matched = allOdps.filter((odp) => String(odp.area?.name || '').trim().toLowerCase() === areaName);
+    return matched.length > 0 ? matched : allOdps;
+});
+
+const selectedDirectOdp = computed(() => {
+    if (!form.odp_id) return null;
+    return (props.availableOdps || []).find((o) => String(o.id) === String(form.odp_id)) || null;
+});
+
+const directFilteredOnts = computed(() => {
+    const allOnts = props.availableOnts || [];
+    const areaName = String(form.area || '').trim().toLowerCase();
+    if (!areaName || areaName === 'new') return allOnts;
+    const matchedArea = (props.area_coverage || []).find((a) => String(a.name || '').trim().toLowerCase() === areaName);
+    if (!matchedArea?.id) return allOnts;
+    return allOnts.filter((o) => !o.area_id || String(o.area_id) === String(matchedArea.id));
+});
+
+const isDirectPortUsed = (odp, portNumber) => {
+    if (!odp) return false;
+    const inventoryStatuses = ['in_stock', 'damaged', 'maintenance', 'returned'];
+    if (Array.isArray(odp.onts) && odp.onts.some((ont) => Number(ont.port_number) === Number(portNumber) && !inventoryStatuses.includes(ont.status))) {
+        return true;
+    }
+    if (Array.isArray(odp.ports)) {
+        const port = odp.ports.find((p) => Number(p.port_number) === Number(portNumber));
+        if (port && ['fault', 'stop'].includes(port.status)) return true;
+    }
+    return false;
+};
+
+const getDirectPortStatus = (odp, portNumber) => {
+    if (!odp) return '';
+    if (Array.isArray(odp.onts)) {
+        const ont = odp.onts.find((o) => Number(o.port_number) === Number(portNumber));
+        if (ont) {
+            return ont.customer ? `(Terpakai - ${ont.customer.name || ont.customer.customer_code})` : '(Terpakai)';
+        }
+    }
+    if (Array.isArray(odp.ports)) {
+        const port = odp.ports.find((p) => Number(p.port_number) === Number(portNumber));
+        if (port) {
+            if (port.status === 'fault') return '(Rusak)';
+            if (port.status === 'stop') return '(Stop)';
+            if (port.status === 'reserved') return '(Reservasi Survey)';
+        }
+    }
+    return '(Tersedia)';
+};
+
+watch(() => form.odp_id, () => {
+    const maxPort = Number(selectedDirectOdp.value?.total_ports || 0);
+    if (!form.odp_id || Number(form.port_number || 0) > maxPort || isDirectPortUsed(selectedDirectOdp.value, form.port_number)) {
+        form.port_number = '';
+    }
+});
+
+watch(() => form.ont_id, (newId) => {
+    if (!newId) return;
+    const found = (props.availableOnts || []).find((o) => String(o.id) === String(newId));
+    if (found?.serial_number) {
+        form.ont_serial_number = found.serial_number;
+    }
 });
 
 const ppnPercent = computed(() => {
@@ -1694,11 +1869,12 @@ function submit() {
             // Sukses diarahkan oleh controller
         },
         onError: (errors) => {
-            if (errors.email) {
+            const firstErr = errors.email || errors.odp_id || errors.port_number || errors.ont_id || errors.ont_serial_number || errors.pppoe_user;
+            if (firstErr) {
                 Swal.fire({
                     icon: 'error',
-                    title: 'Email Sudah Terdaftar',
-                    text: errors.email,
+                    title: errors.email ? 'Email Sudah Terdaftar' : 'Periksa Kembali Isian Data',
+                    text: firstErr,
                 });
             }
         }
