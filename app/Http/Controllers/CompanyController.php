@@ -15,8 +15,7 @@ class CompanyController extends Controller
 {
     /**
      * Resolusi konteks akses manajemen mitra:
-     * - Super Admin Holding: akses penuh ke seluruh perusahaan mitra
-     * - Admin Mitra (non-holding): akses self-service khusus profil & pengaturan perusahaan sendiri
+     * - Khusus Super Admin Holding Pusat (Mitra tidak boleh mengakses menu Manajemen Mitra).
      */
     protected function resolveManagementContext(?User $user): array
     {
@@ -24,25 +23,17 @@ class CompanyController extends Controller
             return ['allowed' => false, 'is_holding_super_admin' => false, 'company_id' => null];
         }
 
-        if (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
+        $homeCompanyId = (int) ($user->company_id ?: 1);
+        $homeCompany = Company::findSafe($homeCompanyId);
+        $isHomeHolding = $homeCompanyId === 1 || ($homeCompany && $homeCompany->is_holding);
+
+        $isSuperAdmin = method_exists($user, 'isSuperAdmin')
+            ? $user->isSuperAdmin()
+            : (in_array(strtolower((string) ($user->role ?? '')), ['super admin', 'superadmin', 'super-admin'], true)
+                || ($isHomeHolding && ($user->role === 'admin' || (method_exists($user, 'hasRole') && $user->hasRole('admin')))));
+
+        if ($isHomeHolding && $isSuperAdmin) {
             return ['allowed' => true, 'is_holding_super_admin' => true, 'company_id' => null];
-        }
-
-        if ($user->company_id) {
-            $company = Company::findSafe((int) $user->company_id);
-            $isMitraManager = $user->role === 'admin'
-                || (method_exists($user, 'isAdmin') && $user->isAdmin())
-                || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin']))
-                || $user->can('menu_company_profile')
-                || $user->can('menu_settings_roles');
-
-            if ($company && !$company->is_holding && $isMitraManager) {
-                return [
-                    'allowed' => true,
-                    'is_holding_super_admin' => false,
-                    'company_id' => (int) $company->id,
-                ];
-            }
         }
 
         return ['allowed' => false, 'is_holding_super_admin' => false, 'company_id' => null];

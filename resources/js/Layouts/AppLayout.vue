@@ -1641,17 +1641,16 @@ const isChildVisible = (c) => {
     if (c.module && !isSuperAdmin && !isModuleAllowed(c.module)) return false;
     if (c.feature && !isFeatureAllowed(c.feature)) return false;
 
-    if (c.href === '/settings/companies') {
-        if (!isSuperAdmin) {
-            const isMitraNonHolding = page.props?.current_company && !page.props.current_company.is_holding;
-            if (!isMitraNonHolding || (!isAdminUser && !hasPermission(['menu_company_profile', 'menu_settings_roles']))) {
-                return false;
-            }
-        }
+    // Menu khusus Super Admin Holding Pusat (tidak tampil pada akun Admin/karyawan Mitra)
+    if ([
+        '/settings/companies',
+        '/settings/roles',
+        '/settings/data-migration',
+        '/settings/data-masking',
+        '/settings/api',
+    ].includes(c.href) && !isSuperAdmin) {
+        return false;
     }
-
-    // API & Privasi Holding hanya untuk Super Admin Holding asli; Data Migration Center boleh diakses Mitra jika modul `data_migration` aktif
-    if (['/settings/data-masking', '/settings/api'].includes(c.href) && !isSuperAdmin) return false;
     if (isPathHiddenByMasking(c.href)) return false;
     // Menu Progress Rollout ODC & ODP khusus manajemen / infrastruktur / NOC / maintenance, tidak tampil di akun teknisi tim serbu (tetap tampil untuk Admin / Super Admin)
     const isTeknisiSerbu = !isAdminUser && (
@@ -1689,13 +1688,7 @@ const filteredMenuItems = computed(() => {
                 let isAllowed = false;
                 if (item.type === 'dropdown' && item.children) {
                     let allowedChildren = item.children
-                        .filter(c => isChildVisible(c))
-                        .map(c => {
-                            if (c.href === '/settings/companies' && !isSuperAdmin) {
-                                return { ...c, label: '🏢 Profil & Fitur Mitra' };
-                            }
-                            return c;
-                        });
+                        .filter(c => isChildVisible(c));
                     if (item.label === 'Pemasangan Baru (PSB)') {
                         const simpleTechFlow = !isFeatureAllowed('psb_survey_required');
                         allowedChildren = allowedChildren.map((c, idx) => {

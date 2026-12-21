@@ -14,14 +14,24 @@ use Spatie\Permission\PermissionRegistrar;
 class MitraRoleDefaultsService
 {
     /**
-     * Daftar izin khusus Holding (Pusat) yang tidak boleh diberikan ke role Mitra operasional secara mutlak.
+     * Daftar izin khusus Holding (Pusat) yang tidak boleh diberikan ke role Mitra (termasuk Admin Mitra) secara mutlak.
+     * Mencakup: Manajemen Mitra, Role & Akses, Data Migration Center, dan Data Masking.
      */
     public const STRICT_HOLDING_ONLY_PERMISSIONS = [
         'menu_data_masking',
+        'menu_settings_roles',
+        'settings_roles_create',
+        'settings_roles_edit',
+        'settings_roles_delete',
+        'settings_roles_clone',
+        'menu_data_migration',
+        'data_migration_template_download',
+        'data_migration_dry_run',
+        'data_migration_execute',
     ];
 
     /**
-     * Daftar izin historis khusus Holding (Data Migration tetap dapat diaktifkan jika modul data_migration aktif pada Mitra).
+     * Daftar izin khusus Holding (Pusat).
      */
     public const HOLDING_ONLY_PERMISSIONS = [
         'menu_data_migration',
@@ -29,6 +39,11 @@ class MitraRoleDefaultsService
         'data_migration_dry_run',
         'data_migration_execute',
         'menu_data_masking',
+        'menu_settings_roles',
+        'settings_roles_create',
+        'settings_roles_edit',
+        'settings_roles_delete',
+        'settings_roles_clone',
     ];
 
     /**
@@ -156,9 +171,17 @@ class MitraRoleDefaultsService
             return false;
         }
 
-        // Data Migration Center
-        if ($permName === 'menu_data_migration' || str_starts_with($permName, 'data_migration_')) {
-            return $company->hasModule('data_migration');
+        // Data Migration Center, Manajemen Mitra & Role & Akses khusus Super Admin Holding Pusat
+        if (
+            $permName === 'menu_data_migration'
+            || str_starts_with($permName, 'data_migration_')
+            || $permName === 'menu_settings_roles'
+            || str_starts_with($permName, 'settings_roles_')
+            || $permName === 'menu_company_profile'
+            || $permName === 'menu_settings_companies'
+            || str_starts_with($permName, 'settings_companies_')
+        ) {
+            return false;
         }
 
         // Dashboard Realtime & Card terkait modul/fitur

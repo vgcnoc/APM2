@@ -415,7 +415,14 @@ class MitraRoleDefaultsTest extends TestCase
         ]);
         $customCs->syncPermissions(['menu_dashboard']);
 
-        $res = $this->actingAs($this->mitraAdmin)
+        // Admin Mitra diblokir 403 mengakses Role & Akses (khusus Super Admin Holding Pusat)
+        $mitraRes = $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->get('/settings/roles');
+        $mitraRes->assertStatus(403);
+
+        // Super Admin Holding Pusat yang switch ke Mitra tetap bisa mengelola Role & Akses Mitra
+        $res = $this->actingAs($this->superAdmin)
             ->withSession(['active_company_id' => $this->existingMitra->id])
             ->get('/settings/roles');
         $res->assertStatus(200);
@@ -473,10 +480,12 @@ class MitraRoleDefaultsTest extends TestCase
 
         $mitra = Company::where('code', 'RTRW')->firstOrFail();
 
-        // Admin tetap punya akses Data Migration (karena data_migration aktif di preset), tapi TIDAK Data Masking
+        // Admin Mitra tidak pernah memiliki izin Data Migration, Role & Akses, maupun Data Masking (khusus Super Admin Pusat)
         $adminRole = Role::where('company_id', $mitra->id)->where('name', 'admin')->firstOrFail();
-        $this->assertTrue($adminRole->hasPermissionTo('menu_data_migration'));
+        $this->assertFalse($adminRole->hasPermissionTo('menu_data_migration'));
+        $this->assertFalse($adminRole->hasPermissionTo('menu_settings_roles'));
         $this->assertFalse($adminRole->hasPermissionTo('menu_data_masking'));
+        $this->assertTrue($adminRole->hasPermissionTo('menu_users'));
 
         // Role divisi otomatis bersih dari modul yang mati di rtrw_manual
         $nocRole = Role::where('company_id', $mitra->id)->where('name', 'noc')->firstOrFail();
@@ -498,7 +507,7 @@ class MitraRoleDefaultsTest extends TestCase
         // Grup UI Role & Akses hanya menampilkan modul & fitur yang aktif pada preset
         $uiGroups = \App\Http\Controllers\RoleController::getPermissionRegistry(true, $mitra);
         $groupNames = array_column($uiGroups, 'group');
-        $this->assertContains('Data Migration Center', $groupNames);
+        $this->assertNotContains('Data Migration Center', $groupNames);
         $this->assertContains('Billing & Invoice Pelanggan', $groupNames);
         $this->assertContains('Sistem Voucher Hotspot', $groupNames);
         $this->assertNotContains('Privasi & Target Omset', $groupNames);

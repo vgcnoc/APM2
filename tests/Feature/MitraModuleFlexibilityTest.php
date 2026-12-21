@@ -406,51 +406,43 @@ class MitraModuleFlexibilityTest extends TestCase
     {
         $ctrl = new CompanyController();
 
+        // Admin Mitra diblokir 403 dari menu Manajemen Mitra (khusus Super Admin Holding Pusat)
         Auth::login($this->mitraAAdmin);
         $indexReq = Request::create('/settings/companies', 'GET');
         $indexReq->setUserResolver(fn () => $this->mitraAAdmin);
+        $blockedIndex = false;
+        try {
+            $ctrl->index($indexReq);
+        } catch (HttpException $e) {
+            $blockedIndex = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($blockedIndex, 'Admin Mitra harus diblokir 403 dari GET /settings/companies');
 
-        $response = $ctrl->index($indexReq);
-        $ref = new \ReflectionProperty($response, 'props');
-        $ref->setAccessible(true);
-        $props = $ref->getValue($response);
-
-        $this->assertFalse($props['is_holding_super_admin']);
-        $this->assertTrue($props['can_self_manage_features']);
-        $this->assertCount(1, $props['companies']);
-        $this->assertSame($this->mitraA->id, $props['companies'][0]['id']);
-
-        // Mitra Admin updates own company brand/features, while attempting privilege escalation on code/status/max_customers/allowed_modules/mitra_self_manage_features
         $updateReq = Request::create("/settings/companies/{$this->mitraA->id}/update", 'POST', [
             'name' => 'BOINET Enterprise',
-            'code' => 'HACKED',
-            'brand_name' => 'BOINET FIBER',
-            'status' => 'suspended',
-            'max_customers' => 999999,
-            'allowed_modules' => ['customers', 'billing', 'vouchers', 'network', 'payroll'],
-            'features' => [
-                'psb_survey_required' => false,
-                'dashboard_finance_enabled' => false,
-                'mitra_self_manage_features' => false,
-            ],
         ]);
         $updateReq->setUserResolver(fn () => $this->mitraAAdmin);
-        $ctrl->update($updateReq, $this->mitraA);
+        $blockedSelfUpdate = false;
+        try {
+            $ctrl->update($updateReq, $this->mitraA);
+        } catch (HttpException $e) {
+            $blockedSelfUpdate = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($blockedSelfUpdate, 'Admin Mitra harus diblokir 403 dari update Manajemen Mitra');
 
-        $fresh = $this->mitraA->fresh();
-        $this->assertSame('BOINET Enterprise', $fresh->name);
-        $this->assertSame('BOINET FIBER', $fresh->brand_name);
-        // Privilege escalation fields MUST stay untouched
-        $this->assertSame('BOI', $fresh->code);
-        $this->assertSame('active', $fresh->status);
-        $this->assertSame(250, $fresh->max_customers);
-        $this->assertSame(['customers', 'billing', 'data_migration', 'target_market', 'best_attendance', 'dashboard_realtime'], $fresh->allowed_modules);
-        // Allowed self-service features updated, governance lock untouched
-        $this->assertFalse($fresh->hasFeature('psb_survey_required'));
-        $this->assertFalse($fresh->hasFeature('dashboard_finance_enabled'));
-        $this->assertTrue($fresh->hasFeature('mitra_self_manage_features'));
+        // Super Admin Holding tetap dapat mengelola perusahaan Mitra
+        Auth::login($this->superAdmin);
+        $holdingIndexReq = Request::create('/settings/companies', 'GET');
+        $holdingIndexReq->setUserResolver(fn () => $this->superAdmin);
+        $holdingResp = $ctrl->index($holdingIndexReq);
+        $ref = new \ReflectionProperty($holdingResp, 'props');
+        $ref->setAccessible(true);
+        $props = $ref->getValue($holdingResp);
+        $this->assertTrue($props['is_holding_super_admin']);
+        $this->assertGreaterThanOrEqual(2, count($props['companies']));
 
-        // Cross-tenant update MUST abort 403
+        // Cross-tenant update oleh Admin Mitra juga wajib abort 403
+        Auth::login($this->mitraAAdmin);
         $crossUpdateReq = Request::create("/settings/companies/{$this->mitraB->id}/update", 'POST', [
             'name' => 'Hijacked Mitra B',
         ]);
@@ -465,6 +457,7 @@ class MitraModuleFlexibilityTest extends TestCase
         $this->mitraA->setSetting('feature_mitra_self_manage_features', '0');
         $this->mitraA->setSetting('feature_psb_survey_required', '1');
 
+        // Admin Mitra diblokir 403 saat mencoba ubah profil/fitur via /settings/companies
         Auth::login($this->mitraAAdmin);
         $updateReq = Request::create("/settings/companies/{$this->mitraA->id}/update", 'POST', [
             'name' => 'BOINET Mandiri',
@@ -475,11 +468,15 @@ class MitraModuleFlexibilityTest extends TestCase
             ],
         ]);
         $updateReq->setUserResolver(fn () => $this->mitraAAdmin);
-        $ctrl->update($updateReq, $this->mitraA);
+        $blocked = false;
+        try {
+            $ctrl->update($updateReq, $this->mitraA);
+        } catch (HttpException $e) {
+            $blocked = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($blocked);
 
         $fresh = $this->mitraA->fresh();
-        $this->assertSame('081234567890', $fresh->phone);
-        // Feature flags remained locked by Holding
         $this->assertTrue($fresh->hasFeature('psb_survey_required'));
         $this->assertFalse($fresh->hasFeature('mitra_self_manage_features'));
 
@@ -517,20 +514,30 @@ class MitraModuleFlexibilityTest extends TestCase
         }
         $this->assertTrue($blockedByCtrl);
 
-        // Mitra A HAS data_migration module -> succeeds and forces target_company_id to Mitra A (ignoring forged target_company_id=3)
+        // Admin Mitra A (meski data_migration aktif di perusahaan) tetap diblokir 403 — Data Migration khusus Super Admin Pusat
         Auth::login($this->mitraAAdmin);
-        $reqA = Request::create('/settings/data-migration', 'GET', ['company_id' => $this->mitraB->id]);
+        $reqA = Request::create('/settings/data-migration', 'GET', ['company_id' => $this->mitraA->id]);
         $reqA->setUserResolver(fn () => $this->mitraAAdmin);
-        $respA = $ctrl->index($reqA);
+        $blockedMitraA = false;
+        try {
+            $ctrl->index($reqA);
+        } catch (HttpException $e) {
+            $blockedMitraA = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($blockedMitraA, 'Admin Mitra harus diblokir 403 dari Data Migration Center');
 
-        $ref = new \ReflectionProperty($respA, 'props');
+        // Super Admin Holding tetap dapat membuka Data Migration Center untuk perusahaan Mitra target mana pun
+        Auth::login($this->superAdmin);
+        $reqHolding = Request::create('/settings/data-migration', 'GET', ['company_id' => $this->mitraA->id]);
+        $reqHolding->setUserResolver(fn () => $this->superAdmin);
+        $respHolding = $ctrl->index($reqHolding);
+
+        $ref = new \ReflectionProperty($respHolding, 'props');
         $ref->setAccessible(true);
-        $propsA = $ref->getValue($respA);
+        $propsH = $ref->getValue($respHolding);
 
-        $this->assertFalse($propsA['is_holding_super_admin']);
-        $this->assertSame($this->mitraA->id, $propsA['target_company_id']);
-        $this->assertCount(1, $propsA['companies']);
-        $this->assertSame($this->mitraA->id, $propsA['companies'][0]['id']);
+        $this->assertTrue($propsH['is_holding_super_admin']);
+        $this->assertSame($this->mitraA->id, $propsH['target_company_id']);
 
         // Cross-tenant router connection lookup in InstantExternalMigrationService MUST throw
         $nasB = Nas::create([
@@ -1181,14 +1188,20 @@ class MitraModuleFlexibilityTest extends TestCase
         $this->assertSame('mitra_reseller', $this->mitraA->fresh()->resolveMitraType());
         $this->assertSame('Mitra Reseller', $this->mitraA->fresh()->getMitraTypeLabel());
 
-        // Admin Mitra A sendiri tidak bisa mengubah mitra_type (terkunci oleh Holding)
+        // Admin Mitra A sendiri tidak bisa mengakses/mengubah via /settings/companies (diblokir 403 oleh Holding)
         Auth::login($this->mitraAAdmin);
         $selfUpdReq = Request::create("/settings/companies/{$this->mitraA->id}/update", 'POST', [
             'name' => $this->mitraA->name,
             'mitra_type' => 'pop',
         ]);
         $selfUpdReq->setUserResolver(fn () => $this->mitraAAdmin);
-        $ctrl->update($selfUpdReq, $this->mitraA->fresh());
+        $blockedMitraType = false;
+        try {
+            $ctrl->update($selfUpdReq, $this->mitraA->fresh());
+        } catch (HttpException $e) {
+            $blockedMitraType = $e->getStatusCode() === 403;
+        }
+        $this->assertTrue($blockedMitraType);
         $this->assertSame('mitra_reseller', $this->mitraA->fresh()->resolveMitraType());
 
         // Index props mengembalikan available_mitra_types & mitra_type

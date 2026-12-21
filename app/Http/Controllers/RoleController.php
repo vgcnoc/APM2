@@ -76,8 +76,29 @@ class RoleController extends Controller
         }
     }
 
+    /**
+     * Pastikan hanya pengguna Holding Pusat berwenang yang dapat mengakses menu Role & Akses
+     * (Admin/karyawan Mitra non-holding diblokir 403).
+     */
+    protected function ensureHoldingRoleManagementAccess(): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(401);
+        }
+
+        $homeCompanyId = (int) ($user->company_id ?: 1);
+        $homeCompany = \App\Models\Company::findSafe($homeCompanyId);
+        $isHomeHolding = $homeCompanyId === 1 || ($homeCompany && $homeCompany->is_holding);
+
+        if (!$isHomeHolding) {
+            abort(403, 'Akses menu Role & Akses hanya diperuntukkan bagi Super Admin Holding Pusat.');
+        }
+    }
+
     public function index(Request $request)
     {
+        $this->ensureHoldingRoleManagementAccess();
         // Auto-sync permissions to DB dibatasi maks 1x per 5 menit agar buka menu Role & Akses cepat
         if (\Illuminate\Support\Facades\Cache::add('roles_sync_perms_lock_v1', 1, 300)) {
             $this->syncPermissionsToDb();
@@ -135,6 +156,7 @@ class RoleController extends Controller
 
     public function store(Request $request)
     {
+        $this->ensureHoldingRoleManagementAccess();
         $this->syncPermissionsToDb();
         $request->merge(['name' => strtolower(trim($request->name))]);
         $cId = Role::resolveActiveCompanyId();
@@ -182,6 +204,7 @@ class RoleController extends Controller
 
     public function update(Request $request, Role $role)
     {
+        $this->ensureHoldingRoleManagementAccess();
         $this->syncPermissionsToDb();
         $request->merge(['name' => strtolower(trim($request->name))]);
         $cId = Role::resolveActiveCompanyId();
@@ -262,6 +285,7 @@ class RoleController extends Controller
 
     public function clone(Request $request, Role $role)
     {
+        $this->ensureHoldingRoleManagementAccess();
         $request->validate([
             'name' => 'required|string|max:100',
         ]);
@@ -331,6 +355,7 @@ class RoleController extends Controller
 
     public function applyPreset(Request $request, Role $role)
     {
+        $this->ensureHoldingRoleManagementAccess();
         $cId = Role::resolveActiveCompanyId();
         if ($cId === 1) {
             if ($role->company_id && $role->company_id !== 1) {
@@ -409,6 +434,7 @@ class RoleController extends Controller
 
     public function destroy(Role $role)
     {
+        $this->ensureHoldingRoleManagementAccess();
         $cId = Role::resolveActiveCompanyId();
         if ($cId === 1) {
             if ($role->company_id && $role->company_id !== 1) {
