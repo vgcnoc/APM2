@@ -389,22 +389,31 @@
                     </div>
 
                     <form @submit.prevent="submit" class="p-6 space-y-5">
-                        <!-- Employee Quick Picker (Create mode) -->
-                        <div v-if="!isEditing && employees && employees.length > 0" class="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-2xl space-y-1.5">
-                            <div class="flex items-center justify-between">
+                        <!-- Employee Quick Picker (Create mode - Tampil Konsisten di Pusat & Mitra) -->
+                        <div v-if="!isEditing" class="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-2xl space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
                                 <label class="block text-xs font-black text-blue-900 uppercase tracking-wider flex items-center gap-1.5">
                                     <span>👤</span>
                                     <span>Sinkron dari Data Karyawan (Opsional)</span>
                                 </label>
-                                <span class="text-[10px] text-blue-600 font-bold">Auto-fill otomatis</span>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[10px] text-blue-600 font-bold">Auto-fill otomatis</span>
+                                    <Link
+                                        v-if="can('menu_hr_employees')"
+                                        href="/employees"
+                                        class="text-[10px] font-extrabold text-indigo-700 hover:text-indigo-900 bg-white px-2 py-0.5 rounded-lg border border-blue-200 transition-colors"
+                                    >
+                                        + Data Karyawan
+                                    </Link>
+                                </div>
                             </div>
                             <select 
                                 v-model="selectedEmployeeId" 
                                 @change="onEmployeeSelect"
                                 class="w-full text-xs font-semibold px-3 py-2 bg-white border border-blue-200 rounded-xl focus:ring-2 focus:ring-blue-500 text-slate-800"
                             >
-                                <option value="">-- Input Bebas / User Non-Karyawan --</option>
-                                <option v-for="emp in employees" :key="emp.id" :value="emp.id">
+                                <option value="">{{ employees && employees.length > 0 ? '-- Input Bebas / User Non-Karyawan --' : '-- Input Baru (Otomatis Tersinkron ke Data Karyawan) --' }}</option>
+                                <option v-for="emp in (employees || [])" :key="emp.id" :value="emp.id">
                                     {{ emp.name }} ({{ emp.position || 'Staff' }} - {{ emp.email || 'tanpa email' }})
                                 </option>
                             </select>
@@ -438,6 +447,19 @@
                                     class="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm font-mono text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                                 >
                                 <p v-if="form.errors.email" class="mt-1 text-xs text-rose-500 font-medium">{{ form.errors.email }}</p>
+                            </div>
+
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                    No. HP / WhatsApp <span class="text-slate-400 font-normal normal-case">(Untuk Notifikasi WA Tugas Teknisi / Staf)</span>
+                                </label>
+                                <input 
+                                    v-model="form.phone" 
+                                    type="text" 
+                                    placeholder="Contoh: 081234567890"
+                                    class="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                >
+                                <p v-if="form.errors.phone" class="mt-1 text-xs text-rose-500 font-medium">{{ form.errors.phone }}</p>
                             </div>
                         </div>
 
@@ -477,7 +499,7 @@
                         <div>
                             <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Akses Multi-Area (Opsional)</label>
                             <p class="text-[11px] text-slate-500 mb-2">Pilih area tambahan yang dapat diakses oleh user ini. Jika kosong, user hanya dapat melihat area utamanya saja.</p>
-                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-36 overflow-y-auto p-2.5 border border-slate-200 rounded-xl bg-slate-50/80">
+                            <div v-if="areas && areas.length > 0" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-36 overflow-y-auto p-2.5 border border-slate-200 rounded-xl bg-slate-50/80">
                                 <label v-for="area in areas" :key="area.id" class="flex items-center gap-2 cursor-pointer p-1.5 hover:bg-white rounded-lg transition-colors">
                                     <input 
                                         type="checkbox" 
@@ -487,6 +509,9 @@
                                     >
                                     <span class="text-xs font-medium text-slate-700">{{ area.name }}</span>
                                 </label>
+                            </div>
+                            <div v-else class="p-3 border border-slate-200 rounded-xl bg-slate-50/80 text-xs text-slate-400 italic">
+                                Belum ada data area wilayah yang dibuat.
                             </div>
                         </div>
 
@@ -599,6 +624,7 @@ const form = useForm({
     id: null,
     name: '',
     email: '',
+    phone: '',
     password: '',
     role: 'teknisi',
     area_id: null,
@@ -703,6 +729,7 @@ const onEmployeeSelect = () => {
     if (emp) {
         form.name = emp.name;
         if (emp.email) form.email = emp.email;
+        if (emp.phone) form.phone = emp.phone;
         if (emp.position) {
             const availableRoles = (props.roles || []).map(r => String(r).toLowerCase());
             const mapped = mapPositionToRoleName(emp.position);
@@ -750,6 +777,7 @@ function openEditModal(user) {
     form.id = user.id;
     form.name = user.name;
     form.email = user.email;
+    form.phone = user.phone || '';
     form.role = user.role;
     form.area_id = user.area_id;
     form.accessible_areas = user.accessible_areas || [];

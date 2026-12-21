@@ -85,6 +85,7 @@ class MitraRoleDefaultsTest extends TestCase
             $t->unsignedBigInteger('company_id')->nullable();
             $t->string('name');
             $t->string('email')->nullable();
+            $t->string('phone')->nullable();
             $t->string('password')->nullable();
             $t->string('role')->nullable();
             $t->string('job_position')->nullable();
@@ -358,12 +359,13 @@ class MitraRoleDefaultsTest extends TestCase
         $this->assertTrue($dedi->hasPermissionTo('invoices_pay'));
         $this->assertFalse($dedi->hasPermissionTo('menu_users'));
 
-        // Uji UserController::store() dengan role gabungan "hrd & finance"
+        // Uji UserController::store() dengan role gabungan "hrd & finance" + sinkron otomatis phone & Employee
         $userRes = $this->actingAs($this->mitraAdmin)
             ->withSession(['active_company_id' => $this->existingMitra->id])
             ->post('/users', [
                 'name' => 'Siti HR Finance',
                 'email' => 'siti@mitralama.test',
+                'phone' => '0812-8888-9999',
                 'password' => 'secret123',
                 'role' => 'hrd & finance',
                 'is_active' => true,
@@ -372,6 +374,15 @@ class MitraRoleDefaultsTest extends TestCase
         $userRes->assertSessionHasNoErrors();
 
         $siti = User::where('email', 'siti@mitralama.test')->firstOrFail();
+        $this->assertSame('081288889999', $siti->phone);
+        $this->assertTrue(
+            Employee::withoutGlobalScopes()
+                ->where('company_id', $this->existingMitra->id)
+                ->where('email', 'siti@mitralama.test')
+                ->where('phone', '081288889999')
+                ->exists(),
+            'User staf yang dibuat dari Manajemen User harus otomatis tersinkron ke Data Karyawan beserta nomor WA'
+        );
         $this->assertTrue($siti->hasRole('hrd & finance'));
         $this->assertTrue($siti->hasPermissionTo('menu_hr_employees'));
         $this->assertTrue($siti->hasPermissionTo('menu_financial_reports'));

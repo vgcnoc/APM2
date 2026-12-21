@@ -143,6 +143,9 @@ class UserController extends Controller
             $u->employee_id = $linkedEmp?->id;
             $u->employee_position = $linkedEmp?->position;
             $u->employee_iak = $linkedEmp?->iak_number;
+            if (empty($u->phone) && !empty($linkedEmp?->phone)) {
+                $u->phone = $linkedEmp->phone;
+            }
             if ((float) $u->base_salary <= 0 && $linkedEmp && (float) $linkedEmp->base_salary > 0) {
                 $u->base_salary = (float) $linkedEmp->base_salary;
             }
@@ -178,6 +181,7 @@ class UserController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|min:2|max:255',
             'email' => 'required|string|email|max:255|unique:users,email',
+            'phone' => 'nullable|string|max:30',
             'password' => 'required|string|min:8',
             'role' => 'required|string|max:50',
             'area_id' => ['nullable', $areaExistsRule],
@@ -185,6 +189,13 @@ class UserController extends Controller
             'accessible_areas' => 'nullable|array',
             'accessible_areas.*' => [$areaExistsRule],
         ]);
+
+        $cleanPhone = User::sanitizePhone($validated['phone'] ?? null);
+        if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'phone')) {
+            $validated['phone'] = $cleanPhone;
+        } else {
+            unset($validated['phone']);
+        }
 
         $validated['name'] = trim($validated['name']);
         if ($validated['name'] === '-' || strlen($validated['name']) < 2) {
@@ -215,6 +226,63 @@ class UserController extends Controller
         }
 
         $user = User::create($validated);
+
+        // Sinkronisasi otomatis ke Data Karyawan (Employee) untuk akun staf internal
+        if (!in_array($validated['role'], ['customer', 'pelanggan', 'reseller', 'biller', 'affiliate'], true)
+            && \Illuminate\Support\Facades\Schema::hasTable('employees')) {
+            try {
+                $userCompanyId = (int) ($user->company_id ?: 1);
+                $existingEmp = Employee::withoutGlobalScopes()
+                    ->where(function ($q) use ($userCompanyId) {
+                        if ($userCompanyId === 1) {
+                            $q->where('company_id', 1)->orWhereNull('company_id');
+                        } else {
+                            $q->where('company_id', $userCompanyId);
+                        }
+                    })
+                    ->where(function ($q) use ($user) {
+                        $q->where('email', $user->email)
+                          ->orWhereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $user->name))]);
+                    })
+                    ->first();
+
+                $positionLabel = match ($validated['role']) {
+                    'admin cs' => 'Admin / CS',
+                    'noc' => 'NOC',
+                    default => ucwords($validated['role']),
+                };
+                $allowedAreas = !empty($validated['accessible_areas'])
+                    ? array_values(array_unique(array_filter(array_map('intval', (array) $validated['accessible_areas']))))
+                    : ($user->area_id ? [(int) $user->area_id] : []);
+
+                if ($existingEmp) {
+                    $empPatch = [
+                        'email' => $user->email,
+                        'area_id' => $user->area_id ?? $existingEmp->area_id,
+                    ];
+                    if ($cleanPhone) {
+                        $empPatch['phone'] = $cleanPhone;
+                    }
+                    if (!empty($allowedAreas)) {
+                        $empPatch['allowed_attendance_areas'] = $allowedAreas;
+                    }
+                    $existingEmp->update($empPatch);
+                } else {
+                    Employee::withoutGlobalScopes()->create([
+                        'company_id' => $userCompanyId,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                        'phone' => $cleanPhone,
+                        'position' => $positionLabel,
+                        'area_id' => $user->area_id,
+                        'allowed_attendance_areas' => $allowedAreas,
+                        'status' => 'active',
+                    ]);
+                }
+            } catch (\Throwable $empSyncEx) {
+                Log::warning('Auto employee sync warning on user store: ' . $empSyncEx->getMessage());
+            }
+        }
         
         // Assign Spatie role & clear cache
         try {
@@ -254,6 +322,7 @@ class UserController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|min:2|max:255',
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
+            'phone' => 'nullable|string|max:30',
             'password' => 'nullable|string|min:8',
             'role' => 'required|string|max:50',
             'area_id' => ['nullable', $areaExistsRule],
@@ -262,6 +331,14 @@ class UserController extends Controller
             'accessible_areas' => 'nullable|array',
             'accessible_areas.*' => [$areaExistsRule],
         ]);
+
+        $hasPhoneInput = $request->exists('phone');
+        $cleanUpdatePhone = $hasPhoneInput ? User::sanitizePhone($validated['phone'] ?? null) : null;
+        if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'phone') && $hasPhoneInput) {
+            $validated['phone'] = $cleanUpdatePhone;
+        } else {
+            unset($validated['phone']);
+        }
 
         $oldEmail = $user->email;
         $oldName = $user->name;
@@ -332,6 +409,9 @@ class UserController extends Controller
                         ? $validated['accessible_areas']
                         : ($user->area_id ? [(int) $user->area_id] : []),
                 ];
+                if ($hasPhoneInput) {
+                    $empUpdate['phone'] = $cleanUpdatePhone;
+                }
                 if (isset($validated['base_salary'])) {
                     $empUpdate['base_salary'] = (float) $validated['base_salary'];
                 }
