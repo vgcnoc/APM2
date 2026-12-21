@@ -62,7 +62,7 @@
             <div @click="filterStatus = 'booking'; applyFilters()" class="glass-card p-6 animate-fade-in-up cursor-pointer hover:shadow-md hover:scale-[1.01] transition-all" :class="filterStatus === 'booking' ? 'ring-2 ring-yellow-500 border-yellow-400 bg-yellow-50/20' : ''" style="animation-delay: 0.2s">
                 <div class="flex items-center justify-between">
                     <div>
-                        <p class="text-sm font-medium text-gray-500 mb-1">{{ isPsbSurveyRequired ? 'Baru (Menunggu Survey)' : 'Baru (Siap Aktivasi)' }}</p>
+                        <p class="text-sm font-medium text-gray-500 mb-1">{{ isPsbSurveyRequired ? 'Baru (Menunggu Survey)' : (isPsbInstallEnabled ? 'Baru (Menunggu Teknisi)' : 'Baru (Siap Aktivasi)') }}</p>
                         <h3 class="text-3xl font-bold text-gray-900">{{ stats.baru }}</h3>
                     </div>
                     <div class="w-12 h-12 rounded-2xl bg-yellow-50 text-yellow-600 flex items-center justify-center">
@@ -164,6 +164,15 @@
                             </svg>
                             <span>Kirim Survey</span>
                         </button>
+                        <button
+                            v-else-if="!isPsbSurveyRequired && isPsbInstallEnabled && row.status === 'booking'"
+                            type="button"
+                            @click="sendToInstall(row)"
+                            class="btn-primary py-1 px-2.5 text-xs flex items-center gap-1 shadow-2xs hover:shadow-xs cursor-pointer"
+                            title="Kirim ke Antrean Pasang Teknisi"
+                        >
+                            <span>🔧 Pasang Teknisi</span>
+                        </button>
                         <Link
                             v-else-if="!isPsbSurveyRequired && row.status === 'booking'"
                             href="/customers/activation"
@@ -171,6 +180,14 @@
                             title="Langsung Aktivasi Pelanggan"
                         >
                             <span>⚡ Aktivasi</span>
+                        </Link>
+                        <Link
+                            v-else-if="!isPsbSurveyRequired && row.status === 'installing'"
+                            :href="`/customers/installed?search=${encodeURIComponent(row.customer_code || row.name || '')}`"
+                            class="px-2 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 rounded-lg text-xs font-semibold flex items-center gap-1"
+                            title="Lihat di Antrean Pasang Teknisi"
+                        >
+                            <span>🔧 Di Teknisi</span>
                         </Link>
                         <span v-else class="px-2 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-xs font-semibold flex items-center gap-1" title="Sudah Masuk Proses Selanjutnya">
                             <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
@@ -399,6 +416,38 @@
                                 <p class="text-[10px] text-slate-400 group-hover:text-indigo-500 font-normal leading-tight">Teruskan untuk dijadwalkan survey</p>
                             </div>
                         </button>
+
+                        <!-- Kirim ke Pasang Teknisi (Alur Sederhana Tanpa Survey) -->
+                        <button
+                            v-if="!isPsbSurveyRequired && isPsbInstallEnabled && activeDropdownRow.status === 'booking'"
+                            type="button"
+                            @click="sendToInstall(activeDropdownRow); closeDropdown()"
+                            class="w-full px-3.5 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-indigo-50/80 hover:text-indigo-700 transition-colors font-medium group cursor-pointer"
+                        >
+                            <div class="w-6 h-6 rounded-lg bg-indigo-50 group-hover:bg-indigo-100/80 flex items-center justify-center shrink-0 transition-colors flex">
+                                <span class="text-xs">🔧</span>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <span class="font-semibold text-xs block text-slate-800 group-hover:text-indigo-700">Kirim ke Pasang Teknisi</span>
+                                <p class="text-[10px] text-slate-400 group-hover:text-indigo-500 font-normal leading-tight">Jadwalkan teknisi untuk pemasangan</p>
+                            </div>
+                        </button>
+
+                        <!-- Langsung Aktivasi Tanpa Teknisi -->
+                        <Link
+                            v-if="!isPsbSurveyRequired && activeDropdownRow.status === 'booking'"
+                            :href="`/customers/activation?search=${encodeURIComponent(activeDropdownRow.customer_code || activeDropdownRow.name || '')}`"
+                            @click="closeDropdown()"
+                            class="w-full px-3.5 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-sky-50/80 hover:text-sky-700 transition-colors font-medium group cursor-pointer"
+                        >
+                            <div class="w-6 h-6 rounded-lg bg-sky-50 group-hover:bg-sky-100/80 flex items-center justify-center shrink-0 transition-colors">
+                                <span class="text-xs">⚡</span>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <span class="font-semibold text-xs block text-slate-800 group-hover:text-sky-700">Langsung Aktivasi</span>
+                                <p class="text-[10px] text-slate-400 group-hover:text-sky-500 font-normal leading-tight">Lewati teknisi & aktifkan layanan</p>
+                            </div>
+                        </Link>
                     </div>
 
                     <!-- Grup 2: Tindakan Pembatalan & Hapus -->
@@ -973,6 +1022,12 @@ const isPsbSurveyRequired = computed(() => {
     return company.features?.psb_survey_required !== false;
 });
 
+const isPsbInstallEnabled = computed(() => {
+    const company = page.props?.current_company;
+    if (!company || company.is_holding) return true;
+    return company.features?.psb_install_enabled !== false;
+});
+
 // ── WA Permintaan Jadwal Survey Logic ──────────────────────
 const showSurveyScheduleWaModal = ref(false);
 const waCustomer = ref(null);
@@ -1230,6 +1285,14 @@ function requestSurvey(row) {
     if (confirm('Pindahkan pelanggan ini ke Data Survey untuk dijadwalkan?')) {
         // Kirim request ke backend untuk ubah status ke 'survey'
         router.post(`/customers/${row.id}/request-survey`, {}, {
+            preserveScroll: true
+        });
+    }
+}
+
+function sendToInstall(row) {
+    if (confirm(`Kirim pelanggan "${row.name}" ke antrean Pasang Teknisi untuk dijadwalkan?`)) {
+        router.post(`/customers/${row.id}/mark-installing`, {}, {
             preserveScroll: true
         });
     }

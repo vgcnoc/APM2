@@ -277,6 +277,13 @@ class MitraNetworkFlowFixesTest extends TestCase
             $t->string('ip_login')->nullable();
             $t->string('login_user')->nullable();
             $t->string('login_password')->nullable();
+            $t->string('start_time')->nullable();
+            $t->string('end_time')->nullable();
+            $t->string('photo_odp')->nullable();
+            $t->string('photo_installation')->nullable();
+            $t->string('photo_ont')->nullable();
+            $t->string('photo_customer')->nullable();
+            $t->string('photo_redaman')->nullable();
             $t->string('status')->default('active');
             $t->timestamps();
         });
@@ -289,6 +296,7 @@ class MitraNetworkFlowFixesTest extends TestCase
             $t->unsignedBigInteger('surveyor_id')->nullable();
             $t->string('feasibility')->default('feasible');
             $t->date('survey_date')->nullable();
+            $t->timestamp('rolled_back_at')->nullable();
             $t->text('notes')->nullable();
             $t->timestamps();
         });
@@ -297,8 +305,12 @@ class MitraNetworkFlowFixesTest extends TestCase
             $t->unsignedBigInteger('company_id')->nullable();
             $t->unsignedBigInteger('customer_id');
             $t->unsignedBigInteger('technician_id')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->date('scheduled_date')->nullable();
+            $t->string('scheduled_time')->nullable();
             $t->string('type')->nullable();
             $t->string('status')->default('scheduled');
+            $t->text('notes')->nullable();
             $t->timestamps();
         });
         Schema::create('invoices', function (Blueprint $t) {
@@ -349,6 +361,11 @@ class MitraNetworkFlowFixesTest extends TestCase
         foreach ([
             'menu_customers_booking',
             'customers_booking_create',
+            'customers_booking_edit',
+            'menu_customers_installed',
+            'customers_installed_assign',
+            'customers_installed_report',
+            'customers_installed_view_all',
             'menu_customers_activation',
             'customers_activation_activate',
             'customers_activation_view_all',
@@ -389,7 +406,11 @@ class MitraNetworkFlowFixesTest extends TestCase
             'role' => 'admin',
             'is_active' => true,
         ]);
-        $this->compactAdmin->givePermissionTo(['menu_customers_booking', 'customers_booking_create', 'menu_customers_activation', 'customers_activation_activate', 'customers_activation_view_all', 'customers_installed_audit', 'menu_routers']);
+        $this->compactAdmin->givePermissionTo([
+            'menu_customers_booking', 'customers_booking_create', 'customers_booking_edit',
+            'menu_customers_installed', 'customers_installed_assign', 'customers_installed_report', 'customers_installed_view_all',
+            'menu_customers_activation', 'customers_activation_activate', 'customers_activation_view_all', 'customers_installed_audit', 'menu_routers',
+        ]);
 
         $this->netDataAdmin = User::create([
             'company_id' => $this->mitraNetworkData->id,
@@ -398,7 +419,11 @@ class MitraNetworkFlowFixesTest extends TestCase
             'role' => 'admin',
             'is_active' => true,
         ]);
-        $this->netDataAdmin->givePermissionTo(['menu_customers_booking', 'customers_booking_create', 'menu_customers_activation', 'customers_activation_activate', 'customers_activation_view_all', 'menu_network_odp', 'menu_network_ont', 'menu_routers']);
+        $this->netDataAdmin->givePermissionTo([
+            'menu_customers_booking', 'customers_booking_create', 'customers_booking_edit',
+            'menu_customers_installed', 'customers_installed_assign', 'customers_installed_report', 'customers_installed_view_all',
+            'menu_customers_activation', 'customers_activation_activate', 'customers_activation_view_all', 'menu_network_odp', 'menu_network_ont', 'menu_routers',
+        ]);
 
         $this->area1 = Area::create(['company_id' => $this->mitraNetworkData->id, 'name' => 'Area Mitra 1']);
         $this->pkg = InternetPackage::create([
@@ -687,5 +712,118 @@ class MitraNetworkFlowFixesTest extends TestCase
         $surveyBypass->assertRedirect(route('customers.activation'));
         $surveyBypass->assertSessionHas('info');
         $this->assertSame('booking', $booking->fresh()->status);
+    }
+
+    public function test_simple_technician_psb_flow_works_end_to_end_for_compact_and_network_data_presets(): void
+    {
+        $compactTech = User::create([
+            'company_id' => $this->mitraCompact->id,
+            'name' => 'Teknisi Ringkas',
+            'email' => 'tek.ringkas@example.com',
+            'role' => 'teknisi',
+            'is_active' => true,
+        ]);
+        $compactTech->givePermissionTo(['menu_customers_installed', 'customers_installed_report']);
+
+        $pkgCompact = InternetPackage::create([
+            'company_id' => $this->mitraCompact->id,
+            'name' => 'Paket Ringkas 15M',
+            'price' => 125000,
+            'is_active' => true,
+        ]);
+
+        // 1. Pendaftaran pelanggan baru dengan opsi "Pasang Teknisi" (send_to_install = true) langsung masuk status installing
+        $createRes = $this->actingAs($this->compactAdmin)
+            ->withSession(['active_company_id' => $this->mitraCompact->id])
+            ->post('/customers', [
+                'name' => 'Pelanggan Pasang Teknisi',
+                'phone' => '08129990001',
+                'address' => 'Jl. Sederhana No. 1',
+                'area' => 'Area Mitra 1',
+                'package_id' => $pkgCompact->id,
+                'registration_date' => '2026-12-21',
+                'direct_activate' => false,
+                'send_to_install' => true,
+            ]);
+        $createRes->assertRedirect();
+        $createRes->assertSessionHasNoErrors();
+
+        $cust = Customer::where('name', 'Pelanggan Pasang Teknisi')->firstOrFail();
+        $this->assertSame('installing', $cust->status);
+        $this->assertFalse((bool) $cust->is_audited);
+
+        // Juga pastikan booking biasa bisa dikirim ke Pasang Teknisi lewat mark-installing
+        $bookCust = Customer::create([
+            'company_id' => $this->mitraCompact->id,
+            'customer_code' => 'MRG-950',
+            'name' => 'Booking Kirim Teknisi',
+            'phone' => '08129990002',
+            'area' => 'Area Mitra 1',
+            'package_id' => $pkgCompact->id,
+            'status' => 'booking',
+            'base_amount' => 125000,
+            'registration_date' => '2026-12-21',
+        ]);
+        $markRes = $this->actingAs($this->compactAdmin)
+            ->withSession(['active_company_id' => $this->mitraCompact->id])
+            ->post("/customers/{$bookCust->id}/mark-installing");
+        $markRes->assertRedirect();
+        $this->assertSame('installing', $bookCust->fresh()->status);
+
+        // 2. Admin menjadwalkan teknisi (tanpa perlu material gudang / stok ONT)
+        $assignRes = $this->actingAs($this->compactAdmin)
+            ->withSession(['active_company_id' => $this->mitraCompact->id])
+            ->post("/customers/{$cust->id}/assign-install", [
+                'technician_ids' => [$compactTech->id],
+                'scheduled_date' => '2026-12-21',
+                'scheduled_time' => '10:30',
+                'notes' => 'Pasang router rumah depan',
+                'send_wa' => false,
+            ]);
+        $assignRes->assertRedirect();
+        $assignRes->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('technician_schedules', [
+            'customer_id' => $cust->id,
+            'technician_id' => $compactTech->id,
+            'type' => 'installation',
+            'status' => 'scheduled',
+        ]);
+
+        // 3. Teknisi menyelesaikan laporan sederhana tanpa ODP/Port/Redaman & tanpa klik jam mulai/selesai manual -> otomatis is_audited = true!
+        $reportRes = $this->actingAs($compactTech)
+            ->withSession(['active_company_id' => $this->mitraCompact->id])
+            ->post("/customers/{$cust->id}/assign-ont", [
+                'serial_number' => 'TPLINK-RUMAH-01',
+                'wifi_ssid' => 'WIFI_KELUARGA_01',
+                'wifi_password' => 'sandiaman123',
+            ]);
+        $reportRes->assertRedirect();
+        $reportRes->assertSessionHasNoErrors();
+
+        $custAfterReport = $cust->fresh('ont');
+        $this->assertTrue((bool) $custAfterReport->is_audited);
+        $this->assertSame('WIFI_KELUARGA_01', $custAfterReport->wifi_ssid);
+        $this->assertSame('TPLINK-RUMAH-01', $custAfterReport->ont?->serial_number);
+        $this->assertDatabaseHas('technician_schedules', [
+            'customer_id' => $cust->id,
+            'technician_id' => $compactTech->id,
+            'type' => 'installation',
+            'status' => 'done',
+        ]);
+
+        // 4. Admin/NOC mengaktifkan layanan pelanggan
+        $actRes = $this->actingAs($this->compactAdmin)
+            ->withSession(['active_company_id' => $this->mitraCompact->id])
+            ->post("/customers/{$cust->id}/activate", [
+                'activation_date' => '2026-12-21',
+                'service_status' => 'berbayar',
+                'billing_type' => 'prabayar',
+                'pppoe_user' => 'pasangteknisi@mrg',
+                'pppoe_password' => '123456',
+                'psb_payment_status' => 'free',
+            ]);
+        $actRes->assertRedirect();
+        $actRes->assertSessionHasNoErrors();
+        $this->assertSame('active', $cust->fresh()->status);
     }
 }

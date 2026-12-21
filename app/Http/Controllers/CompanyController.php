@@ -176,10 +176,11 @@ class CompanyController extends Controller
                 [
                     'id' => 'network_radar_isp',
                     'name' => 'ISP + Data Jaringan & Radar Tikor',
-                    'desc' => 'Pelanggan, Billing, Komplain, Voucher, Reseller, Portal Pelanggan, Realtime, Data Jaringan & Radar Tikor. Tanpa Absen, Payroll, Material, & Rollout OLT/ODP berat',
+                    'desc' => 'Pelanggan, Billing, Pasang Teknisi Sederhana (ODP/ONT/Foto), Komplain, Voucher, Reseller, Portal Pelanggan, Realtime, Data Jaringan & Radar Tikor. Tanpa Survey wajib, Absen, Payroll, Material, & Rollout OLT/ODP berat',
                     'allowed_modules' => ['customers', 'billing', 'tickets', 'vouchers', 'resellers', 'customer_portal', 'network_data', 'radar_tikor', 'dashboard_realtime', 'data_migration'],
                     'features' => [
                         'psb_survey_required' => false,
+                        'psb_install_enabled' => true,
                         'fee_booking_enabled' => false,
                         'fee_survey_enabled' => false,
                         'fee_installation_enabled' => false,
@@ -202,10 +203,11 @@ class CompanyController extends Controller
                 [
                     'id' => 'compact_isp',
                     'name' => 'Mitra ISP Ringkas',
-                    'desc' => 'Fokus Pelanggan, Billing, Komplain, Voucher, Portal Pelanggan, Realtime & Migrasi Mandiri. Tanpa Data Jaringan, Radar Tikor, Afiliasi, Absen, Payroll, Material, & FTTH',
+                    'desc' => 'Fokus Pelanggan, Billing, Pasang Teknisi Sederhana, Komplain, Voucher, Portal Pelanggan, Realtime & Migrasi Mandiri. Tanpa Survey wajib, Data Jaringan, Radar Tikor, Afiliasi, Absen, Payroll, Material, & FTTH',
                     'allowed_modules' => ['customers', 'billing', 'tickets', 'vouchers', 'resellers', 'customer_portal', 'dashboard_realtime', 'data_migration'],
                     'features' => [
                         'psb_survey_required' => false,
+                        'psb_install_enabled' => true,
                         'fee_booking_enabled' => false,
                         'fee_survey_enabled' => false,
                         'fee_installation_enabled' => false,
@@ -228,10 +230,11 @@ class CompanyController extends Controller
                 [
                     'id' => 'rtrw_manual',
                     'name' => 'Mitra RT/RW Net Simpel',
-                    'desc' => 'Pelanggan langsung aktif, Portal Pelanggan, pembayaran manual/tunai tanpa Payment Gateway, tanpa Afiliasi, Data Jaringan, Radar Tikor, Fee, Absen, FTTH & CBP',
+                    'desc' => 'Booking, Pasang Teknisi Sederhana (atau langsung aktif), Portal Pelanggan, pembayaran manual/tunai tanpa Payment Gateway, tanpa Survey wajib, Afiliasi, Data Jaringan, Radar Tikor, Fee, Absen, FTTH & CBP',
                     'allowed_modules' => ['customers', 'billing', 'vouchers', 'customer_portal', 'data_migration'],
                     'features' => [
                         'psb_survey_required' => false,
+                        'psb_install_enabled' => true,
                         'fee_booking_enabled' => false,
                         'fee_survey_enabled' => false,
                         'fee_installation_enabled' => false,

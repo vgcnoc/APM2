@@ -121,6 +121,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 
 const props = defineProps({
     stage: {
@@ -380,7 +381,67 @@ const guides = {
     },
 };
 
-const currentData = computed(() => guides[props.stage] || guides.booking);
+const page = usePage();
+const isSimpleTechFlow = computed(() => {
+    const c = page.props?.current_company;
+    if (!c || c.is_holding) return false;
+    return c.features?.psb_survey_required === false && c.features?.psb_install_enabled !== false;
+});
+
+const simpleGuides = {
+    booking: {
+        icon: '📋',
+        title: 'Tahap 1: Booking Pelanggan Baru',
+        subtitle: 'Catat identitas & paket calon pelanggan, lalu kirim ke antrean Pasang Teknisi (atau langsung aktivasi bila sudah terpasang).',
+        steps: [
+            { title: '1. Input Data Pelanggan', desc: 'Isi Nama, Nomor WhatsApp aktif, Alamat, Wilayah/Area, dan Paket Internet.' },
+            { title: '2. Kirim ke Pasang Teknisi', desc: 'Klik tombol "🔧 Pasang Teknisi" untuk menugaskan pemasangan lapangan ke teknisi.' },
+            { title: '3. Opsi Aktivasi Langsung', desc: 'Untuk pelanggan yang perangkatnya sudah terpasang, pilih "⚡ Langsung Aktivasi" tanpa menunggu teknisi.' },
+        ],
+        warnings: [
+            { highlight: 'Cek Nomor WhatsApp & Area', text: 'Pastikan nomor WA aktif dan wilayah sesuai agar notifikasi jadwal teknisi dan tagihan terkirim akurat.' },
+            { highlight: 'Hapus Permanen Tidak Bisa Dipulihkan', text: 'Gunakan fitur Batalkan Booking (bukan Hapus) bila pelanggan hanya menunda pemasangan.' },
+        ],
+        qcList: ['Identitas & nomor WA valid', 'Paket internet sesuai', 'Siap diteruskan ke teknisi / aktivasi'],
+    },
+    installed: {
+        icon: '🔧',
+        title: 'Tahap 2: Pasang Teknisi (Alur Sederhana)',
+        subtitle: 'Pilih teknisi & jadwal pasang, teknisi menyelesaikan laporan singkat di lapangan, lalu pelanggan otomatis siap diaktivasi.',
+        steps: [
+            { title: '1. Pilih Teknisi & Jadwal', desc: 'Klik "📅 Pilih Teknisi", tentukan teknisi & jam pasang (WA tugas terkirim otomatis ke teknisi).' },
+            { title: '2. Teknisi Pasang & Isi Laporan', desc: 'Teknisi membuka tugas di Dashboard Teknisi, mencatat WiFi / foto / SN atau ODP (opsional sesuai preset), lalu klik Selesai.' },
+            { title: '3. Otomatis Siap Aktivasi', desc: 'Begitu teknisi klik Selesai, status otomatis menjadi Siap Aktivasi tanpa perlu antrean Audit terpisah.' },
+        ],
+        warnings: [
+            { highlight: 'Catat SSID & Password WiFi', text: 'Isi Nama WiFi & Sandi WiFi pelanggan saat laporan agar tercatat rapi di detail pelanggan & pesan WA portal.' },
+            { highlight: 'Data ODP Mengikuti Preset Mitra', text: 'Jika Mitra mengaktifkan Data Jaringan/FTTH, pastikan ODP & Port dipilih dengan benar agar kapasitas port akurat.' },
+        ],
+        qcList: ['Teknisi terjadwal jelas', 'WiFi / perangkat tercatat', 'Langsung masuk antrean Aktivasi Layanan'],
+    },
+    activation: {
+        icon: '⚡',
+        title: 'Tahap 3: Aktivasi Layanan & Sinkronisasi Billing',
+        subtitle: 'Aktifkan akun PPPoE/Hotspot pelanggan setelah teknisi selesai pasang (atau aktivasi langsung) untuk memulai layanan & tagihan.',
+        steps: [
+            { title: '1. Cek Kesiapan Pelanggan', desc: 'Pilih pelanggan yang sudah selesai dipasang teknisi (atau booking aktivasi langsung).' },
+            { title: '2. Atur Akun PPPoE / Siklus Tagihan', desc: 'Masukkan/generate akun PPPoE atau Hotspot serta pastikan tanggal aktivasi & tipe tagihan sesuai.' },
+            { title: '3. Aktifkan & Kirim Info WA', desc: 'Klik Aktifkan agar koneksi RADIUS/MikroTik tersinkron dan invoice perdana terbit sesuai aturan billing.' },
+        ],
+        warnings: [
+            { highlight: 'Username PPPoE Tidak Boleh Ganda', text: 'Pastikan username PPPoE unik agar sesi pelanggan tidak saling bentrok di router MikroTik/RADIUS.' },
+            { highlight: 'Periksa Status Prabayar / Pascabayar', text: 'Pastikan tipe tagihan sudah benar sebelum klik Aktifkan karena menentukan jatuh tempo tagihan pertama.' },
+        ],
+        qcList: ['Akun PPPoE/Hotspot aktif', 'Data pelanggan berstatus Aktif', 'Tagihan tersinkron sesuai siklus mitra'],
+    },
+};
+
+const currentData = computed(() => {
+    if (isSimpleTechFlow.value && simpleGuides[props.stage]) {
+        return simpleGuides[props.stage];
+    }
+    return guides[props.stage] || guides.booking;
+});
 
 // Theme Styling Classes per Stage
 const themeClasses = computed(() => {

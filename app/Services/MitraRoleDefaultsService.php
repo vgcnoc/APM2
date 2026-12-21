@@ -179,11 +179,16 @@ class MitraRoleDefaultsService
         if (
             $permName === 'menu_customers_survey'
             || str_starts_with($permName, 'customers_survey_')
-            || $permName === 'menu_customers_installed'
-            || str_starts_with($permName, 'customers_installed_')
             || $permName === 'customers_booking_request_survey'
         ) {
             return $company->hasModule('customers') && $company->hasFeature('psb_survey_required');
+        }
+        if (
+            $permName === 'menu_customers_installed'
+            || str_starts_with($permName, 'customers_installed_')
+        ) {
+            return $company->hasModule('customers')
+                && ($company->hasFeature('psb_install_enabled') || $company->hasFeature('psb_survey_required'));
         }
         if (str_starts_with($permName, 'menu_customers_') || str_starts_with($permName, 'customers_')) {
             return $company->hasModule('customers');

@@ -16,6 +16,16 @@ defineProps({
     attendanceData: { type: Object, default: () => ({}) },
     worstAttendanceData: { type: Object, default: () => ({}) },
     worstMonth: { type: String, default: '' },
+    teknisiConfig: {
+        type: Object,
+        default: () => ({
+            psb_survey_required: true,
+            psb_install_enabled: true,
+            has_attendance: true,
+            has_tickets: true,
+            has_maintenance: true,
+        }),
+    },
 });
 
 const formatDate = (dateStr) => {
@@ -34,14 +44,14 @@ const formatDate = (dateStr) => {
     <AppLayout title="Dashboard Teknisi & Maintenance" subtitle="Ringkasan tugas lapangan, pemeliharaan jalur, dan jadwal kerja Anda">
         <!-- Presensi Reguler Teknisi Widget -->
         <DashboardAttendanceWidget
-            v-if="!['customer', 'reseller', 'toko', 'demo'].includes(String($page.props.auth?.user?.role || '').toLowerCase())"
+            v-if="teknisiConfig.has_attendance && !['customer', 'reseller', 'toko', 'demo'].includes(String($page.props.auth?.user?.role || '').toLowerCase())"
             :attendance-data="attendanceData"
             class="mb-6"
         />
 
         <!-- ═══ Evaluasi Pelanggaran Presensi, Absen Terburuk & Potongan Denda ═══ -->
         <DashboardWorstAttendanceWidget
-            v-if="!['customer', 'reseller', 'toko', 'demo'].includes(String($page.props.auth?.user?.role || '').toLowerCase())"
+            v-if="teknisiConfig.has_attendance && !['customer', 'reseller', 'toko', 'demo'].includes(String($page.props.auth?.user?.role || '').toLowerCase())"
             :data="worstAttendanceData"
             :worst-month="worstMonth"
             class="mb-6"
@@ -50,27 +60,31 @@ const formatDate = (dateStr) => {
         <!-- ═══ Pencarian Cepat Pelanggan & Foto Rumah (Tampil untuk Semua User) ═══ -->
         <CustomerSearchWidget class="mb-6" />
 
-        <!-- Statistik Cards (4 Kolom Lengkap) -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-8">
+        <!-- Statistik Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mb-8">
             <StatCard 
+                v-if="teknisiConfig.psb_survey_required"
                 title="Tugas Survey" 
                 :value="stats.survey_assigned || 0" 
                 icon="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" 
                 color="blue" 
             />
             <StatCard 
-                title="Tugas Instalasi" 
+                v-if="teknisiConfig.psb_install_enabled || teknisiConfig.psb_survey_required"
+                :title="teknisiConfig.psb_survey_required ? 'Tugas Instalasi' : 'Tugas Pasang PSB'" 
                 :value="stats.installation_assigned || 0" 
                 icon="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" 
                 color="emerald" 
             />
             <StatCard 
+                v-if="teknisiConfig.has_tickets"
                 title="Tiket Gangguan" 
                 :value="stats.tickets_assigned || 0" 
                 icon="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" 
                 color="rose" 
             />
             <StatCard 
+                v-if="teknisiConfig.has_maintenance"
                 title="Pemeliharaan Jalur" 
                 :value="stats.maintenance_assigned || 0" 
                 icon="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" 
@@ -81,7 +95,7 @@ const formatDate = (dateStr) => {
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             
             <!-- Daftar Tugas Pemeliharaan Jalur (ODP, ODC, Jalur Utama) -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 overflow-hidden lg:col-span-2">
+            <div v-if="teknisiConfig.has_maintenance" class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 overflow-hidden lg:col-span-2">
                 <div class="p-5 border-b border-gray-100 dark:border-slate-800 bg-teal-50/40 dark:bg-teal-950/20 flex justify-between items-center">
                     <h3 class="font-bold text-gray-800 dark:text-white flex items-center gap-2">
                         <span class="text-lg">🛠️</span>
@@ -144,7 +158,7 @@ const formatDate = (dateStr) => {
             </div>
 
             <!-- Daftar Tugas Instalasi -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 overflow-hidden">
+            <div v-if="teknisiConfig.psb_install_enabled || teknisiConfig.psb_survey_required" :class="['bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 overflow-hidden', !teknisiConfig.psb_survey_required ? 'lg:col-span-2' : '']">
                 <div class="p-5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40 flex justify-between items-center">
                     <h3 class="font-bold text-gray-800 dark:text-white flex items-center gap-2">
                         <svg class="w-5 h-5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
@@ -172,7 +186,7 @@ const formatDate = (dateStr) => {
             </div>
 
             <!-- Daftar Tugas Survey -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 overflow-hidden">
+            <div v-if="teknisiConfig.psb_survey_required" class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 overflow-hidden">
                 <div class="p-5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40 flex justify-between items-center">
                     <h3 class="font-bold text-gray-800 dark:text-white flex items-center gap-2">
                         <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
@@ -200,13 +214,13 @@ const formatDate = (dateStr) => {
             </div>
             
             <!-- Daftar Tiket Gangguan -->
-            <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 overflow-hidden lg:col-span-2">
+            <div v-if="teknisiConfig.has_tickets" class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-gray-100 dark:border-slate-800 overflow-hidden lg:col-span-2">
                 <div class="p-5 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40 flex justify-between items-center">
                     <h3 class="font-bold text-gray-800 dark:text-white flex items-center gap-2">
                         <svg class="w-5 h-5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                         Tiket Gangguan ({{ ticketTasks.length }})
                     </h3>
-                    <Link href="/tickets" class="text-xs font-semibold text-rose-600 hover:text-rose-700">Lihat Semua &rarr;</Link>
+                    <Link href="/pgk" class="text-xs font-semibold text-rose-600 hover:text-rose-700">Lihat Semua &rarr;</Link>
                 </div>
                 <div class="p-0 overflow-x-auto">
                     <div v-if="ticketTasks.length === 0" class="p-8 text-center text-gray-500 dark:text-slate-400 text-sm">

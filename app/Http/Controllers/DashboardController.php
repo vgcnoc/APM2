@@ -822,6 +822,11 @@ class DashboardController extends Controller
                 'category' => $t->category,
             ]);
 
+        $psbSurveyRequired = !$activeCompany || $activeCompany->is_holding || $activeCompany->hasFeature('psb_survey_required');
+        $psbInstallEnabled = !$activeCompany || $activeCompany->is_holding || $activeCompany->hasFeature('psb_install_enabled') || $psbSurveyRequired;
+        $hasTicketsMod = !$activeCompany || $activeCompany->is_holding || $activeCompany->hasModule('tickets');
+        $hasMaintenanceMod = !$activeCompany || $activeCompany->is_holding || $activeCompany->hasModule('tickets') || $activeCompany->hasModule('network') || $activeCompany->hasModule('network_data');
+
         return Inertia::render('DashboardTeknisi', [
             'stats' => $stats,
             'surveyTasks' => $surveyTasks,
@@ -831,6 +836,13 @@ class DashboardController extends Controller
             'attendanceData' => $attendanceData,
             'worstAttendanceData' => $worstAttendanceData,
             'worstMonth' => $worstMonth,
+            'teknisiConfig' => [
+                'psb_survey_required' => $psbSurveyRequired,
+                'psb_install_enabled' => $psbInstallEnabled,
+                'has_attendance' => $hasAttendanceMod && $hasDashAttendanceFeat,
+                'has_tickets' => $hasTicketsMod,
+                'has_maintenance' => $hasMaintenanceMod,
+            ],
         ]);
     }
 

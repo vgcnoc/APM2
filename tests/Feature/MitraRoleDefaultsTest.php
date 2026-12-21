@@ -214,6 +214,8 @@ class MitraRoleDefaultsTest extends TestCase
         $holdingTeknisi->syncPermissions([
             'menu_dashboard',
             'menu_customers_survey',
+            'menu_customers_installed',
+            'customers_installed_report',
             'menu_data_migration', // harus otomatis dibersihkan ketika disalin ke Mitra
         ]);
 
@@ -474,6 +476,11 @@ class MitraRoleDefaultsTest extends TestCase
         $this->assertFalse($nocRole->hasPermissionTo('menu_network_map'));
         $this->assertFalse($nocRole->hasPermissionTo('menu_cbp'));
         $this->assertFalse($nocRole->hasPermissionTo('menu_customers_survey'));
+        // Alur Pasang Teknisi Sederhana tetap aktif di preset Mitra walaupun Survey dimatikan
+        $this->assertTrue($nocRole->hasPermissionTo('menu_customers_installed'));
+        $teknisiRole = Role::where('company_id', $mitra->id)->where('name', 'teknisi')->firstOrFail();
+        $this->assertFalse($teknisiRole->hasPermissionTo('menu_customers_survey'));
+        $this->assertTrue($teknisiRole->hasPermissionTo('menu_customers_installed'));
         $this->assertTrue($nocRole->hasPermissionTo('menu_customers_activation'));
         $this->assertTrue($nocRole->hasPermissionTo('menu_vouchers_free'));
 

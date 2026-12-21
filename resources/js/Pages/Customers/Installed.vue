@@ -1,5 +1,5 @@
 <template>
-    <AppLayout title="Pelanggan Instalasi" subtitle="Pelanggan yang sedang diinstalasi">
+    <AppLayout :title="isPsbSurveyRequired ? 'Pelanggan Instalasi' : 'Pasang Teknisi (PSB)'" :subtitle="isPsbSurveyRequired ? 'Pelanggan yang sedang diinstalasi' : 'Penugasan teknisi lapangan & penyelesaian pasang sebelum aktivasi'">
         <div v-if="loadingAssignMaterials" role="status" class="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-800">
             Memuat data material dan stok untuk jadwal instalasi...
         </div>
@@ -13,9 +13,9 @@
         <PipelineGuideCard stage="installed" />
         
         <!-- Statistik Cards -->
-        <div v-can="'customers_installed_card_stats'" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div v-can="'customers_installed_card_stats'" :class="['grid grid-cols-1 md:grid-cols-2 gap-4 mb-6', (isPsbSurveyRequired || (stats?.audit || 0) > 0) ? 'lg:grid-cols-4' : 'lg:grid-cols-3']">
             <StatCard 
-                title="Jadwal Pasang" 
+                :title="isPsbSurveyRequired ? 'Jadwal Pasang' : '1. Pilih Teknisi'" 
                 :value="stats?.jadwal_pasang || 0" 
                 icon="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" 
                 color="blue" 
@@ -23,7 +23,7 @@
                 @click="filterState.tab = 'jadwal_pasang'; applyFilter()"
             />
             <StatCard 
-                title="Laporan Pasang" 
+                :title="isPsbSurveyRequired ? 'Laporan Pasang' : '2. Proses Teknisi'" 
                 :value="stats?.laporan_pasang || 0" 
                 icon="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" 
                 color="amber" 
@@ -31,6 +31,7 @@
                 @click="filterState.tab = 'laporan_pasang'; applyFilter()"
             />
             <StatCard 
+                v-if="isPsbSurveyRequired || (stats?.audit || 0) > 0"
                 title="Menunggu Audit" 
                 :value="stats?.audit || 0" 
                 icon="M15 12a3 3 0 11-6 0 3 3 0 016 0z" 
@@ -39,7 +40,7 @@
                 @click="filterState.tab = 'audit'; applyFilter()"
             />
             <StatCard 
-                title="Selesai Instalasi" 
+                :title="isPsbSurveyRequired ? 'Selesai Instalasi' : '3. Siap Aktivasi / Selesai'" 
                 :value="stats?.selesai_instalasi || 0" 
                 icon="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" 
                 color="emerald" 
@@ -93,6 +94,7 @@
                 <span v-if="stats?.laporan_pasang !== undefined" :class="['px-2 py-0.5 rounded-full text-[10px] font-bold', filterState.tab === 'laporan_pasang' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-slate-200/70 text-slate-600']">{{ stats.laporan_pasang }}</span>
             </button>
             <button 
+                v-if="isPsbSurveyRequired || (stats?.audit || 0) > 0"
                 type="button"
                 @click="filterState.tab = 'audit'; applyFilter()" 
                 :class="[
@@ -117,10 +119,11 @@
                 ]"
             >
                 <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span>Selesai Instalasi</span>
+                <span>{{ isPsbSurveyRequired ? 'Selesai Instalasi' : 'Siap Aktivasi / Selesai' }}</span>
                 <span v-if="stats?.selesai_instalasi !== undefined" :class="['px-2 py-0.5 rounded-full text-[10px] font-bold', filterState.tab === 'selesai_instalasi' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-200/70 text-slate-600']">{{ stats.selesai_instalasi }}</span>
             </button>
             <button 
+                v-if="canShowResellerTab"
                 type="button"
                 @click="filterState.tab = 'reseller'; applyFilter()" 
                 :class="[
@@ -214,6 +217,31 @@
                 <!-- Aksi Pelanggan (Sebelum Nama Pelanggan) -->
                 <td class="whitespace-nowrap">
                     <div class="flex items-center justify-start gap-1.5 whitespace-nowrap">
+                        <button
+                            v-if="getCustomerProgressStatus(row) === 'jadwal_pasang' && hasPermission('customers_installed_assign')"
+                            type="button"
+                            @click="openAssignModal(row)"
+                            class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-2xs transition cursor-pointer"
+                            title="Pilih Teknisi & Jadwal Pasang"
+                        >
+                            📅 Pilih Teknisi
+                        </button>
+                        <Link
+                            v-else-if="getCustomerProgressStatus(row) === 'laporan_pasang' && hasPermission('customers_installed_report')"
+                            :href="`/customers/${row.id}?source=instalasi`"
+                            class="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold shadow-2xs transition cursor-pointer"
+                            title="Isi Laporan Selesai Pasang"
+                        >
+                            📝 Laporan
+                        </Link>
+                        <Link
+                            v-else-if="getCustomerProgressStatus(row) === 'menunggu_aktivasi' && hasPermission('customers_activation_activate', 'menu_customers_activation')"
+                            :href="`/customers/activation?search=${encodeURIComponent(row.customer_code || row.name || '')}`"
+                            class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-2xs transition cursor-pointer"
+                            title="Lanjut Aktivasi Layanan"
+                        >
+                            ⚡ Aktivasi
+                        </Link>
                         <!-- Tombol Dropdown Menu Aksi -->
                         <button 
                             type="button" 
@@ -272,11 +300,11 @@
                 <td>
                     <StatusBadge :status="getCustomerProgressStatus(row)" />
                 </td>
-                <td>
+                <td v-if="showInstallNetworkCols">
                     <span v-if="row.ont?.serial_number" class="text-xs font-mono font-semibold text-slate-800 bg-slate-100/80 px-2 py-0.5 rounded border border-slate-200/60 whitespace-nowrap">{{ row.ont.serial_number }}</span>
                     <span v-else class="text-xs text-slate-400">-</span>
                 </td>
-                <td>
+                <td v-if="showInstallNetworkCols">
                     <template v-if="row.ont?.odp">
                         <div class="text-xs space-y-0.5">
                             <p v-if="row.ont.odp.odc?.olt" class="text-[11px] text-slate-500 font-medium">{{ row.ont.odp.odc.olt.name }}</p>
@@ -288,7 +316,7 @@
                     </template>
                     <span v-else class="text-xs text-slate-400">-</span>
                 </td>
-                <td>
+                <td v-if="showInstallNetworkCols">
                     <div v-if="row.ont?.rx_power" class="space-y-0.5 whitespace-nowrap">
                         <span :class="signalClass(row.ont.rx_power)" class="text-sm font-mono font-bold block">
                             {{ row.ont.rx_power }} dBm
@@ -802,7 +830,7 @@
                         <span class="text-slate-500 font-medium text-xs">Pelanggan</span>
                         <span class="font-bold text-slate-800">{{ activeCustomer?.name }}</span>
                     </div>
-                    <div class="flex justify-between items-center">
+                    <div v-if="isPsbSurveyRequired || activeCustomer?.surveys?.length" class="flex justify-between items-center">
                         <span class="text-slate-500 font-medium text-xs">ODP & Jarak Kabel</span>
                         <span class="font-semibold text-slate-700 text-right">
                             {{ activeCustomer?.surveys?.[0]?.odp?.name || 'Tidak diketahui' }} 
@@ -854,7 +882,7 @@
                                     <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                                     Anda dapat memilih lebih dari satu teknisi/karyawan (tidak dibatasi area)
                                 </p>
-                                <p v-if="assignForm.technician_ids.length > 0" class="text-[11px] text-emerald-700 font-semibold mt-1.5 flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                                <p v-if="isFeeInstallationEnabled && assignForm.technician_ids.length > 0" class="text-[11px] text-emerald-700 font-semibold mt-1.5 flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
                                     <span>⚡</span>
                                     <span>Insentif Pasang: Masing-masing dari <b>{{ assignForm.technician_ids.length }} teknisi</b> mendapatkan insentif penuh (Rp 35.000 / orang).</span>
                                 </p>
@@ -872,9 +900,9 @@
                                 <div v-if="assignForm.errors.scheduled_time" class="text-red-500 text-xs mt-1">{{ assignForm.errors.scheduled_time }}</div>
                             </div>
                         </div>
-                        <div class="space-y-5">
+                        <div v-if="showAssignOntBox || isMaterialTrackingEnabled" class="space-y-5">
                             <!-- Data ONT Section -->
-                            <div class="bg-white border border-gray-100 rounded-xl p-4 shadow-sm">
+                            <div v-if="showAssignOntBox" class="bg-white border border-gray-100 rounded-xl p-4 shadow-sm">
                                 <div class="flex items-center justify-between mb-3">
                                     <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Data ONT</label>
                                     <button type="button" @click="assignForm.ont_models.push('')" :disabled="filteredOnts.length <= assignForm.ont_models.length" class="text-blue-600 hover:text-blue-700 hover:bg-blue-50 p-1.5 rounded-md focus:outline-none transition-colors border border-transparent hover:border-blue-200 text-xs font-medium flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed" title="Tambah ONT">
@@ -934,7 +962,7 @@
                             </div>
                             
                             <!-- Material Section -->
-                            <div class="bg-white border border-gray-100 rounded-xl p-4 shadow-sm">
+                            <div v-if="isMaterialTrackingEnabled" class="bg-white border border-gray-100 rounded-xl p-4 shadow-sm">
                                 <div class="flex items-center justify-between mb-3">
                                     <div>
                                         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Material dari Inventory Gudang</label>
@@ -1675,7 +1703,55 @@ const props = defineProps({
     packages: { type: Array, default: () => [] },
     areas: { type: Array, default: () => [] },
     stats: Object,
-    filters: Object 
+    filters: Object,
+    networkConfig: {
+        type: Object,
+        default: () => ({
+            has_network_module: true,
+            psb_survey_required: true,
+            psb_install_enabled: true,
+            ftth_required: true,
+            material_tracking_enabled: true,
+            network_data_enabled: true,
+            fee_installation_enabled: true,
+        }),
+    },
+});
+
+const currentCompany = computed(() => page.props?.current_company || null);
+const isPsbSurveyRequired = computed(() => {
+    if (currentCompany.value && !currentCompany.value.is_holding) {
+        return currentCompany.value.features?.psb_survey_required !== false;
+    }
+    return props.networkConfig?.psb_survey_required !== false;
+});
+const isMaterialTrackingEnabled = computed(() => {
+    if (currentCompany.value && !currentCompany.value.is_holding) {
+        const hasMod = !Array.isArray(currentCompany.value.allowed_modules) || currentCompany.value.allowed_modules.includes('materials');
+        return hasMod && currentCompany.value.features?.material_tracking_enabled !== false;
+    }
+    return props.networkConfig?.material_tracking_enabled !== false;
+});
+const isFeeInstallationEnabled = computed(() => {
+    if (currentCompany.value && !currentCompany.value.is_holding) {
+        return currentCompany.value.features?.fee_installation_enabled !== false;
+    }
+    return props.networkConfig?.fee_installation_enabled !== false;
+});
+const canShowResellerTab = computed(() => {
+    if (!currentCompany.value || currentCompany.value.is_holding) return true;
+    if (!Array.isArray(currentCompany.value.allowed_modules)) return true;
+    return currentCompany.value.allowed_modules.includes('resellers');
+});
+const showInstallNetworkCols = computed(() => {
+    if (currentCompany.value && !currentCompany.value.is_holding && Array.isArray(currentCompany.value.allowed_modules)) {
+        const hasNet = ['network', 'network_data', 'radar_tikor'].some(m => currentCompany.value.allowed_modules.includes(m));
+        return hasNet || Boolean(currentCompany.value.features?.ftth_required);
+    }
+    return Boolean(props.networkConfig?.has_network_module || props.networkConfig?.ftth_required);
+});
+const showAssignOntBox = computed(() => {
+    return showInstallNetworkCols.value && ((props.availableOnts || []).length > 0 || Boolean(activeCustomer.value?.ont));
 });
 
 
@@ -1698,15 +1774,22 @@ function bulkDelete() {
     }
 }
 
-const columns = [
-    { key: 'actions', label: 'AKSI', class: 'whitespace-nowrap min-w-[100px]' },
-    { key: 'name', label: 'PELANGGAN' },
-    { key: 'package', label: 'PAKET' },
-    { key: 'status', label: 'STATUS' },
-    { key: 'ont', label: 'ONT S/N' },
-    { key: 'topology', label: 'TOPOLOGI & ODP' },
-    { key: 'signal', label: 'REDAMAN' },
-];
+const columns = computed(() => {
+    const base = [
+        { key: 'actions', label: 'AKSI', class: 'whitespace-nowrap min-w-[100px]' },
+        { key: 'name', label: 'PELANGGAN' },
+        { key: 'package', label: 'PAKET' },
+        { key: 'status', label: 'STATUS' },
+    ];
+    if (showInstallNetworkCols.value) {
+        base.push(
+            { key: 'ont', label: 'ONT S/N' },
+            { key: 'topology', label: 'TOPOLOGI & ODP' },
+            { key: 'signal', label: 'REDAMAN' },
+        );
+    }
+    return base;
+});
 
 const activeCustomer = ref(null);
 
@@ -2026,6 +2109,10 @@ const assignForm = useForm({
 
 function openAssignModal(customer) {
     if (!customer || loadingAssignMaterials.value) return;
+    if (!isMaterialTrackingEnabled.value) {
+        openAssignModalWithMaterials(customer);
+        return;
+    }
     materialLoadCustomer.value = customer;
     materialLoadError.value = false;
     loadingAssignMaterials.value = true;

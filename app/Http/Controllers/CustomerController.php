@@ -2951,6 +2951,19 @@ class CustomerController extends Controller
             'areas' => fn () => \App\Models\Area::orderBy('name')->get(['id', 'name']),
             'stats' => $stats,
             'filters' => array_merge(['tab' => $currentTab ?: ''], $request->only(['search', 'tab', 'date_from', 'date_to', 'area', 'area_id', 'technician_id'])),
+            'networkConfig' => fn () => (function () {
+                $company = \App\Models\Company::resolveActiveCompany();
+                $hasNet = !$company || $company->is_holding || $company->hasModule('network') || $company->hasModule('network_data') || $company->hasModule('radar_tikor');
+                return [
+                    'has_network_module' => $hasNet,
+                    'psb_survey_required' => !$company || $company->hasFeature('psb_survey_required'),
+                    'psb_install_enabled' => !$company || $company->hasFeature('psb_install_enabled'),
+                    'ftth_required' => !$company || $company->hasFeature('ftth_required'),
+                    'material_tracking_enabled' => !$company || $company->hasFeature('material_tracking_enabled'),
+                    'network_data_enabled' => !$company || $company->hasFeature('network_data_enabled'),
+                    'fee_installation_enabled' => !$company || $company->hasFeature('fee_installation_enabled'),
+                ];
+            })(),
             'taxSettings' => fn () => [
                 'tax_ppn' => \App\Models\Setting::forActiveCompany('tax_ppn', '0'),
                 'tax_bhp' => \App\Models\Setting::forActiveCompany('tax_bhp', '0'),
@@ -3966,12 +3979,20 @@ class CustomerController extends Controller
             $validated['tax_uso'] = 0;
         }
 
-        // Jika perusahaan mitra menonaktifkan wajib survey/jadwal PSB, admin/staf dapat langsung mengaktifkan pelanggan baru
+        // Jika perusahaan mitra menonaktifkan wajib survey lokasi, admin/staf dapat memilih langsung aktif atau masuk ke alur pasang teknisi sederhana
+        $psbSurveyRequired = !$activeCompany || $activeCompany->hasFeature('psb_survey_required');
+        $psbInstallEnabled = !$activeCompany || $activeCompany->hasFeature('psb_install_enabled');
         $allowDirectActivate = !$isAffiliatePortal
             && !$isPureReseller
             && $activeCompany
-            && !$activeCompany->hasFeature('psb_survey_required')
-            && $request->boolean('direct_activate', true);
+            && !$psbSurveyRequired
+            && $request->boolean('direct_activate', !$psbInstallEnabled);
+        $sendToInstall = !$allowDirectActivate
+            && !$isAffiliatePortal
+            && !$isPureReseller
+            && !$psbSurveyRequired
+            && $psbInstallEnabled
+            && $request->boolean('send_to_install', false);
 
         $pppoeDirectUser = trim((string) ($validated['pppoe_user'] ?? ''));
         $pppoeDirectPassword = (string) ($validated['pppoe_password'] ?? '');
@@ -3984,6 +4005,7 @@ class CustomerController extends Controller
         ];
         unset(
             $validated['direct_activate'],
+            $validated['send_to_install'],
             $validated['pppoe_user'],
             $validated['pppoe_password'],
             $validated['ont_id'],
@@ -3997,8 +4019,10 @@ class CustomerController extends Controller
             $validated['status'] = 'active';
             $validated['activation_date'] = $validated['registration_date'] ?? now()->toDateString();
             $validated['is_audited'] = true;
+        } elseif ($sendToInstall) {
+            $validated['status'] = 'installing';
         } else {
-            // Reseller Voucher & alur PSB standar: Booking -> Survey -> Jadwal -> Instalasi -> Aktivasi
+            // Reseller Voucher & alur PSB standar: Booking -> Survey / Pasang -> Aktivasi
             $validated['status'] = 'booking';
         }
 
@@ -4109,6 +4133,11 @@ class CustomerController extends Controller
             }
             return redirect()->route('customers.index')
                 ->with('success', "Pelanggan '{$customer->name}' berhasil didaftarkan dan langsung diaktifkan.");
+        }
+
+        if ($sendToInstall ?? false) {
+            return redirect()->route('customers.installed', ['search' => $customer->customer_code])
+                ->with('success', "Pelanggan '{$customer->name}' berhasil didaftarkan dan masuk antrean Pasang Teknisi.");
         }
 
         if ($isPureReseller) {
@@ -4234,6 +4263,21 @@ class CustomerController extends Controller
             'installedMaterials' => $installedMaterials,
             'dismantledMaterials' => $dismantledMaterials,
             'freeHotspotCredential' => $freeHotspotCredential,
+            'networkConfig' => (function () use ($customer) {
+                $company = $customer->company_id
+                    ? \App\Models\Company::findSafe((int) $customer->company_id)
+                    : (\App\Models\Company::resolveActiveCompany() ?: \App\Models\Company::holding());
+                $hasNet = !$company || $company->is_holding || $company->hasModule('network') || $company->hasModule('network_data') || $company->hasModule('radar_tikor');
+                return [
+                    'has_network_module' => $hasNet,
+                    'psb_survey_required' => !$company || $company->hasFeature('psb_survey_required'),
+                    'psb_install_enabled' => !$company || $company->hasFeature('psb_install_enabled'),
+                    'ftth_required' => !$company || $company->hasFeature('ftth_required'),
+                    'material_tracking_enabled' => !$company || $company->hasFeature('material_tracking_enabled'),
+                    'network_data_enabled' => !$company || $company->hasFeature('network_data_enabled'),
+                    'fee_installation_enabled' => !$company || $company->hasFeature('fee_installation_enabled'),
+                ];
+            })(),
             'portalConfig' => [
                 'login_url' => url('/login?portal=customer'),
                 'check_bill_url' => url('/login'),
@@ -5475,16 +5519,18 @@ class CustomerController extends Controller
         }
 
         // Check if there are any pending material requests
-        $pendingRequest = \App\Models\MaterialTransaction::where('customer_id', $customer->id)
-            ->where('status', 'pending')
-            ->where(function($q) {
-                $q->where('purpose', 'like', '%Request%')
-                  ->orWhere('transaction_number', 'like', 'REQ-%');
-            })
-            ->first();
-            
-        if ($pendingRequest) {
-            return back()->withErrors(['error' => 'Tidak dapat menyelesaikan instalasi karena ada Request Material Tambahan yang belum disetujui Admin.']);
+        if (\Illuminate\Support\Facades\Schema::hasTable('material_transactions')) {
+            $pendingRequest = \App\Models\MaterialTransaction::where('customer_id', $customer->id)
+                ->where('status', 'pending')
+                ->where(function($q) {
+                    $q->where('purpose', 'like', '%Request%')
+                      ->orWhere('transaction_number', 'like', 'REQ-%');
+                })
+                ->first();
+
+            if ($pendingRequest) {
+                return back()->withErrors(['error' => 'Tidak dapat menyelesaikan instalasi karena ada Request Material Tambahan yang belum disetujui Admin.']);
+            }
         }
 
         $ont = Ont::where('customer_id', $customer->id)->first();
@@ -5505,6 +5551,7 @@ class CustomerController extends Controller
         $custCompany = $customer->company_id
             ? \App\Models\Company::findSafe($customer->company_id)
             : (\App\Models\Company::resolveActiveCompany() ?: \App\Models\Company::holding());
+        $psbSurveyRequired = !$custCompany || $custCompany->hasFeature('psb_survey_required');
         $ftthRequired = !$custCompany || $custCompany->hasFeature('ftth_required');
         $materialTrackingEnabled = !$custCompany || $custCompany->hasFeature('material_tracking_enabled');
 
@@ -5512,11 +5559,20 @@ class CustomerController extends Controller
             'odp_id' => ($ftthRequired ? 'required' : 'nullable') . '|exists:odps,id',
             'port_number' => ($ftthRequired ? 'required' : 'nullable') . '|integer|min:1',
             'rx_power' => ($ftthRequired ? 'required' : 'nullable') . '|string',
-            'start_time' => 'required|date_format:H:i',
-            'end_time' => 'required|date_format:H:i',
+            'serial_number' => 'nullable|string|max:120',
+            'start_time' => 'nullable|date_format:H:i',
+            'end_time' => 'nullable|date_format:H:i',
             'wifi_ssid' => 'nullable|string|max:100',
             'wifi_password' => 'nullable|string|max:100',
         ];
+
+        $nowClock = now('Asia/Jakarta')->format('H:i');
+        if (!$request->filled('start_time')) {
+            $request->merge(['start_time' => $nowClock]);
+        }
+        if (!$request->filled('end_time')) {
+            $request->merge(['end_time' => $request->input('start_time') ?: $nowClock]);
+        }
 
         // Photos are optional (can be uploaded now or edited manually later)
         $rules['photo_odp'] = 'nullable|image|max:10240';
@@ -5550,7 +5606,7 @@ class CustomerController extends Controller
 
         $usageDetails = [];
         try {
-            DB::transaction(function () use ($validated, $customer, $odp, $request, $ont, &$usageDetails, $wifiSsid, $wifiPass, $materialTrackingEnabled) {
+            DB::transaction(function () use ($validated, $customer, $odp, $request, $ont, &$usageDetails, $wifiSsid, $wifiPass, $materialTrackingEnabled, $psbSurveyRequired) {
             $ontPayload = [
                 'odp_id' => $validated['odp_id'] ?? $ont?->odp_id,
                 'port_number' => $validated['port_number'] ?? $ont?->port_number,
@@ -5564,17 +5620,58 @@ class CustomerController extends Controller
                 'photo_customer' => $validated['photo_customer'] ?? $ont?->photo_customer,
                 'photo_redaman' => $validated['photo_redaman'] ?? $ont?->photo_redaman,
             ];
+            $manualSerial = !empty($validated['serial_number']) ? trim((string) $validated['serial_number']) : null;
+            if ($manualSerial) {
+                $ontPayload['serial_number'] = $manualSerial;
+            }
             if ($wifiSsid !== null) $ontPayload['wifi_ssid'] = $wifiSsid;
             if ($wifiPass !== null) $ontPayload['wifi_password'] = $wifiPass;
 
-            $ont = app(\App\Services\SurveyNetworkService::class)->syncInstallation($customer, $ontPayload);
+            if (!empty($ontPayload['odp_id']) && !empty($ontPayload['port_number'])) {
+                $ont = app(\App\Services\SurveyNetworkService::class)->syncInstallation($customer, $ontPayload);
+            } else {
+                if (!$ont && $manualSerial) {
+                    $ont = Ont::where('serial_number', $manualSerial)
+                        ->where(fn ($q) => $q->whereNull('customer_id')->orWhere('customer_id', $customer->id))
+                        ->first();
+                }
+                $nonOdpUpdate = array_filter([
+                    'customer_id' => $customer->id,
+                    'serial_number' => $manualSerial ?: ($ont?->serial_number ?: ('MODEM-' . ($customer->customer_code ?: $customer->id))),
+                    'status' => 'active',
+                    'rx_power' => $ontPayload['rx_power'],
+                    'initial_rx_power' => $ontPayload['initial_rx_power'],
+                    'start_time' => $ontPayload['start_time'],
+                    'end_time' => $ontPayload['end_time'],
+                    'photo_odp' => $ontPayload['photo_odp'],
+                    'photo_installation' => $ontPayload['photo_installation'],
+                    'photo_ont' => $ontPayload['photo_ont'],
+                    'photo_customer' => $ontPayload['photo_customer'],
+                    'photo_redaman' => $ontPayload['photo_redaman'],
+                    'wifi_ssid' => $ontPayload['wifi_ssid'] ?? null,
+                    'wifi_password' => $ontPayload['wifi_password'] ?? null,
+                ], fn ($v) => $v !== null);
 
-            // Sync WiFi info ke data Customer
-            $customerWifiUpdates = [];
-            if ($wifiSsid !== null) $customerWifiUpdates['wifi_ssid'] = $wifiSsid;
-            if ($wifiPass !== null) $customerWifiUpdates['wifi_password'] = $wifiPass;
-            if (!empty($customerWifiUpdates)) {
-                $customer->update($customerWifiUpdates);
+                if ($ont) {
+                    $ont->fill($nonOdpUpdate)->save();
+                } elseif (\Illuminate\Support\Facades\Schema::hasTable('onts')) {
+                    try {
+                        $ont = Ont::create($nonOdpUpdate);
+                    } catch (\Throwable $ontCreateEx) {
+                        \Log::warning('[assignOnt] Non-ODP ONT stub skipped: ' . $ontCreateEx->getMessage());
+                    }
+                }
+            }
+
+            // Sync WiFi info ke data Customer & auto-audit jika alur sederhana tanpa survey/audit bertingkat
+            $customerUpdates = [];
+            if ($wifiSsid !== null) $customerUpdates['wifi_ssid'] = $wifiSsid;
+            if ($wifiPass !== null) $customerUpdates['wifi_password'] = $wifiPass;
+            if (!$psbSurveyRequired && $customer->status === 'installing') {
+                $customerUpdates['is_audited'] = true;
+            }
+            if (!empty($customerUpdates)) {
+                $customer->update($customerUpdates);
             }
 
             // Update status jadwal teknisi ke done jika ada
@@ -5582,48 +5679,52 @@ class CustomerController extends Controller
             $usageDetails = [];
             
             // Restore previous usage from old MaterialTransaction records if this is an update to prevent double-deduction (both OUT-INSTALASI and OUT-BEKAL / jadwal_instalasi)
-            $oldTrans = \App\Models\MaterialTransaction::where(function($q) use ($customer) {
-                    $q->where('customer_id', $customer->id)
-                      ->orWhere(function($q2) use ($customer) {
-                          $q2->where('source_type', 'jadwal_instalasi')
-                             ->where('source_id', $customer->id);
-                      });
-                })
-                ->where('type', 'out')
-                ->where(function($q) {
-                    $q->where('transaction_number', 'like', 'OUT-INSTALASI-%')
-                      ->orWhere('transaction_number', 'like', 'OUT-BEKAL-%')
-                      ->orWhere('source_type', 'jadwal_instalasi');
-                })
-                ->with('items.material')
-                ->get();
+            if ($materialTrackingEnabled && \Illuminate\Support\Facades\Schema::hasTable('material_transactions')) {
+                $oldTrans = \App\Models\MaterialTransaction::where(function($q) use ($customer) {
+                        $q->where('customer_id', $customer->id)
+                          ->orWhere(function($q2) use ($customer) {
+                              $q2->where('source_type', 'jadwal_instalasi')
+                                 ->where('source_id', $customer->id);
+                          });
+                    })
+                    ->where('type', 'out')
+                    ->where(function($q) {
+                        $q->where('transaction_number', 'like', 'OUT-INSTALASI-%')
+                          ->orWhere('transaction_number', 'like', 'OUT-BEKAL-%')
+                          ->orWhere('source_type', 'jadwal_instalasi');
+                    })
+                    ->with('items.material')
+                    ->get();
 
-            foreach ($oldTrans as $ot) {
-                $restoreAreaId = $ot->area_id ?: $customer->area_id;
-                if ($ot->status === 'approved' && !$ot->is_migration) {
-                    foreach ($ot->items as $oi) {
-                        if ($oi->material && (float) $oi->quantity > 0) {
-                            \App\Services\MaterialService::restoreOperationalStock(
-                                $oi->material,
-                                (float) $oi->quantity,
-                                $restoreAreaId,
-                                $oi->unit
-                            );
+                foreach ($oldTrans as $ot) {
+                    $restoreAreaId = $ot->area_id ?: $customer->area_id;
+                    if ($ot->status === 'approved' && !$ot->is_migration) {
+                        foreach ($ot->items as $oi) {
+                            if ($oi->material && (float) $oi->quantity > 0) {
+                                \App\Services\MaterialService::restoreOperationalStock(
+                                    $oi->material,
+                                    (float) $oi->quantity,
+                                    $restoreAreaId,
+                                    $oi->unit
+                                );
+                            }
                         }
                     }
+                    $ot->skipStockRestoreOnDelete = true;
+                    $ot->items()->delete();
+                    $ot->delete();
                 }
-                $ot->skipStockRestoreOnDelete = true;
-                $ot->items()->delete();
-                $ot->delete();
-            }
 
-            // Bersihkan & balikkan juga transaksi retur sisa lama (termasuk jika sudah sempat diterima gudang) agar sinkron tanpa double-stock
-            \App\Services\MaterialHandoverService::replacePendingOrApprovedReturnHandover(
-                'instalasi',
-                $customer->id,
-                $customer->area_id,
-                $customer->customer_code ?? ('CUST-' . $customer->id)
-            );
+                // Bersihkan & balikkan juga transaksi retur sisa lama (termasuk jika sudah sempat diterima gudang) agar sinkron tanpa double-stock
+                if (\Illuminate\Support\Facades\Schema::hasTable('material_handovers')) {
+                    \App\Services\MaterialHandoverService::replacePendingOrApprovedReturnHandover(
+                        'instalasi',
+                        $customer->id,
+                        $customer->area_id,
+                        $customer->customer_code ?? ('CUST-' . $customer->id)
+                    );
+                }
+            }
 
             $allocatedDetails = [];
             $returnFormattedDetails = [];
@@ -6010,10 +6111,13 @@ class CustomerController extends Controller
 
         $ont = Ont::where('customer_id', $customer->id)->first();
         $usageStr = count($usageDetails) > 0 ? " | Material: " . implode(', ', $usageDetails) : "";
-        \App\Models\AuditLog::createLog('Laporan Instalasi', $customer, 'installing', 'installing', 'Mengisi laporan instalasi ONT ' . ($ont ? $ont->serial_number : '') . $usageStr);
+        \App\Models\AuditLog::createLog('Laporan Instalasi', $customer, 'installing', 'installing', 'Mengisi laporan instalasi ONT ' . ($ont ? $ont->serial_number : '(Non-FTTH)') . $usageStr);
 
-        return back()
-            ->with('success', 'Laporan instalasi berhasil disimpan. Silakan lanjutkan dengan Audit.');
+        $msg = $psbSurveyRequired
+            ? 'Laporan instalasi berhasil disimpan. Silakan lanjutkan dengan Audit.'
+            : 'Laporan pemasangan selesai! Pelanggan kini siap diaktivasi di menu Aktivasi Layanan.';
+
+        return back()->with('success', $msg);
     }
 
     /**
@@ -6453,9 +6557,11 @@ class CustomerController extends Controller
                     : '';
 
                 $isOperationalFeeEligible = !$isResellerVoucher && \App\Services\AffiliateService::isOperationalFeeEligible($customer);
+                $canRecordPayrollIncentive = (!$custCompany || $custCompany->is_holding || $custCompany->hasModule('payroll'))
+                    && \Illuminate\Support\Facades\Schema::hasTable('incentives');
                 $feeBookingEnabled = !$custCompany || $custCompany->hasFeature('fee_booking_enabled');
-                $feeSurveyEnabled = !$custCompany || $custCompany->hasFeature('fee_survey_enabled');
-                $feeInstallationEnabled = !$custCompany || $custCompany->hasFeature('fee_installation_enabled');
+                $feeSurveyEnabled = $canRecordPayrollIncentive && (!$custCompany || $custCompany->hasFeature('fee_survey_enabled'));
+                $feeInstallationEnabled = $canRecordPayrollIncentive && (!$custCompany || $custCompany->hasFeature('fee_installation_enabled'));
                 $targetIncentiveDate = $validated['activation_date'] ?? $customer->activation_date ?? now();
 
                 // 1. Fee Booking (Sales / Referral)
@@ -6465,7 +6571,7 @@ class CustomerController extends Controller
                         $isEmployee = \App\Services\AffiliateService::isInternalEmployee($salesUser);
 
                         // Fee booking hanya berlaku untuk booking baru sejak 1 Oktober 2026.
-                        if ($isOperationalFeeEligible && $isEmployee) {
+                        if ($canRecordPayrollIncentive && $isOperationalFeeEligible && $isEmployee) {
                             $masterBooking = \App\Models\MasterFee::getFeeNominal('Fee Booking', 35000);
                             $bookingAmount = ($salesUser->booking_fee && (float)$salesUser->booking_fee > 0)
                                 ? (float) $salesUser->booking_fee
@@ -6701,6 +6807,7 @@ class CustomerController extends Controller
             'has_network_module' => $hasNetworkModule,
             'ftth_required' => !$activeCompany || $activeCompany->hasFeature('ftth_required'),
             'psb_survey_required' => !$activeCompany || $activeCompany->hasFeature('psb_survey_required'),
+            'psb_install_enabled' => !$activeCompany || $activeCompany->hasFeature('psb_install_enabled'),
             'network_data_enabled' => !$activeCompany || $activeCompany->hasFeature('network_data_enabled'),
         ];
 
@@ -7648,6 +7755,13 @@ class CustomerController extends Controller
      */
     private function restorePreviousInstallationBekal(Customer $customer, ?int $customerAreaId = null): void
     {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('material_transactions')) {
+            return;
+        }
+        $custCompany = $customer->company_id ? \App\Models\Company::findSafe((int) $customer->company_id) : \App\Models\Company::resolveActiveCompany();
+        if ($custCompany && !$custCompany->hasFeature('material_tracking_enabled')) {
+            return;
+        }
         $targetAreaId = $customerAreaId ?: ($customer->area_id ?: \App\Models\Area::where('name', $customer->area)->value('id'));
 
         $prevAllocations = \App\Models\MaterialTransaction::where(function($q) use ($customer) {
@@ -7692,6 +7806,13 @@ class CustomerController extends Controller
         array $techIds = [],
         ?int $customerAreaId = null
     ): array {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('material_transactions')) {
+            return ['matLines' => [], 'trxNumbers' => []];
+        }
+        $custCompany = $customer->company_id ? \App\Models\Company::findSafe((int) $customer->company_id) : \App\Models\Company::resolveActiveCompany();
+        if ($custCompany && !$custCompany->hasFeature('material_tracking_enabled')) {
+            return ['matLines' => [], 'trxNumbers' => []];
+        }
         $targetAreaId = $customerAreaId ?: ($customer->area_id ?: \App\Models\Area::where('name', $customer->area)->value('id'));
         if (!$targetAreaId) {
             return ['matLines' => [], 'trxNumbers' => []];
@@ -8083,10 +8204,15 @@ class CustomerController extends Controller
             'Anda tidak memiliki hak akses untuk memperbarui laporan instalasi pelanggan.'
         );
 
+        $custComp = $customer->company_id
+            ? \App\Models\Company::findSafe((int) $customer->company_id)
+            : (\App\Models\Company::resolveActiveCompany() ?: \App\Models\Company::holding());
+        $ftthRequired = !$custComp || $custComp->hasFeature('ftth_required');
+
         $validated = $request->validate([
-            'odp_id' => 'required|exists:odps,id',
-            'port_number' => 'required|integer',
-            'serial_number' => 'required|string',
+            'odp_id' => ($ftthRequired ? 'required' : 'nullable') . '|exists:odps,id',
+            'port_number' => ($ftthRequired ? 'required' : 'nullable') . '|integer',
+            'serial_number' => ($ftthRequired ? 'required' : 'nullable') . '|string',
             'mac_address' => 'nullable|string',
             'model' => 'nullable|string',
             'rx_power' => 'nullable|string',
@@ -8140,7 +8266,24 @@ class CustomerController extends Controller
             $ontPayload['wifi_password'] = $wifiPass;
         }
 
-        $ont = app(\App\Services\SurveyNetworkService::class)->syncInstallation($customer, $ontPayload);
+        if (!empty($ontPayload['odp_id']) && !empty($ontPayload['port_number'])) {
+            $ont = app(\App\Services\SurveyNetworkService::class)->syncInstallation($customer, $ontPayload);
+        } else {
+            $fallbackData = array_filter(array_merge($ontPayload, [
+                'customer_id' => $customer->id,
+                'serial_number' => !empty($ontPayload['serial_number'])
+                    ? $ontPayload['serial_number']
+                    : ($existingOnt?->serial_number ?: ('MODEM-' . ($customer->customer_code ?: $customer->id))),
+                'status' => 'active',
+            ]), fn ($v) => $v !== null && $v !== '');
+            unset($fallbackData['odp_id'], $fallbackData['port_number']);
+            if ($existingOnt) {
+                $existingOnt->fill($fallbackData)->save();
+                $ont = $existingOnt->fresh();
+            } else {
+                $ont = Ont::create($fallbackData);
+            }
+        }
 
         // Update data Customer jika field WiFi diinput
         $custWifiUpdates = [];
@@ -8702,6 +8845,14 @@ class CustomerController extends Controller
             }
             $finalNotes = implode("\n\n", $customNotes);
 
+            // Jika pelanggan masih di antrean booking pada alur teknisi sederhana, otomatis majukan ke status installing
+            $custComp = $customer->company_id
+                ? \App\Models\Company::findSafe((int) $customer->company_id)
+                : (\App\Models\Company::resolveActiveCompany() ?: \App\Models\Company::holding());
+            if ($customer->status === 'booking' && (!$custComp || !$custComp->hasFeature('psb_survey_required')) && (!$custComp || $custComp->hasFeature('psb_install_enabled'))) {
+                $customer->update(['status' => 'installing']);
+            }
+
             // Hapus jadwal instalasi sebelumnya agar penugasan baru akurat & menggantikan teknisi lama
             $customer->technicianSchedules()
                 ->where('type', 'installation')
@@ -9147,17 +9298,33 @@ class CustomerController extends Controller
      */
     public function markInstalling(Customer $customer): RedirectResponse
     {
-        if (!auth()->user()->can('customers_survey_mark_ready')) {
+        $user = auth()->user();
+        if (!$user || (!$user->hasRole('admin') && !$user->can('customers_survey_mark_ready') && !$user->can('customers_installed_assign') && !$user->can('customers_booking_edit'))) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengubah status ke Ready Instalasi.');
         }
 
-        if ($customer->status === 'survey') {
+        $custCompany = $customer->company_id
+            ? \App\Models\Company::findSafe((int) $customer->company_id)
+            : (\App\Models\Company::resolveActiveCompany() ?: \App\Models\Company::holding());
+        $psbSurveyRequired = !$custCompany || $custCompany->hasFeature('psb_survey_required');
+        $psbInstallEnabled = !$custCompany || $custCompany->hasFeature('psb_install_enabled') || $psbSurveyRequired;
+
+        if ($customer->status === 'survey' || ($customer->status === 'booking' && !$psbSurveyRequired && $psbInstallEnabled)) {
+            $oldStatus = $customer->status;
             $customer->update(['status' => 'installing']);
-            \App\Models\AuditLog::createLog('Ready Instalasi', $customer, 'survey', 'installing', 'Memindahkan pelanggan ke tahap Ready Instalasi');
+            \App\Models\AuditLog::createLog(
+                'Ready Instalasi',
+                $customer,
+                $oldStatus,
+                'installing',
+                $oldStatus === 'booking'
+                    ? 'Memindahkan booking langsung ke tahap Pasang Teknisi (alur sederhana)'
+                    : 'Memindahkan pelanggan ke tahap Ready Instalasi'
+            );
         }
-        
+
         return redirect()->to('/customers/installed?search=' . $customer->customer_code)
-            ->with('success', 'Pelanggan berhasil dipindahkan ke tahap Instalasi.');
+            ->with('success', 'Pelanggan berhasil dikirim ke antrean Pasang Teknisi (Instalasi).');
     }
     /**
      * Minta Jadwal Survey (dari Data Booking)

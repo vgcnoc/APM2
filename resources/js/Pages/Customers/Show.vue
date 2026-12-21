@@ -916,7 +916,7 @@
                     </div>
 
                     <!-- Jika Tidak Ada Data Survey -->
-                    <div v-else class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 mb-6 flex items-center justify-between text-xs text-slate-600">
+                    <div v-else-if="isPsbSurveyRequired" class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 mb-6 flex items-center justify-between text-xs text-slate-600">
                         <div class="flex items-center gap-2">
                             <span class="text-base">ℹ️</span>
                             <span><strong>Info Survey:</strong> Belum ada data survey lapangan untuk pelanggan ini (Pemasangan Langsung / Tanpa Riwayat Survey).</span>
@@ -944,7 +944,7 @@
                         <form v-if="customer.technician_schedules?.find(s => s.type === 'installation')" @submit.prevent="submitOnt" class="space-y-6">
                             
                             <!-- STEP 1: Mulai -->
-                            <div class="bg-blue-50/50 p-4 rounded-xl border border-blue-100">
+                            <div v-if="isPsbSurveyRequired" class="bg-blue-50/50 p-4 rounded-xl border border-blue-100">
                                 <p class="text-xs font-semibold text-blue-800 uppercase tracking-wider mb-3">1. Jam Mulai Pekerjaan</p>
                                 <div>
                                     <div class="flex justify-between items-center mb-1">
@@ -954,9 +954,25 @@
                                     <input v-model="ontForm.start_time" type="time" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600 focus:ring-0 cursor-not-allowed" required readonly />
                                 </div>
                             </div>
+                            <div v-else class="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/70 text-xs text-emerald-900 flex items-start gap-2.5">
+                                <span class="text-base">🔧</span>
+                                <div>
+                                    <p class="font-extrabold">Laporan Pemasangan Teknisi (Alur Sederhana)</p>
+                                    <p class="text-[11px] text-emerald-800 mt-0.5">Isi data perangkat/WiFi &amp; foto pemasangan di bawah ini, lalu klik tombol selesaikan agar pelanggan langsung siap diaktivasi.</p>
+                                </div>
+                            </div>
+
+                            <!-- Catatan Admin jika mode sederhana tanpa kotak material -->
+                            <div v-if="installationNotes && !isMaterialTrackingEnabled && hardwareItems.length === 0" class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2.5">
+                                <span class="text-sm">📝</span>
+                                <div>
+                                    <strong class="font-bold block mb-0.5">Catatan Penugasan:</strong>
+                                    <span class="whitespace-pre-line">{{ installationNotes }}</span>
+                                </div>
+                            </div>
 
                             <!-- STEP 2: ONT & Material -->
-                            <div v-if="customer.technician_schedules?.find(s => s.type === 'installation')" class="bg-amber-50 p-4 rounded-xl border border-amber-100">
+                            <div v-if="customer.technician_schedules?.find(s => s.type === 'installation') && (isMaterialTrackingEnabled || hardwareItems.length > 0)" class="bg-amber-50 p-4 rounded-xl border border-amber-100">
                                 <p class="text-xs font-semibold text-amber-800 uppercase tracking-wider mb-3">2. Kebutuhan ONT & Material</p>
                                 
                                 <!-- Catatan Khusus dari Admin (jika ada) -->
@@ -1063,7 +1079,7 @@
                             </div>
 
                             <!-- Request Material List & Button -->
-                            <div v-if="customer.technician_schedules?.find(s => s.type === 'installation')" class="bg-blue-50 p-4 rounded-xl border border-blue-100 mt-4">
+                            <div v-if="isMaterialTrackingEnabled && customer.technician_schedules?.find(s => s.type === 'installation')" class="bg-blue-50 p-4 rounded-xl border border-blue-100 mt-4">
                                 <div class="flex justify-between items-center mb-3">
                                     <p class="text-xs font-semibold text-blue-800 uppercase tracking-wider">Permintaan Tambahan Material</p>
                                     <button type="button" @click="showRequestModal = true" class="text-[10px] px-3 py-1.5 bg-blue-600 text-white rounded font-bold hover:bg-blue-700 transition-colors shadow-sm flex items-center gap-1">
@@ -1096,11 +1112,13 @@
 
                             <!-- STEP 3: Laporan Akhir (Muncul setelah Pasang diklik) -->
                             <div v-show="isInstallingHardware" class="space-y-6 animate-fade-in-up">
-                                <!-- ODP & Port -->
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <!-- ODP & Port (Tampil hanya jika modul jaringan / FTTH aktif) -->
+                                <div v-if="showInstallNetworkFields" class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div>
-                                        <label class="block text-xs font-medium text-gray-500 mb-1">ODP Terdekat (Auto Dropdown)</label>
-                                        <select v-model="ontForm.odp_id" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500" :required="isInstallingHardware">
+                                        <label class="block text-xs font-medium text-gray-500 mb-1">
+                                            ODP Terdekat <span v-if="isFtthRequired" class="text-rose-500">*</span><span v-else class="text-gray-400">(Opsional)</span>
+                                        </label>
+                                        <select v-model="ontForm.odp_id" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500" :required="isInstallingHardware && isFtthRequired">
                                             <option value="">-- Pilih ODP --</option>
                                             <template v-if="filteredAvailableOdps.length === 0">
                                                 <option value="" disabled>Tidak ada ODP di area ini</option>
@@ -1114,8 +1132,10 @@
                                     </div>
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div>
-                                            <label class="block text-xs font-medium text-gray-500 mb-1">Port ODP</label>
-                                            <select v-model="ontForm.port_number" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500" :disabled="!selectedOdp" :required="isInstallingHardware">
+                                            <label class="block text-xs font-medium text-gray-500 mb-1">
+                                                Port ODP <span v-if="isFtthRequired || ontForm.odp_id" class="text-rose-500">*</span>
+                                            </label>
+                                            <select v-model="ontForm.port_number" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500" :disabled="!selectedOdp" :required="isInstallingHardware && (isFtthRequired || !!ontForm.odp_id)">
                                                 <option value="">-- Pilih Port --</option>
                                                 <template v-if="selectedOdp">
                                                     <option v-for="i in selectedOdp.total_ports" :key="i" :value="i" :disabled="isPortUsed(selectedOdp, i)">
@@ -1125,10 +1145,26 @@
                                             </select>
                                         </div>
                                         <div>
-                                            <label class="block text-xs font-medium text-gray-500 mb-1">Redaman (dBm)</label>
-                                            <input v-model="ontForm.rx_power" type="text" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500" placeholder="-15.50" :required="isInstallingHardware" />
+                                            <label class="block text-xs font-medium text-gray-500 mb-1">
+                                                Redaman (dBm) <span v-if="isFtthRequired" class="text-rose-500">*</span>
+                                            </label>
+                                            <input v-model="ontForm.rx_power" type="text" class="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500" placeholder="-15.50" :required="isInstallingHardware && isFtthRequired" />
                                         </div>
                                     </div>
+                                </div>
+
+                                <!-- Input SN ONT / Modem Manual (Khusus Alur Sederhana / Tanpa Stok Gudang) -->
+                                <div v-if="!customer.ont?.serial_number || !isPsbSurveyRequired" class="p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                        SN Modem / ONT / Perangkat Pelanggan <span class="text-slate-400 font-normal">(Opsional)</span>
+                                    </label>
+                                    <input
+                                        v-model="ontForm.serial_number"
+                                        type="text"
+                                        maxlength="120"
+                                        placeholder="Contoh: ZTEGC1234567 / TP-Link Rumah"
+                                        class="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono focus:ring-2 focus:ring-blue-500"
+                                    />
                                 </div>
 
                                 <!-- Konfigurasi WiFi Pelanggan (Khusus Pelanggan Mode PPPoE) -->
@@ -1191,7 +1227,7 @@
                             <div class="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-4">
                                 <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Dokumentasi (Foto Laporan)</p>
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <div class="space-y-1">
+                                    <div v-if="showInstallNetworkFields" class="space-y-1">
                                         <label class="block text-xs font-medium text-gray-500">1. Foto ODP / Port (Opsional)</label>
                                         <div class="flex items-start gap-3">
                                             <input type="file" @change="e => handleFileUpload('photo_odp', e)" accept="image/*" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
@@ -1231,7 +1267,7 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <div class="space-y-1">
+                                    <div v-if="showInstallNetworkFields" class="space-y-1">
                                         <label class="block text-xs font-medium text-gray-500">5. Foto Redaman (Opsional)</label>
                                         <div class="flex items-start gap-3">
                                             <input type="file" @change="e => handleFileUpload('photo_redaman', e)" accept="image/*" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
@@ -1244,8 +1280,8 @@
                                 </div>
                             </div>
                             
-                            <!-- Status Kelengkapan & Validasi -->
-                            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 mt-6">
+                            <!-- Status Kelengkapan & Validasi (Mode Lengkap Survey/Audit) -->
+                            <div v-if="isPsbSurveyRequired" class="bg-slate-50 p-4 rounded-xl border border-slate-200 mt-6">
                                 <div class="flex items-center justify-between mb-3">
                                     <h4 class="text-sm font-bold text-slate-700 uppercase tracking-wider">Status Form Laporan</h4>
                                     <span :class="['px-3 py-1 rounded-full text-xs font-bold', isInstallationValid ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700']">
@@ -1254,10 +1290,10 @@
                                 </div>
                                 <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs mb-4">
                                     <div :class="['flex items-center gap-1.5', isJamMulaiValid ? 'text-green-600' : 'text-gray-400']"><span v-if="isJamMulaiValid">✓</span><span v-else>○</span> Jam Mulai</div>
-                                    <div :class="['flex items-center gap-1.5', isMaterialValid ? 'text-green-600' : 'text-gray-400']"><span v-if="isMaterialValid">✓</span><span v-else>○</span> Material</div>
-                                    <div :class="['flex items-center gap-1.5', isOdpValid ? 'text-green-600' : 'text-gray-400']"><span v-if="isOdpValid">✓</span><span v-else>○</span> ODP</div>
-                                    <div :class="['flex items-center gap-1.5', isPortValid ? 'text-green-600' : 'text-gray-400']"><span v-if="isPortValid">✓</span><span v-else>○</span> Port ODP</div>
-                                    <div :class="['flex items-center gap-1.5', isRedamanValid ? 'text-green-600' : 'text-gray-400']"><span v-if="isRedamanValid">✓</span><span v-else>○</span> Redaman</div>
+                                    <div v-if="isMaterialTrackingEnabled" :class="['flex items-center gap-1.5', isMaterialValid ? 'text-green-600' : 'text-gray-400']"><span v-if="isMaterialValid">✓</span><span v-else>○</span> Material</div>
+                                    <div v-if="showInstallNetworkFields" :class="['flex items-center gap-1.5', isOdpValid ? 'text-green-600' : 'text-gray-400']"><span v-if="isOdpValid">✓</span><span v-else>○</span> ODP</div>
+                                    <div v-if="showInstallNetworkFields" :class="['flex items-center gap-1.5', isPortValid ? 'text-green-600' : 'text-gray-400']"><span v-if="isPortValid">✓</span><span v-else>○</span> Port ODP</div>
+                                    <div v-if="showInstallNetworkFields" :class="['flex items-center gap-1.5', isRedamanValid ? 'text-green-600' : 'text-gray-400']"><span v-if="isRedamanValid">✓</span><span v-else>○</span> Redaman</div>
                                     <div :class="['flex items-center gap-1.5', isFotoValid ? 'text-green-600' : 'text-gray-400']"><span v-if="isFotoValid">✓</span><span v-else>○</span> Dokumentasi</div>
                                 </div>
                                 
@@ -1268,9 +1304,15 @@
                                     </ul>
                                 </div>
                             </div>
+                            <div v-else-if="!isInstallationValid && validationErrors.length > 0" class="bg-red-50 text-red-600 p-3 rounded-lg border border-red-100 text-xs mt-4">
+                                <p class="font-bold mb-1 flex items-center gap-1"><span>❌</span> Periksa data berikut sebelum menyelesaikan pemasangan:</p>
+                                <ul class="list-disc pl-5 space-y-0.5">
+                                    <li v-for="err in validationErrors" :key="err">{{ err }}</li>
+                                </ul>
+                            </div>
 
-                            <!-- Waktu Selesai -->
-                            <div class="bg-blue-50/50 p-4 rounded-xl border border-blue-100 mt-4">
+                            <!-- Waktu Selesai (Mode Lengkap) -->
+                            <div v-if="isPsbSurveyRequired" class="bg-blue-50/50 p-4 rounded-xl border border-blue-100 mt-4">
                                 <p class="text-xs font-semibold text-blue-800 uppercase tracking-wider mb-3">3. Jam Selesai Pekerjaan</p>
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
                                     <div>
@@ -1299,8 +1341,8 @@
                                         <li v-for="(error, field) in ontForm.errors" :key="field">{{ error }}</li>
                                     </ul>
                                 </div>
-                                <button type="button" @click="confirmSubmit" :disabled="!isReadyToSubmit || ontForm.processing" :class="['btn-primary w-full md:w-auto text-sm py-2 px-6 shadow-md transition-all', (!isReadyToSubmit || ontForm.processing) ? 'opacity-50 cursor-not-allowed bg-gray-400 hover:bg-gray-400 shadow-none' : 'hover:shadow-lg']">
-                                    {{ ontForm.processing ? 'Mengirim...' : 'Kirim Laporan & Selesaikan Instalasi' }}
+                                <button type="button" @click="confirmSubmit" :disabled="!isReadyToSubmit || ontForm.processing" :class="['btn-primary w-full md:w-auto text-sm py-2.5 px-6 shadow-md transition-all', (!isReadyToSubmit || ontForm.processing) ? 'opacity-50 cursor-not-allowed bg-gray-400 hover:bg-gray-400 shadow-none' : 'hover:shadow-lg']">
+                                    {{ ontForm.processing ? 'Mengirim...' : (isPsbSurveyRequired ? 'Kirim Laporan & Selesaikan Instalasi' : '✅ Selesaikan Pemasangan (Siap Aktivasi)') }}
                                 </button>
                             </div>
 
@@ -3618,14 +3660,14 @@
                         </div>
 
                         <!-- Step 2: ODP & Port Terpasang -->
-                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                        <div v-if="showInstallNetworkFields" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
                             <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
                                 <span class="p-1 rounded bg-indigo-100 text-indigo-700">🔌</span> 2. Titik Sambung ODP & Port
                             </h4>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">ODP Terpasang <span class="text-red-500">*</span></label>
-                                    <select v-model="installReportForm.odp_id" required class="w-full text-sm border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">ODP Terpasang <span v-if="isFtthRequired" class="text-red-500">*</span></label>
+                                    <select v-model="installReportForm.odp_id" :required="isFtthRequired" class="w-full text-sm border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
                                         <option value="">-- Pilih ODP --</option>
                                         <option v-for="odp in (filteredAvailableOdps.length > 0 ? filteredAvailableOdps : availableOdps)" :key="odp.id" :value="odp.id">
                                             {{ odp.name }} (Port: {{ odp.used_ports }}/{{ odp.total_ports }})
@@ -3633,14 +3675,14 @@
                                     </select>
                                 </div>
                                 <div>
-                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Nomor Port ODP <span class="text-red-500">*</span></label>
-                                    <select v-if="selectedInstallReportOdp && selectedInstallReportOdp.total_ports > 0" v-model="installReportForm.port_number" required class="w-full text-sm border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Nomor Port ODP <span v-if="isFtthRequired || installReportForm.odp_id" class="text-red-500">*</span></label>
+                                    <select v-if="selectedInstallReportOdp && selectedInstallReportOdp.total_ports > 0" v-model="installReportForm.port_number" :required="isFtthRequired || !!installReportForm.odp_id" class="w-full text-sm border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
                                         <option value="">-- Pilih Port --</option>
                                         <option v-for="i in selectedInstallReportOdp.total_ports" :key="i" :value="i" :disabled="isPortUsed(selectedInstallReportOdp, i)">
                                             Port {{ i }} {{ getPortStatus(selectedInstallReportOdp, i) }}
                                         </option>
                                     </select>
-                                    <input v-else v-model="installReportForm.port_number" type="number" min="1" max="64" required placeholder="Contoh: 1" class="w-full text-sm border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500" />
+                                    <input v-else v-model="installReportForm.port_number" type="number" min="1" max="64" :required="isFtthRequired || !!installReportForm.odp_id" placeholder="Contoh: 1" class="w-full text-sm border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500" />
                                 </div>
                             </div>
                         </div>
@@ -3652,8 +3694,8 @@
                             </h4>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Serial Number (SN) ONT <span class="text-red-500">*</span></label>
-                                    <input v-model="installReportForm.serial_number" type="text" required placeholder="ZTEGC1234567" class="w-full text-sm font-mono border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 uppercase" />
+                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Serial Number (SN) ONT <span v-if="isFtthRequired" class="text-red-500">*</span></label>
+                                    <input v-model="installReportForm.serial_number" type="text" :required="isFtthRequired" placeholder="ZTEGC1234567" class="w-full text-sm font-mono border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 uppercase" />
                                 </div>
                                 <div>
                                     <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">MAC Address ONT</label>
@@ -4062,6 +4104,28 @@ const isPsbSurveyRequired = computed(() => {
     if (!company || company.is_holding) return true;
     return company.features?.psb_survey_required !== false;
 });
+const isFtthRequired = computed(() => {
+    const company = showCompany.value;
+    if (company && !company.is_holding) {
+        return Boolean(company.features?.ftth_required);
+    }
+    return props.networkConfig?.ftth_required !== false;
+});
+const isMaterialTrackingEnabled = computed(() => {
+    const company = showCompany.value;
+    if (company && !company.is_holding) {
+        return hasShowModule('materials') && company.features?.material_tracking_enabled !== false;
+    }
+    return props.networkConfig?.material_tracking_enabled !== false;
+});
+const showInstallNetworkFields = computed(() => {
+    const company = showCompany.value;
+    if (company && !company.is_holding) {
+        const hasNet = hasShowModule('network') || hasShowModule('network_data') || hasShowModule('radar_tikor');
+        return hasNet || isFtthRequired.value || Boolean(props.customer?.ont?.odp_id);
+    }
+    return Boolean(props.networkConfig?.has_network_module || isFtthRequired.value || props.customer?.ont?.odp_id);
+});
 const hasExistingSurveyData = computed(() => {
     const hasSchedule = Array.isArray(props.customer?.technician_schedules)
         && props.customer.technician_schedules.some(s => s.type === 'survey');
@@ -4136,6 +4200,18 @@ const props = defineProps({
     freeHotspotCredential: {
         type: Object,
         default: () => ({ has_free_hotspot: false, username: null, password: null, vlan_id: null }),
+    },
+    networkConfig: {
+        type: Object,
+        default: () => ({
+            has_network_module: true,
+            psb_survey_required: true,
+            psb_install_enabled: true,
+            ftth_required: true,
+            material_tracking_enabled: true,
+            network_data_enabled: true,
+            fee_installation_enabled: true,
+        }),
     },
     portalConfig: {
         type: Object,
@@ -4949,6 +5025,7 @@ function handleFileUpload(field, e) {
 
 const ontForm = useForm({
     ont_id: '',
+    serial_number: props.customer?.ont?.serial_number || '',
     odp_id: '',
     port_number: '',
     rx_power: '',
@@ -4968,11 +5045,20 @@ const ontForm = useForm({
 
 const selectedOdp = computed(() => props.availableOdps?.find(o => o.id == ontForm.odp_id));
 
-const isJamMulaiValid = computed(() => !!ontForm.start_time);
-const isMaterialValid = computed(() => hardwareItems.value.length === 0 || hardwareItems.value.every(i => i.isInstalled));
-const isOdpValid = computed(() => !!ontForm.odp_id && selectedOdp.value && (!customerAreaId.value || Number(selectedOdp.value.area_id) === Number(customerAreaId.value)));
-const isPortValid = computed(() => !!ontForm.port_number && !isPortUsed(selectedOdp.value, ontForm.port_number));
-const isRedamanValid = computed(() => !!ontForm.rx_power && !isNaN(parseFloat(ontForm.rx_power)));
+const isJamMulaiValid = computed(() => !isPsbSurveyRequired.value || !!ontForm.start_time);
+const isMaterialValid = computed(() => !isMaterialTrackingEnabled.value || hardwareItems.value.length === 0 || hardwareItems.value.every(i => i.isInstalled));
+const isOdpValid = computed(() => {
+    if (!ontForm.odp_id) return !isFtthRequired.value;
+    return Boolean(selectedOdp.value && (!customerAreaId.value || Number(selectedOdp.value.area_id) === Number(customerAreaId.value)));
+});
+const isPortValid = computed(() => {
+    if (!ontForm.odp_id && !isFtthRequired.value) return true;
+    return Boolean(ontForm.port_number && selectedOdp.value && !isPortUsed(selectedOdp.value, ontForm.port_number));
+});
+const isRedamanValid = computed(() => {
+    if (!ontForm.rx_power && !isFtthRequired.value) return true;
+    return Boolean(ontForm.rx_power && !isNaN(parseFloat(String(ontForm.rx_power).replace(',', '.'))));
+});
 const isFotoValid = computed(() => true); // Foto tidak diwajibkan (bisa diedit belakangan)
 
 const validationErrors = computed(() => {
@@ -4990,7 +5076,7 @@ const isInstallationValid = computed(() => {
 });
 
 const isReadyToSubmit = computed(() => {
-    return isInstallationValid.value && !!ontForm.end_time;
+    return isInstallationValid.value && (!isPsbSurveyRequired.value || !!ontForm.end_time);
 });
 
 const showConfirmModal = ref(false);
@@ -5019,6 +5105,13 @@ function handleSelesaiSekarang() {
 
 function confirmSubmit() {
     if (!isReadyToSubmit.value) return;
+    if (!isPsbSurveyRequired.value) {
+        if (!ontForm.start_time) setNow('start_time');
+        if (!ontForm.end_time) setNow('end_time');
+        if (ontForm.end_time < ontForm.start_time) {
+            ontForm.start_time = ontForm.end_time;
+        }
+    }
     showConfirmModal.value = true;
 }
 
@@ -5238,8 +5331,10 @@ function submitOnt() {
             Swal.fire({
                 icon: 'success',
                 title: 'Laporan Berhasil Disimpan!',
-                text: 'Data instalasi telah tersimpan. Silakan lanjutkan dengan proses Audit.',
-                timer: 2000,
+                text: isPsbSurveyRequired.value
+                    ? 'Data instalasi telah tersimpan. Silakan lanjutkan dengan proses Audit.'
+                    : 'Pemasangan teknisi selesai! Pelanggan kini siap diaktivasi di menu Aktivasi Layanan.',
+                timer: 2200,
                 showConfirmButton: false
             });
         },

@@ -742,9 +742,62 @@
                             </div>
                         </div>
 
-                        <!-- Mode Aktivasi Langsung (Jika Mitra menonaktifkan Wajib Survey & Jadwal Pasang) -->
+                        <!-- Pilihan Tindak Lanjut PSB Mitra (Tanpa Survey Wajib) -->
                         <div v-if="canDirectActivate && registration_type !== 'reseller'" class="p-4 sm:p-5 rounded-xl border border-sky-200 bg-sky-50/60 space-y-3">
-                            <div class="flex items-start justify-between gap-3">
+                            <template v-if="isPsbInstallEnabled">
+                                <div>
+                                    <p class="text-xs font-extrabold text-sky-900">🔧 Alur Pemasangan Pelanggan Baru (Sederhana)</p>
+                                    <p class="text-[11px] text-sky-700 leading-snug mt-0.5">Pilih langkah selanjutnya setelah pendaftaran disimpan:</p>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <button
+                                        type="button"
+                                        @click="setSimplePsbTarget('install')"
+                                        :class="[
+                                            'text-left p-3 rounded-xl border transition cursor-pointer',
+                                            !form.direct_activate && form.send_to_install
+                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                                                : 'bg-white text-slate-700 border-sky-200 hover:border-indigo-300'
+                                        ]"
+                                    >
+                                        <p class="text-xs font-extrabold">🔧 Pasang Teknisi</p>
+                                        <p :class="['text-[10px] mt-0.5 leading-tight', !form.direct_activate && form.send_to_install ? 'text-indigo-100' : 'text-slate-500']">
+                                            Masuk antrean jadwal teknisi sebelum aktivasi
+                                        </p>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="setSimplePsbTarget('booking')"
+                                        :class="[
+                                            'text-left p-3 rounded-xl border transition cursor-pointer',
+                                            !form.direct_activate && !form.send_to_install
+                                                ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                                                : 'bg-white text-slate-700 border-sky-200 hover:border-amber-300'
+                                        ]"
+                                    >
+                                        <p class="text-xs font-extrabold">📋 Simpan Booking</p>
+                                        <p :class="['text-[10px] mt-0.5 leading-tight', !form.direct_activate && !form.send_to_install ? 'text-amber-50' : 'text-slate-500']">
+                                            Tampung di daftar booking terlebih dahulu
+                                        </p>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="setSimplePsbTarget('direct')"
+                                        :class="[
+                                            'text-left p-3 rounded-xl border transition cursor-pointer',
+                                            form.direct_activate
+                                                ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                                                : 'bg-white text-slate-700 border-sky-200 hover:border-sky-400'
+                                        ]"
+                                    >
+                                        <p class="text-xs font-extrabold">⚡ Langsung Aktif</p>
+                                        <p :class="['text-[10px] mt-0.5 leading-tight', form.direct_activate ? 'text-sky-100' : 'text-slate-500']">
+                                            Aktifkan sekarang tanpa penugasan teknisi
+                                        </p>
+                                    </button>
+                                </div>
+                            </template>
+                            <div v-else class="flex items-start justify-between gap-3">
                                 <label class="flex items-start gap-2.5 cursor-pointer">
                                     <input type="checkbox" v-model="form.direct_activate" class="mt-0.5 rounded text-sky-600 focus:ring-sky-500" />
                                     <div>
@@ -1019,7 +1072,7 @@ const props = defineProps({
     },
     networkConfig: {
         type: Object,
-        default: () => ({ has_network_module: true, ftth_required: true, psb_survey_required: true, network_data_enabled: true }),
+        default: () => ({ has_network_module: true, ftth_required: true, psb_survey_required: true, psb_install_enabled: true, network_data_enabled: true }),
     },
 });
 
@@ -1495,6 +1548,25 @@ const canDirectActivate = computed(() => {
     return company.features?.psb_survey_required === false;
 });
 
+const isPsbInstallEnabled = computed(() => {
+    const company = page.props?.current_company;
+    if (!company || company.is_holding) return true;
+    return company.features?.psb_install_enabled !== false;
+});
+
+const setSimplePsbTarget = (mode) => {
+    if (mode === 'direct') {
+        form.direct_activate = true;
+        form.send_to_install = false;
+    } else if (mode === 'install') {
+        form.direct_activate = false;
+        form.send_to_install = true;
+    } else {
+        form.direct_activate = false;
+        form.send_to_install = false;
+    }
+};
+
 const canRegisterReseller = computed(() => {
     const company = page.props?.current_company;
     if (!company || company.is_holding) return true;
@@ -1531,7 +1603,8 @@ const form = useForm({
     tax_ppn: Number(props.taxSettings?.tax_ppn ?? page.props.billingSettings?.tax_ppn ?? 11),
     tax_bhp: Number(props.taxSettings?.tax_bhp ?? page.props.billingSettings?.tax_bhp ?? 0),
     tax_uso: Number(props.taxSettings?.tax_uso ?? page.props.billingSettings?.tax_uso ?? 0),
-    direct_activate: !props.affiliatePortal && page.props?.current_company?.is_holding === false && page.props?.current_company?.features?.psb_survey_required === false,
+    direct_activate: !props.affiliatePortal && page.props?.current_company?.is_holding === false && page.props?.current_company?.features?.psb_survey_required === false && page.props?.current_company?.features?.psb_install_enabled === false,
+    send_to_install: !props.affiliatePortal && page.props?.current_company?.is_holding === false && page.props?.current_company?.features?.psb_survey_required === false && page.props?.current_company?.features?.psb_install_enabled !== false,
     pppoe_user: '',
     pppoe_password: '',
     ont_id: '',

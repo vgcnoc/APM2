@@ -273,10 +273,16 @@
                             <p class="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 uppercase tracking-wider mb-1.5">Alur Kerja Mitra:</p>
                             <div class="flex flex-wrap gap-1.5">
                                 <span
-                                    v-if="company.features.psb_survey_required === false"
+                                    v-if="company.features.psb_survey_required === false && company.features.psb_install_enabled === false"
                                     class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800"
                                 >
                                     ⚡ PSB Langsung Aktif
+                                </span>
+                                <span
+                                    v-else-if="company.features.psb_survey_required === false"
+                                    class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"
+                                >
+                                    🔧 PSB Teknisi Sederhana
                                 </span>
                                 <span
                                     v-if="company.features.cbp_dismantle_enabled === false"
@@ -942,6 +948,8 @@ const activeModalErrors = computed(() => {
 });
 
 const FEATURE_MODULE_REQUIREMENTS = {
+    psb_survey_required: 'customers',
+    psb_install_enabled: 'customers',
     material_tracking_enabled: 'materials',
     ftth_required: 'network|network_data',
     network_data_enabled: 'network_data',

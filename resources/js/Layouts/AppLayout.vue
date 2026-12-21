@@ -1147,7 +1147,7 @@ const menuItems = [
         children: [
             { href: '/customers/booking', label: '1. Booking Baru', active: (url) => (url || '').startsWith('/customers/booking'), permission: 'menu_customers_booking' },
             { href: '/customers/survey', label: '2. Survey Lokasi', active: (url) => (url || '').startsWith('/customers/survey'), permission: 'menu_customers_survey', feature: 'psb_survey_required' },
-            { href: '/customers/installed', label: '3. Instalasi Jaringan', active: (url) => (url || '').startsWith('/customers/installed'), permission: 'menu_customers_installed', feature: 'psb_survey_required' },
+            { href: '/customers/installed', label: '3. Instalasi Jaringan', active: (url) => (url || '').startsWith('/customers/installed'), permission: 'menu_customers_installed', feature: ['psb_install_enabled', 'psb_survey_required'] },
             { href: '/customers/activation', label: '4. Aktivasi Layanan', active: (url) => (url || '').startsWith('/customers/activation'), permission: 'menu_customers_activation' },
             { href: '/customers/canceled', label: '5. Dibatalkan', active: (url) => (url || '').startsWith('/customers/canceled'), permission: 'menu_customers_booking' },
         ]
@@ -1597,6 +1597,12 @@ const isFeatureAllowed = (featureKey) => {
     const company = page.props?.current_company;
     if (!company || company.is_holding) return true;
     if (!company.features || typeof company.features !== 'object') return true;
+    if (Array.isArray(featureKey)) {
+        return featureKey.some((k) => company.features[k] !== false);
+    }
+    if (typeof featureKey === 'string' && featureKey.includes('|')) {
+        return featureKey.split('|').some((k) => company.features[k.trim()] !== false);
+    }
     return company.features[featureKey] !== false;
 };
 
@@ -1678,7 +1684,7 @@ const filteredMenuItems = computed(() => {
 
                 let isAllowed = false;
                 if (item.type === 'dropdown' && item.children) {
-                    const allowedChildren = item.children
+                    let allowedChildren = item.children
                         .filter(c => isChildVisible(c))
                         .map(c => {
                             if (c.href === '/settings/companies' && !isSuperAdmin) {
@@ -1686,6 +1692,15 @@ const filteredMenuItems = computed(() => {
                             }
                             return c;
                         });
+                    if (item.label === 'Pemasangan Baru (PSB)') {
+                        const simpleTechFlow = !isFeatureAllowed('psb_survey_required');
+                        allowedChildren = allowedChildren.map((c, idx) => {
+                            const baseName = c.href === '/customers/installed' && simpleTechFlow
+                                ? 'Pasang Teknisi'
+                                : String(c.label || '').replace(/^\d+\.\s*/, '');
+                            return { ...c, label: `${idx + 1}. ${baseName}` };
+                        });
+                    }
                     // Dropdown diizinkan tampil jika memiliki minimal 1 submenu yang dapat diakses oleh user
                     isAllowed = allowedChildren.length > 0;
                     if (isAllowed) {

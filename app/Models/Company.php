@@ -196,6 +196,7 @@ class Company extends Model
      */
     public const FEATURE_KEYS = [
         'psb_survey_required',
+        'psb_install_enabled',
         'fee_booking_enabled',
         'fee_survey_enabled',
         'fee_installation_enabled',
@@ -218,8 +219,14 @@ class Company extends Model
         return [
             [
                 'key' => 'psb_survey_required',
-                'label' => 'Alur Wajib Survey & Jadwal Pasang (PSB)',
-                'desc' => 'Jika dimatikan, pelanggan baru dapat langsung diaktifkan tanpa menunggu survey/jadwal instalasi.',
+                'label' => 'Alur Wajib Survey Lokasi (PSB)',
+                'desc' => 'Jika aktif, booking wajib disurvey dahulu sebelum dijadwalkan pasang teknisi. Matikan untuk alur teknisi sederhana tanpa survey.',
+                'default' => true,
+            ],
+            [
+                'key' => 'psb_install_enabled',
+                'label' => 'Alur Pasang Teknisi (PSB)',
+                'desc' => 'Jika aktif, pelanggan baru dapat dijadwalkan ke Teknisi sebelum aktivasi (otomatis mode sederhana bila Survey Lokasi dimatikan).',
                 'default' => true,
             ],
             [
@@ -569,6 +576,9 @@ class Company extends Model
             return $explicitValue ?? true;
         }
 
+        if (in_array($feature, ['psb_survey_required', 'psb_install_enabled'], true) && !$this->hasModule('customers')) {
+            return false;
+        }
         if ($feature === 'material_tracking_enabled' && !$this->hasModule('materials')) {
             return false;
         }

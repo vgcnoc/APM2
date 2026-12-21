@@ -619,7 +619,7 @@
             </div>
 
             <!-- 4. Antrean PSB -->
-            <div v-if="isDashModuleActive('customers') && isDashFeatureActive('psb_survey_required')" v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+            <div v-if="isDashModuleActive('customers') && (isDashFeatureActive('psb_survey_required') || isDashFeatureActive('psb_install_enabled'))" v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-500"></div>
                 <div class="flex items-start justify-between">
                     <div class="min-w-0">
@@ -630,10 +630,15 @@
                             <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Antrean PSB</p>
                         </div>
                         <p class="text-2xl font-black text-slate-900 dark:text-white mt-2 tabular-nums">
-                            {{ (customerStats?.total_booking || 0) + (customerStats?.total_survey || 0) + (customerStats?.total_installing || 0) + (customerStats?.total_activation || 0) }}
+                            {{ (customerStats?.total_booking || 0) + (isDashFeatureActive('psb_survey_required') ? (customerStats?.total_survey || 0) : 0) + (customerStats?.total_installing || 0) + (customerStats?.total_activation || 0) }}
                         </p>
                         <p class="text-[11px] text-slate-500 mt-1 truncate">
-                            {{ customerStats?.total_installing || 0 }} Pasang · {{ customerStats?.total_survey || 0 }} Survey
+                            <template v-if="isDashFeatureActive('psb_survey_required')">
+                                {{ customerStats?.total_installing || 0 }} Pasang · {{ customerStats?.total_survey || 0 }} Survey
+                            </template>
+                            <template v-else>
+                                {{ customerStats?.total_booking || 0 }} Booking · {{ customerStats?.total_installing || 0 }} Pasang Teknisi
+                            </template>
                         </p>
                     </div>
                     <span class="inline-flex items-center text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/60 dark:border-indigo-500/20 px-2 py-0.5 rounded-lg shrink-0">
@@ -641,7 +646,7 @@
                     </span>
                 </div>
                 <div class="mt-3 flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[11px]">
-                    <span class="text-slate-400 font-medium">Instalasi</span>
+                    <span class="text-slate-400 font-medium">{{ isDashFeatureActive('psb_survey_required') ? 'Instalasi' : 'Pasang Teknisi' }}</span>
                     <a href="/customers/installed" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">Antrean →</a>
                 </div>
             </div>
@@ -733,10 +738,10 @@
                     class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                     Survey <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'survey' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_survey || 0 }}</span>
                 </button>
-                <button v-if="isDashFeatureActive('psb_survey_required')" v-can="'menu_customers_installed'" @click="pipelineTab = 'instalasi'"
+                <button v-if="isDashFeatureActive('psb_survey_required') || isDashFeatureActive('psb_install_enabled')" v-can="'menu_customers_installed'" @click="pipelineTab = 'instalasi'"
                     :class="pipelineTab === 'instalasi' ? 'bg-indigo-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
                     class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
-                    Instalasi <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'instalasi' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_installing || 0 }}</span>
+                    {{ isDashFeatureActive('psb_survey_required') ? 'Instalasi' : 'Pasang Teknisi' }} <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'instalasi' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_installing || 0 }}</span>
                 </button>
                 <button v-can="'menu_customers_activation'" @click="pipelineTab = 'aktivasi'"
                     :class="pipelineTab === 'aktivasi' ? 'bg-purple-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
@@ -999,7 +1004,7 @@ const statCardsGridClass = computed(() => {
     let count = 0;
     if (isDashModuleActive('customers')) count += 2;
     if (isDashModuleActive('billing') && isDashFeatureActive('dashboard_finance_enabled')) count++;
-    if (isDashModuleActive('customers') && isDashFeatureActive('psb_survey_required')) count++;
+    if (isDashModuleActive('customers') && (isDashFeatureActive('psb_survey_required') || isDashFeatureActive('psb_install_enabled'))) count++;
     if (isDashModuleActive('tickets') && isDashFeatureActive('dashboard_tickets_enabled')) count++;
     if (isDashModuleActive(['network', 'network_data', 'radar_tikor']) && isDashFeatureActive('dashboard_ftth_enabled')) count++;
     if (count <= 2) return 'xl:grid-cols-2';
