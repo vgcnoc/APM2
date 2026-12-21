@@ -1375,8 +1375,8 @@ const menuItems = [
         active: (url) => ['/network-map', '/network-topology', '/network-radar', '/network-data'].some(path => (url || '').startsWith(path)),
         permission: ['menu_network_map', 'menu_network_topology', 'menu_network_radar', 'menu_network_data', 'menu_network_data_terminated', 'menu_ftth'],
         children: [
-            { href: '/network-map', label: '🗺️ GIS Map Jaringan & Rute', active: (url) => (url || '').startsWith('/network-map'), permission: 'menu_network_map', module: 'network' },
-            { href: '/network-topology', label: 'Network Topology', active: (url) => (url || '').startsWith('/network-topology'), permission: 'menu_network_topology', module: 'network' },
+            { href: '/network-map', label: '🗺️ GIS Map Jaringan & Rute', active: (url) => (url || '').startsWith('/network-map'), permission: 'menu_network_map', module: ['network', 'network_data', 'radar_tikor'] },
+            { href: '/network-topology', label: 'Network Topology', active: (url) => (url || '').startsWith('/network-topology'), permission: 'menu_network_topology', module: ['network', 'network_data', 'radar_tikor'] },
             { href: '/network-radar', label: 'Radar Tikor', active: (url) => (url || '').startsWith('/network-radar'), permission: 'menu_network_radar', module: 'radar_tikor', feature: 'radar_tikor_enabled' },
             { href: '/network-data', label: 'Data Jaringan', active: (url) => (url || '').startsWith('/network-data') && !(url || '').startsWith('/network-data/terminated'), permission: 'menu_network_data', module: 'network_data', feature: 'network_data_enabled' },
             { href: '/network-data/terminated', label: 'Cabut Perangkat', active: (url) => (url || '').startsWith('/network-data/terminated'), permission: 'menu_network_data_terminated', module: 'network_data', feature: 'network_data_enabled' },
@@ -1617,7 +1617,11 @@ const isHoldingSuperAdmin = () => {
 const isActualHoldingSuperAdmin = () => {
     const authUser = page.props?.auth?.user;
     if (!authUser) return false;
-    const homeCid = Number(authUser.company_id || 1);
+    if (typeof authUser.is_holding_super_admin === 'boolean') {
+        return authUser.is_holding_super_admin;
+    }
+    if (!authUser.company_id) return false;
+    const homeCid = Number(authUser.company_id);
     const uRole = String(authUser.role || '').toLowerCase();
     const userRoles = Array.isArray(authUser.roles) ? authUser.roles.map(r => String(typeof r === 'object' && r !== null ? (r.name || '') : r).toLowerCase()) : [];
     const hasAdminRole = ['admin', 'super admin', 'superadmin', 'super-admin'].includes(uRole) || userRoles.some(r => ['admin', 'super admin', 'superadmin', 'super-admin'].includes(r));

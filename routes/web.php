@@ -369,8 +369,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('onts/check-hotspot-user', [OntController::class, 'checkHotspotUser'])->name('onts.check-hotspot-user');
     });
 
-    // Smart GIS, Topologi & Rollout ODC/ODP (Khusus Modul network)
-    Route::middleware(['company_module:network'])->group(function () {
+    // Smart GIS Map & Topologi Jaringan (Tersedia untuk modul network, network_data, dan radar_tikor)
+    Route::middleware(['company_module:network|network_data|radar_tikor'])->group(function () {
         // Smart GIS Network & Customer Map with Routing
         Route::middleware(['permission:menu_network_map|menu_customers_booking|menu_customers_survey'])->group(function () {
             Route::get('network-map', [\App\Http\Controllers\NetworkMapController::class, 'index'])->name('network-map.index');
@@ -380,9 +380,13 @@ Route::middleware(['auth'])->group(function () {
         });
 
         // Network Topology
-        Route::middleware(['permission:menu_network_topology'])->group(function () {
+        Route::middleware(['permission:menu_network_topology|menu_network_data'])->group(function () {
             Route::get('network-topology', [NetworkTopologyController::class, 'index'])->name('network-topology.index');
         });
+    });
+
+    // Rollout Pembangunan ODC & ODP (Khusus Modul network penuh)
+    Route::middleware(['company_module:network'])->group(function () {
 
         // Rollout & Penugasan Pembangunan ODC & ODP
         Route::middleware(['permission:menu_infrastructure_work_orders|menu_network_odc|menu_network_odp'])->prefix('infrastructure/work-orders')->name('infrastructure.work-orders.')->group(function () {

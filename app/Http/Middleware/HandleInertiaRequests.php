@@ -132,9 +132,21 @@ class HandleInertiaRequests extends Middleware
                     ];
                 });
 
+                $homeCompanyId = $user->company_id ? (int) $user->company_id : 1;
+                $homeCompany = \App\Models\Company::findSafe($homeCompanyId);
+                $isHomeHolding = $homeCompanyId === 1 || ($homeCompany && $homeCompany->is_holding);
+                $roleStr = strtolower(trim((string) $user->role));
+                $isHoldingSuperAdmin = $isHomeHolding && (
+                    in_array($roleStr, ['admin', 'super admin', 'superadmin', 'super-admin'], true)
+                    || (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin())
+                    || in_array('admin', array_map('strtolower', $cachedMeta['roles'] ?? []), true)
+                );
+
                 return [
                     'user' => [
                         'id' => $user->id,
+                        'company_id' => $homeCompanyId,
+                        'is_holding_super_admin' => $isHoldingSuperAdmin,
                         'name' => $user->name,
                         'email' => $user->email,
                         'role' => $user->role,

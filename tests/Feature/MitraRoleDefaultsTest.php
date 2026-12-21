@@ -545,10 +545,13 @@ class MitraRoleDefaultsTest extends TestCase
         $this->assertTrue($nocAfterUpgrade->hasPermissionTo('menu_network_odp'));
         $this->assertTrue($nocAfterUpgrade->hasPermissionTo('menu_network_ont'));
         $this->assertTrue($nocAfterUpgrade->hasPermissionTo('menu_network_radar'));
+        $this->assertTrue($nocAfterUpgrade->hasPermissionTo('menu_network_map'));
+        $this->assertTrue($nocAfterUpgrade->hasPermissionTo('menu_network_topology'));
         $this->assertTrue($nocAfterUpgrade->hasPermissionTo('menu_dashboard_realtime'));
         $this->assertTrue($nocAfterUpgrade->hasPermissionTo('menu_pgj'));
-        // Modul penuh network & materials/attendance tetap tertutup
-        $this->assertFalse($nocAfterUpgrade->hasPermissionTo('menu_network_map'));
+        // Modul penuh rollout network & materials/attendance tetap tertutup
+        $this->assertFalse($nocAfterUpgrade->hasPermissionTo('menu_rollout_progress'));
+        $this->assertFalse($nocAfterUpgrade->hasPermissionTo('menu_infrastructure_work_orders'));
         $this->assertFalse($nocAfterUpgrade->hasPermissionTo('menu_materials'));
         $this->assertFalse($nocAfterUpgrade->hasPermissionTo('menu_attendances'));
 

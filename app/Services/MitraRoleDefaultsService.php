@@ -255,25 +255,24 @@ class MitraRoleDefaultsService
             return $company->hasModule('radar_tikor') || $company->hasModule('network');
         }
         if (
-            $permName === 'menu_network_map'
-            || str_starts_with($permName, 'network_map_')
-            || $permName === 'menu_network_topology'
-            || $permName === 'menu_infrastructure_work_orders'
+            $permName === 'menu_infrastructure_work_orders'
             || $permName === 'menu_rollout_progress'
             || str_starts_with($permName, 'infra_wo_')
             || str_starts_with($permName, 'infrastructure_work_orders_')
+            || $permName === 'menu_ftth' || str_starts_with($permName, 'ftth_')
         ) {
             return $company->hasModule('network');
         }
         if (
-            $permName === 'menu_network_olt' || str_starts_with($permName, 'network_olt_')
+            $permName === 'menu_network_map' || str_starts_with($permName, 'network_map_')
+            || $permName === 'menu_network_topology'
+            || $permName === 'menu_network_olt' || str_starts_with($permName, 'network_olt_')
             || $permName === 'menu_network_odc' || str_starts_with($permName, 'network_odc_')
             || $permName === 'menu_network_odp' || str_starts_with($permName, 'network_odp_')
             || $permName === 'menu_network_ont' || str_starts_with($permName, 'network_ont_')
             || $permName === 'menu_network_find_onu'
             || $permName === 'menu_network_capacity' || str_starts_with($permName, 'network_capacity_')
             || $permName === 'menu_network_data' || $permName === 'menu_network_data_terminated' || str_starts_with($permName, 'network_data_')
-            || $permName === 'menu_ftth' || str_starts_with($permName, 'ftth_')
         ) {
             return $company->hasModule('network') || $company->hasModule('network_data') || $company->hasModule('radar_tikor');
         }

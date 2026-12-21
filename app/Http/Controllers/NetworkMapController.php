@@ -63,7 +63,7 @@ class NetworkMapController extends Controller
 
         if ($user->company_id > 1) {
             $company = $user->company ?: \App\Models\Company::find($user->company_id);
-            if ($company && !$company->is_holding && !$company->hasModule('network')) {
+            if ($company && !$company->is_holding && !$company->hasModule('network') && !$company->hasModule('network_data') && !$company->hasModule('radar_tikor')) {
                 abort(403, 'Akses modul Infrastruktur & Data Jaringan belum diaktifkan oleh Administrator Holding untuk perusahaan Anda.');
             }
         }
