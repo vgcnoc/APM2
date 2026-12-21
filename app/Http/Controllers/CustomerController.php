@@ -303,13 +303,9 @@ class CustomerController extends Controller
                 'disabled' => 'Disable Koneksi',
                 'inactive' => 'Nonaktif (Semua Isolir & Disable)',
             ],
-            'onlineUsernames' => \Illuminate\Support\Facades\Cache::remember('radacct_online_usernames_v1', 15, function () {
-                try {
-                    return \App\Models\Radius\RadAcct::online()->pluck('username')->toArray();
-                } catch (\Exception $e) {
-                    return [];
-                }
-            }),
+            'onlineUsernames' => array_values(array_unique(
+                ($this->getLiveConnectionSessions()['usernames'] ?? [])
+            )),
         ]);
     }
 
@@ -998,10 +994,26 @@ class CustomerController extends Controller
 
     private function getLiveConnectionSessions(bool $forceRefresh = false): array
     {
-        return app(\App\Services\RouterProbeCache::class)->rememberStaleWhileRevalidate('live_connection_sessions_v3', 45, function () {
+        $switchId = session('active_company_id');
+        if ($switchId && $switchId !== 'all') {
+            $companyScope = (string) ((int) $switchId);
+        } elseif ($switchId === 'all' && auth()->check() && method_exists(auth()->user(), 'isSuperAdmin') && auth()->user()->isSuperAdmin()) {
+            $companyScope = 'all';
+        } elseif (auth()->check() && auth()->user()->company_id) {
+            $companyScope = (string) ((int) auth()->user()->company_id);
+        } else {
+            $companyScope = '1';
+        }
+
+        return app(\App\Services\RouterProbeCache::class)->rememberStaleWhileRevalidate("live_connection_sessions_v4_c{$companyScope}", 30, function () use ($companyScope) {
             $lookup = [];
             $sessionsByKey = [];
             $usernames = [];
+
+            $nases = \App\Models\Radius\Nas::forCurrentCompany()->get();
+            $scopedNasIps = $companyScope !== 'all'
+                ? $nases->flatMap(fn ($n) => $n->accountingAddresses())->filter()->unique()->values()->all()
+                : [];
 
             $appendSession = function (string $key, array $session) use (&$sessionsByKey): void {
                 if (!isset($sessionsByKey[$key])) {
@@ -1016,12 +1028,19 @@ class CustomerController extends Controller
                 $sessionsByKey[$key][] = $session;
             };
 
-            // 1. Baca sesi dari VizBillRadius RadAcct (terbaru lebih dulu)
+            // 1. Baca sesi dari VizBillRadius RadAcct (terbaru lebih dulu, terisolasi per NAS perusahaan aktif)
             try {
                 if (class_exists(\App\Models\Radius\RadAcct::class)) {
-                    $radSessions = \App\Models\Radius\RadAcct::online()
-                        ->orderByDesc('acctstarttime')
-                        ->get([
+                    $radQuery = \App\Models\Radius\RadAcct::online()
+                        ->orderByDesc('acctstarttime');
+                    if ($companyScope !== 'all') {
+                        if (!empty($scopedNasIps)) {
+                            $radQuery->whereIn('nasipaddress', $scopedNasIps);
+                        } else {
+                            $radQuery->whereRaw('1 = 0');
+                        }
+                    }
+                    $radSessions = $radQuery->get([
                             'radacctid',
                             'acctsessionid',
                             'username',
@@ -1078,7 +1097,6 @@ class CustomerController extends Controller
 
             // 2. Baca sesi aktif dari router MikroTik langsung (PPP & Hotspot) — paralel per NAS jika > 1 NAS & client riil
             try {
-                $nases = \App\Models\Radius\Nas::forCurrentCompany()->get();
                 $ports = \App\Models\Router::whereNotNull('nas_id')->pluck('api_port', 'nas_id');
                 $client = app(\App\Services\RouterOsApiClient::class);
                 $isRealClient = get_class($client) === \App\Services\RouterOsApiClient::class;
