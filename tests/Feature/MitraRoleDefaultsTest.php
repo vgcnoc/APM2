@@ -676,7 +676,15 @@ class MitraRoleDefaultsTest extends TestCase
         ]);
         $ownerUser->assignRole($ownerRole);
 
-        // 1. Admin Mitra biasa diblokir 403 saat edit/toggle/toggle-duty/hapus Owner Mitra
+        // 1. Admin Mitra biasa tidak melihat akun Owner Mitra di daftar /users & diblokir 403 saat edit/toggle/toggle-duty/hapus
+        $adminIndexRes = $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->get('/users');
+        $adminIndexRes->assertStatus(200);
+        $adminIndexProps = $adminIndexRes->original->getData()['page']['props'] ?? [];
+        $this->assertNull(collect($adminIndexProps['users']['data'] ?? [])->firstWhere('id', $ownerUser->id));
+        $this->assertSame(1, (int) ($adminIndexProps['stats']['total'] ?? -1));
+
         $this->actingAs($this->mitraAdmin)
             ->withSession(['active_company_id' => $this->existingMitra->id])
             ->post("/users/{$ownerUser->id}/update", [
@@ -698,7 +706,7 @@ class MitraRoleDefaultsTest extends TestCase
             ->post("/users/{$ownerUser->id}/delete")
             ->assertStatus(403);
 
-        // 2. Owner Mitra sendiri juga terkunci tidak bisa edit/toggle/hapus akun Owner Mitra maupun membuat Owner Mitra baru
+        // 2. Owner Mitra sendiri juga tidak melihat akun Owner Mitra di daftar staf & terkunci tidak bisa edit/toggle/hapus maupun buat Owner Mitra baru
         $ownerIndexRes = $this->actingAs($ownerUser)
             ->withSession(['active_company_id' => $this->existingMitra->id])
             ->get('/users');
@@ -706,9 +714,7 @@ class MitraRoleDefaultsTest extends TestCase
         $ownerIndexProps = $ownerIndexRes->original->getData()['page']['props'] ?? [];
         $this->assertFalse($ownerIndexProps['isHoldingSuperAdmin'] ?? true);
         $this->assertNotContains('owner mitra', $ownerIndexProps['roles'] ?? []);
-        $ownerRow = collect($ownerIndexProps['users']['data'] ?? [])->firstWhere('id', $ownerUser->id);
-        $this->assertNotNull($ownerRow);
-        $this->assertFalse((bool) ($ownerRow['can_manage'] ?? true));
+        $this->assertNull(collect($ownerIndexProps['users']['data'] ?? [])->firstWhere('id', $ownerUser->id));
 
         $this->actingAs($ownerUser)
             ->withSession(['active_company_id' => $this->existingMitra->id])

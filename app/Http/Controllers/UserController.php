@@ -29,8 +29,21 @@ class UserController extends Controller
         $areaId = $request->query('area_id');
         $type = $request->query('type'); // 'all', 'staff', 'customer'
 
+        $actor = auth()->user();
+        $actorIsHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
+        $hideOwnerMitra = !$actorIsHoldingSuperAdmin;
+        $ownerMitraRoleName = \App\Services\MitraRoleDefaultsService::OWNER_MITRA_ROLE;
+
         $users = User::forCurrentCompany()
             ->with(['area', 'roles'])
+            ->when($hideOwnerMitra, function ($query) use ($ownerMitraRoleName) {
+                $query->where(function ($q) use ($ownerMitraRoleName) {
+                    $q->whereNull('role')
+                      ->orWhereRaw('LOWER(TRIM(role)) != ?', [$ownerMitraRoleName]);
+                })->whereDoesntHave('roles', function ($rq) use ($ownerMitraRoleName) {
+                    $rq->whereRaw('LOWER(TRIM(name)) = ?', [$ownerMitraRoleName]);
+                });
+            })
             ->when($search, function ($query, $search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('name', 'like', "%{$search}%")
@@ -69,6 +82,14 @@ class UserController extends Controller
             ->withQueryString();
 
         $baseStats = User::forCurrentCompany()
+            ->when($hideOwnerMitra, function ($query) use ($ownerMitraRoleName) {
+                $query->where(function ($q) use ($ownerMitraRoleName) {
+                    $q->whereNull('role')
+                      ->orWhereRaw('LOWER(TRIM(role)) != ?', [$ownerMitraRoleName]);
+                })->whereDoesntHave('roles', function ($rq) use ($ownerMitraRoleName) {
+                    $rq->whereRaw('LOWER(TRIM(name)) = ?', [$ownerMitraRoleName]);
+                });
+            })
             ->where('name', '!=', '-')
             ->where('email', 'not like', '@%');
 
@@ -91,8 +112,6 @@ class UserController extends Controller
         ];
 
         // Fetch roles isolated by Holding vs Mitra
-        $actor = auth()->user();
-        $actorIsHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
         $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
         $activeCompany = \App\Models\Company::find($activeCompanyId);
         $isMitra = $activeCompanyId > 1 || ($activeCompany && !$activeCompany->is_holding);
