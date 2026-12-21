@@ -494,6 +494,17 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('attendance-reports/log/{attendance}', [\App\Http\Controllers\AttendanceReportController::class, 'destroyLog'])->name('attendance-reports.destroy-log');
     Route::delete('attendance-reports/employee/{employee}', [\App\Http\Controllers\AttendanceReportController::class, 'destroyEmployeeRecap'])->name('attendance-reports.destroy-employee');
 
+    // Absen Tim Khusus (Absensi Lapangan, Tanpa Radius, Grup & Potongan)
+    Route::get('absen-khusus', [\App\Http\Controllers\SpecialAttendanceController::class, 'index'])->name('special-attendances.index');
+    Route::post('absen-khusus/clock-in', [\App\Http\Controllers\SpecialAttendanceController::class, 'clockIn'])->name('special-attendances.clock-in');
+    Route::post('absen-khusus/clock-out', [\App\Http\Controllers\SpecialAttendanceController::class, 'clockOut'])->name('special-attendances.clock-out');
+    Route::post('absen-khusus/teams', [\App\Http\Controllers\SpecialAttendanceController::class, 'storeTeam'])->name('special-attendances.teams.store');
+    Route::put('absen-khusus/teams/{team}', [\App\Http\Controllers\SpecialAttendanceController::class, 'updateTeam'])->name('special-attendances.teams.update');
+    Route::delete('absen-khusus/teams/{team}', [\App\Http\Controllers\SpecialAttendanceController::class, 'destroyTeam'])->name('special-attendances.teams.destroy');
+    Route::post('absen-khusus/admin-store', [\App\Http\Controllers\SpecialAttendanceController::class, 'adminStoreAttendance'])->name('special-attendances.admin.store');
+    Route::delete('absen-khusus/attendances/{attendance}', [\App\Http\Controllers\SpecialAttendanceController::class, 'adminDeleteAttendance'])->name('special-attendances.admin.destroy');
+    Route::post('absen-khusus/sync-payroll', [\App\Http\Controllers\SpecialAttendanceController::class, 'syncToPayroll'])->name('special-attendances.sync-payroll');
+
     // Absen Tugas Luar (Pengganti Absen Masuk & Pulang Reguler)
     Route::get('absen-tugas-luar', [\App\Http\Controllers\FieldDutyController::class, 'index'])->name('field-duties.index');
     Route::post('absen-tugas-luar', [\App\Http\Controllers\FieldDutyController::class, 'store'])->name('field-duties.store');

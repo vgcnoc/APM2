@@ -11,6 +11,7 @@ use App\Http\Controllers\NetworkDataController;
 use App\Http\Controllers\NetworkRadarController;
 use App\Http\Controllers\ResellerClientController;
 use App\Http\Controllers\ResellerSettingController;
+use App\Http\Controllers\SpecialAttendanceController;
 use App\Http\Controllers\TargetMarketController;
 use App\Http\Middleware\EnsureAffiliatePortalAccess;
 use App\Http\Middleware\EnsureCompanyModule;
@@ -1264,5 +1265,49 @@ class MitraModuleFlexibilityTest extends TestCase
         session(['active_company_id' => $this->holding->id]);
         $this->assertSame(1, Nas::forCurrentCompany()->count());
         $this->assertSame($holdingNas->id, Nas::forCurrentCompany()->first()->id);
+    }
+
+    public function test_special_attendance_routes_and_company_isolation_work(): void
+    {
+        if (!Schema::hasTable('special_teams')) {
+            (require database_path('migrations/2026_10_13_160000_create_special_teams_and_attendances_tables.php'))->up();
+            (require database_path('migrations/2026_11_25_000005_add_company_id_to_special_teams_and_attendances.php'))->up();
+        }
+
+        // Pastikan seluruh 9 route Absen Tim Khusus terdaftar & terlindungi modul attendance
+        $route = app('router')->getRoutes()->getByName('special-attendances.index');
+        $this->assertNotNull($route);
+        $this->assertSame('absen-khusus', $route->uri());
+        $this->assertContains('company_module:attendance', $route->gatherMiddleware());
+        foreach ([
+            'special-attendances.clock-in',
+            'special-attendances.clock-out',
+            'special-attendances.teams.store',
+            'special-attendances.teams.update',
+            'special-attendances.teams.destroy',
+            'special-attendances.admin.store',
+            'special-attendances.admin.destroy',
+            'special-attendances.sync-payroll',
+        ] as $name) {
+            $this->assertNotNull(app('router')->getRoutes()->getByName($name), "Missing route {$name}");
+        }
+
+        // Pastikan default teams Holding tidak menghalangi pembuatan default teams terisolasi di Mitra A
+        $this->mitraA->update(['allowed_modules' => ['customers', 'billing', 'attendance', 'best_attendance']]);
+        Cache::forget("company_safe_{$this->mitraA->id}");
+        $ctrl = new SpecialAttendanceController();
+
+        Auth::login($this->superAdmin);
+        session(['active_company_id' => $this->holding->id]);
+        $ctrl->index(Request::create('/absen-khusus', 'GET')->setUserResolver(fn () => $this->superAdmin));
+        $holdingTeamCount = \App\Models\SpecialTeam::count();
+        $this->assertGreaterThanOrEqual(3, $holdingTeamCount);
+
+        Auth::login($this->mitraAAdmin);
+        session()->forget('active_company_id');
+        $ctrl->index(Request::create('/absen-khusus', 'GET')->setUserResolver(fn () => $this->mitraAAdmin));
+        $mitraATeams = \App\Models\SpecialTeam::all();
+        $this->assertCount(3, $mitraATeams);
+        $this->assertTrue($mitraATeams->every(fn ($t) => (int) $t->company_id === (int) $this->mitraA->id));
     }
 }

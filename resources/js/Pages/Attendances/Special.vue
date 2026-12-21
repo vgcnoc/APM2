@@ -1832,7 +1832,39 @@ const resetHistoryFilter = () => {
 const selectedAdminMonth = ref(props.filters?.month || new Date().toISOString().slice(0, 7));
 const switchAdminMonth = (monthVal) => {
     selectedAdminMonth.value = monthVal;
-    router.get(route('special-attendances.index'), { team_id: props.currentTeam?.id, month: monthVal }, { preserveState: true });
+    router.get(route('special-attendances.index'), { team_id: props.currentTeam?.id, month: monthVal, tab: activeTab.value }, { preserveState: true });
+};
+
+const handleActionFlash = (page, successTitle, successText, onClean = null) => {
+    if (page?.props?.flash?.error) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Aksi Ditolak',
+            text: page.props.flash.error,
+            confirmButtonColor: '#e11d48',
+        });
+        return;
+    }
+    if (typeof onClean === 'function') {
+        onClean();
+    }
+    Swal.fire({
+        icon: 'success',
+        title: successTitle,
+        text: page?.props?.flash?.success || successText,
+        timer: 2000,
+        showConfirmButton: false,
+    });
+};
+
+const showValidationErrorAlert = (errs, fallbackText = 'Terjadi kesalahan saat menyimpan data.') => {
+    const firstErr = Object.values(errs || {}).flat()[0] || fallbackText;
+    Swal.fire({
+        icon: 'error',
+        title: 'Gagal',
+        text: String(firstErr),
+        confirmButtonColor: '#e11d48',
+    });
 };
 const bestPeriodLoading = ref(false);
 const switchBestMonth = (event) => {
@@ -2235,16 +2267,10 @@ const openCreateGroupModal = () => {
 
 const submitCreateGroup = () => {
     groupForm.post(route('special-attendances.teams.store'), {
-        onSuccess: () => {
+        onSuccess: (page) => handleActionFlash(page, 'Grup Dibuat', 'Grup tim khusus baru berhasil ditambahkan.', () => {
             isCreateGroupModalOpen.value = false;
-            Swal.fire({
-                icon: 'success',
-                title: 'Grup Dibuat',
-                text: 'Grup tim khusus baru berhasil ditambahkan.',
-                timer: 1800,
-                showConfirmButton: false,
-            });
-        },
+        }),
+        onError: (errs) => showValidationErrorAlert(errs, 'Gagal membuat grup tim khusus.'),
     });
 };
 
@@ -2309,16 +2335,10 @@ const openKelolaModal = () => {
 
 const submitUpdateKelola = () => {
     kelolaForm.put(route('special-attendances.teams.update', props.currentTeam.id), {
-        onSuccess: () => {
+        onSuccess: (page) => handleActionFlash(page, 'Berhasil', 'Konfigurasi grup berhasil diperbarui.', () => {
             isKelolaModalOpen.value = false;
-            Swal.fire({
-                icon: 'success',
-                title: 'Berhasil',
-                text: 'Konfigurasi grup berhasil diperbarui.',
-                timer: 1800,
-                showConfirmButton: false,
-            });
-        },
+        }),
+        onError: (errs) => showValidationErrorAlert(errs, 'Gagal memperbarui konfigurasi grup.'),
     });
 };
 
@@ -2338,16 +2358,10 @@ const deleteTeam = async () => {
     if (!confirmResult.isConfirmed) return;
 
     router.delete(route('special-attendances.teams.destroy', props.currentTeam.id), {
-        onSuccess: () => {
+        onSuccess: (page) => handleActionFlash(page, 'Terhapus!', 'Grup berhasil dihapus.', () => {
             isKelolaModalOpen.value = false;
-            Swal.fire({
-                icon: 'success',
-                title: 'Terhapus!',
-                text: 'Grup berhasil dihapus.',
-                timer: 1800,
-                showConfirmButton: false,
-            });
-        },
+        }),
+        onError: (errs) => showValidationErrorAlert(errs, 'Gagal menghapus grup tim.'),
     });
 };
 
@@ -2374,16 +2388,10 @@ const openAdminManualModal = () => {
 
 const submitAdminManual = () => {
     adminManualForm.post(route('special-attendances.admin.store'), {
-        onSuccess: () => {
+        onSuccess: (page) => handleActionFlash(page, 'Tersimpan', 'Absensi manual berhasil disimpan.', () => {
             isAdminManualModalOpen.value = false;
-            Swal.fire({
-                icon: 'success',
-                title: 'Tersimpan',
-                text: 'Absensi manual berhasil disimpan.',
-                timer: 1800,
-                showConfirmButton: false,
-            });
-        },
+        }),
+        onError: (errs) => showValidationErrorAlert(errs, 'Gagal menyimpan absensi manual.'),
     });
 };
 
@@ -2426,15 +2434,12 @@ const triggerSyncPayroll = async () => {
         },
         {
             preserveScroll: true,
-            onSuccess: () => {
-                Swal.fire({
-                    icon: 'success',
-                    title: 'Berhasil!',
-                    text: `Data potongan dan reward absen terbaik ${targetLabel} berhasil disinkronkan ke payroll.`,
-                    timer: 2000,
-                    showConfirmButton: false,
-                });
-            }
+            onSuccess: (page) => handleActionFlash(
+                page,
+                'Berhasil!',
+                `Data potongan dan reward absen terbaik ${targetLabel} berhasil disinkronkan ke payroll.`
+            ),
+            onError: (errs) => showValidationErrorAlert(errs, 'Gagal menyinkronkan data tim khusus ke payroll.')
         }
     );
 };

@@ -40,61 +40,8 @@ class SpecialAttendanceController extends Controller
             abort(403, 'Anda tidak memiliki hak akses ke halaman Absen Tim Khusus.');
         }
 
-        // 1. Pastikan Ke-3 Tim Khusus Utama (Grup Tim Khusus, Tim Serbu, Tim BC-4) terdaftar
-        $bc4Check = SpecialTeam::where('name', 'like', '%bc-4%')
-            ->orWhere('name', 'like', '%bc 4%')
-            ->orWhere('name', 'like', '%bc4%')
-            ->orWhere('code', 'BC-04')
-            ->first();
-        if (!$bc4Check) {
-            SpecialTeam::create([
-                'name' => 'TIM BC-4',
-                'code' => 'BC-04',
-                'start_time' => '08:30:00',
-                'end_time' => '18:00:00',
-                'tolerance_minutes' => 15,
-                'without_radius' => true,
-                'late_deduction_amount' => 10000,
-                'no_out_deduction_amount' => 10000,
-                'alpha_deduction_amount' => 35000,
-                'description' => 'Grup absensi tim operasional BC-4 tanpa batasan radius kantor.',
-                'is_active' => true,
-            ]);
-        }
-
-        $serbuCheck = SpecialTeam::where('name', 'like', '%serbu%')->orWhere('code', 'TS-01')->first();
-        if (!$serbuCheck) {
-            SpecialTeam::create([
-                'name' => 'TIM SERBU',
-                'code' => 'TS-01',
-                'start_time' => '08:30:00',
-                'end_time' => '18:00:00',
-                'tolerance_minutes' => 15,
-                'without_radius' => true,
-                'late_deduction_amount' => 10000,
-                'no_out_deduction_amount' => 10000,
-                'alpha_deduction_amount' => 35000,
-                'description' => 'Grup absensi tim serbu maintenance dan insidental tanpa batasan radius kantor.',
-                'is_active' => true,
-            ]);
-        }
-
-        $khususCheck = SpecialTeam::where('name', 'like', '%khusus%')->orWhere('code', 'TK-01')->first();
-        if (!$khususCheck) {
-            SpecialTeam::create([
-                'name' => 'GRUP TIM KHUSUS',
-                'code' => 'TK-01',
-                'start_time' => '08:30:00',
-                'end_time' => '18:00:00',
-                'tolerance_minutes' => 15,
-                'without_radius' => true,
-                'late_deduction_amount' => 10000,
-                'no_out_deduction_amount' => 10000,
-                'alpha_deduction_amount' => 35000,
-                'description' => 'Grup absensi tim khusus operasional dan lapangan tanpa batasan radius kantor.',
-                'is_active' => true,
-            ]);
-        }
+        // 1. Pastikan Ke-3 Tim Khusus Utama terdaftar untuk perusahaan aktif (bungkus orWhere agar CompanyScope aman)
+        $this->ensureDefaultSpecialTeams();
 
         $teams = SpecialTeam::withCount('members')->where('is_active', true)->get();
 
@@ -135,7 +82,7 @@ class SpecialAttendanceController extends Controller
             }
         }
         if (!$currentTeam) {
-            $currentTeam = SpecialTeam::with('employees')->first();
+            $currentTeam = SpecialTeam::with('employees')->where('is_active', true)->first();
         }
         if (!$currentTeam) {
             $currentTeam = SpecialTeam::create([
@@ -643,7 +590,7 @@ class SpecialAttendanceController extends Controller
                 "in_{$request->employee_id}_{$targetDate}"
             );
         } catch (\Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->respondError($request, $e->getMessage());
         }
 
         $attendance = SpecialAttendance::updateOrCreate(
@@ -821,7 +768,7 @@ class SpecialAttendanceController extends Controller
                 "out_{$request->employee_id}_{$attDateStr}"
             );
         } catch (\Throwable $e) {
-            return back()->with('error', $e->getMessage());
+            return $this->respondError($request, $e->getMessage());
         }
 
         $notesCombined = $attendance->notes;
@@ -1098,10 +1045,12 @@ class SpecialAttendanceController extends Controller
         $deductionSyncRes = AttendanceCalculatorService::syncMonthlyToPayroll($month);
         $totalSyncedDeductions = (int) ($deductionSyncRes['synced_deductions_count'] ?? 0);
 
-        // 2. Sinkronkan Reward Absen Terbaik Tim Khusus secara kanonik (anti-dobel & lindungi payroll paid)
+        // 2. Sinkronkan Reward Absen Terbaik Tim Khusus secara kanonik (anti-dobel & hormati modul best_attendance)
         $isMonthCompleted = Carbon::parse($month . '-01', 'Asia/Jakarta')->endOfMonth()->endOfDay()->isPast();
+        $activeCompany = \App\Models\Company::findSafe(\App\Models\Role::resolveActiveCompanyId());
+        $bestAttEnabled = !$activeCompany || $activeCompany->is_holding || $activeCompany->hasModule('best_attendance');
         $totalSyncedRewards = 0;
-        if ($isSyncAll && $isMonthCompleted && Setting::forActiveCompany('attendance_reward_special_team_enabled', '1') === '1') {
+        if ($isSyncAll && $isMonthCompleted && $bestAttEnabled && Setting::forActiveCompany('attendance_reward_special_team_enabled', '1') === '1') {
             $rewardRes = AttendanceCalculatorService::syncBestAttendanceRewardsToPayroll($month, 'special', null);
             $totalSyncedRewards = (int) ($rewardRes['synced_count'] ?? 0);
         }
@@ -1109,6 +1058,71 @@ class SpecialAttendanceController extends Controller
         $label = $isSyncAll ? 'Seluruh Tim Khusus (3 Tim)' : ($targetTeams->first()?->name ?? 'Tim Khusus');
         $rewardNote = $totalSyncedRewards > 0 ? " & {$totalSyncedRewards} reward absen terbaik." : ($isMonthCompleted ? "." : " (Reward tim khusus dievaluasi setelah 1 bulan selesai).");
         return back()->with('success', "Berhasil menyinkronkan data {$label} ke Penggajian: {$totalSyncedDeductions} potongan{$rewardNote}");
+    }
+
+    /**
+     * Pastikan 3 grup default Tim Khusus tersedia pada scope perusahaan aktif tanpa membocorkan CompanyScope.
+     */
+    private function ensureDefaultSpecialTeams(): void
+    {
+        $defaults = [
+            [
+                'patterns' => ['%bc-4%', '%bc 4%', '%bc4%'],
+                'code' => 'BC-04',
+                'name' => 'TIM BC-4',
+                'description' => 'Grup absensi tim operasional BC-4 tanpa batasan radius kantor.',
+            ],
+            [
+                'patterns' => ['%serbu%'],
+                'code' => 'TS-01',
+                'name' => 'TIM SERBU',
+                'description' => 'Grup absensi tim serbu maintenance dan insidental tanpa batasan radius kantor.',
+            ],
+            [
+                'patterns' => ['%khusus%'],
+                'code' => 'TK-01',
+                'name' => 'GRUP TIM KHUSUS',
+                'description' => 'Grup absensi tim khusus operasional dan lapangan tanpa batasan radius kantor.',
+            ],
+        ];
+
+        foreach ($defaults as $def) {
+            $exists = SpecialTeam::where(function ($q) use ($def) {
+                foreach ($def['patterns'] as $idx => $pattern) {
+                    if ($idx === 0) {
+                        $q->where('name', 'like', $pattern);
+                    } else {
+                        $q->orWhere('name', 'like', $pattern);
+                    }
+                }
+                $q->orWhere('code', $def['code']);
+            })->exists();
+
+            if (!$exists) {
+                SpecialTeam::create([
+                    'name' => $def['name'],
+                    'code' => $def['code'],
+                    'start_time' => '08:30:00',
+                    'end_time' => '18:00:00',
+                    'tolerance_minutes' => 15,
+                    'without_radius' => true,
+                    'late_deduction_amount' => 10000,
+                    'no_out_deduction_amount' => 10000,
+                    'alpha_deduction_amount' => 35000,
+                    'description' => $def['description'],
+                    'is_active' => true,
+                ]);
+            }
+        }
+    }
+
+    private function respondError(Request $request, string $msg, int $status = 422)
+    {
+        if ($request->wantsJson()) {
+            return response()->json(['message' => $msg, 'error' => $msg], $status);
+        }
+
+        return back()->with('error', $msg);
     }
 
     /**
