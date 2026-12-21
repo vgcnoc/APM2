@@ -1,106 +1,93 @@
 <template>
     <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 overflow-hidden transition-all duration-200 hover:shadow-md">
-        <!-- ═══ Widget Header ═══ -->
-        <div class="p-5 border-b border-slate-100 dark:border-slate-800 bg-gradient-to-r from-slate-50/90 via-white to-indigo-50/35 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/70">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/30 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <!-- ═══ Compact Widget Header + Search Bar ═══ -->
+        <div class="p-3.5 sm:p-4 bg-gradient-to-r from-slate-50/90 via-white to-indigo-50/35 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800/70">
+            <div class="flex flex-col lg:flex-row lg:items-center gap-3">
+                <!-- Title & Status -->
+                <div class="flex items-center gap-2.5 shrink-0">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/30 flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                         </svg>
                     </div>
-                    <div>
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <h2 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">Pencarian Pelanggan &amp; Foto Rumah</h2>
-                            <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30">
-                                Foto &amp; Alamat
-                            </span>
-                            <span v-if="hasSearched && !isLoading" class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <h2 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">Cari Pelanggan &amp; Foto Rumah</h2>
+                            <span v-if="hasSearched && !isLoading" class="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30">
                                 {{ results.length }} Ditemukan
                             </span>
+                            <span v-else-if="areaId && areaId !== 'all'" class="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30">
+                                {{ activeAreaName }}
+                            </span>
                         </div>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                            Cari cepat nama pelanggan untuk melihat alamat lengkap, status, dan dokumentasi foto rumah.
+                        <p class="text-[11px] text-slate-400 leading-tight mt-0.5">
+                            Nama, ID, alamat, atau no. WA (min. 2 huruf)
                         </p>
                     </div>
                 </div>
 
-                <!-- Quick Filter / Badges Info -->
-                <div class="flex items-center gap-2">
+                <!-- Search Input Bar -->
+                <div class="flex-1 min-w-0 flex items-center gap-2">
+                    <div class="relative flex-1 flex items-center">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                        </div>
+                        <input
+                            v-model="searchQuery"
+                            @input="handleInput"
+                            @keydown.enter.prevent="executeSearch"
+                            type="text"
+                            placeholder="Ketik nama pelanggan, ID pelanggan, alamat, atau no. telepon..."
+                            class="w-full pl-9 pr-24 py-2 bg-white dark:bg-slate-800 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 rounded-xl border border-slate-200 dark:border-slate-700 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all outline-none"
+                        />
+                        <div class="absolute inset-y-0 right-1 flex items-center gap-1">
+                            <button
+                                v-if="searchQuery"
+                                @click="clearInput"
+                                type="button"
+                                class="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                                title="Hapus teks"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                            </button>
+                            <button
+                                @click="executeSearch"
+                                type="button"
+                                :disabled="isLoading"
+                                class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-xs hover:shadow transition inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                                <svg v-if="isLoading" class="animate-spin w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                <span>{{ isLoading ? 'Cari...' : 'Cari' }}</span>
+                            </button>
+                        </div>
+                    </div>
+
                     <button
                         v-if="hasSearched || searchQuery"
                         @click="resetSearch"
                         type="button"
-                        class="px-3 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition inline-flex items-center gap-1 cursor-pointer"
+                        class="px-2.5 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition inline-flex items-center gap-1 shrink-0 cursor-pointer"
                         title="Bersihkan Pencarian"
                     >
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                        <span>Reset</span>
+                        <span class="hidden sm:inline">Reset</span>
                     </button>
-                </div>
-            </div>
-
-            <!-- ═══ Search Input Bar ═══ -->
-            <div class="mt-4 relative">
-                <div class="relative flex items-center">
-                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                        </svg>
-                    </div>
-                    <input
-                        v-model="searchQuery"
-                        @input="handleInput"
-                        @keydown.enter.prevent="executeSearch"
-                        type="text"
-                        placeholder="Ketik nama pelanggan, ID pelanggan, alamat, atau no. telepon..."
-                        class="w-full pl-11 pr-24 py-2.5 bg-white dark:bg-slate-800 text-sm font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 rounded-xl border border-slate-200 dark:border-slate-700 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all outline-none"
-                    />
-                    <div class="absolute inset-y-0 right-1.5 flex items-center gap-1.5">
-                        <button
-                            v-if="searchQuery"
-                            @click="clearInput"
-                            type="button"
-                            class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
-                            title="Hapus teks"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                            </svg>
-                        </button>
-                        <button
-                            @click="executeSearch"
-                            type="button"
-                            :disabled="isLoading"
-                            class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-xs hover:shadow transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                            <svg v-if="isLoading" class="animate-spin w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                            <span>{{ isLoading ? 'Mencari...' : 'Cari' }}</span>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Helper tip under input -->
-                <div class="flex items-center justify-between text-[11px] text-slate-400 mt-2 px-1">
-                    <span class="inline-flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
-                        <span>Pencarian otomatis berjalan saat Anda mengetik minimal 2 huruf.</span>
-                    </span>
-                    <span v-if="areaId && areaId !== 'all'" class="text-indigo-600 dark:text-indigo-400 font-semibold">
-                        Wilayah aktif: {{ activeAreaName }}
-                    </span>
                 </div>
             </div>
         </div>
 
-        <!-- ═══ Search Content Area ═══ -->
-        <div class="p-5">
+        <!-- ═══ Search Content Area (Hanya tampil saat mencari / ada hasil / error) ═══ -->
+        <div v-if="isLoading || hasSearched || errorMessage" class="p-4 border-t border-slate-100 dark:border-slate-800">
             <!-- Error State -->
             <div v-if="errorMessage && !isLoading" class="mb-4 text-center">
-                <div class="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold max-w-md mx-auto flex items-center justify-center gap-2">
+                <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold max-w-md mx-auto flex items-center justify-center gap-2">
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                     <span>{{ errorMessage }}</span>
                 </div>
@@ -118,33 +105,8 @@
                 </div>
             </div>
 
-            <!-- 2. Idle State (No search performed yet) -->
-            <div v-else-if="!hasSearched" class="py-8 text-center">
-                <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-100 dark:border-indigo-500/25 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
-                    </svg>
-                </div>
-                <h3 class="text-sm font-extrabold text-slate-800 dark:text-white">Cari Data Pelanggan &amp; Foto Rumah</h3>
-                <p class="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1">
-                    Ketik nama pelanggan pada kolom pencarian di atas untuk menampilkan foto rumah, alamat lengkap, paket internet, dan kontak langsung.
-                </p>
-                <div class="mt-4 flex items-center justify-center gap-2 flex-wrap">
-                    <span class="text-[11px] font-medium text-slate-400">Contoh cepat:</span>
-                    <button
-                        v-for="sample in ['Budi', 'Ahmad', 'Siti', 'Dewi']"
-                        :key="sample"
-                        @click="searchSample(sample)"
-                        type="button"
-                        class="px-2.5 py-1 text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-300 text-slate-600 dark:text-slate-300 rounded-lg transition border border-slate-200/70 dark:border-slate-700 cursor-pointer"
-                    >
-                        "{{ sample }}"
-                    </button>
-                </div>
-            </div>
-
-            <!-- 3. Empty Results State -->
-            <div v-else-if="hasSearched && results.length === 0" class="py-10 text-center">
+            <!-- 2. Empty Results State -->
+            <div v-else-if="hasSearched && results.length === 0" class="py-6 text-center">
                 <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-100 dark:border-amber-500/25 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
