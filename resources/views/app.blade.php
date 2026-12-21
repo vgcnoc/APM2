@@ -10,13 +10,14 @@
     <meta http-equiv="Expires" content="0" />
 
     @php
-        $favicon = \App\Models\Setting::get('app_favicon');
+        $domainCompany = \App\Support\CompanyDomain::company();
+        $favicon = $domainCompany ? $domainCompany->favicon_url : \App\Models\Setting::get('app_favicon');
         $defaultTheme = \App\Http\Controllers\SettingController::resolveAppTheme();
     @endphp
     @if($favicon)
         <link rel="icon" href="{{ asset('storage/' . $favicon) }}">
         <link rel="shortcut icon" href="{{ asset('storage/' . $favicon) }}">
-    @else
+    @elseif(!$domainCompany)
         <link rel="icon" href="/favicon.ico">
     @endif
 

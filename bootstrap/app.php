@@ -19,12 +19,17 @@ return Application::configure(basePath: dirname(__DIR__))
             'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
             'company_module' => \App\Http\Middleware\EnsureCompanyModule::class,
         ]);
-        $middleware->web(append: [
+        $middleware->web(prepend: [\App\Http\Middleware\ResolveCompanyDomain::class], append: [
+            \App\Http\Middleware\EnsureCompanyDomain::class,
+            \App\Http\Middleware\EnsureCompanyDomainBindings::class,
             \App\Http\Middleware\NormalizeCoordinates::class,
             \App\Http\Middleware\AffiliatePortalSession::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
         ]);
+        $middleware->prependToPriorityList(\Illuminate\Cookie\Middleware\EncryptCookies::class, \App\Http\Middleware\ResolveCompanyDomain::class);
+        $middleware->appendToPriorityList(\Illuminate\Session\Middleware\StartSession::class, \App\Http\Middleware\EnsureCompanyDomain::class);
+        $middleware->appendToPriorityList(\Illuminate\Routing\Middleware\SubstituteBindings::class, \App\Http\Middleware\EnsureCompanyDomainBindings::class);
         $middleware->api(append: [
             \App\Http\Middleware\NormalizeCoordinates::class,
         ]);

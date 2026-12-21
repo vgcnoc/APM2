@@ -27,6 +27,7 @@ class CustomerIsolationController extends Controller
 
         $baseQuery = static function () {
             return Customer::withoutGlobalScopes()
+                ->when(\App\Support\CompanyDomain::id() !== null, fn ($query) => $query->where('company_id', \App\Support\CompanyDomain::id()))
                 ->with(['package' => fn ($p) => $p->withoutGlobalScopes(), 'areaModel' => fn ($a) => $a->withoutGlobalScopes()])
                 ->notPureReseller()
                 ->whereNotIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])

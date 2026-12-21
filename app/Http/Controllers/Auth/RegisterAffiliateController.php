@@ -20,7 +20,9 @@ class RegisterAffiliateController extends Controller
     private function eligibleSponsors(): Builder
     {
         return AffiliateProfile::where('status', 'active')
-            ->whereHas('user', fn (Builder $query) => $query->where('is_active', true));
+            ->whereHas('user', fn (Builder $query) => $query->where('is_active', true)
+                ->when(\App\Support\CompanyDomain::id() !== null,
+                    fn (Builder $query) => $query->where('company_id', \App\Support\CompanyDomain::id())));
     }
 
     /**
@@ -104,7 +106,7 @@ class RegisterAffiliateController extends Controller
 
         $user = null;
 
-        DB::transaction(function () use ($validated, &$user) {
+        DB::transaction(function () use ($validated, &$user, $request) {
             $uplineProfile = $this->eligibleSponsors()->with('user')->where('referral_code', $validated['referral_code'])
                 ->lockForUpdate()->first();
 
@@ -115,6 +117,7 @@ class RegisterAffiliateController extends Controller
             }
 
             $targetCompanyId = (int) ($uplineProfile->user?->company_id ?: 1);
+            \App\Support\CompanyDomain::assertCompanyId($targetCompanyId, $request);
 
             // 1. Buat Akun User
             $user = User::create([

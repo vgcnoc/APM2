@@ -13,10 +13,12 @@ class AuthController extends Controller
     /**
      * Tampilkan halaman login.
      */
-    public function create()
+    public function create(Request $request)
     {
-        $resellerEnabled = (bool) ((int) \App\Models\Setting::get('reseller_registration_enabled', '1'));
-        $billerEnabled = (bool) ((int) \App\Models\Setting::get('biller_registration_enabled', '1'));
+        $domainCompany = \App\Support\CompanyDomain::company($request);
+        $getSetting = fn ($key, $default) => $domainCompany ? $domainCompany->getSetting($key, $default) : \App\Models\Setting::get($key, $default);
+        $resellerEnabled = (bool) ((int) $getSetting('reseller_registration_enabled', '1'));
+        $billerEnabled = (bool) ((int) $getSetting('biller_registration_enabled', '1'));
 
         return Inertia::render('Auth/Login', [
             'status' => session('status'),
@@ -39,11 +41,14 @@ class AuthController extends Controller
 
         // Normalisasi email (trim & case-insensitive) agar auto-kapitalisasi keyboard HP tetap dapat login
         $normalizedEmail = mb_strtolower(trim((string) $validated['email']));
-        $matchedUser = \App\Models\User::whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])->first();
+        $domainCompanyId = \App\Support\CompanyDomain::id($request);
+        $matchedUser = \App\Models\User::whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
+            ->when($domainCompanyId !== null, fn ($query) => $query->where('company_id', $domainCompanyId))->first();
         $credentials = [
             'email' => $matchedUser ? $matchedUser->email : $normalizedEmail,
             'password' => $validated['password'],
         ];
+        if ($domainCompanyId !== null) $credentials['company_id'] = $domainCompanyId;
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $request->session()->regenerate();
@@ -125,11 +130,13 @@ class AuthController extends Controller
 
                 // Gunakan withoutGlobalScopes agar pelanggan cabang/mitra atau akun lama dengan company_id null tetap terdeteksi
                 $customer = \App\Models\Customer::withoutGlobalScopes()
+                    ->when($domainCompanyId !== null, fn ($query) => $query->where('company_id', $domainCompanyId))
                     ->where('user_id', $user->id)
                     ->orderByRaw("CASE WHEN LOWER(TRIM(COALESCE(status, ''))) IN ('terminated', 'canceled', 'cancelled') THEN 1 ELSE 0 END")
                     ->first();
                 if (!$customer && !$isStaff && !empty($user->email)) {
                     $customer = \App\Models\Customer::withoutGlobalScopes()
+                        ->when($domainCompanyId !== null, fn ($query) => $query->where('company_id', $domainCompanyId))
                         ->whereNull('user_id')
                         ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim((string) $user->email))])
                         ->whereNotIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(status, '')))"), ['terminated', 'canceled', 'cancelled'])
@@ -142,6 +149,7 @@ class AuthController extends Controller
                     $reseller = \App\Models\Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
                     if ($reseller && $reseller->customer_id) {
                         $customer = \App\Models\Customer::withoutGlobalScopes()->find($reseller->customer_id);
+                        if ($customer) \App\Support\CompanyDomain::assertCompanyId($customer->company_id, $request);
                     }
                 }
 

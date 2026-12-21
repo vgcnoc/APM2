@@ -211,6 +211,22 @@ class HandleInertiaRequests extends Middleware
             },
             'active_company_id' => fn () => session('active_company_id') ?: 'all',
             'current_company' => function () use ($request) {
+                if ($c = \App\Support\CompanyDomain::company($request)) {
+                    // No host-dependent URLs in the shared cross-host cache.
+                    $public = [
+                        'id' => $c->id, 'name' => $c->name, 'code' => $c->code,
+                        'brand_name' => $c->brand_name,
+                        'logo_url' => $c->logo_url ? asset('storage/'.$c->logo_url) : null,
+                        'is_holding' => false,
+                    ];
+                    if (!$request->user()) return $public;
+                    return $public + [
+                        'phone' => $c->phone, 'email' => $c->email, 'address' => $c->address,
+                        'mitra_type' => $c->resolveMitraType(), 'mitra_type_label' => $c->getMitraTypeLabel(),
+                        'allowed_modules' => $c->allowed_modules, 'features' => $c->getFeatures(),
+                        'pg_mode' => $c->getPgMode(), 'bank_mode' => $c->getBankMode(),
+                    ];
+                }
                 $user = $request->user();
                 if (!$user) return null;
                 $switchId = session('active_company_id');
@@ -241,6 +257,7 @@ class HandleInertiaRequests extends Middleware
                 });
             },
             'all_companies' => function () use ($request) {
+                if (\App\Support\CompanyDomain::id($request) !== null) return [];
                 $user = $request->user();
                 if ($user && method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
                     return Cache::remember('inertia_all_active_companies', 300, function () {
@@ -253,14 +270,19 @@ class HandleInertiaRequests extends Middleware
                 return [];
             },
             'app_logo' => function () {
+                if ($c = \App\Support\CompanyDomain::company()) return $c->logo_url ? asset('storage/'.$c->logo_url) : null;
                 $c = \App\Models\Company::resolveActiveCompany();
                 if ($c && !$c->is_holding && $c->logo_url) {
                     return asset('storage/' . $c->logo_url);
                 }
                 return \App\Models\Setting::get('app_logo') ? asset('storage/' . \App\Models\Setting::get('app_logo')) : null;
             },
-            'app_favicon' => fn () => \App\Models\Setting::get('app_favicon') ? asset('storage/' . \App\Models\Setting::get('app_favicon')) : null,
+            'app_favicon' => function () {
+                if ($c = \App\Support\CompanyDomain::company()) return $c->favicon_url ? asset('storage/'.$c->favicon_url) : null;
+                return \App\Models\Setting::get('app_favicon') ? asset('storage/'.\App\Models\Setting::get('app_favicon')) : null;
+            },
             'company_logo' => function () {
+                if ($c = \App\Support\CompanyDomain::company()) return $c->logo_url ? asset('storage/'.$c->logo_url) : null;
                 $c = \App\Models\Company::resolveActiveCompany();
                 if ($c && !$c->is_holding && $c->logo_url) {
                     return asset('storage/' . $c->logo_url);
@@ -282,6 +304,7 @@ class HandleInertiaRequests extends Middleware
                 return \App\Models\Setting::get('company_name');
             },
             'company_address' => function () {
+                if ($c = \App\Support\CompanyDomain::company()) return $c->address;
                 $c = \App\Models\Company::resolveActiveCompany();
                 if ($c && !$c->is_holding && $c->address) {
                     return $c->address;
@@ -289,6 +312,7 @@ class HandleInertiaRequests extends Middleware
                 return \App\Models\Setting::get('company_address');
             },
             'company_phone' => function () {
+                if ($c = \App\Support\CompanyDomain::company()) return $c->phone;
                 $c = \App\Models\Company::resolveActiveCompany();
                 if ($c && !$c->is_holding && $c->phone) {
                     return $c->phone;
@@ -296,13 +320,14 @@ class HandleInertiaRequests extends Middleware
                 return \App\Models\Setting::get('company_phone');
             },
             'company_email' => function () {
+                if ($c = \App\Support\CompanyDomain::company()) return $c->email;
                 $c = \App\Models\Company::resolveActiveCompany();
                 if ($c && !$c->is_holding && $c->email) {
                     return $c->email;
                 }
                 return \App\Models\Setting::get('company_email');
             },
-            'company_website' => fn () => \App\Models\Setting::get('company_website'),
+            'company_website' => fn () => \App\Support\CompanyDomain::company()?->website ?? (\App\Support\CompanyDomain::id() === null ? \App\Models\Setting::get('company_website') : null),
             'app_theme' => fn () => \App\Http\Controllers\SettingController::resolveAppTheme(),
         ];
     }

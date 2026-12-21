@@ -165,7 +165,8 @@ class RegisterResellerController extends Controller
 
         // Cek Master Referral Code jika diisi (wajib valid & aktif agar calon binaan tidak diam-diam lepas jadi mandiri)
         $parentId = null;
-        $targetCompanyId = 1;
+        $domainCompanyId = \App\Support\CompanyDomain::id($request);
+        $targetCompanyId = $domainCompanyId ?? 1;
         if ($validated['tier'] === 'regular' && !empty(trim((string) ($validated['master_referral_code'] ?? '')))) {
             $cleanedCode = trim(strtoupper($validated['master_referral_code']));
             $masterReseller = Reseller::withoutGlobalScopes()
@@ -177,7 +178,7 @@ class RegisterResellerController extends Controller
                 })
                 ->first();
 
-            if (!$masterReseller) {
+            if (!$masterReseller || ($domainCompanyId !== null && (int) $masterReseller->company_id !== $domainCompanyId)) {
                 throw ValidationException::withMessages([
                     'master_referral_code' => "Kode referral Master '{$cleanedCode}' tidak ditemukan atau sudah tidak aktif. Periksa kembali kode dari sponsor Anda, atau kosongkan jika mendaftar mandiri.",
                 ]);

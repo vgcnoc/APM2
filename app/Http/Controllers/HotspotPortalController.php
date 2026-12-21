@@ -75,6 +75,7 @@ class HotspotPortalController extends Controller
         $orderQuery = trim((string) $request->query('order', ''));
         if ($orderQuery !== '') {
             $foundOrder = HotspotVoucherOrder::with('profile')
+                ->when(\App\Support\CompanyDomain::id() !== null, fn ($query) => $query->where('company_id', \App\Support\CompanyDomain::id()))
                 ->where('order_number', $orderQuery)
                 ->first();
 
@@ -227,6 +228,7 @@ class HotspotPortalController extends Controller
     public function status(string $orderNumber)
     {
         $order = HotspotVoucherOrder::with('profile')
+            ->when(\App\Support\CompanyDomain::id() !== null, fn ($query) => $query->where('company_id', \App\Support\CompanyDomain::id()))
             ->where('order_number', $orderNumber)
             ->firstOrFail();
 
@@ -256,6 +258,7 @@ class HotspotPortalController extends Controller
     public function simulatePay(string $orderNumber)
     {
         $order = HotspotVoucherOrder::with('profile')
+            ->when(\App\Support\CompanyDomain::id() !== null, fn ($query) => $query->where('company_id', \App\Support\CompanyDomain::id()))
             ->where('order_number', $orderNumber)
             ->firstOrFail();
 
@@ -329,6 +332,10 @@ class HotspotPortalController extends Controller
 
     protected function resolveCompanyId(?int $companyId): ?int
     {
+        if ($domainId = \App\Support\CompanyDomain::id()) {
+            if ($companyId !== null) \App\Support\CompanyDomain::assertCompanyId($companyId);
+            return $domainId;
+        }
         if ($companyId && Company::where('id', $companyId)->exists()) {
             return $companyId;
         }

@@ -426,6 +426,7 @@ class PaymentGatewayController extends Controller
             'customer.package',
             'payments' => fn ($q) => $q->withoutGlobalScopes(),
         ])->findOrFail($invoice);
+        \App\Support\CompanyDomain::assertCompanyId($inv->company_id, $request);
         if ($inv->is_reseller_balance || !$inv->customer_id) {
             abort(403, 'Tautan pembayaran publik hanya berlaku untuk tagihan pelanggan internet.');
         }
@@ -442,6 +443,7 @@ class PaymentGatewayController extends Controller
             'customer',
             'payments' => fn ($q) => $q->withoutGlobalScopes(),
         ])->findOrFail($invoice);
+        \App\Support\CompanyDomain::assertCompanyId($inv->company_id, $request);
         if ($inv->is_reseller_balance || !$inv->customer_id) {
             abort(403, 'Tautan pembayaran publik hanya berlaku untuk tagihan pelanggan internet.');
         }
@@ -493,6 +495,7 @@ class PaymentGatewayController extends Controller
     public function publicCheckStatus(Request $request, int $invoice)
     {
         $inv = Invoice::withoutGlobalScopes()->findOrFail($invoice);
+        \App\Support\CompanyDomain::assertCompanyId($inv->company_id, $request);
         if ($inv->is_reseller_balance || !$inv->customer_id) {
             abort(403, 'Tautan pembayaran publik hanya berlaku untuk tagihan pelanggan internet.');
         }
