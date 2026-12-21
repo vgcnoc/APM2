@@ -420,8 +420,8 @@ export function buildRouterOsScript({
     L.push(`/ip dns set allow-remote-requests=yes;`);
     L.push(``);
 
-    L.push(`### 1. USER API (MONITORING & DISABLE/ENABLE KONEKSI PELANGGAN) ###`);
-    L.push(`:if ([:len [/user group find name="VIZBILL-API"]] = 0) do={ /user group add name="VIZBILL-API" policy=read,write,api,test } else={ /user group set [find name="VIZBILL-API"] policy=read,write,api,test };`);
+    L.push(`### 1. USER API (MONITORING, MIGRASI & DISABLE/ENABLE KONEKSI PELANGGAN) ###`);
+    L.push(`:if ([:len [/user group find name="VIZBILL-API"]] = 0) do={ /user group add name="VIZBILL-API" policy=read,write,api,test,sensitive } else={ /user group set [find name="VIZBILL-API"] policy=read,write,api,test,sensitive };`);
     L.push(`/user rem [find comment~"APM2"];`);
     L.push(`/user rem [find comment~"VIZBILL"];`);
     L.push(`/user add name=${quote(apiUser)} password=${quote(apiPass)} group="VIZBILL-API"${radiusIsIp ? ` address=${radiusIp}/${radiusHostMask}` : ''} comment="USER FOR VIZBILL BILLING API (DON'T CHANGE IT)";`);

@@ -366,6 +366,41 @@
                     </div>
 
                     <div v-if="mikrotikScanResult" class="space-y-5">
+                        <!-- PERINGATAN KERAS: PASSWORD TERSENSOR (*****) OLEH MIKROTIK -->
+                        <div
+                            v-if="(mikrotikScanResult.masked_passwords_count || 0) > 0"
+                            class="p-4 rounded-xl bg-rose-50 border-2 border-rose-300 text-rose-950 space-y-2.5 shadow-sm"
+                        >
+                            <div class="flex items-start gap-2.5">
+                                <span class="text-lg leading-none">⛔</span>
+                                <div class="text-xs space-y-1 flex-1">
+                                    <div class="font-black text-sm text-rose-900">
+                                        Terdeteksi {{ mikrotikScanResult.masked_passwords_count }} Akun dengan Password Tersensor (*****) dari MikroTik!
+                                    </div>
+                                    <p class="leading-relaxed">
+                                        User API MikroTik (grup <strong>{{ mikrotikScanResult.api_user_group || 'VIZBILL-API' }}</strong>) belum memiliki izin policy <code class="px-1 py-0.5 bg-rose-100 rounded font-bold">sensitive</code>, sehingga RouterOS menyensor semua password PPPoE/Hotspot menjadi <code class="px-1 py-0.5 bg-rose-100 rounded font-bold">*****</code>. Tombol impor dikunci otomatis agar tidak merusak autentikasi RADIUS pelanggan.
+                                    </p>
+                                    <p class="font-bold text-rose-900 pt-1">Langkah perbaikan (10 detik):</p>
+                                    <ol class="list-decimal pl-4 space-y-1">
+                                        <li>Buka <strong>Winbox → New Terminal</strong> pada router <strong>{{ mikrotikScanResult.router_label }}</strong> lalu jalankan perintah ini:</li>
+                                    </ol>
+                                    <div class="flex flex-col sm:flex-row sm:items-center gap-2 bg-slate-900 text-emerald-300 font-mono text-[11px] px-3 py-2 rounded-lg">
+                                        <code class="break-all flex-1">{{ mikrotikScanResult.fix_command }}</code>
+                                        <button
+                                            type="button"
+                                            @click="copyMikrotikFixCommand(mikrotikScanResult.fix_command)"
+                                            class="px-2.5 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-sans font-extrabold text-[11px] shrink-0 cursor-pointer"
+                                        >
+                                            📋 Salin Perintah
+                                        </button>
+                                    </div>
+                                    <p class="pt-0.5">
+                                        Setelah dijalankan, klik kembali <strong>🔍 Scan Router MikroTik Sekarang</strong> (jika sebelumnya sudah terlanjur mengimpor, pilih <strong>Duplikat: Timpa (Update)</strong> lalu klik <strong>🔄 Sync Akun → RADIUS</strong>).
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                             <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200"><span class="text-slate-500 block">Total Ditemukan</span><strong class="text-lg text-indigo-800">{{ mikrotikScanResult.stats?.total || 0 }}</strong></div>
                             <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><span class="text-slate-500 block">Status Aktif</span><strong class="text-lg text-emerald-700">{{ mikrotikScanResult.stats?.active || 0 }}</strong></div>
@@ -414,6 +449,7 @@
                                 <thead class="bg-slate-50 sticky top-0">
                                     <tr>
                                         <th class="px-3 py-2 text-left">Username</th>
+                                        <th class="px-3 py-2 text-left">Password</th>
                                         <th class="px-3 py-2 text-left">Nama / Komentar</th>
                                         <th class="px-3 py-2 text-left">No. WA Terdeteksi</th>
                                         <th class="px-3 py-2 text-left">Profil</th>
@@ -423,6 +459,11 @@
                                 <tbody class="divide-y divide-slate-100">
                                     <tr v-for="(r, idx) in mikrotikScanResult.rows.slice(0, 50)" :key="idx">
                                         <td class="px-3 py-1.5 font-mono font-bold">{{ r.username }}</td>
+                                        <td class="px-3 py-1.5">
+                                            <span v-if="r.password_masked" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">⚠️ Tersensor (*****)</span>
+                                            <span v-else-if="r.password" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">✓ Terbaca ({{ r.password_length || String(r.password).length }} kar.)</span>
+                                            <span v-else class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">Kosong</span>
+                                        </td>
                                         <td class="px-3 py-1.5">{{ r.name || r.comment || '-' }}</td>
                                         <td class="px-3 py-1.5 font-mono">{{ r.phone || '-' }}</td>
                                         <td class="px-3 py-1.5">{{ r.profile }}</td>
@@ -453,8 +494,17 @@
                                     <span>Mode Zero-Downtime (Jangan sentuh RADIUS dulu)</span>
                                 </label>
                             </div>
-                            <button type="button" @click="executeMikrotikImport" :disabled="isImportingInstant" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm cursor-pointer disabled:opacity-50">
-                                {{ isImportingInstant ? '⏳ Mengimpor...' : `🚀 Impor ${mikrotikScanResult.rows.length} Data ke ${targetCompanyLabel}` }}
+                            <button
+                                type="button"
+                                @click="executeMikrotikImport"
+                                :disabled="isImportingInstant || (mikrotikScanResult.masked_passwords_count || 0) > 0"
+                                class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {{
+                                    (mikrotikScanResult.masked_passwords_count || 0) > 0
+                                        ? '⛔ Aktifkan Policy sensitive & Scan Ulang'
+                                        : (isImportingInstant ? '⏳ Mengimpor...' : `🚀 Impor ${mikrotikScanResult.rows.length} Data ke ${targetCompanyLabel}`)
+                                }}
                             </button>
                         </div>
                     </div>
@@ -1542,8 +1592,8 @@ const COLUMN_ALIASES = {
     alamat_jalan: ['alamat_jalan', 'alamat', 'address', 'alamat_lengkap', 'jalan'],
     nama_paket: ['nama_paket', 'paket', 'profile', 'profil', 'package', 'plan', 'layanan', 'bandwidth'],
     tarif_bulanan: ['tarif_bulanan', 'harga', 'tarif', 'price', 'nominal', 'tagihan', 'biaya'],
-    pppoe_user: ['pppoe_user', 'user_pppoe', 'username_pppoe', 'ppp_user', 'username', 'user', 'id_pppoe'],
-    pppoe_password: ['pppoe_password', 'pass_pppoe', 'password_pppoe', 'ppp_pass', 'password', 'pass'],
+    username_pppoe: ['username_pppoe', 'pppoe_user', 'user_pppoe', 'ppp_user', 'akun_pppoe', 'username', 'user', 'id_pppoe'],
+    password_pppoe: ['password_pppoe', 'pppoe_password', 'pass_pppoe', 'ppp_pass', 'password', 'pass'],
     sn_ont: ['sn_ont', 'sn', 'serial_number', 'serial', 'modem_sn', 'ont_sn'],
     nama_odp: ['nama_odp', 'odp', 'odp_name'],
     tgl_aktivasi: ['tgl_aktivasi', 'activation_date', 'tgl_pasang', 'tanggal_aktivasi', 'register_date', 'tgl_daftar'],
@@ -2432,6 +2482,26 @@ async function syncMigrationToRadius() {
 }
 
 // ── 1-KLIK MIKROTIK SCAN & IMPORT ──────────────────────────────────────
+async function copyMikrotikFixCommand(cmd) {
+    if (!cmd) return;
+    try {
+        await navigator.clipboard.writeText(cmd);
+        Swal.fire({
+            icon: 'success',
+            title: 'Perintah Winbox Disalin!',
+            text: 'Tempel di Winbox → New Terminal, lalu klik Scan Router MikroTik lagi.',
+            timer: 2500,
+            showConfirmButton: false,
+        });
+    } catch {
+        Swal.fire({
+            icon: 'info',
+            title: 'Salin Manual Perintah Ini',
+            text: cmd,
+        });
+    }
+}
+
 async function scanMikrotikRouter() {
     isScanningMikrotik.value = true;
     mikrotikScanResult.value = null;

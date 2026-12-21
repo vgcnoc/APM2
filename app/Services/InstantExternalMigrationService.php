@@ -26,6 +26,37 @@ class InstantExternalMigrationService
     ) {}
 
     /**
+     * Deteksi apakah password yang dikembalikan RouterOS tersensor (***** karena policy `sensitive` belum aktif)
+     */
+    public static function isMaskedRouterOsPassword(?string $password): bool
+    {
+        $trimmed = trim((string) $password);
+        return $trimmed !== '' && (bool) preg_match('/^\*{3,}$/', $trimmed);
+    }
+
+    /**
+     * Ambil nama grup user API di RouterOS (opsional, untuk memberi perintah perbaikan policy `sensitive` yang akurat)
+     */
+    protected function detectRouterOsApiGroup(string $apiUsername): string
+    {
+        try {
+            $res = $this->routerOs->command('/user/print', ['.proplist' => 'name,group']);
+            foreach ($res['rows'] ?? [] as $u) {
+                if (strcasecmp(trim((string) ($u['name'] ?? '')), trim($apiUsername)) === 0) {
+                    $grp = trim((string) ($u['group'] ?? ''));
+                    if ($grp !== '') {
+                        return $grp;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // Abaikan jika router tidak mengizinkan /user/print atau pada mock client
+        }
+
+        return 'VIZBILL-API';
+    }
+
+    /**
      * Ekstrak nomor WA/HP & nama pelanggan dari komentar MikroTik (misal: "Budi Santoso - 081234567890 - Blok A2")
      */
     public static function parseCommentMeta(?string $comment, string $fallbackName = ''): array
@@ -149,6 +180,7 @@ class InstantExternalMigrationService
                     $rows = [];
                     $activeCount = 0;
                     $disabledCount = 0;
+                    $maskedPasswordCount = 0;
                     foreach ($userRes['rows'] ?? [] as $u) {
                         $username = trim((string) ($u['name'] ?? ''));
                         if ($username === '' || $username === 'default-trial') {
@@ -177,9 +209,17 @@ class InstantExternalMigrationService
                             $activeCount++;
                         }
 
+                        $rawPassword = (string) ($u['password'] ?? $username);
+                        $isMasked = self::isMaskedRouterOsPassword($rawPassword);
+                        if ($isMasked) {
+                            $maskedPasswordCount++;
+                        }
+
                         $rows[] = [
                             'username' => $username,
-                            'password' => (string) ($u['password'] ?? $username),
+                            'password' => $rawPassword,
+                            'password_masked' => $isMasked,
+                            'password_length' => strlen($rawPassword),
                             'profile' => $profileName,
                             'comment' => (string) ($u['comment'] ?? ''),
                             'status' => $status,
@@ -187,16 +227,25 @@ class InstantExternalMigrationService
                         ];
                     }
 
+                    $apiGroup = $maskedPasswordCount > 0 ? $this->detectRouterOsApiGroup($conn['username']) : null;
+                    $fixCmd = $apiGroup
+                        ? "/user group set [find name=\"{$apiGroup}\"] policy=read,write,api,test,sensitive"
+                        : null;
+
                     return [
                         'mode' => 'hotspot',
                         'router_label' => $conn['label'],
                         'profiles' => array_values($profiles),
                         'rows' => $rows,
+                        'masked_passwords_count' => $maskedPasswordCount,
+                        'api_user_group' => $apiGroup,
+                        'fix_command' => $fixCmd,
                         'stats' => [
                             'total' => count($rows),
                             'active' => $activeCount,
                             'disabled' => $disabledCount,
                             'profiles_count' => count($profiles),
+                            'masked_passwords' => $maskedPasswordCount,
                         ],
                     ];
                 }
@@ -234,6 +283,7 @@ class InstantExternalMigrationService
                 $activeCount = 0;
                 $disabledCount = 0;
                 $onlineCount = 0;
+                $maskedPasswordCount = 0;
                 foreach ($secretRes['rows'] ?? [] as $s) {
                     $username = trim((string) ($s['name'] ?? ''));
                     if ($username === '') {
@@ -271,10 +321,18 @@ class InstantExternalMigrationService
                         $onlineCount++;
                     }
 
+                    $rawPassword = (string) ($s['password'] ?? '');
+                    $isMasked = self::isMaskedRouterOsPassword($rawPassword);
+                    if ($isMasked) {
+                        $maskedPasswordCount++;
+                    }
+
                     $meta = self::parseCommentMeta($s['comment'] ?? '', $username);
                     $rows[] = [
                         'username' => $username,
-                        'password' => (string) ($s['password'] ?? ''),
+                        'password' => $rawPassword,
+                        'password_masked' => $isMasked,
+                        'password_length' => strlen($rawPassword),
                         'profile' => $profileName,
                         'name' => $meta['name'],
                         'phone' => $meta['phone'],
@@ -287,17 +345,26 @@ class InstantExternalMigrationService
                     ];
                 }
 
+                $apiGroup = $maskedPasswordCount > 0 ? $this->detectRouterOsApiGroup($conn['username']) : null;
+                $fixCmd = $apiGroup
+                    ? "/user group set [find name=\"{$apiGroup}\"] policy=read,write,api,test,sensitive"
+                    : null;
+
                 return [
                     'mode' => 'pppoe',
                     'router_label' => $conn['label'],
                     'profiles' => array_values($profiles),
                     'rows' => $rows,
+                    'masked_passwords_count' => $maskedPasswordCount,
+                    'api_user_group' => $apiGroup,
+                    'fix_command' => $fixCmd,
                     'stats' => [
                         'total' => count($rows),
                         'active' => $activeCount,
                         'disabled' => $disabledCount,
                         'online' => $onlineCount,
                         'profiles_count' => count($profiles),
+                        'masked_passwords' => $maskedPasswordCount,
                     ],
                 ];
             } finally {
@@ -311,6 +378,21 @@ class InstantExternalMigrationService
      */
     public function importMikrotik(int $targetCompanyId, string $mode, array $profilesConfig, array $rows, array $options = []): array
     {
+        // Proteksi keras: tolak impor jika MikroTik mengembalikan password tersensor (*****) karena policy `sensitive` belum aktif
+        $maskedCount = 0;
+        foreach ($rows as $r) {
+            if (self::isMaskedRouterOsPassword((string) ($r['password'] ?? ''))) {
+                $maskedCount++;
+            }
+        }
+        if ($maskedCount > 0) {
+            return [
+                'success' => false,
+                'masked_passwords_count' => $maskedCount,
+                'message' => "Impor dibatalkan! Terdeteksi {$maskedCount} akun dengan password tersensor (*****) dari MikroTik karena user API belum memiliki policy 'sensitive'. Jalankan perintah ini di Terminal Winbox lalu Scan ulang: /user group set [find name=\"VIZBILL-API\"] policy=read,write,api,test,sensitive",
+            ];
+        }
+
         $dupMode = ($options['duplicate_mode'] ?? 'skip') === 'update' ? 'update' : 'skip';
         $bypassRadius = filter_var($options['bypass_radius'] ?? true, FILTER_VALIDATE_BOOLEAN);
         $defaultAreaName = trim((string) ($options['default_area'] ?? 'Pusat')) ?: 'Pusat';
@@ -624,8 +706,12 @@ class InstantExternalMigrationService
                             'status' => $custStatus,
                             'connection_disabled' => $custStatus === 'isolated',
                         ]);
+                        $incomingPass = (string) ($row['password'] ?? '');
+                        $resolvedUpdatePass = ($incomingPass !== '' && !self::isMaskedRouterOsPassword($incomingPass))
+                            ? $incomingPass
+                            : ($existingOnt->pppoe_password ?: $pppoePass);
                         $existingOnt->update([
-                            'pppoe_password' => $pppoePass,
+                            'pppoe_password' => $resolvedUpdatePass,
                             'mac_address' => DataMigrationService::sanitizeMacAddress($row['mac_address'] ?? null) ?? $existingOnt->mac_address,
                             'status' => 'active',
                         ]);

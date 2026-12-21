@@ -430,4 +430,79 @@ SQL;
         $tonoCust = Customer::withoutGlobalScopes()->whereHas('ont', fn ($q) => $q->where('pppoe_user', 'tono@fiber'))->first();
         $this->assertSame('isolated', $tonoCust->status);
     }
+
+    public function test_mikrotik_masked_passwords_are_detected_on_scan_and_blocked_on_import(): void
+    {
+        $fakeMaskedClient = new class extends RouterOsApiClient {
+            public function connect(string $host, int $port, string $user, string $password, ?float $timeout = null): void {}
+            public function close(): void {}
+            public function command(string $command, array $params = []): array
+            {
+                return match ($command) {
+                    '/ppp/profile/print' => ['rows' => [
+                        ['name' => '15M', 'rate-limit' => '15M/15M'],
+                    ]],
+                    '/ppp/secret/print' => ['rows' => [
+                        ['name' => 'dania01', 'password' => '*****', 'service' => 'pppoe', 'profile' => '15M', 'disabled' => 'false'],
+                        ['name' => 'dania02', 'password' => '*****', 'service' => 'pppoe', 'profile' => '15M', 'disabled' => 'false'],
+                    ]],
+                    '/user/print' => ['rows' => [
+                        ['name' => 'APM2Y27WAENJ', 'group' => 'VIZBILL-API'],
+                    ]],
+                    default => ['rows' => []],
+                };
+            }
+        };
+
+        $instant = new InstantExternalMigrationService($fakeMaskedClient, app(RadiusService::class));
+        $scan = $instant->scanMikrotik($this->partner->id, [
+            'host' => '10.8.0.11',
+            'port' => 8728,
+            'username' => 'APM2Y27WAENJ',
+            'password' => 'secret',
+        ], 'pppoe');
+
+        $this->assertSame(2, $scan['masked_passwords_count']);
+        $this->assertSame('VIZBILL-API', $scan['api_user_group']);
+        $this->assertStringContainsString('policy=read,write,api,test,sensitive', $scan['fix_command']);
+        $this->assertTrue($scan['rows'][0]['password_masked']);
+
+        // Eksekusi impor harus ditolak dan tidak boleh menulis pelanggan/ONT dengan password *****
+        $blocked = $instant->importMikrotik($this->partner->id, 'pppoe', $scan['profiles'], $scan['rows'], [
+            'bypass_radius' => true,
+        ]);
+        $this->assertFalse($blocked['success']);
+        $this->assertSame(2, $blocked['masked_passwords_count']);
+        $this->assertSame(0, Ont::withoutGlobalScopes()->where('company_id', $this->partner->id)->count());
+
+        // Setelah policy sensitive diaktifkan dan password asli terbaca, mode update menimpa password lama yang tersensor
+        $existingCust = Customer::create([
+            'company_id' => $this->partner->id,
+            'customer_code' => 'CUS-900001',
+            'name' => 'dania01',
+            'phone' => '081200000001',
+            'status' => 'active',
+        ]);
+        Ont::create([
+            'company_id' => $this->partner->id,
+            'customer_id' => $existingCust->id,
+            'serial_number' => 'MIG-OLD001',
+            'pppoe_user' => 'dania01',
+            'pppoe_password' => '*****',
+            'access_mode' => 'PPPOE',
+            'status' => 'active',
+        ]);
+
+        $realRows = [
+            ['username' => 'dania01', 'password' => 'asli2026!', 'profile' => '15M', 'name' => 'Dania 01', 'phone' => '081211112222', 'status' => 'active'],
+        ];
+        $updated = $instant->importMikrotik($this->partner->id, 'pppoe', $scan['profiles'], $realRows, [
+            'duplicate_mode' => 'update',
+            'bypass_radius' => true,
+        ]);
+
+        $this->assertTrue($updated['success']);
+        $this->assertSame(1, $updated['summary']['updated']);
+        $this->assertSame('asli2026!', Ont::withoutGlobalScopes()->where('pppoe_user', 'dania01')->value('pppoe_password'));
+    }
 }
