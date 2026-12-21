@@ -208,7 +208,7 @@ class MitraRoleDefaultsService
             } else {
                 $q->where('company_id', $companyId);
             }
-        })->where('name', $normalized)->where('guard_name', 'web')->first();
+        })->whereRaw('LOWER(TRIM(name)) = ?', [$normalized])->where('guard_name', 'web')->first();
 
         $shouldSeed = false;
         if (!$role) {
@@ -278,8 +278,11 @@ class MitraRoleDefaultsService
             $holdingMap[strtolower(trim($hr->name))] = $hr;
         }
 
-        $presetKeys = array_keys(PermissionRegistry::getDefaultRolePresets());
-        $allRoleNames = array_values(array_unique(array_merge(array_keys($holdingMap), $presetKeys)));
+        $presetKeys = array_map(
+            fn ($k) => strtolower(trim((string) $k)),
+            array_keys(PermissionRegistry::getDefaultRolePresets())
+        );
+        $allRoleNames = array_values(array_unique(array_filter(array_merge(array_keys($holdingMap), $presetKeys))));
 
         $existingRoles = Role::where('company_id', $companyId)
             ->where('guard_name', 'web')
