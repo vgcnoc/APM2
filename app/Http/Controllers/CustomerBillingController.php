@@ -774,6 +774,26 @@ class CustomerBillingController extends Controller
         $user = auth()->user();
         $isAdmin = $this->canValidateSettlements($user);
 
+        if (!$user || (!$isAdmin && !$user->canAny(['customer_billing_collect', 'invoices_pay', 'menu_customer_billing']))) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menerima setoran tagihan pelanggan.');
+        }
+
+        if (!$isAdmin && !$user->canAny(['customer_billing_view_all', 'invoices_view_all', 'customers_all_view_all'])) {
+            $accessibleAreaIds = array_values(array_filter(array_map('intval', $user->getAccessibleAreaIds())));
+            if (!empty($accessibleAreaIds) && $invoice->customer_id) {
+                $invoice->loadMissing('customer');
+                $cust = $invoice->customer;
+                $inArea = $cust && $cust->area_id && in_array((int) $cust->area_id, $accessibleAreaIds, true);
+                if (!$inArea) {
+                    $areaNames = Area::whereIn('id', $accessibleAreaIds)->pluck('name')->filter()->all();
+                    $inArea = $cust && !empty($areaNames) && in_array($cust->area, $areaNames, true);
+                }
+                if (!$inArea) {
+                    abort(403, 'Anda tidak memiliki akses wilayah untuk menerima setoran tagihan pelanggan ini.');
+                }
+            }
+        }
+
         // Pelunasan langsung tanpa validasi (is_direct_payment) hanya diizinkan untuk Admin/Finance/Kasir
         $isDirect = !empty($validated['is_direct_payment']) && $isAdmin;
 

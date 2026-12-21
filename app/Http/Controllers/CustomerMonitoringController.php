@@ -483,9 +483,11 @@ class CustomerMonitoringController extends Controller
      */
     public function setPromise(Request $request, Invoice $invoice)
     {
-        if (auth()->check() && !auth()->user()->hasRole('admin') && !auth()->user()->can('invoices_view_all')) {
+        $user = auth()->user();
+        if ($user && !$user->hasAnyRole(['admin', 'super admin', 'superadmin', 'finance', 'keuangan', 'hrd & finance', 'hrd & keuangan']) && !$user->canAny(['invoices_view_all', 'monitoring_pelanggan_view_all', 'customers_all_view_all'])) {
+            $accessibleAreaIds = array_values(array_filter(array_map('intval', $user->getAccessibleAreaIds())));
             $invoice->loadMissing('customer');
-            if ($invoice->customer && !in_array($invoice->customer->area_id, auth()->user()->getAccessibleAreaIds())) {
+            if ($invoice->customer && !empty($accessibleAreaIds) && !in_array((int) $invoice->customer->area_id, $accessibleAreaIds, true)) {
                 return back()->with('error', 'Anda tidak memiliki hak akses untuk memproses invoice di area ini.');
             }
         }

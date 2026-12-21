@@ -658,20 +658,20 @@
                                     <div class="flex items-center justify-end gap-1.5 flex-wrap">
                                         <!-- Tombol Terima Uang (Jika belum lunas & sisa > 0) -->
                                         <button 
-                                            v-if="inv.status !== 'paid' && inv.effective_remaining > 0" 
+                                            v-if="canCollect && inv.status !== 'paid' && inv.effective_remaining > 0" 
                                             type="button"
                                             @click="openModal(inv)" 
                                             class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-xl shadow-xs transition-all hover:shadow text-xs font-bold ring-1 ring-indigo-700/50"
                                         >
                                             💰 Terima Uang
                                         </button>
-                                        <span v-else-if="inv.status !== 'paid' && inv.effective_remaining <= 0" class="text-[11px] font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+                                        <span v-else-if="canCollect && inv.status !== 'paid' && inv.effective_remaining <= 0" class="text-[11px] font-bold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
                                             Menunggu Validasi
                                         </span>
 
                                         <!-- Tombol Janji Bayar (Jika belum lunas) -->
                                         <button 
-                                            v-if="inv.status !== 'paid'" 
+                                            v-if="canPromise && inv.status !== 'paid'" 
                                             type="button"
                                             @click="openPromiseModal(inv)" 
                                             class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all border shadow-2xs"
@@ -728,9 +728,9 @@
                                             ✓ Lunas
                                         </span>
 
-                                        <!-- Tombol Rollback (Jika sudah lunas, bayar sebagian, atau punya transaksi pembayaran) -->
+                                        <!-- Tombol Rollback (Hanya untuk Admin / Finance / pemilik izin rollback atau pembatalan setoran) -->
                                         <button 
-                                            v-if="inv.status === 'paid' || inv.status === 'partial' || (inv.payments && inv.payments.length > 0)" 
+                                            v-if="canRollback && (inv.status === 'paid' || inv.status === 'partial' || (inv.payments && inv.payments.length > 0))" 
                                             type="button"
                                             @click="rollbackInvoice(inv)" 
                                             class="inline-flex items-center gap-1 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1.5 rounded-xl border border-rose-200 text-xs font-bold transition-all shadow-2xs hover:border-rose-300"
@@ -1345,6 +1345,7 @@ import { useForm, Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import CustomerQuickDetailModal from '@/Components/CustomerQuickDetailModal.vue';
 import debounce from 'lodash/debounce';
+import { checkUserPermission } from '@/Directives/can';
 
 const props = defineProps({
     invoices: {
@@ -1416,6 +1417,10 @@ const props = defineProps({
 });
 
 const page = usePage();
+const authUser = computed(() => page.props.auth?.user || null);
+const canCollect = computed(() => props.is_admin || checkUserPermission(['customer_billing_collect', 'invoices_pay'], null, authUser.value));
+const canPromise = computed(() => props.is_admin || checkUserPermission(['invoices_promise', 'customer_billing_promise', 'customer_billing_collect'], null, authUser.value));
+const canRollback = computed(() => props.is_admin || checkUserPermission(['invoices_rollback', 'customer_settlements_cancel'], null, authUser.value));
 const adminViewMode = ref('global');
 const currentMonthName = computed(() => {
     return new Date().toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });

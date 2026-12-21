@@ -16,34 +16,72 @@ class InvoiceController extends Controller
         }
 
         $roleStr = strtolower(trim((string) ($user->role ?? '')));
-        if (in_array($roleStr, ['admin', 'super admin', 'superadmin', 'super-admin', 'finance', 'keuangan'], true)) {
+        if (in_array($roleStr, ['admin', 'super admin', 'superadmin', 'super-admin', 'finance', 'keuangan', 'hrd & finance', 'hrd & keuangan'], true)) {
             return true;
         }
 
-        return $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin', 'finance', 'keuangan']);
+        return $user->hasAnyRole(['admin', 'super admin', 'superadmin', 'super-admin', 'finance', 'keuangan', 'hrd & finance', 'hrd & keuangan']);
     }
 
-    private function authorizeInvoiceAction(string $permission, ?Invoice $invoice = null): void
+    private function authorizeInvoiceAction(string|array $permissions, ?Invoice $invoice = null, bool $allowCustomerBillingScope = false): void
     {
         $user = auth()->user();
         if (!$user) {
             abort(403, 'Akses tidak diizinkan.');
         }
 
-        if (!$this->isInvoiceAdmin($user) && !$user->can($permission)) {
+        $permissionList = (array) $permissions;
+        if (!$this->isInvoiceAdmin($user) && !$user->canAny($permissionList)) {
             abort(403, 'Anda tidak memiliki hak akses untuk tindakan invoice ini.');
         }
 
-        if ($invoice && !$this->isInvoiceAdmin($user) && !$user->can('invoices_view_all') && !$user->can('customer_billing_view_all')) {
+        if ($invoice && !$this->isInvoiceAdmin($user) && !$user->canAny(['invoices_view_all', 'customer_billing_view_all', 'customers_all_view_all'])) {
             if ($invoice->customer_id) {
-                $allowed = \App\Services\DataScopeService::applyCustomerScope(\App\Models\Customer::query(), $user, 'invoices')
-                    ->whereKey($invoice->customer_id)
-                    ->exists();
+                $allowed = false;
+
+                if ($allowCustomerBillingScope) {
+                    $accessibleAreaIds = array_values(array_filter(array_map('intval', $user->getAccessibleAreaIds())));
+                    if (empty($accessibleAreaIds)) {
+                        // Sesuai query CustomerBillingController::index(): tanpa area khusus, seluruh pelanggan perusahaan aktif dapat diproses
+                        $allowed = true;
+                    } else {
+                        $invoice->loadMissing('customer');
+                        $customer = $invoice->customer;
+                        if ($customer && $customer->area_id && in_array((int) $customer->area_id, $accessibleAreaIds, true)) {
+                            $allowed = true;
+                        } else {
+                            $areaNames = \App\Models\Area::whereIn('id', $accessibleAreaIds)->pluck('name')->filter()->all();
+                            if ($customer && !empty($areaNames) && in_array($customer->area, $areaNames, true)) {
+                                $allowed = true;
+                            }
+                        }
+                    }
+                }
+
+                if (!$allowed) {
+                    $allowed = \App\Services\DataScopeService::applyCustomerScope(\App\Models\Customer::query(), $user, 'invoices')
+                        ->whereKey($invoice->customer_id)
+                        ->exists();
+                }
+
                 if (!$allowed) {
                     abort(403, 'Anda tidak memiliki akses wilayah untuk tagihan pelanggan ini.');
                 }
             }
         }
+    }
+
+    private function authorizePromiseAction(?Invoice $invoice = null): void
+    {
+        $user = auth()->user();
+        $allowBillingScope = request()->routeIs('customer-billing.*')
+            || (bool) ($user && $user->canAny(['customer_billing_collect', 'customer_billing_promise', 'customer_billing_view_area', 'customer_billing_view_own']));
+
+        $this->authorizeInvoiceAction(
+            ['invoices_promise', 'customer_billing_promise', 'customer_billing_collect'],
+            $invoice,
+            $allowBillingScope
+        );
     }
 
     public function index(Request $request): Response
@@ -557,7 +595,11 @@ class InvoiceController extends Controller
 
     public function rollback(Invoice $invoice)
     {
-        $this->authorizeInvoiceAction('invoices_rollback', $invoice);
+        $this->authorizeInvoiceAction(
+            ['invoices_rollback', 'customer_settlements_cancel'],
+            $invoice,
+            request()->routeIs('customer-billing.*')
+        );
 
         if ($invoice->is_reseller_balance) {
             return back()->with('error', 'Tagihan saldo/kasbon reseller harus di-rollback melalui menu Penagihan Reseller.');
@@ -643,7 +685,7 @@ class InvoiceController extends Controller
 
     public function promise(Request $request, Invoice $invoice, \App\Services\RadiusService $radius)
     {
-        $this->authorizeInvoiceAction('invoices_promise', $invoice);
+        $this->authorizePromiseAction($invoice);
         $request->validate([
             'promise_date' => 'nullable|date',
             'notes' => 'nullable|string|max:500',
@@ -799,7 +841,7 @@ class InvoiceController extends Controller
      */
     public function savePromiseSignature(Request $request, Invoice $invoice)
     {
-        $this->authorizeInvoiceAction('invoices_promise', $invoice);
+        $this->authorizePromiseAction($invoice);
 
         $request->validate([
             'customer_signature' => 'nullable|string',
