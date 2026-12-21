@@ -90,10 +90,35 @@ class UserController extends Controller
                 })->count(),
         ];
 
-        // Fetch roles from Spatie with fallback presets
-        $spatieRoles = \App\Models\Role::forCurrentCompany()->orderBy('name')->pluck('name')->toArray();
-        $presetRoles = ['admin', 'hrd & finance', 'hrd', 'finance', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'teknisi tim serbu', 'maintenance', 'maintenance-1', 'infrastruktur', 'cs', 'admin cs', 'staff administrasi', 'sales', 'collector', 'kolektor', 'kolektor & sales', 'affiliate', 'marketing', 'gudang', 'reseller', 'customer'];
-        $allRoles = array_values(array_unique(array_merge($spatieRoles, $presetRoles)));
+        // Fetch roles isolated by Holding vs Mitra
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        $activeCompany = \App\Models\Company::find($activeCompanyId);
+        $isMitra = $activeCompanyId > 1 || ($activeCompany && !$activeCompany->is_holding);
+
+        if ($isMitra) {
+            \App\Services\MitraRoleDefaultsService::seedAllDefaultRolesForCompany($activeCompanyId, false);
+            $spatieRoles = \App\Models\Role::forCurrentCompany()
+                ->orderBy('name')
+                ->pluck('name')
+                ->map(fn ($r) => strtolower(trim((string) $r)))
+                ->all();
+            $existingUserRoles = User::forCurrentCompany()
+                ->whereNotNull('role')
+                ->whereNotIn(DB::raw('LOWER(TRIM(role))'), ['customer', 'pelanggan', 'reseller'])
+                ->pluck('role')
+                ->map(fn ($r) => strtolower(trim((string) $r)))
+                ->filter()
+                ->all();
+            $allRoles = array_values(array_unique(array_merge(
+                \App\Services\MitraRoleDefaultsService::MITRA_CORE_ROLES,
+                $spatieRoles,
+                $existingUserRoles
+            )));
+        } else {
+            $spatieRoles = \App\Models\Role::forCurrentCompany()->orderBy('name')->pluck('name')->toArray();
+            $presetRoles = ['admin', 'hrd & finance', 'hrd', 'finance', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'teknisi tim serbu', 'maintenance', 'maintenance-1', 'infrastruktur', 'cs', 'admin cs', 'staff administrasi', 'sales', 'collector', 'kolektor', 'kolektor & sales', 'affiliate', 'marketing', 'gudang', 'reseller', 'customer'];
+            $allRoles = array_values(array_unique(array_merge($spatieRoles, $presetRoles)));
+        }
         sort($allRoles);
 
         // Fetch active employees for easy selection / sync

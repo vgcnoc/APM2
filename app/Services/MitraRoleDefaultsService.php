@@ -55,6 +55,18 @@ class MitraRoleDefaultsService
     ];
 
     /**
+     * Daftar 6 role standar resmi untuk akun Mitra (Admin + 5 Divisi Inti).
+     */
+    public const MITRA_CORE_ROLES = [
+        'admin',
+        'admin cs',
+        'collector',
+        'teknisi',
+        'noc',
+        'finance',
+    ];
+
+    /**
      * Daftar 5 divisi/jabatan standar untuk operasional ISP Mitra.
      */
     public const DEFAULT_CORE_POSITIONS = [
@@ -609,11 +621,7 @@ class MitraRoleDefaultsService
             $holdingMap[strtolower(trim($hr->name))] = $hr;
         }
 
-        $presetKeys = array_map(
-            fn ($k) => strtolower(trim((string) $k)),
-            array_keys(PermissionRegistry::getDefaultRolePresets())
-        );
-        $allRoleNames = array_values(array_unique(array_filter(array_merge(array_keys($holdingMap), $presetKeys))));
+        $allRoleNames = self::MITRA_CORE_ROLES;
 
         $existingRoles = Role::where('company_id', $companyId)
             ->where('guard_name', 'web')
@@ -694,12 +702,98 @@ class MitraRoleDefaultsService
                     $changed = true;
                 }
             }
+
+            if (self::pruneUnusedHoldingClonedRolesForCompany($companyId)) {
+                $changed = true;
+            }
         }
 
         if ($changed) {
             app(PermissionRegistrar::class)->forgetCachedPermissions();
             Cache::put('inertia_rbac_ver', time(), 86400);
         }
+    }
+
+    /**
+     * Bersihkan role kloningan Holding yang tidak terpakai pada perusahaan Mitra:
+     * hanya menghapus role non-inti yang belum dikustomisasi manual oleh admin,
+     * belum memiliki user, dan tidak cocok dengan nama jabatan karyawan Mitra tersebut.
+     */
+    public static function pruneUnusedHoldingClonedRolesForCompany(int $companyId): bool
+    {
+        if (!self::isMitraCompany($companyId)) {
+            return false;
+        }
+
+        $rolesTable = config('permission.table_names.roles', 'roles');
+        $pivotTable = config('permission.table_names.role_has_permissions', 'role_has_permissions');
+        $modelRolesTable = config('permission.table_names.model_has_roles', 'model_has_roles');
+        if (!Schema::hasTable($rolesTable)) {
+            return false;
+        }
+
+        $hasLockCol = Schema::hasColumn($rolesTable, 'permissions_customized_at');
+
+        $usedByUsersLower = Schema::hasTable('users')
+            ? DB::table('users')
+                ->where('company_id', $companyId)
+                ->whereNotNull('role')
+                ->pluck('role')
+                ->map(fn ($r) => strtolower(trim((string) $r)))
+                ->filter()
+                ->unique()
+                ->all()
+            : [];
+
+        $usedByModelRolesIds = Schema::hasTable($modelRolesTable)
+            ? DB::table($modelRolesTable)
+                ->pluck('role_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->all()
+            : [];
+
+        $positionNamesLower = Schema::hasTable('positions')
+            ? DB::table('positions')
+                ->where('company_id', $companyId)
+                ->pluck('name')
+                ->map(fn ($p) => strtolower(trim((string) $p)))
+                ->filter()
+                ->unique()
+                ->all()
+            : [];
+
+        $mitraRoles = Role::where('company_id', $companyId)
+            ->where('guard_name', 'web')
+            ->get();
+
+        $pruned = false;
+        foreach ($mitraRoles as $role) {
+            $nameLower = strtolower(trim((string) $role->name));
+            if (in_array($nameLower, self::MITRA_CORE_ROLES, true)) {
+                continue;
+            }
+            if ($hasLockCol && !empty($role->permissions_customized_at)) {
+                continue;
+            }
+            if (in_array($nameLower, $usedByUsersLower, true)) {
+                continue;
+            }
+            if (in_array((int) $role->id, $usedByModelRolesIds, true)) {
+                continue;
+            }
+            if (in_array($nameLower, $positionNamesLower, true)) {
+                continue;
+            }
+
+            if (Schema::hasTable($pivotTable)) {
+                DB::table($pivotTable)->where('role_id', $role->id)->delete();
+            }
+            $role->delete();
+            $pruned = true;
+        }
+
+        return $pruned;
     }
 
     /**

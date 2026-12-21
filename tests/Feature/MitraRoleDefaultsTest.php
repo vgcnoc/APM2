@@ -274,7 +274,10 @@ class MitraRoleDefaultsTest extends TestCase
                 "Jabatan standar '{$corePos}' harus langsung terbuat untuk Mitra baru"
             );
         }
-        foreach (['admin cs', 'collector', 'teknisi', 'noc', 'finance', 'cs', 'sales', 'hrd', 'manager', 'gudang'] as $empRole) {
+        // 6 role standar Mitra ('admin' + 5 divisi) langsung terbuat, tanpa menyalin 20+ role Holding seperti 'maintenance-1'/'marcom'
+        $mitraRoleNames = Role::where('company_id', $mitra->id)->pluck('name')->sort()->values()->all();
+        $this->assertSame(['admin', 'admin cs', 'collector', 'finance', 'noc', 'teknisi'], $mitraRoleNames);
+        foreach (['admin cs', 'collector', 'teknisi', 'noc', 'finance'] as $empRole) {
             $r = Role::where('company_id', $mitra->id)->where('name', $empRole)->first();
             $this->assertNotNull($r, "Role {$empRole} harus langsung terbuat untuk Mitra baru");
             $this->assertGreaterThan(0, $r->permissions()->count(), "Role {$empRole} harus sudah memiliki izin default");
@@ -559,5 +562,35 @@ class MitraRoleDefaultsTest extends TestCase
         // Izin billing tetap terjaga, sedangkan izin modul yang dimatikan (tickets/pgj) bersih
         $this->assertTrue($collectorAfterDowngrade->hasPermissionTo('customer_billing_collect'));
         $this->assertFalse($collectorAfterDowngrade->hasPermissionTo('menu_pgj'));
+    }
+
+    public function test_mitra_users_page_shows_compact_core_roles_and_prunes_unused_holding_clones(): void
+    {
+        // Simulasikan Mitra lama yang terlanjur ketempelan role Holding Pusat tanpa user & tanpa kustomisasi
+        Role::create(['company_id' => $this->existingMitra->id, 'name' => 'marcom', 'guard_name' => 'web']);
+        Role::create(['company_id' => $this->existingMitra->id, 'name' => 'maintenance-1', 'guard_name' => 'web']);
+        // Role custom yang memang dibuat/dikustomisasi admin Mitra tetap aman dipertahankan
+        Role::create([
+            'company_id' => $this->existingMitra->id,
+            'name' => 'kepala operasional',
+            'guard_name' => 'web',
+            'permissions_customized_at' => now(),
+        ]);
+
+        $res = $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->get('/users');
+        $res->assertStatus(200);
+
+        $props = $res->original->getData()['page']['props'] ?? [];
+        $rolesProp = $props['roles'] ?? [];
+
+        $this->assertSame(
+            ['admin', 'admin cs', 'collector', 'finance', 'kepala operasional', 'noc', 'teknisi'],
+            $rolesProp
+        );
+        $this->assertNull(Role::where('company_id', $this->existingMitra->id)->where('name', 'marcom')->first());
+        $this->assertNull(Role::where('company_id', $this->existingMitra->id)->where('name', 'maintenance-1')->first());
+        $this->assertNotNull(Role::where('company_id', $this->existingMitra->id)->where('name', 'kepala operasional')->first());
     }
 }

@@ -707,10 +707,20 @@ const onEmployeeSelect = () => {
             const availableRoles = (props.roles || []).map(r => String(r).toLowerCase());
             const mapped = mapPositionToRoleName(emp.position);
             const exact = String(emp.position).trim().toLowerCase();
+            const mitraAliasFallback = {
+                'cs': 'admin cs',
+                'staff administrasi': 'admin cs',
+                'maintenance': 'teknisi',
+                'hrd & finance': 'finance',
+                'hrd': 'admin cs',
+            }[mapped] || mapped;
+
             if (availableRoles.includes(mapped)) {
                 form.role = mapped;
             } else if (availableRoles.includes(exact)) {
                 form.role = exact;
+            } else if (availableRoles.includes(mitraAliasFallback)) {
+                form.role = mitraAliasFallback;
             } else {
                 form.role = mapped;
             }
