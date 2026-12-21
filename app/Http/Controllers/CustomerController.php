@@ -5207,7 +5207,7 @@ class CustomerController extends Controller
             'message.min' => 'Isi pesan terlalu singkat.',
         ]);
 
-        $rawPhone = trim((string) ($validated['phone'] ?: $customer->phone ?: ''));
+        $rawPhone = trim((string) (($validated['phone'] ?? '') ?: ($customer->phone ?? '')));
         $digits = preg_replace('/\D+/', '', $rawPhone);
         if ($digits === '' || strlen($digits) < 9) {
             return response()->json([
