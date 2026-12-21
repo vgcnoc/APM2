@@ -1888,7 +1888,6 @@ function buildWaTemplateMessage(row, key) {
         const isLostCarrier = String(row.disconnect_cause || '').toLowerCase().includes('lost-carrier')
             || String(row.disconnect_cause || '').toLowerCase().includes('lost carrier');
         const detailLines = [
-            causeHuman ? `• Indikasi Gangguan: ${causeHuman}` : null,
             lastTime ? `• Terakhir Terhubung: ${lastTime}` : null,
             paketLine || null,
         ].filter(Boolean).join('\n');
