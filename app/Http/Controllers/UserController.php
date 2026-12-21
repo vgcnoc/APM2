@@ -194,25 +194,11 @@ class UserController extends Controller
         // Assign Spatie role & clear cache
         try {
             $userCompanyId = (int) ($user->company_id ?: 1);
-            $roleModel = \App\Models\Role::where('company_id', $userCompanyId)
-                ->where('name', $validated['role'])
-                ->first();
-
-            if (!$roleModel) {
-                $holdingRole = \App\Models\Role::where(function ($q) {
-                    $q->where('company_id', 1)->orWhereNull('company_id');
-                })->where('name', $validated['role'])->with('permissions')->first();
-
-                $roleModel = \App\Models\Role::create([
-                    'company_id' => $userCompanyId,
-                    'name' => $validated['role'],
-                    'guard_name' => 'web',
-                ]);
-
-                if ($holdingRole && $holdingRole->permissions->isNotEmpty()) {
-                    $roleModel->syncPermissions($holdingRole->permissions->pluck('name')->toArray());
-                }
-            }
+            $roleModel = \App\Services\MitraRoleDefaultsService::findOrProvisionRole(
+                $userCompanyId,
+                (string) $validated['role'],
+                true
+            );
 
             $user->syncRoles([$roleModel]);
             app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
@@ -331,25 +317,11 @@ class UserController extends Controller
         // Sync Spatie role & clear cache
         try {
             $userCompanyId = (int) ($user->company_id ?: 1);
-            $roleModel = \App\Models\Role::where('company_id', $userCompanyId)
-                ->where('name', $validated['role'])
-                ->first();
-
-            if (!$roleModel) {
-                $holdingRole = \App\Models\Role::where(function ($q) {
-                    $q->where('company_id', 1)->orWhereNull('company_id');
-                })->where('name', $validated['role'])->with('permissions')->first();
-
-                $roleModel = \App\Models\Role::create([
-                    'company_id' => $userCompanyId,
-                    'name' => $validated['role'],
-                    'guard_name' => 'web',
-                ]);
-
-                if ($holdingRole && $holdingRole->permissions->isNotEmpty()) {
-                    $roleModel->syncPermissions($holdingRole->permissions->pluck('name')->toArray());
-                }
-            }
+            $roleModel = \App\Services\MitraRoleDefaultsService::findOrProvisionRole(
+                $userCompanyId,
+                (string) $validated['role'],
+                true
+            );
 
             $user->syncRoles([$roleModel]);
             app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();

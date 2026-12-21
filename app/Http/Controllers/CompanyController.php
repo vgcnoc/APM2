@@ -335,15 +335,12 @@ class CompanyController extends Controller
                 'is_active' => true,
             ]);
 
-            // Assign role admin ber-scope company mitra
-            $adminRole = \App\Models\Role::firstOrCreate([
-                'company_id' => $company->id,
-                'name' => 'admin',
-                'guard_name' => 'web',
-            ]);
+            // Assign role admin ber-scope company mitra dan otomatis siapkan seluruh role karyawan default
+            $adminRole = \App\Services\MitraRoleDefaultsService::findOrProvisionRole((int) $company->id, 'admin', true);
             if (method_exists($adminUser, 'assignRole')) {
                 $adminUser->assignRole($adminRole);
             }
+            \App\Services\MitraRoleDefaultsService::seedAllDefaultRolesForCompany((int) $company->id, true);
 
             return [$company, $adminUser];
         });

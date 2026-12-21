@@ -1,0 +1,360 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Middleware\AffiliatePortalSession;
+use App\Models\Area;
+use App\Models\Company;
+use App\Models\Employee;
+use App\Models\Position;
+use App\Models\Role;
+use App\Models\User;
+use App\Services\MitraRoleDefaultsService;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
+
+class MitraRoleDefaultsTest extends TestCase
+{
+    private Company $holding;
+    private Company $existingMitra;
+    private User $superAdmin;
+    private User $mitraAdmin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->app->instance('env', 'testing');
+        config([
+            'app.env' => 'testing',
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+            'cache.default' => 'array',
+            'session.driver' => 'array',
+            'app.timezone' => 'Asia/Jakarta',
+        ]);
+        DB::purge('sqlite');
+
+        $this->withoutMiddleware([
+            ValidateCsrfToken::class,
+            AffiliatePortalSession::class,
+        ]);
+
+        $this->buildSchema();
+    }
+
+    private function buildSchema(): void
+    {
+        Schema::create('settings', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('key');
+            $t->text('value')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('companies', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('code')->nullable();
+            $t->string('brand_name')->nullable();
+            $t->string('phone')->nullable();
+            $t->string('email')->nullable();
+            $t->text('address')->nullable();
+            $t->json('allowed_modules')->nullable();
+            $t->boolean('is_holding')->default(false);
+            $t->string('status')->default('active');
+            $t->integer('max_customers')->nullable();
+            $t->string('mitra_type')->nullable();
+            $t->timestamps();
+            $t->softDeletes();
+        });
+        Schema::create('company_settings', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id');
+            $t->string('key');
+            $t->text('value')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('users', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->string('email')->nullable();
+            $t->string('password')->nullable();
+            $t->string('role')->nullable();
+            $t->string('job_position')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->json('accessible_areas')->nullable();
+            $t->decimal('base_salary', 15, 2)->default(0);
+            $t->string('bank_name')->nullable();
+            $t->string('bank_account_number')->nullable();
+            $t->string('bank_account_holder')->nullable();
+            $t->boolean('is_active')->default(true);
+            $t->boolean('is_on_duty')->default(false);
+            $t->boolean('is_gps_enabled')->default(false);
+            $t->string('last_location_name')->nullable();
+            $t->string('last_location_accuracy')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('employees', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->json('allowed_attendance_areas')->nullable();
+            $t->string('name');
+            $t->string('email')->nullable();
+            $t->string('phone')->nullable();
+            $t->string('position')->nullable();
+            $t->string('iak_number')->nullable();
+            $t->date('join_date')->nullable();
+            $t->string('employee_type')->nullable();
+            $t->decimal('base_salary', 15, 2)->default(0);
+            $t->string('payment_method')->nullable();
+            $t->string('bank_name')->nullable();
+            $t->string('bank_account_number')->nullable();
+            $t->string('bank_account_holder')->nullable();
+            $t->text('address')->nullable();
+            $t->string('photo')->nullable();
+            $t->string('status')->default('active');
+            $t->timestamps();
+        });
+        Schema::create('areas', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->timestamps();
+        });
+        Schema::create('positions', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->string('department')->nullable();
+            $t->text('description')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('resellers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->boolean('is_active')->default(true);
+            $t->string('status')->default('active');
+            $t->timestamps();
+        });
+        Schema::create('affiliate_profiles', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->string('status')->default('active');
+            $t->timestamps();
+        });
+        Schema::create('customers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->string('status')->default('active');
+            $t->timestamps();
+            $t->softDeletes();
+        });
+        Schema::create('roles', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamp('permissions_customized_at')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('permissions', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+        Schema::create('model_has_roles', function (Blueprint $t) {
+            $t->unsignedBigInteger('role_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+        Schema::create('model_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+        Schema::create('role_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->unsignedBigInteger('role_id');
+        });
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        MitraRoleDefaultsService::syncMissingPermissions();
+
+        $this->holding = Company::create([
+            'id' => 1,
+            'name' => 'VIRUZS Holding',
+            'code' => 'VRS',
+            'is_holding' => true,
+            'status' => 'active',
+        ]);
+        $this->existingMitra = Company::create([
+            'id' => 2,
+            'name' => 'Mitra Lama Belum Seed',
+            'code' => 'MLM',
+            'is_holding' => false,
+            'allowed_modules' => ['customers', 'billing', 'tickets', 'attendance'],
+            'status' => 'active',
+        ]);
+
+        // Template Holding untuk teknisi (termasuk 1 izin holdingOnly untuk menguji sanitasi otomatis Mitra)
+        $holdingTeknisi = Role::create(['company_id' => 1, 'name' => 'teknisi', 'guard_name' => 'web']);
+        $holdingTeknisi->syncPermissions([
+            'menu_dashboard',
+            'menu_customers_survey',
+            'menu_data_migration', // harus otomatis dibersihkan ketika disalin ke Mitra
+        ]);
+
+        $holdingAdminRole = Role::create(['company_id' => 1, 'name' => 'admin', 'guard_name' => 'web']);
+        $holdingAdminRole->syncPermissions(Permission::pluck('name')->all());
+
+        $this->superAdmin = User::create([
+            'company_id' => 1,
+            'name' => 'Super Admin Pusat',
+            'email' => 'super@holding.test',
+            'role' => 'admin',
+            'is_active' => true,
+        ]);
+        $this->superAdmin->assignRole($holdingAdminRole);
+
+        $mitraAdminRole = Role::create(['company_id' => $this->existingMitra->id, 'name' => 'admin', 'guard_name' => 'web']);
+        $mitraAdminRole->syncPermissions(
+            Permission::whereNotIn('name', MitraRoleDefaultsService::HOLDING_ONLY_PERMISSIONS)->pluck('name')->all()
+        );
+        $this->mitraAdmin = User::create([
+            'company_id' => $this->existingMitra->id,
+            'name' => 'Admin Mitra Lama',
+            'email' => 'admin@mitralama.test',
+            'role' => 'admin',
+            'is_active' => true,
+        ]);
+        $this->mitraAdmin->assignRole($mitraAdminRole);
+    }
+
+    public function test_creating_new_mitra_automatically_provisions_all_default_employee_roles(): void
+    {
+        $res = $this->actingAs($this->superAdmin)->post('/settings/companies', [
+            'name' => 'PT Mitra Auto Role',
+            'code' => 'MAR',
+            'allowed_modules' => ['customers', 'billing', 'tickets'],
+            'admin_name' => 'Admin MAR',
+            'admin_email' => 'admin@mar.test',
+            'admin_password' => 'secret123',
+            'mitra_type' => 'mitra_reseller',
+        ]);
+        $res->assertRedirect();
+        $res->assertSessionHasNoErrors();
+
+        $mitra = Company::where('code', 'MAR')->firstOrFail();
+
+        // Admin terpasang otomatis dan bebas izin holdingOnly
+        $adminRole = Role::where('company_id', $mitra->id)->where('name', 'admin')->first();
+        $this->assertNotNull($adminRole);
+        $this->assertTrue($adminRole->hasPermissionTo('menu_customers_activation'));
+        foreach (MitraRoleDefaultsService::HOLDING_ONLY_PERMISSIONS as $holdingPerm) {
+            $this->assertFalse($adminRole->hasPermissionTo($holdingPerm));
+        }
+
+        // Role karyawan default langsung tersedia & berisi izin (bukan kosong!)
+        foreach (['teknisi', 'cs', 'finance', 'sales', 'noc', 'hrd', 'manager', 'gudang'] as $empRole) {
+            $r = Role::where('company_id', $mitra->id)->where('name', $empRole)->first();
+            $this->assertNotNull($r, "Role {$empRole} harus langsung terbuat untuk Mitra baru");
+            $this->assertGreaterThan(0, $r->permissions()->count(), "Role {$empRole} harus sudah memiliki izin default");
+        }
+
+        // Role teknisi mitra menyalin Holding teknisi tetapi membuang menu_data_migration
+        $mitraTeknisi = Role::where('company_id', $mitra->id)->where('name', 'teknisi')->firstOrFail();
+        $this->assertTrue($mitraTeknisi->hasPermissionTo('menu_customers_survey'));
+        $this->assertFalse($mitraTeknisi->hasPermissionTo('menu_data_migration'));
+    }
+
+    public function test_creating_employee_and_user_in_existing_mitra_populates_default_role_permissions(): void
+    {
+        // Sebelum karyawan dibuat, Mitra Lama belum punya role cs atau teknisi sama sekali
+        $this->assertNull(Role::where('company_id', $this->existingMitra->id)->where('name', 'teknisi')->first());
+
+        $empRes = $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post('/employees', [
+                'name' => 'Budi Teknisi',
+                'position' => 'Teknisi',
+                'email' => 'budi@mitralama.test',
+                'phone' => '08123456700',
+            ]);
+        $empRes->assertRedirect();
+        $empRes->assertSessionHasNoErrors();
+
+        $budiUser = User::where('email', 'budi@mitralama.test')->firstOrFail();
+        $this->assertTrue($budiUser->hasRole('teknisi'));
+        $this->assertTrue($budiUser->hasPermissionTo('menu_customers_survey'));
+        $this->assertFalse($budiUser->hasPermissionTo('menu_data_migration'));
+
+        // Uji UserController::store() dengan role gabungan "hrd & finance"
+        $userRes = $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post('/users', [
+                'name' => 'Siti HR Finance',
+                'email' => 'siti@mitralama.test',
+                'password' => 'secret123',
+                'role' => 'hrd & finance',
+                'is_active' => true,
+            ]);
+        $userRes->assertRedirect();
+        $userRes->assertSessionHasNoErrors();
+
+        $siti = User::where('email', 'siti@mitralama.test')->firstOrFail();
+        $this->assertTrue($siti->hasRole('hrd & finance'));
+        $this->assertTrue($siti->hasPermissionTo('menu_hr_employees'));
+        $this->assertTrue($siti->hasPermissionTo('menu_financial_reports'));
+        $this->assertFalse($siti->hasPermissionTo('menu_data_migration'));
+
+        // Uji PositionController::store() ikut membuat role dengan izin default
+        $posRes = $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post('/positions', [
+                'name' => 'Finance',
+                'department' => 'Keuangan',
+            ]);
+        $posRes->assertRedirect();
+        $posRes->assertSessionHasNoErrors();
+
+        $finRole = Role::where('company_id', $this->existingMitra->id)->where('name', 'finance')->first();
+        $this->assertNotNull($finRole);
+        $this->assertTrue($finRole->hasPermissionTo('menu_financial_reports'));
+        $this->assertTrue($finRole->hasPermissionTo('menu_invoices'));
+    }
+
+    public function test_role_index_seeds_missing_roles_without_overwriting_customized_roles(): void
+    {
+        // Admin Mitra mengustomisasi role 'cs' hanya punya 1 izin khusus dan terkunci customized_at
+        $customCs = Role::create([
+            'company_id' => $this->existingMitra->id,
+            'name' => 'cs',
+            'guard_name' => 'web',
+            'permissions_customized_at' => now(),
+        ]);
+        $customCs->syncPermissions(['menu_dashboard']);
+
+        $res = $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->get('/settings/roles');
+        $res->assertStatus(200);
+
+        // Role lain tetap di-seed, sedangkan 'cs' yang dikustomisasi tidak tertimpa preset
+        $this->assertNotNull(Role::where('company_id', $this->existingMitra->id)->where('name', 'noc')->first());
+        $freshCs = $customCs->fresh('permissions');
+        $this->assertSame(['menu_dashboard'], $freshCs->permissions->pluck('name')->all());
+    }
+}

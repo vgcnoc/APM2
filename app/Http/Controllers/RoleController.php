@@ -10,13 +10,7 @@ use Illuminate\Validation\Rule;
 
 class RoleController extends Controller
 {
-    public static array $holdingOnlyPermissions = [
-        'menu_data_migration',
-        'data_migration_template_download',
-        'data_migration_dry_run',
-        'data_migration_execute',
-        'menu_data_masking',
-    ];
+    public static array $holdingOnlyPermissions = \App\Services\MitraRoleDefaultsService::HOLDING_ONLY_PERMISSIONS;
 
     /**
      * Master list of all permissions grouped by module.
@@ -56,20 +50,7 @@ class RoleController extends Controller
      */
     public function syncPermissionsToDb(): void
     {
-        $allNames = \App\Support\PermissionRegistry::allNames();
-        $existing = Permission::where('guard_name', 'web')->pluck('name')->toArray();
-        $missing = array_diff($allNames, $existing);
-        if (!empty($missing)) {
-            $records = array_map(fn($name) => [
-                'name' => $name,
-                'guard_name' => 'web',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ], array_values($missing));
-            Permission::insert($records);
-            app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
-            \Illuminate\Support\Facades\Cache::put('inertia_rbac_ver', time(), 86400);
-        }
+        \App\Services\MitraRoleDefaultsService::syncMissingPermissions();
     }
 
     /**
@@ -101,42 +82,9 @@ class RoleController extends Controller
         $activeComp = \App\Models\Company::find($cId);
         $isMitra = $cId > 1 || ($activeComp && !$activeComp->is_holding);
 
-        // Jika perusahaan aktif adalah Mitra (bukan Holding 1), pastikan seluruh role standar sudah ada
-        if ($cId > 1) {
-            $holdingRoles = Role::where(function ($q) {
-                $q->where('company_id', 1)->orWhereNull('company_id');
-            })->with('permissions')->get();
-
-            $existingRoleNames = Role::where('company_id', $cId)->pluck('name')->toArray();
-
-            foreach ($holdingRoles as $hr) {
-                if (!in_array($hr->name, $existingRoleNames, true)) {
-                    $newRole = Role::create([
-                        'company_id' => $cId,
-                        'name' => $hr->name,
-                        'guard_name' => $hr->guard_name ?: 'web',
-                    ]);
-                    if ($hr->permissions->isNotEmpty()) {
-                        $perms = $hr->permissions->pluck('name')->toArray();
-                        if ($isMitra) {
-                            $perms = array_values(array_diff($perms, self::$holdingOnlyPermissions));
-                        }
-                        $newRole->syncPermissions($perms);
-                    }
-                }
-            }
-
-            // Sanitasi: Pastikan role mitra di database bersih dari izin khusus holding
-            if ($isMitra) {
-                $mitraRoleIds = Role::where('company_id', $cId)->pluck('id');
-                if ($mitraRoleIds->isNotEmpty()) {
-                    \Illuminate\Support\Facades\DB::table('role_has_permissions')
-                        ->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
-                        ->whereIn('role_has_permissions.role_id', $mitraRoleIds)
-                        ->whereIn('permissions.name', self::$holdingOnlyPermissions)
-                        ->delete();
-                }
-            }
+        // Jika perusahaan aktif adalah Mitra (bukan Holding 1), pastikan seluruh role standar & izin default tersedia dan aman
+        if ($isMitra) {
+            \App\Services\MitraRoleDefaultsService::seedAllDefaultRolesForCompany($cId, false);
         }
 
         $roles = Role::forCurrentCompany()
@@ -371,22 +319,10 @@ class RoleController extends Controller
             }
         }
 
-        $presetKey = strtolower(trim($request->input('preset', $role->name)));
-        $presets = \App\Support\PermissionRegistry::getDefaultRolePresets();
-
-        // Fallback matching (jangan pernah mencocokkan role portal eksternal via substring ke preset staf)
-        $portalRoleKeys = ['customer', 'pelanggan', 'reseller', 'biller', 'affiliate'];
-        if (!isset($presets[$presetKey]) && !in_array($presetKey, $portalRoleKeys, true)) {
-            foreach ($presets as $k => $v) {
-                if (in_array($k, $portalRoleKeys, true)) {
-                    continue;
-                }
-                if (str_contains($presetKey, $k) || str_contains($k, $presetKey)) {
-                    $presetKey = $k;
-                    break;
-                }
-            }
-        }
+        $presetKey = \App\Services\MitraRoleDefaultsService::resolvePresetKey(
+            (string) $request->input('preset', $role->name),
+            $presets
+        ) ?? strtolower(trim((string) $request->input('preset', $role->name)));
 
         if (!isset($presets[$presetKey])) {
             return redirect()->back()->with('error', "Template preset untuk '{$presetKey}' tidak ditemukan.");

@@ -307,12 +307,8 @@ class EmployeeController extends Controller
             'bank_account_holder' => $validated['bank_account_holder'] ?? null,
         ]);
 
-        if (!empty($validated['position'])) {
-            $roleModel = \App\Models\Role::firstOrCreate([
-                'company_id' => $targetCompanyId,
-                'name' => $roleName,
-                'guard_name' => 'web',
-            ]);
+        if (!empty($roleName)) {
+            $roleModel = \App\Services\MitraRoleDefaultsService::findOrProvisionRole($targetCompanyId, $roleName, true);
             $user->syncRoles([$roleModel]);
         }
 
@@ -427,11 +423,11 @@ class EmployeeController extends Controller
                 // Hanya assign role awal jika user belum memiliki role sama sekali
                 if (empty($currentRole) && !empty($validated['position'])) {
                     $targetRole = self::mapPositionToRole($validated['position']);
-                    $roleModel = \App\Models\Role::firstOrCreate([
-                        'company_id' => (int) ($user->company_id ?: 1),
-                        'name' => $targetRole,
-                        'guard_name' => 'web',
-                    ]);
+                    $roleModel = \App\Services\MitraRoleDefaultsService::findOrProvisionRole(
+                        (int) ($user->company_id ?: 1),
+                        $targetRole,
+                        true
+                    );
                     $user->syncRoles([$roleModel]);
                 }
             }

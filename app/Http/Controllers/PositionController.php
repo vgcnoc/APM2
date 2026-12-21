@@ -68,9 +68,9 @@ class PositionController extends Controller
 
         $position = Position::create($validated);
 
-        // Sync to Role aman (selalu lowercase & terisolasi company)
+        // Sync to Role aman (selalu lowercase, terisolasi company, dan terisi izin default jika role baru)
         $roleName = strtolower(trim($position->name));
-        Role::firstOrCreate(['company_id' => $activeCompanyId, 'name' => $roleName, 'guard_name' => 'web']);
+        \App\Services\MitraRoleDefaultsService::findOrProvisionRole((int) $activeCompanyId, $roleName, false);
 
         return redirect()->route('positions.index')->with('success', 'Posisi/Jabatan berhasil ditambahkan.');
     }
@@ -102,8 +102,8 @@ class PositionController extends Controller
 
         // Sync to Role dengan aman
         if ($oldName !== $newName) {
-            // Pastikan role baru tersedia untuk company terkait
-            $newRole = Role::firstOrCreate(['company_id' => $activeCompanyId, 'name' => $newName, 'guard_name' => 'web']);
+            // Pastikan role baru tersedia untuk company terkait lengkap dengan default jika baru
+            $newRole = \App\Services\MitraRoleDefaultsService::findOrProvisionRole((int) $activeCompanyId, $newName, false);
 
             // Jika role lama bukan sistem role inti
             if (!in_array($oldName, self::PROTECTED_SYSTEM_ROLES)) {
