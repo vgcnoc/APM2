@@ -2220,7 +2220,7 @@ class DashboardController extends Controller
         $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
 
         // Cache dataset dasar per-scope (berbagi antar admin/NOC pada scope yang sama, bukan per user_id)
-        $baseCacheKey = 'realtime_dash_v7_' . md5(json_encode([
+        $baseCacheKey = 'realtime_dash_v8_' . md5(json_encode([
             $companyKey,
             $canViewAllAreas ? 'all' : $userAccessibleAreaIds,
             $areaId,
@@ -2234,18 +2234,19 @@ class DashboardController extends Controller
             function () use ($areaId, $nasId, $period, $canViewAllAreas, $userAccessibleAreaIds, $forceRefresh) {
             Carbon::setLocale('id');
 
+            $isSpecificNasFilter = is_numeric($nasId);
             $nasAreaIdsForFilter = null;
-            if (!is_numeric($areaId) && is_numeric($nasId)) {
+            if (!is_numeric($areaId) && $isSpecificNasFilter) {
                 $nasAreaIdsForFilter = Router::where('nas_id', (int) $nasId)->whereNotNull('area_id')->pluck('area_id')->all();
             }
 
             // Scope filter helper untuk tabel dengan kolom area_id
-            $applyAreaScope = function ($query, $tablePrefix = '') use ($areaId, $nasAreaIdsForFilter, $canViewAllAreas, $userAccessibleAreaIds) {
+            $applyAreaScope = function ($query, $tablePrefix = '', bool $includeNasFallback = true) use ($areaId, $nasAreaIdsForFilter, $canViewAllAreas, $userAccessibleAreaIds) {
                 $col = $tablePrefix ? "{$tablePrefix}.area_id" : 'area_id';
                 if (!$canViewAllAreas) $query->whereIn($col, $userAccessibleAreaIds ?: [0]);
                 if (is_numeric($areaId)) {
                     $query->where($col, (int) $areaId);
-                } elseif (!empty($nasAreaIdsForFilter)) {
+                } elseif ($includeNasFallback && !empty($nasAreaIdsForFilter)) {
                     $query->whereIn($col, $nasAreaIdsForFilter);
                 }
                 return $query;
@@ -2356,11 +2357,48 @@ class DashboardController extends Controller
                 }
             } catch (\Throwable $e) {}
 
+            // Peta kepemilikan user per NAS saat filter Router NAS spesifik dipilih (lintas area tetap akurat!)
+            $nasOwnedUserMap = [];
+            $allRadUsersMap = [];
+            if ($isSpecificNasFilter && !$hasEmptyNasScope && !empty($nasAddresses)) {
+                try {
+                    $nasIpSet = array_flip($nasAddresses);
+                    $latestNasRows = \Illuminate\Support\Facades\DB::connection('radius')->select(
+                        'SELECT r.username, r.nasipaddress FROM radacct r INNER JOIN (SELECT username, MAX(radacctid) AS max_id FROM radacct GROUP BY username) latest ON latest.max_id = r.radacctid'
+                    );
+                    foreach ($latestNasRows as $lr) {
+                        $rawU = trim((string) ($lr->username ?? ''));
+                        if ($rawU === '') continue;
+                        $k = strtolower($rawU);
+                        $kNoRealm = $stripRealm($k);
+                        $allRadUsersMap[$k] = true;
+                        if ($kNoRealm !== '' && $kNoRealm !== $k) {
+                            $allRadUsersMap[$kNoRealm] = true;
+                        }
+                        if (isset($nasIpSet[(string) ($lr->nasipaddress ?? '')])) {
+                            $nasOwnedUserMap[$k] = true;
+                            if ($kNoRealm !== '' && $kNoRealm !== $k) {
+                                $nasOwnedUserMap[$kNoRealm] = true;
+                            }
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[DashboardRealtime] latestNasPerUser lookup failed: ' . $e->getMessage());
+                }
+            }
+
             // O(1) hash map untuk pencocokan sesi aktif RouterOS
             $activeRouterMap = [];
             foreach (($realTraffic['active_ppp_users'] ?? []) as $u) {
                 $k = strtolower(trim((string) $u));
-                if ($k !== '') $activeRouterMap[$k] = true;
+                if ($k !== '') {
+                    $activeRouterMap[$k] = true;
+                    if ($isSpecificNasFilter) {
+                        $nasOwnedUserMap[$k] = true;
+                        $kNoRealm = $stripRealm($k);
+                        if ($kNoRealm !== '' && $kNoRealm !== $k) $nasOwnedUserMap[$kNoRealm] = true;
+                    }
+                }
             }
             $activeHotspotMap = [];
             foreach (($realTraffic['active_hotspot_users'] ?? []) as $u) {
@@ -2368,6 +2406,18 @@ class DashboardController extends Controller
                 if ($k !== '') {
                     $activeRouterMap[$k] = true;
                     $activeHotspotMap[$k] = true;
+                    if ($isSpecificNasFilter) {
+                        $nasOwnedUserMap[$k] = true;
+                        $kNoRealm = $stripRealm($k);
+                        if ($kNoRealm !== '' && $kNoRealm !== $k) $nasOwnedUserMap[$kNoRealm] = true;
+                    }
+                }
+            }
+            if ($isSpecificNasFilter) {
+                foreach (array_keys($onlineLookup) as $ok) {
+                    if (!str_starts_with($ok, 'mac_')) {
+                        $nasOwnedUserMap[$ok] = true;
+                    }
                 }
             }
 
@@ -2387,7 +2437,8 @@ class DashboardController extends Controller
                 ->where(function ($q) {
                     $q->whereNull('pkg.access_mode')->orWhere('pkg.access_mode', '!=', 'voucher');
                 });
-            $applyAreaScope($custQuery, 'customers');
+            // Saat filter Router NAS spesifik dipilih tanpa filter area eksplisit, jangan potong lintas area berdasarkan area_id router saja
+            $applyAreaScope($custQuery, 'customers', !$isSpecificNasFilter);
 
             $rawCustomers = $custQuery
                 ->orderByDesc('onts.id')
@@ -2395,6 +2446,7 @@ class DashboardController extends Controller
                 ->toBase()
                 ->get([
                     'customers.id',
+                    'customers.area_id',
                     'customers.customer_code',
                     'customers.name',
                     'customers.phone',
@@ -2477,6 +2529,35 @@ class DashboardController extends Controller
 
                 $isOnline = !is_null($s) || $matchedRouterOnline;
                 $isIsolir = ($c->status === 'suspended') || ($c->service_status === 'isolir');
+
+                // Saat filter Router NAS spesifik aktif, hanya sertakan pelanggan yang benar-benar terhubung / terakhir tercatat di NAS ini
+                // (atau pelanggan baru tanpa riwayat RADIUS yang berada di area default router tersebut)
+                if ($isSpecificNasFilter && !$isOnline) {
+                    if ($hasEmptyNasScope) {
+                        continue;
+                    }
+                    $belongsToSelectedNas = false;
+                    $hasAnyRadHistory = false;
+                    foreach ([$primaryUser, $c->pppoe_user, $c->hotspot_user, $c->customer_code] as $cand) {
+                        if ($cand === null || $cand === '') continue;
+                        $candKey = strtolower(trim((string) $cand));
+                        if ($candKey === '') continue;
+                        $candNoRealm = $stripRealm($candKey);
+                        if (isset($nasOwnedUserMap[$candKey]) || ($candNoRealm !== '' && isset($nasOwnedUserMap[$candNoRealm]))) {
+                            $belongsToSelectedNas = true;
+                            break;
+                        }
+                        if (isset($allRadUsersMap[$candKey]) || ($candNoRealm !== '' && isset($allRadUsersMap[$candNoRealm]))) {
+                            $hasAnyRadHistory = true;
+                        }
+                    }
+                    if (!$belongsToSelectedNas) {
+                        $inFallbackArea = !empty($nasAreaIdsForFilter) && in_array((int) ($c->area_id ?? 0), array_map('intval', $nasAreaIdsForFilter), true);
+                        if ($hasAnyRadHistory || !$inFallbackArea) {
+                            continue;
+                        }
+                    }
+                }
 
                 if ($isIsolir) {
                     $statusKey = 'isolir';
@@ -2726,6 +2807,7 @@ class DashboardController extends Controller
                         ->get(['id', 'code', 'username']);
 
                     $onlineVoucherIds = [];
+                    $nasMatchedVoucherIds = [];
                     foreach ($usedVouchersAll as $uv) {
                         $vUser = $uv->username ?: $uv->code;
                         $vKey = strtolower(trim((string) $vUser));
@@ -2733,8 +2815,16 @@ class DashboardController extends Controller
                         if ($isVOnline) {
                             $hotspotOnlineCount++;
                             $onlineVoucherIds[] = (int) $uv->id;
+                            $nasMatchedVoucherIds[] = (int) $uv->id;
                         } else {
-                            $hotspotDownCount++;
+                            if ($isSpecificNasFilter) {
+                                if ($vKey !== '' && isset($nasOwnedUserMap[$vKey])) {
+                                    $hotspotDownCount++;
+                                    $nasMatchedVoucherIds[] = (int) $uv->id;
+                                }
+                            } else {
+                                $hotspotDownCount++;
+                            }
                         }
                     }
 
@@ -2765,11 +2855,15 @@ class DashboardController extends Controller
                         : collect();
 
                     $remainingLimit = max(0, 50 - $onlinePreviewVouchers->count());
-                    $recentSampleVouchers = $remainingLimit > 0
+                    $nasOfflinePreviewIds = $isSpecificNasFilter
+                        ? array_values(array_diff($nasMatchedVoucherIds, $previewIds))
+                        : null;
+                    $recentSampleVouchers = ($remainingLimit > 0 && (!$isSpecificNasFilter || !empty($nasOfflinePreviewIds)))
                         ? Voucher::with(['profile:id,name,price', 'reseller:id,user_id,customer_id,outlet_name', 'reseller.user:id,name', 'reseller.customer:id,name'])
                             ->whereIn('status', ['used', 'expired'])
                             ->where($notRenewalArchive)
-                            ->when(!empty($previewIds), fn($q) => $q->whereNotIn('id', $previewIds))
+                            ->when($isSpecificNasFilter, fn($q) => $q->whereIn('id', array_slice($nasOfflinePreviewIds, 0, $remainingLimit)))
+                            ->when(!$isSpecificNasFilter && !empty($previewIds), fn($q) => $q->whereNotIn('id', $previewIds))
                             ->orderByDesc('used_at')
                             ->take($remainingLimit)
                             ->get(['id', 'code', 'username', 'status', 'voucher_profile_id', 'reseller_id', 'is_free', 'sell_price', 'used_at', 'updated_at'])
@@ -3048,9 +3142,16 @@ class DashboardController extends Controller
             $applyAreaScope($pendingQuery);
             $pendingCount = $pendingQuery->count();
 
-            // ── 8. Kapasitas CPU Router MikroTik (otomatis hit cache dari probeRouter di atas!) ──
+            // ── 8. Kapasitas CPU Router MikroTik (mengikuti filter Router NAS spesifik jika dipilih!) ──
             try {
-                $capacity = $capacityService->detect($allowedNasIds);
+                $capacityNasIds = $allowedNasIds;
+                if ($isSpecificNasFilter) {
+                    $targetNasId = (int) $nasId;
+                    $capacityNasIds = ($allowedNasIds === null || in_array($targetNasId, array_map('intval', $allowedNasIds), true))
+                        ? [$targetNasId]
+                        : [];
+                }
+                $capacity = $capacityService->detect($capacityNasIds);
             } catch (\Throwable $e) {
                 $capacity = ['max_capacity' => 0, 'source' => 'unknown', 'cpu_load' => null, 'devices' => []];
             }
