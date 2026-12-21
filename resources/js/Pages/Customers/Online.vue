@@ -509,9 +509,9 @@
                             </div>
                             <div class="flex items-center gap-2 mt-0.5 text-[11px] text-gray-500 dark:text-gray-400 font-mono">
                                 <span class="font-semibold text-gray-700 dark:text-gray-300">{{ row.customer_code }}</span>
-                                <span v-if="row.phone" class="text-gray-400">•</span>
+                                <span v-if="hasValidWaPhone(row.phone)" class="text-gray-400">•</span>
                                 <a
-                                    v-if="row.phone"
+                                    v-if="hasValidWaPhone(row.phone)"
                                     :href="`https://wa.me/${formatWaNumber(row.phone)}`"
                                     target="_blank"
                                     class="text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline flex items-center gap-1"
@@ -734,14 +734,14 @@
                         <button
                             type="button"
                             @click="openWaModal(row)"
-                            :disabled="!row.phone"
+                            :disabled="!hasValidWaPhone(row.phone)"
                             :class="[
                                 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all shadow-2xs',
-                                row.phone
+                                hasValidWaPhone(row.phone)
                                     ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 hover:text-white dark:hover:bg-emerald-600 dark:hover:text-white border-emerald-200 dark:border-emerald-800 cursor-pointer'
                                     : 'text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-gray-800 border-slate-200 dark:border-gray-700 opacity-55 cursor-not-allowed'
                             ]"
-                            :title="row.phone ? `Kirim WhatsApp ke ${row.name} (${row.phone})` : 'Nomor WhatsApp pelanggan belum terdaftar'"
+                            :title="hasValidWaPhone(row.phone) ? `Kirim WhatsApp ke ${row.name} (${row.phone})` : 'Nomor WhatsApp pelanggan belum terdaftar / tidak valid'"
                         >
                             <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24">
                                 <path d="M20.52 3.48A11.86 11.86 0 0012.04 0C5.47 0 .12 5.35.12 11.92c0 2.1.55 4.15 1.59 5.95L0 24l6.3-1.65a11.87 11.87 0 005.74 1.47h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.45-8.42zm-8.48 18.33h-.01a9.9 9.9 0 01-5.05-1.38l-.36-.22-3.74.98 1-3.64-.24-.37a9.89 9.89 0 01-1.52-5.26c0-5.46 4.45-9.91 9.92-9.91 2.65 0 5.14 1.03 7.01 2.91a9.85 9.85 0 012.9 7.01c0 5.47-4.45 9.92-9.91 9.92zm5.44-7.43c-.3-.15-1.76-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35z"/>
@@ -1322,7 +1322,7 @@
                                 </div>
                                 <textarea
                                     v-model="waMessage"
-                                    rows="7"
+                                    rows="10"
                                     class="w-full rounded-xl border border-slate-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-slate-800 dark:text-slate-100 text-xs sm:text-sm p-3 focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 leading-relaxed"
                                     placeholder="Ketik pesan WhatsApp untuk pelanggan..."
                                 ></textarea>
@@ -1854,6 +1854,16 @@ function getActiveBrandName() {
         || 'Tim Teknis';
 }
 
+function getSenderAccountName() {
+    const u = page?.props?.auth?.user;
+    const raw = String(u?.name || '').trim();
+    return raw && raw !== '-' ? raw : 'Customer Support';
+}
+
+function hasValidWaPhone(phone) {
+    return formatWaNumber(phone).length >= 9;
+}
+
 function getTimeGreeting() {
     const h = new Date().getHours();
     if (h >= 4 && h < 11) return 'Selamat pagi';
@@ -1865,52 +1875,60 @@ function getTimeGreeting() {
 function buildWaTemplateMessage(row, key) {
     if (!row) return '';
     const brand = getActiveBrandName();
+    const senderName = getSenderAccountName();
     const greeting = getTimeGreeting();
     const nama = row.name || 'Pelanggan';
     const kode = row.customer_code ? ` (${row.customer_code})` : '';
     const paket = typeof row.package === 'object' ? (row.package?.name || '') : (row.package || '');
-    const paketLine = paket ? `\n• Paket: ${paket}` : '';
+    const paketLine = paket ? `• Paket Layanan: ${paket}` : '';
     const causeHuman = row.disconnect_cause ? humanizeDisconnectCause(row.disconnect_cause) : '';
     const lastTime = row.last_logout ? `${formatDate(row.last_logout)} (${formatTimeAgo(row.last_logout)})` : '';
 
     if (key === 'offline') {
         const isLostCarrier = String(row.disconnect_cause || '').toLowerCase().includes('lost-carrier')
             || String(row.disconnect_cause || '').toLowerCase().includes('lost carrier');
-        const detailKoneksi = [
-            causeHuman ? `• Indikasi: ${causeHuman}` : null,
-            lastTime ? `• Terakhir terhubung: ${lastTime}` : null,
+        const detailLines = [
+            causeHuman ? `• Indikasi Gangguan: ${causeHuman}` : null,
+            lastTime ? `• Terakhir Terhubung: ${lastTime}` : null,
+            paketLine || null,
         ].filter(Boolean).join('\n');
 
-        return `${greeting} Bapak/Ibu *${nama}*${kode},\n\n`
-            + `Kami dari tim teknis *${brand}* mendeteksi koneksi internet Anda saat ini sedang *OFFLINE*.`
-            + (detailKoneksi ? `\n${detailKoneksi}` : '')
-            + paketLine
+        return `Yth. Bapak/Ibu *${nama}*${kode},\n${greeting}.\n\n`
+            + `Melalui sistem monitoring jaringan *${brand}*, kami mendeteksi bahwa layanan internet Anda saat ini sedang dalam status *OFFLINE*.`
+            + (detailLines ? `\n${detailLines}` : '')
             + `\n\n`
             + (isLostCarrier
-                ? `Mohon bantuannya untuk memeriksa apakah perangkat modem/ONT di rumah sedang mati listrik, kabel terlepas, atau lampu indikator LOS berkedip merah.`
-                : `Mohon informasi apakah perangkat modem/router sedang dimatikan atau terdapat kendala koneksi di lokasi?`)
-            + `\nSilakan balas pesan ini agar tim kami dapat segera membantu pengecekan. Terima kasih 🙏`;
+                ? `Mohon kesediaannya untuk memastikan perangkat modem/ONT di lokasi dalam keadaan menyala, kabel terpasang dengan baik, serta menginformasikan apabila lampu indikator *LOS* berkedip merah.`
+                : `Mohon konfirmasinya apakah perangkat modem/router sedang dimatikan atau saat ini terdapat kendala pada koneksi internet Anda.`)
+            + `\n\nApabila memerlukan bantuan pengecekan lebih lanjut, silakan membalas pesan ini agar tim teknis kami dapat segera menindaklanjutinya.\n\n`
+            + `Hormat kami,\n*${senderName}*\nTim Support *${brand}*`;
     }
 
     if (key === 'isolir') {
-        return `${greeting} Bapak/Ibu *${nama}*${kode},\n\n`
-            + `Kami dari *${brand}* menginformasikan bahwa layanan internet Anda saat ini dalam status *ISOLIR / NONAKTIF SEMENTARA*.`
-            + paketLine
-            + `\n\nMohon segera menyelesaikan pembayaran tagihan agar koneksi internet dapat aktif kembali secara otomatis. Jika sudah melakukan pembayaran atau membutuhkan informasi tagihan, silakan balas pesan ini. Terima kasih 🙏`;
+        return `Yth. Bapak/Ibu *${nama}*${kode},\n${greeting}.\n\n`
+            + `Kami menginformasikan bahwa layanan internet *${brand}* Anda saat ini sedang dalam status *ISOLIR / NONAKTIF SEMENTARA*.`
+            + (paketLine ? `\n${paketLine}` : '')
+            + `\n\nUntuk mengaktifkan kembali layanan internet Anda secara otomatis, mohon kesediaannya untuk menyelesaikan pembayaran tagihan yang berjalan. Apabila Bapak/Ibu sudah melakukan pembayaran atau membutuhkan informasi rincian tagihan, silakan membalas pesan ini.\n\n`
+            + `Terima kasih atas perhatian dan kerja samanya.\n\n`
+            + `Hormat kami,\n*${senderName}*\nTim Layanan Pelanggan *${brand}*`;
     }
 
     if (key === 'online') {
-        return `${greeting} Bapak/Ibu *${nama}*${kode},\n\n`
-            + `Kami dari tim layanan *${brand}* ingin memastikan koneksi internet Anda`
+        return `Yth. Bapak/Ibu *${nama}*${kode},\n${greeting}.\n\n`
+            + `Kami dari *${brand}* ingin mengonfirmasi bahwa layanan internet Anda`
             + (paket ? ` (*${paket}*)` : '')
-            + ` saat ini berjalan lancar dan stabil.\n\nJika ada kendala jaringan atau pertanyaan layanan, silakan balas pesan ini kapan saja. Terima kasih 🙏`;
+            + ` saat ini terpantau *ONLINE* dan beroperasi dengan normal.\n\n`
+            + `Apabila Bapak/Ibu mengalami kendala jaringan atau membutuhkan bantuan teknis maupun informasi layanan, jangan ragu untuk menghubungi kami melalui pesan ini.\n\n`
+            + `Terima kasih telah mempercayakan layanan internet Anda kepada *${brand}*.\n\n`
+            + `Hormat kami,\n*${senderName}*\nTim Support *${brand}*`;
     }
 
-    return `${greeting} Bapak/Ibu *${nama}*${kode},\n\n`;
+    return `Yth. Bapak/Ibu *${nama}*${kode},\n${greeting}.\n\n\n\n`
+        + `Hormat kami,\n*${senderName}*\nTim *${brand}*`;
 }
 
 function openWaModal(row) {
-    if (!row || !row.phone) return;
+    if (!row || !hasValidWaPhone(row.phone)) return;
     waTarget.value = row;
     waGatewayFallbackMsg.value = '';
     const defaultKey = (row.status_connection === 'isolir_online' || row.status_connection === 'isolir_offline')
