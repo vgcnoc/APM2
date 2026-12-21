@@ -619,4 +619,73 @@ class MitraNetworkFlowFixesTest extends TestCase
         $this->assertSame(2, (int) $odp->fresh()->used_ports);
         $this->assertNotNull(Survey::where('customer_id', $freshBook->id)->where('odp_id', $odp->id)->where('port_number', 3)->first());
     }
+
+    public function test_operational_preset_route_middleware_and_workflow_guards_are_enforced(): void
+    {
+        // 1. Verify critical preset routes carry expected company_module middleware in routes/web.php
+        $routes = app('router')->getRoutes();
+        $this->assertContains('company_module:tickets', $routes->getByName('pgk.index')->gatherMiddleware());
+        $this->assertContains('company_module:tickets', $routes->getByName('cbp.index')->gatherMiddleware());
+        $this->assertContains('company_module:tickets', $routes->getByName('tickets.index')->gatherMiddleware());
+        $this->assertContains('company_module:tickets', $routes->getByName('operational.daily-progress.index')->gatherMiddleware());
+        $this->assertContains('company_module:tickets|network|network_data', $routes->getByName('operational.network-maintenance.index')->gatherMiddleware());
+        $this->assertContains('company_module:customers', $routes->getByName('customers.activation')->gatherMiddleware());
+        $this->assertContains('company_module:billing', $routes->getByName('invoices.index')->gatherMiddleware());
+
+        // 2. HTTP routes without tickets/network module return 403 for RT/RW-like preset
+        foreach (['/pgk', '/cbp', '/operational/daily-progress', '/operational/network-maintenance'] as $blockedUrl) {
+            $resp = $this->actingAs($this->compactAdmin)
+                ->withSession(['active_company_id' => $this->mitraCompact->id])
+                ->get($blockedUrl);
+            $resp->assertForbidden();
+        }
+
+        // 3. EnsureCompanyModule allows network_data mitra for operational network maintenance
+        $mw = new EnsureCompanyModule();
+        $netMaintReq = Request::create('/operational/network-maintenance', 'GET');
+        $netMaintReq->setUserResolver(fn () => $this->netDataAdmin);
+        $netMaintResp = $mw->handle($netMaintReq, fn () => response('OK', 200), 'tickets|network|network_data');
+        $this->assertSame(200, $netMaintResp->getStatusCode());
+
+        // 4. Registering reseller when resellers module is disabled is rejected
+        $pkgCompact = InternetPackage::create([
+            'company_id' => $this->mitraCompact->id,
+            'name' => 'Paket Hemat 10 Mbps',
+            'price' => 100000,
+            'is_active' => true,
+        ]);
+
+        $resellerDenied = $this->actingAs($this->compactAdmin)
+            ->withSession(['active_company_id' => $this->mitraCompact->id])
+            ->post('/customers', [
+                'name' => 'Calon Reseller Ditolak',
+                'phone' => '08120007777',
+                'address' => 'Jl. Test 3',
+                'area' => 'Area Mitra 1',
+                'package_id' => $pkgCompact->id,
+                'registration_date' => '2026-12-21',
+                'is_reseller' => 1,
+            ]);
+        $resellerDenied->assertSessionHasErrors('is_reseller');
+
+        // 5. Requesting survey when psb_survey_required = false redirects to activation cleanly without moving to survey
+        $booking = Customer::create([
+            'company_id' => $this->mitraCompact->id,
+            'customer_code' => 'MRG-901',
+            'name' => 'Booking Tanpa Survey',
+            'phone' => '08120008888',
+            'area' => 'Area Mitra 1',
+            'package_id' => $pkgCompact->id,
+            'status' => 'booking',
+            'base_amount' => 100000,
+            'registration_date' => '2026-12-21',
+        ]);
+
+        $surveyBypass = $this->actingAs($this->compactAdmin)
+            ->withSession(['active_company_id' => $this->mitraCompact->id])
+            ->post("/customers/{$booking->id}/request-survey");
+        $surveyBypass->assertRedirect(route('customers.activation'));
+        $surveyBypass->assertSessionHas('info');
+        $this->assertSame('booking', $booking->fresh()->status);
+    }
 }

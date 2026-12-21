@@ -171,7 +171,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Data Customers ─────────────────────────────────────────
-    Route::prefix('customers')->name('customers.')->missing(function (\Illuminate\Http\Request $request) {
+    Route::middleware(['company_module:customers'])->prefix('customers')->name('customers.')->missing(function (\Illuminate\Http\Request $request) {
         return redirect()->route('customers.index')->with('error', 'Pelanggan tidak ditemukan atau sudah dihapus dari sistem.');
     })->group(function () {
         Route::get('/booking', [CustomerController::class, 'booking'])->name('booking');
@@ -316,8 +316,10 @@ Route::middleware(['auth'])->group(function () {
         return redirect()->route('agreements.print', $agreement);
     });
 
-    Route::resource('customers', CustomerController::class)->missing(function (\Illuminate\Http\Request $request) {
-        return redirect()->route('customers.index')->with('error', 'Pelanggan tidak ditemukan atau sudah dihapus dari sistem.');
+    Route::middleware(['company_module:customers'])->group(function () {
+        Route::resource('customers', CustomerController::class)->missing(function (\Illuminate\Http\Request $request) {
+            return redirect()->route('customers.index')->with('error', 'Pelanggan tidak ditemukan atau sudah dihapus dari sistem.');
+        });
     });
 
     // ── Infrastruktur Jaringan & OSP (Module: network) ────────
@@ -706,7 +708,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Billing & Keuangan ─────────────────────────────────────
-    Route::middleware(['permission:menu_invoices'])->group(function () {
+    Route::middleware(['company_module:billing', 'permission:menu_invoices'])->group(function () {
         Route::post('invoices/{invoice}/pay', [\App\Http\Controllers\InvoiceController::class, 'pay'])->name('invoices.pay');
         Route::post('invoices/{invoice}/rollback', [\App\Http\Controllers\InvoiceController::class, 'rollback'])->name('invoices.rollback');
         Route::post('invoices/{invoice}/promise', [\App\Http\Controllers\InvoiceController::class, 'promise'])->name('invoices.promise');
@@ -723,7 +725,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Invoice Proyek & Kerjasama B2B (Khusus HRD, Finance & Admin) ───
-    Route::middleware(['role_or_permission:admin|super admin|hrd|finance|menu_project_invoices'])->group(function () {
+    Route::middleware(['company_module:billing', 'role_or_permission:admin|super admin|hrd|finance|menu_project_invoices'])->group(function () {
         Route::get('/project-invoices', [\App\Http\Controllers\ProjectInvoiceController::class, 'index'])->name('project-invoices.index');
         Route::post('/project-invoices', [\App\Http\Controllers\ProjectInvoiceController::class, 'store'])->name('project-invoices.store');
         Route::put('/project-invoices/{id}', [\App\Http\Controllers\ProjectInvoiceController::class, 'update'])->name('project-invoices.update');
@@ -734,7 +736,7 @@ Route::middleware(['auth'])->group(function () {
     });
     
     // ── Pantauan Pelanggan (Menunggak, Janji Bayar, Stop Sementara) ──────
-    Route::middleware(['permission:menu_monitoring_pelanggan|menu_customers_all'])->group(function () {
+    Route::middleware(['company_module:customers|billing', 'permission:menu_monitoring_pelanggan|menu_customers_all'])->group(function () {
         Route::get('/monitoring-pelanggan', [\App\Http\Controllers\CustomerMonitoringController::class, 'index'])->name('monitoring-pelanggan.index');
         Route::post('/monitoring-pelanggan/{customer}/unsuspend', [\App\Http\Controllers\CustomerMonitoringController::class, 'unsuspend'])->name('monitoring-pelanggan.unsuspend');
         Route::post('/monitoring-pelanggan/{customer}/suspend', [\App\Http\Controllers\CustomerMonitoringController::class, 'suspend'])->name('monitoring-pelanggan.suspend');
@@ -743,23 +745,27 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Monitoring Belum Bayar Per Area / Wilayah & Rekapitulasi All Area ──────
-    Route::middleware(['permission:menu_monitoring_area'])->group(function () {
+    Route::middleware(['company_module:customers|billing', 'permission:menu_monitoring_area'])->group(function () {
         Route::get('/monitoring-area', [\App\Http\Controllers\AreaMonitoringController::class, 'index'])->name('monitoring-area.index');
         Route::get('/monitoring-area/customers', [\App\Http\Controllers\AreaMonitoringController::class, 'customers'])->name('monitoring-area.customers');
         Route::get('/monitoring-area/export', [\App\Http\Controllers\AreaMonitoringController::class, 'export'])->name('monitoring-area.export');
     });
 
     // ── Monitoring Kinerja Teknisi (Penanganan Gangguan & Pemasangan Instalasi) ──
-    Route::middleware(['permission:menu_monitoring_teknisi|menu_customers_installed'])->group(function () {
+    Route::middleware(['company_module:tickets|customers', 'permission:menu_monitoring_teknisi|menu_customers_installed'])->group(function () {
         Route::get('/monitoring-teknisi', [\App\Http\Controllers\TechnicianMonitoringController::class, 'index'])->name('technician-monitoring.index');
         Route::get('/monitoring-teknisi/detail/{technician}', [\App\Http\Controllers\TechnicianMonitoringController::class, 'technicianDetail'])->name('technician-monitoring.detail');
     });
 
-    // ── Progress Harian Operasional & Pemeliharaan Jalur ──
-    Route::middleware(['permission:menu_operational_progress|operational_progress_view|menu_network_maintenance|network_maintenance_update|menu_chronic_monitoring|chronic_monitoring_schedule_maintenance'])->group(function () {
+    // ── Progress Harian Operasional ──
+    Route::middleware(['company_module:tickets', 'permission:menu_operational_progress|operational_progress_view|menu_chronic_monitoring|chronic_monitoring_schedule_maintenance'])->group(function () {
         Route::get('/operational/daily-progress', [\App\Http\Controllers\OperationalDailyProgressController::class, 'index'])->name('operational.daily-progress.index');
-        Route::get('/operational/network-maintenance', [\App\Http\Controllers\NetworkMaintenanceController::class, 'index'])->name('operational.network-maintenance.index');
         Route::post('/operational/daily-progress/send-wa', [\App\Http\Controllers\OperationalDailyProgressController::class, 'sendWa'])->name('operational.daily-progress.send-wa');
+    });
+
+    // ── Pemeliharaan Jalur (ODP / ODC) ──
+    Route::middleware(['company_module:tickets|network|network_data', 'permission:menu_network_maintenance|network_maintenance_update|menu_chronic_monitoring|chronic_monitoring_schedule_maintenance'])->group(function () {
+        Route::get('/operational/network-maintenance', [\App\Http\Controllers\NetworkMaintenanceController::class, 'index'])->name('operational.network-maintenance.index');
         Route::post('/operational/network-maintenance', [\App\Http\Controllers\NetworkMaintenanceController::class, 'store'])->name('operational.network-maintenance.store');
         Route::post('/operational/network-maintenance/{maintenance}/quick-update', [\App\Http\Controllers\NetworkMaintenanceController::class, 'quickUpdate'])->name('operational.network-maintenance.quick-update');
         Route::delete('/operational/network-maintenance/{maintenance}', [\App\Http\Controllers\NetworkMaintenanceController::class, 'destroy'])->name('operational.network-maintenance.destroy');
@@ -767,7 +773,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Monitoring Rawan Gangguan (Pelanggan & Jalur) + Kunjungan Sosialisasi ──
-    Route::middleware(['role_or_permission:admin|super admin|menu_chronic_monitoring'])->prefix('operational/chronic-monitoring')->name('operational.chronic-monitoring.')->group(function () {
+    Route::middleware(['company_module:tickets', 'role_or_permission:admin|super admin|menu_chronic_monitoring'])->prefix('operational/chronic-monitoring')->name('operational.chronic-monitoring.')->group(function () {
         Route::get('/', [\App\Http\Controllers\ChronicMonitoringController::class, 'index'])->name('index');
         Route::get('/export', [\App\Http\Controllers\ChronicMonitoringController::class, 'exportReport'])->name('export');
         Route::get('/visits/{visit}/spk', [\App\Http\Controllers\ChronicMonitoringController::class, 'exportVisitSpk'])->name('visits.spk');
@@ -778,7 +784,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Customer Billing (Terima Setoran Lapangan) ─────────────────────
-    Route::middleware(['permission:menu_customer_billing|menu_invoices'])->group(function () {
+    Route::middleware(['company_module:billing', 'permission:menu_customer_billing|menu_invoices'])->group(function () {
         Route::get('/customer-billing', [\App\Http\Controllers\CustomerBillingController::class, 'index'])->name('customer-billing.index');
         Route::get('/customer-billing/export', [\App\Http\Controllers\CustomerBillingController::class, 'exportReport'])->name('customer-billing.export');
         Route::get('/customer-billing/{invoice}/print', [\App\Http\Controllers\CustomerBillingController::class, 'printInvoice'])->name('customer-billing.print');
@@ -790,7 +796,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Validasi Setoran Lapangan (Kasir / Admin) ─────────────────
-    Route::middleware(['permission:menu_customer_settlements|customer_settlements_approve|menu_customer_billing'])->group(function () {
+    Route::middleware(['company_module:billing', 'permission:menu_customer_settlements|customer_settlements_approve|menu_customer_billing'])->group(function () {
         Route::get('/customer-settlements', [\App\Http\Controllers\CustomerBillingController::class, 'settlements'])->name('customer-settlements.index');
         Route::get('/customer-settlements/export', [\App\Http\Controllers\CustomerBillingController::class, 'exportSettlements'])->name('customer-settlements.export');
         Route::post('/customer-settlements/{payment}/approve', [\App\Http\Controllers\CustomerBillingController::class, 'approve'])->name('customer-settlements.approve');
@@ -798,7 +804,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Laporan Keuangan Global & Pajak ───────────────────────────
-    Route::middleware(['permission:menu_financial_reports'])->group(function () {
+    Route::middleware(['company_module:billing', 'permission:menu_financial_reports'])->group(function () {
         Route::get('tax-reports/print', [\App\Http\Controllers\TaxReportController::class, 'print'])->name('tax.reports.print');
         Route::get('tax-reports', [\App\Http\Controllers\TaxReportController::class, 'index'])->name('tax.reports.index');
         Route::get('/financial-reports/print', [\App\Http\Controllers\FinancialReportController::class, 'print'])->name('financial-reports.print');
@@ -808,7 +814,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Kemitraan & Bagi Hasil (Profit Sharing) ────────────────────
-    Route::middleware(['role_or_permission:admin|super admin|noc|finance|hrd & finance|hrd & keuangan|hrd|menu_profit_sharing|profit_sharing_manage'])->prefix('profit-sharing')->name('profit-sharing.')->group(function () {
+    Route::middleware(['company_module:billing', 'role_or_permission:admin|super admin|noc|finance|hrd & finance|hrd & keuangan|hrd|menu_profit_sharing|profit_sharing_manage'])->prefix('profit-sharing')->name('profit-sharing.')->group(function () {
         Route::get('/', [\App\Http\Controllers\ProfitSharingController::class, 'index'])->name('index');
         Route::post('/schemes', [\App\Http\Controllers\ProfitSharingController::class, 'storeScheme'])->name('schemes.store');
         Route::delete('/schemes/{scheme}', [\App\Http\Controllers\ProfitSharingController::class, 'deleteScheme'])->name('schemes.destroy');
@@ -821,10 +827,12 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Ticketing & Gangguan ───────────────────────────────────
-    Route::resource('tickets', TicketController::class)->only(['index', 'store', 'update', 'destroy']);
+    Route::middleware(['company_module:tickets'])->group(function () {
+        Route::resource('tickets', TicketController::class)->only(['index', 'store', 'update', 'destroy']);
+    });
 
     // ── Penanganan Sigap (PGS) ──────────────────────────────────
-    Route::middleware(['permission:menu_pgs|menu_pgs_jadwal|menu_pgs_laporan'])->group(function () {
+    Route::middleware(['company_module:tickets', 'permission:menu_pgs|menu_pgs_jadwal|menu_pgs_laporan'])->group(function () {
         Route::get('pgs', [\App\Http\Controllers\PgsController::class, 'index'])->name('pgs.index');
         Route::get('pgs/jadwal', [\App\Http\Controllers\PgsController::class, 'jadwal'])->name('pgs.jadwal');
         Route::get('pgs/laporan', [\App\Http\Controllers\PgsController::class, 'laporan'])->name('pgs.laporan');
@@ -848,7 +856,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Penanganan Gangguan Komplain (PGK) ───────────────────────
-    Route::middleware(['permission:menu_pgk|menu_pgk_jadwal|menu_pgk_laporan'])->group(function () {
+    Route::middleware(['company_module:tickets', 'permission:menu_pgk|menu_pgk_jadwal|menu_pgk_laporan'])->group(function () {
         Route::get('pgk', [\App\Http\Controllers\PgkController::class, 'index'])->name('pgk.index');
         Route::get('pgk/jadwal', [\App\Http\Controllers\PgkController::class, 'jadwal'])->name('pgk.jadwal');
         Route::get('pgk/laporan', [\App\Http\Controllers\PgkController::class, 'laporan'])->name('pgk.laporan');
@@ -872,7 +880,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Penanganan Gangguan Jalur (PGJ) ──────────────────────────
-    Route::middleware(['permission:menu_pgj|menu_pgj_jadwal|menu_pgj_laporan'])->group(function () {
+    Route::middleware(['company_module:tickets', 'permission:menu_pgj|menu_pgj_jadwal|menu_pgj_laporan'])->group(function () {
         Route::get('pgj', [\App\Http\Controllers\PgjController::class, 'index'])->name('pgj.index');
         Route::get('pgj/jadwal', [\App\Http\Controllers\PgjController::class, 'jadwal'])->name('pgj.jadwal');
         Route::get('pgj/laporan', [\App\Http\Controllers\PgjController::class, 'laporan'])->name('pgj.laporan');
@@ -890,7 +898,7 @@ Route::middleware(['auth'])->group(function () {
     });
     
     // CBP / Cabut Perangkat
-    Route::middleware(['permission:menu_cbp|menu_cbp_jadwal|menu_cbp_laporan|cbp_manage|cbp_btn_request|cbp_btn_dispatch|cbp_btn_assign|cbp_btn_report'])->group(function () {
+    Route::middleware(['company_module:tickets', 'permission:menu_cbp|menu_cbp_jadwal|menu_cbp_laporan|cbp_manage|cbp_btn_request|cbp_btn_dispatch|cbp_btn_assign|cbp_btn_report'])->group(function () {
         Route::get('cbp', [\App\Http\Controllers\CbpRequestController::class, 'index'])->name('cbp.index');
         Route::get('cbp/jadwal', [\App\Http\Controllers\CbpRequestController::class, 'jadwal'])->name('cbp.jadwal');
         Route::get('cbp/laporan', [\App\Http\Controllers\CbpRequestController::class, 'laporan'])->name('cbp.laporan');

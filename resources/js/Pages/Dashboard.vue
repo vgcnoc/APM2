@@ -114,6 +114,14 @@
                         >
                             Peta Jaringan
                         </a>
+                        <a
+                            v-else-if="isDashModuleActive('radar_tikor') && isDashFeatureActive('radar_tikor_enabled')"
+                            v-can="'menu_network_radar'"
+                            href="/network-radar"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-500/30 text-[11px] font-bold transition"
+                        >
+                            Radar Tikor
+                        </a>
                         <button
                             type="button"
                             @click="refreshDashboard"
@@ -662,12 +670,12 @@
                 </div>
                 <div class="mt-3 flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[11px]">
                     <span class="text-slate-400 font-medium">Support</span>
-                    <a href="/tickets" class="font-bold text-orange-600 dark:text-orange-400 hover:underline">Kelola →</a>
+                    <a href="/pgk" class="font-bold text-orange-600 dark:text-orange-400 hover:underline">Kelola →</a>
                 </div>
             </div>
 
             <!-- 6. Infrastruktur ODP & FTTH -->
-            <div v-if="isDashModuleActive('network') && isDashFeatureActive('dashboard_ftth_enabled')" v-can="'dashboard_card_infra'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+            <div v-if="isDashModuleActive(['network', 'network_data', 'radar_tikor']) && isDashFeatureActive('dashboard_ftth_enabled')" v-can="'dashboard_card_infra'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
                 <div class="flex items-start justify-between">
                     <div class="min-w-0">
@@ -715,7 +723,7 @@
                     class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                     Terbaru
                 </button>
-                <button v-if="isDashFeatureActive('psb_survey_required')" v-can="'menu_customers_booking'" @click="pipelineTab = 'booking'"
+                <button v-can="'menu_customers_booking'" @click="pipelineTab = 'booking'"
                     :class="pipelineTab === 'booking' ? 'bg-amber-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
                     class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                     Booking <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'booking' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_booking || 0 }}</span>
@@ -730,7 +738,7 @@
                     class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                     Instalasi <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'instalasi' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_installing || 0 }}</span>
                 </button>
-                <button v-if="isDashFeatureActive('psb_survey_required')" v-can="'menu_customers_activation'" @click="pipelineTab = 'aktivasi'"
+                <button v-can="'menu_customers_activation'" @click="pipelineTab = 'aktivasi'"
                     :class="pipelineTab === 'aktivasi' ? 'bg-purple-500 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
                     class="px-3 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer">
                     Aktivasi <span class="ml-1 px-1.5 py-0.5 rounded-md text-[10px]" :class="pipelineTab === 'aktivasi' ? 'bg-white/20' : 'bg-slate-200 dark:bg-slate-700'">{{ customerStats?.total_activation || 0 }}</span>
@@ -880,15 +888,15 @@
                                     {{ selectedAreaDetail.active_customers }} <span class="text-xs font-normal text-slate-400">/ {{ selectedAreaDetail.total_customers }}</span>
                                 </div>
                             </div>
-                            <div v-if="isDashModuleActive('network') && isDashFeatureActive('dashboard_ftth_enabled')" class="dash-pastel-tile dash-tile-emerald">
+                            <div v-if="isDashModuleActive(['network', 'network_data', 'radar_tikor']) && isDashFeatureActive('dashboard_ftth_enabled')" class="dash-pastel-tile dash-tile-emerald">
                                 <span class="text-[10px] font-bold text-emerald-600 uppercase">ODP</span>
                                 <div class="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">{{ selectedAreaDetail.total_odp }}</div>
                             </div>
-                            <div v-if="isDashModuleActive('network') && isDashFeatureActive('dashboard_ftth_enabled')" class="dash-pastel-tile dash-tile-violet">
+                            <div v-if="isDashModuleActive(['network', 'network_data', 'radar_tikor']) && isDashFeatureActive('dashboard_ftth_enabled')" class="dash-pastel-tile dash-tile-violet">
                                 <span class="text-[10px] font-bold text-violet-600 uppercase">ODC</span>
                                 <div class="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">{{ selectedAreaDetail.total_odc }}</div>
                             </div>
-                            <div v-if="isDashModuleActive('network') && isDashFeatureActive('dashboard_ftth_enabled')" class="dash-pastel-tile dash-tile-amber">
+                            <div v-if="isDashModuleActive(['network', 'network_data', 'radar_tikor']) && isDashFeatureActive('dashboard_ftth_enabled')" class="dash-pastel-tile dash-tile-amber">
                                 <span class="text-[10px] font-bold text-amber-600 uppercase">ONT</span>
                                 <div class="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">{{ selectedAreaDetail.total_ont }}</div>
                             </div>
@@ -970,6 +978,12 @@ const isDashModuleActive = (moduleKey) => {
     const c = activeCompany.value;
     if (!c || c.is_holding) return true;
     if (!Array.isArray(c.allowed_modules)) return false;
+    if (Array.isArray(moduleKey)) {
+        return moduleKey.some((k) => c.allowed_modules.includes(k));
+    }
+    if (typeof moduleKey === 'string' && moduleKey.includes('|')) {
+        return moduleKey.split('|').some((k) => c.allowed_modules.includes(k.trim()));
+    }
     return c.allowed_modules.includes(moduleKey);
 };
 
@@ -987,7 +1001,7 @@ const statCardsGridClass = computed(() => {
     if (isDashModuleActive('billing') && isDashFeatureActive('dashboard_finance_enabled')) count++;
     if (isDashModuleActive('customers') && isDashFeatureActive('psb_survey_required')) count++;
     if (isDashModuleActive('tickets') && isDashFeatureActive('dashboard_tickets_enabled')) count++;
-    if (isDashModuleActive('network') && isDashFeatureActive('dashboard_ftth_enabled')) count++;
+    if (isDashModuleActive(['network', 'network_data', 'radar_tikor']) && isDashFeatureActive('dashboard_ftth_enabled')) count++;
     if (count <= 2) return 'xl:grid-cols-2';
     if (count === 3) return 'xl:grid-cols-3';
     if (count === 4) return 'xl:grid-cols-4';

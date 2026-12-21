@@ -3952,6 +3952,11 @@ class CustomerController extends Controller
         }
 
         $isPureReseller = !empty($validated['is_reseller']) && empty($validated['package_id']);
+        if (!empty($validated['is_reseller']) && $activeCompany && !$activeCompany->hasModule('resellers')) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'is_reseller' => 'Modul Mitra & Reseller tidak aktif pada preset perusahaan ini.',
+            ]);
+        }
         if ($isPureReseller) {
             $validated['service_status'] = 'gratis';
             $validated['base_amount'] = 0;
@@ -9160,6 +9165,14 @@ class CustomerController extends Controller
     public function requestSurvey(Customer $customer): RedirectResponse
     {
         $this->authorizeCustomerStaffAction(request(), ['customers_booking_edit', 'customers_survey_view_all', 'menu_customers_booking', 'menu_customers_survey']);
+
+        $custCompany = $customer->company_id
+            ? \App\Models\Company::findSafe((int) $customer->company_id)
+            : (\App\Models\Company::resolveActiveCompany() ?: \App\Models\Company::holding());
+        if ($custCompany && !$custCompany->hasFeature('psb_survey_required')) {
+            return redirect()->route('customers.activation')
+                ->with('info', 'Alur wajib Survey PSB sedang dinonaktifkan pada mitra ini — pelanggan dapat langsung diaktivasi di menu Aktivasi Layanan.');
+        }
 
         if ($customer->status === 'booking') {
             $customer->update(['status' => 'survey']);

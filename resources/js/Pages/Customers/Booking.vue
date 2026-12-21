@@ -58,11 +58,11 @@
                 </div>
             </div>
 
-            <!-- Menunggu Survey -->
+            <!-- Menunggu Survey / Siap Aktivasi -->
             <div @click="filterStatus = 'booking'; applyFilters()" class="glass-card p-6 animate-fade-in-up cursor-pointer hover:shadow-md hover:scale-[1.01] transition-all" :class="filterStatus === 'booking' ? 'ring-2 ring-yellow-500 border-yellow-400 bg-yellow-50/20' : ''" style="animation-delay: 0.2s">
                 <div class="flex items-center justify-between">
                     <div>
-                        <p class="text-sm font-medium text-gray-500 mb-1">Baru (Menunggu Survey)</p>
+                        <p class="text-sm font-medium text-gray-500 mb-1">{{ isPsbSurveyRequired ? 'Baru (Menunggu Survey)' : 'Baru (Siap Aktivasi)' }}</p>
                         <h3 class="text-3xl font-bold text-gray-900">{{ stats.baru }}</h3>
                     </div>
                     <div class="w-12 h-12 rounded-2xl bg-yellow-50 text-yellow-600 flex items-center justify-center">
@@ -74,7 +74,7 @@
             </div>
 
             <!-- Telah Disurvey -->
-            <div @click="filterStatus = 'survey'; applyFilters()" class="glass-card p-6 animate-fade-in-up cursor-pointer hover:shadow-md hover:scale-[1.01] transition-all" :class="filterStatus === 'survey' ? 'ring-2 ring-green-500 border-green-400 bg-green-50/20' : ''" style="animation-delay: 0.3s">
+            <div v-if="isPsbSurveyRequired" @click="filterStatus = 'survey'; applyFilters()" class="glass-card p-6 animate-fade-in-up cursor-pointer hover:shadow-md hover:scale-[1.01] transition-all" :class="filterStatus === 'survey' ? 'ring-2 ring-green-500 border-green-400 bg-green-50/20' : ''" style="animation-delay: 0.3s">
                 <div class="flex items-center justify-between">
                     <div>
                         <p class="text-sm font-medium text-gray-500 mb-1">Terkirim (Data Survey)</p>
@@ -110,7 +110,7 @@
                     <select v-model="filterStatus" @change="applyFilters" class="form-select w-full sm:w-44 md:w-48 text-sm bg-white">
                         <option value="">Semua Status</option>
                         <option value="booking">Baru (Booking)</option>
-                        <option value="survey">Disurvey</option>
+                        <option v-if="isPsbSurveyRequired" value="survey">Disurvey</option>
                         <option value="installing">Proses Pasang</option>
                         <option value="active">Aktif</option>
                     </select>
@@ -155,7 +155,7 @@
                     <div class="flex items-center justify-start gap-1.5 whitespace-nowrap">
                         <!-- Status / Aksi Utama -->
                         <button v-can="'customers_booking_request_survey'" 
-                            v-if="row.status === 'booking'" 
+                            v-if="isPsbSurveyRequired && row.status === 'booking'" 
                             @click="requestSurvey(row)" 
                             class="btn-primary py-1 px-2.5 text-xs flex items-center gap-1 shadow-2xs hover:shadow-xs cursor-pointer" 
                             title="Pindah ke Data Survey">
@@ -164,6 +164,14 @@
                             </svg>
                             <span>Kirim Survey</span>
                         </button>
+                        <Link
+                            v-else-if="!isPsbSurveyRequired && row.status === 'booking'"
+                            href="/customers/activation"
+                            class="btn-primary py-1 px-2.5 text-xs flex items-center gap-1 shadow-2xs hover:shadow-xs cursor-pointer"
+                            title="Langsung Aktivasi Pelanggan"
+                        >
+                            <span>⚡ Aktivasi</span>
+                        </Link>
                         <span v-else class="px-2 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-xs font-semibold flex items-center gap-1" title="Sudah Masuk Proses Selanjutnya">
                             <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                             <span>Terkirim</span>
@@ -171,6 +179,7 @@
 
                         <!-- WA Permintaan Jadwal Survey (Ikon WA Saja) -->
                         <button 
+                            v-if="isPsbSurveyRequired"
                             type="button" 
                             @click="openSurveyScheduleWaModal(row)" 
                             class="w-7 h-7 inline-flex items-center justify-center bg-emerald-50 hover:bg-emerald-600 text-emerald-600 hover:text-white border border-emerald-300 hover:border-emerald-600 rounded-lg transition-all shadow-2xs hover:shadow-xs cursor-pointer focus:outline-none" 
@@ -356,6 +365,7 @@
 
                         <!-- Permintaan Jadwal Survey (WhatsApp) -->
                         <button 
+                            v-if="isPsbSurveyRequired"
                             type="button"
                             @click="openSurveyScheduleWaModal(activeDropdownRow); closeDropdown()"
                             class="w-full px-3.5 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-emerald-50/80 hover:text-emerald-700 transition-colors font-medium group cursor-pointer"
@@ -374,7 +384,7 @@
                         <!-- Pindah ke Data Survey (Jika status booking) -->
                         <button 
                             v-can="'customers_booking_request_survey'"
-                            v-if="activeDropdownRow.status === 'booking'"
+                            v-if="isPsbSurveyRequired && activeDropdownRow.status === 'booking'"
                             type="button"
                             @click="requestSurvey(activeDropdownRow); closeDropdown()"
                             class="w-full px-3.5 py-2 text-left flex items-center gap-2.5 text-slate-700 hover:bg-indigo-50/80 hover:text-indigo-700 transition-colors font-medium group cursor-pointer"
@@ -956,6 +966,12 @@ function onQuickDetailUpdated(updatedCustomer) {
     }
 }
 const page = usePage();
+
+const isPsbSurveyRequired = computed(() => {
+    const company = page.props?.current_company;
+    if (!company || company.is_holding) return true;
+    return company.features?.psb_survey_required !== false;
+});
 
 // ── WA Permintaan Jadwal Survey Logic ──────────────────────
 const showSurveyScheduleWaModal = ref(false);

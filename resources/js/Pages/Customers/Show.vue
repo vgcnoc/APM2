@@ -70,7 +70,7 @@
                             </Link>
 
                             <!-- Quick Action: Lapor Gangguan PGS & PGK -->
-                            <div class="grid grid-cols-2 gap-2">
+                            <div v-if="hasShowModule('tickets')" class="grid grid-cols-2 gap-2">
                                 <Link :href="`/pgs?create=1&customer_id=${customer.id}`" class="py-2 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-2xs">
                                     <span>🛠️</span> Lapor PGS
                                 </Link>
@@ -228,12 +228,12 @@
                             <InfoRow label="Keterangan / Notes" :value="customer.notes || '-'" />
                             <div class="flex gap-3 mt-2">
                                 <a v-if="customer.latitude && customer.longitude" :href="`https://www.google.com/maps?q=${customer.latitude},${customer.longitude}`" target="_blank" class="text-xs text-blue-500 hover:underline inline-flex items-center gap-1"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>Buka Maps</a>
-                                <a v-if="customer.latitude && customer.longitude" :href="`/network-radar?lat=${customer.latitude}&lng=${customer.longitude}`" target="_blank" class="text-xs text-indigo-600 font-bold hover:underline inline-flex items-center gap-1"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>Radar ODP</a>
+                                <a v-if="customer.latitude && customer.longitude && isRadarTikorAvailable" :href="`/network-radar?lat=${customer.latitude}&lng=${customer.longitude}`" target="_blank" class="text-xs text-indigo-600 font-bold hover:underline inline-flex items-center gap-1"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>Radar ODP</a>
                             </div>
                         </div>
                         
                         <!-- 2. JADWAL SURVEY -->
-                        <div class="bg-gray-50 rounded-xl p-4 space-y-2">
+                        <div v-if="isPsbSurveyRequired || hasExistingSurveyData" class="bg-gray-50 rounded-xl p-4 space-y-2">
                             <div class="flex items-center justify-between pb-1 border-b border-gray-200/70 mb-2">
                                 <p class="text-xs text-gray-500 uppercase font-semibold tracking-wider">Jadwal Survey</p>
                                 <button type="button" @click="openEditSurveyScheduleModal" class="text-xs font-semibold px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-colors flex items-center gap-1 shadow-sm">
@@ -260,7 +260,7 @@
                     </div>
 
                     <!-- 3. HASIL LAPORAN SURVEY -->
-                    <div class="bg-gray-50 rounded-xl p-4 space-y-4">
+                    <div v-if="isPsbSurveyRequired || hasExistingSurveyData" class="bg-gray-50 rounded-xl p-4 space-y-4">
                         <div class="flex justify-between items-center mb-2 border-b border-gray-200 pb-2">
                             <p class="text-xs text-gray-500 uppercase font-semibold tracking-wider">Hasil Laporan Survey</p>
                             <div class="flex items-center gap-2">
@@ -4043,6 +4043,31 @@ import Swal from 'sweetalert2';
 import { billingIsolationDate } from '@/Utils/billingIsolation';
 
 const page = usePage();
+
+const showCompany = computed(() => page.props?.current_company || null);
+const hasShowModule = (mod) => {
+    const company = showCompany.value;
+    if (!company || company.is_holding) return true;
+    if (!Array.isArray(company.allowed_modules)) return true;
+    return company.allowed_modules.includes(mod);
+};
+const isRadarTikorAvailable = computed(() => {
+    const company = showCompany.value;
+    if (!company || company.is_holding) return true;
+    const modOk = hasShowModule('radar_tikor') || hasShowModule('network');
+    return modOk && company.features?.radar_tikor_enabled !== false;
+});
+const isPsbSurveyRequired = computed(() => {
+    const company = showCompany.value;
+    if (!company || company.is_holding) return true;
+    return company.features?.psb_survey_required !== false;
+});
+const hasExistingSurveyData = computed(() => {
+    const hasSchedule = Array.isArray(props.customer?.technician_schedules)
+        && props.customer.technician_schedules.some(s => s.type === 'survey');
+    const hasSurvey = Array.isArray(props.customer?.surveys) && props.customer.surveys.length > 0;
+    return hasSchedule || hasSurvey;
+});
 const formatDate = (dateString) => {
     if (!dateString) return '-';
     try {
