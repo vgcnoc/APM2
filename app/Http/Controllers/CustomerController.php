@@ -5180,6 +5180,116 @@ class CustomerController extends Controller
     }
 
     /**
+     * Kirim pesan WhatsApp cepat ke pelanggan dari halaman Status Koneksi Pelanggan (Online/Offline/Isolir).
+     */
+    public function sendConnectionStatusWa(Request $request, Customer $customer): \Illuminate\Http\JsonResponse
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['success' => false, 'message' => 'Sesi login tidak ditemukan.'], 401);
+        }
+
+        // Pastikan isolasi tenant ketat (Mitra hanya bisa kirim ke pelanggan perusahaannya sendiri)
+        $isHoldingSuperAdmin = method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin();
+        $userCompanyId = (int) ($user->company_id ?: 1);
+        $customerCompanyId = (int) ($customer->company_id ?: 1);
+        if (!$isHoldingSuperAdmin && $customerCompanyId !== $userCompanyId) {
+            return response()->json(['success' => false, 'message' => 'Akses ditolak: pelanggan bukan milik perusahaan Anda.'], 403);
+        }
+
+        $validated = $request->validate([
+            'message' => ['required', 'string', 'min:3', 'max:4000'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'delivery' => ['nullable', 'in:gateway,wa_link'],
+            'status_connection' => ['nullable', 'string', 'max:40'],
+        ], [
+            'message.required' => 'Isi pesan WhatsApp wajib diisi.',
+            'message.min' => 'Isi pesan terlalu singkat.',
+        ]);
+
+        $rawPhone = trim((string) ($validated['phone'] ?: $customer->phone ?: ''));
+        $digits = preg_replace('/\D+/', '', $rawPhone);
+        if ($digits === '' || strlen($digits) < 9) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Nomor WhatsApp pelanggan belum terdaftar atau tidak valid.',
+            ], 422);
+        }
+        if (str_starts_with($digits, '0')) {
+            $normalizedPhone = '62' . substr($digits, 1);
+        } elseif (str_starts_with($digits, '8')) {
+            $normalizedPhone = '62' . $digits;
+        } else {
+            $normalizedPhone = $digits;
+        }
+
+        $finalMessage = trim((string) $validated['message']);
+        $delivery = (string) ($validated['delivery'] ?? 'gateway');
+        $waUrl = 'https://wa.me/' . $normalizedPhone . '?text=' . rawurlencode($finalMessage);
+        $connStatus = (string) ($validated['status_connection'] ?? '');
+
+        if ($delivery === 'gateway') {
+            $sendRes = ['success' => false, 'message' => 'WhatsApp Gateway tidak merespons.'];
+            try {
+                $waService = app(\App\Services\WhatsAppGatewayService::class);
+                $sendRes = $waService->sendMessage($normalizedPhone, $finalMessage);
+            } catch (\Throwable $e) {
+                \Log::warning("[CustomerController::sendConnectionStatusWa] WA Gateway exception for {$normalizedPhone}: " . $e->getMessage());
+                $sendRes = [
+                    'success' => false,
+                    'message' => 'Koneksi ke WA Gateway gagal: ' . $e->getMessage(),
+                ];
+            }
+
+            $gatewaySent = !empty($sendRes['success']);
+
+            try {
+                \App\Models\AuditLog::createLog(
+                    'Kirim WA Status Koneksi',
+                    $customer,
+                    $customer->status,
+                    $customer->status,
+                    "Kirim WA ke {$normalizedPhone}" . ($connStatus ? " (status: {$connStatus})" : '') . ($gatewaySent ? ' via WA Gateway (Terkirim)' : ' via WA Gateway (Gagal/Offline)')
+                );
+            } catch (\Throwable $e) {
+                \Log::warning('[CustomerController::sendConnectionStatusWa] AuditLog error: ' . $e->getMessage());
+            }
+
+            return response()->json([
+                'success' => $gatewaySent,
+                'delivered_via' => 'gateway',
+                'gateway_offline' => !$gatewaySent,
+                'message' => $gatewaySent
+                    ? "Pesan WhatsApp berhasil dikirim ke {$customer->name} ({$normalizedPhone})."
+                    : ($sendRes['message'] ?? 'WhatsApp Gateway sedang offline. Gunakan tombol Buka WA Web/App.'),
+                'phone' => $normalizedPhone,
+                'wa_url' => $waUrl,
+            ]);
+        }
+
+        try {
+            \App\Models\AuditLog::createLog(
+                'Kirim WA Status Koneksi',
+                $customer,
+                $customer->status,
+                $customer->status,
+                "Buka chat WA ke {$normalizedPhone}" . ($connStatus ? " (status: {$connStatus})" : '') . ' via WA Web/App'
+            );
+        } catch (\Throwable $e) {
+            \Log::warning('[CustomerController::sendConnectionStatusWa] AuditLog error: ' . $e->getMessage());
+        }
+
+        return response()->json([
+            'success' => true,
+            'delivered_via' => 'wa_link',
+            'gateway_offline' => false,
+            'message' => 'Link WhatsApp siap dibuka.',
+            'phone' => $normalizedPhone,
+            'wa_url' => $waUrl,
+        ]);
+    }
+
+    /**
      * Form edit pelanggan
      */
     public function edit(Customer $customer): Response

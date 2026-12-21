@@ -712,7 +712,7 @@
                 </td>
 
                 <!-- Kolom Aksi -->
-                <td class="text-right">
+                <td class="text-right whitespace-nowrap">
                     <div class="flex items-center justify-end gap-1.5">
                         <!-- Kick Sesi Button (Hanya jika Online) -->
                         <button
@@ -728,6 +728,25 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
                             </svg>
                             <span>{{ kicking === row.id ? 'Kicking...' : 'KICK' }}</span>
+                        </button>
+
+                        <!-- Tombol WA ke Pelanggan -->
+                        <button
+                            type="button"
+                            @click="openWaModal(row)"
+                            :disabled="!row.phone"
+                            :class="[
+                                'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all shadow-2xs',
+                                row.phone
+                                    ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 hover:text-white dark:hover:bg-emerald-600 dark:hover:text-white border-emerald-200 dark:border-emerald-800 cursor-pointer'
+                                    : 'text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-gray-800 border-slate-200 dark:border-gray-700 opacity-55 cursor-not-allowed'
+                            ]"
+                            :title="row.phone ? `Kirim WhatsApp ke ${row.name} (${row.phone})` : 'Nomor WhatsApp pelanggan belum terdaftar'"
+                        >
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M20.52 3.48A11.86 11.86 0 0012.04 0C5.47 0 .12 5.35.12 11.92c0 2.1.55 4.15 1.59 5.95L0 24l6.3-1.65a11.87 11.87 0 005.74 1.47h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.45-8.42zm-8.48 18.33h-.01a9.9 9.9 0 01-5.05-1.38l-.36-.22-3.74.98 1-3.64-.24-.37a9.89 9.89 0 01-1.52-5.26c0-5.46 4.45-9.91 9.92-9.91 2.65 0 5.14 1.03 7.01 2.91a9.85 9.85 0 012.9 7.01c0 5.47-4.45 9.92-9.91 9.92zm5.44-7.43c-.3-.15-1.76-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35z"/>
+                            </svg>
+                            <span>WA</span>
                         </button>
 
                         <!-- Link Detail Pelanggan -->
@@ -1198,13 +1217,177 @@
                     </div>
                 </div>
             </Transition>
+
+            <!-- Modal Kirim WhatsApp ke Pelanggan -->
+            <Transition
+                enter-active-class="transition ease-out duration-200"
+                enter-from-class="opacity-0"
+                enter-to-class="opacity-100"
+                leave-active-class="transition ease-in duration-150"
+                leave-from-class="opacity-100"
+                leave-to-class="opacity-0"
+            >
+                <div
+                    v-if="waModalOpen && waTarget"
+                    class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-xs"
+                    @click.self="closeWaModal"
+                >
+                    <div class="w-full max-w-xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 shadow-2xl overflow-hidden">
+                        <!-- Header -->
+                        <div class="px-5 py-4 border-b border-slate-200 dark:border-gray-800 bg-gradient-to-r from-emerald-50 via-white to-teal-50/50 dark:from-emerald-950/40 dark:via-gray-900 dark:to-teal-950/20 flex items-center justify-between gap-3 shrink-0">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-green-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/20 shrink-0">
+                                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                                        <path d="M20.52 3.48A11.86 11.86 0 0012.04 0C5.47 0 .12 5.35.12 11.92c0 2.1.55 4.15 1.59 5.95L0 24l6.3-1.65a11.87 11.87 0 005.74 1.47h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.45-8.42zm-8.48 18.33h-.01a9.9 9.9 0 01-5.05-1.38l-.36-.22-3.74.98 1-3.64-.24-.37a9.89 9.89 0 01-1.52-5.26c0-5.46 4.45-9.91 9.92-9.91 2.65 0 5.14 1.03 7.01 2.91a9.85 9.85 0 012.9 7.01c0 5.47-4.45 9.92-9.91 9.92zm5.44-7.43c-.3-.15-1.76-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35z"/>
+                                    </svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <h3 class="text-base font-black text-slate-900 dark:text-white tracking-tight truncate">
+                                        WhatsApp ke Pelanggan
+                                    </h3>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+                                        {{ waTarget.name }} • <span class="font-mono font-semibold text-emerald-700 dark:text-emerald-400">{{ waTarget.phone }}</span>
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                @click="closeWaModal"
+                                :disabled="waSending"
+                                class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-gray-800 disabled:opacity-40 cursor-pointer"
+                                title="Tutup"
+                            >
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- Body -->
+                        <div class="p-5 overflow-y-auto flex-1 space-y-4">
+                            <!-- Info Ringkas Pelanggan -->
+                            <div class="p-3 rounded-xl bg-slate-50 dark:bg-gray-800/80 border border-slate-200 dark:border-gray-700 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-mono font-bold text-slate-700 dark:text-slate-200">{{ waTarget.customer_code }}</span>
+                                    <span v-if="waTarget.package" class="text-slate-500 dark:text-slate-400">• {{ typeof waTarget.package === 'object' ? waTarget.package?.name : waTarget.package }}</span>
+                                    <span v-if="waTarget.odp_name" class="px-1.5 py-0.5 rounded bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">{{ waTarget.odp_name }}</span>
+                                </div>
+                                <span
+                                    :class="[
+                                        'px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border',
+                                        waTarget.status_connection === 'online'
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                            : (waTarget.status_connection === 'isolir_online' || waTarget.status_connection === 'isolir_offline'
+                                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                                : 'bg-rose-50 text-rose-700 border-rose-200')
+                                    ]"
+                                >
+                                    {{ waTarget.status_connection === 'online' ? 'Online' : (waTarget.status_connection === 'isolir_online' || waTarget.status_connection === 'isolir_offline' ? 'Isolir / Cuti' : 'Offline') }}
+                                    <template v-if="!waTarget.is_online && waTarget.disconnect_cause">
+                                        • {{ humanizeDisconnectCause(waTarget.disconnect_cause) }}
+                                    </template>
+                                </span>
+                            </div>
+
+                            <!-- Template Cepat -->
+                            <div>
+                                <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                                    Pilih Template Cepat
+                                </label>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button
+                                        v-for="tpl in waTemplateOptions"
+                                        :key="tpl.key"
+                                        type="button"
+                                        @click="applyWaTemplate(tpl.key)"
+                                        :class="[
+                                            'px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer',
+                                            waTemplateKey === tpl.key
+                                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                                : 'bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-gray-700 hover:border-emerald-300 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/30'
+                                        ]"
+                                    >
+                                        {{ tpl.label }}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Editor Pesan -->
+                            <div>
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                        Isi Pesan WhatsApp
+                                    </label>
+                                    <span class="text-[10px] text-slate-400 font-mono">{{ waMessage.length }} karakter</span>
+                                </div>
+                                <textarea
+                                    v-model="waMessage"
+                                    rows="7"
+                                    class="w-full rounded-xl border border-slate-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-slate-800 dark:text-slate-100 text-xs sm:text-sm p-3 focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 leading-relaxed"
+                                    placeholder="Ketik pesan WhatsApp untuk pelanggan..."
+                                ></textarea>
+                            </div>
+
+                            <!-- Alert jika WA Gateway offline -->
+                            <div
+                                v-if="waGatewayFallbackMsg"
+                                class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs flex items-start gap-2"
+                            >
+                                <span class="text-base leading-none">⚠️</span>
+                                <div class="flex-1">
+                                    <p class="font-bold">WA Gateway tidak aktif / gagal mengirim otomatis</p>
+                                    <p class="text-[11px] mt-0.5 opacity-90">{{ waGatewayFallbackMsg }}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Footer Actions -->
+                        <div class="px-5 py-3.5 border-t border-slate-200 dark:border-gray-800 bg-slate-50/80 dark:bg-gray-900 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                            <button
+                                type="button"
+                                @click="copyText(waMessage, 'Pesan WA')"
+                                :disabled="!waMessage.trim()"
+                                class="px-3 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 bg-white dark:bg-gray-800 hover:bg-slate-100 dark:hover:bg-gray-700 border border-slate-200 dark:border-gray-700 disabled:opacity-40 cursor-pointer"
+                            >
+                                📋 Salin Pesan
+                            </button>
+
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <button
+                                    type="button"
+                                    @click="openDirectWaLink"
+                                    :disabled="!waMessage.trim()"
+                                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-300 dark:border-emerald-700 disabled:opacity-40 cursor-pointer"
+                                    title="Buka langsung di WhatsApp Web / Aplikasi WhatsApp"
+                                >
+                                    <span>Buka WA Web / App</span>
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    @click="sendViaWaGateway"
+                                    :disabled="waSending || !waMessage.trim()"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 shadow-sm shadow-emerald-600/20 disabled:opacity-45 cursor-pointer"
+                                >
+                                    <svg v-if="waSending" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                                    </svg>
+                                    <span>{{ waSending ? 'Mengirim...' : 'Kirim via WA Gateway' }}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </Transition>
         </Teleport>
     </AppLayout>
 </template>
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import DataTable from '@/Components/DataTable.vue';
 import { checkUserPermission } from '@/Directives/can';
@@ -1644,16 +1827,176 @@ function finishAndCloseBulkModal() {
 }
 
 // Loading & Operation States
+const page = usePage();
 const refreshing = ref(false);
 const kicking = ref(null);
 
-// NOC Auto-Refresh Engine (30s) — otomatis dijeda saat memilih checkbox / modal bulk kick terbuka
+// Modal WhatsApp ke Pelanggan State
+const waModalOpen = ref(false);
+const waTarget = ref(null);
+const waTemplateKey = ref('offline');
+const waMessage = ref('');
+const waSending = ref(false);
+const waGatewayFallbackMsg = ref('');
+
+const waTemplateOptions = [
+    { key: 'offline', label: '🔴 Cek Offline / Gangguan' },
+    { key: 'isolir', label: '🔒 Info Isolir / Tagihan' },
+    { key: 'online', label: '🟢 Follow-up Koneksi' },
+    { key: 'custom', label: '✏️ Pesan Bebas' },
+];
+
+function getActiveBrandName() {
+    const p = page?.props || {};
+    return p.current_company?.brand_name
+        || p.current_company?.name
+        || p.branding?.app_name
+        || 'Tim Teknis';
+}
+
+function getTimeGreeting() {
+    const h = new Date().getHours();
+    if (h >= 4 && h < 11) return 'Selamat pagi';
+    if (h >= 11 && h < 15) return 'Selamat siang';
+    if (h >= 15 && h < 18) return 'Selamat sore';
+    return 'Selamat malam';
+}
+
+function buildWaTemplateMessage(row, key) {
+    if (!row) return '';
+    const brand = getActiveBrandName();
+    const greeting = getTimeGreeting();
+    const nama = row.name || 'Pelanggan';
+    const kode = row.customer_code ? ` (${row.customer_code})` : '';
+    const paket = typeof row.package === 'object' ? (row.package?.name || '') : (row.package || '');
+    const paketLine = paket ? `\n• Paket: ${paket}` : '';
+    const causeHuman = row.disconnect_cause ? humanizeDisconnectCause(row.disconnect_cause) : '';
+    const lastTime = row.last_logout ? `${formatDate(row.last_logout)} (${formatTimeAgo(row.last_logout)})` : '';
+
+    if (key === 'offline') {
+        const isLostCarrier = String(row.disconnect_cause || '').toLowerCase().includes('lost-carrier')
+            || String(row.disconnect_cause || '').toLowerCase().includes('lost carrier');
+        const detailKoneksi = [
+            causeHuman ? `• Indikasi: ${causeHuman}` : null,
+            lastTime ? `• Terakhir terhubung: ${lastTime}` : null,
+        ].filter(Boolean).join('\n');
+
+        return `${greeting} Bapak/Ibu *${nama}*${kode},\n\n`
+            + `Kami dari tim teknis *${brand}* mendeteksi koneksi internet Anda saat ini sedang *OFFLINE*.`
+            + (detailKoneksi ? `\n${detailKoneksi}` : '')
+            + paketLine
+            + `\n\n`
+            + (isLostCarrier
+                ? `Mohon bantuannya untuk memeriksa apakah perangkat modem/ONT di rumah sedang mati listrik, kabel terlepas, atau lampu indikator LOS berkedip merah.`
+                : `Mohon informasi apakah perangkat modem/router sedang dimatikan atau terdapat kendala koneksi di lokasi?`)
+            + `\nSilakan balas pesan ini agar tim kami dapat segera membantu pengecekan. Terima kasih 🙏`;
+    }
+
+    if (key === 'isolir') {
+        return `${greeting} Bapak/Ibu *${nama}*${kode},\n\n`
+            + `Kami dari *${brand}* menginformasikan bahwa layanan internet Anda saat ini dalam status *ISOLIR / NONAKTIF SEMENTARA*.`
+            + paketLine
+            + `\n\nMohon segera menyelesaikan pembayaran tagihan agar koneksi internet dapat aktif kembali secara otomatis. Jika sudah melakukan pembayaran atau membutuhkan informasi tagihan, silakan balas pesan ini. Terima kasih 🙏`;
+    }
+
+    if (key === 'online') {
+        return `${greeting} Bapak/Ibu *${nama}*${kode},\n\n`
+            + `Kami dari tim layanan *${brand}* ingin memastikan koneksi internet Anda`
+            + (paket ? ` (*${paket}*)` : '')
+            + ` saat ini berjalan lancar dan stabil.\n\nJika ada kendala jaringan atau pertanyaan layanan, silakan balas pesan ini kapan saja. Terima kasih 🙏`;
+    }
+
+    return `${greeting} Bapak/Ibu *${nama}*${kode},\n\n`;
+}
+
+function openWaModal(row) {
+    if (!row || !row.phone) return;
+    waTarget.value = row;
+    waGatewayFallbackMsg.value = '';
+    const defaultKey = (row.status_connection === 'isolir_online' || row.status_connection === 'isolir_offline')
+        ? 'isolir'
+        : (row.status_connection === 'online' ? 'online' : 'offline');
+    waTemplateKey.value = defaultKey;
+    waMessage.value = buildWaTemplateMessage(row, defaultKey);
+    waModalOpen.value = true;
+}
+
+function applyWaTemplate(key) {
+    waTemplateKey.value = key;
+    waMessage.value = buildWaTemplateMessage(waTarget.value, key);
+}
+
+function closeWaModal() {
+    if (waSending.value) return;
+    waModalOpen.value = false;
+    waGatewayFallbackMsg.value = '';
+}
+
+function openDirectWaLink() {
+    if (!waTarget.value?.phone || !waMessage.value.trim()) return;
+    const phone = formatWaNumber(waTarget.value.phone);
+    if (!phone) return;
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(waMessage.value.trim())}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+async function sendViaWaGateway() {
+    if (!waTarget.value || !waMessage.value.trim() || waSending.value) return;
+    const customerId = waTarget.value.customer_id || waTarget.value.id;
+    waSending.value = true;
+    waGatewayFallbackMsg.value = '';
+
+    try {
+        const resp = await fetch(`/customers/${customerId}/send-connection-wa`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                ...getCsrfHeaders(),
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                message: waMessage.value.trim(),
+                phone: waTarget.value.phone,
+                delivery: 'gateway',
+                status_connection: waTarget.value.status_connection || '',
+            }),
+        });
+
+        if (resp.status === 419) {
+            window.location.reload();
+            return;
+        }
+
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && data.success) {
+            waModalOpen.value = false;
+            Swal.fire({
+                icon: 'success',
+                title: 'WhatsApp Terkirim',
+                text: data.message || `Pesan berhasil dikirim ke ${waTarget.value.name}.`,
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 3500,
+                timerProgressBar: true,
+            });
+        } else {
+            waGatewayFallbackMsg.value = data.message || 'Gagal mengirim via WA Gateway. Silakan klik "Buka WA Web / App" untuk kirim manual.';
+        }
+    } catch (err) {
+        waGatewayFallbackMsg.value = err?.message || 'Koneksi ke server terputus. Silakan gunakan tombol "Buka WA Web / App".';
+    } finally {
+        waSending.value = false;
+    }
+}
+
+// NOC Auto-Refresh Engine (30s) — otomatis dijeda saat memilih checkbox / modal bulk kick / modal WA terbuka
 const autoRefreshEnabled = ref(true);
 const countdown = ref(30);
 let timerInterval = null;
 
 const autoRefreshPaused = computed(() => {
-    return selectedIds.value.length > 0 || bulkModalOpen.value || bulkRunning.value;
+    return selectedIds.value.length > 0 || bulkModalOpen.value || bulkRunning.value || waModalOpen.value;
 });
 
 function startAutoRefreshTimer() {
@@ -1713,7 +2056,7 @@ const columns = computed(() => {
         { key: 'package_area', label: 'PAKET & AREA' },
         { key: 'credentials', label: modeLabel },
         { key: 'uptime_activity', label: 'METRIK / SESI TERAKHIR' },
-        { key: 'actions', label: 'AKSI', class: 'text-right pr-6 w-28' },
+        { key: 'actions', label: 'AKSI', class: 'text-right pr-6 w-44' },
     ];
 });
 
@@ -1949,6 +2292,8 @@ function formatWaNumber(phone) {
     let p = String(phone).replace(/\D/g, '');
     if (p.startsWith('0')) {
         p = '62' + p.slice(1);
+    } else if (p.startsWith('8')) {
+        p = '62' + p;
     }
     return p;
 }

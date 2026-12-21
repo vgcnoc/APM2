@@ -226,6 +226,10 @@ Route::middleware(['auth'])->group(function () {
         // Kirim Info Portal Client Area, WiFi, Hotspot & Layanan via WhatsApp
         Route::post('/{customer}/send-portal-wa', [CustomerController::class, 'sendPortalInfoWa'])
             ->name('send-portal-wa');
+
+        // Kirim Pesan WhatsApp Status Koneksi / Gangguan ke Pelanggan (dari halaman Status Koneksi)
+        Route::post('/{customer}/send-connection-wa', [CustomerController::class, 'sendConnectionStatusWa'])
+            ->name('send-connection-wa');
             
         // Jadwalkan Pasang
         Route::post('/{customer}/assign-install', [CustomerController::class, 'assignInstall'])
