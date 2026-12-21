@@ -633,17 +633,49 @@ class EmployeeController extends Controller
      */
     public static function mapPositionToRole(?string $pos): string
     {
-        $p = strtolower(trim((string)$pos));
-        if (str_contains($p, 'teknisi') || str_contains($p, 'tim serbu') || str_contains($p, 'infrastruktur')) return 'teknisi';
-        if (str_contains($p, 'maintenance')) return 'maintenance';
-        if (str_contains($p, 'sales') || str_contains($p, 'kolektor')) return 'sales';
-        if (str_contains($p, 'finance') || str_contains($p, 'keuangan')) return 'finance';
-        if (str_contains($p, 'hrd')) return 'hrd';
-        if (str_contains($p, 'noc')) return 'noc';
-        if (str_contains($p, 'manajer') || str_contains($p, 'manager')) return 'manager';
-        if (str_contains($p, 'customer care') || str_contains($p, 'cs')) return 'cs';
-        if (str_contains($p, 'staff administrasi') || str_contains($p, 'administrasi')) return 'staff administrasi';
-        if (str_contains($p, 'super admin') || $p === 'admin') return 'admin';
+        $p = strtolower(trim((string) $pos));
+        if ($p === '') {
+            return 'cs';
+        }
+        if ((str_contains($p, 'admin') && (str_contains($p, 'cs') || str_contains($p, 'customer'))) || $p === 'admin/cs' || $p === 'admin / cs') {
+            return 'admin cs';
+        }
+        if (str_contains($p, 'collector') || str_contains($p, 'kolektor')) {
+            return 'collector';
+        }
+        if (str_contains($p, 'teknisi') || str_contains($p, 'tim serbu') || str_contains($p, 'infrastruktur')) {
+            return 'teknisi';
+        }
+        if (str_contains($p, 'maintenance')) {
+            return 'maintenance';
+        }
+        if (str_contains($p, 'hrd') && (str_contains($p, 'finance') || str_contains($p, 'keuangan'))) {
+            return 'hrd & finance';
+        }
+        if (str_contains($p, 'finance') || str_contains($p, 'keuangan') || str_contains($p, 'kasir')) {
+            return 'finance';
+        }
+        if (str_contains($p, 'hrd')) {
+            return 'hrd';
+        }
+        if (str_contains($p, 'noc')) {
+            return 'noc';
+        }
+        if (str_contains($p, 'sales') || str_contains($p, 'marketing')) {
+            return 'sales';
+        }
+        if (str_contains($p, 'manajer') || str_contains($p, 'manager')) {
+            return 'manager';
+        }
+        if (str_contains($p, 'customer care') || $p === 'cs') {
+            return 'cs';
+        }
+        if (str_contains($p, 'staff administrasi') || str_contains($p, 'administrasi')) {
+            return 'staff administrasi';
+        }
+        if (str_contains($p, 'super admin') || $p === 'admin') {
+            return 'admin';
+        }
         return $p ?: 'karyawan';
     }
 }

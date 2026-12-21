@@ -30,19 +30,57 @@ class MitraRoleDefaultsService
     private const PORTAL_ROLE_KEYS = ['customer', 'pelanggan', 'reseller', 'biller', 'affiliate'];
 
     /**
-     * Alias jabatan/role umum yang tidak punya entri langsung di getDefaultRolePresets().
+     * Alias jabatan/role umum yang dipetakan ke kunci preset canonical.
      */
     private const ROLE_ALIASES = [
+        'admin/cs' => 'admin cs',
+        'admin / cs' => 'admin cs',
         'staff administrasi' => 'cs',
         'administrasi' => 'cs',
         'customer care' => 'cs',
         'karyawan' => 'cs',
-        'kolektor' => 'sales',
-        'penagihan' => 'sales',
+        'kolektor' => 'collector',
+        'penagihan' => 'collector',
         'infrastruktur' => 'teknisi',
         'keuangan' => 'finance',
         'akunting' => 'finance',
         'kasir' => 'finance',
+    ];
+
+    /**
+     * Daftar 5 divisi/jabatan standar untuk operasional ISP Mitra.
+     */
+    public const DEFAULT_CORE_POSITIONS = [
+        [
+            'name' => 'Admin / CS',
+            'department' => 'Administrasi & Layanan',
+            'description' => 'Administrasi pelanggan, pendaftaran PSB, komplain, dan layanan pelanggan',
+            'role' => 'admin cs',
+        ],
+        [
+            'name' => 'Collector',
+            'department' => 'Penagihan & Lapangan',
+            'description' => 'Penagihan tagihan pelanggan lapangan, setoran kasir, dan tindak lanjut tunggakan',
+            'role' => 'collector',
+        ],
+        [
+            'name' => 'Teknisi',
+            'department' => 'Operasional Lapangan',
+            'description' => 'Survey jalur, instalasi ONT/ODP, perbaikan gangguan, dan penarikan perangkat',
+            'role' => 'teknisi',
+        ],
+        [
+            'name' => 'NOC',
+            'department' => 'Jaringan & Monitoring',
+            'description' => 'Monitoring jaringan OLT/ODC/ODP/ONT, MikroTik/RADIUS, audit teknis, dan aktivasi',
+            'role' => 'noc',
+        ],
+        [
+            'name' => 'Finance',
+            'department' => 'Keuangan',
+            'description' => 'Pengelolaan kas, validasi setoran kolektor, invoice, laporan keuangan, dan penggajian',
+            'role' => 'finance',
+        ],
     ];
 
     /**
@@ -359,6 +397,40 @@ class MitraRoleDefaultsService
         if ($changed) {
             app(PermissionRegistrar::class)->forgetCachedPermissions();
             Cache::put('inertia_rbac_ver', time(), 86400);
+        }
+    }
+
+    /**
+     * Pastikan 5 divisi/jabatan standar (Admin / CS, Collector, Teknisi, NOC, Finance) beserta
+     * role & izin default-nya tersedia pada tabel positions dan roles perusahaan target.
+     */
+    public static function seedDefaultPositionsForCompany(int $companyId): void
+    {
+        if (Schema::hasTable('positions')) {
+            $existingLower = \App\Models\Position::withoutGlobalScopes()
+                ->where('company_id', $companyId)
+                ->pluck('name')
+                ->map(fn ($n) => strtolower(trim((string) $n)))
+                ->all();
+
+            foreach (self::DEFAULT_CORE_POSITIONS as $pos) {
+                $targetLower = strtolower(trim($pos['name']));
+                if (!in_array($targetLower, $existingLower, true)) {
+                    \App\Models\Position::withoutGlobalScopes()->create([
+                        'company_id' => $companyId,
+                        'name' => $pos['name'],
+                        'department' => $pos['department'],
+                        'description' => $pos['description'],
+                    ]);
+                    $existingLower[] = $targetLower;
+                }
+            }
+        }
+
+        if (Schema::hasTable(config('permission.table_names.roles', 'roles'))) {
+            foreach (self::DEFAULT_CORE_POSITIONS as $pos) {
+                self::findOrProvisionRole($companyId, $pos['role'], true);
+            }
         }
     }
 }

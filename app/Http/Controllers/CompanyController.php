@@ -341,6 +341,7 @@ class CompanyController extends Controller
                 $adminUser->assignRole($adminRole);
             }
             \App\Services\MitraRoleDefaultsService::seedAllDefaultRolesForCompany((int) $company->id, true);
+            \App\Services\MitraRoleDefaultsService::seedDefaultPositionsForCompany((int) $company->id);
 
             return [$company, $adminUser];
         });

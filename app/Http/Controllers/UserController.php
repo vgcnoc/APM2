@@ -92,7 +92,7 @@ class UserController extends Controller
 
         // Fetch roles from Spatie with fallback presets
         $spatieRoles = \App\Models\Role::forCurrentCompany()->orderBy('name')->pluck('name')->toArray();
-        $presetRoles = ['admin', 'hrd & finance', 'hrd', 'finance', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'teknisi tim serbu', 'maintenance', 'maintenance-1', 'infrastruktur', 'cs', 'admin cs', 'staff administrasi', 'sales', 'kolektor', 'kolektor & sales', 'affiliate', 'marketing', 'gudang', 'reseller', 'customer'];
+        $presetRoles = ['admin', 'hrd & finance', 'hrd', 'finance', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'teknisi tim serbu', 'maintenance', 'maintenance-1', 'infrastruktur', 'cs', 'admin cs', 'staff administrasi', 'sales', 'collector', 'kolektor', 'kolektor & sales', 'affiliate', 'marketing', 'gudang', 'reseller', 'customer'];
         $allRoles = array_values(array_unique(array_merge($spatieRoles, $presetRoles)));
         sort($allRoles);
 

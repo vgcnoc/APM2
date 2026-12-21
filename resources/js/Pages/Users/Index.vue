@@ -626,11 +626,15 @@ const getRoleBadgeClass = (role) => {
         case 'cs':
         case 'customer care':
         case 'admin cs':
+        case 'admin/cs':
+        case 'admin / cs':
             return 'bg-pink-50 text-pink-700 border-pink-200';
         case 'sales':
+        case 'collector':
         case 'kolektor & sales':
         case 'kolektor':
             return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        case 'finance':
         case 'hrd':
         case 'hrd & finance':
         case 'staff administrasi':
@@ -674,6 +678,25 @@ const resetAllFilters = () => {
     router.get('/users', {}, { preserveState: true, replace: true });
 };
 
+const mapPositionToRoleName = (position) => {
+    const p = String(position || '').trim().toLowerCase();
+    if (!p) return 'cs';
+    if ((p.includes('admin') && (p.includes('cs') || p.includes('customer'))) || p === 'admin/cs' || p === 'admin / cs') return 'admin cs';
+    if (p.includes('collector') || p.includes('kolektor')) return 'collector';
+    if (p.includes('teknisi') || p.includes('tim serbu') || p.includes('infrastruktur')) return 'teknisi';
+    if (p.includes('maintenance')) return 'maintenance';
+    if (p.includes('hrd') && (p.includes('finance') || p.includes('keuangan'))) return 'hrd & finance';
+    if (p.includes('finance') || p.includes('keuangan') || p.includes('kasir')) return 'finance';
+    if (p.includes('hrd')) return 'hrd';
+    if (p.includes('noc')) return 'noc';
+    if (p.includes('sales') || p.includes('marketing')) return 'sales';
+    if (p.includes('manajer') || p.includes('manager')) return 'manager';
+    if (p.includes('customer care') || p === 'cs') return 'cs';
+    if (p.includes('staff administrasi') || p.includes('administrasi')) return 'staff administrasi';
+    if (p.includes('super admin') || p === 'admin') return 'admin';
+    return p;
+};
+
 const onEmployeeSelect = () => {
     if (!selectedEmployeeId.value) return;
     const emp = (props.employees || []).find(e => e.id === Number(selectedEmployeeId.value));
@@ -681,8 +704,16 @@ const onEmployeeSelect = () => {
         form.name = emp.name;
         if (emp.email) form.email = emp.email;
         if (emp.position) {
-            const pos = emp.position.toLowerCase();
-            form.role = (props.roles || []).includes(pos) ? pos : (pos.includes('teknisi') ? 'teknisi' : 'admin');
+            const availableRoles = (props.roles || []).map(r => String(r).toLowerCase());
+            const mapped = mapPositionToRoleName(emp.position);
+            const exact = String(emp.position).trim().toLowerCase();
+            if (availableRoles.includes(mapped)) {
+                form.role = mapped;
+            } else if (availableRoles.includes(exact)) {
+                form.role = exact;
+            } else {
+                form.role = mapped;
+            }
         }
         if (emp.area_id) form.area_id = emp.area_id;
     }

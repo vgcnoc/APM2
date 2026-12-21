@@ -267,12 +267,29 @@ class MitraRoleDefaultsTest extends TestCase
             $this->assertFalse($adminRole->hasPermissionTo($holdingPerm));
         }
 
-        // Role karyawan default langsung tersedia & berisi izin (bukan kosong!)
-        foreach (['teknisi', 'cs', 'finance', 'sales', 'noc', 'hrd', 'manager', 'gudang'] as $empRole) {
+        // 5 divisi/jabatan standar & role default langsung terbuat untuk Mitra baru
+        foreach (['Admin / CS', 'Collector', 'Teknisi', 'NOC', 'Finance'] as $corePos) {
+            $this->assertTrue(
+                Position::withoutGlobalScopes()->where('company_id', $mitra->id)->where('name', $corePos)->exists(),
+                "Jabatan standar '{$corePos}' harus langsung terbuat untuk Mitra baru"
+            );
+        }
+        foreach (['admin cs', 'collector', 'teknisi', 'noc', 'finance', 'cs', 'sales', 'hrd', 'manager', 'gudang'] as $empRole) {
             $r = Role::where('company_id', $mitra->id)->where('name', $empRole)->first();
             $this->assertNotNull($r, "Role {$empRole} harus langsung terbuat untuk Mitra baru");
             $this->assertGreaterThan(0, $r->permissions()->count(), "Role {$empRole} harus sudah memiliki izin default");
         }
+
+        // Pastikan NOC juga bisa absen & lihat slip gaji sendiri, dan Collector punya izin tagihan
+        $mitraNoc = Role::where('company_id', $mitra->id)->where('name', 'noc')->firstOrFail();
+        $this->assertTrue($mitraNoc->hasPermissionTo('menu_attendances'));
+        $this->assertTrue($mitraNoc->hasPermissionTo('payroll_view_own'));
+
+        $mitraCollector = Role::where('company_id', $mitra->id)->where('name', 'collector')->firstOrFail();
+        $this->assertTrue($mitraCollector->hasPermissionTo('customer_billing_collect'));
+        $this->assertTrue($mitraCollector->hasPermissionTo('customer_billing_promise'));
+        $this->assertTrue($mitraCollector->hasPermissionTo('invoices_pay'));
+        $this->assertFalse($mitraCollector->hasPermissionTo('invoices_delete'));
 
         // Role teknisi mitra menyalin Holding teknisi tetapi membuang menu_data_migration
         $mitraTeknisi = Role::where('company_id', $mitra->id)->where('name', 'teknisi')->firstOrFail();
@@ -300,6 +317,41 @@ class MitraRoleDefaultsTest extends TestCase
         $this->assertTrue($budiUser->hasRole('teknisi'));
         $this->assertTrue($budiUser->hasPermissionTo('menu_customers_survey'));
         $this->assertFalse($budiUser->hasPermissionTo('menu_data_migration'));
+
+        // Uji Position "Admin / CS" -> role 'admin cs' (bukan 'admin'!)
+        $csRes = $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post('/employees', [
+                'name' => 'Rina Admin CS',
+                'position' => 'Admin / CS',
+                'email' => 'rina@mitralama.test',
+                'phone' => '08123456701',
+            ]);
+        $csRes->assertRedirect();
+        $csRes->assertSessionHasNoErrors();
+
+        $rina = User::where('email', 'rina@mitralama.test')->firstOrFail();
+        $this->assertTrue($rina->hasRole('admin cs'));
+        $this->assertFalse($rina->hasRole('admin'));
+        $this->assertTrue($rina->hasPermissionTo('customers_activation_activate'));
+
+        // Uji Position "Collector" -> role 'collector' lengkap dengan hak terima setoran
+        $colRes = $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post('/employees', [
+                'name' => 'Dedi Collector',
+                'position' => 'Collector',
+                'email' => 'dedi@mitralama.test',
+                'phone' => '08123456702',
+            ]);
+        $colRes->assertRedirect();
+        $colRes->assertSessionHasNoErrors();
+
+        $dedi = User::where('email', 'dedi@mitralama.test')->firstOrFail();
+        $this->assertTrue($dedi->hasRole('collector'));
+        $this->assertTrue($dedi->hasPermissionTo('customer_billing_collect'));
+        $this->assertTrue($dedi->hasPermissionTo('invoices_pay'));
+        $this->assertFalse($dedi->hasPermissionTo('menu_users'));
 
         // Uji UserController::store() dengan role gabungan "hrd & finance"
         $userRes = $this->actingAs($this->mitraAdmin)
@@ -356,5 +408,17 @@ class MitraRoleDefaultsTest extends TestCase
         $this->assertNotNull(Role::where('company_id', $this->existingMitra->id)->where('name', 'noc')->first());
         $freshCs = $customCs->fresh('permissions');
         $this->assertSame(['menu_dashboard'], $freshCs->permissions->pluck('name')->all());
+        // Uji PositionController::index() auto-seed 5 jabatan inti jika perusahaan masih kosong jabatan
+        $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->get('/positions')
+            ->assertStatus(200);
+        foreach (['Admin / CS', 'Collector', 'Teknisi', 'NOC', 'Finance'] as $corePos) {
+            $this->assertSame(
+                1,
+                Position::withoutGlobalScopes()->where('company_id', $this->existingMitra->id)->where('name', $corePos)->count(),
+                "Position '{$corePos}' harus ada tepat 1 tanpa duplikat"
+            );
+        }
     }
 }

@@ -1301,6 +1301,8 @@ class PermissionRegistry
                 'menu_chronic_monitoring', 'chronic_monitoring_card_stats', 'chronic_monitoring_tab_customers', 'chronic_monitoring_tab_paths', 'chronic_monitoring_tab_visits', 'chronic_monitoring_filter', 'chronic_socialization_manage', 'chronic_socialization_report', 'chronic_socialization_delete', 'chronic_monitoring_schedule_maintenance', 'chronic_monitoring_whatsapp', 'chronic_monitoring_export', 'chronic_monitoring_view_all',
                 'menu_vouchers_free', 'voucher_free_card_stats', 'voucher_free_tab_generated', 'voucher_free_tab_customers', 'vouchers_free_create', 'vouchers_free_print', 'vouchers_free_delete', 'vouchers_free_toggle', 'vouchers_free_sync_customer', 'voucher_free_filter_connection', 'voucher_free_color_indicator',
                 'menu_profit_sharing', 'profit_sharing_manage',
+                'menu_attendances', 'attendance_tab_reguler', 'attendances_view_own', 'menu_attendance_reports', 'attendance_report_btn_print', 'attendance_report_btn_export',
+                'menu_payroll', 'payroll_view_own', 'payroll_btn_print_slip',
             ],
             'teknisi' => [
                 'menu_dashboard', 'dashboard_card_realtime', 'dashboard_card_stats', 'dashboard_card_tickets', 'dashboard_card_infra', 'dashboard_filter_area', 'dashboard_btn_refresh',
@@ -1702,14 +1704,50 @@ class PermissionRegistry
         $presets['marcom'] = $presets['marketing'];
         $presets['komunikasi'] = $presets['marketing'];
         $presets['kolektor'] = array_values(array_unique(array_merge($presets['sales'], [
+            'dashboard_card_revenue',
             'menu_customer_billing',
+            'customer_billing_card_summary',
+            'customer_billing_filter',
             'customer_billing_collect',
             'customer_billing_promise',
             'customer_billing_btn_print',
+            'customer_billing_view_area',
             'customer_billing_view_own',
+            'menu_invoices',
+            'invoices_tab_all',
+            'invoices_tab_unpaid',
+            'invoices_tab_paid',
+            'invoices_tab_isolated',
+            'invoices_filter_search',
+            'invoices_filter_status',
+            'invoices_filter_period',
+            'invoices_filter_area',
+            'invoices_pay',
+            'invoices_promise',
+            'invoices_print',
+            'invoices_btn_whatsapp',
+            'invoices_view_area',
+            'menu_monitoring_pelanggan',
+            'monitoring_pelanggan_card_stats',
+            'monitoring_pelanggan_tab_menunggak',
+            'monitoring_pelanggan_tab_janji_bayar',
+            'monitoring_pelanggan_tab_stop_sementara',
+            'monitoring_pelanggan_filter',
+            'monitoring_pelanggan_btn_whatsapp',
+            'monitoring_pelanggan_view_area',
+            'menu_customers_isolir',
+            'customers_card_summary',
+            'customers_card_billing_status',
+            'customers_tab_profile',
+            'customers_tab_invoices',
+            'customers_filter_search',
+            'customers_filter_area',
+            'customers_filter_status',
             'menu_reseller_billing',
             'resellers_billing_collect',
         ])));
+        $presets['collector'] = $presets['kolektor'];
+        $presets['Collector'] = $presets['kolektor'];
         $presets['kolektor & sales'] = $presets['kolektor'];
         $presets['customer care'] = $presets['cs'];
         $presets['admin customer care'] = $presets['admin cs'];

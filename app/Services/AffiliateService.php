@@ -179,7 +179,7 @@ class AffiliateService
         $userRole = strtolower(trim((string) $user->role));
         $internalStaffRoles = [
             'admin', 'super admin', 'superadmin', 'super-admin',
-            'cs', 'admin cs', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'maintenance', 'dispatcher', 'finance', 'hrd',
+            'cs', 'admin cs', 'admin/cs', 'admin / cs', 'manager', 'noc', 'kepala teknisi', 'teknisi', 'teknisi-2', 'maintenance', 'dispatcher', 'finance', 'hrd', 'collector', 'kolektor', 'kolektor & sales',
         ];
         $isInternalStaff = in_array($userRole, $internalStaffRoles, true)
             || (method_exists($user, 'hasRole') && $user->hasRole('admin'));
@@ -350,7 +350,7 @@ class AffiliateService
         }
 
         // Role internal operasional / kantor
-        $internalRoles = ['admin', 'teknisi', 'teknisi-2', 'noc', 'cs', 'admin cs', 'dispatcher', 'auditor', 'aktivator', 'staff', 'karyawan', 'superadmin', 'maintenance', 'kepala teknisi', 'manager', 'finance', 'hrd'];
+        $internalRoles = ['admin', 'teknisi', 'teknisi-2', 'noc', 'cs', 'admin cs', 'admin/cs', 'admin / cs', 'dispatcher', 'auditor', 'aktivator', 'staff', 'karyawan', 'superadmin', 'maintenance', 'kepala teknisi', 'manager', 'finance', 'hrd', 'collector', 'kolektor', 'kolektor & sales'];
         if (in_array($role, $internalRoles, true) || $user->hasAnyRole($internalRoles)) {
             return true;
         }
