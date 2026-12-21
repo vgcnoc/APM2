@@ -660,4 +660,107 @@ class MitraRoleDefaultsTest extends TestCase
         $this->assertNull(Role::where('company_id', $this->existingMitra->id)->where('name', 'maintenance-1')->first());
         $this->assertNotNull(Role::where('company_id', $this->existingMitra->id)->where('name', 'kepala operasional')->first());
     }
+
+    public function test_owner_mitra_account_is_locked_from_all_mitra_users_and_editable_only_by_holding_super_admin(): void
+    {
+        MitraRoleDefaultsService::seedAllDefaultRolesForCompany($this->existingMitra->id, false);
+        $ownerRole = Role::where('company_id', $this->existingMitra->id)->where('name', 'owner mitra')->firstOrFail();
+
+        $ownerUser = User::create([
+            'company_id' => $this->existingMitra->id,
+            'name' => 'Owner Mitra Locked',
+            'email' => 'owner.locked@mitralama.test',
+            'password' => bcrypt('secret123'),
+            'role' => 'owner mitra',
+            'is_active' => true,
+        ]);
+        $ownerUser->assignRole($ownerRole);
+
+        // 1. Admin Mitra biasa diblokir 403 saat edit/toggle/toggle-duty/hapus Owner Mitra
+        $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post("/users/{$ownerUser->id}/update", [
+                'name' => 'Diubah Admin',
+                'email' => 'owner.locked@mitralama.test',
+                'role' => 'admin',
+                'is_active' => true,
+            ])->assertStatus(403);
+        $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post("/users/{$ownerUser->id}/toggle")
+            ->assertStatus(403);
+        $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post("/users/{$ownerUser->id}/toggle-duty")
+            ->assertStatus(403);
+        $this->actingAs($this->mitraAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post("/users/{$ownerUser->id}/delete")
+            ->assertStatus(403);
+
+        // 2. Owner Mitra sendiri juga terkunci tidak bisa edit/toggle/hapus akun Owner Mitra maupun membuat Owner Mitra baru
+        $ownerIndexRes = $this->actingAs($ownerUser)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->get('/users');
+        $ownerIndexRes->assertStatus(200);
+        $ownerIndexProps = $ownerIndexRes->original->getData()['page']['props'] ?? [];
+        $this->assertFalse($ownerIndexProps['isHoldingSuperAdmin'] ?? true);
+        $this->assertNotContains('owner mitra', $ownerIndexProps['roles'] ?? []);
+        $ownerRow = collect($ownerIndexProps['users']['data'] ?? [])->firstWhere('id', $ownerUser->id);
+        $this->assertNotNull($ownerRow);
+        $this->assertFalse((bool) ($ownerRow['can_manage'] ?? true));
+
+        $this->actingAs($ownerUser)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post("/users/{$ownerUser->id}/update", [
+                'name' => 'Diubah Owner Sendiri',
+                'email' => 'owner.locked@mitralama.test',
+                'role' => 'owner mitra',
+                'is_active' => true,
+            ])->assertStatus(403);
+        $this->actingAs($ownerUser)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post("/users/{$ownerUser->id}/toggle-duty")
+            ->assertStatus(403);
+        $this->actingAs($ownerUser)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post('/users', [
+                'name' => 'Owner Kloningan',
+                'email' => 'owner2@mitralama.test',
+                'password' => 'secret123',
+                'role' => 'owner mitra',
+                'is_active' => true,
+            ])->assertStatus(403);
+
+        // 3. Owner Mitra tetap bisa mengelola staf biasa (misal edit Admin Mitra biasa)
+        $this->actingAs($ownerUser)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post("/users/{$this->mitraAdmin->id}/update", [
+                'name' => 'Admin Mitra Updated By Owner',
+                'email' => $this->mitraAdmin->email,
+                'role' => 'admin',
+                'is_active' => true,
+            ])->assertRedirect('/users');
+
+        // 4. Super Admin Holding Pusat tetap bisa melihat can_manage=true dan mengedit akun Owner Mitra
+        $superIndexRes = $this->actingAs($this->superAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->get('/users');
+        $superIndexRes->assertStatus(200);
+        $superIndexProps = $superIndexRes->original->getData()['page']['props'] ?? [];
+        $this->assertTrue($superIndexProps['isHoldingSuperAdmin'] ?? false);
+        $this->assertContains('owner mitra', $superIndexProps['roles'] ?? []);
+        $ownerRowForSuper = collect($superIndexProps['users']['data'] ?? [])->firstWhere('id', $ownerUser->id);
+        $this->assertTrue((bool) ($ownerRowForSuper['can_manage'] ?? false));
+
+        $this->actingAs($this->superAdmin)
+            ->withSession(['active_company_id' => $this->existingMitra->id])
+            ->post("/users/{$ownerUser->id}/update", [
+                'name' => 'Owner Mitra Updated By Pusat',
+                'email' => 'owner.locked@mitralama.test',
+                'role' => 'owner mitra',
+                'is_active' => true,
+            ])->assertRedirect('/users');
+        $this->assertSame('Owner Mitra Updated By Pusat', $ownerUser->fresh()->name);
+    }
 }

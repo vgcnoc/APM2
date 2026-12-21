@@ -91,6 +91,8 @@ class UserController extends Controller
         ];
 
         // Fetch roles isolated by Holding vs Mitra
+        $actor = auth()->user();
+        $actorIsHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
         $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
         $activeCompany = \App\Models\Company::find($activeCompanyId);
         $isMitra = $activeCompanyId > 1 || ($activeCompany && !$activeCompany->is_holding);
@@ -114,12 +116,7 @@ class UserController extends Controller
                 $spatieRoles,
                 $existingUserRoles
             )));
-            $actor = auth()->user();
-            $canAssignOwnerMitra = $actor && (
-                (method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin())
-                || (method_exists($actor, 'isOwnerMitra') && $actor->isOwnerMitra())
-            );
-            if (!$canAssignOwnerMitra) {
+            if (!$actorIsHoldingSuperAdmin) {
                 $allRoles = array_values(array_filter(
                     $allRoles,
                     fn ($r) => strtolower(trim((string) $r)) !== \App\Services\MitraRoleDefaultsService::OWNER_MITRA_ROLE
@@ -144,7 +141,7 @@ class UserController extends Controller
         $empByName = $employees->filter(fn($e) => !empty($e->name))
             ->keyBy(fn($e) => mb_strtolower(trim((string) $e->name)));
 
-        $users->getCollection()->transform(function (User $u) use ($empByEmail, $empByName) {
+        $users->getCollection()->transform(function (User $u) use ($empByEmail, $empByName, $actorIsHoldingSuperAdmin) {
             $eKey = mb_strtolower(trim((string) $u->email));
             $nKey = mb_strtolower(trim((string) $u->name));
             $linkedEmp = ($eKey && isset($empByEmail[$eKey]))
@@ -154,6 +151,9 @@ class UserController extends Controller
             $u->employee_id = $linkedEmp?->id;
             $u->employee_position = $linkedEmp?->position;
             $u->employee_iak = $linkedEmp?->iak_number;
+            $isTargetOwnerMitra = method_exists($u, 'isOwnerMitra') && $u->isOwnerMitra();
+            $u->is_owner_mitra = $isTargetOwnerMitra;
+            $u->can_manage = $actorIsHoldingSuperAdmin || (!$isTargetOwnerMitra && (int) $u->id !== 1);
             if (empty($u->phone) && !empty($linkedEmp?->phone)) {
                 $u->phone = $linkedEmp->phone;
             }
@@ -170,6 +170,7 @@ class UserController extends Controller
             'roles' => $allRoles,
             'employees' => $employees,
             'filters' => $request->only(['search', 'role', 'status', 'area_id', 'type']),
+            'isHoldingSuperAdmin' => $actorIsHoldingSuperAdmin,
         ]);
     }
 
@@ -216,12 +217,9 @@ class UserController extends Controller
         $validated['role'] = strtolower(trim($validated['role']));
         $actor = auth()->user();
         $actorIsAdmin = $actor && ($actor->isAdmin() || (method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin()));
-        $actorCanManageOwnerMitra = $actor && (
-            (method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin())
-            || (method_exists($actor, 'isOwnerMitra') && $actor->isOwnerMitra())
-        );
-        if ($validated['role'] === \App\Services\MitraRoleDefaultsService::OWNER_MITRA_ROLE && !$actorCanManageOwnerMitra) {
-            abort(403, 'Hanya Super Admin Holding Pusat atau Owner / Full Mitra yang diizinkan membuat akun Owner Mitra.');
+        $actorIsHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
+        if ($validated['role'] === \App\Services\MitraRoleDefaultsService::OWNER_MITRA_ROLE && !$actorIsHoldingSuperAdmin) {
+            abort(403, 'Hanya Super Admin Holding Pusat yang diizinkan membuat akun Owner / Full Mitra.');
         }
         if (!$actorIsAdmin && in_array($validated['role'], ['admin', 'owner mitra', 'superadmin', 'super admin', 'super-admin'], true)) {
             abort(403, 'Hanya Administrator yang diizinkan membuat akun dengan role Administrator.');
@@ -370,17 +368,16 @@ class UserController extends Controller
         $actor = auth()->user();
         $actorIsAdmin = $actor && ($actor->isAdmin() || (method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin()));
         $actorIsHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
-        $actorCanManageOwnerMitra = $actorIsHoldingSuperAdmin || ($actor && method_exists($actor, 'isOwnerMitra') && $actor->isOwnerMitra());
 
         // Cegah non-Super Admin mengubah akun Super Admin utama (termasuk password & email)
         if ($user->id === 1 && !$actorIsHoldingSuperAdmin) {
             abort(403, 'Akun Super Admin utama hanya dapat diubah oleh Super Admin Holding.');
         }
 
-        // Cegah Admin Mitra biasa mengubah/menetapkan akun Owner / Full Mitra
+        // Kunci akun Owner / Full Mitra agar hanya Super Admin Holding Pusat yang dapat mengedit atau menetapkan role Owner Mitra
         $targetIsOwnerMitra = method_exists($user, 'isOwnerMitra') && $user->isOwnerMitra();
-        if (($targetIsOwnerMitra || $validated['role'] === \App\Services\MitraRoleDefaultsService::OWNER_MITRA_ROLE) && !$actorCanManageOwnerMitra) {
-            abort(403, 'Hanya Super Admin Holding Pusat atau Owner / Full Mitra yang diizinkan mengelola akun Owner Mitra.');
+        if (($targetIsOwnerMitra || $validated['role'] === \App\Services\MitraRoleDefaultsService::OWNER_MITRA_ROLE) && !$actorIsHoldingSuperAdmin) {
+            abort(403, 'Akun Owner / Full Mitra terkunci dan hanya dapat diubah oleh Super Admin Holding Pusat.');
         }
 
         // Cegah non-admin mempromosikan diri sendiri/user lain menjadi Administrator atau mengubah akun Admin
@@ -472,13 +469,10 @@ class UserController extends Controller
 
         $actor = auth()->user();
         $actorIsAdmin = $actor && ($actor->isAdmin() || (method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin()));
-        $actorCanManageOwnerMitra = $actor && (
-            (method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin())
-            || (method_exists($actor, 'isOwnerMitra') && $actor->isOwnerMitra())
-        );
+        $actorIsHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
         $targetIsOwnerMitra = method_exists($user, 'isOwnerMitra') && $user->isOwnerMitra();
-        if ($targetIsOwnerMitra && !$actorCanManageOwnerMitra) {
-            abort(403, 'Hanya Super Admin Holding Pusat atau Owner / Full Mitra yang diizinkan menghapus akun Owner Mitra.');
+        if ($targetIsOwnerMitra && !$actorIsHoldingSuperAdmin) {
+            abort(403, 'Akun Owner / Full Mitra terkunci dan hanya dapat diubah statusnya oleh Super Admin Holding Pusat.');
         }
         $targetIsAdmin = in_array(strtolower(trim((string) $user->role)), ['admin', 'owner mitra', 'superadmin', 'super admin', 'super-admin'], true)
             || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'owner mitra', 'super admin', 'superadmin', 'super-admin']));
@@ -511,6 +505,14 @@ class UserController extends Controller
     public function toggleUserDuty($id): RedirectResponse
     {
         $user = $id instanceof User ? $id : User::forCurrentCompany()->findOrFail($id);
+
+        $actor = auth()->user();
+        $actorIsHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
+        $targetIsOwnerMitra = method_exists($user, 'isOwnerMitra') && $user->isOwnerMitra();
+        if (($targetIsOwnerMitra || (int) $user->id === 1) && !$actorIsHoldingSuperAdmin) {
+            abort(403, 'Akun Owner / Full Mitra terkunci dan hanya dapat dikelola oleh Super Admin Holding Pusat.');
+        }
+
         $user->is_on_duty = !$user->is_on_duty;
         $user->save();
 
@@ -527,13 +529,10 @@ class UserController extends Controller
 
         $actor = auth()->user();
         $actorIsAdmin = $actor && ($actor->isAdmin() || (method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin()));
-        $actorCanManageOwnerMitra = $actor && (
-            (method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin())
-            || (method_exists($actor, 'isOwnerMitra') && $actor->isOwnerMitra())
-        );
+        $actorIsHoldingSuperAdmin = $actor && method_exists($actor, 'isSuperAdmin') && $actor->isSuperAdmin();
         $targetIsOwnerMitra = method_exists($user, 'isOwnerMitra') && $user->isOwnerMitra();
-        if ($targetIsOwnerMitra && !$actorCanManageOwnerMitra) {
-            abort(403, 'Hanya Super Admin Holding Pusat atau Owner / Full Mitra yang diizinkan menghapus akun Owner Mitra.');
+        if ($targetIsOwnerMitra && !$actorIsHoldingSuperAdmin) {
+            abort(403, 'Akun Owner / Full Mitra terkunci dan hanya dapat dihapus oleh Super Admin Holding Pusat.');
         }
         $targetIsAdmin = in_array(strtolower(trim((string) $user->role)), ['admin', 'owner mitra', 'superadmin', 'super admin', 'super-admin'], true)
             || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['admin', 'owner mitra', 'super admin', 'superadmin', 'super-admin']));

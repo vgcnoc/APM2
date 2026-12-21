@@ -246,20 +246,23 @@ class RoleController extends Controller
             'permissions' => 'array',
         ]);
 
-        if ($role->name === 'admin') {
-            if ($request->name !== 'admin') {
-                return redirect()->back()->with('error', 'Nama role Admin tidak dapat diubah.');
+        if (in_array(strtolower($role->name), ['admin', \App\Services\MitraRoleDefaultsService::OWNER_MITRA_ROLE], true)) {
+            $lockedName = strtolower($role->name);
+            if ($request->name !== $lockedName) {
+                return redirect()->back()->with('error', 'Nama role ' . ucwords($lockedName) . ' tidak dapat diubah.');
             }
             $allPerms = Permission::where('guard_name', 'web')->pluck('name')->toArray();
             if ($isMitra) {
                 $allPerms = $activeComp
-                    ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $allPerms)
-                    : array_values(array_diff($allPerms, self::$holdingOnlyPermissions));
+                    ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $allPerms, $lockedName)
+                    : ($lockedName === \App\Services\MitraRoleDefaultsService::OWNER_MITRA_ROLE
+                        ? array_values(array_diff($allPerms, \App\Services\MitraRoleDefaultsService::STRICT_HOLDING_ONLY_PERMISSIONS))
+                        : array_values(array_diff($allPerms, self::$holdingOnlyPermissions)));
             }
             $role->syncPermissions($allPerms);
             app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
             \Illuminate\Support\Facades\Cache::put('inertia_rbac_ver', time(), 86400);
-            return redirect()->back()->with('success', "Role Admin terkunci permanen dengan akses penuh.");
+            return redirect()->back()->with('success', 'Role ' . ucwords($lockedName) . ' terkunci permanen dengan akses penuh sesuai preset.');
         }
 
         $oldRoleName = strtolower(trim((string) $role->name));
@@ -312,9 +315,9 @@ class RoleController extends Controller
             return redirect()->back()->with('error', "Nama role tujuan tidak boleh sama persis dengan role sumber.");
         }
 
-        // Proteksi: Role Super Admin tidak boleh ditimpa
-        if (in_array($targetName, ['admin', 'super admin', 'superadmin'], true)) {
-            return redirect()->back()->with('error', "Role Super Admin tidak dapat ditimpa melalui duplikasi.");
+        // Proteksi: Role Super Admin & Owner Mitra tidak boleh ditimpa
+        if (in_array($targetName, ['admin', 'owner mitra', 'super admin', 'superadmin'], true)) {
+            return redirect()->back()->with('error', "Role Admin / Owner Mitra tidak dapat ditimpa melalui duplikasi.");
         }
 
         // Jika sumber adalah Admin/Super Admin, pastikan menduplikasi seluruh 704 izin
@@ -389,12 +392,14 @@ class RoleController extends Controller
         $isMitra = $cId > 1 || ($activeComp && !$activeComp->is_holding);
 
         $permissions = $presets[$presetKey];
-        if (in_array(strtolower($role->name), ['admin', 'super admin', 'superadmin'], true)) {
+        if (in_array(strtolower($role->name), ['admin', 'owner mitra', 'super admin', 'superadmin'], true)) {
             $allPerms = Permission::where('guard_name', 'web')->pluck('name')->toArray();
             if ($isMitra) {
                 $allPerms = $activeComp
-                    ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $allPerms)
-                    : array_values(array_diff($allPerms, self::$holdingOnlyPermissions));
+                    ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $allPerms, $role->name)
+                    : (strtolower($role->name) === \App\Services\MitraRoleDefaultsService::OWNER_MITRA_ROLE
+                        ? array_values(array_diff($allPerms, \App\Services\MitraRoleDefaultsService::STRICT_HOLDING_ONLY_PERMISSIONS))
+                        : array_values(array_diff($allPerms, self::$holdingOnlyPermissions)));
             }
             $role->syncPermissions($allPerms);
         } else {
@@ -454,8 +459,8 @@ class RoleController extends Controller
             }
         }
 
-        if (in_array(strtolower($role->name), ['admin', 'super admin', 'superadmin'], true)) {
-            return redirect()->back()->with('error', 'Role Admin / Super Admin tidak dapat dihapus demi keamanan sistem.');
+        if (in_array(strtolower($role->name), ['admin', 'owner mitra', 'super admin', 'superadmin'], true)) {
+            return redirect()->back()->with('error', 'Role Admin / Owner Mitra tidak dapat dihapus demi keamanan sistem.');
         }
 
         $usersInThisCompany = $role->users()->where(function ($uq) use ($cId) {

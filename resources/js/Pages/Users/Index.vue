@@ -213,9 +213,18 @@
 
                                 <!-- Role -->
                                 <td class="px-6 py-4">
-                                    <span :class="getRoleBadgeClass(user.role)" class="px-3 py-1 rounded-xl text-xs font-black uppercase border tracking-wider">
-                                        {{ user.role }}
-                                    </span>
+                                    <div class="inline-flex items-center gap-1.5 flex-wrap">
+                                        <span :class="getRoleBadgeClass(user.role)" class="px-3 py-1 rounded-xl text-xs font-black uppercase border tracking-wider">
+                                            {{ user.role }}
+                                        </span>
+                                        <span
+                                            v-if="isOwnerMitraUser(user)"
+                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200"
+                                            :title="isHoldingSuperAdmin ? 'Terkunci dari edit/hapus oleh seluruh akun Mitra (hanya dapat dikelola Super Admin Pusat)' : 'Akun terkunci oleh Holding Pusat'"
+                                        >
+                                            🔒 {{ isHoldingSuperAdmin ? 'Terkunci Mitra' : 'Terkunci' }}
+                                        </span>
+                                    </div>
                                 </td>
 
                                 <!-- Area -->
@@ -230,10 +239,16 @@
                                 <td class="px-6 py-4 text-center">
                                     <button 
                                         type="button"
+                                        :disabled="isLockedForActor(user)"
                                         @click="toggleUserDuty(user)"
-                                        :class="user.is_on_duty ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200'"
-                                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black border transition-all cursor-pointer shadow-2xs active:scale-95"
-                                        :title="user.is_on_duty ? 'Klik untuk set OFF DUTY' : 'Klik untuk set ON DUTY'"
+                                        :class="[
+                                            user.is_on_duty ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200',
+                                            isLockedForActor(user)
+                                                ? 'opacity-60 cursor-not-allowed'
+                                                : (user.is_on_duty ? 'hover:bg-emerald-100 cursor-pointer active:scale-95' : 'hover:bg-slate-200 cursor-pointer active:scale-95')
+                                        ]"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black border transition-all shadow-2xs"
+                                        :title="isLockedForActor(user) ? 'Akun Owner Mitra terkunci (hanya dapat dikelola Super Admin Pusat)' : (user.is_on_duty ? 'Klik untuk set OFF DUTY' : 'Klik untuk set ON DUTY')"
                                     >
                                         <span :class="user.is_on_duty ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'" class="w-1.5 h-1.5 rounded-full"></span>
                                         <span>{{ user.is_on_duty ? 'ON DUTY' : 'OFF DUTY' }}</span>
@@ -244,14 +259,14 @@
                                 <td class="px-6 py-4 text-center">
                                     <button 
                                         type="button"
-                                        :disabled="user.id === $page.props.auth?.user?.id || user.id === 1"
+                                        :disabled="user.id === $page.props.auth?.user?.id || user.id === 1 || isLockedForActor(user)"
                                         @click="toggleActive(user)" 
                                         :class="[
                                             user.is_active ? 'bg-blue-600' : 'bg-slate-200',
-                                            user.id === $page.props.auth?.user?.id || user.id === 1 ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer active:scale-95',
+                                            user.id === $page.props.auth?.user?.id || user.id === 1 || isLockedForActor(user) ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer active:scale-95',
                                             'relative inline-flex flex-shrink-0 h-6 w-11 border-2 border-transparent rounded-full transition-colors ease-in-out duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 shadow-2xs'
                                         ]"
-                                        :title="user.id === $page.props.auth?.user?.id || user.id === 1 ? 'Akun login/Superadmin tidak dapat dinonaktifkan' : (user.is_active ? 'Klik untuk nonaktifkan user' : 'Klik untuk aktifkan user')"
+                                        :title="isLockedForActor(user) ? 'Akun Owner Mitra terkunci (hanya dapat dikelola Super Admin Pusat)' : (user.id === $page.props.auth?.user?.id || user.id === 1 ? 'Akun login/Superadmin tidak dapat dinonaktifkan' : (user.is_active ? 'Klik untuk nonaktifkan user' : 'Klik untuk aktifkan user'))"
                                     >
                                         <span class="sr-only">Toggle Status</span>
                                         <span 
@@ -268,7 +283,16 @@
 
                                 <!-- Aksi -->
                                 <td class="px-6 py-4 text-center text-sm font-medium">
-                                    <div class="flex items-center justify-center gap-1">
+                                    <div v-if="isLockedForActor(user)" class="flex items-center justify-center">
+                                        <span
+                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-extrabold cursor-not-allowed select-none"
+                                            title="Akun Owner / Full Mitra terkunci. Hanya Super Admin Holding Pusat yang dapat mengedit atau menghapus akun ini."
+                                        >
+                                            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                                            <span>Terkunci</span>
+                                        </span>
+                                    </div>
+                                    <div v-else class="flex items-center justify-center gap-1">
                                         <!-- Pintasan Buat SK Mutasi (Khusus HRD & Finance) -->
                                         <Link
                                             v-if="user.employee_id && can('hr_mutations_create')"
@@ -608,7 +632,23 @@ const props = defineProps({
     roles: Array,
     employees: Array,
     filters: Object,
+    isHoldingSuperAdmin: {
+        type: Boolean,
+        default: false,
+    },
 });
+
+const isOwnerMitraUser = (user) => {
+    if (!user) return false;
+    if (user.is_owner_mitra === true) return true;
+    return String(user.role || '').trim().toLowerCase() === 'owner mitra';
+};
+
+const isLockedForActor = (user) => {
+    if (!user) return false;
+    if (user.can_manage === false) return true;
+    return (isOwnerMitraUser(user) || Number(user.id) === 1) && !props.isHoldingSuperAdmin;
+};
 
 const search = ref(props.filters?.search || '');
 const filterRole = ref(props.filters?.role || '');
@@ -634,6 +674,8 @@ const form = useForm({
 
 const getRoleBadgeClass = (role) => {
     switch ((role || '').toLowerCase()) {
+        case 'owner mitra':
+            return 'bg-violet-50 text-violet-800 border-violet-300';
         case 'admin':
         case 'super admin':
         case 'manager':
@@ -769,6 +811,7 @@ function openCreateModal() {
 }
 
 function openEditModal(user) {
+    if (isLockedForActor(user)) return;
     isEditing.value = true;
     showPassword.value = false;
     selectedEmployeeId.value = '';
@@ -829,6 +872,7 @@ function submit() {
 }
 
 function toggleActive(user) {
+    if (isLockedForActor(user)) return;
     router.post(`/users/${user.id}/toggle`, {}, {
         preserveScroll: true,
         onSuccess: () => {
@@ -859,6 +903,7 @@ function toggleActive(user) {
 }
 
 function toggleUserDuty(user) {
+    if (isLockedForActor(user)) return;
     router.post(`/users/${user.id}/toggle-duty`, {}, {
         preserveScroll: true,
         onSuccess: () => {
@@ -889,6 +934,7 @@ function toggleUserDuty(user) {
 }
 
 function deleteUser(user) {
+    if (isLockedForActor(user)) return;
     Swal.fire({
         title: 'Hapus User?',
         html: `Apakah Anda yakin ingin menghapus akun <strong>"${user.name}"</strong> (${user.email})?`,
