@@ -14,7 +14,14 @@ use Spatie\Permission\PermissionRegistrar;
 class MitraRoleDefaultsService
 {
     /**
-     * Daftar izin khusus Holding (Pusat) yang tidak boleh diberikan ke role Mitra operasional.
+     * Daftar izin khusus Holding (Pusat) yang tidak boleh diberikan ke role Mitra operasional secara mutlak.
+     */
+    public const STRICT_HOLDING_ONLY_PERMISSIONS = [
+        'menu_data_masking',
+    ];
+
+    /**
+     * Daftar izin historis khusus Holding (Data Migration tetap dapat diaktifkan jika modul data_migration aktif pada Mitra).
      */
     public const HOLDING_ONLY_PERMISSIONS = [
         'menu_data_migration',
@@ -114,6 +121,289 @@ class MitraRoleDefaultsService
     }
 
     /**
+     * Ambil record Company terbaru beserta pengaturan fiturnya (tanpa cache stale).
+     */
+    public static function resolveCompany(int $companyId): ?Company
+    {
+        if ($companyId <= 0) {
+            return null;
+        }
+        return Company::find($companyId);
+    }
+
+    /**
+     * Periksa apakah sebuah permission selaras dengan modul & saklar fitur (Preset Profil Operasional) perusahaan.
+     */
+    public static function isPermissionAllowedForCompany(?Company $company, string $permName): bool
+    {
+        if (!$company || $company->is_holding || (int) $company->id === 1) {
+            return true;
+        }
+
+        if (in_array($permName, self::STRICT_HOLDING_ONLY_PERMISSIONS, true)) {
+            return false;
+        }
+
+        // Data Migration Center
+        if ($permName === 'menu_data_migration' || str_starts_with($permName, 'data_migration_')) {
+            return $company->hasModule('data_migration');
+        }
+
+        // Dashboard Realtime & Card terkait modul/fitur
+        if ($permName === 'menu_dashboard_realtime' || $permName === 'dashboard_card_realtime' || str_starts_with($permName, 'dashboard_realtime_')) {
+            return $company->hasModule('dashboard_realtime');
+        }
+        if ($permName === 'dashboard_card_infra') {
+            return $company->hasModule('network') || $company->hasModule('network_data') || $company->hasModule('radar_tikor');
+        }
+        if ($permName === 'dashboard_card_tickets') {
+            return $company->hasModule('tickets') && $company->hasFeature('dashboard_tickets_enabled');
+        }
+        if ($permName === 'dashboard_card_revenue') {
+            return $company->hasModule('billing') && $company->hasFeature('dashboard_finance_enabled');
+        }
+
+        // Pelanggan & PSB
+        if (
+            $permName === 'menu_customers_survey'
+            || str_starts_with($permName, 'customers_survey_')
+            || $permName === 'menu_customers_installed'
+            || str_starts_with($permName, 'customers_installed_')
+            || $permName === 'customers_booking_request_survey'
+        ) {
+            return $company->hasModule('customers') && $company->hasFeature('psb_survey_required');
+        }
+        if (str_starts_with($permName, 'menu_customers_') || str_starts_with($permName, 'customers_')) {
+            return $company->hasModule('customers');
+        }
+        if (
+            $permName === 'menu_monitoring_pelanggan'
+            || str_starts_with($permName, 'monitoring_pelanggan_')
+            || $permName === 'menu_monitoring_area'
+            || str_starts_with($permName, 'monitoring_area_')
+        ) {
+            return $company->hasModule('customers') || $company->hasModule('billing');
+        }
+        if ($permName === 'menu_internet_packages' || str_starts_with($permName, 'internet_packages_')) {
+            return $company->hasModule('customers') || $company->hasModule('vouchers');
+        }
+
+        // Billing & Keuangan
+        if (
+            $permName === 'menu_invoices'
+            || str_starts_with($permName, 'invoices_')
+            || $permName === 'menu_customer_billing'
+            || str_starts_with($permName, 'customer_billing_')
+            || $permName === 'menu_customer_settlements'
+            || str_starts_with($permName, 'customer_settlements_')
+            || $permName === 'menu_project_invoices'
+            || str_starts_with($permName, 'project_invoices_')
+            || $permName === 'menu_financial_reports'
+            || str_starts_with($permName, 'financial_reports_')
+            || $permName === 'menu_profit_sharing'
+            || str_starts_with($permName, 'profit_sharing_')
+            || $permName === 'menu_settings_billing'
+            || $permName === 'menu_income_categories'
+            || str_starts_with($permName, 'income_categories_')
+            || $permName === 'menu_expense_categories'
+            || str_starts_with($permName, 'expense_categories_')
+        ) {
+            return $company->hasModule('billing');
+        }
+
+        // Tiket Operasional & Komplain
+        if ($permName === 'menu_cbp' || str_starts_with($permName, 'menu_cbp_') || str_starts_with($permName, 'cbp_')) {
+            return $company->hasModule('tickets') && $company->hasFeature('cbp_dismantle_enabled');
+        }
+        if (in_array($permName, ['pgk_btn_request_material', 'pgj_btn_request_material'], true)) {
+            return $company->hasModule('tickets') && $company->hasModule('materials');
+        }
+        if ($permName === 'menu_network_maintenance' || str_starts_with($permName, 'network_maintenance_')) {
+            return $company->hasModule('tickets') || $company->hasModule('network') || $company->hasModule('network_data');
+        }
+        if (
+            $permName === 'menu_pgk' || str_starts_with($permName, 'menu_pgk_') || str_starts_with($permName, 'pgk_')
+            || $permName === 'menu_pgj' || str_starts_with($permName, 'menu_pgj_') || str_starts_with($permName, 'pgj_')
+            || $permName === 'menu_pgs' || str_starts_with($permName, 'menu_pgs_') || str_starts_with($permName, 'pgs_')
+            || $permName === 'menu_monitoring_teknisi' || str_starts_with($permName, 'monitoring_teknisi_')
+            || $permName === 'menu_operational_progress' || str_starts_with($permName, 'operational_progress_')
+            || $permName === 'menu_chronic_monitoring' || str_starts_with($permName, 'chronic_monitoring_')
+            || str_starts_with($permName, 'chronic_socialization_')
+        ) {
+            return $company->hasModule('tickets');
+        }
+
+        // Jaringan, OSP/FTTH & MikroTik/RADIUS
+        if ($permName === 'menu_network_radar') {
+            return $company->hasModule('radar_tikor') || $company->hasModule('network');
+        }
+        if (
+            $permName === 'menu_network_map'
+            || str_starts_with($permName, 'network_map_')
+            || $permName === 'menu_network_topology'
+            || $permName === 'menu_infrastructure_work_orders'
+            || $permName === 'menu_rollout_progress'
+            || str_starts_with($permName, 'infra_wo_')
+            || str_starts_with($permName, 'infrastructure_work_orders_')
+        ) {
+            return $company->hasModule('network');
+        }
+        if (
+            $permName === 'menu_network_olt' || str_starts_with($permName, 'network_olt_')
+            || $permName === 'menu_network_odc' || str_starts_with($permName, 'network_odc_')
+            || $permName === 'menu_network_odp' || str_starts_with($permName, 'network_odp_')
+            || $permName === 'menu_network_ont' || str_starts_with($permName, 'network_ont_')
+            || $permName === 'menu_network_find_onu'
+            || $permName === 'menu_network_capacity' || str_starts_with($permName, 'network_capacity_')
+            || $permName === 'menu_network_data' || $permName === 'menu_network_data_terminated' || str_starts_with($permName, 'network_data_')
+            || $permName === 'menu_ftth' || str_starts_with($permName, 'ftth_')
+        ) {
+            return $company->hasModule('network') || $company->hasModule('network_data') || $company->hasModule('radar_tikor');
+        }
+        if ($permName === 'menu_routers' || str_starts_with($permName, 'routers_') || str_starts_with($permName, 'menu_radius_') || str_starts_with($permName, 'radius_')) {
+            return $company->hasModule('network')
+                || $company->hasModule('customers')
+                || $company->hasModule('vouchers')
+                || $company->hasModule('network_data')
+                || $company->hasModule('dashboard_realtime');
+        }
+
+        // Gudang & Material
+        if (
+            $permName === 'menu_materials' || str_starts_with($permName, 'materials_')
+            || $permName === 'menu_warehouse_stocks' || str_starts_with($permName, 'warehouse_stocks_')
+            || $permName === 'menu_products' || str_starts_with($permName, 'products_')
+            || $permName === 'menu_purchase_orders' || str_starts_with($permName, 'purchase_orders_')
+            || $permName === 'menu_material_transactions' || str_starts_with($permName, 'material_transactions_')
+            || $permName === 'menu_material_handovers' || str_starts_with($permName, 'material_handover_')
+            || $permName === 'menu_material_mutations' || str_starts_with($permName, 'material_mutations_')
+        ) {
+            return $company->hasModule('materials');
+        }
+
+        // Presensi & GPS
+        if ($permName === 'attendance_tab_best' || str_starts_with($permName, 'attendance_best_') || str_starts_with($permName, 'attendances_best_')) {
+            return $company->hasModule('attendance') && $company->hasModule('best_attendance');
+        }
+        if (
+            $permName === 'menu_attendances'
+            || str_starts_with($permName, 'attendance_')
+            || str_starts_with($permName, 'attendances_')
+            || $permName === 'menu_attendance_reports'
+            || $permName === 'menu_attendance_leaves'
+            || $permName === 'menu_employee_locations'
+            || str_starts_with($permName, 'employee_locations_')
+            || $permName === 'menu_shifts'
+            || str_starts_with($permName, 'shifts_')
+            || $permName === 'menu_work_schedules'
+            || str_starts_with($permName, 'work_schedules_')
+            || $permName === 'menu_settings_attendance'
+        ) {
+            return $company->hasModule('attendance');
+        }
+
+        // Payroll, Insentif, Target Market, Master Fee
+        if ($permName === 'menu_target_market' || str_starts_with($permName, 'target_market_') || $permName === 'payroll_tab_target') {
+            return $company->hasModule('payroll') && $company->hasModule('target_market');
+        }
+        if (in_array($permName, ['menu_master_fees', 'payroll_tab_master_fees', 'master_fees_manage'], true)) {
+            return $company->hasModule('payroll')
+                || $company->hasFeature('fee_booking_enabled')
+                || $company->hasFeature('fee_survey_enabled')
+                || $company->hasFeature('fee_installation_enabled');
+        }
+        if (
+            $permName === 'menu_payroll'
+            || str_starts_with($permName, 'payroll_')
+            || $permName === 'menu_incentives_deductions'
+            || str_starts_with($permName, 'incentives_')
+            || $permName === 'menu_payroll_categories'
+            || $permName === 'menu_settings_payroll'
+        ) {
+            return $company->hasModule('payroll');
+        }
+
+        // Voucher & Reseller
+        if ($permName === 'menu_vouchers' || str_starts_with($permName, 'menu_vouchers_') || str_starts_with($permName, 'vouchers_') || str_starts_with($permName, 'voucher_')) {
+            return $company->hasModule('vouchers');
+        }
+        if (
+            $permName === 'menu_resellers'
+            || str_starts_with($permName, 'menu_reseller_')
+            || str_starts_with($permName, 'resellers_')
+            || str_starts_with($permName, 'reseller_')
+            || $permName === 'menu_settings_resellers'
+        ) {
+            return $company->hasModule('resellers');
+        }
+
+        // Marketing & Afiliasi
+        if ($permName === 'menu_marketing_affiliates' || str_starts_with($permName, 'menu_affiliate_') || str_starts_with($permName, 'affiliate_') || str_starts_with($permName, 'marketing_affiliates_')) {
+            return $company->hasModule('affiliates');
+        }
+
+        // WhatsApp Blast
+        if ($permName === 'menu_whatsapp_blast' || str_starts_with($permName, 'whatsapp_')) {
+            return $company->hasModule('customers') || $company->hasModule('billing') || $company->hasModule('tickets') || $company->hasModule('vouchers');
+        }
+
+        return true;
+    }
+
+    /**
+     * Saring daftar permission sesuai modul & preset fitur perusahaan target.
+     */
+    public static function filterPermissionsForCompany(?Company $company, array $perms): array
+    {
+        $perms = array_values(array_unique(array_filter(array_map('strval', $perms))));
+        if (!$company || $company->is_holding || (int) $company->id === 1) {
+            return $perms;
+        }
+
+        return array_values(array_filter(
+            $perms,
+            fn (string $permName) => self::isPermissionAllowedForCompany($company, $permName)
+        ));
+    }
+
+    /**
+     * Saring grup permission UI (halaman Role & Akses) mengikuti modul & Preset Profil Operasional perusahaan.
+     */
+    public static function filterGroupsForCompany(array $groups, ?Company $company): array
+    {
+        if (!$company || $company->is_holding || (int) $company->id === 1) {
+            return array_values($groups);
+        }
+
+        $filtered = [];
+        foreach ($groups as $group) {
+            $groupName = (string) ($group['group'] ?? '');
+            $menuParent = (string) ($group['menu_parent'] ?? '');
+
+            if ($groupName === 'Privasi & Target Omset' || $menuParent === 'menu_data_masking') {
+                continue;
+            }
+            if (($groupName === 'Data Migration Center' || $menuParent === 'menu_data_migration') && !$company->hasModule('data_migration')) {
+                continue;
+            }
+
+            $perms = array_values(array_filter(
+                $group['permissions'] ?? [],
+                fn (array $p) => self::isPermissionAllowedForCompany($company, (string) ($p['name'] ?? ''))
+            ));
+
+            if (empty($perms)) {
+                continue;
+            }
+
+            $group['permissions'] = $perms;
+            $filtered[] = $group;
+        }
+
+        return $filtered;
+    }
+
+    /**
      * Tentukan apakah sebuah company_id berstatus Mitra operasional (non-Holding).
      */
     public static function isMitraCompany(int $companyId): bool
@@ -183,6 +473,7 @@ class MitraRoleDefaultsService
         }
 
         $isMitra = self::isMitraCompany($companyId);
+        $company = self::resolveCompany($companyId);
         $perms = [];
 
         if (in_array($normalized, ['admin', 'super admin', 'superadmin', 'super-admin'], true)) {
@@ -213,7 +504,9 @@ class MitraRoleDefaultsService
         }
 
         if ($isMitra && !empty($perms)) {
-            $perms = array_values(array_diff($perms, self::HOLDING_ONLY_PERMISSIONS));
+            $perms = $company
+                ? self::filterPermissionsForCompany($company, $perms)
+                : array_values(array_diff($perms, self::HOLDING_ONLY_PERMISSIONS));
         }
 
         return array_values(array_unique($perms));
@@ -379,16 +672,117 @@ class MitraRoleDefaultsService
             }
         }
 
-        // Sanitasi: pastikan seluruh role milik Mitra bersih dari izin khusus Holding
+        // Sanitasi: pastikan seluruh role milik Mitra hanya berisi izin yang aktif di Preset Profil Operasional Mitra
+        $company = self::resolveCompany($companyId);
         if (self::isMitraCompany($companyId)) {
-            $mitraRoleIds = Role::where('company_id', $companyId)->pluck('id');
-            if ($mitraRoleIds->isNotEmpty()) {
-                $deleted = DB::table('role_has_permissions')
-                    ->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
-                    ->whereIn('role_has_permissions.role_id', $mitraRoleIds)
-                    ->whereIn('permissions.name', self::HOLDING_ONLY_PERMISSIONS)
-                    ->delete();
-                if ($deleted > 0) {
+            $mitraRoles = Role::where('company_id', $companyId)->with('permissions')->get();
+            foreach ($mitraRoles as $mr) {
+                $disallowedIds = [];
+                foreach ($mr->permissions as $p) {
+                    $allowed = $company
+                        ? self::isPermissionAllowedForCompany($company, $p->name)
+                        : !in_array($p->name, self::HOLDING_ONLY_PERMISSIONS, true);
+                    if (!$allowed) {
+                        $disallowedIds[] = $p->id;
+                    }
+                }
+                if (!empty($disallowedIds)) {
+                    DB::table($pivotTable)
+                        ->where('role_id', $mr->id)
+                        ->whereIn('permission_id', $disallowedIds)
+                        ->delete();
+                    $changed = true;
+                }
+            }
+        }
+
+        if ($changed) {
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+            Cache::put('inertia_rbac_ver', time(), 86400);
+        }
+    }
+
+    /**
+     * Selaraskan seluruh role karyawan Mitra mengikuti Preset Profil Operasional (allowed_modules & features) saat ini.
+     * Role yang belum dikustomisasi manual oleh admin diperbarui penuh sesuai modul/fitur baru;
+     * role yang sudah dikustomisasi tetap dijaga pilihannya, hanya izin modul yang dinonaktifkan yang dibersihkan.
+     */
+    public static function syncRolesToCompanyOperationalPreset(int $companyId): void
+    {
+        if ($companyId <= 1 && !self::isMitraCompany($companyId)) {
+            return;
+        }
+
+        $permTable = config('permission.table_names.permissions', 'permissions');
+        $pivotTable = config('permission.table_names.role_has_permissions', 'role_has_permissions');
+        if (!Schema::hasTable($permTable) || !Schema::hasTable($pivotTable) || !Schema::hasTable(config('permission.table_names.roles', 'roles'))) {
+            return;
+        }
+
+        self::syncMissingPermissions();
+
+        $company = self::resolveCompany($companyId);
+        if (!$company || $company->is_holding) {
+            return;
+        }
+
+        $holdingRoles = Role::where(function ($q) {
+            $q->where('company_id', 1)->orWhereNull('company_id');
+        })->with('permissions')->get();
+
+        $holdingMap = [];
+        foreach ($holdingRoles as $hr) {
+            $holdingMap[strtolower(trim($hr->name))] = $hr;
+        }
+
+        $validAllPerms = Permission::where('guard_name', 'web')->pluck('id', 'name')->all();
+        $hasLockCol = Schema::hasColumn(config('permission.table_names.roles', 'roles'), 'permissions_customized_at');
+
+        $mitraRoles = Role::where('company_id', $companyId)
+            ->where('guard_name', 'web')
+            ->with('permissions')
+            ->get();
+
+        $changed = false;
+        foreach ($mitraRoles as $role) {
+            $roleName = strtolower(trim($role->name));
+            $isCustomized = $hasLockCol && !empty($role->permissions_customized_at);
+
+            if (!$isCustomized) {
+                $resolved = self::resolveDefaultPermissionsForRole($roleName, $companyId, $holdingMap);
+                $wantIds = [];
+                foreach ($resolved as $pName) {
+                    if (isset($validAllPerms[$pName])) {
+                        $wantIds[] = (int) $validAllPerms[$pName];
+                    }
+                }
+                $wantIds = array_values(array_unique($wantIds));
+                $currentIds = $role->permissions->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+                sort($wantIds);
+                sort($currentIds);
+
+                if ($wantIds !== $currentIds) {
+                    DB::table($pivotTable)->where('role_id', $role->id)->delete();
+                    if (!empty($wantIds)) {
+                        $rows = array_map(fn ($pid) => ['permission_id' => $pid, 'role_id' => $role->id], $wantIds);
+                        foreach (array_chunk($rows, 500) as $chunk) {
+                            DB::table($pivotTable)->insert($chunk);
+                        }
+                    }
+                    $changed = true;
+                }
+            } else {
+                $disallowedIds = [];
+                foreach ($role->permissions as $p) {
+                    if (!self::isPermissionAllowedForCompany($company, $p->name)) {
+                        $disallowedIds[] = (int) $p->id;
+                    }
+                }
+                if (!empty($disallowedIds)) {
+                    DB::table($pivotTable)
+                        ->where('role_id', $role->id)
+                        ->whereIn('permission_id', $disallowedIds)
+                        ->delete();
                     $changed = true;
                 }
             }

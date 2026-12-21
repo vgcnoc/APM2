@@ -451,6 +451,10 @@ class CompanyController extends Controller
 
         $this->persistCompanySettings($company, $validated);
 
+        if (!$company->is_holding && (int) $company->id !== 1) {
+            \App\Services\MitraRoleDefaultsService::syncRolesToCompanyOperationalPreset((int) $company->id);
+        }
+
         \Illuminate\Support\Facades\Cache::forget('inertia_all_active_companies');
         \Illuminate\Support\Facades\Cache::forget("inertia_company_{$company->id}");
         if ($company->is_holding || $company->id === 1) {

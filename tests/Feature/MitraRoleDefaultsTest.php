@@ -248,7 +248,7 @@ class MitraRoleDefaultsTest extends TestCase
         $res = $this->actingAs($this->superAdmin)->post('/settings/companies', [
             'name' => 'PT Mitra Auto Role',
             'code' => 'MAR',
-            'allowed_modules' => ['customers', 'billing', 'tickets'],
+            'allowed_modules' => ['customers', 'billing', 'tickets', 'attendance', 'payroll'],
             'admin_name' => 'Admin MAR',
             'admin_email' => 'admin@mar.test',
             'admin_password' => 'secret123',
@@ -420,5 +420,144 @@ class MitraRoleDefaultsTest extends TestCase
                 "Position '{$corePos}' harus ada tepat 1 tanpa duplikat"
             );
         }
+    }
+
+    public function test_mitra_roles_and_permission_groups_automatically_align_with_operational_preset_changes(): void
+    {
+        // 1. Daftarkan Mitra dengan preset "Mitra RT/RW Net Simpel" (rtrw_manual)
+        $res = $this->actingAs($this->superAdmin)->post('/settings/companies', [
+            'name' => 'PT Mitra Simpel RTRW',
+            'code' => 'RTRW',
+            'allowed_modules' => ['customers', 'billing', 'vouchers', 'customer_portal', 'data_migration'],
+            'features' => [
+                'psb_survey_required' => false,
+                'fee_booking_enabled' => false,
+                'fee_survey_enabled' => false,
+                'fee_installation_enabled' => false,
+                'material_tracking_enabled' => false,
+                'ftth_required' => false,
+                'cbp_dismantle_enabled' => false,
+                'network_data_enabled' => false,
+                'radar_tikor_enabled' => false,
+                'dashboard_finance_enabled' => true,
+                'dashboard_vouchers_enabled' => true,
+                'dashboard_tickets_enabled' => false,
+                'dashboard_ftth_enabled' => false,
+                'dashboard_attendance_enabled' => false,
+                'affiliate_customer_booking_enabled' => false,
+                'mitra_self_manage_features' => true,
+            ],
+            'admin_name' => 'Admin RTRW',
+            'admin_email' => 'admin@rtrw.test',
+            'admin_password' => 'secret123',
+            'mitra_type' => 'mitra_reseller',
+        ]);
+        $res->assertRedirect();
+        $res->assertSessionHasNoErrors();
+
+        $mitra = Company::where('code', 'RTRW')->firstOrFail();
+
+        // Admin tetap punya akses Data Migration (karena data_migration aktif di preset), tapi TIDAK Data Masking
+        $adminRole = Role::where('company_id', $mitra->id)->where('name', 'admin')->firstOrFail();
+        $this->assertTrue($adminRole->hasPermissionTo('menu_data_migration'));
+        $this->assertFalse($adminRole->hasPermissionTo('menu_data_masking'));
+
+        // Role divisi otomatis bersih dari modul yang mati di rtrw_manual
+        $nocRole = Role::where('company_id', $mitra->id)->where('name', 'noc')->firstOrFail();
+        $this->assertFalse($nocRole->hasPermissionTo('menu_materials'));
+        $this->assertFalse($nocRole->hasPermissionTo('menu_attendances'));
+        $this->assertFalse($nocRole->hasPermissionTo('menu_payroll'));
+        $this->assertFalse($nocRole->hasPermissionTo('menu_network_odp'));
+        $this->assertFalse($nocRole->hasPermissionTo('menu_network_map'));
+        $this->assertFalse($nocRole->hasPermissionTo('menu_cbp'));
+        $this->assertFalse($nocRole->hasPermissionTo('menu_customers_survey'));
+        $this->assertTrue($nocRole->hasPermissionTo('menu_customers_activation'));
+        $this->assertTrue($nocRole->hasPermissionTo('menu_vouchers_free'));
+
+        // Grup UI Role & Akses hanya menampilkan modul & fitur yang aktif pada preset
+        $uiGroups = \App\Http\Controllers\RoleController::getPermissionRegistry(true, $mitra);
+        $groupNames = array_column($uiGroups, 'group');
+        $this->assertContains('Data Migration Center', $groupNames);
+        $this->assertContains('Billing & Invoice Pelanggan', $groupNames);
+        $this->assertContains('Sistem Voucher Hotspot', $groupNames);
+        $this->assertNotContains('Privasi & Target Omset', $groupNames);
+        $this->assertNotContains('Data Material & Stok', $groupNames);
+        $this->assertNotContains('Presensi & Absensi Karyawan', $groupNames);
+        $this->assertNotContains('Penggajian & Insentif (Payroll)', $groupNames);
+        $this->assertNotContains('Pemasangan Baru (PSB) - 2. Survey', $groupNames);
+        $this->assertNotContains('Cabut Perangkat (CBP)', $groupNames);
+        $this->assertNotContains('Marketing Afiliasi & Komisi', $groupNames);
+
+        // 2. Ubah preset Mitra menjadi "ISP + Data Jaringan & Radar Tikor" (network_radar_isp) via CompanyController::update
+        $updRes = $this->actingAs($this->superAdmin)->put("/settings/companies/{$mitra->id}", [
+            'name' => 'PT Mitra Simpel RTRW',
+            'code' => 'RTRW',
+            'status' => 'active',
+            'allowed_modules' => ['customers', 'billing', 'tickets', 'vouchers', 'resellers', 'customer_portal', 'network_data', 'radar_tikor', 'dashboard_realtime', 'data_migration'],
+            'features' => [
+                'psb_survey_required' => false,
+                'fee_booking_enabled' => false,
+                'fee_survey_enabled' => false,
+                'fee_installation_enabled' => false,
+                'material_tracking_enabled' => false,
+                'ftth_required' => false,
+                'cbp_dismantle_enabled' => false,
+                'network_data_enabled' => true,
+                'radar_tikor_enabled' => true,
+                'dashboard_finance_enabled' => true,
+                'dashboard_vouchers_enabled' => true,
+                'dashboard_tickets_enabled' => true,
+                'dashboard_ftth_enabled' => true,
+                'dashboard_attendance_enabled' => false,
+                'affiliate_customer_booking_enabled' => false,
+                'mitra_self_manage_features' => true,
+            ],
+            'mitra_type' => 'mitra_reseller',
+        ]);
+        $updRes->assertRedirect();
+        $updRes->assertSessionHasNoErrors();
+
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        // Role NOC yang belum dikustomisasi otomatis bertambah izin Data Jaringan, Radar, Realtime & PGJ
+        $nocAfterUpgrade = Role::where('company_id', $mitra->id)->where('name', 'noc')->firstOrFail();
+        $this->assertTrue($nocAfterUpgrade->hasPermissionTo('menu_network_odp'));
+        $this->assertTrue($nocAfterUpgrade->hasPermissionTo('menu_network_ont'));
+        $this->assertTrue($nocAfterUpgrade->hasPermissionTo('menu_network_radar'));
+        $this->assertTrue($nocAfterUpgrade->hasPermissionTo('menu_dashboard_realtime'));
+        $this->assertTrue($nocAfterUpgrade->hasPermissionTo('menu_pgj'));
+        // Modul penuh network & materials/attendance tetap tertutup
+        $this->assertFalse($nocAfterUpgrade->hasPermissionTo('menu_network_map'));
+        $this->assertFalse($nocAfterUpgrade->hasPermissionTo('menu_materials'));
+        $this->assertFalse($nocAfterUpgrade->hasPermissionTo('menu_attendances'));
+
+        // 3. Tandai role 'collector' sebagai kustomisasi manual + beri izin pgj, lalu downgrade kembali ke rtrw_manual
+        $collectorRole = Role::where('company_id', $mitra->id)->where('name', 'collector')->firstOrFail();
+        $collectorRole->update(['permissions_customized_at' => now()]);
+        $collectorRole->givePermissionTo(['menu_pgj']);
+
+        $downgradeRes = $this->actingAs($this->superAdmin)->put("/settings/companies/{$mitra->id}", [
+            'name' => 'PT Mitra Simpel RTRW',
+            'code' => 'RTRW',
+            'status' => 'active',
+            'allowed_modules' => ['customers', 'billing', 'vouchers', 'customer_portal', 'data_migration'],
+            'features' => [
+                'psb_survey_required' => false,
+                'cbp_dismantle_enabled' => false,
+                'network_data_enabled' => false,
+                'radar_tikor_enabled' => false,
+                'dashboard_tickets_enabled' => false,
+                'dashboard_ftth_enabled' => false,
+                'dashboard_attendance_enabled' => false,
+            ],
+            'mitra_type' => 'mitra_reseller',
+        ]);
+        $downgradeRes->assertRedirect();
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $collectorAfterDowngrade = $collectorRole->fresh('permissions');
+        // Izin billing tetap terjaga, sedangkan izin modul yang dimatikan (tickets/pgj) bersih
+        $this->assertTrue($collectorAfterDowngrade->hasPermissionTo('customer_billing_collect'));
+        $this->assertFalse($collectorAfterDowngrade->hasPermissionTo('menu_pgj'));
     }
 }

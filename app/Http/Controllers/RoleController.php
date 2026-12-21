@@ -16,18 +16,23 @@ class RoleController extends Controller
      * Master list of all permissions grouped by module.
      * Categorized by 5 types: menu, card, tab, filter, button, feature.
      */
-    public static function getPermissionRegistry(bool $isMitra = false): array
+    public static function getPermissionRegistry(bool $isMitra = false, ?\App\Models\Company $company = null): array
     {
         $groups = \App\Support\PermissionRegistry::get();
         if ($isMitra) {
-            $holdingOnlyGroups = ['Data Migration Center', 'Privasi & Target Omset'];
-            $holdingOnlyPermissions = self::$holdingOnlyPermissions;
+            $company ??= \App\Models\Company::find(\App\Models\Role::resolveActiveCompanyId());
+            if ($company && !$company->is_holding) {
+                return \App\Services\MitraRoleDefaultsService::filterGroupsForCompany($groups, $company);
+            }
+
+            $holdingOnlyGroups = ['Privasi & Target Omset'];
+            $holdingOnlyPermissions = \App\Services\MitraRoleDefaultsService::STRICT_HOLDING_ONLY_PERMISSIONS;
 
             $groups = array_values(array_filter($groups, function ($group) use ($holdingOnlyGroups) {
                 if (in_array($group['group'] ?? '', $holdingOnlyGroups, true)) {
                     return false;
                 }
-                if (in_array($group['menu_parent'] ?? '', ['menu_data_migration', 'menu_data_masking'], true)) {
+                if (($group['menu_parent'] ?? '') === 'menu_data_masking') {
                     return false;
                 }
                 return true;
@@ -91,10 +96,12 @@ class RoleController extends Controller
             ->with('permissions')
             ->orderBy('name')
             ->get()
-            ->map(function ($role) use ($cId, $isMitra) {
+            ->map(function ($role) use ($cId, $isMitra, $activeComp) {
                 $perms = $role->permissions->pluck('name')->toArray();
                 if ($isMitra) {
-                    $perms = array_values(array_diff($perms, self::$holdingOnlyPermissions));
+                    $perms = $activeComp
+                        ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $perms)
+                        : array_values(array_diff($perms, self::$holdingOnlyPermissions));
                 }
                 return [
                     'id' => $role->id,
@@ -110,10 +117,18 @@ class RoleController extends Controller
                 ];
             });
 
+        $rawPresets = \App\Support\PermissionRegistry::getDefaultRolePresets();
+        $filteredPresets = $isMitra && $activeComp
+            ? array_map(
+                fn ($pList) => \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $pList),
+                $rawPresets
+            )
+            : $rawPresets;
+
         return Inertia::render('Settings/Roles/Index', [
             'roles' => $roles,
-            'permissionGroups' => $this->getPermissionRegistry($isMitra),
-            'rolePresets' => \App\Support\PermissionRegistry::getDefaultRolePresets(),
+            'permissionGroups' => $this->getPermissionRegistry($isMitra, $activeComp),
+            'rolePresets' => $filteredPresets,
             'positions' => \App\Models\Position::orderBy('name')->get(),
         ]);
     }
@@ -151,7 +166,9 @@ class RoleController extends Controller
         if ($request->has('permissions') && is_array($request->permissions)) {
             $perms = $request->permissions;
             if ($isMitra) {
-                $perms = array_values(array_diff($perms, self::$holdingOnlyPermissions));
+                $perms = $activeComp
+                    ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $perms)
+                    : array_values(array_diff($perms, self::$holdingOnlyPermissions));
             }
             $role->syncPermissions($perms);
         }
@@ -204,7 +221,9 @@ class RoleController extends Controller
             }
             $allPerms = Permission::where('guard_name', 'web')->pluck('name')->toArray();
             if ($isMitra) {
-                $allPerms = array_values(array_diff($allPerms, self::$holdingOnlyPermissions));
+                $allPerms = $activeComp
+                    ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $allPerms)
+                    : array_values(array_diff($allPerms, self::$holdingOnlyPermissions));
             }
             $role->syncPermissions($allPerms);
             app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
@@ -226,7 +245,9 @@ class RoleController extends Controller
         if ($request->exists('permissions') && is_array($request->input('permissions'))) {
             $perms = $request->input('permissions');
             if ($isMitra) {
-                $perms = array_values(array_diff($perms, self::$holdingOnlyPermissions));
+                $perms = $activeComp
+                    ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $perms)
+                    : array_values(array_diff($perms, self::$holdingOnlyPermissions));
             }
             $role->syncPermissions($perms);
             $this->markRoleCustomized($role);
@@ -272,7 +293,9 @@ class RoleController extends Controller
         }
 
         if ($isMitra) {
-            $sourcePermissions = array_values(array_diff($sourcePermissions, self::$holdingOnlyPermissions));
+            $sourcePermissions = $activeComp
+                ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $sourcePermissions)
+                : array_values(array_diff($sourcePermissions, self::$holdingOnlyPermissions));
         }
 
         $existingRole = Role::where(function ($q) use ($cId) {
@@ -319,6 +342,7 @@ class RoleController extends Controller
             }
         }
 
+        $presets = \App\Support\PermissionRegistry::getDefaultRolePresets();
         $presetKey = \App\Services\MitraRoleDefaultsService::resolvePresetKey(
             (string) $request->input('preset', $role->name),
             $presets
@@ -335,12 +359,16 @@ class RoleController extends Controller
         if (in_array(strtolower($role->name), ['admin', 'super admin', 'superadmin'], true)) {
             $allPerms = Permission::where('guard_name', 'web')->pluck('name')->toArray();
             if ($isMitra) {
-                $allPerms = array_values(array_diff($allPerms, self::$holdingOnlyPermissions));
+                $allPerms = $activeComp
+                    ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $allPerms)
+                    : array_values(array_diff($allPerms, self::$holdingOnlyPermissions));
             }
             $role->syncPermissions($allPerms);
         } else {
             if ($isMitra) {
-                $permissions = array_values(array_diff($permissions, self::$holdingOnlyPermissions));
+                $permissions = $activeComp
+                    ? \App\Services\MitraRoleDefaultsService::filterPermissionsForCompany($activeComp, $permissions)
+                    : array_values(array_diff($permissions, self::$holdingOnlyPermissions));
             }
             $role->syncPermissions($permissions);
             $this->markRoleCustomized($role);

@@ -770,12 +770,8 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 const page = usePage();
 const isHolding = computed(() => Boolean(page.props?.current_company?.is_holding));
 
-const holdingOnlyGroupNames = ['Data Migration Center', 'Privasi & Target Omset'];
+const holdingOnlyGroupNames = ['Privasi & Target Omset'];
 const holdingOnlyPermissionNames = [
-    'menu_data_migration',
-    'data_migration_template_download',
-    'data_migration_dry_run',
-    'data_migration_execute',
     'menu_data_masking',
 ];
 
@@ -919,11 +915,11 @@ const categoryMap = {
 const availablePermissionGroups = computed(() => {
     let groups = props.permissionGroups || [];
     if (!isHolding.value) {
-        groups = groups.filter(g => !holdingOnlyGroupNames.includes(g.group) && !['menu_data_migration', 'menu_data_masking'].includes(g.menu_parent));
+        groups = groups.filter(g => !holdingOnlyGroupNames.includes(g.group) && g.menu_parent !== 'menu_data_masking');
         groups = groups.map(g => ({
             ...g,
             permissions: (g.permissions || []).filter(p => !holdingOnlyPermissionNames.includes(p.name))
-        }));
+        })).filter(g => (g.permissions || []).length > 0);
     }
     return groups;
 });
@@ -974,7 +970,7 @@ const categoryTabs = computed(() => {
         { id: 'marketing', label: 'Marketing & Komunikasi', count: countPermissionsByCategory('marketing') },
         { id: 'voucher', label: 'Voucher & Reseller', count: countPermissionsByCategory('voucher') },
         { id: 'setting', label: 'Master & Pengaturan', count: countPermissionsByCategory('setting') },
-    ];
+    ].filter(tab => tab.id === 'all' || tab.count > 0);
 });
 
 const countPermissionsByCategory = (catKey) => {
