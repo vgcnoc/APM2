@@ -299,6 +299,10 @@ class InstantAndMultiCompanyMigrationTest extends TestCase
 
     public function test_reseller_and_voucher_csv_migration_scoped_to_target_company(): void
     {
+        $this->partner->update([
+            'allowed_modules' => ['customers', 'billing', 'resellers', 'vouchers', 'data_migration'],
+        ]);
+
         $service = app(DataMigrationService::class);
 
         Company::scoped($this->partner->id, function () use ($service) {

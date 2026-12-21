@@ -148,16 +148,18 @@ class DataMigrationController extends Controller
             abort(403, 'Anda tidak memiliki hak akses ke Data Migration Center.');
         }
 
-        $categories = DataMigrationService::getCategoryDefinitions();
         $isHoldingSuperAdmin = $this->isHoldingSuperAdmin();
         $targetCompanyId = $this->resolveTargetCompanyId($request);
+        $targetCompany = Company::findSafe($targetCompanyId);
+        $presetProfile = DataMigrationService::resolvePresetProfile($targetCompany);
+        $categories = DataMigrationService::getCategoryDefinitionsForProfile($presetProfile);
         $companiesQuery = Company::where('status', 'active')->orderBy('id', 'asc');
         if (!$isHoldingSuperAdmin) {
             $companiesQuery->where('id', $targetCompanyId);
         }
         $companies = $companiesQuery->get(['id', 'name', 'code', 'brand_name', 'is_holding']);
 
-        $scopedData = Company::scoped($targetCompanyId, function () {
+        $scopedData = Company::scoped($targetCompanyId, function () use ($presetProfile) {
             $logs = AuditLog::with('user:id,name')
                 ->where(function ($q) {
                     $q->where('action', 'like', 'Data Migration%')
@@ -182,9 +184,9 @@ class DataMigrationController extends Controller
                         return $u;
                     }),
                 'technicians' => User::forCurrentCompany()->forAssignment()->select('id', 'name', 'email', 'role')->whereIn('role', ['admin', 'teknisi', 'teknisi-2', 'noc', 'maintenance'])->orderBy('name')->get(),
-                'olts' => Olt::select('id', 'name', 'ip_address')->orderBy('name')->get(),
-                'odcs' => Odc::select('id', 'name', 'olt_id', 'pon_port', 'splitter_ratio')->orderBy('name')->get(),
-                'odps' => Odp::select('id', 'name', 'odc_id', 'area_id', 'total_ports', 'used_ports')->orderBy('name')->get(),
+                'olts' => $presetProfile['network'] ? Olt::select('id', 'name', 'ip_address')->orderBy('name')->get() : collect(),
+                'odcs' => $presetProfile['network'] ? Odc::select('id', 'name', 'olt_id', 'pon_port', 'splitter_ratio')->orderBy('name')->get() : collect(),
+                'odps' => $presetProfile['network'] ? Odp::select('id', 'name', 'odc_id', 'area_id', 'total_ports', 'used_ports')->orderBy('name')->get() : collect(),
                 'routers' => Router::with('nas:id,nasname,vpn_ip')->get(['id', 'name', 'nas_id', 'api_port']),
                 'employees_count' => \App\Models\Employee::count(),
             ];
@@ -196,6 +198,7 @@ class DataMigrationController extends Controller
 
         return Inertia::render('Settings/DataMigration/Index', [
             'categories' => $categories,
+            'preset_profile' => $presetProfile,
             'references' => $references,
             'logs' => $logs,
             'companies' => $companies,
@@ -205,9 +208,9 @@ class DataMigrationController extends Controller
     }
 
     /**
-     * Unduh Template CSV Resmi Ber-BOM UTF-8
+     * Unduh Template CSV Resmi Ber-BOM UTF-8 (otomatis menyesuaikan Preset Profil Operasional target)
      */
-    public function downloadTemplate(string $category): StreamedResponse
+    public function downloadTemplate(Request $request, string $category): StreamedResponse
     {
         $this->ensureHoldingAccess();
 
@@ -215,7 +218,13 @@ class DataMigrationController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk mengunduh template.');
         }
 
-        $csvContent = $this->migrationService->generateTemplateCsv($category);
+        $targetCompanyId = $this->resolveTargetCompanyId($request);
+        $presetProfile = DataMigrationService::resolvePresetProfile(Company::findSafe($targetCompanyId));
+        if ($denial = DataMigrationService::categoryDenialMessage($presetProfile, $category)) {
+            abort(403, $denial);
+        }
+
+        $csvContent = Company::scoped($targetCompanyId, fn () => $this->migrationService->generateTemplateCsv($category));
         $fileName = "template_migrasi_{$category}_" . date('Ymd') . ".csv";
 
         return response()->streamDownload(function () use ($csvContent) {
@@ -251,6 +260,10 @@ class DataMigrationController extends Controller
 
         $category = $request->input('category');
         $targetCompanyId = $this->resolveTargetCompanyId($request);
+        $presetProfile = DataMigrationService::resolvePresetProfile(Company::findSafe($targetCompanyId));
+        if ($denial = DataMigrationService::categoryDenialMessage($presetProfile, $category)) {
+            return response()->json(['success' => false, 'message' => $denial], 403);
+        }
         $rows = $request->input('rows', []);
         $options = $request->input('options', []);
 
@@ -302,6 +315,10 @@ class DataMigrationController extends Controller
 
         $category = $request->input('category');
         $targetCompanyId = $this->resolveTargetCompanyId($request);
+        $presetProfile = DataMigrationService::resolvePresetProfile(Company::findSafe($targetCompanyId));
+        if ($denial = DataMigrationService::categoryDenialMessage($presetProfile, $category)) {
+            return response()->json(['success' => false, 'message' => $denial], 403);
+        }
         $rows = $request->input('rows');
         $options = $request->input('options', []);
 
@@ -331,6 +348,19 @@ class DataMigrationController extends Controller
         ]);
 
         $targetCompanyId = $this->resolveTargetCompanyId($request);
+        $presetProfile = DataMigrationService::resolvePresetProfile(Company::findSafe($targetCompanyId));
+        if ($validated['mode'] === 'hotspot' && !$presetProfile['vouchers']) {
+            return response()->json([
+                'success' => false,
+                'message' => "Mode Hotspot Users tidak tersedia untuk {$presetProfile['company_name']} (Preset {$presetProfile['label']} tanpa modul Voucher Hotspot).",
+            ], 403);
+        }
+        if ($validated['mode'] === 'pppoe' && !$presetProfile['customers']) {
+            return response()->json([
+                'success' => false,
+                'message' => "Mode PPPoE Secrets tidak tersedia untuk {$presetProfile['company_name']} (modul Pelanggan belum diaktifkan).",
+            ], 403);
+        }
 
         try {
             $result = $this->instantService->scanMikrotik($targetCompanyId, $validated, $validated['mode']);
@@ -360,6 +390,20 @@ class DataMigrationController extends Controller
         ]);
 
         $targetCompanyId = $this->resolveTargetCompanyId($request);
+        $presetProfile = DataMigrationService::resolvePresetProfile(Company::findSafe($targetCompanyId));
+        if ($validated['mode'] === 'hotspot' && !$presetProfile['vouchers']) {
+            return response()->json([
+                'success' => false,
+                'message' => "Impor Hotspot Users ditolak: {$presetProfile['company_name']} (Preset {$presetProfile['label']}) tidak mengaktifkan modul Voucher Hotspot.",
+            ], 403);
+        }
+        if ($validated['mode'] === 'pppoe' && !$presetProfile['customers']) {
+            return response()->json([
+                'success' => false,
+                'message' => "Impor PPPoE Secrets ditolak: {$presetProfile['company_name']} tidak mengaktifkan modul Pelanggan.",
+            ], 403);
+        }
+
         $result = $this->instantService->importMikrotik(
             $targetCompanyId,
             $validated['mode'],
@@ -394,6 +438,13 @@ class DataMigrationController extends Controller
         ]);
 
         $targetCompanyId = $this->resolveTargetCompanyId($request);
+        $presetProfile = DataMigrationService::resolvePresetProfile(Company::findSafe($targetCompanyId));
+        if (!$presetProfile['customers']) {
+            return response()->json([
+                'success' => false,
+                'message' => "Migrasi FreeRADIUS ditolak: {$presetProfile['company_name']} tidak mengaktifkan modul Pelanggan.",
+            ], 403);
+        }
 
         try {
             if ($request->input('source') === 'sql') {
@@ -435,6 +486,14 @@ class DataMigrationController extends Controller
         ]);
 
         $targetCompanyId = $this->resolveTargetCompanyId($request);
+        $presetProfile = DataMigrationService::resolvePresetProfile(Company::findSafe($targetCompanyId));
+        if (!$presetProfile['customers']) {
+            return response()->json([
+                'success' => false,
+                'message' => "Impor FreeRADIUS ditolak: {$presetProfile['company_name']} tidak mengaktifkan modul Pelanggan.",
+            ], 403);
+        }
+
         $result = $this->instantService->importFreeRadius(
             $targetCompanyId,
             $validated['groups'],

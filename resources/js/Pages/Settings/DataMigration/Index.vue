@@ -18,6 +18,12 @@
                                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                                     Multi-Company &amp; Instant Sync Ready
                                 </span>
+                                <span
+                                    v-if="presetProfile.label"
+                                    class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40"
+                                >
+                                    ⚙️ Preset: {{ presetProfile.label }}
+                                </span>
                                 <button
                                     type="button"
                                     @click="showMigrationGuide = !showMigrationGuide"
@@ -38,7 +44,7 @@
                         </div>
 
                         <!-- System Reference Chips -->
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                        <div class="grid gap-2.5 text-xs" :class="presetProfile.network ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'">
                             <div class="bg-slate-800/80 backdrop-blur rounded-xl p-3 border border-slate-700/60 shadow-sm">
                                 <span class="!text-slate-300 block text-[11px] font-medium">Master Area</span>
                                 <span class="text-base font-extrabold text-indigo-400">{{ references?.areas?.length || 0 }}</span>
@@ -49,7 +55,7 @@
                                 <span class="text-base font-extrabold text-cyan-400">{{ references?.packages?.length || 0 }}</span>
                                 <span class="!text-slate-400 ml-1">layanan</span>
                             </div>
-                            <div class="bg-slate-800/80 backdrop-blur rounded-xl p-3 border border-slate-700/60 shadow-sm">
+                            <div v-if="presetProfile.network" class="bg-slate-800/80 backdrop-blur rounded-xl p-3 border border-slate-700/60 shadow-sm">
                                 <span class="!text-slate-300 block text-[11px] font-medium">Perangkat FTTH</span>
                                 <span class="text-base font-extrabold text-emerald-400">
                                     {{ references?.olts?.length || 0 }} OLT / {{ references?.odps?.length || 0 }} ODP
@@ -99,6 +105,7 @@
                                 📊 Impor Excel / CSV
                             </button>
                             <button
+                                v-if="presetProfile.customers || presetProfile.vouchers"
                                 type="button"
                                 @click="activeMigrationMode = 'mikrotik'"
                                 :class="activeMigrationMode === 'mikrotik' ? 'bg-amber-400 text-slate-900 shadow-md' : 'bg-slate-800/80 text-indigo-100 hover:bg-slate-800 border border-indigo-700/60'"
@@ -107,6 +114,7 @@
                                 ⚡ 1-Klik Tarik MikroTik
                             </button>
                             <button
+                                v-if="presetProfile.customers"
                                 type="button"
                                 @click="activeMigrationMode = 'freeradius'"
                                 :class="activeMigrationMode === 'freeradius' ? 'bg-cyan-400 text-slate-900 shadow-md' : 'bg-slate-800/80 text-indigo-100 hover:bg-slate-800 border border-indigo-700/60'"
@@ -221,7 +229,7 @@
                                 </div>
                                 <ol class="list-decimal pl-5 space-y-1.5 leading-relaxed">
                                     <li><strong>Jika punya Backup SQL / Akses MySQL FreeRADIUS</strong>: buka tab <strong>🗄️ Billing RADIUS Sebelah</strong>, upload file <code class="px-1 py-0.5 bg-slate-100 rounded">.sql</code> (tabel <code class="px-1 py-0.5 bg-slate-100 rounded">radcheck</code>, <code class="px-1 py-0.5 bg-slate-100 rounded">radusergroup</code>, <code class="px-1 py-0.5 bg-slate-100 rounded">radgroupreply</code>) atau masukkan host MySQL Read-Only, lalu cocokkan <em>Groupname</em> ke Paket Layanan.</li>
-                                    <li><strong>Jika sistem lama Cloud SaaS penuh</strong> (tidak punya akses SQL): export <strong>Excel/CSV Pelanggan</strong> dari panel RLRadius/MSRadius/MixRADIUS, lalu impor di tab <strong>📊 Impor Excel / CSV</strong> (kategori <strong>Data Pelanggan Master 6 Tahap</strong>) memakai <em>Smart Column Mapper</em>.</li>
+                                    <li><strong>Jika sistem lama Cloud SaaS penuh</strong> (tidak punya akses SQL): export <strong>Excel/CSV Pelanggan</strong> dari panel RLRadius/MSRadius/MixRADIUS, lalu impor di tab <strong>📊 Impor Excel / CSV</strong> (kategori <strong>{{ categories.customers?.title || 'Data Pelanggan' }}</strong>) memakai <em>Smart Column Mapper</em>.</li>
                                     <li><strong>Kombinasi terbaik</strong>: impor PPPoE &amp; Paket dari SQL/MySQL dulu (atau langsung dari Excel bila sudah ada kolom PPPoE), lalu bila nama/No. WA masih placeholder dari FreeRADIUS, lengkapi lewat impor Excel/CSV mode duplikat <strong>Update</strong>.</li>
                                     <li>Terakhir, klik <strong>🔄 Sync Akun → RADIUS</strong> agar seluruh akun masuk ke tabel RADIUS VizBill tanpa menyentuh router lama.</li>
                                 </ol>
@@ -240,7 +248,7 @@
                                     </button>
                                 </div>
                                 <ol class="list-decimal pl-5 space-y-1.5 leading-relaxed">
-                                    <li>Urutan impor yang disarankan: <strong>1) Data Jaringan (OLT/ODC/ODP)</strong> → <strong>2) Data Pelanggan (Master 6 Tahap)</strong> → <strong>3) Mitra Reseller &amp; Biller</strong> → <strong>4) Voucher Hotspot</strong> → <strong>5) Tagihan &amp; Pembayaran Historis</strong>.</li>
+                                    <li>Urutan impor yang disarankan untuk preset <strong>{{ presetProfile.label }}</strong>: <strong>{{ recommendedImportOrderText }}</strong>.</li>
                                     <li>Upload file <code class="px-1 py-0.5 bg-slate-100 rounded">.xlsx</code> / <code class="px-1 py-0.5 bg-slate-100 rounded">.csv</code>, cocokan kolom sumber ke target di <strong>Smart Column Mapper</strong> (tidak perlu ubah format kolom asli).</li>
                                     <li>Jalankan <strong>Dry-Run Validasi</strong> terlebih dahulu. Jika ada baris invalid, unduh Laporan Error CSV, perbaiki, lalu klik <strong>Eksekusi Impor</strong>.</li>
                                 </ol>
@@ -315,8 +323,8 @@
                             <p class="text-xs text-slate-500 mt-0.5">Terhubung langsung ke API RouterOS (`/ppp/secret` & `/ip/hotspot/user`) lalu impor ke <strong>{{ targetCompanyLabel }}</strong>.</p>
                         </div>
                         <div class="flex gap-2">
-                            <button type="button" @click="mikrotikForm.mode = 'pppoe'; mikrotikScanResult = null" :class="mikrotikForm.mode === 'pppoe' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">PPPoE Secrets</button>
-                            <button type="button" @click="mikrotikForm.mode = 'hotspot'; mikrotikScanResult = null" :class="mikrotikForm.mode === 'hotspot' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Hotspot Users</button>
+                            <button v-if="presetProfile.customers" type="button" @click="mikrotikForm.mode = 'pppoe'; mikrotikScanResult = null" :class="mikrotikForm.mode === 'pppoe' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">PPPoE Secrets</button>
+                            <button v-if="presetProfile.vouchers" type="button" @click="mikrotikForm.mode = 'hotspot'; mikrotikScanResult = null" :class="mikrotikForm.mode === 'hotspot' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Hotspot Users</button>
                         </div>
                     </div>
 
@@ -563,7 +571,7 @@
                             ]"
                         >
                             <span v-if="key === 'customers'" class="absolute -top-1.5 -right-1 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-amber-400 text-amber-950 shadow-sm animate-pulse z-10">
-                                MASTER 6-IN-1
+                                {{ cat.badge || 'MASTER' }}
                             </span>
                             <!-- Tab Icon -->
                             <div class="w-8 h-8 rounded-lg flex items-center justify-center mb-2"
@@ -594,7 +602,7 @@
                                 </svg>
                             </div>
 
-                            <span class="leading-tight text-center text-[11px] sm:text-xs line-clamp-2 max-w-full" :title="cat.title">{{ getCategoryShortLabel(key, cat.title) }}</span>
+                            <span class="leading-tight text-center text-[11px] sm:text-xs line-clamp-2 max-w-full" :title="cat.title">{{ cat.short_label || getCategoryShortLabel(key, cat.title) }}</span>
                             <span class="text-[10px] opacity-80 mt-1 font-normal">
                                 {{ Object.keys(cat.headers).length }} Kolom
                             </span>
@@ -614,7 +622,7 @@
                                     Modul {{ currentCategory.title }}
                                 </span>
                                 <span v-if="selectedCategoryKey === 'customers'" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
-                                    ⭐ MASTER TERLENGKAP (Booking s/d Aktivasi Sekaligus)
+                                    ⭐ {{ currentCategory.badge || 'MASTER' }} ({{ (currentCategory.stages || ['Booking', 'Aktivasi']).join(' → ') }})
                                 </span>
                                 <span class="text-xs text-slate-400">Tabel: <code class="text-indigo-600 bg-indigo-50 px-1 py-0.5 rounded">{{ currentCategory.target_table }}</code></span>
                             </div>
@@ -654,7 +662,7 @@
 
                             <!-- Download Template CSV Button -->
                             <a
-                                :href="`/settings/data-migration/template/${selectedCategoryKey}`"
+                                :href="`/settings/data-migration/template/${selectedCategoryKey}?company_id=${selectedTargetCompanyId}`"
                                 target="_blank"
                                 class="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl transition flex items-center gap-1.5 shadow-sm"
                                 title="Unduh berkas format teks CSV"
@@ -878,7 +886,7 @@
                                     <label class="text-xs font-bold text-slate-700 block">Pelindung Efek Samping (Historical Bypass)</label>
                                     
                                     <div class="space-y-2 text-xs">
-                                        <label class="flex items-center justify-between text-slate-700 cursor-pointer">
+                                        <label v-if="presetProfile.commission" class="flex items-center justify-between text-slate-700 cursor-pointer">
                                             <span>🛡️ Bypass Komisi & Insentif Payroll</span>
                                             <input
                                                 type="checkbox"
@@ -886,7 +894,7 @@
                                                 class="text-indigo-600 focus:ring-indigo-500 rounded border-slate-300"
                                             />
                                         </label>
-                                        <label class="flex items-center justify-between text-slate-700 cursor-pointer">
+                                        <label v-if="presetProfile.materials" class="flex items-center justify-between text-slate-700 cursor-pointer">
                                             <span>📦 Bypass Pemotongan Stok Gudang Material</span>
                                             <input
                                                 type="checkbox"
@@ -919,14 +927,16 @@
                                             />
                                         </label>
                                         <label class="flex items-center justify-between text-slate-700 cursor-pointer pt-1.5">
-                                            <span class="text-indigo-700 font-medium">⚡ Pencocokan Cerdas ODP (Slash/Ganda) & Toleransi Typo Nama Sales</span>
+                                            <span class="text-indigo-700 font-medium">
+                                                {{ presetProfile.network ? '⚡ Pencocokan Cerdas ODP (Slash/Ganda) & Toleransi Typo Nama Petugas' : '⚡ Pencocokan Cerdas Nama Area & Toleransi Typo Nama Petugas' }}
+                                            </span>
                                             <input
                                                 type="checkbox"
                                                 v-model="migrationOptions.smart_matching"
                                                 class="text-indigo-600 focus:ring-indigo-500 rounded border-slate-300"
                                             />
                                         </label>
-                                        <label class="flex items-center justify-between text-slate-700 cursor-pointer pt-1.5">
+                                        <label v-if="presetProfile.network" class="flex items-center justify-between text-slate-700 cursor-pointer pt-1.5">
                                             <span class="text-indigo-700 font-medium">📡 Buat ODP Otomatis jika belum terdaftar di Master ODP</span>
                                             <input
                                                 type="checkbox"
@@ -934,7 +944,7 @@
                                                 class="text-indigo-600 focus:ring-indigo-500 rounded border-slate-300"
                                             />
                                         </label>
-                                        <label class="flex items-center justify-between text-slate-700 cursor-pointer pt-1.5">
+                                        <label v-if="presetProfile.is_holding" class="flex items-center justify-between text-slate-700 cursor-pointer pt-1.5">
                                             <span class="text-indigo-700 font-medium">👤 Buat Akun Sales / Karyawan Otomatis jika belum ada di sistem</span>
                                             <input
                                                 type="checkbox"
@@ -1214,6 +1224,7 @@
 
                         <div class="space-y-2">
                             <a
+                                v-if="presetProfile.customers"
                                 href="/customers"
                                 class="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 transition text-xs font-semibold text-slate-700"
                             >
@@ -1224,6 +1235,7 @@
                                 <span class="text-slate-400">/customers →</span>
                             </a>
                             <a
+                                v-if="presetProfile.network"
                                 href="/network-data"
                                 class="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 transition text-xs font-semibold text-slate-700"
                             >
@@ -1234,6 +1246,7 @@
                                 <span class="text-slate-400">/network-data →</span>
                             </a>
                             <a
+                                v-if="presetProfile.billing"
                                 href="/invoices"
                                 class="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 transition text-xs font-semibold text-slate-700"
                             >
@@ -1244,6 +1257,7 @@
                                 <span class="text-slate-400">/invoices →</span>
                             </a>
                             <a
+                                v-if="presetProfile.billing"
                                 href="/customer-billing"
                                 class="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 transition text-xs font-semibold text-slate-700"
                             >
@@ -1252,6 +1266,28 @@
                                     Menu Pembayaran & Tagihan
                                 </span>
                                 <span class="text-slate-400">/customer-billing →</span>
+                            </a>
+                            <a
+                                v-if="presetProfile.resellers"
+                                href="/resellers"
+                                class="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 transition text-xs font-semibold text-slate-700"
+                            >
+                                <span class="flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full bg-fuchsia-500"></span>
+                                    Menu Mitra Reseller & Biller
+                                </span>
+                                <span class="text-slate-400">/resellers →</span>
+                            </a>
+                            <a
+                                v-if="presetProfile.vouchers"
+                                href="/vouchers"
+                                class="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-slate-100 transition text-xs font-semibold text-slate-700"
+                            >
+                                <span class="flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full bg-teal-500"></span>
+                                    Menu Voucher Hotspot
+                                </span>
+                                <span class="text-slate-400">/vouchers →</span>
                             </a>
                             <a
                                 href="/employees"
@@ -1398,7 +1434,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { usePage, router, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import Swal from 'sweetalert2';
@@ -1406,11 +1442,39 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 
 const props = defineProps({
     categories: { type: Object, required: true },
+    preset_profile: { type: Object, default: () => ({}) },
     references: { type: Object, default: () => ({}) },
     logs: { type: Array, default: () => [] },
     companies: { type: Array, default: () => [] },
     target_company_id: { type: Number, default: 1 },
     is_holding_super_admin: { type: Boolean, default: false },
+});
+
+const presetProfile = computed(() => ({
+    is_holding: true,
+    preset_key: 'holding',
+    label: 'Standar Pusat (Holding)',
+    customers: true,
+    network: true,
+    survey: true,
+    install: true,
+    materials: true,
+    billing: true,
+    resellers: true,
+    vouchers: true,
+    commission: true,
+    employees: true,
+    ...(props.preset_profile || {}),
+}));
+
+const recommendedImportOrderText = computed(() => {
+    const steps = [];
+    if (presetProfile.value.network) steps.push('Data Jaringan (OLT/ODC/ODP)');
+    if (presetProfile.value.customers) steps.push(props.categories?.customers?.title || 'Data Pelanggan');
+    if (presetProfile.value.resellers) steps.push('Mitra Reseller & Biller');
+    if (presetProfile.value.vouchers) steps.push('Voucher Hotspot');
+    if (presetProfile.value.billing) steps.push('Tagihan & Pembayaran Historis');
+    return steps.map((s, idx) => `${idx + 1}) ${s}`).join(' → ');
 });
 
 const activeMigrationMode = ref('file');
@@ -1542,8 +1606,47 @@ function getMappedRowsForUpload() {
 // Category State
 const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
 const initialCategory = urlParams?.get('category');
-const selectedCategoryKey = ref(initialCategory && props.categories[initialCategory] ? initialCategory : 'customers');
+const availableCategoryKeys = computed(() => Object.keys(props.categories || {}));
+const selectedCategoryKey = ref(
+    initialCategory && props.categories[initialCategory]
+        ? initialCategory
+        : (props.categories['customers'] ? 'customers' : (availableCategoryKeys.value[0] || 'customers'))
+);
 const currentCategory = computed(() => props.categories[selectedCategoryKey.value] || {});
+
+// Safety & Bypass Options
+const migrationOptions = ref({
+    duplicate_mode: 'skip',
+    bypass_commission: true,
+    bypass_material_stock: true,
+    bypass_whatsapp: true,
+    bypass_radius: true,
+    auto_create_areas: true,
+    auto_create_odps: Boolean(props.preset_profile?.network ?? true),
+    auto_create_sales: Boolean(props.preset_profile?.is_holding ?? true),
+    smart_matching: true,
+});
+
+watch(
+    () => [props.target_company_id, props.categories, props.preset_profile],
+    () => {
+        selectedTargetCompanyId.value = props.target_company_id || 1;
+        if (!props.categories?.[selectedCategoryKey.value]) {
+            selectedCategoryKey.value = props.categories?.['customers']
+                ? 'customers'
+                : (availableCategoryKeys.value[0] || 'customers');
+            resetFile();
+        }
+        migrationOptions.value.auto_create_odps = Boolean(presetProfile.value.network);
+        migrationOptions.value.auto_create_sales = Boolean(presetProfile.value.is_holding);
+        if (!presetProfile.value.customers && mikrotikForm.value.mode === 'pppoe' && presetProfile.value.vouchers) {
+            mikrotikForm.value.mode = 'hotspot';
+        }
+        if (!presetProfile.value.vouchers && mikrotikForm.value.mode === 'hotspot' && presetProfile.value.customers) {
+            mikrotikForm.value.mode = 'pppoe';
+        }
+    }
+);
 
 // File State
 const fileInputRef = ref(null);
@@ -1556,19 +1659,6 @@ const detectedHeaders = ref([]);
 // Modal State
 const showGuideModal = ref(false);
 const inspectedRow = ref(null);
-
-// Safety & Bypass Options
-const migrationOptions = ref({
-    duplicate_mode: 'skip',
-    bypass_commission: true,
-    bypass_material_stock: true,
-    bypass_whatsapp: true,
-    bypass_radius: true,
-    auto_create_areas: true,
-    auto_create_odps: true,
-    auto_create_sales: true,
-    smart_matching: true,
-});
 
 // Dry Run State
 const isDryRunning = ref(false);
@@ -1709,7 +1799,7 @@ async function downloadExcelTemplate() {
     } catch (err) {
         console.error('Error downloading Excel template:', err);
         // Fallback to CSV
-        window.open(`/settings/data-migration/template/${selectedCategoryKey.value}`, '_blank');
+        window.open(`/settings/data-migration/template/${selectedCategoryKey.value}?company_id=${selectedTargetCompanyId.value}`, '_blank');
     }
 }
 

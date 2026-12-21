@@ -33,6 +33,273 @@ use Illuminate\Support\Str;
 class DataMigrationService
 {
     /**
+     * Cache profil preset per perusahaan aktif (key = forced company id / 'session').
+     */
+    protected array $presetProfileCache = [];
+
+    /**
+     * Kolom template Pelanggan per tahapan alur kerja (dipakai untuk menyesuaikan Preset Profil Operasional).
+     */
+    public const CUSTOMER_SURVEY_HEADERS = [
+        'tgl_jadwal_survey', 'jam_jadwal_survey', 'teknisi_survey', 'status_jadwal_survey',
+        'tgl_survey', 'kelayakan_survey', 'catatan_survey',
+    ];
+    public const CUSTOMER_NETWORK_HEADERS = ['nama_odp', 'nomor_port_odp', 'redaman_rx'];
+    public const CUSTOMER_INSTALL_HEADERS = [
+        'tgl_jadwal_pasang', 'jam_jadwal_pasang', 'teknisi_pasang', 'status_jadwal_pasang',
+        'catatan_jadwal_pasang', 'jam_mulai_pasang', 'jam_selesai_pasang',
+    ];
+
+    /**
+     * Bangun profil kapabilitas migrasi berdasarkan Preset Profil Operasional perusahaan tujuan.
+     * Company null / Holding = Standar Pusat (semua alur aktif).
+     */
+    public static function resolvePresetProfile(?\App\Models\Company $company): array
+    {
+        if (!$company || $company->is_holding) {
+            return [
+                'is_holding' => true,
+                'company_id' => $company?->id ?? 1,
+                'company_name' => $company?->name ?? 'Pusat (Holding)',
+                'preset_key' => 'holding',
+                'label' => 'Standar Pusat (Holding)',
+                'customers' => true,
+                'network' => true,
+                'survey' => true,
+                'install' => true,
+                'materials' => true,
+                'billing' => true,
+                'resellers' => true,
+                'vouchers' => true,
+                'commission' => true,
+                'employees' => true,
+            ];
+        }
+
+        $network = $company->hasModule('network') || $company->hasModule('network_data');
+        $survey = $company->hasFeature('psb_survey_required');
+        $install = $survey || $company->hasFeature('psb_install_enabled');
+        $materials = $company->hasModule('materials') && $company->hasFeature('material_tracking_enabled');
+        $resellers = $company->hasModule('resellers');
+        $tickets = $company->hasModule('tickets');
+
+        if ($network && $survey && $materials) {
+            [$presetKey, $label] = ['full_isp', 'ISP Lengkap (Standar Pusat)'];
+        } elseif ($network) {
+            [$presetKey, $label] = ['network_radar_isp', 'ISP + Data Jaringan & Radar Tikor'];
+        } elseif ($resellers || $tickets) {
+            [$presetKey, $label] = ['compact_isp', 'Mitra ISP Ringkas'];
+        } else {
+            [$presetKey, $label] = ['rtrw_manual', 'Mitra RT/RW Net Simpel'];
+        }
+
+        return [
+            'is_holding' => false,
+            'company_id' => (int) $company->id,
+            'company_name' => (string) $company->name,
+            'preset_key' => $presetKey,
+            'label' => $label,
+            'customers' => $company->hasModule('customers'),
+            'network' => $network,
+            'survey' => $survey,
+            'install' => $install,
+            'materials' => $materials,
+            'billing' => $company->hasModule('billing'),
+            'resellers' => $resellers,
+            'vouchers' => $company->hasModule('vouchers'),
+            'commission' => $company->hasModule('affiliates'),
+            'employees' => true,
+        ];
+    }
+
+    /**
+     * Profil preset untuk perusahaan yang sedang aktif (mengikuti Company::scoped / forced_company_id).
+     */
+    public function activeProfile(): array
+    {
+        $key = app()->has('forced_company_id') ? 'c' . (int) app('forced_company_id') : 'session';
+        if (!isset($this->presetProfileCache[$key])) {
+            $this->presetProfileCache[$key] = self::resolvePresetProfile(\App\Models\Company::resolveActiveCompany());
+        }
+        return $this->presetProfileCache[$key];
+    }
+
+    /**
+     * Ketersediaan tiap kategori migrasi berdasarkan profil preset.
+     */
+    public static function categoryAvailability(array $profile): array
+    {
+        $rule = static fn (bool $allowed, string $reason) => ['allowed' => $allowed, 'reason' => $allowed ? null : $reason];
+
+        return [
+            'customers' => $rule((bool) $profile['customers'], 'Modul Pelanggan belum diaktifkan.'),
+            'network' => $rule((bool) $profile['network'], 'Preset tanpa modul Data Jaringan (OLT/ODC/ODP).'),
+            'booking_survey' => $rule((bool) $profile['survey'], 'Alur Wajib Survey Lokasi (PSB) nonaktif pada preset ini.'),
+            'installation_activation' => $rule(
+                (bool) ($profile['install'] && $profile['network']),
+                !$profile['install']
+                    ? 'Alur Pasang Teknisi (PSB) nonaktif pada preset ini.'
+                    : 'Preset tanpa Data Jaringan (ODP/Redaman). Data modem & PPPoE cukup diimpor lewat kategori Pelanggan.'
+            ),
+            'invoices' => $rule((bool) $profile['billing'], 'Modul Billing belum diaktifkan.'),
+            'payments' => $rule((bool) $profile['billing'], 'Modul Billing belum diaktifkan.'),
+            'employees' => $rule((bool) $profile['employees'], 'Modul Karyawan belum diaktifkan.'),
+            'resellers' => $rule((bool) $profile['resellers'], 'Preset tanpa modul Reseller & Biller.'),
+            'vouchers' => $rule((bool) $profile['vouchers'], 'Preset tanpa modul Voucher Hotspot.'),
+        ];
+    }
+
+    /**
+     * Pesan penolakan bila kategori tidak tersedia untuk profil (null = diizinkan).
+     */
+    public static function categoryDenialMessage(array $profile, string $category): ?string
+    {
+        $availability = self::categoryAvailability($profile);
+        if (!isset($availability[$category])) {
+            return "Kategori migrasi '{$category}' tidak dikenal.";
+        }
+        if (!$availability[$category]['allowed']) {
+            $titles = self::getCategoryDefinitions();
+            $title = $titles[$category]['title'] ?? $category;
+            return "Kategori '{$title}' tidak tersedia untuk {$profile['company_name']} (Preset: {$profile['label']}). {$availability[$category]['reason']}";
+        }
+        return null;
+    }
+
+    /**
+     * Definisi kategori yang sudah disaring & disesuaikan dengan Preset Profil Operasional.
+     */
+    public static function getCategoryDefinitionsForProfile(array $profile): array
+    {
+        $defs = self::getCategoryDefinitions();
+        $availability = self::categoryAvailability($profile);
+        $result = [];
+
+        foreach ($defs as $key => $def) {
+            if (empty($availability[$key]['allowed'])) {
+                continue;
+            }
+
+            if ($key === 'customers') {
+                $def = self::adaptCustomerDefinition($def, $profile);
+            } elseif ($key === 'vouchers' && !$profile['resellers']) {
+                unset($def['headers']['nama_reseller']);
+            } elseif ($key === 'employees' && !$profile['is_holding']) {
+                $def['headers']['posisi_jabatan']['label'] = 'Posisi / Jabatan (Admin / CS, Collector, Teknisi, NOC, Finance)';
+                $def['description'] = 'Migrasi data karyawan Mitra beserta akun login otomatis dengan 5 divisi standar (Admin/CS, Collector, Teknisi, NOC, Finance).';
+                $positions = ['Teknisi', 'Admin / CS', 'Collector'];
+                foreach ($def['sample'] as $i => $sample) {
+                    $def['sample'][$i]['posisi_jabatan'] = $positions[$i] ?? 'Admin / CS';
+                }
+            }
+
+            $def['short_label'] = $def['short_label'] ?? null;
+            $result[$key] = $def;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Sesuaikan template Pelanggan dengan tahapan alur preset (Survey / Pasang Teknisi / Data Jaringan / Material).
+     */
+    protected static function adaptCustomerDefinition(array $def, array $profile): array
+    {
+        $drop = [];
+        if (!$profile['survey']) {
+            $drop = array_merge($drop, self::CUSTOMER_SURVEY_HEADERS);
+        }
+        if (!$profile['network']) {
+            $drop = array_merge($drop, self::CUSTOMER_NETWORK_HEADERS);
+        }
+        if (!$profile['survey'] && !$profile['materials']) {
+            $drop[] = 'jarak_tarikan_meter';
+        }
+        if (!$profile['install']) {
+            $drop = array_merge($drop, self::CUSTOMER_INSTALL_HEADERS);
+        }
+
+        foreach (array_unique($drop) as $col) {
+            unset($def['headers'][$col]);
+        }
+
+        $statuses = ['active', 'booking'];
+        if ($profile['survey']) {
+            $statuses[] = 'survey';
+        }
+        if ($profile['install']) {
+            $statuses[] = 'installing';
+        }
+        $statuses = array_merge($statuses, ['suspended', 'terminated']);
+        if (isset($def['headers']['status_pelanggan'])) {
+            $def['headers']['status_pelanggan']['label'] = 'Status Pelanggan (' . implode(' / ', $statuses) . ')';
+        }
+
+        $stages = ['Booking'];
+        if ($profile['survey']) {
+            $stages[] = 'Jadwal Survey';
+            $stages[] = 'Hasil Survey';
+        }
+        if ($profile['install']) {
+            $stages[] = 'Jadwal Pasang';
+            $stages[] = $profile['network'] ? 'Laporan Instalasi & ONT' : 'Laporan Pasang & Modem';
+        }
+        $stages[] = 'Aktivasi Layanan';
+        $count = count($stages);
+
+        $def['title'] = "Data Pelanggan (Master {$count} Tahap)";
+        $def['description'] = 'Template pelanggan sesuai Preset ' . $profile['label'] . ': ' . implode(' → ', $stages) . '.';
+        $def['short_label'] = "Pelanggan ({$count} Tahap)";
+        $def['badge'] = "MASTER {$count}-IN-1";
+        $def['stages'] = $stages;
+
+        if (!$profile['survey']) {
+            foreach ($def['sample'] as $i => $sample) {
+                $note = (string) ($sample['catatan'] ?? '');
+                $note = str_ireplace(
+                    ['Survey Selesai, Menunggu Jadwal Pasang', 'Tahap Booking & Jadwal Survey'],
+                    [$profile['install'] ? 'Menunggu Jadwal Pasang Teknisi' : 'Menunggu Aktivasi', 'Tahap Booking'],
+                    $note
+                );
+                $def['sample'][$i]['catatan'] = $note;
+                if (($sample['status_pelanggan'] ?? '') === 'survey') {
+                    $def['sample'][$i]['status_pelanggan'] = 'booking';
+                }
+            }
+        }
+        if (!$profile['install']) {
+            foreach ($def['sample'] as $i => $sample) {
+                if (($sample['status_pelanggan'] ?? '') === 'installing') {
+                    $def['sample'][$i]['status_pelanggan'] = 'booking';
+                }
+            }
+        }
+
+        return $def;
+    }
+
+    /**
+     * Petakan role hasil impor karyawan ke 6 role standar Mitra (anti eskalasi ke 'admin').
+     */
+    public static function mapRoleForMitra(?string $role): string
+    {
+        $r = strtolower(trim((string) $role));
+        if ($r !== 'admin' && in_array($r, \App\Services\MitraRoleDefaultsService::MITRA_CORE_ROLES, true)) {
+            return $r;
+        }
+        if (in_array($r, ['hrd & finance', 'hrd', 'kasir', 'keuangan', 'akunting'], true)) {
+            return 'finance';
+        }
+        if (in_array($r, ['maintenance', 'teknisi-2', 'kepala teknisi', 'tim serbu'], true) || str_contains($r, 'teknisi')) {
+            return 'teknisi';
+        }
+        if (in_array($r, ['kolektor', 'penagihan'], true)) {
+            return 'collector';
+        }
+        return 'admin cs';
+    }
+
+    /**
      * Parse Indonesian/US formatted currency or numeric amount safely.
      * Examples:
      *   "Rp 175.000"    -> 175000.0
@@ -1552,7 +1819,11 @@ class DataMigrationService
      */
     public function generateTemplateCsv(string $category): string
     {
-        $defs = self::getCategoryDefinitions();
+        $profile = $this->activeProfile();
+        if ($denial = self::categoryDenialMessage($profile, $category)) {
+            throw new \InvalidArgumentException($denial);
+        }
+        $defs = self::getCategoryDefinitionsForProfile($profile);
         if (!isset($defs[$category])) {
             throw new \InvalidArgumentException("Kategori {$category} tidak valid.");
         }
@@ -1644,6 +1915,9 @@ class DataMigrationService
         $defs = self::getCategoryDefinitions();
         if (!isset($defs[$category])) {
             throw new \InvalidArgumentException("Kategori {$category} tidak ditemukan.");
+        }
+        if ($denial = self::categoryDenialMessage($this->activeProfile(), $category)) {
+            throw new \InvalidArgumentException($denial);
         }
 
         $results = [];
@@ -1823,7 +2097,20 @@ class DataMigrationService
         $duplicateMode = $options['duplicate_mode'] ?? 'skip'; // skip | update
         $autoCreateArea = self::resolveBoolOption($options, ['auto_create_areas', 'auto_create_area'], true);
         $bypassMaterialStock = self::resolveBoolOption($options, ['bypass_material_stock'], true);
-        $bypassCommission = self::resolveBoolOption($options, ['bypass_commission'], true);
+        $profile = $this->activeProfile();
+        $bypassCommission = self::resolveBoolOption($options, ['bypass_commission'], true) || !$profile['commission'];
+        $options['bypass_commission'] = $bypassCommission;
+        if (!$profile['materials']) {
+            // Preset tanpa Material Gudang: jangan pernah sinkron/potong stok material
+            $bypassMaterialStock = true;
+        }
+        if (!$profile['network']) {
+            $options['auto_create_odps'] = false;
+        }
+        if (!$profile['is_holding']) {
+            // Mitra memakai 6 role standar: tidak membuat akun Sales otomatis berpassword default
+            $options['auto_create_sales'] = false;
+        }
         $bypassRadius = self::resolveBoolOption($options, ['bypass_radius'], true);
         $bypassWhatsapp = self::resolveBoolOption($options, ['bypass_whatsapp'], true);
         $batchId = 'BATCH-' . strtoupper($category) . '-' . date('YmdHis');
@@ -2112,6 +2399,8 @@ class DataMigrationService
         }
 
         // Sales / Referrer check dengan Auto-Match Cerdas & Toleransi Typo/Spelling
+        $profile = $this->activeProfile();
+        $salesNoteSuffix = null;
         $salesRef = trim((string)($row['username_sales'] ?? $row['sales'] ?? $row['sales_karyawan'] ?? $row['karyawan'] ?? $row['referral'] ?? $row['petugas_booking'] ?? $row['nama_sales'] ?? ''));
         $salesId = null;
         if (!empty($salesRef)) {
@@ -2128,6 +2417,9 @@ class DataMigrationService
 
             if ($resolvedSalesId) {
                 $salesId = $resolvedSalesId;
+            } elseif (!$profile['is_holding']) {
+                $salesNoteSuffix = "Sales/Pendaftar: {$salesRef}";
+                $infos[] = "Petugas sales '{$salesRef}' belum terdaftar di Mitra ini; nama dicatat di Catatan Pelanggan (akun Sales tidak dibuat otomatis, Mitra memakai 6 role standar).";
             } else {
                 $autoCreateSales = !isset($options['auto_create_sales']) || !empty($options['auto_create_sales']);
                 if ($autoCreateSales) {
@@ -2160,6 +2452,14 @@ class DataMigrationService
         } elseif ($statusLabel) {
             $infos[] = "Status: {$statusLabel}";
         }
+        if ($status === 'survey' && !$profile['survey']) {
+            $status = 'booking';
+            $infos[] = "Preset {$profile['label']} tanpa Survey wajib: status 'survey' disesuaikan menjadi 'booking' (siap dijadwalkan pasang).";
+        }
+        if ($status === 'installing' && !$profile['install']) {
+            $status = 'booking';
+            $infos[] = "Preset {$profile['label']} tanpa Alur Pasang Teknisi: status 'installing' disesuaikan menjadi 'booking'.";
+        }
 
         $serviceStatus = strtolower(trim((string)($row['status_layanan'] ?? 'berbayar')));
         if (!in_array($serviceStatus, ['berbayar', 'gratis', 'free_home'])) {
@@ -2186,6 +2486,11 @@ class DataMigrationService
         $snOnt = trim((string)($row['sn_ont'] ?? $row['serial_number'] ?? $row['sn'] ?? $row['no_seri_ont'] ?? $row['sn_modem'] ?? ''));
         $portNumber = !empty($row['nomor_port_odp']) ? (int)$row['nomor_port_odp'] : (!empty($row['nomor_port']) ? (int)$row['nomor_port'] : (!empty($row['port_odp']) ? (int)$row['port_odp'] : (!empty($row['port']) ? (int)$row['port'] : null)));
         $odpId = null;
+        if (!$profile['network'] && ($rawOdpName !== '' || $portNumber)) {
+            $infos[] = "Kolom ODP / Port diabaikan: Preset {$profile['label']} tidak memakai Data Jaringan.";
+            $rawOdpName = '';
+            $portNumber = null;
+        }
         $odpName = $rawOdpName;
 
         if (!empty($rawOdpName)) {
@@ -2210,6 +2515,9 @@ class DataMigrationService
         }
 
         $notes = trim((string)($row['catatan'] ?? $row['catatan_booking'] ?? $row['notes'] ?? ''));
+        if ($salesNoteSuffix) {
+            $notes = ($notes !== '') ? ($notes . ' | ' . $salesNoteSuffix) : $salesNoteSuffix;
+        }
         if (!empty($extraPhones)) {
             $altPhoneText = "No. HP Cadangan: " . implode(', ', $extraPhones);
             $notes = ($notes !== '') ? ($notes . " | " . $altPhoneText) : $altPhoneText;
@@ -2261,8 +2569,10 @@ class DataMigrationService
         if (!empty($snOnt)) {
             $infos[] = "Perangkat ONT SN '{$snOnt}' terdeteksi; otomatis sinkron ke Menu Data ONT, Detail Pelanggan & Alokasi Perangkat.";
         }
-        if ($distanceMeters > 0) {
-            $infos[] = "Tarikan kabel {$distanceMeters}m terdeteksi; otomatis mengisi Jarak Survey, Material Kabel Frecon & Transaksi Gudang.";
+        if ($distanceMeters > 0 && ($profile['materials'] || $profile['survey'])) {
+            $infos[] = $profile['materials']
+                ? "Tarikan kabel {$distanceMeters}m terdeteksi; otomatis mengisi Jarak Survey, Material Kabel Frecon & Transaksi Gudang."
+                : "Tarikan kabel {$distanceMeters}m terdeteksi; dicatat sebagai Jarak Survey (tanpa transaksi Material Gudang sesuai preset).";
         }
 
         // ── 4. JADWAL PASANG FIELDS ─────────────────────────────────
@@ -2302,6 +2612,35 @@ class DataMigrationService
             $installScheduleStatus = null;
         }
         $installScheduleNotes = trim((string)($row['catatan_jadwal_pasang'] ?? $row['catatan_pasang'] ?? ''));
+
+        // ── Penyesuaian Preset Profil Operasional (abaikan tahap yang dimatikan) ──
+        if (!$profile['survey']) {
+            $hadSurveyData = !empty($rawSurveyTech) || $surveyScheduleDate || $surveyDate || $surveyNotes !== '';
+            $surveyTechIds = [];
+            $surveyTechId = null;
+            $surveyScheduleDate = null;
+            $surveyScheduleStatus = null;
+            $surveyDate = null;
+            $surveyNotes = '';
+            $feasibility = 'feasible';
+            if ($hadSurveyData) {
+                $infos[] = "Kolom Jadwal/Hasil Survey diabaikan: Alur Wajib Survey Lokasi nonaktif pada Preset {$profile['label']}.";
+            }
+        }
+        if (!$profile['survey'] && !$profile['materials'] && $distanceMeters > 0) {
+            $distanceMeters = 0.0;
+        }
+        if (!$profile['install']) {
+            $hadInstallData = !empty($rawInstallTech) || $installScheduleDate;
+            $installTechIds = [];
+            $installTechId = null;
+            $installScheduleDate = null;
+            $installScheduleStatus = null;
+            $installScheduleNotes = '';
+            if ($hadInstallData) {
+                $infos[] = "Kolom Jadwal Pasang diabaikan: Alur Pasang Teknisi nonaktif pada Preset {$profile['label']}.";
+            }
+        }
 
         // ── 5. ONT DEVICE EXTRA FIELDS ──────────────────────────────
         $startTime = trim((string)($row['jam_mulai_pasang'] ?? $row['jam_pasang_mulai'] ?? $row['start_time'] ?? '09:00'));
@@ -2725,6 +3064,37 @@ class DataMigrationService
     ): string
     {
         $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        $profile = $this->activeProfile();
+
+        // Hormati Preset Profil Operasional: buang data tahap yang dimatikan (defensif terhadap payload manual)
+        if (!$profile['network']) {
+            $data['odp_id'] = null;
+            $data['odp_name'] = null;
+            $data['port_number'] = null;
+        }
+        if (!$profile['survey']) {
+            $data['teknisi_survey_ids'] = [];
+            $data['teknisi_survey_id'] = null;
+            $data['tgl_jadwal_survey'] = null;
+            $data['status_jadwal_survey'] = null;
+            $data['tgl_survey'] = null;
+            $data['catatan_survey'] = null;
+            if (($data['status'] ?? null) === 'survey') {
+                $data['status'] = 'booking';
+            }
+        }
+        if (!$profile['install']) {
+            $data['teknisi_pasang_ids'] = [];
+            $data['teknisi_pasang_id'] = null;
+            $data['tgl_jadwal_pasang'] = null;
+            $data['status_jadwal_pasang'] = null;
+            if (($data['status'] ?? null) === 'installing') {
+                $data['status'] = 'booking';
+            }
+        }
+        if (!$profile['survey'] && !$profile['materials']) {
+            $data['jarak_tarikan_meter'] = 0;
+        }
 
         // 1. Resolve area flexibly
         $areaId = $data['area_id'] ?? null;
@@ -2749,7 +3119,7 @@ class DataMigrationService
 
         // Auto-create sales user if missing and auto_create_sales is enabled
         $salesId = $data['sales_id'] ?? null;
-        if (!$salesId && !empty($options['auto_create_sales']) && !empty($data['sales_name'])) {
+        if (!$salesId && $profile['is_holding'] && !empty($options['auto_create_sales']) && !empty($data['sales_name'])) {
             $rawSales = trim((string)$data['sales_name']);
             $salesClean = trim($rawSales, "- \t\n\r\0\x0B");
             if (empty($salesClean) || in_array(strtolower($salesClean), ['null', 'none', 'direct', 'organik', 'pusat', 'tidak ada', 'tanpa sales'])) {
@@ -2976,7 +3346,8 @@ class DataMigrationService
         }
 
         // ── B. Sinkronisasi Perangkat Modem ONT ke Menu Data ONT & Customer ──
-        $hasOntData = !empty($data['sn_ont']) || !empty($data['username_pppoe']) || !empty($data['user_login_ont']) || !empty($data['mac_ont']) || !empty($data['merk_ont']);
+        $hasOntData = !empty($data['sn_ont']) || !empty($data['username_pppoe']) || !empty($data['user_login_ont']) || !empty($data['mac_ont']) || !empty($data['merk_ont'])
+            || (!$profile['survey'] && !empty($odp)); // tanpa Survey: ODP/Port disimpan di perangkat ONT pelanggan
         $ontSn = !empty($data['sn_ont']) ? trim((string)$data['sn_ont']) : ($hasOntData ? ('ONT-' . ($targetCust->customer_code ?: $targetCust->id)) : null);
         $ontMac = self::sanitizeMacAddress($data['mac_ont'] ?? null);
         $ontRx = self::parseRxPower($data['redaman_rx'] ?? null, -20.0);
@@ -3020,8 +3391,11 @@ class DataMigrationService
             }
         }
 
-        // ── C. Auto-detect Material Freecon / Dropcore & Cable Distance ───
+        // ── C. Auto-detect Material Freecon / Dropcore & Cable Distance (hanya preset dengan Material Gudang) ───
         $cableDistance = !empty($data['jarak_tarikan_meter']) ? (float)$data['jarak_tarikan_meter'] : 0.0;
+        $freeconMaterial = null;
+        $ontMat = null;
+        if ($profile['materials']) {
         if ($cableDistance <= 0 && in_array($targetCust->status, ['installing', 'active', 'terminated'])) {
             $cableDistance = 50.0; // Standar awal tarikan kabel FTTH
         }
@@ -3171,6 +3545,7 @@ class DataMigrationService
                 }
             }
         }
+        } // end if ($profile['materials'])
 
         // ── F. Auto-generate / sync complete lifecycle audit trail (Survey Schedule, Survey Report, Installation Schedule) ───
         if ($targetCust) {
@@ -3189,7 +3564,7 @@ class DataMigrationService
             $installSchedStatus = !empty($data['status_jadwal_pasang']) ? $data['status_jadwal_pasang'] : (in_array($targetCust->status, ['active', 'terminated']) ? 'done' : 'scheduled');
 
             // 1. Jadwal Survey (TechnicianSchedule type 'survey') - Hanya jika ada penugasan teknisi survey
-            if (!empty($surveyTechIds)) {
+            if ($profile['survey'] && !empty($surveyTechIds)) {
                 $notesSurvey = !empty($data['catatan_jadwal_survey']) ? $data['catatan_jadwal_survey'] : 'Jadwal survey lapangan migrasi sistem';
                 TechnicianSchedule::where('customer_id', $targetCust->id)
                     ->where('type', 'survey')
@@ -3218,7 +3593,7 @@ class DataMigrationService
             }
 
             // 2. Laporan Hasil Survey (Survey)
-            if (!empty($odpId) || !empty($data['tgl_survey']) || in_array($targetCust->status, ['installing', 'active', 'terminated'])) {
+            if ($profile['survey'] && (!empty($odpId) || !empty($data['tgl_survey']) || in_array($targetCust->status, ['installing', 'active', 'terminated']))) {
                 $survey = Survey::where('customer_id', $targetCust->id)->first();
                 $surveyPayload = [
                     'customer_id' => $targetCust->id,
@@ -3239,7 +3614,7 @@ class DataMigrationService
             }
 
             // 3. Jadwal Pasang (TechnicianSchedule type 'installation') - Hanya jika ada penugasan teknisi pasang
-            if (!empty($installTechIds)) {
+            if ($profile['install'] && !empty($installTechIds)) {
                 $schedNotes = [];
                 if (!empty($ontSn)) {
                     $schedNotes[] = "ONT: {$ontBrand} {$ontModel} (SN: {$ontSn})";
@@ -3291,7 +3666,7 @@ class DataMigrationService
             }
 
             // 5. Otomatis terbitkan Invoice Prorate jika pelanggan berstatus aktif dan aktivasi pada bulan ini
-            if ($targetCust->status === 'active' && !in_array($targetCust->service_status, ['gratis', 'free_home']) && $targetCust->activation_date) {
+            if ($profile['billing'] && $targetCust->status === 'active' && !in_array($targetCust->service_status, ['gratis', 'free_home']) && $targetCust->activation_date) {
                 $actDate = \Carbon\Carbon::parse($targetCust->activation_date);
                 $now = now();
                 if ($actDate->month === $now->month && $actDate->year === $now->year) {
@@ -3342,7 +3717,7 @@ class DataMigrationService
             }
 
             // 6. Fee market affiliate orang luar yang 35.000 dimunculkan setelah aktivasi (hormati bypass_commission)
-            $bypassCommission = self::resolveBoolOption($options, ['bypass_commission'], true);
+            $bypassCommission = self::resolveBoolOption($options, ['bypass_commission'], true) || !$profile['commission'];
             if (!$bypassCommission && $targetCust->status === 'active' && $targetCust->sales_id && !in_array($targetCust->service_status, ['gratis', 'free_home'])) {
                 try {
                     \App\Services\AffiliateService::recordBookingCommission($targetCust);
@@ -3812,8 +4187,8 @@ class DataMigrationService
             }
         }
 
-        // Auto-register ONT in CustomerInstalledMaterial & Material Transaction
-        if (!empty($sn) && !empty($data['customer_id'])) {
+        // Auto-register ONT in CustomerInstalledMaterial & Material Transaction (hanya jika preset memakai Material Gudang)
+        if ($this->activeProfile()['materials'] && !empty($sn) && !empty($data['customer_id'])) {
             $brand = trim($data['brand'] ?? 'ONT');
             $model = trim($data['model'] ?? 'Modem');
             $ontMat = self::resolveOrCreateOntMaterial($brand, $model);
@@ -4127,6 +4502,10 @@ class DataMigrationService
             $user = User::forCurrentCompany()->whereRaw('LOWER(email) = ?', [$email])->first();
             $initialPassword = !empty($data['initial_password']) ? $data['initial_password'] : 'password123';
             $mappedRole = !empty($data['position']) ? \App\Http\Controllers\EmployeeController::mapPositionToRole($data['position']) : 'cs';
+            $isMitraTarget = !$this->activeProfile()['is_holding'];
+            if ($isMitraTarget) {
+                $mappedRole = self::mapRoleForMitra($mappedRole);
+            }
 
             if (!$user) {
                 $targetEmail = $data['email'];
@@ -4159,7 +4538,11 @@ class DataMigrationService
             }
 
             // Sync mapped system role (jangan buat role kosong baru dari teks jabatan mentah)
-            if (!empty($mappedRole)) {
+            if (!empty($mappedRole) && $isMitraTarget) {
+                // Mitra: role terisolasi per perusahaan + izin default sesuai preset operasional
+                $roleModel = \App\Services\MitraRoleDefaultsService::findOrProvisionRole((int) $activeCompanyId, $mappedRole, true);
+                $user->syncRoles([$roleModel]);
+            } elseif (!empty($mappedRole)) {
                 $spatieRole = \Spatie\Permission\Models\Role::where('name', $mappedRole)->where('guard_name', 'web')->first();
                 if ($spatieRole) {
                     $user->syncRoles([$spatieRole->name]);
@@ -4787,7 +5170,7 @@ class DataMigrationService
         }
 
         $resellerId = null;
-        if (!empty($data['reseller_name'])) {
+        if (!empty($data['reseller_name']) && $this->activeProfile()['resellers']) {
             $reseller = \App\Models\Reseller::where('outlet_name', $data['reseller_name'])->first();
             $resellerId = $reseller?->id;
         }
