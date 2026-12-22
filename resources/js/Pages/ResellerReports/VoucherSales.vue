@@ -497,8 +497,13 @@
                                     <td class="px-3 py-3 text-right align-top tabular-nums">
                                         <div class="font-black text-blue-700 dark:text-blue-400">Rp {{ formatRupiah(row.modal_generated) }}</div>
                                         <div class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">Setor ke ISP: Rp {{ formatRupiah(row.modal_sold) }}</div>
-                                        <div v-if="Number(row.consignment_all_unsettled_amount || 0) > 0" class="mt-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 border border-amber-200 dark:border-amber-700">
-                                            🤝 Belum Setor: Rp {{ formatRupiah(row.consignment_all_unsettled_amount) }}
+                                        <div v-if="Number(row.consignment_all_unsettled_amount || 0) > 0" class="mt-1 flex flex-col items-end gap-0.5">
+                                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 border border-amber-200 dark:border-amber-700">
+                                                🤝 Sisa Setor: Rp {{ formatRupiah(row.consignment_all_unsettled_amount) }}
+                                            </span>
+                                            <span v-if="row.consignment_is_partial" class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300 border border-sky-200 dark:border-sky-700">
+                                                💳 Sebagian (Rp {{ formatRupiah(row.consignment_settled_amount) }} masuk)
+                                            </span>
                                         </div>
                                         <div v-else-if="Number(row.consignment_settled_amount || 0) > 0" class="mt-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300 border border-teal-200 dark:border-teal-700">
                                             ✓ Konsinyasi Lunas: Rp {{ formatRupiah(row.consignment_settled_amount) }}
@@ -807,11 +812,11 @@
             </div>
         </Teleport>
 
-        <!-- Modal Terima Setoran Konsinyasi / Titip Jual -->
+        <!-- Modal Terima Setoran Konsinyasi / Titip Jual (Lunas & Bayar Sebagian) -->
         <Teleport to="body">
             <div v-if="settleModal.open" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs print:hidden" @click.self="closeSettleModal">
-                <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-lg overflow-hidden">
-                    <div class="px-5 py-4 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-gradient-to-r from-emerald-50 via-teal-50/60 to-white dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+                    <div class="px-5 py-4 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-gradient-to-r from-emerald-50 via-teal-50/60 to-white dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900 shrink-0">
                         <div>
                             <h3 class="text-base font-black text-gray-900 dark:text-white">
                                 💰 Terima Setoran Konsinyasi
@@ -823,11 +828,11 @@
                         <button type="button" @click="closeSettleModal" class="p-2 rounded-xl text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-700 cursor-pointer">✕</button>
                     </div>
 
-                    <form @submit.prevent="submitSettleConsignment" class="p-5 space-y-4">
+                    <form @submit.prevent="submitSettleConsignment" class="p-5 space-y-4 overflow-y-auto">
                         <!-- Rincian Voucher Terjual Belum Disetor -->
                         <div class="rounded-xl border border-indigo-100 dark:border-slate-700 bg-indigo-50/40 dark:bg-slate-800/60 p-3 space-y-2">
                             <div class="flex items-center justify-between text-[11px] font-bold text-indigo-900 dark:text-indigo-300">
-                                <span>Rincian Wajib Setor ke ISP</span>
+                                <span>Rincian Sisa Wajib Setor ke ISP</span>
                                 <span class="tabular-nums">{{ formatNumber(selectedSettleSummary.qty) }} voucher terjual</span>
                             </div>
                             <div class="divide-y divide-indigo-100/80 dark:divide-slate-700 text-xs">
@@ -835,13 +840,16 @@
                                     <div>
                                         <span class="font-bold text-gray-800 dark:text-slate-100">{{ b.profile_name }}</span>
                                         <span class="text-[11px] text-gray-500 ml-1">({{ formatNumber(b.qty) }} pcs)</span>
+                                        <span v-if="Number(b.paid_amount || 0) > 0" class="ml-1 text-[10px] font-bold text-sky-700 dark:text-sky-400">
+                                            • sudah setor Rp {{ formatRupiah(b.paid_amount) }}
+                                        </span>
                                     </div>
                                     <span class="font-extrabold text-indigo-700 dark:text-indigo-300 tabular-nums">Rp {{ formatRupiah(b.amount) }}</span>
                                 </div>
                             </div>
                             <div class="pt-2 border-t border-indigo-200/80 dark:border-slate-600 flex items-center justify-between">
-                                <span class="text-xs font-black text-gray-900 dark:text-white uppercase">Total Setoran Diterima</span>
-                                <span class="text-lg font-black text-emerald-700 dark:text-emerald-400 tabular-nums">Rp {{ formatRupiah(selectedSettleSummary.amount) }}</span>
+                                <span class="text-xs font-black text-gray-900 dark:text-white uppercase">Sisa Wajib Setor</span>
+                                <span class="text-lg font-black text-indigo-700 dark:text-indigo-300 tabular-nums">Rp {{ formatRupiah(selectedSettleSummary.amount) }}</span>
                             </div>
                         </div>
 
@@ -850,13 +858,92 @@
                             <label class="block text-[11px] font-bold text-gray-700 dark:text-slate-300 mb-1">Cakupan Paket yang Disetor</label>
                             <select
                                 v-model="settleModal.profileId"
+                                @change="onSettleScopeChange"
                                 class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
                             >
-                                <option value="">Semua Paket Terjual (Rp {{ formatRupiah(settleModal.totalAmount) }})</option>
+                                <option value="">Semua Paket Terjual (Sisa Rp {{ formatRupiah(settleModal.totalAmount) }})</option>
                                 <option v-for="b in settleModal.breakdown" :key="b.profile_id" :value="String(b.profile_id)">
-                                    Khusus {{ b.profile_name }} — {{ b.qty }} pcs (Rp {{ formatRupiah(b.amount) }})
+                                    Khusus {{ b.profile_name }} — {{ b.qty }} pcs (Sisa Rp {{ formatRupiah(b.amount) }})
                                 </option>
                             </select>
+                        </div>
+
+                        <!-- Jenis Setoran: Bayar Lunas vs Bayar Sebagian -->
+                        <div>
+                            <label class="block text-[11px] font-bold text-gray-700 dark:text-slate-300 mb-1.5">Jenis Setoran</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    @click="setSettlePaymentMode('full')"
+                                    class="flex items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer"
+                                    :class="settleModal.paymentMode === 'full'
+                                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 ring-1 ring-emerald-500/40'
+                                        : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-50'"
+                                >
+                                    <span>✓ Bayar Lunas</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="setSettlePaymentMode('partial')"
+                                    class="flex items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer"
+                                    :class="settleModal.paymentMode === 'partial'
+                                        ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-300 ring-1 ring-sky-500/40'
+                                        : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-50'"
+                                >
+                                    <span>💳 Bayar Sebagian</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Input Nominal Setoran (Bayar Sebagian) -->
+                        <div v-if="settleModal.paymentMode === 'partial'" class="rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/60 dark:bg-sky-950/30 p-3 space-y-2.5">
+                            <div>
+                                <label class="block text-[11px] font-bold text-sky-900 dark:text-sky-300 mb-1">
+                                    Nominal Disetor Sekarang (Rp) <span class="text-rose-500">*</span>
+                                </label>
+                                <input
+                                    v-model.number="settleModal.amount"
+                                    type="number"
+                                    min="1"
+                                    :max="selectedSettleSummary.amount"
+                                    step="500"
+                                    required
+                                    placeholder="Masukkan nominal yang diterima..."
+                                    class="w-full rounded-xl border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-white text-sm font-black tabular-nums py-2 px-3 focus:ring-2 focus:ring-sky-500"
+                                />
+                                <p v-if="settleAmountError" class="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-1">
+                                    ⚠️ {{ settleAmountError }}
+                                </p>
+                            </div>
+
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-[10px] font-bold text-sky-800 dark:text-sky-300 uppercase">Cepat:</span>
+                                <button
+                                    v-for="pct in [25, 50, 75, 100]"
+                                    :key="pct"
+                                    type="button"
+                                    @click="applySettlePercent(pct)"
+                                    class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold border transition cursor-pointer"
+                                    :class="pct === 100
+                                        ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
+                                        : 'bg-white dark:bg-slate-800 border-sky-200 dark:border-sky-700 text-sky-700 dark:text-sky-300 hover:bg-sky-100'"
+                                >
+                                    {{ pct === 100 ? '100% Lunas' : pct + '%' }}
+                                </button>
+                            </div>
+
+                            <div class="pt-2 border-t border-sky-200/80 dark:border-sky-800 grid grid-cols-2 gap-2 text-xs">
+                                <div class="bg-white dark:bg-slate-900 rounded-lg p-2 border border-sky-100 dark:border-slate-700">
+                                    <div class="text-[10px] text-gray-500 font-semibold">Disetor Sekarang</div>
+                                    <div class="font-black tabular-nums text-emerald-700 dark:text-emerald-400">Rp {{ formatRupiah(effectiveSettlePayAmount) }}</div>
+                                </div>
+                                <div class="bg-white dark:bg-slate-900 rounded-lg p-2 border border-sky-100 dark:border-slate-700">
+                                    <div class="text-[10px] text-gray-500 font-semibold">Sisa Setelah Ini</div>
+                                    <div class="font-black tabular-nums" :class="settleRemainingAfter > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-400'">
+                                        Rp {{ formatRupiah(settleRemainingAfter) }}
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Metode Pembayaran -->
@@ -896,14 +983,37 @@
                                 <input
                                     v-model="settleModal.notes"
                                     type="text"
-                                    placeholder="Contoh: Setoran mingguan"
+                                    :placeholder="settleModal.paymentMode === 'partial' ? 'Contoh: Cicilan tahap 1' : 'Contoh: Setoran mingguan'"
                                     class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
                                 />
                             </div>
                         </div>
 
+                        <!-- Riwayat Setoran Sebelumnya -->
+                        <div v-if="(settleModal.recentSettlements || []).length > 0" class="rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-800/50 p-3 space-y-1.5">
+                            <div class="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                                Riwayat Setoran Konsinyasi Terakhir
+                            </div>
+                            <div class="divide-y divide-gray-200/70 dark:divide-slate-700 text-[11px]">
+                                <div v-for="st in settleModal.recentSettlements" :key="st.id" class="py-1 flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <span class="font-bold text-gray-800 dark:text-slate-200">{{ formatDateTime(st.settled_at) }}</span>
+                                        <span class="mx-1 text-gray-400">&bull;</span>
+                                        <span class="uppercase font-semibold text-gray-600 dark:text-slate-300">{{ st.payment_channel === 'transfer' ? 'Transfer' : 'Tunai' }}</span>
+                                        <span v-if="st.is_partial" class="ml-1 px-1 py-0.2 rounded text-[9px] font-bold bg-sky-100 text-sky-700">Sebagian</span>
+                                        <span v-else class="ml-1 px-1 py-0.2 rounded text-[9px] font-bold bg-emerald-100 text-emerald-700">Lunas</span>
+                                        <span class="ml-1 text-[10px] text-gray-400">✍️ {{ st.settler_name }}</span>
+                                    </div>
+                                    <span class="font-black tabular-nums text-emerald-700 dark:text-emerald-400 shrink-0">Rp {{ formatRupiah(st.amount) }}</span>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-300">
-                            ✓ Uang setoran <strong>Rp {{ formatRupiah(selectedSettleSummary.amount) }}</strong> akan otomatis masuk ke <strong>Buku Kas Umum ISP</strong> (dengan kwitansi BKM-VCS) tanpa dobel hitung.
+                            ✓ Uang setoran <strong>Rp {{ formatRupiah(effectiveSettlePayAmount) }}</strong>
+                            <span v-if="settleRemainingAfter > 0"> (Bayar Sebagian • Sisa <strong>Rp {{ formatRupiah(settleRemainingAfter) }}</strong>)</span>
+                            <span v-else> (Lunas)</span>
+                            akan otomatis masuk ke <strong>Buku Kas Umum ISP</strong> (dengan kwitansi BKM-VCS) tanpa dobel hitung.
                         </div>
 
                         <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100 dark:border-slate-800">
@@ -912,10 +1022,15 @@
                             </button>
                             <button
                                 type="submit"
-                                :disabled="settleModal.processing || selectedSettleSummary.qty <= 0"
-                                class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white shadow-xs transition cursor-pointer"
+                                :disabled="settleModal.processing || selectedSettleSummary.qty <= 0 || !!settleAmountError"
+                                class="px-4 py-2 rounded-xl text-xs font-extrabold text-white shadow-xs transition cursor-pointer disabled:opacity-50"
+                                :class="settleRemainingAfter > 0 ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700'"
                             >
-                                {{ settleModal.processing ? 'Memproses...' : '✓ Konfirmasi Terima Setoran' }}
+                                {{ settleModal.processing
+                                    ? 'Memproses...'
+                                    : (settleRemainingAfter > 0
+                                        ? `💳 Konfirmasi Bayar Sebagian (Rp ${formatRupiah(effectiveSettlePayAmount)})`
+                                        : '✓ Konfirmasi Terima Setoran Lunas') }}
                             </button>
                         </div>
                     </form>
@@ -1184,7 +1299,10 @@ const settleModal = reactive({
     totalQty: 0,
     totalAmount: 0,
     breakdown: [],
+    recentSettlements: [],
     profileId: '',
+    paymentMode: 'full',
+    amount: 0,
     paymentChannel: 'cash',
     settledDate: todayIso(),
     notes: '',
@@ -1198,13 +1316,68 @@ const selectedSettleSummary = computed(() => {
     return found ? { qty: found.qty, amount: found.amount } : { qty: 0, amount: 0 };
 });
 
+const effectiveSettlePayAmount = computed(() => {
+    const maxAmt = Number(selectedSettleSummary.value.amount || 0);
+    if (settleModal.paymentMode === 'full') return maxAmt;
+    const val = Number(settleModal.amount || 0);
+    return Number.isFinite(val) && val > 0 ? val : 0;
+});
+
+const settleRemainingAfter = computed(() => {
+    const maxAmt = Number(selectedSettleSummary.value.amount || 0);
+    return Math.max(0, maxAmt - effectiveSettlePayAmount.value);
+});
+
+const settleAmountError = computed(() => {
+    if (settleModal.paymentMode !== 'partial') return '';
+    const maxAmt = Number(selectedSettleSummary.value.amount || 0);
+    const val = Number(settleModal.amount || 0);
+    if (!Number.isFinite(val) || val <= 0) return 'Masukkan nominal setoran lebih dari Rp 0.';
+    if (val > maxAmt) return `Nominal tidak boleh melebihi sisa wajib setor (Rp ${formatRupiah(maxAmt)}).`;
+    return '';
+});
+
+const setSettlePaymentMode = (mode) => {
+    settleModal.paymentMode = mode;
+    const maxAmt = Number(selectedSettleSummary.value.amount || 0);
+    if (mode === 'full') {
+        settleModal.amount = maxAmt;
+    } else if (!settleModal.amount || settleModal.amount >= maxAmt) {
+        const half = maxAmt >= 2000 ? Math.floor((maxAmt / 2) / 1000) * 1000 : Math.floor(maxAmt / 2);
+        settleModal.amount = half > 0 ? half : maxAmt;
+    }
+};
+
+const applySettlePercent = (pct) => {
+    const maxAmt = Number(selectedSettleSummary.value.amount || 0);
+    if (pct >= 100) {
+        settleModal.paymentMode = 'full';
+        settleModal.amount = maxAmt;
+        return;
+    }
+    settleModal.paymentMode = 'partial';
+    const raw = (maxAmt * pct) / 100;
+    const rounded = maxAmt >= 2000 ? Math.max(1000, Math.round(raw / 1000) * 1000) : Math.max(1, Math.round(raw));
+    settleModal.amount = Math.min(maxAmt, rounded);
+};
+
+const onSettleScopeChange = () => {
+    const maxAmt = Number(selectedSettleSummary.value.amount || 0);
+    if (settleModal.paymentMode === 'full' || settleModal.amount > maxAmt) {
+        settleModal.amount = maxAmt;
+    }
+};
+
 const openSettleModal = (row) => {
     settleModal.resellerId = row.id;
     settleModal.resellerName = row.name;
     settleModal.totalQty = Number(row.consignment_all_unsettled_qty || 0);
     settleModal.totalAmount = Number(row.consignment_all_unsettled_amount || 0);
     settleModal.breakdown = Array.isArray(row.consignment_unsettled_breakdown) ? row.consignment_unsettled_breakdown : [];
+    settleModal.recentSettlements = Array.isArray(row.consignment_recent_settlements) ? row.consignment_recent_settlements : [];
     settleModal.profileId = '';
+    settleModal.paymentMode = 'full';
+    settleModal.amount = Number(row.consignment_all_unsettled_amount || 0);
     settleModal.paymentChannel = 'cash';
     settleModal.settledDate = todayIso();
     settleModal.notes = '';
@@ -1218,12 +1391,14 @@ const closeSettleModal = () => {
 };
 
 const submitSettleConsignment = () => {
-    if (!settleModal.resellerId || settleModal.processing || selectedSettleSummary.value.qty <= 0) return;
+    if (!settleModal.resellerId || settleModal.processing || selectedSettleSummary.value.qty <= 0 || settleAmountError.value) return;
     settleModal.processing = true;
     router.post(
         `/reseller-voucher-sales/${settleModal.resellerId}/settle-consignment`,
         {
             payment_channel: settleModal.paymentChannel,
+            payment_mode: settleModal.paymentMode,
+            amount: settleModal.paymentMode === 'partial' ? Number(settleModal.amount) : null,
             settled_date: settleModal.settledDate,
             profile_id: settleModal.profileId || null,
             notes: settleModal.notes || null,

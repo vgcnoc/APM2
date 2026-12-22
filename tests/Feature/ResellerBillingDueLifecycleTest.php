@@ -194,7 +194,24 @@ class ResellerBillingDueLifecycleTest extends TestCase
             $t->boolean('is_free')->default(false);
             $t->string('payment_method')->nullable();
             $t->timestamp('used_at')->nullable();
+            $t->decimal('consignment_paid_amount', 15, 2)->default(0);
             $t->timestamp('consignment_settled_at')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('consignment_settlements', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->unsignedBigInteger('reseller_id');
+            $t->unsignedBigInteger('voucher_profile_id')->nullable();
+            $t->decimal('amount', 15, 2);
+            $t->string('payment_channel', 32)->default('cash');
+            $t->timestamp('settled_at');
+            $t->unsignedBigInteger('settled_by')->nullable();
+            $t->unsignedInteger('voucher_count')->default(0);
+            $t->boolean('is_partial')->default(false);
+            $t->decimal('remaining_after', 15, 2)->default(0);
+            $t->string('notes', 255)->nullable();
             $t->timestamps();
         });
 

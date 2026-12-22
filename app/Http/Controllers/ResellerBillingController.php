@@ -5,12 +5,15 @@ namespace App\Http\Controllers;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Area;
+use App\Models\ConsignmentSettlement;
 use App\Models\Reseller;
 use App\Models\ResellerBalanceRequest;
 use App\Models\ResellerTransaction;
 use App\Models\Setting;
 use App\Models\Voucher;
+use App\Services\ConsignmentSettlementService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -204,7 +207,7 @@ class ResellerBillingController extends Controller
         }
         $vouchersByReseller = $voucherQuery->get()->groupBy('reseller_id');
 
-        // 5. Kewajiban Setor Konsinyasi (semua waktu) agar penagih tidak pernah melewatkan voucher konsinyasi terjual lintas bulan
+        // 5. Kewajiban Setor Konsinyasi (semua waktu) + riwayat cicilan setoran konsinyasi
         $allConsignmentByReseller = Voucher::with('profile')
             ->whereIn('reseller_id', $resellerIds)
             ->where('payment_method', 'consignment')
@@ -214,7 +217,16 @@ class ResellerBillingController extends Controller
             ->get()
             ->groupBy('reseller_id');
 
-        return $resellers->map(function (Reseller $reseller) use ($txByReseller, $reqByReseller, $invByReseller, $invByCustomer, $vouchersByReseller, $allConsignmentByReseller) {
+        $settlementsByReseller = Schema::hasTable('consignment_settlements')
+            ? ConsignmentSettlement::with(['settler:id,name', 'profile:id,name'])
+                ->whereIn('reseller_id', $resellerIds)
+                ->orderByDesc('settled_at')
+                ->orderByDesc('id')
+                ->get()
+                ->groupBy('reseller_id')
+            : collect();
+
+        return $resellers->map(function (Reseller $reseller) use ($txByReseller, $reqByReseller, $invByReseller, $invByCustomer, $vouchersByReseller, $allConsignmentByReseller, $settlementsByReseller) {
             $txList = $txByReseller->get($reseller->id, collect());
             $reqList = $reqByReseller->get($reseller->id, collect());
             $invList = $invByReseller->get($reseller->id, collect())
@@ -223,37 +235,62 @@ class ResellerBillingController extends Controller
                 ->values();
             $vList = $vouchersByReseller->get($reseller->id, collect());
             $consAllList = $allConsignmentByReseller->get($reseller->id, collect());
+            $consSettlementList = $settlementsByReseller->get($reseller->id, collect());
 
             $consTotalCount = $consAllList->count();
             $consAvailableCount = $consAllList->filter(fn ($v) => $v->status === 'available' && $v->used_at === null)->count();
             $consSoldList = $consAllList->filter(fn ($v) => $v->status === 'used' || $v->used_at !== null);
             $consSoldCount = $consSoldList->count();
-            $consUnsettledList = $consSoldList->filter(fn ($v) => $v->consignment_settled_at === null);
-            $consSettledList = $consAllList->filter(fn ($v) => $v->consignment_settled_at !== null);
 
             $calcNet = function ($v): float {
                 $sell = $v->sell_price !== null ? (float) $v->sell_price : (float) ($v->profile?->price ?? 0);
                 $fee = $v->fee_reseller !== null ? (float) $v->fee_reseller : (float) ($v->profile?->fee_reseller ?? 0);
-                return max(0.0, $sell - $fee);
+                return max(0.0, round($sell - $fee, 2));
             };
+            $calcPaid = function ($v) use ($calcNet): float {
+                $net = $calcNet($v);
+                if ($v->consignment_settled_at !== null) {
+                    return $net;
+                }
+                return min($net, max(0.0, round((float) ($v->consignment_paid_amount ?? 0), 2)));
+            };
+            $calcRem = fn ($v): float => max(0.0, round($calcNet($v) - $calcPaid($v), 2));
 
+            $consUnsettledList = $consSoldList->filter(fn ($v) => $calcRem($v) > 0.009);
             $consUnsettledQty = $consUnsettledList->count();
-            $consUnsettledAmount = (float) $consUnsettledList->sum($calcNet);
-            $consSettledAmount = (float) $consSettledList->sum($calcNet);
+            $consUnsettledAmount = (float) round($consUnsettledList->sum($calcRem), 2);
+            $consSettledAmount = (float) round($consSoldList->sum($calcPaid), 2);
+            $consTotalSoldNet = (float) round($consSoldList->sum($calcNet), 2);
+            $consIsPartial = $consSettledAmount > 0.009 && $consUnsettledAmount > 0.009;
+
             $consUnsettledBreakdown = $consUnsettledList
                 ->groupBy('voucher_profile_id')
-                ->map(function ($grp, $pid) use ($calcNet) {
+                ->map(function ($grp, $pid) use ($calcNet, $calcPaid, $calcRem) {
                     $prof = $grp->first()?->profile;
                     return [
                         'profile_id' => (int) $pid,
                         'profile_name' => $prof?->name ?: ('Profil #' . $pid),
                         'profile_duration' => $prof?->duration ?: '-',
                         'qty' => $grp->count(),
-                        'amount' => (float) $grp->sum($calcNet),
+                        'total_net' => (float) round($grp->sum($calcNet), 2),
+                        'paid_amount' => (float) round($grp->sum($calcPaid), 2),
+                        'amount' => (float) round($grp->sum($calcRem), 2),
                     ];
                 })
                 ->values()
                 ->all();
+
+            $consRecentSettlements = $consSettlementList->take(6)->map(fn (ConsignmentSettlement $st) => [
+                'id' => $st->id,
+                'amount' => (float) $st->amount,
+                'payment_channel' => $st->payment_channel,
+                'is_partial' => (bool) $st->is_partial,
+                'remaining_after' => (float) $st->remaining_after,
+                'profile_name' => $st->profile?->name,
+                'settler_name' => $st->settler?->name ?: 'Admin',
+                'settled_at' => $st->settled_at ? $st->settled_at->toIso8601String() : null,
+                'notes' => $st->notes,
+            ])->values()->all();
 
             $totalCredit = (float) $txList->where('type', 'credit')->sum('amount');
             $totalDebit = (float) $txList->where('type', 'debit')->sum('amount');
@@ -329,7 +366,10 @@ class ResellerBillingController extends Controller
                 'consignment_unsettled_qty' => $consUnsettledQty,
                 'consignment_unsettled_amount' => $consUnsettledAmount,
                 'consignment_settled_amount' => $consSettledAmount,
+                'consignment_total_sold_net' => $consTotalSoldNet,
+                'consignment_is_partial' => $consIsPartial,
                 'consignment_unsettled_breakdown' => $consUnsettledBreakdown,
+                'consignment_recent_settlements' => $consRecentSettlements,
                 'tx_count' => $txCount,
                 'mutasi_count' => $txList->count(),
                 'request_count' => $reqList->count(),
@@ -1010,7 +1050,9 @@ class ResellerBillingController extends Controller
         $consignmentUnsettledAmount = (float) $allConsUnsettled->sum(function ($v) {
             $sell = $v->sell_price !== null ? (float) $v->sell_price : (float) ($v->profile?->price ?? 0);
             $fee = $v->fee_reseller !== null ? (float) $v->fee_reseller : (float) ($v->profile?->fee_reseller ?? 0);
-            return max(0.0, $sell - $fee);
+            $net = max(0.0, $sell - $fee);
+            $paid = max(0.0, (float) ($v->consignment_paid_amount ?? 0));
+            return max(0.0, $net - $paid);
         });
         $consignmentUnsettledQty = $allConsUnsettled->count();
 
@@ -1091,6 +1133,8 @@ class ResellerBillingController extends Controller
 
         $validated = $request->validate([
             'payment_channel' => 'required|in:cash,transfer',
+            'payment_mode' => 'nullable|in:full,partial',
+            'amount' => 'nullable|numeric|min:1',
             'settled_date' => 'nullable|date',
             'profile_id' => 'nullable|integer',
             'notes' => 'nullable|string|max:255',
@@ -1101,91 +1145,29 @@ class ResellerBillingController extends Controller
         $settledAt = !empty($validated['settled_date'])
             ? Carbon::parse($validated['settled_date'], $tz)->setTimeFrom($now)
             : $now;
-        $channel = (string) $validated['payment_channel'];
-        $notes = !empty($validated['notes']) ? trim((string) $validated['notes']) : null;
-        $profileId = !empty($validated['profile_id']) ? (int) $validated['profile_id'] : null;
+        $requestedAmount = (($validated['payment_mode'] ?? null) === 'partial' || $request->filled('amount'))
+            ? ($request->filled('amount') ? (float) $validated['amount'] : null)
+            : null;
+        if (($validated['payment_mode'] ?? null) === 'full') {
+            $requestedAmount = null;
+        }
 
-        $settledCount = 0;
-        $totalAmount = 0.0;
-
-        DB::transaction(function () use (
+        $result = app(ConsignmentSettlementService::class)->settle(
             $reseller,
             $user,
+            (string) $validated['payment_channel'],
             $settledAt,
-            $channel,
-            $notes,
-            $profileId,
-            &$settledCount,
-            &$totalAmount
-        ) {
-            $query = Voucher::query()
-                ->with('profile')
-                ->where('reseller_id', $reseller->id)
-                ->where('payment_method', 'consignment')
-                ->where(function ($q) {
-                    $q->where('status', 'used')
-                      ->orWhereNotNull('used_at');
-                })
-                ->whereNull('consignment_settled_at')
-                ->where(function ($q) {
-                    $q->whereNull('is_free')->orWhere('is_free', false);
-                })
-                ->lockForUpdate();
-
-            if ($profileId) {
-                $query->where('voucher_profile_id', $profileId);
-            }
-
-            $vouchers = $query->get();
-            if ($vouchers->isEmpty()) {
-                return;
-            }
-
-            $ids = [];
-            foreach ($vouchers as $v) {
-                $sell = $v->sell_price !== null ? (float) $v->sell_price : (float) ($v->profile?->price ?? 0);
-                $fee = $v->fee_reseller !== null ? (float) $v->fee_reseller : (float) ($v->profile?->fee_reseller ?? 0);
-                $totalAmount += max(0.0, $sell - $fee);
-                $ids[] = $v->id;
-            }
-
-            Voucher::withoutEvents(function () use ($ids, $settledAt, $channel, $user, $notes) {
-                Voucher::whereIn('id', $ids)->update([
-                    'consignment_settled_at' => $settledAt,
-                    'consignment_settlement_channel' => $channel,
-                    'consignment_settled_by' => $user?->id,
-                    'consignment_settlement_notes' => $notes,
-                    'updated_at' => now(),
-                ]);
-            });
-
-            $settledCount = count($ids);
-        });
-
-        if ($settledCount <= 0) {
-            return back()->with('error', 'Tidak ada voucher konsinyasi terjual yang belum disetor untuk reseller ini.');
-        }
-
-        $resellerName = $reseller->customer?->name ?? $reseller->outlet_name ?? $reseller->user?->name ?? ('Reseller #' . $reseller->id);
-        $channelLabel = $channel === 'transfer' ? 'Transfer Bank' : 'Tunai / Cash';
-
-        try {
-            \App\Models\AuditLog::createLog(
-                'Setoran Konsinyasi Voucher',
-                'Reseller',
-                $reseller->id,
-                'unsettled',
-                'settled',
-                "Terima setoran konsinyasi (Penagihan Reseller) {$resellerName}: {$settledCount} voucher terjual sebesar Rp " . number_format($totalAmount, 0, ',', '.') . " via {$channelLabel}" . ($notes ? " ({$notes})" : '')
-            );
-        } catch (\Throwable $e) {
-            // Non-blocking audit log
-        }
-
-        return back()->with(
-            'success',
-            "Setoran konsinyasi {$resellerName} sebesar Rp " . number_format($totalAmount, 0, ',', '.') . " ({$settledCount} voucher via {$channelLabel}) berhasil dicatat & masuk Buku Kas Umum."
+            $requestedAmount,
+            !empty($validated['profile_id']) ? (int) $validated['profile_id'] : null,
+            $validated['notes'] ?? null,
+            'Penagihan Reseller'
         );
+
+        if (!$result['success']) {
+            return back()->with('error', $result['message']);
+        }
+
+        return back()->with('success', $result['message']);
     }
 
     /**
