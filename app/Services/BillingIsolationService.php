@@ -242,6 +242,11 @@ class BillingIsolationService
                 'billing_isolated_at' => $enabled ? null : ($hasDue ? ($target->billing_isolated_at ?? now()) : null),
                 'billing_isolation_pending' => true,
             ];
+            if ($enabled && $target->service_status === 'isolir') {
+                // Jika petugas secara eksplisit menyalakan internet (pembayaran/buka isolir),
+                // bersihkan flag legacy service_status='isolir' agar RADIUS tidak tetap memasukkan user ke grup isolir.
+                $changes['service_status'] = 'berbayar';
+            }
             if ($this->hasManualActiveColumn()) {
                 $changes['billing_manual_active_at'] = ($enabled && $exemptCurrentOverdue)
                     ? $this->resolveManualActiveUntil($target)
