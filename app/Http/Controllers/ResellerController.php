@@ -148,7 +148,7 @@ class ResellerController extends Controller
 
         $validated = $request->validate([
             'outlet_name' => 'nullable|string|max:120',
-            'balance' => 'numeric|min:0',
+            'balance' => 'nullable|numeric|min:0',
             'is_active' => 'boolean',
             'tier' => 'nullable|in:regular,master',
             'parent_id' => 'nullable|exists:resellers,id',
@@ -157,6 +157,17 @@ class ResellerController extends Controller
             'can_pay_bills' => 'nullable|boolean',
             'notes' => 'nullable|string|max:255',
         ]);
+
+        if (array_key_exists('balance', $validated) && $validated['balance'] !== null) {
+            $requestedBalance = (float) $validated['balance'];
+            $currentBalance = (float) $reseller->balance;
+            if (abs($requestedBalance - $currentBalance) > 0.009) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'balance' => 'Saldo reseller dikunci dan tidak dapat diubah manual dari Edit Data Reseller. Gunakan menu Permintaan Isi Saldo (Tunai / Transfer / Kasbon) agar tercatat resmi di Laporan Keuangan & Penagihan Reseller.',
+                ]);
+            }
+        }
+        unset($validated['balance']);
 
         if (array_key_exists('outlet_name', $validated)) {
             $trimmedOutlet = trim((string) $validated['outlet_name']);
@@ -185,26 +196,11 @@ class ResellerController extends Controller
             }
         }
 
-        $notes = !empty($validated['notes']) ? ' (' . trim($validated['notes']) . ')' : '';
         unset($validated['notes']);
 
-        DB::transaction(function () use ($reseller, $validated, $notes) {
+        DB::transaction(function () use ($reseller, $validated) {
             $lockedReseller = Reseller::where('id', $reseller->id)->lockForUpdate()->firstOrFail();
-            $oldBalance = (float) $lockedReseller->balance;
-            $newBalance = array_key_exists('balance', $validated) ? (float) $validated['balance'] : $oldBalance;
-            $diff = $newBalance - $oldBalance;
-
             $lockedReseller->update($validated);
-
-            if (abs($diff) > 0) {
-                \App\Models\ResellerTransaction::create([
-                    'reseller_id' => $lockedReseller->id,
-                    'type' => $diff > 0 ? 'credit' : 'debit',
-                    'amount' => abs($diff),
-                    'description' => 'Penyesuaian Saldo via Admin (' . ($diff > 0 ? '+' : '-') . 'Rp ' . number_format(abs($diff), 0, ',', '.') . ')' . $notes,
-                    'reference_id' => 'ADJ-' . time() . '-' . $lockedReseller->id . '-' . \Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(4)),
-                ]);
-            }
         });
 
         return redirect()->back()->with('success', 'Data kemitraan Reseller berhasil diperbarui.');

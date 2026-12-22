@@ -890,8 +890,11 @@ class ResellerSettingController extends Controller
 
             if ($reseller) {
                 $oldBalance = (float) $reseller->balance;
-                $newBalance = isset($validated['balance']) ? (float) $validated['balance'] : $oldBalance;
-                $diff = $newBalance - $oldBalance;
+                if (array_key_exists('balance', $validated) && $validated['balance'] !== null && abs((float) $validated['balance'] - $oldBalance) > 0.009) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'balance' => 'Saldo reseller dikunci dan tidak dapat diubah manual dari Pengaturan Reseller. Gunakan menu Permintaan Isi Saldo (Tunai / Transfer / Kasbon) agar tercatat resmi di Pembukuan & Penagihan.',
+                    ]);
+                }
 
                 $tier = $validated['tier'] ?? $reseller->tier;
                 if ($tier === 'master' && empty($reseller->referral_code)) {
@@ -899,7 +902,6 @@ class ResellerSettingController extends Controller
                 }
 
                 $reseller->tier = $tier;
-                $reseller->balance = $newBalance;
                 $reseller->status = $validated['reseller_status'] ?? ($reseller->status ?: 'active');
                 $reseller->is_active = $user->is_active;
                 if ($request->has('override_fee')) {
@@ -912,16 +914,6 @@ class ResellerSettingController extends Controller
                     $reseller->can_pay_bills = $request->boolean('can_pay_bills');
                 }
                 $reseller->save();
-
-                if (abs($diff) > 0) {
-                    ResellerTransaction::create([
-                        'reseller_id' => $reseller->id,
-                        'type' => $diff > 0 ? 'credit' : 'debit',
-                        'amount' => abs($diff),
-                        'description' => 'Penyesuaian Saldo via Pengaturan Reseller (' . ($diff > 0 ? '+' : '-') . 'Rp ' . number_format(abs($diff), 0, ',', '.') . ')',
-                        'reference_id' => 'ADJ-' . time(),
-                    ]);
-                }
             } elseif ($user->role === 'reseller' || $request->boolean('create_reseller')) {
                 // Buat data kemitraan reseller jika role diset ke reseller
                 $tier = $validated['tier'] ?? 'regular';
@@ -1120,8 +1112,11 @@ class ResellerSettingController extends Controller
 
         DB::transaction(function () use ($reseller, $validated, $request, $wantsLoginCreation, &$createdLoginEmail) {
             $oldBalance = (float) $reseller->balance;
-            $newBalance = isset($validated['balance']) ? (float) $validated['balance'] : $oldBalance;
-            $diff = $newBalance - $oldBalance;
+            if (array_key_exists('balance', $validated) && $validated['balance'] !== null && abs((float) $validated['balance'] - $oldBalance) > 0.009) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'balance' => 'Saldo reseller dikunci dan tidak dapat diubah manual dari Pengaturan Reseller. Gunakan menu Permintaan Isi Saldo (Tunai / Transfer / Kasbon) agar tercatat resmi di Pembukuan & Penagihan.',
+                ]);
+            }
 
             $tier = $validated['tier'] ?? $reseller->tier;
             if ($tier === 'master' && empty($reseller->referral_code)) {
@@ -1130,7 +1125,6 @@ class ResellerSettingController extends Controller
 
             $reseller->outlet_name = trim($validated['name']);
             $reseller->tier = $tier;
-            $reseller->balance = $newBalance;
             $reseller->status = $validated['reseller_status'] ?? ($reseller->status ?: 'active');
             $reseller->is_active = $request->boolean('is_active', true);
 
@@ -1183,16 +1177,6 @@ class ResellerSettingController extends Controller
                     $reseller->customer->phone = $validated['phone'];
                 }
                 $reseller->customer->save();
-            }
-
-            if (abs($diff) > 0) {
-                ResellerTransaction::create([
-                    'reseller_id' => $reseller->id,
-                    'type' => $diff > 0 ? 'credit' : 'debit',
-                    'amount' => abs($diff),
-                    'description' => 'Penyesuaian Saldo via Pengaturan Reseller (' . ($diff > 0 ? '+' : '-') . 'Rp ' . number_format(abs($diff), 0, ',', '.') . ')',
-                    'reference_id' => 'ADJ-' . time(),
-                ]);
             }
 
             try {

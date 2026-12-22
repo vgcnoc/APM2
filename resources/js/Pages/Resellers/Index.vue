@@ -163,14 +163,17 @@ const resetQuickBalance = () => {
 
 const saveReseller = () => {
     if (editingReseller.value) {
-        form.put(route('resellers.update', editingReseller.value.id), {
+        form.transform((data) => {
+            const { balance, notes, ...rest } = data;
+            return rest;
+        }).put(route('resellers.update', editingReseller.value.id), {
             preserveScroll: true,
             onSuccess: () => {
                 closeModal();
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil!',
-                    text: 'Data dompet saldo & kemitraan Reseller berhasil diperbarui.',
+                    text: 'Data kemitraan Reseller berhasil diperbarui.',
                     timer: 2000,
                     showConfirmButton: false,
                 });
@@ -1217,15 +1220,15 @@ onUnmounted(() => {
                                 <!-- Aksi -->
                                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                     <div class="flex items-center justify-end gap-2">
-                                        <!-- Tombol Cepat Atur Saldo -->
-                                        <button 
-                                            @click="openEditModal(reseller)" 
-                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                                            title="Atur Saldo & Status Dompet"
+                                        <!-- Tombol Cepat Isi Saldo Resmi (Arahkan ke Permintaan Isi Saldo) -->
+                                        <Link
+                                            :href="route('reseller-requests.index')"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                                            title="Isi Saldo Resmi (Tunai / Transfer / Kasbon) via Permintaan Isi Saldo"
                                         >
-                                            <svg class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                            <span>Saldo</span>
-                                        </button>
+                                            <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                            <span>Isi Saldo</span>
+                                        </Link>
 
                                         <!-- Tombol Dropdown Menu Aksi -->
                                         <button 
@@ -1721,75 +1724,30 @@ onUnmounted(() => {
                                 <p class="text-[10px] text-gray-500 dark:text-gray-400 mt-1">Tercetak di bagian bawah voucher khusus reseller ini. Logo tetap milik perusahaan &amp; link login tetap terkunci.</p>
                             </div>
 
-                            <!-- Saldo Dompet & Quick Add Buttons -->
-                            <div class="space-y-2">
-                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300">
-                                    Saldo Dompet (Rp) <span class="text-rose-500">*</span>
-                                </label>
-                                <input 
-                                    v-model="form.balance" 
-                                    type="number" 
-                                    min="0" 
-                                    class="w-full rounded-xl border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-white focus:border-amber-500 focus:ring-amber-500 text-sm font-bold shadow-2xs" 
-                                    placeholder="0" 
-                                    required 
-                                />
-                                <div v-if="form.errors.balance" class="text-xs text-red-600 font-semibold">{{ form.errors.balance }}</div>
-
-                                <!-- Quick Add Buttons -->
-                                <div class="flex items-center gap-1.5 flex-wrap pt-1">
-                                    <span class="text-[10px] text-gray-500 dark:text-gray-400 font-semibold uppercase">Tambah Cepat:</span>
-                                    <button 
-                                        type="button" 
-                                        @click="addQuickBalance(50000)" 
-                                        class="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold cursor-pointer transition-colors"
+                            <!-- Saldo Dompet Terkunci (Read-Only agar Pembukuan & Penagihan Reseller 100% Akurat) -->
+                            <div class="p-3.5 rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div>
+                                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                                            <span>🔒</span>
+                                            <span>Saldo Dompet Terkunci (Read-Only)</span>
+                                        </span>
+                                        <p class="text-base font-extrabold font-mono text-emerald-700 dark:text-emerald-400 mt-0.5">
+                                            Rp {{ Number(editingReseller.balance || 0).toLocaleString('id-ID') }}
+                                        </p>
+                                    </div>
+                                    <Link
+                                        :href="route('reseller-requests.index')"
+                                        @click="closeModal"
+                                        class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors shrink-0"
                                     >
-                                        +50 rb
-                                    </button>
-                                    <button 
-                                        type="button" 
-                                        @click="addQuickBalance(100000)" 
-                                        class="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold cursor-pointer transition-colors"
-                                    >
-                                        +100 rb
-                                    </button>
-                                    <button 
-                                        type="button" 
-                                        @click="addQuickBalance(500000)" 
-                                        class="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold cursor-pointer transition-colors"
-                                    >
-                                        +500 rb
-                                    </button>
-                                    <button 
-                                        type="button" 
-                                        @click="addQuickBalance(1000000)" 
-                                        class="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold cursor-pointer transition-colors"
-                                    >
-                                        +1 jt
-                                    </button>
-                                    <button 
-                                        type="button" 
-                                        @click="resetQuickBalance" 
-                                        class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 text-slate-700 dark:text-slate-300 text-[11px] font-bold cursor-pointer transition-colors ml-auto"
-                                        title="Kembalikan ke nominal saldo semula"
-                                    >
-                                        Reset
-                                    </button>
+                                        ➕ Isi Saldo / Kasbon
+                                    </Link>
                                 </div>
-                            </div>
-
-                            <!-- Catatan / Keterangan Penyesuaian Saldo -->
-                            <div>
-                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300 mb-1">
-                                    Catatan / Keterangan Perubahan Saldo <span class="text-gray-400 font-normal">(Opsional)</span>
-                                </label>
-                                <input 
-                                    v-model="form.notes" 
-                                    type="text" 
-                                    class="w-full rounded-xl border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-white focus:border-amber-500 focus:ring-amber-500 text-xs" 
-                                    placeholder="Contoh: Setoran tunai loket, modal awal binaan, dll." 
-                                />
-                                <p class="text-[10px] text-gray-500 dark:text-gray-400 mt-1">Akan tersimpan secara transparan pada mutasi transaksi saldo reseller.</p>
+                                <p class="text-[11px] text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
+                                    Pengisian saldo tidak diperbolehkan dari Edit Data Reseller agar tidak terjadi selisih kas atau piutang tak tercatat. Gunakan menu <strong>Permintaan Isi Saldo</strong> (pilih <em>Tunai / Transfer</em> agar masuk Laporan Keuangan, atau <em>Kasbon</em> agar otomatis terbit tagihan di Penagihan Reseller).
+                                </p>
+                                <div v-if="form.errors.balance" class="text-xs text-red-600 font-semibold">{{ form.errors.balance }}</div>
                             </div>
 
                             <!-- Tingkatan Tier -->

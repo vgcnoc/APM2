@@ -2246,20 +2246,26 @@
                                     </div>
                                 </div>
 
-                                <div>
-                                    <label for="edit_reseller_balance" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                                        Saldo Deposit Modal (Rp)
-                                    </label>
-                                    <input
-                                        id="edit_reseller_balance"
-                                        v-model.number="editUserForm.balance"
-                                        type="number"
-                                        min="0"
-                                        step="1000"
-                                        class="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl font-mono font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
-                                    />
-                                    <p class="text-[11px] text-slate-500 mt-1">
-                                        Format nominal: <strong class="text-emerald-700">Rp {{ formatRupiah(editUserForm.balance) }}</strong>. Setiap perubahan saldo akan dicatat otomatis di mutasi saldo kemitraan.
+                                <div class="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/70 space-y-2">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div>
+                                            <span class="block text-[11px] font-extrabold text-amber-900 uppercase tracking-wider">
+                                                🔒 Saldo Deposit Modal (Read-Only)
+                                            </span>
+                                            <p class="text-sm font-extrabold font-mono text-emerald-700 mt-0.5">
+                                                Rp {{ formatRupiah(editUserForm.balance) }}
+                                            </p>
+                                        </div>
+                                        <Link
+                                            :href="route('reseller-requests.index')"
+                                            @click="showEditModal = false"
+                                            class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition-colors shrink-0"
+                                        >
+                                            ➕ Isi Saldo / Kasbon
+                                        </Link>
+                                    </div>
+                                    <p class="text-[11px] text-amber-900/90 leading-relaxed">
+                                        Saldo dikunci dari edit manual agar seluruh top-up tercatat di <strong>Permintaan Isi Saldo</strong>, Laporan Keuangan, dan Penagihan Reseller.
                                     </p>
                                 </div>
 
@@ -3355,7 +3361,10 @@ const submitEditUser = () => {
         ? route('settings.resellers.record.update', selectedUserForEdit.value.reseller_record_id)
         : route('settings.resellers.user.update', selectedUserForEdit.value.id);
 
-    editUserForm.post(targetUrl, {
+    editUserForm.transform((data) => {
+        const { balance, ...rest } = data;
+        return rest;
+    }).post(targetUrl, {
         preserveScroll: true,
         onSuccess: () => {
             showEditModal.value = false;
