@@ -474,22 +474,60 @@ class ResellerBillingController extends Controller
         $todayPendingCount = (clone $todayPaymentsQuery)->where('status', 'pending')->count();
 
         // Data Invoice dengan pagination
-        $invoices = $buildFilteredQuery($activeTab)
-            ->with(['customer.areaModel', 'customer.reseller.user', 'payments.collector'])
+        $paginatedInvoices = $buildFilteredQuery($activeTab)
+            ->with(['customer.areaModel', 'customer.reseller.user', 'reseller.user', 'payments.collector'])
             ->latest('id')
             ->paginate(15)
-            ->withQueryString()
-            ->through(function ($invoice) {
-                $verifiedPaid = $invoice->payments->where('status', 'verified')->sum('amount');
-                $pendingPaid = $invoice->payments->where('status', 'pending')->sum('amount');
-                
-                return array_merge($invoice->toArray(), [
-                    'remaining' => max(0, $invoice->amount - $verifiedPaid),
-                    'total_paid' => $verifiedPaid,
-                    'pending_amount' => $pendingPaid,
-                    'effective_remaining' => max(0, $invoice->amount - $verifiedPaid - $pendingPaid)
-                ]);
-            });
+            ->withQueryString();
+
+        $pageInvoiceIds = $paginatedInvoices->getCollection()->pluck('id')->all();
+        $vouchersByInvoice = !empty($pageInvoiceIds)
+            ? Voucher::withoutGlobalScopes()
+                ->with('profile')
+                ->whereIn('kasbon_invoice_id', $pageInvoiceIds)
+                ->get(['id', 'kasbon_invoice_id', 'voucher_profile_id', 'code', 'buyer_name', 'buyer_phone'])
+                ->groupBy('kasbon_invoice_id')
+            : collect();
+
+        $invoices = $paginatedInvoices->through(function ($invoice) use ($vouchersByInvoice) {
+            $verifiedPaid = $invoice->payments->where('status', 'verified')->sum('amount');
+            $pendingPaid = $invoice->payments->where('status', 'pending')->sum('amount');
+            $linkedVouchers = $vouchersByInvoice->get($invoice->id, collect());
+            $firstVoucher = $linkedVouchers->first();
+            $isSystemVoucherKasbon = empty($invoice->reseller_id) && empty($invoice->customer_id);
+
+            $displayName = $invoice->customer?->name
+                ?: ($invoice->reseller?->outlet_name
+                    ?: ($invoice->reseller?->user?->name
+                        ?: ($firstVoucher?->buyer_name
+                            ?: ($isSystemVoucherKasbon
+                                ? ('Voucher System • ' . ($firstVoucher?->profile?->name ?: 'Paket Kasbon'))
+                                : 'Mitra Reseller'))));
+
+            $displayPhone = $invoice->customer?->phone
+                ?: ($invoice->customer?->reseller?->user?->phone
+                    ?: ($invoice->reseller?->user?->phone
+                        ?: ($firstVoucher?->buyer_phone ?: '-')));
+
+            $voucherSummary = null;
+            if ($linkedVouchers->isNotEmpty()) {
+                $profileLabel = $firstVoucher?->profile?->name ?: 'Voucher';
+                $voucherSummary = $linkedVouchers->count() === 1
+                    ? "Kode: {$firstVoucher->code} • {$profileLabel}"
+                    : "{$linkedVouchers->count()}x {$profileLabel}";
+            }
+
+            return array_merge($invoice->toArray(), [
+                'remaining' => max(0, $invoice->amount - $verifiedPaid),
+                'total_paid' => $verifiedPaid,
+                'pending_amount' => $pendingPaid,
+                'effective_remaining' => max(0, $invoice->amount - $verifiedPaid - $pendingPaid),
+                'display_name' => $displayName,
+                'display_phone' => $displayPhone,
+                'is_system_voucher_kasbon' => $isSystemVoucherKasbon,
+                'voucher_summary' => $voucherSummary,
+            ]);
+        });
 
         // Daftar Area untuk dropdown
         $areasQuery = Area::orderBy('name');
@@ -829,7 +867,11 @@ class ResellerBillingController extends Controller
     public function printInvoice(Request $request, Invoice $invoice)
     {
         $this->authorizeResellerInvoice($invoice, false);
-        $invoice->loadMissing(['customer.areaModel', 'customer.reseller.user', 'payments.collector']);
+        $invoice->loadMissing(['customer.areaModel', 'customer.reseller.user', 'reseller.user', 'payments.collector']);
+        $linkedFirstVoucher = Voucher::withoutGlobalScopes()
+            ->with('profile')
+            ->where('kasbon_invoice_id', $invoice->id)
+            ->first();
 
         $verifiedPaid = (float) $invoice->payments->where('status', 'verified')->sum('amount');
         $pendingPaid = (float) $invoice->payments->where('status', 'pending')->sum('amount');
@@ -838,9 +880,19 @@ class ResellerBillingController extends Controller
         $isPdf = ($request->query('mode') === 'pdf');
         $viewData = [
             'invoice' => $invoice,
-            'resellerName' => $invoice->customer?->name ?? $invoice->customer?->reseller?->user?->name ?? 'Mitra Reseller',
-            'resellerCode' => $invoice->customer?->customer_code ?? ('MITRA-' . ($invoice->customer_id ?? $invoice->id)),
-            'resellerPhone' => $invoice->customer?->phone ?? $invoice->customer?->reseller?->user?->phone ?? '-',
+            'resellerName' => $invoice->customer?->name
+                ?? $invoice->customer?->reseller?->user?->name
+                ?? $invoice->reseller?->outlet_name
+                ?? $invoice->reseller?->user?->name
+                ?? $linkedFirstVoucher?->buyer_name
+                ?? ($linkedFirstVoucher ? ('Voucher System • ' . ($linkedFirstVoucher->profile?->name ?: $linkedFirstVoucher->code)) : 'Mitra Reseller'),
+            'resellerCode' => $invoice->customer?->customer_code
+                ?? ($linkedFirstVoucher ? ('VCH-' . $linkedFirstVoucher->code) : ('MITRA-' . ($invoice->customer_id ?? $invoice->id))),
+            'resellerPhone' => $invoice->customer?->phone
+                ?? $invoice->customer?->reseller?->user?->phone
+                ?? $invoice->reseller?->user?->phone
+                ?? $linkedFirstVoucher?->buyer_phone
+                ?? '-',
             'resellerAddress' => $invoice->customer?->address ?? '-',
             'resellerArea' => $invoice->customer?->areaModel?->name ?? $invoice->customer?->area ?? '-',
             'verifiedPaid' => $verifiedPaid,

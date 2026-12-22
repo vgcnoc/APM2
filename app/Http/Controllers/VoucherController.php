@@ -1817,6 +1817,12 @@ class VoucherController extends Controller
                     : 'system';
             }
 
+            // Aturan Khusus Profil (misal paket 30 DAYS): jika generate via System/Kantor & berbayar, WAJIB masuk Penagihan Kasbon
+            $forceSystemKasbon = !$isFree && empty($targetResellerId) && (bool) ($profile->require_kasbon ?? false);
+            if ($forceSystemKasbon) {
+                $officePayment = 'kasbon';
+            }
+
             $isKasbon = !$isFree && (!empty($targetResellerId) ? $resellerPayment === 'kasbon' : $officePayment === 'kasbon');
             $kasbonDueDate = $isKasbon
                 ? (!empty($validated['kasbon_due_date']) ? \Carbon\Carbon::parse($validated['kasbon_due_date'])->toDateString() : now()->addDays(7)->toDateString())
@@ -1861,9 +1867,11 @@ class VoucherController extends Controller
                     $isResellerUser,
                     $resellerPayment,
                     $isKasbon,
+                    $forceSystemKasbon,
                     $kasbonDueDate,
                     $kasbonNotes,
                     $costPerVoucher,
+                    $kasbonNominalSingle,
                     $resolvedPaymentMethod,
                     $username,
                     $password,
@@ -1909,6 +1917,26 @@ class VoucherController extends Controller
                                 'notes' => "Kasbon Generate Voucher {$username} ({$profile->name})" . ($kasbonNotes ? " - {$kasbonNotes}" : ''),
                             ]);
                         }
+                    } elseif ($forceSystemKasbon && $kasbonNominalSingle > 0) {
+                        $orderDate = now();
+                        $buyerLabel = !empty($validated['buyer_name']) ? trim($validated['buyer_name']) : null;
+                        $sysNotes = "Kasbon Voucher System {$username} ({$profile->name})"
+                            . ($buyerLabel ? " • Pembeli: {$buyerLabel}" : '')
+                            . ($buyerPhone ? " ({$buyerPhone})" : '')
+                            . ($kasbonNotes ? " - {$kasbonNotes}" : '');
+                        $kasbonInvoice = \App\Models\Invoice::create([
+                            'company_id' => $activeCompanyId,
+                            'customer_id' => !empty($validated['customer_id']) ? $validated['customer_id'] : null,
+                            'reseller_id' => null,
+                            'amount' => $kasbonNominalSingle,
+                            'status' => 'unpaid',
+                            'issued_date' => $orderDate->toDateString(),
+                            'due_date' => $kasbonDueDate,
+                            'period_month' => (int) $orderDate->format('n'),
+                            'period_year' => (int) $orderDate->format('Y'),
+                            'is_reseller_balance' => true,
+                            'notes' => $sysNotes,
+                        ]);
                     }
 
                     $voucher = Voucher::create([
@@ -2031,6 +2059,13 @@ class VoucherController extends Controller
         $reseller = null;
         $costPerVoucher = max(0, (float)$profile->price - (float)($profile->fee_reseller ?? 0));
         $totalPrice = $costPerVoucher * $validated['amount'];
+
+        // Aturan Khusus Profil (misal paket 30 DAYS): jika generate via System/Kantor & berbayar, WAJIB masuk Penagihan Kasbon
+        $forceSystemKasbon = !$isFree && empty($targetResellerId) && (bool) ($profile->require_kasbon ?? false);
+        if ($forceSystemKasbon) {
+            $officePayment = 'kasbon';
+        }
+
         $isKasbon = !$isFree && (!empty($targetResellerId) ? $resellerPayment === 'kasbon' : $officePayment === 'kasbon');
         $kasbonDueDate = $isKasbon
             ? (!empty($validated['kasbon_due_date']) ? \Carbon\Carbon::parse($validated['kasbon_due_date'])->toDateString() : now()->addDays(7)->toDateString())
@@ -2208,10 +2243,12 @@ class VoucherController extends Controller
                 $validated,
                 $resellerPayment,
                 $isKasbon,
+                $forceSystemKasbon,
                 $kasbonDueDate,
                 $kasbonNotes,
                 $costPerVoucher,
                 $totalPrice,
+                $totalKasbonNominal,
                 $activeCompanyId,
                 &$vouchers,
                 &$kasbonInvoice
@@ -2260,6 +2297,26 @@ class VoucherController extends Controller
                         }
                         unset($row);
                     }
+                } elseif ($forceSystemKasbon && $totalKasbonNominal > 0) {
+                    $orderDate = now();
+                    $kasbonInvoice = \App\Models\Invoice::create([
+                        'company_id' => $activeCompanyId,
+                        'customer_id' => !empty($validated['customer_id']) ? $validated['customer_id'] : null,
+                        'reseller_id' => null,
+                        'amount' => $totalKasbonNominal,
+                        'status' => 'unpaid',
+                        'issued_date' => $orderDate->toDateString(),
+                        'due_date' => $kasbonDueDate,
+                        'period_month' => (int) $orderDate->format('n'),
+                        'period_year' => (int) $orderDate->format('Y'),
+                        'is_reseller_balance' => true,
+                        'notes' => "Kasbon Voucher System {$validated['amount']}x {$profile->name}" . ($kasbonNotes ? " - {$kasbonNotes}" : ''),
+                    ]);
+
+                    foreach ($vouchers as &$row) {
+                        $row['kasbon_invoice_id'] = $kasbonInvoice->id;
+                    }
+                    unset($row);
                 }
 
                 // Chunk insert vouchers to keep queries light and safe

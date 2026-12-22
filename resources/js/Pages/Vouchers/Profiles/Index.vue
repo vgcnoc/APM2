@@ -138,6 +138,7 @@
                         >
                             <option value="">Semua Tipe</option>
                             <option value="paid">Berbayar (Komersial)</option>
+                            <option value="kasbon">⏳ Wajib Kasbon (System)</option>
                             <option value="free">Hotspot Gratis Pelanggan</option>
                         </select>
 
@@ -187,6 +188,13 @@
                                         <span class="text-sm font-bold text-slate-900 dark:text-white">{{ profile.name }}</span>
                                         <span v-if="profile.is_customer_free" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-purple-100 dark:bg-purple-900/40 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800 shadow-sm">
                                             ⭐ Hotspot Gratis Pelanggan
+                                        </span>
+                                        <span
+                                            v-if="profile.require_kasbon"
+                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-700 shadow-2xs"
+                                            title="Paket ini wajib masuk Penagihan Kasbon saat di-generate lewat System/Kantor"
+                                        >
+                                            ⏳ Wajib Penagihan Kasbon
                                         </span>
                                         <span v-if="profile.vouchers_count" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600">
                                             {{ profile.vouchers_count }} Voucher
@@ -538,6 +546,21 @@
                                 </div>
                             </label>
                         </div>
+
+                        <!-- SECTION 7: WAJIB MASUK PENAGIHAN KASBON (GENERATE SYSTEM) -->
+                        <div v-if="!form.is_customer_free && !isUnlimitedSelected" class="p-4 bg-rose-50/80 dark:bg-rose-950/30 rounded-2xl border border-rose-200 dark:border-rose-800/70">
+                            <label class="flex items-start gap-3 cursor-pointer">
+                                <input type="checkbox" v-model="form.require_kasbon" class="mt-0.5 rounded border-rose-300 text-rose-600 focus:ring-rose-500 w-4 h-4">
+                                <div>
+                                    <div class="text-xs font-extrabold text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
+                                        <span>⏳ Wajib Masuk Penagihan Kasbon (Generate System)</span>
+                                    </div>
+                                    <p class="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5 leading-relaxed">
+                                        Jika diaktifkan, setiap voucher berbayar dari profil ini yang di-generate melalui <strong>System / Kantor (tanpa Reseller)</strong> akan <strong>otomatis berstatus Kasbon</strong> dan menerbitkan tagihan resmi di menu <strong>Penagihan Kasbon</strong>.
+                                    </p>
+                                </div>
+                            </label>
+                        </div>
                     </form>
                 </div>
 
@@ -586,6 +609,9 @@
                         </span>
                         <span v-else class="px-3 py-1 rounded-full text-xs font-black bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                             Komersial / Reseller
+                        </span>
+                        <span v-if="selectedProfile.require_kasbon" class="px-3 py-1 rounded-full text-xs font-black bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-700">
+                            ⏳ Wajib Penagihan Kasbon (System)
                         </span>
                         <span class="px-3 py-1 rounded-full text-xs font-mono font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-600">
                             Group: vcp_{{ selectedProfile.id }}
@@ -834,6 +860,7 @@ const filteredProfiles = computed(() => {
     return props.profiles.filter((p) => {
         // Filter Type
         if (filterType.value === 'paid' && p.is_customer_free) return false;
+        if (filterType.value === 'kasbon' && !p.require_kasbon) return false;
         if (filterType.value === 'free' && !p.is_customer_free) return false;
 
         // Filter Shared Users
@@ -983,6 +1010,7 @@ const form = useForm({
     shared_users: 1,
     is_customer_free: false,
     is_public_hotspot: true,
+    require_kasbon: false,
     description: '',
 });
 
@@ -1049,6 +1077,7 @@ const openCreateModal = () => {
     form.fee_admin = 0;
     form.fee_partner = 0;
     form.is_public_hotspot = true;
+    form.require_kasbon = false;
     showModal.value = true;
     nextTick(() => {
         if (modalBodyRef.value) {
@@ -1072,6 +1101,7 @@ const openEditModal = (profile) => {
     form.shared_users = profile.shared_users || 1;
     form.is_customer_free = !!profile.is_customer_free;
     form.is_public_hotspot = profile.is_public_hotspot !== undefined ? !!profile.is_public_hotspot : true;
+    form.require_kasbon = Boolean(profile.require_kasbon);
     form.description = profile.description;
     showModal.value = true;
     nextTick(() => {

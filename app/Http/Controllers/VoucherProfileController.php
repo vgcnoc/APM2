@@ -82,6 +82,7 @@ class VoucherProfileController extends Controller
             'shared_users' => 'required|integer|min:1',
             'is_customer_free' => 'nullable|boolean',
             'is_public_hotspot' => 'nullable|boolean',
+            'require_kasbon' => 'nullable|boolean',
             'description' => 'nullable|string',
         ];
 
@@ -91,6 +92,7 @@ class VoucherProfileController extends Controller
         $validated['fee_reseller'] = (float) ($validated['fee_reseller'] ?? 0);
         $validated['price'] = (float) ($validated['price'] ?? 0);
         $validated['is_public_hotspot'] = $request->has('is_public_hotspot') ? $request->boolean('is_public_hotspot') : true;
+        $validated['require_kasbon'] = $isCustomerFree ? false : $request->boolean('require_kasbon', false);
 
         if ($errorResponse = $this->normalizeAndValidateProfilePayload($validated, $isCustomerFree)) {
             return $errorResponse;
@@ -118,6 +120,7 @@ class VoucherProfileController extends Controller
             $validated['shared_users'] = 1;
             $validated['is_customer_free'] = true;
             $validated['is_public_hotspot'] = false;
+            $validated['require_kasbon'] = false;
 
             return null;
         }
@@ -150,6 +153,7 @@ class VoucherProfileController extends Controller
             $validated['duration'] = 'Unlimited';
             $validated['is_customer_free'] = false;
             $validated['is_public_hotspot'] = false;
+            $validated['require_kasbon'] = false;
 
             return null;
         }
@@ -188,6 +192,7 @@ class VoucherProfileController extends Controller
             'shared_users' => 'required|integer|min:1',
             'is_customer_free' => 'nullable|boolean',
             'is_public_hotspot' => 'nullable|boolean',
+            'require_kasbon' => 'nullable|boolean',
             'description' => 'nullable|string',
         ];
 
@@ -197,6 +202,9 @@ class VoucherProfileController extends Controller
         $validated['fee_reseller'] = (float) ($validated['fee_reseller'] ?? 0);
         $validated['price'] = (float) ($validated['price'] ?? 0);
         $validated['is_public_hotspot'] = $request->has('is_public_hotspot') ? $request->boolean('is_public_hotspot') : (bool) $voucherProfile->is_public_hotspot;
+        $validated['require_kasbon'] = $isCustomerFree
+            ? false
+            : ($request->has('require_kasbon') ? $request->boolean('require_kasbon') : (bool) $voucherProfile->require_kasbon);
 
         if ($errorResponse = $this->normalizeAndValidateProfilePayload($validated, $isCustomerFree)) {
             return $errorResponse;

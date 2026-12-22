@@ -670,7 +670,7 @@
                                     <select v-model="singleForm.voucher_profile_id" class="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-medium text-slate-900 dark:text-slate-100 p-2.5 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-xs" required>
                                         <option value="" disabled>-- Pilih Profil Paket --</option>
                                         <option v-for="prof in sellableProfiles" :key="prof.id" :value="prof.id">
-                                            {{ prof.name }} • Durasi: {{ prof.duration || '-' }} • {{ isReseller ? 'Harga: Rp' + Number(getProfileResellerCost(prof)).toLocaleString('id-ID') : 'Tarif: Rp' + Number(prof.price).toLocaleString('id-ID') }}
+                                            {{ prof.name }}{{ !isReseller && prof.require_kasbon ? ' [⏳ Wajib Kasbon]' : '' }} • Durasi: {{ prof.duration || '-' }} • {{ isReseller ? 'Harga: Rp' + Number(getProfileResellerCost(prof)).toLocaleString('id-ID') : 'Tarif: Rp' + Number(prof.price).toLocaleString('id-ID') }}
                                         </option>
                                     </select>
                                     <div v-if="singleForm.errors.voucher_profile_id" class="text-rose-500 text-xs mt-1">{{ singleForm.errors.voucher_profile_id }}</div>
@@ -874,15 +874,23 @@
 
                                     <!-- Opsi Pembayaran Kantor / System jika tanpa Reseller & Berbayar -->
                                     <div v-else-if="!singleForm.reseller_id && singleForm.cost_type === 'paid'" class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
-                                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                                            Status Pembayaran Kantor:
-                                        </label>
+                                        <div class="flex items-center justify-between gap-2">
+                                            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                                                Status Pembayaran Kantor:
+                                            </label>
+                                            <span v-if="isSingleForceKasbon" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300">
+                                                🔒 Wajib Penagihan Kasbon
+                                            </span>
+                                        </div>
                                         <div class="grid grid-cols-2 gap-1.5">
                                             <label
-                                                :class="singleForm.office_payment === 'system' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
-                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                                :class="[
+                                                    isSingleForceKasbon ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700' : 'cursor-pointer',
+                                                    !isSingleForceKasbon && singleForm.office_payment === 'system' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                                                ]"
+                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border text-xs shadow-xs transition-all"
                                             >
-                                                <input type="radio" value="system" v-model="singleForm.office_payment" class="text-indigo-600 focus:ring-indigo-500">
+                                                <input type="radio" value="system" v-model="singleForm.office_payment" :disabled="isSingleForceKasbon" class="text-indigo-600 focus:ring-indigo-500">
                                                 <span class="font-bold text-slate-900 dark:text-slate-100 text-[11px]">⚡ Lunas / System</span>
                                             </label>
                                             <label
@@ -913,8 +921,10 @@
                                         </div>
                                         <p class="text-[10px] text-rose-700 dark:text-rose-300 leading-snug">
                                             {{ singleForm.reseller_id
-                                                ? '✓ Saldo reseller tidak dipotong. Invoice Kasbon resmi otomatis diterbitkan & sinkron dengan Penagihan Reseller.'
-                                                : '✓ Voucher tetap aktif, tercatat Belum Bayar hingga dilunasi lewat tombol Lunasi di Data Voucher.' }}
+                                                ? '✓ Saldo reseller tidak dipotong. Invoice Kasbon resmi otomatis diterbitkan & sinkron dengan Penagihan Kasbon.'
+                                                : (isSingleForceKasbon
+                                                    ? '🔒 Paket bertanda Wajib Kasbon: Invoice tagihan otomatis masuk ke menu Penagihan Kasbon & sinkron 2 arah dengan Data Voucher.'
+                                                    : '✓ Voucher tetap aktif, tercatat Belum Bayar hingga dilunasi lewat tombol Lunasi di Data Voucher.') }}
                                         </p>
                                     </div>
                                 </div>
@@ -979,7 +989,7 @@
                                     <select v-model="bulkForm.voucher_profile_id" class="w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-medium text-slate-900 dark:text-slate-100 p-2.5 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-xs" required>
                                         <option value="" disabled>-- Pilih Profil --</option>
                                         <option v-for="prof in sellableProfiles" :key="prof.id" :value="prof.id">
-                                            {{ prof.name }} ({{ isReseller ? 'Harga: Rp' + Number(getProfileResellerCost(prof)).toLocaleString('id-ID') : 'Rp' + Number(prof.price).toLocaleString('id-ID') }})
+                                            {{ prof.name }}{{ !isReseller && prof.require_kasbon ? ' [⏳ Wajib Kasbon]' : '' }} ({{ isReseller ? 'Harga: Rp' + Number(getProfileResellerCost(prof)).toLocaleString('id-ID') : 'Rp' + Number(prof.price).toLocaleString('id-ID') }})
                                         </option>
                                     </select>
                                     <div v-if="bulkForm.errors.voucher_profile_id" class="text-rose-500 text-xs mt-1 font-semibold">{{ bulkForm.errors.voucher_profile_id }}</div>
@@ -1113,13 +1123,21 @@
                                 </div>
 
                                 <div v-else-if="!bulkForm.reseller_id && bulkForm.cost_type === 'paid'" class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
-                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">Status Pembayaran Kantor:</label>
+                                    <div class="flex items-center justify-between gap-2">
+                                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">Status Pembayaran Kantor:</label>
+                                        <span v-if="isBulkForceKasbon" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300">
+                                            🔒 Wajib Penagihan Kasbon
+                                        </span>
+                                    </div>
                                     <div class="grid grid-cols-2 gap-2">
                                         <label
-                                            :class="bulkForm.office_payment === 'system' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
-                                            class="flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                            :class="[
+                                                isBulkForceKasbon ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700' : 'cursor-pointer',
+                                                !isBulkForceKasbon && bulkForm.office_payment === 'system' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                                            ]"
+                                            class="flex items-center gap-2 p-2 rounded-xl border text-xs shadow-xs transition-all"
                                         >
-                                            <input type="radio" value="system" v-model="bulkForm.office_payment" class="text-indigo-600 focus:ring-indigo-500">
+                                            <input type="radio" value="system" v-model="bulkForm.office_payment" :disabled="isBulkForceKasbon" class="text-indigo-600 focus:ring-indigo-500">
                                             <span class="font-bold text-slate-900 dark:text-slate-100">⚡ Otomatis / System</span>
                                         </label>
                                         <label
@@ -1150,8 +1168,10 @@
                                     </div>
                                     <p class="text-[11px] text-rose-700 dark:text-rose-300 leading-snug">
                                         {{ bulkForm.reseller_id
-                                            ? '✓ Saldo reseller tidak dipotong. 1 Invoice Kasbon resmi untuk batch ini otomatis dibuat & sinkron 2 arah dengan Penagihan Reseller.'
-                                            : '✓ Semua voucher tetap aktif & bertanda Kasbon. Anda bisa melunasinya satuan atau massal lewat tombol Lunasi Kasbon.' }}
+                                            ? '✓ Saldo reseller tidak dipotong. 1 Invoice Kasbon resmi untuk batch ini otomatis dibuat & sinkron 2 arah dengan Penagihan Kasbon.'
+                                            : (isBulkForceKasbon
+                                                ? '🔒 Paket bertanda Wajib Kasbon: 1 Invoice tagihan batch otomatis masuk ke menu Penagihan Kasbon & sinkron 2 arah dengan Data Voucher.'
+                                                : '✓ Semua voucher tetap aktif & bertanda Kasbon. Anda bisa melunasinya satuan atau massal lewat tombol Lunasi Kasbon.') }}
                                     </p>
                                 </div>
                             </div>
@@ -1354,7 +1374,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import { useForm, router, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
@@ -1757,13 +1777,39 @@ const bulkForm = useForm({
     kasbon_notes: '',
 });
 
+const isSingleForceKasbon = computed(() => {
+    if (isReseller.value || singleForm.cost_type !== 'paid' || singleForm.reseller_id) return false;
+    const prof = (props.profiles || []).find(p => p.id === singleForm.voucher_profile_id);
+    return Boolean(prof?.require_kasbon);
+});
+
+const isBulkForceKasbon = computed(() => {
+    if (isReseller.value || bulkForm.cost_type !== 'paid' || bulkForm.reseller_id) return false;
+    const prof = (props.profiles || []).find(p => p.id === bulkForm.voucher_profile_id);
+    return Boolean(prof?.require_kasbon);
+});
+
+watch(isSingleForceKasbon, (forced) => {
+    if (forced) {
+        singleForm.office_payment = 'kasbon';
+    }
+}, { immediate: true });
+
+watch(isBulkForceKasbon, (forced) => {
+    if (forced) {
+        bulkForm.office_payment = 'kasbon';
+    }
+}, { immediate: true });
+
 const isSingleKasbon = computed(() => {
     if (isReseller.value || singleForm.cost_type !== 'paid') return false;
+    if (isSingleForceKasbon.value) return true;
     return singleForm.reseller_id ? singleForm.reseller_payment === 'kasbon' : singleForm.office_payment === 'kasbon';
 });
 
 const isBulkKasbon = computed(() => {
     if (isReseller.value || bulkForm.cost_type !== 'paid') return false;
+    if (isBulkForceKasbon.value) return true;
     return bulkForm.reseller_id ? bulkForm.reseller_payment === 'kasbon' : bulkForm.office_payment === 'kasbon';
 });
 

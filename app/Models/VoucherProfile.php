@@ -17,12 +17,14 @@ class VoucherProfile extends Model
         'shared_users',
         'is_customer_free',
         'is_public_hotspot',
+        'require_kasbon',
         'description',
     ];
 
     protected $casts = [
         'is_customer_free' => 'boolean',
         'is_public_hotspot' => 'boolean',
+        'require_kasbon' => 'boolean',
         'shared_users' => 'integer',
     ];
 

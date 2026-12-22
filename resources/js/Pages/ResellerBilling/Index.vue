@@ -569,8 +569,17 @@
 
                                 <!-- Reseller / Wilayah -->
                                 <td class="px-6 py-4 whitespace-nowrap">
-                                    <div class="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
-                                        <span>{{ inv.customer?.name || 'Reseller' }}</span>
+                                    <div class="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                                        <span>{{ inv.display_name || inv.customer?.name || 'Reseller' }}</span>
+                                        <span
+                                            v-if="inv.is_system_voucher_kasbon"
+                                            class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                                        >
+                                            🏢 Voucher System
+                                        </span>
+                                    </div>
+                                    <div v-if="inv.voucher_summary" class="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 mt-0.5">
+                                        {{ inv.voucher_summary }}
                                     </div>
                                     <div class="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
                                         <span>{{ getCustomerPhone(inv) }}</span>
@@ -754,7 +763,7 @@
                 <div class="bg-gradient-to-r from-indigo-600 to-purple-600 px-5 sm:px-6 py-4 text-white flex items-center justify-between shrink-0">
                     <div>
                         <h3 class="text-base sm:text-lg font-bold leading-tight">Penerimaan Uang Kasbon</h3>
-                        <p class="text-xs text-indigo-100 mt-0.5">Invoice #{{ selectedInvoice.invoice_number }} &middot; {{ selectedInvoice.customer?.name }}</p>
+                        <p class="text-xs text-indigo-100 mt-0.5">Invoice #{{ selectedInvoice.invoice_number }} &middot; {{ selectedInvoice.display_name || selectedInvoice.customer?.name || 'Voucher System' }}</p>
                     </div>
                     <button type="button" @click="showModal = false" class="text-white/80 hover:text-white p-1 rounded-xl hover:bg-white/10 transition shrink-0 cursor-pointer">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -1099,12 +1108,15 @@ const formatWa = (phone) => {
 };
 
 const getCustomerPhone = (inv) => {
-    return inv.customer?.phone || inv.customer?.reseller?.user?.phone || '-';
+    return inv.display_phone || inv.customer?.phone || inv.customer?.reseller?.user?.phone || '-';
 };
 
 const getWaInvoiceMessage = (inv) => {
-    const customerName = inv.customer?.name || 'Mitra Reseller';
+    const customerName = inv.display_name || inv.customer?.name || 'Mitra Reseller';
     const amountStr = formatRupiah(inv.remaining || inv.amount);
+    if (inv.is_system_voucher_kasbon) {
+        return `Halo kak ${customerName}, kami dari tim keuangan mengonfirmasi penagihan kasbon voucher #${inv.invoice_number}${inv.voucher_summary ? ' (' + inv.voucher_summary + ')' : ''} sebesar Rp ${amountStr}. Terima kasih.`;
+    }
     return `Halo kak ${customerName}, kami dari tim keuangan mengonfirmasi penagihan kasbon voucher deposit #${inv.invoice_number} sebesar Rp ${amountStr}. Terima kasih.`;
 };
 

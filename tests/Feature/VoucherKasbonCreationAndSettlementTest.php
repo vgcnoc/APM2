@@ -111,6 +111,8 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->decimal('fee_reseller', 15, 2)->default(0);
             $t->string('duration')->nullable();
             $t->boolean('is_customer_free')->default(false);
+            $t->boolean('is_public_hotspot')->default(true);
+            $t->boolean('require_kasbon')->default(false);
             $t->timestamps();
         });
 
@@ -558,5 +560,92 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
                 'ids' => [$c1Kasbon->id],
                 'payment_channel' => 'cash',
             ])->assertStatus(403);
+    }
+
+    public function test_require_kasbon_profile_forces_system_voucher_into_penagihan_kasbon_invoice_with_zero_double_count(): void
+    {
+        $admin = $this->makeUser(1, 1, 'admin');
+
+        DB::table('voucher_profiles')->insert([
+            'id' => 8,
+            'company_id' => 1,
+            'name' => '30 DAYS',
+            'price' => 30000,
+            'fee_reseller' => 0,
+            'duration' => '30d',
+            'is_customer_free' => false,
+            'is_public_hotspot' => true,
+            'require_kasbon' => true,
+        ]);
+
+        // 1. Single system generate attempting office_payment=system -> MUST be forced to kasbon + Penagihan Kasbon Invoice!
+        $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post('/vouchers', [
+                'mode' => 'single',
+                'voucher_profile_id' => 8,
+                'username' => 'D30SYS01',
+                'login_type' => 'username_only',
+                'cost_type' => 'paid',
+                'office_payment' => 'system',
+                'buyer_name' => 'Pak Budi',
+                'buyer_phone' => '081299998888',
+            ])->assertRedirect()->assertSessionHas('success');
+
+        $vSingle = Voucher::withoutGlobalScopes()->where('code', 'D30SYS01')->firstOrFail();
+        $this->assertSame('kasbon', $vSingle->payment_method);
+        $this->assertNotNull($vSingle->kasbon_invoice_id);
+
+        $singleInv = Invoice::withoutGlobalScopes()->findOrFail($vSingle->kasbon_invoice_id);
+        $this->assertTrue((bool) $singleInv->is_reseller_balance);
+        $this->assertNull($singleInv->reseller_id);
+        $this->assertSame(30000.0, (float) $singleInv->amount);
+        $this->assertSame('unpaid', $singleInv->status);
+        $this->assertStringContainsString('30 DAYS', (string) $singleInv->notes);
+        $this->assertStringContainsString('Pak Budi', (string) $singleInv->notes);
+
+        // 2. Bulk system generate (3x 30 DAYS) attempting office_payment=system -> MUST force kasbon + 1 Invoice Rp 90.000
+        $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post('/vouchers', [
+                'mode' => 'bulk',
+                'voucher_profile_id' => 8,
+                'amount' => 3,
+                'length' => 6,
+                'prefix' => 'M30',
+                'type' => 'vc',
+                'combination' => 'alphanumeric',
+                'cost_type' => 'paid',
+                'office_payment' => 'system',
+            ])->assertRedirect()->assertSessionHas('success');
+
+        $bulkVouchers = Voucher::withoutGlobalScopes()->where('code', 'like', 'M30%')->get();
+        $this->assertCount(3, $bulkVouchers);
+        $bulkInvoiceIds = $bulkVouchers->pluck('kasbon_invoice_id')->unique()->filter()->values();
+        $this->assertCount(1, $bulkInvoiceIds);
+        $bulkInv = Invoice::withoutGlobalScopes()->findOrFail($bulkInvoiceIds->first());
+        $this->assertSame(90000.0, (float) $bulkInv->amount);
+        $this->assertSame('unpaid', $bulkInv->status);
+
+        // 3. Paying the single invoice from Penagihan Kasbon (/reseller-billing/{id}/collect) auto-settles voucher with ZERO double-count!
+        $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post("/reseller-billing/{$singleInv->id}/collect", [
+                'amount' => 30000,
+                'payment_method' => 'cash',
+                'payment_date' => now()->toDateString(),
+                'is_direct_payment' => true,
+            ])->assertRedirect();
+
+        $singleInv->refresh();
+        $vSingle->refresh();
+        $this->assertSame('paid', $singleInv->status);
+        $this->assertSame('cash', $vSingle->payment_method);
+        $this->assertNotNull($vSingle->kasbon_paid_at);
+
+        // Must NOT be double-counted in VoucherFinancialService (already counted via invoice payment!)
+        $svc = app(VoucherFinancialService::class);
+        $summary = $svc->getSummary(now()->startOfDay(), now()->endOfDay());
+        $this->assertSame(0.0, $summary['total']);
     }
 }
