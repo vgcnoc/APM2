@@ -133,10 +133,14 @@ class InvoicePaymentService
     {
         $notes = $request->input('notes');
         if ($overpaid) $notes = ($notes ? $notes.' | ' : '').'Kelebihan Pembayaran (Overpaid)';
-        $invoice->payments()->create([
+        $payload = [
             'customer_id' => $customer->id, 'payment_date' => $date, 'amount' => $amount,
             'payment_method' => $request->input('method'), 'status' => 'verified',
             'notes' => $notes, 'proof_image' => $proof, 'collected_by' => auth()->id(),
-        ]);
+        ];
+        if (\App\Models\Payment::hasInternetActionColumn() && in_array($request->input('internet_action'), ['on', 'off'], true)) {
+            $payload['internet_action'] = $request->input('internet_action');
+        }
+        $invoice->payments()->create($payload);
     }
 }

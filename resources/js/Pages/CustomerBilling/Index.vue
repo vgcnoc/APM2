@@ -883,6 +883,93 @@
                                 <button type="button" @click="form.amount = selectedInvoice.effective_remaining" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded cursor-pointer shrink-0">Isi Penuh</button>
                             </div>
                         </div>
+
+                        <!-- Kontrol Status Internet Pelanggan (Nyalakan / Matikan Internet — Sync MikroTik & RADIUS) -->
+                        <div class="rounded-2xl border border-gray-200 dark:border-slate-700 bg-gray-50/70 dark:bg-slate-800/60 p-3.5 space-y-2.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <label class="text-[11px] uppercase tracking-wider font-bold text-gray-700 dark:text-slate-200 flex items-center gap-1.5">
+                                    <svg class="w-4 h-4 text-indigo-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
+                                    <span>Kontrol Koneksi Internet</span>
+                                </label>
+                                <span
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border"
+                                    :class="selectedInvoice?.customer?.connection_disabled || selectedInvoice?.customer?.service_status === 'isolir'
+                                        ? 'bg-slate-100 text-slate-700 border-slate-300'
+                                        : (selectedInvoice?.customer?.status === 'suspended'
+                                            ? 'bg-rose-100 text-rose-700 border-rose-200'
+                                            : 'bg-emerald-100 text-emerald-700 border-emerald-200')"
+                                >
+                                    <span
+                                        class="w-1.5 h-1.5 rounded-full"
+                                        :class="selectedInvoice?.customer?.connection_disabled || selectedInvoice?.customer?.service_status === 'isolir'
+                                            ? 'bg-slate-500'
+                                            : (selectedInvoice?.customer?.status === 'suspended' ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500')"
+                                    ></span>
+                                    {{ selectedInvoice?.customer?.connection_disabled || selectedInvoice?.customer?.service_status === 'isolir'
+                                        ? 'Diblokir Manual'
+                                        : (selectedInvoice?.customer?.status === 'suspended' ? 'Saat Ini Terisolir' : 'Saat Ini Aktif') }}
+                                </span>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <!-- Opsi Nyalakan Internet -->
+                                <label class="cursor-pointer relative">
+                                    <input type="radio" v-model="form.internet_action" value="on" class="peer sr-only" />
+                                    <div class="h-full rounded-xl border-2 border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 flex flex-col items-center text-center gap-1 transition-all hover:border-emerald-300 peer-checked:border-emerald-500 peer-checked:bg-emerald-50/80 dark:peer-checked:bg-emerald-950/40 peer-checked:ring-1 peer-checked:ring-emerald-500 cursor-pointer">
+                                        <div class="w-7 h-7 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                        </div>
+                                        <div>
+                                            <div class="text-xs font-extrabold text-gray-800 dark:text-slate-100 peer-checked:text-emerald-800 dark:peer-checked:text-emerald-300">Nyalakan Internet</div>
+                                            <div class="text-[10px] text-gray-400 peer-checked:text-emerald-700 font-medium leading-tight mt-0.5">
+                                                {{ remainingAfterPartial > 0 ? 'Buka isolir (Kompensasi cicil)' : 'Buka isolir & aktifkan' }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </label>
+
+                                <!-- Opsi Matikan Internet -->
+                                <label class="cursor-pointer relative">
+                                    <input type="radio" v-model="form.internet_action" value="off" class="peer sr-only" />
+                                    <div class="h-full rounded-xl border-2 border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 flex flex-col items-center text-center gap-1 transition-all hover:border-rose-300 peer-checked:border-rose-500 peer-checked:bg-rose-50/80 dark:peer-checked:bg-rose-950/40 peer-checked:ring-1 peer-checked:ring-rose-500 cursor-pointer">
+                                        <div class="w-7 h-7 rounded-full bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                                        </div>
+                                        <div>
+                                            <div class="text-xs font-extrabold text-gray-800 dark:text-slate-100 peer-checked:text-rose-800 dark:peer-checked:text-rose-300">Matikan Internet</div>
+                                            <div class="text-[10px] text-gray-400 peer-checked:text-rose-700 font-medium leading-tight mt-0.5">
+                                                {{ selectedInvoice?.customer?.status === 'suspended' ? 'Tetap isolir (Suspend)' : 'Isolir / matikan sekarang' }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </label>
+                            </div>
+
+                            <!-- Info Cerdas Status Sinkronisasi -->
+                            <div
+                                v-if="selectedInvoice?.customer?.connection_disabled || selectedInvoice?.customer?.service_status === 'isolir'"
+                                class="text-[10px] font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 leading-snug"
+                            >
+                                ⚠️ Pelanggan sedang diblokir manual / status layanan isolir khusus. Pembayaran tidak akan mencabut blokir manual tersebut.
+                            </div>
+                            <div
+                                v-else
+                                class="text-[10px] font-semibold rounded-lg px-2.5 py-1.5 leading-snug border"
+                                :class="form.internet_action === 'on'
+                                    ? 'bg-emerald-50/80 text-emerald-800 border-emerald-200'
+                                    : 'bg-rose-50/80 text-rose-800 border-rose-200'"
+                            >
+                                <template v-if="form.internet_action === 'on'">
+                                    🟢 Internet pelanggan akan <strong>langsung dinyalakan</strong> &amp; disinkronkan ke MikroTik/RADIUS
+                                    <span v-if="remainingAfterPartial > 0"> (dilindungi dari auto-isolir periode ini)</span>.
+                                    <span v-if="!form.is_direct_payment"> Jika setoran dibatalkan kasir saat validasi, isolir akan aktif kembali otomatis.</span>
+                                </template>
+                                <template v-else>
+                                    🔴 Internet pelanggan akan <strong>dimatikan / tetap terisolir</strong> di MikroTik &amp; RADIUS sampai diaktifkan kembali.
+                                </template>
+                            </div>
+                        </div>
+
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Metode Bayar</label>
                             <select v-model="form.payment_method" class="mt-1 block w-full border-gray-300 rounded-xl" required>
@@ -1340,7 +1427,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, nextTick } from 'vue';
+import { ref, reactive, computed, nextTick, watch } from 'vue';
 import { useForm, Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import CustomerQuickDetailModal from '@/Components/CustomerQuickDetailModal.vue';
@@ -1559,17 +1646,26 @@ const form = useForm({
     payment_date: new Date().toISOString().split('T')[0],
     payment_method: 'cash',
     notes: '',
-    is_direct_payment: false
+    is_direct_payment: false,
+    internet_action: 'on', // 'on' | 'off'
 });
 
 const setPaymentType = (type) => {
     paymentType.value = type;
     if (type === 'full') {
         form.amount = selectedInvoice.value ? selectedInvoice.value.effective_remaining : '';
+        form.internet_action = 'on';
     } else {
         const rem = Number(selectedInvoice.value?.effective_remaining || 0);
         if (selectedInvoice.value && (Number(form.amount) >= rem || !form.amount)) {
             form.amount = Math.max(1, Math.min(rem, Math.max(Math.min(1000, rem), Math.floor(rem / 2))));
+        }
+        // Smart default: jika pelanggan terisolir & cicilan masih menyisakan tagihan, defaultkan 'off' (tetap bebas pilih 'on')
+        const nextRem = Math.max(0, rem - Number(form.amount || 0));
+        if (selectedInvoice.value?.customer?.status === 'suspended' && nextRem > 0) {
+            form.internet_action = 'off';
+        } else {
+            form.internet_action = 'on';
         }
     }
 };
@@ -1580,6 +1676,13 @@ const remainingAfterPartial = computed(() => {
     return Math.max(0, rem - amt);
 });
 
+watch(remainingAfterPartial, (nextRem, prevRem) => {
+    if (!showModal.value || !selectedInvoice.value) return;
+    if (prevRem > 0 && nextRem <= 0 && form.internet_action === 'off') {
+        form.internet_action = 'on';
+    }
+});
+
 const openModal = (inv) => {
     selectedInvoice.value = inv;
     form.clearErrors();
@@ -1587,6 +1690,7 @@ const openModal = (inv) => {
     form.amount = inv.effective_remaining;
     form.notes = 'Terima dana tagihan pelanggan';
     form.is_direct_payment = false;
+    form.internet_action = 'on';
     showModal.value = true;
 };
 

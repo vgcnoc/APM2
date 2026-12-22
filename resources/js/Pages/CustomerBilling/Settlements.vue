@@ -445,6 +445,20 @@
                                         >
                                             {{ pay.payment_channel }}
                                         </span>
+                                        <span
+                                            v-if="pay.internet_action === 'on'"
+                                            class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                                            title="Petugas memilih Nyalakan Internet saat penerimaan uang"
+                                        >
+                                            🟢 Nyalakan Internet
+                                        </span>
+                                        <span
+                                            v-else-if="pay.internet_action === 'off'"
+                                            class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+                                            title="Petugas memilih Matikan / Tetap Isolir Internet saat penerimaan uang"
+                                        >
+                                            🔴 Matikan Internet
+                                        </span>
                                     </div>
                                     <div v-if="pay.reference_number" class="text-[10px] font-mono text-gray-500 dark:text-slate-400 mt-1 break-all max-w-[260px]">
                                         Ref: {{ pay.reference_number }}

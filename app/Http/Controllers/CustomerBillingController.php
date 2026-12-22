@@ -768,8 +768,10 @@ class CustomerBillingController extends Controller
             'payment_date' => 'required|date',
             'payment_method' => 'required|string',
             'notes' => 'nullable|string',
-            'is_direct_payment' => 'nullable|boolean'
+            'is_direct_payment' => 'nullable|boolean',
+            'internet_action' => 'nullable|in:on,off',
         ]);
+        $internetAction = $validated['internet_action'] ?? null;
 
         $user = auth()->user();
         $isAdmin = $this->canValidateSettlements($user);
@@ -850,11 +852,55 @@ class CustomerBillingController extends Controller
                 'status' => $isDirect ? 'verified' : 'pending',
                 'collected_by' => auth()->id()
             ];
+            if (Payment::hasInternetActionColumn() && in_array($internetAction, ['on', 'off'], true)) {
+                $paymentData['internet_action'] = $internetAction;
+            }
             if ($isDirect && Payment::hasVerifiedColumns()) {
                 $paymentData['verified_by'] = auth()->id();
                 $paymentData['verified_at'] = now();
             }
             $payment = Payment::create($paymentData);
+
+            $billingIsolation = app(\App\Services\BillingIsolationService::class);
+            $connectionResult = null;
+            $applyExplicitInternetAction = function () use ($customerModel, $internetAction, $billingIsolation, $invoice, $isDirect, &$connectionResult): void {
+                if (!$customerModel || !in_array($internetAction, ['on', 'off'], true)) {
+                    return;
+                }
+                $beforeStatus = $customerModel->fresh()?->status;
+                $connectionResult = $billingIsolation->setConnectionForBilling(
+                    $customerModel,
+                    $internetAction === 'on',
+                    deferSync: true,
+                    exemptCurrentOverdue: $internetAction === 'on'
+                );
+                $afterStatus = $customerModel->fresh()?->status;
+                if ($beforeStatus !== $afterStatus) {
+                    \App\Models\AuditLog::createLog(
+                        $internetAction === 'on' ? 'Nyalakan Internet (Penagihan)' : 'Matikan Internet (Penagihan)',
+                        $customerModel,
+                        $beforeStatus,
+                        $afterStatus,
+                        ($internetAction === 'on' ? 'Membuka isolir / menyalakan internet' : 'Mematikan / mengisolir internet')
+                            . " saat penerimaan pembayaran #{$invoice->invoice_number}"
+                            . ($isDirect ? ' (Bayar Langsung Kantor)' : ' (Pending Validasi)')
+                            . ' oleh ' . (auth()->user()?->name ?? 'Petugas')
+                    );
+                }
+            };
+
+            $connectionNote = '';
+            $formatConnectionNote = function (?array $res, ?string $action): string {
+                if (!$res || !$action) {
+                    return '';
+                }
+                if (($res['state'] ?? '') === 'blocked') {
+                    return ' Catatan: Internet pelanggan tetap diblokir oleh penonaktifan manual atau status isolir khusus.';
+                }
+                return $action === 'on'
+                    ? ' Koneksi internet pelanggan langsung diaktifkan (sync MikroTik & RADIUS).'
+                    : ' Koneksi internet pelanggan dimatikan / tetap terisolir (sync MikroTik & RADIUS).';
+            };
 
             if ($isDirect) {
                 // If it's a direct payment at the office, settle immediately
@@ -864,9 +910,16 @@ class CustomerBillingController extends Controller
 
                 if ($totalPaid >= $invoice->amount) {
                     $invoice->update(['status' => 'paid']);
-                    if ($invoice->customer) app(\App\Services\BillingIsolationService::class)->releaseAfterPayment($invoice->customer);
+                    if (in_array($internetAction, ['on', 'off'], true)) {
+                        $applyExplicitInternetAction();
+                    } elseif ($invoice->customer) {
+                        $billingIsolation->releaseAfterPayment($invoice->customer);
+                    }
                 } elseif ($totalPaid > 0) {
                     $invoice->update(['status' => 'partial']);
+                    if (in_array($internetAction, ['on', 'off'], true)) {
+                        $applyExplicitInternetAction();
+                    }
                 }
 
                 \App\Models\AuditLog::createLog(
@@ -874,23 +927,29 @@ class CustomerBillingController extends Controller
                     $invoice,
                     $oldStatus,
                     $newStatus,
-                    "Penerimaan pembayaran tagihan #{$invoice->invoice_number} sebesar Rp " . number_format($validated['amount'], 0, ',', '.') . " secara langsung oleh " . (auth()->user()?->name ?? 'Petugas') . ($validated['notes'] ? " ({$validated['notes']})" : "")
+                    "Penerimaan pembayaran tagihan #{$invoice->invoice_number} sebesar Rp " . number_format($validated['amount'], 0, ',', '.') . " secara langsung oleh " . (auth()->user()?->name ?? 'Petugas') . ($internetAction ? ' [Internet: ' . strtoupper($internetAction) . ']' : '') . ($validated['notes'] ? " ({$validated['notes']})" : "")
                 );
-                
+
+                $connectionNote = $formatConnectionNote($connectionResult, $internetAction);
                 DB::commit();
-                return back()->with('success', 'Pembayaran langsung dikantor berhasil diproses dan invoice diupdate.');
+                return back()->with('success', 'Pembayaran langsung di kantor berhasil diproses dan invoice diperbarui.' . $connectionNote);
             } else {
+                if (in_array($internetAction, ['on', 'off'], true)) {
+                    $applyExplicitInternetAction();
+                }
+
                 \App\Models\AuditLog::createLog(
                     'Penerimaan Setoran Tagihan (Pending)',
                     $invoice,
                     $invoice->status,
                     $invoice->status,
-                    "Penerimaan uang tagihan #{$invoice->invoice_number} sebesar Rp " . number_format($validated['amount'], 0, ',', '.') . " dicatat oleh " . (auth()->user()?->name ?? 'Petugas') . " (Menunggu Validasi Kasir/Admin)"
+                    "Penerimaan uang tagihan #{$invoice->invoice_number} sebesar Rp " . number_format($validated['amount'], 0, ',', '.') . " dicatat oleh " . (auth()->user()?->name ?? 'Petugas') . ($internetAction ? ' [Internet: ' . strtoupper($internetAction) . ']' : '') . " (Menunggu Validasi Kasir/Admin)"
                 );
             }
 
+            $connectionNote = $formatConnectionNote($connectionResult, $internetAction);
             DB::commit();
-            return back()->with('success', 'Penerimaan pembayaran dari pelanggan berhasil dicatat. Menunggu validasi admin.');
+            return back()->with('success', 'Penerimaan pembayaran dari pelanggan berhasil dicatat. Menunggu validasi admin.' . $connectionNote);
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->with('error', 'Gagal memproses pembayaran: ' . $e->getMessage());
@@ -1060,7 +1119,7 @@ class CustomerBillingController extends Controller
                 return back()->with('error', 'Tagihan pelanggan tidak valid atau bukan merupakan tagihan pelanggan reguler.');
             }
 
-            // Payment::saved() otomatis menyinkronkan status invoice & membuka isolir jika lunas
+            // Payment::saved() otomatis menyinkronkan status invoice & membuka isolir jika lunas (kecuali internet_action === 'off')
             $approveData = [
                 'status' => 'verified',
             ];
@@ -1069,6 +1128,16 @@ class CustomerBillingController extends Controller
                 $approveData['verified_at'] = now();
             }
             $lockedPayment->update($approveData);
+
+            // Terapkan / sinkronkan ulang pilihan aksi internet yang dicatat saat penagihan (on/off)
+            if ($invoice->customer && in_array($lockedPayment->internet_action, ['on', 'off'], true)) {
+                app(\App\Services\BillingIsolationService::class)->setConnectionForBilling(
+                    $invoice->customer,
+                    $lockedPayment->internet_action === 'on',
+                    deferSync: true,
+                    exemptCurrentOverdue: $lockedPayment->internet_action === 'on'
+                );
+            }
 
             // AUTO INCENTIVE GENERATION (idempoten via firstOrCreate agar tidak pernah dobel)
             $collectorId = $lockedPayment->collected_by ?? $lockedPayment->collector?->id;
@@ -1141,10 +1210,27 @@ class CustomerBillingController extends Controller
             $amountCopy = (float) $lockedPayment->amount;
             $invNumCopy = $invoice?->invoice_number ?? ('INV#' . $lockedPayment->invoice_id);
             $wasVerified = ($lockedPayment->status === 'verified');
+            $wasInternetOn = ($lockedPayment->internet_action === 'on');
+            $customerForReconcile = $invoice?->customer ?: ($lockedPayment->customer_id ? \App\Models\Customer::withoutGlobalScopes()->find($lockedPayment->customer_id) : null);
             $payIdCopy = $lockedPayment->id;
 
             // Payment::deleted() otomatis menyinkronkan ulang status invoice & menghapus file proof_image
             $lockedPayment->delete();
+
+            // Jika setoran yang dibatalkan sebelumnya mengaktifkan kompensasi internet (`on`), cabut exempt manual agar auto-isolir kembali berlaku!
+            if ($customerForReconcile && ($wasInternetOn || $wasVerified) && \Illuminate\Support\Facades\Schema::hasColumn('customers', 'billing_manual_active_at')) {
+                $hasOtherActiveOn = Payment::hasInternetActionColumn()
+                    ? Payment::withoutGlobalScopes()
+                        ->where('customer_id', $customerForReconcile->id)
+                        ->where('internet_action', 'on')
+                        ->whereIn('status', ['pending', 'verified'])
+                        ->whereHas('invoice', fn ($iq) => $iq->whereIn('status', ['unpaid', 'partial', 'overdue']))
+                        ->exists()
+                    : false;
+                if (!$hasOtherActiveOn && $customerForReconcile->billing_manual_active_at !== null) {
+                    $customerForReconcile->forceFill(['billing_manual_active_at' => null])->saveQuietly();
+                }
+            }
 
             try {
                 \App\Models\AuditLog::create([
@@ -1161,7 +1247,16 @@ class CustomerBillingController extends Controller
             }
 
             DB::commit();
-            return back()->with('success', 'Setoran pembayaran berhasil dibatalkan dan status Invoice telah diperbarui.');
+
+            if ($customerForReconcile) {
+                try {
+                    app(\App\Services\BillingIsolationService::class)->reconcile($customerForReconcile);
+                } catch (\Throwable $recErr) {
+                    \Illuminate\Support\Facades\Log::warning('[BILLING] Reconcile after customer settlement cancel failed: ' . $recErr->getMessage());
+                }
+            }
+
+            return back()->with('success', 'Setoran pembayaran berhasil dibatalkan dan status Invoice serta isolir telah disinkronkan.');
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $httpEx) {
             throw $httpEx;
         } catch (\Exception $e) {

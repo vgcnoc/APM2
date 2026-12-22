@@ -13,11 +13,13 @@ class Payment extends Model
     protected $fillable = [
         'company_id',
         'invoice_id', 'customer_id', 'amount', 'payment_method', 'payment_channel',
+        'internet_action',
         'payment_date', 'reference_number', 'notes', 'proof_image',
         'status', 'collected_by', 'verified_by', 'verified_at'
     ];
 
     private static ?bool $hasVerifiedColumns = null;
+    private static ?bool $hasInternetActionColumn = null;
 
     public static function hasVerifiedColumns(): bool
     {
@@ -28,6 +30,17 @@ class Payment extends Model
             self::$hasVerifiedColumns = \Illuminate\Support\Facades\Schema::hasColumn('payments', 'verified_by');
         }
         return self::$hasVerifiedColumns;
+    }
+
+    public static function hasInternetActionColumn(): bool
+    {
+        if (app()->runningUnitTests()) {
+            return \Illuminate\Support\Facades\Schema::hasColumn('payments', 'internet_action');
+        }
+        if (self::$hasInternetActionColumn === null) {
+            self::$hasInternetActionColumn = \Illuminate\Support\Facades\Schema::hasColumn('payments', 'internet_action');
+        }
+        return self::$hasInternetActionColumn;
     }
 
     protected $appends = ['proof_url'];
@@ -111,7 +124,7 @@ class Payment extends Model
                 ]);
         }
 
-        if ($newStatus === 'paid' && !$invoice->is_reseller_balance && $invoice->customer) {
+        if ($newStatus === 'paid' && !$invoice->is_reseller_balance && $invoice->customer && $this->internet_action !== 'off') {
             if (!(\App\Models\Customer::$isMigrating && \App\Models\Customer::$migrationBypassRadius)) {
                 app(\App\Services\BillingIsolationService::class)->releaseAfterPayment($invoice->customer, deferSync: true);
             }

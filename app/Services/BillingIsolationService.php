@@ -232,11 +232,14 @@ class BillingIsolationService
     public function setConnectionForBilling(Customer $customer, bool $enabled, bool $deferSync = false, bool $exemptCurrentOverdue = false): array
     {
         $buildChanges = function (Customer $target) use ($enabled, $exemptCurrentOverdue): array {
+            $hasDue = !$enabled && $this->hasDueBalance($target, respectOverrides: false);
             $changes = [
                 'status' => $enabled ? 'active' : 'suspended',
                 'suspend_start' => null,
                 'suspend_end' => null,
-                'billing_isolated_at' => $enabled ? null : ($target->billing_isolated_at ?? now()),
+                // Jika dimatikan secara eksplisit padahal tidak ada tunggakan jatuh tempo, set billing_isolated_at = null
+                // agar reconcile() tidak membatalkan keputusan "Matikan Internet" petugas.
+                'billing_isolated_at' => $enabled ? null : ($hasDue ? ($target->billing_isolated_at ?? now()) : null),
                 'billing_isolation_pending' => true,
             ];
             if ($this->hasManualActiveColumn()) {
