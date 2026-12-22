@@ -139,6 +139,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/update-outlet', [\App\Http\Controllers\ResellerClientController::class, 'updateOutlet'])->name('update-outlet');
         Route::post('/top-up-balance', [\App\Http\Controllers\PaymentGatewayController::class, 'topUpReseller'])->name('top-up-balance');
         Route::post('/transfer-balance', [\App\Http\Controllers\ResellerClientController::class, 'transferBalance'])->name('transfer-balance');
+        Route::post('/register-downline', [\App\Http\Controllers\ResellerClientController::class, 'registerDownline'])->middleware('throttle:20,1')->name('register-downline');
         Route::get('/tutorial-voucher/download', [\App\Http\Controllers\ResellerClientController::class, 'downloadVoucherTutorial'])->name('tutorial-voucher.download');
         Route::get('/appointment-letter/print', [\App\Http\Controllers\ResellerClientController::class, 'printAppointmentLetter'])->name('appointment-letter.print');
     });

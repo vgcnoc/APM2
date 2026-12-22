@@ -104,8 +104,20 @@ class VoucherProfile extends Model
                 ->get();
         }
 
-        $reseller = $user->reseller ?: $user->customer?->reseller;
-        $fallbackIds = array_values(array_unique(array_map('intval', (array) ($reseller?->allowed_voucher_profile_ids ?? []))));
+        $reseller = ($user->relationLoaded('reseller') ? $user->reseller : null)
+            ?: Reseller::withoutGlobalScopes()->where('user_id', $user->id)->first();
+        if (!$reseller) {
+            $customer = ($user->relationLoaded('customer') ? $user->customer : null)
+                ?: Customer::withoutGlobalScopes()->where('user_id', $user->id)->first();
+            if ($customer) {
+                $reseller = Reseller::withoutGlobalScopes()->where('customer_id', $customer->id)->first();
+            }
+        }
+
+        $fallbackIds = array_values(array_unique(array_filter(
+            array_map('intval', (array) ($reseller?->allowed_voucher_profile_ids ?? [])),
+            fn (int $id) => $id > 0
+        )));
         if (!empty($fallbackIds)) {
             return static::query()
                 ->resellerSellable()
@@ -113,6 +125,24 @@ class VoucherProfile extends Model
                 ->orderBy('price')
                 ->orderBy('name')
                 ->get();
+        }
+
+        // Jika akun adalah mitra binaan (downline) dari Master Biller, samakan dengan pembatasan profil voucher Master Biller
+        if (!empty($reseller?->parent_id)) {
+            $master = Reseller::withoutGlobalScopes()
+                ->with(['user', 'customer.user'])
+                ->find($reseller->parent_id);
+            if ($master) {
+                $masterProfileIds = $master->resolveRestrictedVoucherProfileIds();
+                if (!empty($masterProfileIds)) {
+                    return static::query()
+                        ->resellerSellable()
+                        ->whereIn('voucher_profiles.id', $masterProfileIds)
+                        ->orderBy('price')
+                        ->orderBy('name')
+                        ->get();
+                }
+            }
         }
 
         return static::query()

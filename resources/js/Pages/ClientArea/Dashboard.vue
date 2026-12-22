@@ -159,6 +159,14 @@
                         <div class="flex flex-wrap items-center gap-2 shrink-0">
                             <button
                                 type="button"
+                                @click="openRegisterDownlineModal()"
+                                class="px-4 py-2.5 bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 rounded-xl text-xs font-extrabold shadow-lg shadow-emerald-500/20 transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
+                            >
+                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                                <span>+ Daftarkan Mitra Binaan</span>
+                            </button>
+                            <button
+                                type="button"
                                 @click="openTransferModal()"
                                 class="px-4 py-2.5 bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 rounded-xl text-xs font-extrabold shadow-lg shadow-amber-500/20 transition-all active:scale-95 flex items-center gap-2 cursor-pointer"
                             >
@@ -278,15 +286,24 @@
                                 <span>Jaringan Loket Binaan Saya</span>
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300">{{ downlines.length }} Loket</span>
                             </h3>
-                            <p class="text-xs text-slate-400 mt-0.5">Pantau sisa saldo loket warung binaan Anda agar tidak kehabisan modal transaksi.</p>
+                            <p class="text-xs text-slate-400 mt-0.5">Pantau tipe kemitraan &amp; sisa saldo loket warung binaan Anda agar tidak kehabisan modal transaksi.</p>
                         </div>
+                        <button
+                            type="button"
+                            @click="openRegisterDownlineModal()"
+                            class="px-3.5 py-2 bg-emerald-400 hover:bg-emerald-300 text-slate-950 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+                        >
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M12 4v16m8-8H4"/></svg>
+                            <span>Daftarkan Mitra Baru</span>
+                        </button>
                     </div>
 
                     <div v-if="downlines.length > 0" class="overflow-x-auto rounded-2xl border border-white/10">
                         <table class="min-w-full divide-y divide-white/10 text-left text-xs">
                             <thead class="bg-white/5 text-slate-300 uppercase font-bold tracking-wider text-[10px]">
                                 <tr>
-                                    <th class="px-4 py-3">Nama Loket / Sub-Reseller</th>
+                                    <th class="px-4 py-3">Nama Loket / Sub-Mitra</th>
+                                    <th class="px-4 py-3">Tipe Mitra</th>
                                     <th class="px-4 py-3">Kontak WA</th>
                                     <th class="px-4 py-3">Alamat Usaha</th>
                                     <th class="px-4 py-3">Sisa Saldo Loket</th>
@@ -297,11 +314,34 @@
                             <tbody class="divide-y divide-white/10">
                                 <tr v-for="dl in downlines" :key="dl.id" class="hover:bg-white/5 transition-colors">
                                     <td class="px-4 py-3 font-bold text-white whitespace-nowrap">
-                                        <span class="inline-flex items-center gap-2">
-                                            <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
+                                        <div class="flex items-center gap-2.5">
+                                            <span class="w-7 h-7 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10l1.5-5h15L21 10m-18 0h18M5 14v5a1 1 0 001 1h12a1 1 0 001-1v-5"/></svg>
                                             </span>
-                                            <span>{{ dl.name }}</span>
+                                            <div>
+                                                <div class="text-white font-bold">{{ dl.name }}</div>
+                                                <div v-if="dl.email && dl.email !== '-'" class="text-[10.5px] font-normal text-slate-400">{{ dl.email }}</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-4 py-3 whitespace-nowrap">
+                                        <span
+                                            v-if="dl.partner_type === 'biller_reseller'"
+                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-purple-500/20 text-purple-200 border border-purple-400/30"
+                                        >
+                                            🌟 Reseller + Biller
+                                        </span>
+                                        <span
+                                            v-else-if="dl.partner_type === 'biller'"
+                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-sky-500/20 text-sky-200 border border-sky-400/30"
+                                        >
+                                            💳 Loket Biller
+                                        </span>
+                                        <span
+                                            v-else
+                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30"
+                                        >
+                                            🎫 Reseller Voucher
                                         </span>
                                     </td>
                                     <td class="px-4 py-3 whitespace-nowrap text-slate-300">
@@ -347,8 +387,16 @@
                         </div>
                         <p class="text-xs font-bold text-white">Belum ada loket binaan terdaftar</p>
                         <p class="text-[11px] text-slate-400 mt-1 max-w-md mx-auto">
-                            Bagikan link pendaftaran mandiri dengan kode referral <strong class="text-amber-300 font-mono">{{ reseller.referral_code }}</strong> kepada konter pulsa atau warung di wilayah Anda agar terdaftar resmi sebagai loket binaan dan menghasilkan royalti override.
+                            Daftarkan langsung akun Reseller, Reseller + Biller, atau Loket Biller secara mandiri (langsung aktif), atau bagikan kode referral <strong class="text-amber-300 font-mono">{{ reseller.referral_code }}</strong>.
                         </p>
+                        <button
+                            type="button"
+                            @click="openRegisterDownlineModal()"
+                            class="mt-3.5 inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-400 hover:bg-emerald-300 text-slate-950 rounded-xl text-xs font-extrabold transition cursor-pointer"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4"/></svg>
+                            <span>Daftarkan Mitra Binaan Pertama</span>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -1583,14 +1631,21 @@
                                 <div v-if="transferForm.errors.target_reseller_id" class="text-xs text-rose-600 mt-1">{{ transferForm.errors.target_reseller_id }}</div>
 
                                 <!-- Notifikasi jika belum ada sub-reseller -->
-                                <div v-if="(all_resellers_for_transfer || []).length === 0" class="mt-2.5 p-3.5 bg-amber-50/90 border border-amber-200 rounded-2xl text-xs text-amber-900 space-y-1.5">
+                                <div v-if="(all_resellers_for_transfer || []).length === 0" class="mt-2.5 p-3.5 bg-amber-50/90 border border-amber-200 rounded-2xl text-xs text-amber-900 space-y-2">
                                     <div class="font-bold flex items-center gap-1.5 text-amber-950">
                                         <span>ℹ️</span>
                                         <span>Belum Ada Loket Sub-Reseller Tersedia</span>
                                     </div>
                                     <p class="text-[11px] text-amber-800 leading-relaxed">
-                                        Saat ini belum ada mitra loket / sub-reseller yang terdaftar. Bagikan kode referral Master Anda (<strong class="font-mono text-amber-950 font-black">{{ reseller?.referral_code || 'MSTR-...' }}</strong>) kepada calon mitra loket agar otomatis terdaftar di bawah binaan Anda.
+                                        Daftarkan konter / warung binaan Anda secara langsung (langsung aktif beserta saldo modal awal), atau bagikan kode referral <strong class="font-mono text-amber-950 font-black">{{ reseller?.referral_code || 'MSTR-...' }}</strong>.
                                     </p>
+                                    <button
+                                        type="button"
+                                        @click="showTransferModal = false; openRegisterDownlineModal()"
+                                        class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-extrabold transition cursor-pointer"
+                                    >
+                                        + Daftarkan Mitra Binaan Sekarang
+                                    </button>
                                 </div>
                             </div>
 
@@ -1690,6 +1745,386 @@
                             </button>
                         </div>
                     </form>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- Modal Daftarkan Mitra Binaan Baru (Khusus Master Biller - Langsung Aktif) -->
+        <Teleport to="body">
+            <div v-if="showRegisterDownlineModal && is_master" class="fixed inset-0 z-[135] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+                <div class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm" @click="showRegisterDownlineModal = false"></div>
+                <div class="relative bg-white dark:bg-slate-900 dark:text-slate-100 rounded-3xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-fade-in-up my-auto z-10 border border-emerald-200/80 dark:border-slate-700">
+                    <!-- Header -->
+                    <div class="p-5 sm:p-6 border-b border-gray-100 dark:border-slate-800 bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 text-white flex items-center justify-between shrink-0">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-2xl bg-emerald-400 text-slate-950 flex items-center justify-center shadow-md shadow-emerald-400/25 shrink-0">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                            </div>
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 class="text-base font-black text-white">Daftarkan Mitra Binaan Baru</h3>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-400/20 text-emerald-300 border border-emerald-400/30 uppercase tracking-wider">Langsung Aktif</span>
+                                </div>
+                                <p class="text-xs text-slate-300 mt-0.5">Terdaftar otomatis di bawah jaringan Master Biller Anda tanpa menunggu persetujuan Admin</p>
+                            </div>
+                        </div>
+                        <button @click="showRegisterDownlineModal = false" class="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-white/10 transition-colors cursor-pointer">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+
+                    <form @submit.prevent="submitRegisterDownline" class="flex flex-col flex-1 overflow-hidden min-h-0">
+                        <div class="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
+                            <!-- 1. Pilih Tipe Kemitraan Binaan -->
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 mb-2">
+                                    Pilih Tipe Mitra Binaan <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <button
+                                        v-for="opt in downlinePartnerOptions"
+                                        :key="opt.value"
+                                        type="button"
+                                        :disabled="opt.disabled"
+                                        @click="!opt.disabled && (downlineForm.partner_type = opt.value)"
+                                        :class="[
+                                            downlineForm.partner_type === opt.value
+                                                ? 'border-emerald-500 bg-emerald-50/90 dark:bg-emerald-950/40 ring-2 ring-emerald-500/30'
+                                                : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:border-emerald-300',
+                                            opt.disabled ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                                        ]"
+                                        class="p-3 rounded-2xl border text-left transition-all flex flex-col justify-between"
+                                    >
+                                        <div class="flex items-center justify-between gap-2 mb-1">
+                                            <span class="text-base">{{ opt.icon }}</span>
+                                            <span
+                                                v-if="downlineForm.partner_type === opt.value"
+                                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold bg-emerald-600 text-white"
+                                            >
+                                                Dipilih
+                                            </span>
+                                        </div>
+                                        <div class="text-xs font-black text-gray-900 dark:text-white">{{ opt.title }}</div>
+                                        <div class="text-[10.5px] text-gray-500 dark:text-slate-400 leading-snug mt-0.5">{{ opt.desc }}</div>
+                                    </button>
+                                </div>
+                                <div v-if="downlineForm.errors.partner_type" class="text-xs text-rose-600 mt-1">{{ downlineForm.errors.partner_type }}</div>
+                            </div>
+
+                            <!-- Info Sinkronisasi Otomatis Profil Voucher Master Biller -->
+                            <div
+                                v-if="downlineForm.partner_type === 'reseller' || downlineForm.partner_type === 'biller_reseller'"
+                                class="p-3.5 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 space-y-2"
+                            >
+                                <div class="flex items-start gap-2.5">
+                                    <span class="text-base leading-none mt-0.5">🎫</span>
+                                    <div class="text-xs text-emerald-950 dark:text-emerald-100">
+                                        <div class="font-extrabold">Profil Voucher Disamakan 100% dengan Master Biller</div>
+                                        <p class="text-[11px] text-emerald-800 dark:text-emerald-300 mt-0.5 leading-relaxed">
+                                            Mitra ini otomatis mewarisi <strong>{{ sellableProfiles.length }} paket voucher</strong> yang aktif pada akun Master Biller Anda &amp; langsung siap cetak voucher.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div v-if="sellableProfiles.length > 0" class="flex flex-wrap gap-1.5 pt-0.5">
+                                    <span
+                                        v-for="prof in sellableProfiles.slice(0, 6)"
+                                        :key="prof.id"
+                                        class="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-[10.5px] font-bold text-emerald-900 dark:text-emerald-200"
+                                    >
+                                        {{ prof.name }} • Rp {{ Number(prof.price || 0).toLocaleString('id-ID') }}
+                                    </span>
+                                    <span
+                                        v-if="sellableProfiles.length > 6"
+                                        class="px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 text-[10.5px] font-bold text-emerald-800 dark:text-emerald-200"
+                                    >
+                                        +{{ sellableProfiles.length - 6 }} paket lainnya
+                                    </span>
+                                </div>
+                            </div>
+                            <div
+                                v-else
+                                class="p-3.5 rounded-2xl bg-sky-50/90 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 flex items-start gap-2.5 text-xs"
+                            >
+                                <span class="text-base leading-none mt-0.5">💳</span>
+                                <div class="text-sky-950 dark:text-sky-100">
+                                    <div class="font-extrabold">Akun Loket Biller Langsung Aktif</div>
+                                    <p class="text-[11px] text-sky-800 dark:text-sky-300 mt-0.5">
+                                        Begitu disimpan, loket binaan langsung dapat login dan melayani pembayaran tagihan internet bulanan warga.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- 2. Identitas Pemilik & Konter -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <div>
+                                    <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 mb-1">
+                                        Nama Pemilik <span class="text-rose-500">*</span>
+                                    </label>
+                                    <input
+                                        v-model="downlineForm.name"
+                                        type="text"
+                                        required
+                                        maxlength="120"
+                                        placeholder="Contoh: Budi Santoso"
+                                        class="w-full rounded-xl border-gray-300 dark:border-slate-700 dark:bg-slate-800 text-sm font-semibold focus:ring-emerald-500 focus:border-emerald-500"
+                                    />
+                                    <div v-if="downlineForm.errors.name" class="text-xs text-rose-600 mt-1">{{ downlineForm.errors.name }}</div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 mb-1">
+                                        Nama Konter / Warung
+                                    </label>
+                                    <input
+                                        v-model="downlineForm.store_name"
+                                        type="text"
+                                        maxlength="120"
+                                        placeholder="Contoh: Berkah Cell"
+                                        class="w-full rounded-xl border-gray-300 dark:border-slate-700 dark:bg-slate-800 text-sm font-semibold focus:ring-emerald-500 focus:border-emerald-500"
+                                    />
+                                    <div v-if="downlineForm.errors.store_name" class="text-xs text-rose-600 mt-1">{{ downlineForm.errors.store_name }}</div>
+                                </div>
+                            </div>
+
+                            <!-- 3. Kontak WA & Area -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <div>
+                                    <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 mb-1">
+                                        No. WhatsApp Aktif <span class="text-rose-500">*</span>
+                                    </label>
+                                    <input
+                                        v-model="downlineForm.phone"
+                                        type="tel"
+                                        required
+                                        maxlength="25"
+                                        placeholder="Contoh: 081234567890"
+                                        class="w-full rounded-xl border-gray-300 dark:border-slate-700 dark:bg-slate-800 text-sm font-semibold focus:ring-emerald-500 focus:border-emerald-500"
+                                    />
+                                    <div v-if="downlineForm.errors.phone" class="text-xs text-rose-600 mt-1">{{ downlineForm.errors.phone }}</div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 mb-1">
+                                        Wilayah / Area (Opsional)
+                                    </label>
+                                    <select
+                                        v-model="downlineForm.area_id"
+                                        class="w-full rounded-xl border-gray-300 dark:border-slate-700 dark:bg-slate-800 text-sm font-semibold focus:ring-emerald-500 focus:border-emerald-500"
+                                    >
+                                        <option value="">-- Pilih Area / Wilayah --</option>
+                                        <option v-for="ar in (areas || [])" :key="ar.id" :value="ar.id">{{ ar.name }}</option>
+                                    </select>
+                                    <div v-if="downlineForm.errors.area_id" class="text-xs text-rose-600 mt-1">{{ downlineForm.errors.area_id }}</div>
+                                </div>
+                            </div>
+
+                            <!-- 4. Kredensial Login (Email & Password) -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <div>
+                                    <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 mb-1">
+                                        Email Login Mitra <span class="text-rose-500">*</span>
+                                    </label>
+                                    <input
+                                        v-model="downlineForm.email"
+                                        type="email"
+                                        required
+                                        maxlength="255"
+                                        placeholder="berkahcell@gmail.com"
+                                        class="w-full rounded-xl border-gray-300 dark:border-slate-700 dark:bg-slate-800 text-sm font-semibold focus:ring-emerald-500 focus:border-emerald-500"
+                                    />
+                                    <div v-if="downlineForm.errors.email" class="text-xs text-rose-600 mt-1">{{ downlineForm.errors.email }}</div>
+                                </div>
+
+                                <div>
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300">
+                                            Password Login <span class="text-rose-500">*</span>
+                                        </label>
+                                        <button
+                                            type="button"
+                                            @click="generateRandomDownlinePassword"
+                                            class="text-[11px] font-extrabold text-emerald-600 hover:text-emerald-700 cursor-pointer"
+                                        >
+                                            🎲 Acak Password
+                                        </button>
+                                    </div>
+                                    <div class="relative">
+                                        <input
+                                            v-model="downlineForm.password"
+                                            :type="showDownlinePassword ? 'text' : 'password'"
+                                            required
+                                            minlength="6"
+                                            maxlength="100"
+                                            placeholder="Minimal 6 karakter"
+                                            class="w-full rounded-xl border-gray-300 dark:border-slate-700 dark:bg-slate-800 text-sm font-semibold pr-16 focus:ring-emerald-500 focus:border-emerald-500"
+                                        />
+                                        <button
+                                            type="button"
+                                            @click="showDownlinePassword = !showDownlinePassword"
+                                            class="absolute inset-y-0 right-2 my-auto px-2 text-[11px] font-bold text-gray-500 hover:text-gray-800 cursor-pointer"
+                                        >
+                                            {{ showDownlinePassword ? 'Tutup' : 'Lihat' }}
+                                        </button>
+                                    </div>
+                                    <div v-if="downlineForm.errors.password" class="text-xs text-rose-600 mt-1">{{ downlineForm.errors.password }}</div>
+                                </div>
+                            </div>
+
+                            <!-- 5. Alamat Konter -->
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 mb-1">
+                                    Alamat Konter / Lokasi Usaha <span class="text-rose-500">*</span>
+                                </label>
+                                <input
+                                    v-model="downlineForm.address"
+                                    type="text"
+                                    required
+                                    maxlength="500"
+                                    placeholder="Contoh: Jl. Raya Desa Sirnajaya RT 02/01"
+                                    class="w-full rounded-xl border-gray-300 dark:border-slate-700 dark:bg-slate-800 text-sm font-semibold focus:ring-emerald-500 focus:border-emerald-500"
+                                />
+                                <div v-if="downlineForm.errors.address" class="text-xs text-rose-600 mt-1">{{ downlineForm.errors.address }}</div>
+                            </div>
+
+                            <!-- 6. Saldo Modal Awal dari Dompet Master (Opsional) -->
+                            <div class="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-slate-800/80 border border-amber-200/80 dark:border-slate-700 space-y-2.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div>
+                                        <label class="block text-xs font-extrabold uppercase tracking-wider text-amber-950 dark:text-amber-300">
+                                            Saldo Modal Awal (Opsional)
+                                        </label>
+                                        <span class="text-[11px] text-amber-800 dark:text-slate-400">Dipotong dari saldo Master Anda (Tersedia: <strong class="font-mono">Rp {{ Number(reseller.balance || 0).toLocaleString('id-ID') }}</strong>)</span>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button
+                                        v-for="preset in [0, 50000, 100000, 200000, 300000, 500000]"
+                                        :key="preset"
+                                        type="button"
+                                        @click="downlineForm.initial_balance = preset"
+                                        :class="Number(downlineForm.initial_balance || 0) === preset
+                                            ? 'bg-amber-500 text-slate-950 border-amber-500'
+                                            : 'bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-amber-400'"
+                                        class="px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold transition cursor-pointer"
+                                    >
+                                        {{ preset === 0 ? 'Tanpa Saldo (Rp 0)' : formatPresetLabel(preset) }}
+                                    </button>
+                                </div>
+
+                                <div class="relative">
+                                    <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-gray-500 font-bold text-xs">Rp</div>
+                                    <input
+                                        v-model.number="downlineForm.initial_balance"
+                                        type="number"
+                                        min="0"
+                                        step="5000"
+                                        placeholder="0"
+                                        class="w-full bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 text-gray-900 dark:text-white text-sm font-extrabold rounded-xl focus:ring-emerald-500 focus:border-emerald-500 pl-10 pr-4 py-2"
+                                    />
+                                </div>
+                                <div v-if="downlineForm.errors.initial_balance" class="text-xs text-rose-600">{{ downlineForm.errors.initial_balance }}</div>
+                                <div v-else-if="Number(downlineForm.initial_balance || 0) > 0 && Number(downlineForm.initial_balance || 0) < 10000" class="text-[11px] font-bold text-rose-600">
+                                    ⚠️ Jika mengisi saldo awal, minimal Rp 10.000 (atau pilih Rp 0 untuk tanpa saldo awal).
+                                </div>
+                                <div v-else-if="Number(downlineForm.initial_balance || 0) > Number(reseller.balance || 0)" class="text-[11px] font-bold text-rose-600">
+                                    ⚠️ Saldo modal Master Anda tidak mencukupi untuk nominal saldo awal ini.
+                                </div>
+                                <div v-else-if="estimatedDownlineInitFee > 0" class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between text-xs">
+                                    <span class="font-bold text-emerald-900 dark:text-emerald-200">🎁 Bonus Fee Isi Saldo ({{ master_transfer_fee_config?.label }}) masuk ke dompet Anda:</span>
+                                    <span class="font-black font-mono text-emerald-700 dark:text-emerald-300">+Rp {{ Number(estimatedDownlineInitFee).toLocaleString('id-ID') }}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Footer -->
+                        <div class="p-4 sm:p-5 border-t border-gray-100 dark:border-slate-800 bg-gray-50/90 dark:bg-slate-900 flex items-center justify-end gap-3 shrink-0">
+                            <button
+                                type="button"
+                                @click="showRegisterDownlineModal = false"
+                                class="px-4 py-2.5 rounded-xl text-xs font-bold text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                :disabled="downlineForm.processing || (Number(downlineForm.initial_balance || 0) > 0 && Number(downlineForm.initial_balance || 0) < 10000) || Number(downlineForm.initial_balance || 0) > Number(reseller.balance || 0)"
+                                class="px-6 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 rounded-xl text-xs font-black transition shadow-sm flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                                <span>{{ downlineForm.processing ? 'Mendaftarkan & Mengaktifkan...' : '✓ Daftarkan & Aktifkan Sekarang' }}</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </Teleport>
+
+        <!-- Modal Sukses Akun Mitra Binaan Aktif (Kirim Kredensial Login via WA) -->
+        <Teleport to="body">
+            <div v-if="createdDownlineInfo" class="fixed inset-0 z-[140] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+                <div class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm" @click="createdDownlineInfo = null"></div>
+                <div class="relative bg-white dark:bg-slate-900 dark:text-slate-100 rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-fade-in-up my-auto z-10 border border-emerald-200 dark:border-slate-700">
+                    <div class="p-5 sm:p-6 bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 text-white text-center">
+                        <div class="w-12 h-12 rounded-2xl bg-white/20 text-white flex items-center justify-center mx-auto mb-3 text-2xl shadow-inner">
+                            ✅
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-white/20 text-emerald-50">
+                            Akun Mitra Langsung Aktif
+                        </span>
+                        <h3 class="text-lg font-black mt-2">{{ createdDownlineInfo.store_name || createdDownlineInfo.name }}</h3>
+                        <p class="text-xs text-emerald-100 mt-0.5">{{ createdDownlineInfo.partner_label }} • Binaan {{ createdDownlineInfo.master_name }}</p>
+                    </div>
+
+                    <div class="p-5 sm:p-6 space-y-3.5 text-xs">
+                        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-gray-500 dark:text-slate-400">Link Login</span>
+                                <span class="font-bold text-gray-900 dark:text-white truncate max-w-[220px]">{{ createdDownlineInfo.login_url }}</span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-gray-500 dark:text-slate-400">Email Login</span>
+                                <span class="font-mono font-extrabold text-gray-900 dark:text-white select-all">{{ createdDownlineInfo.email }}</span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-gray-500 dark:text-slate-400">Password</span>
+                                <span class="font-mono font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded select-all">{{ createdDownlineInfo.plain_password }}</span>
+                            </div>
+                            <div v-if="createdDownlineInfo.partner_type !== 'biller'" class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200 dark:border-slate-700">
+                                <span class="text-gray-500 dark:text-slate-400">Profil Voucher</span>
+                                <span class="font-bold text-emerald-700 dark:text-emerald-300 text-right">{{ createdDownlineInfo.inherited_profiles_label }}</span>
+                            </div>
+                            <div v-if="Number(createdDownlineInfo.initial_balance || 0) > 0" class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200 dark:border-slate-700">
+                                <span class="text-gray-500 dark:text-slate-400">Saldo Modal Awal</span>
+                                <span class="font-mono font-black text-amber-600 dark:text-amber-300">Rp {{ Number(createdDownlineInfo.initial_balance).toLocaleString('id-ID') }}</span>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-2">
+                            <button
+                                type="button"
+                                @click="sendCreatedDownlineWhatsApp"
+                                class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                            >
+                                <span>📲 Kirim Akses Login ke WhatsApp Mitra</span>
+                            </button>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    @click="copyCreatedDownlineCredentials"
+                                    class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-800 dark:text-slate-200 font-bold text-xs transition cursor-pointer"
+                                >
+                                    📋 Salin Info Login
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="createdDownlineInfo = null"
+                                    class="py-2.5 px-3 rounded-xl border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-600 dark:text-slate-300 font-bold text-xs transition cursor-pointer"
+                                >
+                                    Selesai
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </Teleport>
@@ -3360,6 +3795,14 @@ const props = defineProps({
         type: Boolean,
         default: true
     },
+    vouchers_module_allowed: {
+        type: Boolean,
+        default: true
+    },
+    areas: {
+        type: Array,
+        default: () => []
+    },
     downlines: {
         type: Array,
         default: () => []
@@ -3938,6 +4381,179 @@ const formatPresetLabel = (amt) => {
 // ── Master Biller / Distributor Logic ──────────────────────────
 const showDownlinesPanel = ref(props.is_master && (props.downlines?.length || 0) > 0);
 const showTransferModal = ref(false);
+const showRegisterDownlineModal = ref(false);
+const showDownlinePassword = ref(true);
+const createdDownlineInfo = ref(page.props.flash?.created_downline || null);
+
+const downlinePartnerOptions = computed(() => {
+    const voucherOk = Boolean(props.vouchers_module_allowed ?? true);
+    return [
+        {
+            value: 'reseller',
+            icon: '🎫',
+            title: 'Reseller Voucher',
+            desc: voucherOk ? 'Cetak & jual voucher hotspot WiFi sesuai profil Master.' : 'Modul voucher tidak aktif.',
+            disabled: !voucherOk,
+        },
+        {
+            value: 'biller_reseller',
+            icon: '🌟',
+            title: 'Reseller + Biller',
+            desc: voucherOk ? 'Paket lengkap! Jual voucher WiFi & loket bayar tagihan warga.' : 'Modul voucher tidak aktif.',
+            disabled: !voucherOk,
+        },
+        {
+            value: 'biller',
+            icon: '💳',
+            title: 'Loket Biller',
+            desc: 'Khusus loket pembayaran tagihan internet bulanan pelanggan.',
+            disabled: false,
+        },
+    ];
+});
+
+const defaultDownlinePartnerType = () => {
+    return Boolean(props.vouchers_module_allowed ?? true) ? 'biller_reseller' : 'biller';
+};
+
+const downlineForm = useForm({
+    partner_type: defaultDownlinePartnerType(),
+    name: '',
+    store_name: '',
+    phone: '',
+    area_id: '',
+    email: '',
+    password: '',
+    address: '',
+    initial_balance: 0,
+});
+
+const generateRandomDownlinePassword = () => {
+    const digits = Math.floor(1000 + Math.random() * 9000);
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const suffix = chars[Math.floor(Math.random() * chars.length)] + chars[Math.floor(Math.random() * chars.length)];
+    downlineForm.password = `Mitra${digits}${suffix}`;
+    showDownlinePassword.value = true;
+};
+
+const estimatedDownlineInitFee = computed(() => {
+    const cfg = props.master_transfer_fee_config;
+    const amt = Math.max(0, Number(downlineForm.initial_balance || 0));
+    if (!cfg || !cfg.enabled || amt < 10000) return 0;
+    let fee = 0;
+    if (cfg.mode === 'fixed') {
+        fee = Math.max(0, Number(cfg.fixed || 0));
+    } else {
+        const pct = Math.max(0, Math.min(50, Number(cfg.percent || 0)));
+        fee = Math.round(amt * (pct / 100));
+    }
+    const maxCap = Math.max(0, Number(cfg.max_fee || 0));
+    if (maxCap > 0) fee = Math.min(fee, maxCap);
+    return Math.max(0, Math.min(fee, amt));
+});
+
+const openRegisterDownlineModal = () => {
+    downlineForm.clearErrors();
+    if (!downlineForm.partner_type) {
+        downlineForm.partner_type = defaultDownlinePartnerType();
+    }
+    if (!downlineForm.password) {
+        generateRandomDownlinePassword();
+    }
+    showRegisterDownlineModal.value = true;
+};
+
+const buildCreatedDownlineText = (info) => {
+    if (!info) return '';
+    const lines = [
+        `Halo *${info.name}* (${info.store_name || 'Mitra Loket'}),`,
+        `Selamat bergabung! Akun *${info.partner_label}* Anda di jaringan *${info.master_name}* sudah *AKTIF* dan siap digunakan.`,
+        '',
+        `🔐 *DETAIL AKSES LOGIN:*`,
+        `• Link Login: ${info.login_url}`,
+        `• Email: ${info.email}`,
+        `• Password: ${info.plain_password}`,
+    ];
+    if (info.partner_type !== 'biller' && info.inherited_profiles_label) {
+        lines.push(`• Paket Voucher: ${info.inherited_profiles_label}`);
+    }
+    if (Number(info.initial_balance || 0) > 0) {
+        lines.push(`• Saldo Modal Awal: Rp ${Number(info.initial_balance).toLocaleString('id-ID')}`);
+    }
+    lines.push('', `Terima kasih & selamat bertransaksi!`, `— *${info.master_name}*`);
+    return lines.join('\n');
+};
+
+const sendCreatedDownlineWhatsApp = () => {
+    const info = createdDownlineInfo.value;
+    if (!info) return;
+    const phone = formatWaPhone(info.phone || '');
+    const text = buildCreatedDownlineText(info);
+    const url = phone
+        ? `https://api.whatsapp.com/send?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(text)}`
+        : `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
+};
+
+const copyCreatedDownlineCredentials = async () => {
+    const info = createdDownlineInfo.value;
+    if (!info) return;
+    const text = buildCreatedDownlineText(info);
+    try {
+        await navigator.clipboard.writeText(text);
+        Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'success',
+            title: 'Detail akses login mitra berhasil disalin!',
+            timer: 2200,
+            showConfirmButton: false,
+        });
+    } catch (e) {
+        Swal.fire('Detail Login Mitra', text, 'info');
+    }
+};
+
+const submitRegisterDownline = () => {
+    downlineForm.post(route('client-area.register-downline'), {
+        preserveScroll: true,
+        onSuccess: (respPage) => {
+            const flashError = respPage?.props?.flash?.error;
+            if (flashError) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Pendaftaran Mitra Gagal',
+                    text: flashError,
+                });
+                return;
+            }
+            showRegisterDownlineModal.value = false;
+            showDownlinesPanel.value = true;
+            const created = respPage?.props?.flash?.created_downline;
+            downlineForm.reset('name', 'store_name', 'phone', 'email', 'password', 'address', 'initial_balance');
+            downlineForm.partner_type = defaultDownlinePartnerType();
+            if (created) {
+                createdDownlineInfo.value = created;
+            } else {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Mitra Binaan Aktif!',
+                    text: respPage?.props?.flash?.success || 'Akun mitra binaan berhasil didaftarkan dan langsung aktif.',
+                    timer: 3200,
+                    showConfirmButton: false,
+                });
+            }
+        },
+        onError: (errors) => {
+            const firstErr = Object.values(errors || {}).flat()[0];
+            Swal.fire({
+                icon: 'error',
+                title: 'Periksa Data Pendaftaran',
+                text: firstErr || 'Mohon periksa kembali isian formulir mitra binaan.',
+            });
+        },
+    });
+};
 const transferPresetAmounts = [50000, 100000, 200000, 300000, 500000, 1000000];
 
 const transferForm = useForm({

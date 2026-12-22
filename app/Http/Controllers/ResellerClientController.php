@@ -214,14 +214,21 @@ class ResellerClientController extends Controller
         }
 
         return $this->getActiveDownlinesQuery($reseller)
-            ->with(['customer', 'user'])
+            ->with(['customer', 'user.area'])
             ->get()
             ->map(function ($d) {
+                $partnerType = \App\Support\ResellerDepositPolicy::resolvePartnerType($d);
                 return [
                     'id' => $d->id,
                     'name' => $d->outlet_name ?: ($d->customer?->name ?: $d->user?->name),
+                    'email' => $d->user?->email ?: ($d->customer?->email ?: '-'),
                     'phone' => $d->customer?->phone ?: $d->user?->phone,
                     'address' => $d->customer?->address ?: ($d->user?->address ?: '-'),
+                    'area_name' => $d->user?->area?->name ?: '-',
+                    'partner_type' => $partnerType,
+                    'partner_label' => \App\Support\ResellerDepositPolicy::resolvePartnerLabel($d),
+                    'can_sell_vouchers' => $d->canSellVouchers(),
+                    'can_pay_bills' => $d->canPayBills(),
                     'balance' => (float) $d->balance,
                     'created_at' => $d->created_at ? $d->created_at->translatedFormat('d M Y') : '-',
                 ];
@@ -503,6 +510,18 @@ class ResellerClientController extends Controller
             ? (float) ResellerTransaction::where('reseller_id', $reseller->id)->where('reference_id', 'like', 'TRF-FEE-%')->sum('amount')
             : 0.0;
 
+        $portalAreas = $reseller->isMaster()
+            ? \App\Models\Area::withoutGlobalScopes()
+                ->where(function ($q) use ($resellerCompanyId) {
+                    $q->where('company_id', $resellerCompanyId);
+                    if ($resellerCompanyId === 1) {
+                        $q->orWhereNull('company_id');
+                    }
+                })
+                ->orderBy('name')
+                ->get(['id', 'name'])
+            : [];
+
         return Inertia::render('ClientArea/Dashboard', [
             'reseller' => $reseller->load(['customer', 'user', 'master.customer', 'master.user']),
             'is_master' => $reseller->isMaster(),
@@ -514,6 +533,8 @@ class ResellerClientController extends Controller
             'official_credential' => $officialCredential,
             'can_sell_vouchers' => $reseller->canSellVouchers() && $vouchersAllowed,
             'can_pay_bills' => $reseller->canPayBills(),
+            'vouchers_module_allowed' => $vouchersAllowed,
+            'areas' => $portalAreas,
             'affiliate_summary' => $affiliateSummary,
             'downlines' => $this->getDownlinesData($reseller),
             'total_downlines_balance' => $this->getActiveDownlinesTotalBalance($reseller),
@@ -1442,6 +1463,271 @@ class ResellerClientController extends Controller
             \Illuminate\Support\Facades\DB::rollBack();
             return back()->with('error', 'Gagal memproses transfer saldo: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Daftarkan akun mitra binaan (Reseller Voucher, Reseller + Biller, atau Loket Biller)
+     * secara mandiri langsung dari Dashboard Master Biller:
+     * - Akun langsung aktif (tanpa menunggu persetujuan Admin)
+     * - Profil voucher yang boleh dijual otomatis disamakan 100% dengan Master Biller
+     * - Mendukung pengiriman saldo modal awal opsional (beserta Fee Bonus Isi Saldo Master)
+     */
+    public function registerDownline(Request $request)
+    {
+        $user = auth()->user();
+        $master = $this->getOrCreateReseller($user);
+
+        if (!$master || !$this->isResellerActive($master)) {
+            return back()->with('error', 'Akun kemitraan Anda tidak aktif atau tidak ditemukan.');
+        }
+
+        if (!$master->isMaster()) {
+            return back()->with('error', 'Fitur pendaftaran mitra binaan hanya tersedia bagi akun Master Biller.');
+        }
+
+        $request->merge([
+            'email' => strtolower(trim((string) $request->input('email', ''))),
+        ]);
+
+        $validated = $request->validate([
+            'partner_type' => 'required|in:reseller,biller,biller_reseller',
+            'name' => 'required|string|max:120',
+            'store_name' => 'nullable|string|max:120',
+            'phone' => 'required|string|min:8|max:25',
+            'email' => 'required|string|email|max:255|unique:users,email',
+            'password' => 'required|string|min:6|max:100',
+            'address' => 'required|string|max:500',
+            'area_id' => 'nullable|integer',
+            'initial_balance' => 'nullable|numeric|min:0|max:50000000',
+        ], [
+            'partner_type.required' => 'Pilih tipe mitra binaan yang ingin didaftarkan.',
+            'partner_type.in' => 'Tipe mitra binaan tidak valid.',
+            'name.required' => 'Nama lengkap pemilik konter/warung wajib diisi.',
+            'phone.required' => 'Nomor WhatsApp aktif wajib diisi.',
+            'phone.min' => 'Nomor WhatsApp minimal 8 digit.',
+            'email.required' => 'Email login mitra binaan wajib diisi.',
+            'email.email' => 'Format email login tidak valid.',
+            'email.unique' => 'Email ini sudah terdaftar di sistem. Gunakan alamat email lain.',
+            'password.required' => 'Password login mitra binaan wajib diisi.',
+            'password.min' => 'Password login minimal 6 karakter.',
+            'address.required' => 'Alamat konter/warung wajib diisi.',
+        ]);
+
+        $companyId = $this->resolvePortalCompanyId($master, $user);
+        $portalCompany = $this->resolvePortalCompany($master, $user);
+        $vouchersAllowed = !$portalCompany || $portalCompany->is_holding || $portalCompany->hasModule('vouchers');
+
+        $partnerType = $validated['partner_type'];
+        $canSellVouchers = in_array($partnerType, ['reseller', 'biller_reseller'], true);
+        $canPayBills = in_array($partnerType, ['biller', 'biller_reseller'], true);
+
+        if ($canSellVouchers && !$vouchersAllowed) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'partner_type' => 'Modul Voucher Hotspot tidak diaktifkan pada perusahaan ini. Pilih tipe Loket Biller.',
+            ]);
+        }
+
+        $initialBalance = round((float) ($validated['initial_balance'] ?? 0), 2);
+        if ($initialBalance > 0 && $initialBalance < 10000) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'initial_balance' => 'Saldo modal awal minimal Rp 10.000 (atau isi 0 jika didaftarkan tanpa saldo awal).',
+            ]);
+        }
+
+        $areaId = !empty($validated['area_id']) ? (int) $validated['area_id'] : null;
+        if ($areaId) {
+            $validArea = \App\Models\Area::withoutGlobalScopes()
+                ->where('id', $areaId)
+                ->where(function ($q) use ($companyId) {
+                    $q->where('company_id', $companyId);
+                    if ($companyId === 1) {
+                        $q->orWhereNull('company_id');
+                    }
+                })
+                ->exists();
+            if (!$validArea) {
+                $areaId = null;
+            }
+        }
+
+        // Samakan profil voucher yang dijual 100% dengan Master Biller
+        $inheritedProfileIds = $master->resolveRestrictedVoucherProfileIds($user);
+        $masterAllowedProfiles = VoucherProfile::allowedForResellerUser($user);
+        $inheritedProfilesLabel = empty($inheritedProfileIds)
+            ? ('Semua Profil Voucher Master (' . $masterAllowedProfiles->count() . ' Paket)')
+            : ($masterAllowedProfiles->count() . ' Paket Voucher Sesuai Master Biller');
+
+        $newUser = null;
+        $newReseller = null;
+        $transferFee = 0.0;
+
+        \Illuminate\Support\Facades\DB::transaction(function () use (
+            $master,
+            $user,
+            $validated,
+            $companyId,
+            $areaId,
+            $canSellVouchers,
+            $canPayBills,
+            $initialBalance,
+            $inheritedProfileIds,
+            &$newUser,
+            &$newReseller,
+            &$transferFee
+        ) {
+            $lockedMaster = Reseller::withoutGlobalScopes()
+                ->with(['customer', 'user'])
+                ->lockForUpdate()
+                ->find($master->id);
+
+            if (!$lockedMaster || !$this->isResellerActive($lockedMaster) || !$lockedMaster->isMaster()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'partner_type' => 'Akun Master Biller Anda tidak aktif atau tidak valid.',
+                ]);
+            }
+
+            if ($initialBalance > 0 && (float) $lockedMaster->balance < $initialBalance) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'initial_balance' => 'Saldo modal Master Anda tidak mencukupi! Saldo tersedia: Rp '
+                        . number_format((float) $lockedMaster->balance, 0, ',', '.')
+                        . ', dibutuhkan Rp ' . number_format($initialBalance, 0, ',', '.'),
+                ]);
+            }
+
+            $ownerName = trim($validated['name']);
+            $storeName = trim((string) ($validated['store_name'] ?? ''));
+            $displayName = $storeName !== '' ? "{$ownerName} ({$storeName})" : $ownerName;
+            $cleanPhone = \App\Models\User::sanitizePhone($validated['phone'], 20) ?: trim($validated['phone']);
+
+            $newUser = \App\Models\User::create([
+                'company_id' => $companyId,
+                'name' => $displayName,
+                'email' => $validated['email'],
+                'phone' => $cleanPhone,
+                'password' => $validated['password'],
+                'role' => 'reseller',
+                'area_id' => $areaId,
+                'address' => trim($validated['address']),
+                'is_active' => true,
+            ]);
+
+            try {
+                $resellerRole = \App\Models\Role::firstOrCreate([
+                    'company_id' => $companyId,
+                    'name' => 'reseller',
+                    'guard_name' => 'web',
+                ]);
+                $newUser->assignRole($resellerRole);
+            } catch (\Throwable $e) {}
+
+            $newReseller = Reseller::create([
+                'company_id' => $companyId,
+                'customer_id' => null,
+                'user_id' => $newUser->id,
+                'outlet_name' => $storeName !== '' ? $storeName : $ownerName,
+                'balance' => $initialBalance,
+                'is_active' => true,
+                'tier' => 'regular',
+                'parent_id' => $lockedMaster->id,
+                'can_sell_vouchers' => $canSellVouchers,
+                'can_pay_bills' => $canPayBills,
+                'allowed_voucher_profile_ids' => $inheritedProfileIds,
+                'referral_code' => null,
+                'status' => 'active',
+            ]);
+
+            $newUser->voucherProfiles()->sync($inheritedProfileIds);
+
+            if ($initialBalance > 0) {
+                $transferFeeConfig = \App\Support\ResellerDepositPolicy::getMasterTransferFeeConfig($companyId);
+                $transferFee = \App\Support\ResellerDepositPolicy::calculateMasterTransferFee($initialBalance, $transferFeeConfig);
+
+                $lockedMaster->balance = (float) $lockedMaster->balance - $initialBalance + $transferFee;
+                $lockedMaster->save();
+
+                $refSuffix = date('YmdHis') . '-' . $lockedMaster->id . '-' . $newReseller->id;
+                $ref = 'TRF-REG-' . $refSuffix;
+                $feeRef = 'TRF-FEE-' . $refSuffix;
+                $targetName = $this->resolveResellerDisplayName($newReseller);
+                $targetPartnerLabel = \App\Support\ResellerDepositPolicy::resolvePartnerLabel($newReseller);
+                $masterName = $this->resolveResellerDisplayName($lockedMaster, $user);
+                $masterPartnerLabel = \App\Support\ResellerDepositPolicy::resolvePartnerLabel($lockedMaster);
+
+                ResellerTransaction::create([
+                    'company_id' => $companyId,
+                    'reseller_id' => $lockedMaster->id,
+                    'type' => 'debit',
+                    'amount' => $initialBalance,
+                    'description' => "Transfer Saldo Awal Registrasi ke {$targetPartnerLabel}: {$targetName}",
+                    'reference_id' => $ref,
+                ]);
+
+                ResellerTransaction::create([
+                    'company_id' => $companyId,
+                    'reseller_id' => $newReseller->id,
+                    'type' => 'credit',
+                    'amount' => $initialBalance,
+                    'description' => "Saldo Modal Awal Registrasi dari {$masterPartnerLabel}: {$masterName}",
+                    'reference_id' => $ref,
+                ]);
+
+                if ($transferFee > 0) {
+                    $feeLabelStr = $transferFeeConfig['label'] ?? '';
+                    ResellerTransaction::create([
+                        'company_id' => $companyId,
+                        'reseller_id' => $lockedMaster->id,
+                        'type' => 'credit',
+                        'amount' => $transferFee,
+                        'description' => "Fee Bonus Isi Saldo ({$feeLabelStr}) Registrasi {$targetPartnerLabel}: {$targetName}",
+                        'reference_id' => $feeRef,
+                    ]);
+                }
+            }
+
+            try {
+                \App\Models\AuditLog::createLog(
+                    'Master Register Downline',
+                    $newReseller,
+                    null,
+                    'active',
+                    "Master Biller #{$lockedMaster->id} mendaftarkan mitra binaan ("
+                        . \App\Support\ResellerDepositPolicy::resolvePartnerLabel($newReseller)
+                        . "): {$displayName} ({$newUser->email}) [Status: Langsung Aktif]"
+                        . ($initialBalance > 0 ? ' [Saldo Awal: Rp ' . number_format($initialBalance, 0, ',', '.') . ']' : '')
+                );
+            } catch (\Throwable $e) {}
+        });
+
+        $partnerLabel = \App\Support\ResellerDepositPolicy::resolvePartnerLabel($newReseller);
+        $masterDisplayName = $this->resolveResellerDisplayName($master, $user);
+        $companyName = $portalCompany?->name ?: Setting::get('company_name', 'VizBill');
+
+        $successMsg = "Akun {$partnerLabel} '{$newReseller->outlet_name}' berhasil didaftarkan dan LANGSUNG AKTIF!";
+        if ($initialBalance > 0) {
+            $successMsg .= ' Saldo modal awal Rp ' . number_format($initialBalance, 0, ',', '.') . ' telah dikirim.';
+            if ($transferFee > 0) {
+                $successMsg .= ' Bonus Fee Isi Saldo +Rp ' . number_format($transferFee, 0, ',', '.') . ' masuk ke saldo Anda.';
+            }
+        }
+
+        return back()
+            ->with('success', $successMsg)
+            ->with('created_downline', [
+                'id' => $newReseller->id,
+                'name' => trim($validated['name']),
+                'store_name' => $newReseller->outlet_name,
+                'email' => $newUser->email,
+                'plain_password' => $validated['password'],
+                'phone' => $newUser->phone,
+                'partner_type' => $partnerType,
+                'partner_label' => $partnerLabel,
+                'initial_balance' => $initialBalance,
+                'transfer_fee' => $transferFee,
+                'inherited_profiles_label' => $inheritedProfilesLabel,
+                'master_name' => $masterDisplayName,
+                'company_name' => $companyName,
+                'login_url' => url('/login'),
+            ]);
     }
 
     /**

@@ -205,6 +205,7 @@ class HandleInertiaRequests extends Middleware
                 'billerReceipt' => fn () => $request->session()->get('billerReceipt'),
                 'isolated_customer' => fn () => $request->session()->get('isolated_customer'),
                 'client_account_created' => fn () => $request->session()->get('client_account_created'),
+                'created_downline' => fn () => $request->session()->get('created_downline'),
             ],
             'dataMasking' => fn () => \App\Services\DataPrivacyMaskingService::getMaskingInfoForUser($request->user()),
             'billingSettings' => function () {

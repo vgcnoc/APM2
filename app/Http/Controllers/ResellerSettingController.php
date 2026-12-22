@@ -694,6 +694,10 @@ class ResellerSettingController extends Controller
 
         $user->voucherProfiles()->sync($profileIds);
 
+        if ($reseller && $reseller->isMaster()) {
+            $reseller->syncDownlinesVoucherProfiles($profileIds);
+        }
+
         $msgServices = [];
         if ($reseller) {
             if ($reseller->can_sell_vouchers && $reseller->can_pay_bills) {
@@ -1067,6 +1071,10 @@ class ResellerSettingController extends Controller
         $targetUser = $reseller->user ?: $reseller->customer?->user;
         if ($targetUser) {
             $targetUser->voucherProfiles()->sync($profileIds);
+        }
+
+        if ($reseller->isMaster()) {
+            $reseller->syncDownlinesVoucherProfiles($profileIds);
         }
 
         $partnerName = $reseller->outlet_name ?: ($reseller->customer?->name ?: ('Mitra #' . $reseller->id));

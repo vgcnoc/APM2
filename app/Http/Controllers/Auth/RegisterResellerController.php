@@ -165,11 +165,13 @@ class RegisterResellerController extends Controller
 
         // Cek Master Referral Code jika diisi (wajib valid & aktif agar calon binaan tidak diam-diam lepas jadi mandiri)
         $parentId = null;
+        $inheritedProfileIds = [];
         $domainCompanyId = \App\Support\CompanyDomain::id($request);
         $targetCompanyId = $domainCompanyId ?? 1;
         if ($validated['tier'] === 'regular' && !empty(trim((string) ($validated['master_referral_code'] ?? '')))) {
             $cleanedCode = trim(strtoupper($validated['master_referral_code']));
             $masterReseller = Reseller::withoutGlobalScopes()
+                ->with(['user', 'customer.user'])
                 ->where('tier', 'master')
                 ->where('referral_code', $cleanedCode)
                 ->where('is_active', true)
@@ -186,12 +188,13 @@ class RegisterResellerController extends Controller
 
             $parentId = $masterReseller->id;
             $targetCompanyId = (int) ($masterReseller->company_id ?: 1);
+            $inheritedProfileIds = $masterReseller->resolveRestrictedVoucherProfileIds();
         }
 
         $user = null;
         $reseller = null;
 
-        DB::transaction(function () use ($validated, $parentId, $targetCompanyId, $requireApproval, $canSellVouchers, $canPayBills, &$user, &$reseller) {
+        DB::transaction(function () use ($validated, $parentId, $inheritedProfileIds, $targetCompanyId, $requireApproval, $canSellVouchers, $canPayBills, &$user, &$reseller) {
             $displayName = !empty($validated['store_name']) 
                 ? "{$validated['name']} ({$validated['store_name']})" 
                 : $validated['name'];
@@ -233,9 +236,14 @@ class RegisterResellerController extends Controller
                 'parent_id' => $parentId,
                 'can_sell_vouchers' => $canSellVouchers,
                 'can_pay_bills' => $canPayBills,
+                'allowed_voucher_profile_ids' => $inheritedProfileIds,
                 'referral_code' => $validated['tier'] === 'master' ? Reseller::generateReferralCode() : null,
                 'status' => $requireApproval ? 'pending' : 'active',
             ]);
+
+            if (!empty($inheritedProfileIds)) {
+                $user->voucherProfiles()->sync($inheritedProfileIds);
+            }
 
             // 5. Catat Audit Log
             try {

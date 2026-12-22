@@ -119,6 +119,93 @@ class Reseller extends Model
     }
 
     /**
+     * Ambil daftar ID profil voucher terbatas milik akun Reseller / Master Biller ini.
+     * Mengembalikan array kosong [] apabila mitra berada pada mode Akses Penuh (Semua Profil Berbayar).
+     */
+    public function resolveRestrictedVoucherProfileIds(?User $explicitUser = null): array
+    {
+        $targetUser = null;
+        if ($explicitUser && (
+            ((int) $this->user_id > 0 && (int) $this->user_id === (int) $explicitUser->id)
+            || ($this->customer_id && (int) ($this->customer?->user_id ?? 0) === (int) $explicitUser->id)
+        )) {
+            $targetUser = $explicitUser;
+        } else {
+            $targetUser = ($this->relationLoaded('user') ? $this->user : null)
+                ?: ($this->user_id ? User::find($this->user_id) : null);
+
+            if (!$targetUser && $this->customer_id) {
+                $customer = ($this->relationLoaded('customer') ? $this->customer : null)
+                    ?: Customer::withoutGlobalScopes()->find($this->customer_id);
+                if ($customer && $customer->user_id) {
+                    $targetUser = ($customer->relationLoaded('user') ? $customer->user : null)
+                        ?: User::find($customer->user_id);
+                }
+            }
+        }
+
+        if ($targetUser && $targetUser->voucherProfiles()->exists()) {
+            return $targetUser->voucherProfiles()
+                ->resellerSellable()
+                ->orderBy('voucher_profiles.price')
+                ->orderBy('voucher_profiles.name')
+                ->pluck('voucher_profiles.id')
+                ->map(fn ($id) => (int) $id)
+                ->values()
+                ->all();
+        }
+
+        $rawIds = array_values(array_unique(array_filter(
+            array_map('intval', (array) ($this->allowed_voucher_profile_ids ?? [])),
+            fn (int $id) => $id > 0
+        )));
+
+        if (!empty($rawIds)) {
+            return VoucherProfile::query()
+                ->resellerSellable()
+                ->whereIn('voucher_profiles.id', $rawIds)
+                ->orderBy('voucher_profiles.price')
+                ->orderBy('voucher_profiles.name')
+                ->pluck('voucher_profiles.id')
+                ->map(fn ($id) => (int) $id)
+                ->values()
+                ->all();
+        }
+
+        return [];
+    }
+
+    /**
+     * Sinkronkan daftar profil voucher seluruh mitra binaan (downline) agar 100% sama dengan Master Biller ini.
+     */
+    public function syncDownlinesVoucherProfiles(?array $profileIds = null): void
+    {
+        if (!$this->isMaster()) {
+            return;
+        }
+
+        $normalizedIds = $profileIds !== null
+            ? array_values(array_unique(array_filter(array_map('intval', $profileIds), fn (int $id) => $id > 0)))
+            : $this->resolveRestrictedVoucherProfileIds();
+
+        $downlines = static::withoutGlobalScopes()
+            ->with(['user', 'customer.user'])
+            ->where('parent_id', $this->id)
+            ->get();
+
+        foreach ($downlines as $downline) {
+            $downline->update([
+                'allowed_voucher_profile_ids' => $normalizedIds,
+            ]);
+
+            $dlUser = $downline->user ?: $downline->customer?->user;
+            if ($dlUser) {
+                $dlUser->voucherProfiles()->sync($normalizedIds);
+            }
+        }
+    }
+
+    /**
      * Hapus cerdas seluruh data yang terhubung dengan Reseller:
      * 1. Hapus semua riwayat transaksi mutasi saldo reseller (ResellerTransaction)
      * 2. Hapus semua riwayat permohonan saldo reseller (ResellerBalanceRequest)
