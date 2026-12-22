@@ -771,9 +771,22 @@
                                     <span class="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">Sudah Bayar</span>
                                 </label>
                             </div>
-                            <p v-if="form.payment_method === 'kasbon'" class="text-[11px] text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 p-2.5 rounded-xl border border-purple-200/70 dark:border-purple-800 mt-2">
-                                ℹ️ <strong>Mode Kasbon:</strong> Saldo langsung bertambah dan otomatis diterbitkan Invoice Penagihan Kasbon (Order: <strong>{{ formatDate(form.order_date) }}</strong>, Jatuh Tempo: <strong>{{ formatDate(form.due_date) }}</strong>) di menu <em>Penagihan Kasbon</em>.
-                            </p>
+                            <div v-if="form.payment_method === 'kasbon'" class="text-[11px] text-purple-800 dark:text-purple-200 bg-purple-50 dark:bg-purple-950/60 p-3 rounded-xl border border-purple-200/80 dark:border-purple-800 mt-2 space-y-1.5">
+                                <div>
+                                    ℹ️ <strong>Alur Otomatis Penagihan Kasbon:</strong> Saldo langsung bertambah &amp; otomatis diterbitkan Invoice di menu <em>Penagihan Kasbon</em>:
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[10px] font-bold">
+                                    <div class="px-2 py-1 rounded-lg bg-sky-100/80 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                                        1. {{ formatDate(form.order_date) }} &rarr; Berjalan / H-1
+                                    </div>
+                                    <div class="px-2 py-1 rounded-lg bg-amber-100/80 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                        2. {{ formatDate(form.due_date) }} &rarr; 🔔 Jatuh Tempo
+                                    </div>
+                                    <div class="px-2 py-1 rounded-lg bg-rose-100/80 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                                        3. {{ formatDate(addDaysToDate(form.due_date, 1)) }}+ &rarr; 🚨 Menunggak
+                                    </div>
+                                </div>
+                            </div>
                             <p v-else-if="selectedReseller && !selectedReseller.has_customer" class="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 p-2 rounded-xl border border-amber-200/70 dark:border-amber-800 mt-2">
                                 💡 <em>Reseller tipe Mitra User hanya dapat diisi via Transfer atau Tunai (Kasbon khusus akun reseller bertipe pelanggan).</em>
                             </p>

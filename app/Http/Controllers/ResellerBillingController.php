@@ -372,16 +372,21 @@ class ResellerBillingController extends Controller
     public function index(Request $request)
     {
         $activeTab = $request->get('tab', 'unpaid');
-        if (!in_array($activeTab, ['unpaid', 'partial', 'promise', 'overdue', 'paid', 'consignment', 'resellers'])) {
+        if (!in_array($activeTab, ['unpaid', 'upcoming', 'due_today', 'overdue', 'partial', 'promise', 'paid', 'consignment', 'resellers'])) {
             $activeTab = 'unpaid';
         }
+
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $today = Carbon::today($tz);
+        $todayStr = $today->toDateString();
+        $tomorrowStr = $today->copy()->addDay()->toDateString();
 
         $user = auth()->user();
         $isGlobalFinance = $this->isGlobalResellerFinance($user);
         $userAccessibleAreaIds = $this->scopedAreaIds($user);
 
         // Helper untuk membangun query dengan filter area, tanggal, dan search
-        $buildFilteredQuery = function ($tabType) use ($request, $userAccessibleAreaIds) {
+        $buildFilteredQuery = function ($tabType) use ($request, $userAccessibleAreaIds, $todayStr) {
             $q = Invoice::where('is_reseller_balance', true)
                 ->excludeUnpaidResellerGatewayTopUps()
                 ->where(function($sub) {
@@ -421,7 +426,7 @@ class ResellerBillingController extends Controller
                 });
             }
 
-            // Filter Tanggal
+            // Filter Tanggal & Tahap Otomatis Penagihan Kasbon (WIB / Asia/Jakarta)
             if ($tabType === 'paid') {
                 if ($request->filled('start_date') || $request->filled('end_date')) {
                     $q->whereHas('payments', function ($pq) use ($request) {
@@ -435,6 +440,26 @@ class ResellerBillingController extends Controller
                     });
                 }
                 $q->where('status', 'paid');
+            } elseif ($tabType === 'upcoming') {
+                if ($request->filled('start_date')) {
+                    $q->whereDate('due_date', '>=', $request->start_date);
+                }
+                if ($request->filled('end_date')) {
+                    $q->whereDate('due_date', '<=', $request->end_date);
+                }
+                $q->whereIn('status', ['unpaid', 'partial'])
+                  ->whereNotNull('due_date')
+                  ->whereDate('due_date', '>', $todayStr);
+            } elseif ($tabType === 'due_today') {
+                if ($request->filled('start_date')) {
+                    $q->whereDate('due_date', '>=', $request->start_date);
+                }
+                if ($request->filled('end_date')) {
+                    $q->whereDate('due_date', '<=', $request->end_date);
+                }
+                $q->whereIn('status', ['unpaid', 'partial'])
+                  ->whereNotNull('due_date')
+                  ->whereDate('due_date', '=', $todayStr);
             } elseif ($tabType === 'overdue') {
                 if ($request->filled('start_date')) {
                     $q->whereDate('due_date', '>=', $request->start_date);
@@ -443,7 +468,8 @@ class ResellerBillingController extends Controller
                     $q->whereDate('due_date', '<=', $request->end_date);
                 }
                 $q->whereIn('status', ['unpaid', 'partial'])
-                  ->where('due_date', '<', Carbon::today());
+                  ->whereNotNull('due_date')
+                  ->whereDate('due_date', '<', $todayStr);
             } elseif ($tabType === 'partial') {
                 if ($request->filled('start_date')) {
                     $q->whereDate('due_date', '>=', $request->start_date);
@@ -460,7 +486,7 @@ class ResellerBillingController extends Controller
                     $q->whereDate('promise_date', '<=', $request->end_date);
                 }
                 $q->whereNotNull('promise_date')->whereIn('status', ['unpaid', 'partial']);
-            } else { // unpaid
+            } else { // unpaid (semua belum lunas aktif)
                 if ($request->filled('start_date')) {
                     $q->whereDate('due_date', '>=', $request->start_date);
                 }
@@ -473,41 +499,48 @@ class ResellerBillingController extends Controller
             return $q;
         };
 
-        // Hitung statistik untuk kelima tab sesuai filter aktif
-        $unpaidItems = $buildFilteredQuery('unpaid')->with('payments')->get(['id', 'amount', 'status']);
-        $unpaidCount = $unpaidItems->count();
-        $unpaidTotal = (float) $unpaidItems->sum(function($inv) {
+        // Hitung statistik untuk seluruh tab sesuai filter aktif
+        $calcRemaining = function ($inv): float {
             $paid = $inv->payments->where('status', 'verified')->sum('amount');
-            return max(0, $inv->amount - $paid);
-        });
+            return max(0.0, (float) $inv->amount - (float) $paid);
+        };
+
+        $unpaidItems = $buildFilteredQuery('unpaid')->with('payments')->get(['id', 'amount', 'status', 'issued_date', 'due_date']);
+        $unpaidCount = $unpaidItems->count();
+        $unpaidTotal = (float) $unpaidItems->sum($calcRemaining);
+
+        $upcomingItems = $buildFilteredQuery('upcoming')->with('payments')->get(['id', 'amount', 'status', 'issued_date', 'due_date']);
+        $upcomingCount = $upcomingItems->count();
+        $upcomingTotal = (float) $upcomingItems->sum($calcRemaining);
+        $tomorrowItems = $upcomingItems->filter(fn ($inv) => $inv->due_date && Carbon::parse($inv->due_date, $tz)->toDateString() === $tomorrowStr);
+        $upcomingTomorrowCount = $tomorrowItems->count();
+        $upcomingTomorrowTotal = (float) $tomorrowItems->sum($calcRemaining);
+        $issuedTodayItems = $upcomingItems->filter(fn ($inv) => $inv->issued_date && Carbon::parse($inv->issued_date, $tz)->toDateString() === $todayStr);
+        $upcomingIssuedTodayCount = $issuedTodayItems->count();
+        $upcomingIssuedTodayTotal = (float) $issuedTodayItems->sum($calcRemaining);
+
+        $dueTodayItems = $buildFilteredQuery('due_today')->with('payments')->get(['id', 'amount', 'status', 'issued_date', 'due_date']);
+        $dueTodayCount = $dueTodayItems->count();
+        $dueTodayTotal = (float) $dueTodayItems->sum($calcRemaining);
 
         $partialItems = $buildFilteredQuery('partial')->with('payments')->get(['id', 'amount', 'status']);
         $partialCount = $partialItems->count();
-        $partialTotal = (float) $partialItems->sum(function($inv) {
-            $paid = $inv->payments->where('status', 'verified')->sum('amount');
-            return max(0, $inv->amount - $paid);
-        });
+        $partialTotal = (float) $partialItems->sum($calcRemaining);
 
         $promiseItems = $buildFilteredQuery('promise')->with('payments')->get(['id', 'amount', 'status']);
         $promiseCount = $promiseItems->count();
-        $promiseTotal = (float) $promiseItems->sum(function($inv) {
-            $paid = $inv->payments->where('status', 'verified')->sum('amount');
-            return max(0, $inv->amount - $paid);
-        });
+        $promiseTotal = (float) $promiseItems->sum($calcRemaining);
 
         $overdueItems = $buildFilteredQuery('overdue')->with('payments')->get(['id', 'amount', 'status']);
         $overdueCount = $overdueItems->count();
-        $overdueTotal = (float) $overdueItems->sum(function($inv) {
-            $paid = $inv->payments->where('status', 'verified')->sum('amount');
-            return max(0, $inv->amount - $paid);
-        });
+        $overdueTotal = (float) $overdueItems->sum($calcRemaining);
 
         $paidItems = $buildFilteredQuery('paid')->with('payments')->get(['id', 'amount', 'status']);
         $paidCount = $paidItems->count();
         $paidTotal = (float) $paidItems->sum('amount');
 
-        // Uang yang sudah diterima hari ini dari reseller
-        $todayPaymentsQuery = Payment::whereDate('payment_date', Carbon::today())
+        // Uang yang sudah diterima hari ini dari reseller (WIB)
+        $todayPaymentsQuery = Payment::whereDate('payment_date', $todayStr)
             ->whereHas('invoice', fn($q) => $q->where('is_reseller_balance', true));
 
         if (!empty($userAccessibleAreaIds)) {
@@ -523,10 +556,17 @@ class ResellerBillingController extends Controller
         $todayPendingAmount = (float) (clone $todayPaymentsQuery)->where('status', 'pending')->sum('amount');
         $todayPendingCount = (clone $todayPaymentsQuery)->where('status', 'pending')->count();
 
-        // Data Invoice dengan pagination
-        $paginatedInvoices = $buildFilteredQuery($activeTab)
-            ->with(['customer.areaModel', 'customer.reseller.user', 'reseller.user', 'payments.collector'])
-            ->latest('id')
+        // Data Invoice dengan urutan cerdas (Berjalan & Menunggak diurutkan dari jatuh tempo terdekat/terlama)
+        $invoiceListQuery = $buildFilteredQuery($activeTab)
+            ->with(['customer.areaModel', 'customer.reseller.user', 'reseller.user', 'payments.collector']);
+
+        if (in_array($activeTab, ['upcoming', 'overdue'], true)) {
+            $invoiceListQuery->orderBy('due_date', 'asc')->orderByDesc('id');
+        } else {
+            $invoiceListQuery->latest('id');
+        }
+
+        $paginatedInvoices = $invoiceListQuery
             ->paginate(15)
             ->withQueryString();
 
@@ -554,7 +594,7 @@ class ResellerBillingController extends Controller
                 ->keyBy('id')
             : collect();
 
-        $invoices = $paginatedInvoices->through(function ($invoice) use ($vouchersByInvoice, $requestsById) {
+        $invoices = $paginatedInvoices->through(function ($invoice) use ($vouchersByInvoice, $requestsById, $today, $todayStr, $tz) {
             $verifiedPaid = $invoice->payments->where('status', 'verified')->sum('amount');
             $pendingPaid = $invoice->payments->where('status', 'pending')->sum('amount');
             $linkedVouchers = $vouchersByInvoice->get($invoice->id, collect());
@@ -588,6 +628,25 @@ class ResellerBillingController extends Controller
                 $creatorName = $reqObj?->creator?->name ?? $reqObj?->approver?->name;
             }
 
+            $dueDiffDays = null;
+            $dueStage = $invoice->status === 'paid' ? 'paid' : 'upcoming';
+            if ($invoice->status !== 'paid' && $invoice->due_date) {
+                $dueDateCarbon = Carbon::parse($invoice->due_date, $tz)->startOfDay();
+                $dueDiffDays = (int) $today->diffInDays($dueDateCarbon, false);
+                if ($dueDiffDays < 0) {
+                    $dueStage = 'overdue';
+                } elseif ($dueDiffDays === 0) {
+                    $dueStage = 'due_today';
+                } elseif ($dueDiffDays === 1) {
+                    $dueStage = 'due_tomorrow';
+                } else {
+                    $dueStage = 'upcoming';
+                }
+            }
+            $isIssuedToday = $invoice->issued_date
+                ? Carbon::parse($invoice->issued_date, $tz)->toDateString() === $todayStr
+                : false;
+
             return array_merge($invoice->toArray(), [
                 'remaining' => max(0, $invoice->amount - $verifiedPaid),
                 'total_paid' => $verifiedPaid,
@@ -598,6 +657,9 @@ class ResellerBillingController extends Controller
                 'is_system_voucher_kasbon' => $isSystemVoucherKasbon,
                 'voucher_summary' => $voucherSummary,
                 'creator_name' => $creatorName,
+                'due_stage' => $dueStage,
+                'due_diff_days' => $dueDiffDays,
+                'is_issued_today' => $isIssuedToday,
             ]);
         });
 
@@ -640,9 +702,22 @@ class ResellerBillingController extends Controller
                 'search' => $request->search ?? '',
             ],
             'stats' => [
+                'today_date' => $todayStr,
                 'unpaid' => [
                     'total' => $unpaidTotal,
                     'count' => $unpaidCount,
+                ],
+                'upcoming' => [
+                    'total' => $upcomingTotal,
+                    'count' => $upcomingCount,
+                    'tomorrow_count' => $upcomingTomorrowCount,
+                    'tomorrow_total' => $upcomingTomorrowTotal,
+                    'issued_today_count' => $upcomingIssuedTodayCount,
+                    'issued_today_total' => $upcomingIssuedTodayTotal,
+                ],
+                'due_today' => [
+                    'total' => $dueTodayTotal,
+                    'count' => $dueTodayCount,
                 ],
                 'partial' => [
                     'total' => $partialTotal,
@@ -701,9 +776,10 @@ class ResellerBillingController extends Controller
         }
 
         $activeTab = $request->get('tab', $scope === 'resellers' ? 'resellers' : 'unpaid');
-        if (!in_array($activeTab, ['unpaid', 'partial', 'promise', 'overdue', 'paid', 'consignment', 'resellers'], true)) {
+        if (!in_array($activeTab, ['unpaid', 'upcoming', 'due_today', 'overdue', 'partial', 'promise', 'paid', 'consignment', 'resellers'], true)) {
             $activeTab = 'unpaid';
         }
+        $todayStr = Carbon::today(config('app.timezone', 'Asia/Jakarta'))->toDateString();
 
         $isPdf = ($request->query('mode') === 'pdf');
         $companyName = Setting::get('company_name', 'VIZBILL ISP BILLING SYSTEM');
@@ -772,8 +848,16 @@ class ResellerBillingController extends Controller
                         if ($request->filled('end_date')) $pq->whereDate('payment_date', '<=', $request->end_date);
                     });
                 }
+            } elseif ($activeTab === 'upcoming') {
+                $q->whereIn('status', ['unpaid', 'partial'])->whereNotNull('due_date')->whereDate('due_date', '>', $todayStr);
+                if ($request->filled('start_date')) $q->whereDate('due_date', '>=', $request->start_date);
+                if ($request->filled('end_date')) $q->whereDate('due_date', '<=', $request->end_date);
+            } elseif ($activeTab === 'due_today') {
+                $q->whereIn('status', ['unpaid', 'partial'])->whereNotNull('due_date')->whereDate('due_date', '=', $todayStr);
+                if ($request->filled('start_date')) $q->whereDate('due_date', '>=', $request->start_date);
+                if ($request->filled('end_date')) $q->whereDate('due_date', '<=', $request->end_date);
             } elseif ($activeTab === 'overdue') {
-                $q->whereIn('status', ['unpaid', 'partial'])->where('due_date', '<', Carbon::today());
+                $q->whereIn('status', ['unpaid', 'partial'])->whereNotNull('due_date')->whereDate('due_date', '<', $todayStr);
                 if ($request->filled('start_date')) $q->whereDate('due_date', '>=', $request->start_date);
                 if ($request->filled('end_date')) $q->whereDate('due_date', '<=', $request->end_date);
             } elseif ($activeTab === 'partial') {
@@ -801,11 +885,14 @@ class ResellerBillingController extends Controller
         }
 
         $tabLabels = [
-            'unpaid' => 'Tagihan Kasbon Belum Lunas',
+            'unpaid' => 'Semua Tagihan Kasbon Belum Lunas',
+            'upcoming' => 'Tagihan Kasbon Berjalan (Belum Jatuh Tempo)',
+            'due_today' => 'Tagihan Kasbon Jatuh Tempo Hari Ini',
             'partial' => 'Tagihan Kasbon Bayar Sebagian',
             'promise' => 'Tagihan Kasbon Janji Bayar',
-            'overdue' => 'Tagihan Kasbon Jatuh Tempo',
+            'overdue' => 'Tagihan Kasbon Menunggak (Lewat Jatuh Tempo)',
             'paid' => 'Tagihan Kasbon Sudah Lunas',
+            'consignment' => 'Setoran Konsinyasi Reseller',
             'resellers' => 'Data Reseller Bertransaksi',
         ];
 
