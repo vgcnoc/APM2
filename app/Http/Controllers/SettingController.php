@@ -16,6 +16,7 @@ class SettingController extends Controller
         'ivory-executive',
         'emerald-breeze',
         'lavender-mist',
+        'royal-violet',
         'slate-platinum',
     ];
 

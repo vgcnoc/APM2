@@ -144,6 +144,170 @@
         --ws-welcome-bg: linear-gradient(105deg, #efe7ff 0%, #ffffff 65%, #f5f0ff 100%);
     }
 
+    /* ── 11b. ROYAL VIOLET (Terang - Sidebar Ungu Royal & Workspace Lavender) */
+    html[data-theme="royal-violet"] {
+        --ws-canvas: #f3ecff;
+        --ws-shell: #ffffff;
+        --ws-surface: #ffffff;
+        --ws-subtle: #faf7ff;
+        --ws-raised: #ede4ff;
+        --ws-hover: #e2d4ff;
+        --ws-border: #dcd0fc;
+        --ws-heading: #1e0b4b;
+        --ws-text: #352161;
+        --ws-muted: #6b5897;
+        --ws-accent: #6d28d9;
+        --ws-accent-2: #9333ea;
+        --ws-accent-soft: #ede9fe;
+        --ws-accent-text: #5b21b6;
+        --ws-accent-glow: rgba(109, 40, 217, 0.26);
+        --ws-accent-gradient: linear-gradient(135deg, #5b21b6 0%, #7c3aed 55%, #9333ea 100%);
+        --ws-shadow: 0 3px 6px -2px rgb(30 11 75 / 0.06), 0 10px 26px -12px rgb(109 40, 217, 0.16);
+        --ws-focus: 0 0 0 3px rgba(109, 40, 217, 0.20);
+        --ws-welcome-bg: linear-gradient(115deg, #3b0f75 0%, #6d28d9 55%, #9333ea 100%);
+    }
+
+    html[data-theme="royal-violet"] body:not(.auth-device-scale),
+    html[data-theme="royal-violet"] .apm-shell {
+        background:
+            radial-gradient(circle at 82% 8%, rgba(168, 85, 247, 0.14) 0%, transparent 42%),
+            radial-gradient(circle at 18% 92%, rgba(109, 40, 217, 0.10) 0%, transparent 40%),
+            #f3ecff !important;
+    }
+
+    html[data-theme="royal-violet"] .apm-topbar {
+        background: rgba(255, 255, 255, 0.96) !important;
+        backdrop-filter: blur(8px);
+        border-color: #dcd0fc !important;
+        box-shadow: 0 2px 14px -6px rgba(91, 33, 182, 0.14) !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar {
+        background:
+            radial-gradient(ellipse at 12% 94%, rgba(147, 51, 234, 0.42) 0%, transparent 52%),
+            radial-gradient(ellipse at 92% 8%, rgba(124, 58, 237, 0.26) 0%, transparent 46%),
+            linear-gradient(180deg, #270c4a 0%, #1d083a 60%, #15062b 100%) !important;
+        border-right-color: rgba(167, 139, 250, 0.24) !important;
+        box-shadow: 4px 0 28px rgba(21, 6, 43, 0.28) !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar .workspace-brand {
+        border-bottom-color: rgba(196, 181, 253, 0.16) !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar button[title*="Ciutkan"] {
+        background: rgba(255, 255, 255, 0.10) !important;
+        border-color: rgba(196, 181, 253, 0.26) !important;
+        color: #f3e8ff !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar button[title*="Ciutkan"] svg {
+        color: #f3e8ff !important;
+        stroke: #f3e8ff !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar input {
+        background: rgba(255, 255, 255, 0.10) !important;
+        border-color: rgba(196, 181, 253, 0.24) !important;
+        color: #ffffff !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar input::placeholder {
+        color: rgba(221, 214, 254, 0.65) !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar kbd {
+        background: rgba(255, 255, 255, 0.12) !important;
+        border-color: rgba(196, 181, 253, 0.28) !important;
+        color: #e9d5ff !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav .rounded-xl[class*="ring-1"] {
+        background: rgba(255, 255, 255, 0.05) !important;
+        --tw-ring-color: rgba(196, 181, 253, 0.14) !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]) {
+        color: #ede9fe !important;
+        background-color: transparent !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]) > div {
+        color: #d8b4fe !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):hover {
+        color: #ffffff !important;
+        background: rgba(139, 92, 246, 0.24) !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):hover > div {
+        color: #ffffff !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav a[class*="group/sub"]:not([aria-current="page"]) {
+        color: #ddd6fe !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav a[class*="group/sub"]:not([aria-current="page"]):hover {
+        color: #ffffff !important;
+        background: rgba(139, 92, 246, 0.22) !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav :is(a, button)[class*="bg-gradient-to-r"],
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav [aria-current="page"],
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav [data-active="true"] {
+        background: linear-gradient(90deg, #7c3aed 0%, #9333ea 100%) !important;
+        color: #ffffff !important;
+        box-shadow: 0 4px 14px rgba(124, 58, 237, 0.45), inset 3px 0 0 #f5d0fe !important;
+        border-radius: 10px;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav :is(a, button)[class*="bg-gradient-to-r"] > div,
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav [data-active="true"] > div,
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav [aria-current="page"] span {
+        color: #ffffff !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar .group\/grp span[class*="text-[10px]"] {
+        background: rgba(167, 139, 250, 0.20) !important;
+        color: #f3e8ff !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar .group\/grp svg,
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar nav button svg[class*="transition-transform"],
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar button[title*="Bentangkan"] svg {
+        color: #e9d5ff !important;
+        stroke: #e9d5ff !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar .border-l {
+        border-left-color: rgba(196, 181, 253, 0.24) !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar .apm-sidebar-dock {
+        background: rgba(21, 6, 43, 0.88) !important;
+        border-top-color: rgba(196, 181, 253, 0.20) !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar .apm-sidebar-dock > div {
+        background: rgba(255, 255, 255, 0.08) !important;
+        border-color: rgba(196, 181, 253, 0.22) !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar .apm-sidebar-dock p,
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar .apm-sidebar-dock span {
+        color: #f5f3ff !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar .apm-sidebar-dock button {
+        color: #e9d5ff !important;
+    }
+
+    html[data-theme="royal-violet"] .workspace-ui .apm-sidebar .apm-sidebar-dock button:hover {
+        background: rgba(139, 92, 246, 0.30) !important;
+    }
+
     /* ── 12. SLATE PLATINUM (Terang - Abu Titanium Profesional & Tegas) ──── */
     html[data-theme="slate-platinum"] {
         --ws-canvas: #eef2f6;

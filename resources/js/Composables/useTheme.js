@@ -136,6 +136,27 @@ export const AVAILABLE_THEMES = [
         },
     },
     {
+        id: 'royal-violet',
+        name: 'Royal Violet',
+        mode: 'light',
+        modeLabel: 'Terang',
+        darkSidebar: true,
+        description: 'Sidebar ungu royal & workspace lavender',
+        preview: {
+            canvas: '#f3ecff',
+            sidebar: '#240b47',
+            topbar: '#ffffff',
+            card: '#ffffff',
+            border: '#dcd0fc',
+            accent: '#6d28d9',
+            accent2: '#9333ea',
+            pill1: '#8b5cf6',
+            pill2: '#c4b5fd',
+            pill3: '#a78bfa',
+            text: '#1e0b4b',
+        },
+    },
+    {
         id: 'slate-platinum',
         name: 'Slate Platinum',
         mode: 'light',
@@ -190,6 +211,7 @@ let initialized = false;
 
 const activeTheme = computed(() => getThemeById(activeThemeId.value));
 const isDarkMode = computed(() => activeTheme.value.mode === 'dark');
+const isDarkSidebar = computed(() => Boolean(activeTheme.value?.darkSidebar || activeTheme.value?.mode === 'dark'));
 const hasPersonalOverride = computed(() => Boolean(personalThemeOverride.value));
 
 function renderThemeToDom(themeId) {
@@ -202,6 +224,7 @@ function renderThemeToDom(themeId) {
         root.setAttribute('data-theme', resolved.id);
         root.removeAttribute('data-bg-pattern');
         root.classList.toggle('dark', dark);
+        root.classList.toggle('dark-sidebar', Boolean(resolved.darkSidebar || dark));
         root.style.colorScheme = dark ? 'dark' : 'light';
     }
 }
@@ -325,6 +348,7 @@ export function useTheme() {
         companyDefaultThemeId,
         hasPersonalOverride,
         isDarkMode,
+        isDarkSidebar,
         initTheme,
         applyTheme,
         setTheme,

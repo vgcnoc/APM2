@@ -12,7 +12,7 @@
             <!-- Logo & Brand Header -->
             <div class="workspace-brand flex items-center justify-between px-4 py-3.5 border-b border-slate-200/75 dark:border-slate-800/80 shrink-0">
                 <Link href="/" class="block transition-transform hover:scale-[1.015] focus:outline-none">
-                    <AppLogo :sidebar-collapsed="!sidebarOpen" context="desktop" :white="isDarkMode" />
+                    <AppLogo :sidebar-collapsed="!sidebarOpen" context="desktop" :white="isDarkMode || isDarkSidebar" />
                 </Link>
                 <!-- Desktop Mini Collapse Toggle inside Header -->
                 <button
@@ -342,7 +342,7 @@
             </nav>
 
             <!-- Bottom Executive Profile Dock -->
-            <div v-if="sidebarOpen" class="p-3 border-t border-slate-200/75 dark:border-slate-800/80 bg-white/80 dark:bg-[#0b101d]/90 backdrop-blur-sm shrink-0">
+            <div v-if="sidebarOpen" class="apm-sidebar-dock p-3 border-t border-slate-200/75 dark:border-slate-800/80 bg-white/80 dark:bg-[#0b101d]/90 backdrop-blur-sm shrink-0">
                 <div class="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60">
                     <!-- User Avatar -->
                     <div class="relative shrink-0">
@@ -730,7 +730,7 @@ const searchInputRef = ref(null);
 const searchQuery = ref('');
 
 // Baca tema langsung dari <html> agar ikon tidak berkedip saat render pertama
-const { isDarkMode, toggleTheme, initTheme } = useTheme();
+const { isDarkMode, isDarkSidebar, toggleTheme, initTheme } = useTheme();
 
 function switchCompanyHeader(id) {
     router.post(`/settings/companies/switch/${id}`, {}, {

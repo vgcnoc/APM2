@@ -32,7 +32,7 @@
             try {
                 var validThemes = [
                     'midnight-cobalt',
-                    'arctic-clean', 'azure-ocean', 'ivory-executive', 'emerald-breeze', 'lavender-mist', 'slate-platinum'
+                    'arctic-clean', 'azure-ocean', 'ivory-executive', 'emerald-breeze', 'lavender-mist', 'royal-violet', 'slate-platinum'
                 ];
                 var darkThemes = [
                     'midnight-cobalt'
