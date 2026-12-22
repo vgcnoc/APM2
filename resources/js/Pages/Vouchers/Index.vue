@@ -220,6 +220,8 @@
                     <option value="available">Tersedia</option>
                     <option value="used">Digunakan</option>
                     <option v-if="!isReseller" value="kasbon">⏳ Kasbon / Belum Lunas</option>
+                    <option v-if="!isReseller" value="consignment">🤝 Konsinyasi / Titip Jual</option>
+                    <option v-if="!isReseller" value="consignment_unsettled">🤝 Konsinyasi Belum Disetor</option>
                     <option value="online">🟢 Sesi Online</option>
                     <option value="offline">🔴 Sesi Offline</option>
                     <option value="expired">Expired</option>
@@ -394,6 +396,12 @@
                                     <span v-else-if="voucher.payment_method === 'transfer'" class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-cyan-50 text-cyan-700 border border-cyan-200" title="Bayar transfer bank">
                                         🏦 Transfer
                                     </span>
+                                    <span v-else-if="voucher.payment_method === 'consignment' && voucher.consignment_settled_at" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200" :title="voucher.consignment_settlement_notes || 'Konsinyasi sudah disetor ke ISP'">
+                                        ✅ Konsinyasi Disetor
+                                    </span>
+                                    <span v-else-if="voucher.payment_method === 'consignment'" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" title="Konsinyasi / Titip Jual — setor ke ISP sesuai terjual">
+                                        🤝 Konsinyasi
+                                    </span>
                                     <span v-else-if="voucher.payment_method === 'balance'" class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-50 text-purple-700 border border-purple-200" title="Potong saldo reseller">
                                         💳 Saldo
                                     </span>
@@ -426,6 +434,12 @@
                                         </span>
                                         <span v-else-if="voucher.payment_method === 'transfer'" class="text-[10px] font-medium text-cyan-700 bg-cyan-50 px-1.5 py-0.5 rounded border border-cyan-200" title="Bayar Transfer Bank">
                                             🏦 Transfer
+                                        </span>
+                                        <span v-else-if="voucher.payment_method === 'consignment' && voucher.consignment_settled_at" class="text-[10px] font-bold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200" title="Konsinyasi sudah disetor ke ISP">
+                                            ✅ Konsinyasi Disetor
+                                        </span>
+                                        <span v-else-if="voucher.payment_method === 'consignment'" class="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200" title="Titip Jual / Konsinyasi">
+                                            🤝 Konsinyasi
                                         </span>
                                         <span v-else-if="voucher.payment_method === 'balance'" class="text-[10px] font-medium text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200" title="Potong Saldo Reseller">
                                             💳 Saldo Reseller
@@ -855,7 +869,7 @@
                                         <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
                                             Metode Pembayaran Reseller:
                                         </label>
-                                        <div class="grid grid-cols-3 gap-1.5">
+                                        <div class="grid grid-cols-2 gap-1.5">
                                             <label
                                                 :class="singleForm.reseller_payment === 'balance' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
                                                 class="flex items-center gap-1.5 p-1.5 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
@@ -877,7 +891,17 @@
                                                 <input type="radio" value="kasbon" v-model="singleForm.reseller_payment" class="text-rose-600 focus:ring-rose-500">
                                                 <span class="font-bold text-rose-700 dark:text-rose-400 text-[11px]">⏳ Kasbon</span>
                                             </label>
+                                            <label
+                                                :class="singleForm.reseller_payment === 'consignment' ? 'border-sky-500 bg-sky-50/80 dark:bg-sky-950/40 ring-1 ring-sky-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
+                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                            >
+                                                <input type="radio" value="consignment" v-model="singleForm.reseller_payment" class="text-sky-600 focus:ring-sky-500">
+                                                <span class="font-bold text-sky-700 dark:text-sky-400 text-[11px]">🤝 Konsinyasi</span>
+                                            </label>
                                         </div>
+                                        <p v-if="singleForm.reseller_payment === 'consignment'" class="text-[10px] text-sky-700 dark:text-sky-300 leading-snug bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 rounded-lg p-2">
+                                            ✓ <b>Titip Jual (Konsinyasi):</b> Saldo tidak dipotong &amp; kas Rp 0 saat cetak. Setor ke ISP dicatat lewat tombol <b>Terima Setoran</b> di menu <i>Monitoring Voucher Reseller</i> setelah voucher laku terjual.
+                                        </p>
                                     </div>
 
                                     <!-- Opsi Pembayaran Kantor / System jika tanpa Reseller & Berbayar -->
@@ -1096,7 +1120,7 @@
 
                                 <div v-if="bulkForm.reseller_id && bulkForm.cost_type === 'paid'" class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
                                     <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">Metode Pembayaran Reseller:</label>
-                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <label
                                             :class="bulkForm.reseller_payment === 'balance' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
                                             class="flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
@@ -1112,7 +1136,7 @@
                                         >
                                             <input type="radio" value="cash" v-model="bulkForm.reseller_payment" class="text-emerald-600 focus:ring-emerald-500">
                                             <div>
-                                                <span class="font-bold text-emerald-700 dark:text-emerald-400">💵 Bayar Tunai</span>
+                                                <span class="font-bold text-emerald-700 dark:text-emerald-400">💵 Bayar Tunai (Beli Putus)</span>
                                             </div>
                                         </label>
                                         <label
@@ -1121,12 +1145,24 @@
                                         >
                                             <input type="radio" value="kasbon" v-model="bulkForm.reseller_payment" class="text-rose-600 focus:ring-rose-500">
                                             <div>
-                                                <span class="font-bold text-rose-700 dark:text-rose-400">⏳ Kasbon / Titip</span>
+                                                <span class="font-bold text-rose-700 dark:text-rose-400">⏳ Kasbon / Tempo</span>
+                                            </div>
+                                        </label>
+                                        <label
+                                            :class="bulkForm.reseller_payment === 'consignment' ? 'border-sky-500 bg-sky-50/80 dark:bg-sky-950/40 ring-1 ring-sky-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
+                                            class="flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                        >
+                                            <input type="radio" value="consignment" v-model="bulkForm.reseller_payment" class="text-sky-600 focus:ring-sky-500">
+                                            <div>
+                                                <span class="font-bold text-sky-700 dark:text-sky-400">🤝 Konsinyasi (Titip Jual)</span>
                                             </div>
                                         </label>
                                     </div>
                                     <p v-if="bulkForm.reseller_payment === 'cash'" class="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
-                                        ✓ Saldo reseller tidak dipotong & langsung tercatat Tunai di Laporan Keuangan.
+                                        ✓ Saldo reseller tidak dipotong &amp; langsung tercatat Tunai di Laporan Keuangan.
+                                    </p>
+                                    <p v-else-if="bulkForm.reseller_payment === 'consignment'" class="text-[11px] text-sky-700 dark:text-sky-300 font-medium bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 rounded-lg p-2">
+                                        ✓ <b>Titip Jual (Konsinyasi):</b> Saldo reseller tidak dipotong &amp; kas ISP tetap Rp 0 saat cetak. Setor ke ISP hanya dari voucher yang laku terjual lewat tombol <b>Terima Setoran</b> di menu <i>Monitoring Voucher Reseller</i>.
                                     </p>
                                 </div>
 

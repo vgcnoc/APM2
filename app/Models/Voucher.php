@@ -30,6 +30,10 @@ class Voucher extends Model
         'kasbon_paid_at',
         'kasbon_invoice_id',
         'kasbon_notes',
+        'consignment_settled_at',
+        'consignment_settlement_channel',
+        'consignment_settled_by',
+        'consignment_settlement_notes',
         'is_active',
         'is_renewal_archive',
         'used_at',
@@ -39,6 +43,7 @@ class Voucher extends Model
         'used_at' => 'datetime',
         'kasbon_due_date' => 'date',
         'kasbon_paid_at' => 'datetime',
+        'consignment_settled_at' => 'datetime',
         'is_active' => 'boolean',
         'is_renewal_archive' => 'boolean',
         'is_free' => 'boolean',
@@ -58,6 +63,11 @@ class Voucher extends Model
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function consignmentSettler()
+    {
+        return $this->belongsTo(User::class, 'consignment_settled_by');
     }
 
     public function kasbonInvoice()

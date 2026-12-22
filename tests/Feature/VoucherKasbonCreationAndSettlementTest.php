@@ -187,6 +187,10 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->date('kasbon_due_date')->nullable();
             $t->timestamp('kasbon_paid_at')->nullable();
             $t->string('kasbon_notes')->nullable();
+            $t->timestamp('consignment_settled_at')->nullable();
+            $t->string('consignment_settlement_channel', 32)->nullable();
+            $t->unsignedBigInteger('consignment_settled_by')->nullable();
+            $t->string('consignment_settlement_notes', 255)->nullable();
             $t->decimal('sell_price', 15, 2)->default(0);
             $t->decimal('fee_reseller', 15, 2)->default(0);
             $t->string('code')->unique();
@@ -654,5 +658,127 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
         $svc = app(VoucherFinancialService::class);
         $summary = $svc->getSummary(now()->startOfDay(), now()->endOfDay());
         $this->assertSame(0.0, $summary['total']);
+    }
+
+    public function test_consignment_vouchers_stay_zero_until_sold_and_settled_with_zero_double_counting_and_deletion_guard(): void
+    {
+        $admin = $this->makeUser(1, 1, 'admin');
+        $resellerUser = $this->makeUser(2, 1, 'reseller');
+        $otherCompanyAdmin = $this->makeUser(3, 2, 'admin');
+
+        // 1. Admin generates 5 bulk consignment vouchers for Reseller #30 (sell 5000, fee 1000 => modal 4000/pcs)
+        $resp = $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post('/vouchers', [
+                'mode' => 'bulk',
+                'voucher_profile_id' => 10,
+                'amount' => 5,
+                'length' => 6,
+                'prefix' => 'KNS',
+                'type' => 'vc',
+                'combination' => 'alphanumeric',
+                'cost_type' => 'paid',
+                'reseller_id' => 30,
+                'reseller_payment' => 'consignment',
+            ]);
+        $resp->assertRedirect()->assertSessionHas('success');
+
+        // Balance untouched, NO invoice created, Buku Kas = Rp 0
+        $this->assertSame(50000.0, (float) Reseller::find(30)->balance);
+        $this->assertSame(0, Invoice::withoutGlobalScopes()->where('reseller_id', 30)->count());
+
+        $vouchers = Voucher::withoutGlobalScopes()->where('code', 'like', 'KNS%')->orderBy('id')->get();
+        $this->assertCount(5, $vouchers);
+        $this->assertTrue($vouchers->every(fn ($v) => $v->payment_method === 'consignment' && $v->consignment_settled_at === null));
+
+        $svc = app(VoucherFinancialService::class);
+        $start = now()->startOfDay();
+        $end = now()->endOfDay();
+        $this->assertSame(0.0, $svc->getSummary($start, $end)['total']);
+
+        // 2. Mark 2 out of 5 consignment vouchers as sold -> Buku Kas STILL Rp 0 before Terima Setoran!
+        $soldTwo = $vouchers->take(2);
+        foreach ($soldTwo as $sv) {
+            $sv->update(['status' => 'used', 'used_at' => now()]);
+        }
+        $this->assertSame(0.0, $svc->getSummary($start, $end)['total']);
+
+        // 3. Reseller portal user attempting reseller_payment=consignment -> MUST be forced to balance!
+        $this->actingAs($resellerUser)
+            ->withSession(['login_portal' => 'reseller', 'active_company_id' => 1])
+            ->post('/vouchers', [
+                'mode' => 'single',
+                'voucher_profile_id' => 10,
+                'username' => 'RSLKNS01',
+                'login_type' => 'username_only',
+                'cost_type' => 'paid',
+                'reseller_id' => 30,
+                'reseller_payment' => 'consignment',
+            ])->assertRedirect();
+        $forced = Voucher::withoutGlobalScopes()->where('code', 'RSLKNS01')->firstOrFail();
+        $this->assertSame('balance', $forced->payment_method);
+        $this->assertSame(46000.0, (float) Reseller::find(30)->balance);
+
+        // 4. Cross-tenant admin cannot settle Company 1 reseller consignment
+        $this->withExceptionHandling();
+        $this->actingAs($otherCompanyAdmin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 2])
+            ->post('/reseller-voucher-sales/30/settle-consignment', [
+                'payment_channel' => 'cash',
+            ])->assertStatus(404);
+        $this->withoutExceptionHandling();
+
+        // 5. Admin settles consignment -> ONLY the 2 sold vouchers are settled (2 * 4000 = Rp 8.000)
+        $settleResp = $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->post('/reseller-voucher-sales/30/settle-consignment', [
+                'payment_channel' => 'transfer',
+                'settled_date' => now()->toDateString(),
+                'notes' => 'Setoran mingguan BCA',
+            ]);
+        $settleResp->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame(2, Voucher::withoutGlobalScopes()->where('code', 'like', 'KNS%')->whereNotNull('consignment_settled_at')->count());
+        $this->assertSame(3, Voucher::withoutGlobalScopes()->where('code', 'like', 'KNS%')->whereNull('consignment_settled_at')->count());
+
+        // Financial report counts Rp 8.000 ONCE in consignment_settled_amount & produces BKM-VCS receipt!
+        $summary = $svc->getSummary($start, $end);
+        $this->assertSame(8000.0, $summary['consignment_settled_amount']);
+        $this->assertSame(2, $summary['consignment_settled_count']);
+        $this->assertSame(0.0, $summary['cash_reseller_amount']);
+        $this->assertSame(8000.0, $summary['total']);
+
+        $ledger = $svc->getLedgerEntries($start, $end);
+        $this->assertCount(1, $ledger);
+        $this->assertStringStartsWith('vcs_', $ledger[0]['id']);
+        $this->assertSame('TRANSFER', $ledger[0]['payment_method']);
+        $rawId = (int) substr($ledger[0]['id'], 4);
+        $receipt = $svc->resolveReceiptData('vcs', $rawId);
+        $this->assertNotNull($receipt);
+        $this->assertSame(8000.0, (float) $receipt['amount']);
+        $this->assertSame('TRANSFER BANK', $receipt['method']);
+        $this->assertStringStartsWith('BKM-VCS-', $receipt['docNumber']);
+
+        // 6. Settling again when no unsettled sold vouchers remain -> error flash & still Rp 8.000
+        $againResp = $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post('/reseller-voucher-sales/30/settle-consignment', [
+                'payment_channel' => 'cash',
+            ]);
+        $againResp->assertRedirect()->assertSessionHas('error');
+        $this->assertSame(8000.0, $svc->getSummary($start, $end)['total']);
+
+        // 7. Deletion guard: settled consignment cannot be deleted; unsold consignment deletes with Rp 0 balance refund
+        $delSvc = app(\App\Services\VoucherDeletionService::class);
+        $settledOne = $soldTwo->first()->fresh();
+        $delSettled = $delSvc->deleteVouchers(collect([$settledOne]), $admin, 'admin');
+        $this->assertFalse($delSettled['success']);
+        $this->assertStringContainsString('sudah disetor', $delSettled['message']);
+
+        $unsoldOne = $vouchers->last()->fresh();
+        $delUnsold = $delSvc->deleteVouchers(collect([$unsoldOne]), $admin, 'admin');
+        $this->assertTrue($delUnsold['success']);
+        $this->assertSame(0.0, $delUnsold['total_refunded']);
+        $this->assertSame(46000.0, (float) Reseller::find(30)->balance);
     }
 }

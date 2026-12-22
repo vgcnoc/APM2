@@ -102,17 +102,30 @@ class VoucherFinancialService
             }
         }
 
+        $settledConsignmentVouchers = $this->querySettledConsignmentVouchers($startDate, $endDate)->get();
+        $consignmentSettledAmount = 0.0;
+        $consignmentSettledCount = 0;
+        foreach ($settledConsignmentVouchers as $v) {
+            $amt = $this->resolveCashResellerNetAmount($v);
+            if ($amt > 0) {
+                $consignmentSettledAmount += $amt;
+                $consignmentSettledCount++;
+            }
+        }
+
         return [
-            'total' => round($systemAmount + $gatewayAmount + $cashResellerAmount + $kasbonSettledAmount, 2),
+            'total' => round($systemAmount + $gatewayAmount + $cashResellerAmount + $kasbonSettledAmount + $consignmentSettledAmount, 2),
             'system_amount' => round($systemAmount, 2),
             'gateway_amount' => round($gatewayAmount, 2),
             'cash_reseller_amount' => round($cashResellerAmount, 2),
             'kasbon_settled_amount' => round($kasbonSettledAmount, 2),
+            'consignment_settled_amount' => round($consignmentSettledAmount, 2),
             'system_count' => $systemCount,
             'gateway_count' => $gatewayCount,
             'cash_reseller_count' => $cashResellerCount,
             'kasbon_settled_count' => $kasbonSettledCount,
-            'total_count' => $systemCount + $gatewayCount + $cashResellerCount + $kasbonSettledCount,
+            'consignment_settled_count' => $consignmentSettledCount,
+            'total_count' => $systemCount + $gatewayCount + $cashResellerCount + $kasbonSettledCount + $consignmentSettledCount,
         ];
     }
 
@@ -349,6 +362,81 @@ class VoucherFinancialService
             ]);
         }
 
+        // 5. Setoran Konsinyasi / Titip Jual Voucher Reseller (diakui SAAT disetor ke ISP)
+        $settledConsignments = $this->querySettledConsignmentVouchers($startDate, $endDate)
+            ->with(['profile', 'consignmentSettler:id,name', 'reseller.user.area', 'reseller.customer.areaModel'])
+            ->orderBy('id')
+            ->get();
+
+        $groupedConsignments = $settledConsignments->groupBy(function (Voucher $v) {
+            $ts = $v->consignment_settled_at ? Carbon::parse($v->consignment_settled_at)->format('Y-m-d H:i:s') : '0';
+            $rid = $v->reseller_id ?: 0;
+            $ch = strtolower((string) ($v->consignment_settlement_channel ?: 'cash'));
+            return "{$rid}|{$v->voucher_profile_id}|{$ch}|{$ts}";
+        });
+
+        foreach ($groupedConsignments as $batch) {
+            /** @var Voucher $first */
+            $first = $batch->first();
+            $totalNet = 0.0;
+            $validCount = 0;
+            foreach ($batch as $v) {
+                $net = $this->resolveCashResellerNetAmount($v);
+                if ($net > 0) {
+                    $totalNet += $net;
+                    $validCount++;
+                }
+            }
+            if ($totalNet <= 0 || $validCount <= 0) {
+                continue;
+            }
+
+            $reseller = $first->reseller;
+            $resellerName = $reseller?->outlet_name
+                ?: ($reseller?->customer?->name
+                    ?: ($reseller?->user?->name ?: 'Reseller #' . $first->reseller_id));
+            $profileName = $first->profile?->name ?: 'Voucher Hotspot';
+            $unitNet = round($totalNet / $validCount, 2);
+            $channel = strtolower((string) ($first->consignment_settlement_channel ?: 'cash'));
+            $channelLabel = $channel === 'transfer' ? 'TRANSFER' : 'CASH';
+            $areaName = $reseller?->customer?->areaModel?->name
+                ?? $reseller?->customer?->area
+                ?? $reseller?->user?->area?->name
+                ?? null;
+            $areaId = $reseller?->customer?->area_id
+                ?? $reseller?->user?->area_id
+                ?? null;
+            $refNo = $validCount === 1
+                ? $first->code
+                : "VCH-KNS-{$first->id} ({$validCount} pcs)";
+            $noteSuffix = !empty($first->consignment_settlement_notes)
+                ? ' - ' . $first->consignment_settlement_notes
+                : '';
+
+            $entries->push([
+                'id' => 'vcs_' . $first->id,
+                'date' => Carbon::parse($first->consignment_settled_at)->format('Y-m-d H:i:s'),
+                'type' => 'income',
+                'is_voucher_system' => true,
+                'voucher_channel' => 'consignment_settled',
+                'category' => 'voucher_system',
+                'category_id' => null,
+                'category_name' => 'Setoran Konsinyasi Voucher',
+                'category_code' => 'VCH',
+                'category_color' => 'indigo',
+                'amount' => round($totalNet, 2),
+                'description' => "Setoran Konsinyasi {$validCount} Voucher {$profileName} dari {$resellerName} [Modal Rp " . number_format($unitNet, 0, ',', '.') . "/pcs]{$noteSuffix}",
+                'source' => 'Setoran Konsinyasi Reseller',
+                'payment_method' => $channelLabel,
+                'reference_no' => $refNo,
+                'person' => $resellerName,
+                'user' => $first->consignmentSettler?->name ?: 'Admin Kantor',
+                'material_order' => null,
+                'area_id' => $areaId,
+                'area' => $areaName,
+            ]);
+        }
+
         return $entries;
     }
 
@@ -539,6 +627,76 @@ class VoucherFinancialService
             ];
         }
 
+        if ($prefix === 'vcs') {
+            $first = Voucher::with(['profile', 'consignmentSettler:id,name', 'reseller.user.area', 'reseller.customer.areaModel'])
+                ->whereNotNull('reseller_id')
+                ->where('payment_method', 'consignment')
+                ->whereNotNull('consignment_settled_at')
+                ->findOrFail($rawId);
+
+            $batch = Voucher::with('profile')
+                ->where('reseller_id', $first->reseller_id)
+                ->where('voucher_profile_id', $first->voucher_profile_id)
+                ->where('payment_method', 'consignment')
+                ->where('consignment_settled_at', $first->consignment_settled_at)
+                ->where(function ($q) use ($first) {
+                    if ($first->consignment_settlement_channel === null) {
+                        $q->whereNull('consignment_settlement_channel');
+                    } else {
+                        $q->where('consignment_settlement_channel', $first->consignment_settlement_channel);
+                    }
+                })
+                ->where(function ($q) {
+                    $q->whereNull('is_free')->orWhere('is_free', false);
+                })
+                ->get();
+
+            $totalNet = 0.0;
+            $validCount = 0;
+            foreach ($batch as $v) {
+                $net = $this->resolveCashResellerNetAmount($v);
+                if ($net > 0) {
+                    $totalNet += $net;
+                    $validCount++;
+                }
+            }
+
+            $settledAt = Carbon::parse($first->consignment_settled_at);
+            $reseller = $first->reseller;
+            $resellerName = $reseller?->outlet_name
+                ?: ($reseller?->customer?->name
+                    ?: ($reseller?->user?->name ?: 'Reseller #' . $first->reseller_id));
+            $profileName = $first->profile?->name ?: 'Voucher Hotspot';
+            $unitNet = $validCount > 0 ? round($totalNet / $validCount, 2) : 0.0;
+            $channel = strtolower((string) ($first->consignment_settlement_channel ?: 'cash'));
+            $areaName = $reseller?->customer?->areaModel?->name
+                ?? $reseller?->customer?->area
+                ?? $reseller?->user?->area?->name
+                ?? '-';
+            $noteSuffix = !empty($first->consignment_settlement_notes)
+                ? ' - ' . $first->consignment_settlement_notes
+                : '';
+
+            return [
+                'type' => 'income',
+                'docTitle' => 'BUKTI PENERIMAAN KAS',
+                'docSubtitle' => 'SETORAN KONSINYASI / TITIP JUAL VOUCHER RESELLER',
+                'docNumber' => 'BKM-VCS-' . $settledAt->format('Ym') . '-' . str_pad($first->id, 5, '0', STR_PAD_LEFT),
+                'date' => $settledAt->format('Y-m-d'),
+                'dateTime' => $settledAt->timezone('Asia/Jakarta')->translatedFormat('d F Y, H:i') . ' WIB',
+                'amount' => round($totalNet, 2),
+                'categoryName' => 'Setoran Konsinyasi Voucher',
+                'categoryCode' => 'VCH',
+                'description' => "Setoran Konsinyasi {$validCount} Voucher {$profileName} dari {$resellerName} [Modal Rp " . number_format($unitNet, 0, ',', '.') . "/pcs]{$noteSuffix}",
+                'recipientOrPayer' => $resellerName,
+                'userName' => $first->consignmentSettler?->name ?: 'Admin Kantor',
+                'areaName' => $areaName,
+                'method' => $channel === 'transfer' ? 'TRANSFER BANK' : 'TUNAI / CASH',
+                'refNo' => $validCount === 1 ? $first->code : "VCH-KNS-{$first->id} ({$validCount} pcs)",
+                'materialTransaction' => null,
+            ];
+        }
+
         return null;
     }
 
@@ -552,7 +710,7 @@ class VoucherFinancialService
             })
             ->where(function ($q) {
                 $q->whereNull('payment_method')
-                  ->orWhereNotIn('payment_method', ['balance', 'kasbon', 'free', 'payment_gateway']);
+                  ->orWhereNotIn('payment_method', ['balance', 'kasbon', 'free', 'payment_gateway', 'consignment']);
             })
             ->whereDoesntHave('profile', function ($p) {
                 $p->where('is_customer_free', true);
@@ -607,6 +765,21 @@ class VoucherFinancialService
                 $p->where('is_customer_free', true);
             })
             ->whereBetween('created_at', [$startDate, $endDate]);
+    }
+
+    private function querySettledConsignmentVouchers(Carbon $startDate, Carbon $endDate)
+    {
+        return Voucher::with('profile')
+            ->whereNotNull('reseller_id')
+            ->where('payment_method', 'consignment')
+            ->whereNotNull('consignment_settled_at')
+            ->where(function ($q) {
+                $q->whereNull('is_free')->orWhere('is_free', false);
+            })
+            ->whereDoesntHave('profile', function ($p) {
+                $p->where('is_customer_free', true);
+            })
+            ->whereBetween('consignment_settled_at', [$startDate, $endDate]);
     }
 
     private function resolveSystemVoucherAmount(Voucher $v): float

@@ -695,6 +695,7 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware(['permission:menu_reseller_voucher_sales'])->group(function () {
         Route::get('/reseller-voucher-sales', [\App\Http\Controllers\ResellerVoucherSalesController::class, 'index'])->name('reseller-voucher-sales.index');
         Route::get('/reseller-voucher-sales/{reseller}/detail', [\App\Http\Controllers\ResellerVoucherSalesController::class, 'detail'])->name('reseller-voucher-sales.detail');
+        Route::post('/reseller-voucher-sales/{reseller}/settle-consignment', [\App\Http\Controllers\ResellerVoucherSalesController::class, 'settleConsignment'])->name('reseller-voucher-sales.settle-consignment');
         });
     });
 

@@ -125,8 +125,16 @@ class VoucherDeletionService
      */
     public function validateDeletable(Voucher $voucher, ?User $user, string $portal = ''): ?string
     {
+        if ((string) $voucher->payment_method === 'consignment' && $voucher->consignment_settled_at !== null) {
+            return "Voucher konsinyasi {$voucher->code} sudah disetor ke ISP sehingga tidak dapat dihapus demi akurasi Buku Kas.";
+        }
+
         if (!$this->isExternalActor($user, $portal)) {
             return null;
+        }
+
+        if ((string) $voucher->payment_method === 'consignment') {
+            return "Voucher konsinyasi {$voucher->code} hanya dapat dibatalkan/dihapus oleh Admin Kantor.";
         }
 
         if ((string) $voucher->status === 'used') {

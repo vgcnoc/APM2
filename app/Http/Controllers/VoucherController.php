@@ -651,6 +651,15 @@ class VoucherController extends Controller
             } elseif ($request->status === 'kasbon') {
                 $query->where('vouchers.payment_method', 'kasbon')
                     ->whereNull('vouchers.kasbon_paid_at');
+            } elseif ($request->status === 'consignment') {
+                $query->where('vouchers.payment_method', 'consignment');
+            } elseif ($request->status === 'consignment_unsettled') {
+                $query->where('vouchers.payment_method', 'consignment')
+                    ->where(function ($q) {
+                        $q->where('vouchers.status', 'used')
+                          ->orWhereNotNull('vouchers.used_at');
+                    })
+                    ->whereNull('vouchers.consignment_settled_at');
             } else {
                 $query->where('vouchers.status', $request->status);
             }
@@ -1760,7 +1769,7 @@ class VoucherController extends Controller
                 'customer_id' => 'nullable|exists:customers,id',
                 'is_free' => 'nullable|boolean',
                 'cost_type' => 'nullable|string',
-                'reseller_payment' => 'nullable|in:balance,cash,kasbon',
+                'reseller_payment' => 'nullable|in:balance,cash,kasbon,consignment',
                 'office_payment' => 'nullable|in:system,kasbon',
                 'kasbon_due_date' => 'nullable|date',
                 'kasbon_notes' => 'nullable|string|max:255',
@@ -1815,7 +1824,7 @@ class VoucherController extends Controller
                 $officePayment = 'system';
             } else {
                 $targetResellerId = $validated['reseller_id'] ?? null;
-                $resellerPayment = in_array($request->input('reseller_payment'), ['balance', 'cash', 'kasbon'], true)
+                $resellerPayment = in_array($request->input('reseller_payment'), ['balance', 'cash', 'kasbon', 'consignment'], true)
                     ? $request->input('reseller_payment')
                     : 'balance';
                 $officePayment = in_array($request->input('office_payment'), ['system', 'kasbon'], true)
@@ -1846,7 +1855,7 @@ class VoucherController extends Controller
             $resolvedPaymentMethod = $isFree
                 ? 'free'
                 : (!empty($targetResellerId)
-                    ? ($resellerPayment === 'kasbon' ? 'kasbon' : ($resellerPayment === 'cash' ? 'cash' : 'balance'))
+                    ? (in_array($resellerPayment, ['kasbon', 'cash', 'consignment'], true) ? $resellerPayment : 'balance')
                     : ($officePayment === 'kasbon' ? 'kasbon' : 'system'));
 
             // Normalisasi nomor telepon pembeli jika diisi (08xxx / 628xxx)
@@ -2028,7 +2037,7 @@ class VoucherController extends Controller
             'combination' => 'nullable|string|in:alphanumeric,alphanumeric_lower,alphanumeric_mixed,numeric,alpha,alpha_lower,clean_readable,clean_readable_lower,consonant_vowel,words_numeric',
             'is_free' => 'nullable|boolean',
             'cost_type' => 'nullable|string',
-            'reseller_payment' => 'nullable|in:balance,cash,kasbon',
+            'reseller_payment' => 'nullable|in:balance,cash,kasbon,consignment',
             'office_payment' => 'nullable|in:system,kasbon',
             'kasbon_due_date' => 'nullable|date',
             'kasbon_notes' => 'nullable|string|max:255',
@@ -2058,7 +2067,7 @@ class VoucherController extends Controller
             $officePayment = 'system';
         } else {
             $targetResellerId = $validated['reseller_id'] ?? null;
-            $resellerPayment = in_array($request->input('reseller_payment'), ['balance', 'cash', 'kasbon'], true)
+            $resellerPayment = in_array($request->input('reseller_payment'), ['balance', 'cash', 'kasbon', 'consignment'], true)
                 ? $request->input('reseller_payment')
                 : 'balance';
             $officePayment = in_array($request->input('office_payment'), ['system', 'kasbon'], true)
@@ -2092,7 +2101,7 @@ class VoucherController extends Controller
         $resolvedPaymentMethod = $isFree
             ? 'free'
             : (!empty($targetResellerId)
-                ? ($resellerPayment === 'kasbon' ? 'kasbon' : ($resellerPayment === 'cash' ? 'cash' : 'balance'))
+                ? (in_array($resellerPayment, ['kasbon', 'cash', 'consignment'], true) ? $resellerPayment : 'balance')
                 : ($officePayment === 'kasbon' ? 'kasbon' : 'system'));
 
         if (!empty($targetResellerId) && !$isFree && $resellerPayment === 'balance') {

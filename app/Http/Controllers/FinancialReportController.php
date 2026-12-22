@@ -899,7 +899,7 @@ class FinancialReportController extends Controller
             $method = strtoupper($payment->payment_method ?: 'TRANSFER');
             $refNo = $payment->invoice?->invoice_number ?? ('PAY-' . $payment->id);
             $materialTransaction = null;
-        } elseif (in_array($prefix, ['vs', 'hvo', 'vcb', 'vks'], true)) {
+        } elseif (in_array($prefix, ['vs', 'hvo', 'vcb', 'vks', 'vcs'], true)) {
             $receiptData = app(VoucherFinancialService::class)->resolveReceiptData($prefix, $rawId);
             if (!$receiptData) {
                 abort(404, 'Transaksi voucher tidak ditemukan.');

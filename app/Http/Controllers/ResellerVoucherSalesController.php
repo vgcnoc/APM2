@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Area;
+use App\Models\AuditLog;
 use App\Models\Radius\RadAcct;
 use App\Models\Reseller;
+use App\Models\Role;
 use App\Models\Voucher;
 use App\Models\VoucherProfile;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -97,6 +100,13 @@ class ResellerVoucherSalesController extends Controller
                     THEN COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0) ELSE 0 END) AS profit_sold,
                 SUM(CASE WHEN vouchers.status = 'available' AND vouchers.used_at IS NULL
                     THEN COALESCE(vouchers.sell_price, voucher_profiles.price, 0) ELSE 0 END) AS stock_value,
+                SUM(CASE WHEN vouchers.payment_method = 'consignment' THEN 1 ELSE 0 END) AS consignment_qty_generated,
+                SUM(CASE WHEN vouchers.payment_method = 'consignment' AND (vouchers.status = 'used' OR vouchers.used_at IS NOT NULL) THEN 1 ELSE 0 END) AS consignment_qty_sold,
+                SUM(CASE WHEN vouchers.payment_method = 'consignment' AND (vouchers.status = 'used' OR vouchers.used_at IS NOT NULL) AND vouchers.consignment_settled_at IS NULL THEN 1 ELSE 0 END) AS consignment_qty_unsettled,
+                SUM(CASE WHEN vouchers.payment_method = 'consignment' AND (vouchers.status = 'used' OR vouchers.used_at IS NOT NULL) AND vouchers.consignment_settled_at IS NULL AND (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0
+                    THEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END) AS consignment_unsettled_amount,
+                SUM(CASE WHEN vouchers.payment_method = 'consignment' AND vouchers.consignment_settled_at IS NOT NULL AND (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0
+                    THEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END) AS consignment_settled_amount,
                 MAX(COALESCE(vouchers.used_at, vouchers.created_at)) AS last_activity_at
             ")
             ->groupBy('vouchers.reseller_id', 'vouchers.voucher_profile_id', 'voucher_profiles.name', 'voucher_profiles.duration')
@@ -115,6 +125,56 @@ class ResellerVoucherSalesController extends Controller
                     $rid = (int) $uv->reseller_id;
                     $onlineCountByReseller[$rid] = ($onlineCountByReseller[$rid] ?? 0) + 1;
                 }
+            }
+        }
+
+        // Hitung total kewajiban setor konsinyasi (semua waktu) per reseller & per profil agar Terima Setoran selalu akurat
+        $allUnsettledConsignmentByReseller = [];
+        if (!empty($resellerIds)) {
+            $unsettledConsignmentRows = Voucher::query()
+                ->join('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
+                ->whereIn('vouchers.reseller_id', $resellerIds)
+                ->where('vouchers.payment_method', 'consignment')
+                ->where(function ($q) {
+                    $q->where('vouchers.status', 'used')
+                      ->orWhereNotNull('vouchers.used_at');
+                })
+                ->whereNull('vouchers.consignment_settled_at')
+                ->where('vouchers.is_free', false)
+                ->where('voucher_profiles.is_customer_free', false)
+                ->where('voucher_profiles.price', '>', 0)
+                ->selectRaw("
+                    vouchers.reseller_id,
+                    vouchers.voucher_profile_id,
+                    voucher_profiles.name AS profile_name,
+                    voucher_profiles.duration AS profile_duration,
+                    COUNT(vouchers.id) AS qty_unsettled,
+                    SUM(CASE WHEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0
+                        THEN (COALESCE(vouchers.sell_price, voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END) AS unsettled_amount
+                ")
+                ->groupBy('vouchers.reseller_id', 'vouchers.voucher_profile_id', 'voucher_profiles.name', 'voucher_profiles.duration')
+                ->get();
+
+            foreach ($unsettledConsignmentRows as $uc) {
+                $rid = (int) $uc->reseller_id;
+                if (!isset($allUnsettledConsignmentByReseller[$rid])) {
+                    $allUnsettledConsignmentByReseller[$rid] = [
+                        'qty' => 0,
+                        'amount' => 0.0,
+                        'breakdown' => [],
+                    ];
+                }
+                $qty = (int) $uc->qty_unsettled;
+                $amt = (float) $uc->unsettled_amount;
+                $allUnsettledConsignmentByReseller[$rid]['qty'] += $qty;
+                $allUnsettledConsignmentByReseller[$rid]['amount'] += $amt;
+                $allUnsettledConsignmentByReseller[$rid]['breakdown'][] = [
+                    'profile_id' => (int) $uc->voucher_profile_id,
+                    'profile_name' => $uc->profile_name ?: ('Profil #' . $uc->voucher_profile_id),
+                    'profile_duration' => $uc->profile_duration ?: '-',
+                    'qty' => $qty,
+                    'amount' => $amt,
+                ];
             }
         }
 
@@ -138,6 +198,11 @@ class ResellerVoucherSalesController extends Controller
                     'modal_sold' => 0.0,
                     'profit_sold' => 0.0,
                     'stock_value' => 0.0,
+                    'consignment_qty_generated' => 0,
+                    'consignment_qty_sold' => 0,
+                    'consignment_qty_unsettled' => 0,
+                    'consignment_unsettled_amount' => 0.0,
+                    'consignment_settled_amount' => 0.0,
                     'last_activity_at' => null,
                     'profile_breakdown' => [],
                 ];
@@ -153,6 +218,11 @@ class ResellerVoucherSalesController extends Controller
             $modalSold = (float) $row->modal_sold;
             $profitSold = (float) $row->profit_sold;
             $stockVal = (float) $row->stock_value;
+            $consQtyGen = (int) $row->consignment_qty_generated;
+            $consQtySold = (int) $row->consignment_qty_sold;
+            $consQtyUnsettled = (int) $row->consignment_qty_unsettled;
+            $consUnsettledAmt = (float) $row->consignment_unsettled_amount;
+            $consSettledAmt = (float) $row->consignment_settled_amount;
 
             $statsByReseller[$rid]['qty_generated'] += $qtyGen;
             $statsByReseller[$rid]['qty_sold'] += $qtySold;
@@ -164,6 +234,11 @@ class ResellerVoucherSalesController extends Controller
             $statsByReseller[$rid]['modal_sold'] += $modalSold;
             $statsByReseller[$rid]['profit_sold'] += $profitSold;
             $statsByReseller[$rid]['stock_value'] += $stockVal;
+            $statsByReseller[$rid]['consignment_qty_generated'] += $consQtyGen;
+            $statsByReseller[$rid]['consignment_qty_sold'] += $consQtySold;
+            $statsByReseller[$rid]['consignment_qty_unsettled'] += $consQtyUnsettled;
+            $statsByReseller[$rid]['consignment_unsettled_amount'] += $consUnsettledAmt;
+            $statsByReseller[$rid]['consignment_settled_amount'] += $consSettledAmt;
 
             if (!empty($row->last_activity_at)) {
                 if (empty($statsByReseller[$rid]['last_activity_at']) || $row->last_activity_at > $statsByReseller[$rid]['last_activity_at']) {
@@ -183,6 +258,11 @@ class ResellerVoucherSalesController extends Controller
                 'omzet_sold' => $omzetSold,
                 'modal_sold' => $modalSold,
                 'profit_sold' => $profitSold,
+                'consignment_qty_generated' => $consQtyGen,
+                'consignment_qty_sold' => $consQtySold,
+                'consignment_qty_unsettled' => $consQtyUnsettled,
+                'consignment_unsettled_amount' => $consUnsettledAmt,
+                'consignment_settled_amount' => $consSettledAmt,
             ];
 
             if (!isset($profileSummaryMap[$pid])) {
@@ -209,7 +289,7 @@ class ResellerVoucherSalesController extends Controller
         }
 
         // 3. Gabungkan profil reseller + statistik penjualannya
-        $rows = $allResellers->map(function (Reseller $reseller) use ($statsByReseller, $onlineCountByReseller) {
+        $rows = $allResellers->map(function (Reseller $reseller) use ($statsByReseller, $onlineCountByReseller, $allUnsettledConsignmentByReseller) {
             $s = $statsByReseller[$reseller->id] ?? [
                 'qty_generated' => 0,
                 'qty_sold' => 0,
@@ -221,8 +301,18 @@ class ResellerVoucherSalesController extends Controller
                 'modal_sold' => 0.0,
                 'profit_sold' => 0.0,
                 'stock_value' => 0.0,
+                'consignment_qty_generated' => 0,
+                'consignment_qty_sold' => 0,
+                'consignment_qty_unsettled' => 0,
+                'consignment_unsettled_amount' => 0.0,
+                'consignment_settled_amount' => 0.0,
                 'last_activity_at' => null,
                 'profile_breakdown' => [],
+            ];
+            $allUnsettled = $allUnsettledConsignmentByReseller[$reseller->id] ?? [
+                'qty' => 0,
+                'amount' => 0.0,
+                'breakdown' => [],
             ];
 
             usort($s['profile_breakdown'], fn ($a, $b) => $b['qty_sold'] <=> $a['qty_sold'] ?: $b['qty_generated'] <=> $a['qty_generated']);
@@ -261,6 +351,14 @@ class ResellerVoucherSalesController extends Controller
                 'modal_sold' => $s['modal_sold'],
                 'profit_sold' => $s['profit_sold'],
                 'stock_value' => $s['stock_value'],
+                'consignment_qty_generated' => $s['consignment_qty_generated'],
+                'consignment_qty_sold' => $s['consignment_qty_sold'],
+                'consignment_qty_unsettled' => $s['consignment_qty_unsettled'],
+                'consignment_unsettled_amount' => $s['consignment_unsettled_amount'],
+                'consignment_settled_amount' => $s['consignment_settled_amount'],
+                'consignment_all_unsettled_qty' => (int) $allUnsettled['qty'],
+                'consignment_all_unsettled_amount' => (float) $allUnsettled['amount'],
+                'consignment_unsettled_breakdown' => $allUnsettled['breakdown'],
                 'sell_through_rate' => $sellThrough,
                 'last_activity_at' => $s['last_activity_at'],
                 'profile_breakdown' => $s['profile_breakdown'],
@@ -291,6 +389,7 @@ class ResellerVoucherSalesController extends Controller
             'qty_generated_desc' => $rows->sortByDesc('qty_generated'),
             'modal_desc' => $rows->sortByDesc('modal_generated'),
             'setor_desc' => $rows->sortByDesc('modal_sold'),
+            'consignment_unsettled_desc' => $rows->sortByDesc('consignment_all_unsettled_amount'),
             'profit_desc' => $rows->sortByDesc('profit_sold'),
             'stock_desc' => $rows->sortByDesc('qty_available'),
             'name_asc' => $rows->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE),
@@ -324,6 +423,11 @@ class ResellerVoucherSalesController extends Controller
             'modal_sold' => (float) $rows->sum('modal_sold'),
             'profit_sold' => (float) $rows->sum('profit_sold'),
             'stock_value' => (float) $rows->sum('stock_value'),
+            'consignment_qty_unsettled' => (int) $rows->sum('consignment_qty_unsettled'),
+            'consignment_unsettled_amount' => (float) $rows->sum('consignment_unsettled_amount'),
+            'consignment_settled_amount' => (float) $rows->sum('consignment_settled_amount'),
+            'consignment_all_unsettled_qty' => (int) $rows->sum('consignment_all_unsettled_qty'),
+            'consignment_all_unsettled_amount' => (float) $rows->sum('consignment_all_unsettled_amount'),
             'sell_through_rate' => $totalQtyGen > 0 ? round(($totalQtySold / $totalQtyGen) * 100, 1) : 0.0,
         ];
 
@@ -351,6 +455,7 @@ class ResellerVoucherSalesController extends Controller
 
         $user = $request->user();
         $canExport = $user && ($user->isAdmin() || $user->can('reseller_voucher_sales_export'));
+        $canSettleConsignment = $this->canUserSettleConsignment($user);
 
         return Inertia::render('ResellerReports/VoucherSales', [
             'summary' => $summary,
@@ -360,6 +465,7 @@ class ResellerVoucherSalesController extends Controller
             'profiles' => $profiles,
             'resellerOptions' => $resellerOptions,
             'canExport' => $canExport,
+            'canSettleConsignment' => $canSettleConsignment,
             'filters' => [
                 'period' => $period,
                 'date_basis' => $dateBasis,
@@ -405,6 +511,10 @@ class ResellerVoucherSalesController extends Controller
                 'vouchers.code',
                 'vouchers.username',
                 'vouchers.status',
+                'vouchers.payment_method',
+                'vouchers.consignment_settled_at',
+                'vouchers.consignment_settlement_channel',
+                'vouchers.consignment_settlement_notes',
                 'vouchers.buyer_name',
                 'vouchers.created_at',
                 'vouchers.used_at',
@@ -432,6 +542,138 @@ class ResellerVoucherSalesController extends Controller
             'showing_limit' => 150,
             'vouchers' => $items,
         ]);
+    }
+
+    /**
+     * Terima setoran konsinyasi / titip jual dari reseller untuk voucher terjual yang belum disetor ke ISP.
+     * Uang masuk ke Buku Kas Umum ISP tepat pada saat setoran diterima (anti selisih & anti double-count).
+     */
+    public function settleConsignment(Request $request, Reseller $reseller): RedirectResponse
+    {
+        $user = $request->user();
+        if (!$this->canUserSettleConsignment($user)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menerima setoran konsinyasi.');
+        }
+
+        $activeCompanyId = Role::resolveActiveCompanyId();
+        $reseller->load(['customer:id,company_id,name', 'user:id,company_id,name']);
+        $resellerCompanyId = (int) ($reseller->company_id ?: ($reseller->customer?->company_id ?: ($reseller->user?->company_id ?: 1)));
+        if ($resellerCompanyId !== $activeCompanyId) {
+            abort(403, 'Data reseller ini tidak termasuk dalam perusahaan yang sedang aktif.');
+        }
+
+        $validated = $request->validate([
+            'payment_channel' => 'required|in:cash,transfer',
+            'settled_date' => 'nullable|date',
+            'profile_id' => 'nullable|integer',
+            'notes' => 'nullable|string|max:255',
+        ]);
+
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $now = Carbon::now($tz);
+        $settledAt = !empty($validated['settled_date'])
+            ? Carbon::parse($validated['settled_date'], $tz)->setTimeFrom($now)
+            : $now;
+        $channel = (string) $validated['payment_channel'];
+        $notes = !empty($validated['notes']) ? trim((string) $validated['notes']) : null;
+        $profileId = !empty($validated['profile_id']) ? (int) $validated['profile_id'] : null;
+
+        $settledCount = 0;
+        $totalAmount = 0.0;
+
+        DB::transaction(function () use (
+            $reseller,
+            $user,
+            $settledAt,
+            $channel,
+            $notes,
+            $profileId,
+            &$settledCount,
+            &$totalAmount
+        ) {
+            $query = Voucher::query()
+                ->with('profile')
+                ->where('reseller_id', $reseller->id)
+                ->where('payment_method', 'consignment')
+                ->where(function ($q) {
+                    $q->where('status', 'used')
+                      ->orWhereNotNull('used_at');
+                })
+                ->whereNull('consignment_settled_at')
+                ->where(function ($q) {
+                    $q->whereNull('is_free')->orWhere('is_free', false);
+                })
+                ->lockForUpdate();
+
+            if ($profileId) {
+                $query->where('voucher_profile_id', $profileId);
+            }
+
+            $vouchers = $query->get();
+            if ($vouchers->isEmpty()) {
+                return;
+            }
+
+            $ids = [];
+            foreach ($vouchers as $v) {
+                $sell = $v->sell_price !== null ? (float) $v->sell_price : (float) ($v->profile?->price ?? 0);
+                $fee = $v->fee_reseller !== null ? (float) $v->fee_reseller : (float) ($v->profile?->fee_reseller ?? 0);
+                $totalAmount += max(0.0, $sell - $fee);
+                $ids[] = $v->id;
+            }
+
+            Voucher::withoutEvents(function () use ($ids, $settledAt, $channel, $user, $notes) {
+                Voucher::whereIn('id', $ids)->update([
+                    'consignment_settled_at' => $settledAt,
+                    'consignment_settlement_channel' => $channel,
+                    'consignment_settled_by' => $user?->id,
+                    'consignment_settlement_notes' => $notes,
+                    'updated_at' => now(),
+                ]);
+            });
+
+            $settledCount = count($ids);
+        });
+
+        if ($settledCount <= 0) {
+            return back()->with('error', 'Tidak ada voucher konsinyasi terjual yang belum disetor untuk reseller ini.');
+        }
+
+        $resellerName = $reseller->customer?->name ?? $reseller->outlet_name ?? $reseller->user?->name ?? ('Reseller #' . $reseller->id);
+        $channelLabel = $channel === 'transfer' ? 'Transfer Bank' : 'Tunai / Cash';
+
+        try {
+            AuditLog::createLog(
+                'Setoran Konsinyasi Voucher',
+                'Reseller',
+                $reseller->id,
+                'unsettled',
+                'settled',
+                "Terima setoran konsinyasi {$resellerName}: {$settledCount} voucher terjual sebesar Rp " . number_format($totalAmount, 0, ',', '.') . " via {$channelLabel}" . ($notes ? " ({$notes})" : '')
+            );
+        } catch (\Throwable $e) {
+            // Non-blocking audit log
+        }
+
+        return back()->with(
+            'success',
+            "Setoran konsinyasi {$resellerName} sebesar Rp " . number_format($totalAmount, 0, ',', '.') . " ({$settledCount} voucher via {$channelLabel}) berhasil dicatat & masuk Buku Kas Umum."
+        );
+    }
+
+    private function canUserSettleConsignment($user): bool
+    {
+        if (!$user || session('login_portal') === 'reseller') {
+            return false;
+        }
+        $role = strtolower(trim((string) ($user->role ?? '')));
+        if (in_array($role, ['reseller', 'biller', 'customer', 'pelanggan', 'affiliate'], true)) {
+            return false;
+        }
+        return $user->isAdmin()
+            || in_array($role, ['admin', 'super admin', 'superadmin', 'super-admin', 'finance', 'collector'], true)
+            || $user->can('menu_reseller_voucher_sales')
+            || $user->can('resellers_balance_approve');
     }
 
     private function resolveDateRange(Request $request, string $period): array
