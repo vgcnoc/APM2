@@ -1,6 +1,6 @@
 <template>
-    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-5 md:p-6 transition-all duration-200 hover:shadow-md relative overflow-hidden flex flex-col justify-between">
-        <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-500"></div>
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-5 md:p-6 transition-all duration-200 hover:shadow-md relative overflow-hidden flex flex-col justify-between">
+        <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-400"></div>
         <!-- Card Header -->
         <div class="flex items-center justify-between mb-5">
             <div class="flex items-center gap-2.5">
@@ -44,7 +44,7 @@
                         </p>
                     </div>
                     <span
-                        class="px-3 py-1 rounded-xl text-[11px] font-extrabold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 cursor-help tabular-nums"
+                        class="px-3 py-1 rounded-xl text-[11px] font-mono font-black bg-slate-950 text-cyan-300 border border-cyan-500/30 cursor-help tabular-nums shadow-inner"
                         :title="capacityTooltip"
                     >
                         Kap. {{ formatNumber(currentStats.max_capacity) }}
@@ -74,7 +74,7 @@
                         </span>
                         · {{ capacitySummary }}
                     </span>
-                    <span v-if="currentStats.capacity_cpu_load !== null && currentStats.capacity_cpu_load !== undefined" class="shrink-0 font-bold tabular-nums px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800" :class="cpuLoadClass">
+                    <span v-if="currentStats.capacity_cpu_load !== null && currentStats.capacity_cpu_load !== undefined" class="shrink-0 font-mono font-extrabold tabular-nums px-2.5 py-0.5 rounded-lg bg-slate-950 border border-slate-800" :class="cpuLoadClass">
                         Load {{ currentStats.capacity_cpu_load }}%
                     </span>
                 </div>

@@ -1,5 +1,60 @@
 <template>
     <AppLayout title="Dashboard" subtitle="Ringkasan statistik jaringan, voucher & pelanggan ISP">
+        <!-- ═══ ROW 0: MODERN NOC EXECUTIVE COMMAND STRIP ═══ -->
+        <div class="relative rounded-2xl overflow-hidden bg-slate-950 bg-gradient-to-r from-slate-900 via-[#170f38] to-indigo-950 text-white border border-violet-500/20 shadow-md p-4 sm:p-5 mb-5">
+            <div class="pointer-events-none absolute inset-0 opacity-20" style="background-image: radial-gradient(circle at 12% 20%, rgba(16, 185, 129, 0.35), transparent 36%), radial-gradient(circle at 88% 15%, rgba(139, 92, 246, 0.45), transparent 40%), linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px); background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;"></div>
+            <div class="relative flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-[0.14em] bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+                            NOC COMMAND CENTER
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-violet-500/20 text-violet-200 border border-violet-400/30">
+                            {{ currentAreaName }}
+                        </span>
+                        <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-mono font-semibold bg-white/10 text-slate-200 border border-white/10">
+                            {{ currentPeriodLabel }}
+                        </span>
+                    </div>
+                    <h1 class="text-base sm:text-lg font-black text-white tracking-tight mt-1.5">
+                        Dashboard Operasional &amp; Telemetri ISP
+                    </h1>
+                </div>
+
+                <!-- Live NOC Telemetry Mini Chips & Shortcuts -->
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <div v-if="isDashModuleActive('customers')" class="px-3 py-1.5 rounded-xl bg-white/[0.07] border border-white/10 backdrop-blur-xs">
+                        <p class="text-[9.5px] uppercase tracking-wider font-bold text-slate-300">Pelanggan Aktif</p>
+                        <p class="text-sm font-mono font-black text-emerald-300 tabular-nums">
+                            {{ customerStats?.total_active || 0 }} <span class="text-[11px] font-normal text-slate-400">/ {{ customerStats?.total_all || 0 }}</span>
+                        </p>
+                    </div>
+                    <div v-if="realtimeStats?.real_online !== undefined" class="px-3 py-1.5 rounded-xl bg-white/[0.07] border border-white/10 backdrop-blur-xs">
+                        <p class="text-[9.5px] uppercase tracking-wider font-bold text-slate-300">Live Online</p>
+                        <p class="text-sm font-mono font-black text-cyan-300 tabular-nums">{{ realtimeStats?.real_online || 0 }}</p>
+                    </div>
+                    <div v-if="isDashModuleActive('tickets') && isDashFeatureActive('dashboard_tickets_enabled')" class="px-3 py-1.5 rounded-xl bg-white/[0.07] border border-white/10 backdrop-blur-xs">
+                        <p class="text-[9.5px] uppercase tracking-wider font-bold text-slate-300">Tiket Aktif</p>
+                        <p class="text-sm font-mono font-black text-amber-300 tabular-nums">{{ (ticketStats?.open || 0) + (ticketStats?.in_progress || 0) }}</p>
+                    </div>
+                    <div v-if="isDashModuleActive(['network', 'network_data', 'radar_tikor']) && isDashFeatureActive('dashboard_ftth_enabled')" class="px-3 py-1.5 rounded-xl bg-white/[0.07] border border-white/10 backdrop-blur-xs">
+                        <p class="text-[9.5px] uppercase tracking-wider font-bold text-slate-300">Perangkat FTTH</p>
+                        <p class="text-sm font-mono font-black text-violet-200 tabular-nums">{{ infraStats?.olt_total || 0 }} OLT · {{ infraStats?.odp_total || 0 }} ODP</p>
+                    </div>
+
+                    <a
+                        v-can="'menu_dashboard_realtime'"
+                        href="/dashboard/realtime"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-violet-950/50 border border-violet-400/30 transition active:scale-95"
+                    >
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-ping"></span>
+                        <span>Monitor Realtime</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+
         <!-- ═══ ROW 1: Quick Lookup & Operational Status / Area Filter ═══ -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-5">
             <!-- Left: Quick Check Voucher / PPPoE / Pelanggan -->
@@ -547,8 +602,8 @@
         <!-- ═══ Stat Cards Operasional (Responsif Otomatis sesuai Modul & Fitur Mitra) ═══ -->
         <div :class="statCardsGridClass" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
             <!-- 1. Pelanggan Aktif -->
-            <div v-if="isDashModuleActive('customers')" v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-                <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500"></div>
+            <div v-if="isDashModuleActive('customers')" v-can="'dashboard_card_stats'" class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+                <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-blue-500 to-indigo-600"></div>
                 <div class="flex items-start justify-between">
                     <div class="min-w-0">
                         <div class="flex items-center gap-2 mb-1">
@@ -557,7 +612,7 @@
                             </div>
                             <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Pelanggan Aktif</p>
                         </div>
-                        <p class="text-2xl font-black text-slate-900 dark:text-white mt-2 tabular-nums">{{ customerStats?.total_active || 0 }}</p>
+                        <p class="text-2xl font-black font-mono text-slate-900 dark:text-white mt-2 tabular-nums">{{ customerStats?.total_active || 0 }}</p>
                         <p class="text-[11px] text-slate-500 mt-1 truncate">Total {{ customerStats?.total_all || 0 }} terdaftar</p>
                     </div>
                     <span class="inline-flex items-center text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/60 dark:border-emerald-500/20 px-2 py-0.5 rounded-lg shrink-0">
@@ -581,7 +636,7 @@
                             </div>
                             <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Jatuh Tempo</p>
                         </div>
-                        <p class="text-2xl font-black text-amber-600 dark:text-amber-400 mt-2 tabular-nums">{{ customerStats?.total_overdue ?? (billingStats?.overdue_customers || 0) }}</p>
+                        <p class="text-2xl font-black font-mono text-amber-600 dark:text-amber-400 mt-2 tabular-nums">{{ customerStats?.total_overdue ?? (billingStats?.overdue_customers || 0) }}</p>
                         <p class="text-[11px] text-slate-500 mt-1 truncate">{{ customerStats?.total_overdue_invoices ?? (billingStats?.overdue_invoices || 0) }} Tagihan</p>
                     </div>
                     <span class="inline-flex items-center text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/15 border border-amber-200/60 dark:border-amber-500/20 px-2 py-0.5 rounded-lg shrink-0">
@@ -605,7 +660,7 @@
                             </div>
                             <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Stop Permanen</p>
                         </div>
-                        <p class="text-2xl font-black text-rose-600 dark:text-rose-400 mt-2 tabular-nums">{{ customerStats?.total_terminated || 0 }}</p>
+                        <p class="text-2xl font-black font-mono text-rose-600 dark:text-rose-400 mt-2 tabular-nums">{{ customerStats?.total_terminated || 0 }}</p>
                         <p class="text-[11px] text-slate-500 mt-1 truncate">Berhenti / Cabut</p>
                     </div>
                     <span class="inline-flex items-center text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/15 border border-rose-200/60 dark:border-rose-500/20 px-2 py-0.5 rounded-lg shrink-0">
@@ -629,7 +684,7 @@
                             </div>
                             <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Antrean PSB</p>
                         </div>
-                        <p class="text-2xl font-black text-slate-900 dark:text-white mt-2 tabular-nums">
+                        <p class="text-2xl font-black font-mono text-slate-900 dark:text-white mt-2 tabular-nums">
                             {{ (customerStats?.total_booking || 0) + (isDashFeatureActive('psb_survey_required') ? (customerStats?.total_survey || 0) : 0) + (customerStats?.total_installing || 0) + (customerStats?.total_activation || 0) }}
                         </p>
                         <p class="text-[11px] text-slate-500 mt-1 truncate">
@@ -662,7 +717,7 @@
                             </div>
                             <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Tiket Gangguan</p>
                         </div>
-                        <p class="text-2xl font-black text-slate-900 dark:text-white mt-2 tabular-nums">
+                        <p class="text-2xl font-black font-mono text-slate-900 dark:text-white mt-2 tabular-nums">
                             {{ (ticketStats?.open || 0) + (ticketStats?.in_progress || 0) }}
                         </p>
                         <p class="text-[11px] text-slate-500 mt-1 truncate">
@@ -690,7 +745,7 @@
                             </div>
                             <p class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Infrastruktur ODP</p>
                         </div>
-                        <p class="text-2xl font-black text-slate-900 dark:text-white mt-2 tabular-nums">{{ infraStats?.odp_total || 0 }}</p>
+                        <p class="text-2xl font-black font-mono text-slate-900 dark:text-white mt-2 tabular-nums">{{ infraStats?.odp_total || 0 }}</p>
                         <p class="text-[11px] text-slate-500 mt-1 truncate">
                             {{ infraStats?.odp_active || 0 }} ODP · {{ infraStats?.ont_total || 0 }} ONT
                         </p>

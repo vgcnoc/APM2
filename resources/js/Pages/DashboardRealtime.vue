@@ -142,144 +142,158 @@
             </div>
         </div>
 
-        <!-- ═══ 2. COMPREHENSIVE FILTER & LIVE CONTROL BAR ═══ -->
-        <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800 p-4 md:p-5 mb-5 transition-all">
-            <!-- Top Row: Title, Area Context & Auto Refresh Controller -->
-            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800/80">
-                <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-500/30 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
-                        </svg>
-                    </div>
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <h2 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white tracking-tight">Live Realtime Operations Center</h2>
-                            <span
-                                v-if="activeAreaId !== 'all'"
-                                class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/30"
-                            >
-                                <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
-                                <span>{{ currentAreaName }}</span>
-                            </span>
-                            <span
-                                v-else
-                                class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30"
-                            >
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                <span>Seluruh Wilayah (Nasional)</span>
-                            </span>
+        <!-- ═══ 2. MODERN NOC OPERATIONS COMMAND DECK & FILTER BAR ═══ -->
+        <div class="rounded-2xl overflow-hidden shadow-md border border-slate-200/80 dark:border-slate-800 mb-5 bg-white dark:bg-slate-900 transition-all">
+            <!-- Dark NOC Command Header Strip -->
+            <div class="relative bg-slate-950 bg-gradient-to-r from-slate-900 via-[#170f38] to-indigo-950 text-white p-4 md:p-5 border-b border-violet-500/20 overflow-hidden">
+                <div class="pointer-events-none absolute inset-0 opacity-20" style="background-image: radial-gradient(circle at 14% 20%, rgba(16, 185, 129, 0.35), transparent 36%), radial-gradient(circle at 88% 15%, rgba(139, 92, 246, 0.45), transparent 40%), linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px); background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;"></div>
+                <div class="relative flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                    <!-- Left: NOC Identity & Live Telemetry Pills -->
+                    <div class="flex items-start sm:items-center gap-3.5 min-w-0">
+                        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500/25 to-violet-500/25 border border-emerald-400/35 text-emerald-300 flex items-center justify-center shrink-0 shadow-lg shadow-emerald-950/40">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                            </svg>
                         </div>
-                        <p class="text-xs text-slate-400 mt-0.5 truncate">
-                            Monitoring terintegrasi: Trafik Internet, PPPoE/Hotspot UP-DOWN, Transaksi Saldo, &amp; Penjualan Voucher.
-                        </p>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-[0.14em] bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+                                    LIVE NOC
+                                </span>
+                                <h2 class="text-sm sm:text-base font-black text-white tracking-tight">Live Realtime Operations Center</h2>
+                                <span
+                                    v-if="activeAreaId !== 'all'"
+                                    class="inline-flex items-center gap-1.5 text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-violet-500/20 text-violet-200 border border-violet-400/30"
+                                >
+                                    <span class="w-1.5 h-1.5 rounded-full bg-violet-300 animate-pulse"></span>
+                                    <span>{{ currentAreaName }}</span>
+                                </span>
+                                <span
+                                    v-else
+                                    class="inline-flex items-center gap-1.5 text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-200 border border-sky-400/30"
+                                >
+                                    <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+                                    <span>Seluruh Wilayah (Nasional)</span>
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-3 flex-wrap text-[11px] text-slate-300 mt-1">
+                                <span>Monitoring terintegrasi Trafik Internet, PPPoE/Hotspot UP-DOWN, Saldo, &amp; Voucher</span>
+                                <span class="hidden md:inline-flex items-center gap-1.5 font-mono text-[10.5px] px-2 py-0.5 rounded-md bg-white/10 border border-white/10 text-slate-200">
+                                    NAS: <strong class="text-emerald-300">{{ Math.max(0, (availableNas?.length || 0) - (nasOfflineList?.length || 0)) }}/{{ availableNas?.length || 0 }} UP</strong>
+                                </span>
+                                <span class="hidden md:inline-flex items-center gap-1.5 font-mono text-[10.5px] px-2 py-0.5 rounded-md bg-white/10 border border-white/10 text-slate-200">
+                                    Throughput: <strong class="text-cyan-300">{{ metric(trafficStats.total_mbps) }} Mbps</strong>
+                                </span>
+                            </div>
+                        </div>
                     </div>
-                </div>
 
-                <!-- Right: Auto-Refresh Controls with Timer Circle & Refresh Button -->
-                <div class="flex items-center gap-2 shrink-0 flex-wrap">
-                    <!-- Interval Selector -->
-                    <div class="inline-flex items-center gap-0.5 bg-slate-100/90 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700 text-xs">
-                        <span class="text-[11px] font-bold text-slate-400 px-2 flex items-center gap-1.5">
-                            <span class="w-1.5 h-1.5 rounded-full" :class="pollInterval > 0 ? 'bg-emerald-500 animate-ping' : 'bg-slate-400'"></span>
-                            Auto:
-                        </span>
-                        <button
-                            v-for="opt in refreshOptions"
-                            :key="opt.value"
-                            @click="setPollInterval(opt.value)"
-                            type="button"
-                            class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all cursor-pointer"
-                            :class="pollInterval === opt.value
-                                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                                : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'"
+                    <!-- Right: Auto-Refresh Controls, NOC Alarm & Refresh -->
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                        <!-- Interval Selector -->
+                        <div class="inline-flex items-center gap-0.5 bg-white/10 backdrop-blur-sm p-1 rounded-xl border border-white/15 text-xs">
+                            <span class="text-[11px] font-bold text-slate-300 px-2 flex items-center gap-1.5">
+                                <span class="w-1.5 h-1.5 rounded-full" :class="pollInterval > 0 ? 'bg-emerald-400 animate-ping' : 'bg-slate-400'"></span>
+                                Auto:
+                            </span>
+                            <button
+                                v-for="opt in refreshOptions"
+                                :key="opt.value"
+                                @click="setPollInterval(opt.value)"
+                                type="button"
+                                class="px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all cursor-pointer"
+                                :class="pollInterval === opt.value
+                                    ? 'bg-violet-600 text-white shadow-sm'
+                                    : 'text-slate-300 hover:text-white hover:bg-white/10'"
+                            >
+                                {{ opt.label }}
+                            </button>
+                        </div>
+
+                        <!-- Countdown Counter -->
+                        <div
+                            v-if="pollInterval > 0"
+                            class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/15 text-cyan-300 text-xs font-mono font-bold tabular-nums"
+                            title="Waktu mundur refresh berikutnya"
                         >
-                            {{ opt.label }}
+                            <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                            <span>{{ countdown }}s</span>
+                        </div>
+
+                        <!-- Live NOC Status Pill (Klik untuk Pusat Alarm & Insiden) -->
+                        <button
+                            @click="openOutageModal"
+                            type="button"
+                            :class="stats.smart_outage?.detected
+                                ? 'bg-rose-600 text-white border-rose-400/50 shadow-sm shadow-rose-950/50'
+                                : ((nasOfflineList.length > 0 || recentSingleDowns.length > 0)
+                                    ? 'bg-amber-500/20 text-amber-200 border-amber-400/40'
+                                    : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40')"
+                            class="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90"
+                            title="Buka Pusat Peringatan & Insiden NOC"
+                        >
+                            <span
+                                class="w-2 h-2 rounded-full"
+                                :class="stats.smart_outage?.detected ? 'bg-white animate-ping' : ((nasOfflineList.length > 0 || recentSingleDowns.length > 0) ? 'bg-amber-400 animate-ping' : 'bg-emerald-400')"
+                            ></span>
+                            <span v-if="stats.smart_outage?.detected">{{ stats.smart_outage.clusters?.length || 1 }} Gangguan</span>
+                            <span v-else-if="recentSingleDowns.length > 0">{{ recentSingleDowns.length }} Baru Putus</span>
+                            <span v-else-if="nasOfflineList.length > 0">{{ nasOfflineList.length }} NAS Offline</span>
+                            <span v-else>NOC Aman</span>
+                        </button>
+
+                        <!-- Quick Alarm Sound Toggle Button -->
+                        <button
+                            @click="toggleAlarmSound"
+                            type="button"
+                            :class="isAlarmSoundEnabled ? 'bg-rose-500/25 text-rose-200 border-rose-400/40' : 'bg-white/10 text-slate-300 border-white/15'"
+                            class="p-2 rounded-xl border transition flex items-center justify-center cursor-pointer active:scale-95"
+                            :title="isAlarmSoundEnabled ? 'Alarm Suara Gangguan: AKTIF (Klik untuk Bisu)' : 'Alarm Suara Gangguan: BISU (Klik untuk Nyalakan)'"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+                        </button>
+
+                        <!-- Tombol Tes Sirine Langsung di Toolbar -->
+                        <button
+                            @click="testAlarmSound"
+                            type="button"
+                            class="px-2.5 py-1.5 rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-slate-100 text-xs font-bold transition inline-flex items-center gap-1 cursor-pointer active:scale-95"
+                            title="Uji coba bunyi alarm sirine NOC di browser sekarang"
+                        >
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
+                            <span class="hidden xl:inline">Tes</span>
+                        </button>
+
+                        <!-- Toggle Notifikasi Desktop Windows/Browser -->
+                        <button
+                            @click="toggleDesktopNotif"
+                            type="button"
+                            :class="isDesktopNotifEnabled ? 'bg-cyan-500/25 text-cyan-200 border-cyan-400/40' : 'bg-white/10 text-slate-300 border-white/15'"
+                            class="p-2 rounded-xl border transition flex items-center justify-center cursor-pointer active:scale-95"
+                            :title="isDesktopNotifEnabled ? 'Notifikasi Desktop: AKTIF (muncul meski tab diminimize)' : 'Aktifkan Notifikasi Desktop agar tetap muncul saat buka aplikasi lain'"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                        </button>
+
+                        <!-- Manual Refresh Button -->
+                        <button
+                            @click="triggerManualRefresh"
+                            :disabled="isRefreshing"
+                            type="button"
+                            class="px-3.5 py-1.5 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5 active:scale-95 shadow-md shadow-violet-950/50 disabled:opacity-70 cursor-pointer border border-violet-400/30"
+                        >
+                            <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': isRefreshing }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                            </svg>
+                            <span>{{ isRefreshing ? 'Memuat...' : 'Refresh' }}</span>
                         </button>
                     </div>
-
-                    <!-- Countdown Counter -->
-                    <div
-                        v-if="pollInterval > 0"
-                        class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50/80 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 text-xs font-mono font-bold tabular-nums"
-                        title="Waktu mundur refresh berikutnya"
-                    >
-                        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
-                        <span>{{ countdown }}s</span>
-                    </div>
-
-                    <!-- Live NOC Status Pill (Klik untuk Pusat Alarm & Insiden) -->
-                    <button
-                        @click="openOutageModal"
-                        type="button"
-                        :class="stats.smart_outage?.detected
-                            ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                            : ((nasOfflineList.length > 0 || recentSingleDowns.length > 0)
-                                ? 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30')"
-                        class="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90"
-                        title="Buka Pusat Peringatan & Insiden NOC"
-                    >
-                        <span
-                            class="w-2 h-2 rounded-full"
-                            :class="stats.smart_outage?.detected ? 'bg-white animate-ping' : ((nasOfflineList.length > 0 || recentSingleDowns.length > 0) ? 'bg-amber-500 animate-ping' : 'bg-emerald-500')"
-                        ></span>
-                        <span v-if="stats.smart_outage?.detected">{{ stats.smart_outage.clusters?.length || 1 }} Gangguan</span>
-                        <span v-else-if="recentSingleDowns.length > 0">{{ recentSingleDowns.length }} Baru Putus</span>
-                        <span v-else-if="nasOfflineList.length > 0">{{ nasOfflineList.length }} NAS Offline</span>
-                        <span v-else>NOC Aman</span>
-                    </button>
-
-                    <!-- Quick Alarm Sound Toggle Button -->
-                    <button
-                        @click="toggleAlarmSound"
-                        type="button"
-                        :class="isAlarmSoundEnabled ? 'bg-rose-50 text-rose-600 border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' : 'bg-slate-100 text-slate-400 border-slate-200 dark:bg-slate-800 dark:text-slate-500 dark:border-slate-700'"
-                        class="p-2 rounded-xl border transition flex items-center justify-center cursor-pointer active:scale-95"
-                        :title="isAlarmSoundEnabled ? 'Alarm Suara Gangguan: AKTIF (Klik untuk Bisu)' : 'Alarm Suara Gangguan: BISU (Klik untuk Nyalakan)'"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-                    </button>
-
-                    <!-- Tombol Tes Sirine Langsung di Toolbar -->
-                    <button
-                        @click="testAlarmSound"
-                        type="button"
-                        class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition inline-flex items-center gap-1 cursor-pointer active:scale-95"
-                        title="Uji coba bunyi alarm sirine NOC di browser sekarang"
-                    >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/></svg>
-                        <span class="hidden xl:inline">Tes</span>
-                    </button>
-
-                    <!-- Toggle Notifikasi Desktop Windows/Browser -->
-                    <button
-                        @click="toggleDesktopNotif"
-                        type="button"
-                        :class="isDesktopNotifEnabled ? 'bg-indigo-50 text-indigo-600 border-indigo-200/80 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30' : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'"
-                        class="p-2 rounded-xl border transition flex items-center justify-center cursor-pointer active:scale-95"
-                        :title="isDesktopNotifEnabled ? 'Notifikasi Desktop: AKTIF (muncul meski tab diminimize)' : 'Aktifkan Notifikasi Desktop agar tetap muncul saat buka aplikasi lain'"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-                    </button>
-
-                    <!-- Manual Refresh Button -->
-                    <button
-                        @click="triggerManualRefresh"
-                        :disabled="isRefreshing"
-                        type="button"
-                        class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5 active:scale-95 shadow-xs disabled:opacity-70 cursor-pointer"
-                    >
-                        <svg class="w-3.5 h-3.5" :class="{ 'animate-spin': isRefreshing }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-                        </svg>
-                        <span>{{ isRefreshing ? 'Memuat...' : 'Refresh' }}</span>
-                    </button>
                 </div>
             </div>
 
             <!-- Bottom Row: Filter Controls (Area, NAS, Layanan, Status, Periode, Live Search) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 pt-4">
+            <div class="p-4 md:px-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
                 <!-- 1. Filter Area -->
                 <div>
                     <label class="block text-[10.5px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 mb-1.5">Wilayah / Area</label>
@@ -442,11 +456,11 @@
                             </div>
                         </div>
 
-                        <div class="text-right shrink-0 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700">
-                            <span class="text-sm font-mono font-black text-slate-900 dark:text-white tabular-nums">
+                        <div class="text-right shrink-0 px-3.5 py-2 rounded-xl bg-slate-950 border border-emerald-500/30 shadow-inner">
+                            <span class="text-sm font-mono font-black text-emerald-400 tabular-nums">
                                 {{ metric(trafficStats.total_mbps) }} <span class="text-[10px] text-slate-400 font-sans font-bold">Mbps</span>
                             </span>
-                            <p class="text-[10px] text-slate-400 font-medium">Total Throughput</p>
+                            <p class="text-[9.5px] text-slate-400 font-bold uppercase tracking-wider">Total Throughput</p>
                         </div>
                     </div>
 
@@ -495,18 +509,18 @@
                         </div>
                     </div>
 
-                    <!-- Dynamic Live SVG Area Chart -->
-                    <div class="relative bg-slate-50 dark:bg-slate-800/40 rounded-xl p-3 border border-slate-100 dark:border-slate-800">
+                    <!-- Dynamic Live SVG Area Chart (Dark NOC Oscilloscope Style) -->
+                    <div class="relative bg-slate-950 rounded-2xl p-3.5 border border-slate-800 shadow-inner overflow-hidden">
                         <div class="flex items-center justify-between text-[11px] font-bold text-slate-400 mb-2">
                             <div class="flex items-center gap-3">
-                                <span class="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                                    <span class="w-2.5 h-1 rounded-full bg-emerald-500"></span> Rx (Download)
+                                <span class="flex items-center gap-1.5 text-emerald-400">
+                                    <span class="w-2.5 h-1 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span> Rx (Download)
                                 </span>
-                                <span class="flex items-center gap-1 text-sky-600 dark:text-sky-400">
-                                    <span class="w-2.5 h-1 rounded-full bg-sky-500"></span> Tx (Upload)
+                                <span class="flex items-center gap-1.5 text-sky-400">
+                                    <span class="w-2.5 h-1 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span> Tx (Upload)
                                 </span>
                             </div>
-                            <span>{{ trafficHistory.length }} sampel terukur terakhir</span>
+                            <span class="font-mono text-[10px] text-slate-400">{{ trafficHistory.length }} sampel terukur terakhir</span>
                         </div>
 
                         <!-- SVG Curve -->
@@ -514,38 +528,38 @@
                             <svg class="w-full h-full overflow-visible" viewBox="0 0 500 100" preserveAspectRatio="none">
                                 <defs>
                                     <linearGradient id="rxGrad" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stop-color="#10b981" stop-opacity="0.35" />
-                                        <stop offset="100%" stop-color="#10b981" stop-opacity="0.0" />
+                                        <stop offset="0%" stop-color="#34d399" stop-opacity="0.45" />
+                                        <stop offset="100%" stop-color="#10b981" stop-opacity="0.02" />
                                     </linearGradient>
                                     <linearGradient id="txGrad" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stop-color="#0284c7" stop-opacity="0.25" />
-                                        <stop offset="100%" stop-color="#0284c7" stop-opacity="0.0" />
+                                        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32" />
+                                        <stop offset="100%" stop-color="#0284c7" stop-opacity="0.02" />
                                     </linearGradient>
                                 </defs>
 
                                 <!-- Grid Lines -->
-                                <line x1="0" y1="25" x2="500" y2="25" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-dasharray="3,3" />
-                                <line x1="0" y1="50" x2="500" y2="50" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-dasharray="3,3" />
-                                <line x1="0" y1="75" x2="500" y2="75" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-dasharray="3,3" />
+                                <line x1="0" y1="25" x2="500" y2="25" stroke="rgba(148,163,184,0.16)" stroke-dasharray="3,3" />
+                                <line x1="0" y1="50" x2="500" y2="50" stroke="rgba(148,163,184,0.16)" stroke-dasharray="3,3" />
+                                <line x1="0" y1="75" x2="500" y2="75" stroke="rgba(148,163,184,0.16)" stroke-dasharray="3,3" />
 
                                 <!-- RX Area & Line -->
                                 <polygon :points="rxAreaPoints" fill="url(#rxGrad)" />
-                                <polyline :points="rxLinePoints" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                                <polyline :points="rxLinePoints" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
 
                                 <!-- TX Area & Line -->
                                 <polygon :points="txAreaPoints" fill="url(#txGrad)" />
-                                <polyline :points="txLinePoints" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                <polyline :points="txLinePoints" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
 
                                 <!-- Current Point Indicator -->
-                                <circle :cx="latestX" :cy="latestRxY" r="4" fill="#10b981" stroke="#ffffff" stroke-width="2" class="animate-pulse" />
+                                <circle :cx="latestX" :cy="latestRxY" r="4.5" fill="#34d399" stroke="#020617" stroke-width="2" class="animate-pulse" />
                             </svg>
                         </div>
-                        <div v-else class="h-28 flex items-center justify-center text-center text-xs text-slate-500">
+                        <div v-else class="h-28 flex items-center justify-center text-center text-xs text-slate-400">
                             Belum ada sampel trafik. Periksa koneksi VPN/API router dan pembaruan accounting RADIUS.
                         </div>
 
                         <!-- Time Axis Labels -->
-                        <div class="flex items-center justify-between text-[9px] font-mono text-slate-400 mt-1">
+                        <div class="flex items-center justify-between text-[9px] font-mono text-slate-400 mt-1.5">
                             <span v-for="(item, idx) in trafficHistory" :key="idx" :class="{ 'hidden sm:inline': idx % 2 !== 0 }">
                                 {{ item.time }}
                             </span>
