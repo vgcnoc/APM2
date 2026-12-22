@@ -23,6 +23,13 @@ class WarmRouterCache extends Command
         }
 
         try {
+            // Rekam bucket RRD MRTG multi-mitra setiap menit menggunakan cache probe NAS yang baru dipanaskan
+            app(RouterTrafficService::class)->getMitraConnectionsSnapshot(false);
+        } catch (Throwable $e) {
+            $this->warn('Mitra MRTG RRD warm failed: ' . $e->getMessage());
+        }
+
+        try {
             app(CustomerController::class)->warmLiveConnectionSessionsCache();
         } catch (Throwable $e) {
             $this->warn('Live connections warm failed: ' . $e->getMessage());

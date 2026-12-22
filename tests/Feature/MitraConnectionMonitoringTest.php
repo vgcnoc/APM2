@@ -299,7 +299,16 @@ class MitraConnectionMonitoringTest extends TestCase
                         ]]];
                     }
                     if ($path === '/interface/print') {
-                        return ['rows' => [['name' => 'ether1-WAN', 'running' => 'true', 'type' => 'ether']]];
+                        return ['rows' => [[
+                            'name' => 'ether1-WAN',
+                            'running' => 'true',
+                            'disabled' => 'false',
+                            'type' => 'ether',
+                            'rx-byte' => '2147483648',
+                            'tx-byte' => '1073741824',
+                            'mtu' => '1500',
+                            'link-downs' => '0',
+                        ]]];
                     }
                     if ($path === '/interface/list/member/print') {
                         return ['rows' => [['interface' => 'ether1-WAN']]];
@@ -338,7 +347,6 @@ class MitraConnectionMonitoringTest extends TestCase
 
     public function test_holding_super_admin_receives_multi_mitra_telemetry_and_history(): void
     {
-        $this->withoutExceptionHandling();
         $pageRes = $this->actingAs($this->holdingAdmin)
             ->withoutMiddleware([
                 \App\Http\Middleware\CheckPermission::class,
@@ -399,5 +407,28 @@ class MitraConnectionMonitoringTest extends TestCase
         $this->assertGreaterThanOrEqual(2, count($payload['incidents']));
         $this->assertSame('critical', $payload['incidents'][0]['severity']);
         $this->assertSame($this->mitraOffline->id, $payload['incidents'][0]['company_id']);
+
+        // Verify MRTG RRD multi-timeframe buckets & 95th percentile stats
+        $this->assertArrayHasKey('mrtg', $payload['summary']);
+        $this->assertArrayHasKey('24h', $payload['summary']['mrtg']);
+        $this->assertArrayHasKey('7d', $payload['summary']['mrtg']);
+        $this->assertArrayHasKey('30d', $payload['summary']['mrtg']);
+        $this->assertEquals(45.2, $payload['summary']['mrtg']['24h']['stats']['rx']['p95']);
+        $this->assertEquals(45.2, $dania['routers'][0]['mrtg']['24h']['stats']['rx']['max']);
+
+        // Verify on-demand MRTG Port/Interface scanner endpoint
+        $nasId = $dania['routers'][0]['nas_id'];
+        $this->actingAs($this->mitraAdmin)
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->getJson("/mitra-monitoring/nas/{$nasId}/interfaces")
+            ->assertStatus(403);
+
+        $ifRes = $this->actingAs($this->holdingAdmin)
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->getJson("/mitra-monitoring/nas/{$nasId}/interfaces");
+        $ifRes->assertStatus(200);
+        $this->assertTrue($ifRes->json('online'));
+        $this->assertSame('ether1-WAN', $ifRes->json('interfaces.0.name'));
+        $this->assertEquals(45.2, $ifRes->json('interfaces.0.rx_mbps'));
     }
 }

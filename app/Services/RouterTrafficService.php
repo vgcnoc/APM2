@@ -336,6 +336,14 @@ class RouterTrafficService
                     $cMeasuredCount++;
                     $cSources[] = $nasSource;
                 }
+                $nasMrtg = $this->recordMrtgBuckets(
+                    "nas:{$nas->id}",
+                    $nasRx !== null && $nasTx !== null,
+                    (float) ($nasRx ?? 0.0),
+                    (float) ($nasTx ?? 0.0),
+                    false,
+                    $now
+                );
 
                 $usage = $this->observedDailyUsage($nas);
                 $cDownloadBytes += $usage['download_bytes'];
@@ -382,6 +390,7 @@ class RouterTrafficService
                     'local_backup_enabled' => (bool) ($routerModel?->local_backup_enabled ?? false),
                     'local_backup_mode' => $routerModel?->local_backup_mode ?? 'radius',
                     'local_backup_last_error' => $routerModel?->local_backup_last_error,
+                    'mrtg' => $nasMrtg,
                 ];
             }
 
@@ -395,8 +404,8 @@ class RouterTrafficService
                 Cache::put($cPeakKey, $cPeak, $now->copy()->endOfDay());
             }
 
-            $cHistoryKey = "traffic:v3:mitra_history:{$today}:{$cid}";
-            $cHistory = $this->appendTrafficSample($cHistoryKey, $cAvailable, $cRx, $cTx, !$cComplete, $now);
+            $cMrtg = $this->recordMrtgBuckets("mitra:{$cid}", $cAvailable, $cRx, $cTx, !$cComplete, $now);
+            $cHistory = $cMrtg['live']['series'];
 
             $cCustTotal = (int) ($customerAgg[$cid]['total'] ?? 0);
             $cCustActive = (int) ($customerAgg[$cid]['active'] ?? 0);
@@ -504,6 +513,7 @@ class RouterTrafficService
                 'data_available' => $cAvailable,
                 'local_backup_active' => $cLocalBackupActive,
                 'history' => $cHistory,
+                'mrtg' => $cMrtg,
                 'routers' => $routerDetails,
             ];
         }
@@ -518,15 +528,15 @@ class RouterTrafficService
             $globalPeak = max((float) ($globalPeak ?? 0), $globalTotalMbps);
             Cache::put($globalPeakKey, $globalPeak, $now->copy()->endOfDay());
         }
-        $globalHistoryKey = "traffic:v3:mitra_global_history:{$today}";
-        $globalHistory = $this->appendTrafficSample(
-            $globalHistoryKey,
+        $globalMrtg = $this->recordMrtgBuckets(
+            'global',
             $globalMeasured,
             $globalRx,
             $globalTx,
             $globalNasOffline > 0,
             $now
         );
+        $globalHistory = $globalMrtg['live']['series'];
 
         return [
             'summary' => [
@@ -554,6 +564,7 @@ class RouterTrafficService
                 'total_gb_today' => $globalObservedDaily ? round(($globalDownloadBytes + $globalUploadBytes) / 1073741824, 3) : null,
                 'data_available' => $globalMeasured,
                 'history' => $globalHistory,
+                'mrtg' => $globalMrtg,
             ],
             'mitra' => $mitraItems,
             'incidents' => $incidents,
@@ -563,25 +574,380 @@ class RouterTrafficService
     }
 
     /**
-     * Rekam titik history trafik terukur dengan jeda minimal 10 detik tanpa titik sintetis nol.
+     * Rekam titik history trafik terukur dengan jeda minimal 4 detik tanpa titik sintetis nol.
      */
-    protected function appendTrafficSample(string $cacheKey, bool $available, float $rx, float $tx, bool $partial, Carbon $now): array
+    protected function appendTrafficSample(string $cacheKey, bool $available, float $rx, float $tx, bool $partial, Carbon $now, int $limit = 30, int $minGapSec = 4): array
     {
         $history = Cache::get($cacheKey, []);
         $last = end($history);
-        if ($available && (!$last || $now->timestamp - (int) ($last['timestamp'] ?? 0) >= 10)) {
+        if ($available && (!$last || $now->timestamp - (int) ($last['timestamp'] ?? 0) >= $minGapSec)) {
             $history[] = [
                 'time' => $now->format('H:i:s'),
                 'timestamp' => $now->timestamp,
                 'rx' => round($rx, 2),
                 'tx' => round($tx, 2),
+                'rx_max' => round($rx, 2),
+                'tx_max' => round($tx, 2),
+                'rx_min' => round($rx, 2),
+                'tx_min' => round($tx, 2),
                 'partial' => $partial,
             ];
-            $history = array_slice($history, -20);
+            $history = array_slice($history, -$limit);
             Cache::put($cacheKey, $history, $now->copy()->endOfDay());
         }
 
         return $history;
+    }
+
+    /**
+     * Simpan & agregasi RRD multi-timeframe bergaya MRTG (Live, 24 Jam 5m, 7 Hari 1j, 30 Hari 1h)
+     * plus statistik Current / Average / Max / Min / 95th Percentile per target.
+     */
+    public function recordMrtgBuckets(string $scopeKey, bool $available, float $rx, float $tx, bool $partial, Carbon $now): array
+    {
+        $rxVal = round($rx, 2);
+        $txVal = round($tx, 2);
+
+        // 1. Live window (30 samples, >= 4s step)
+        $liveKey = "traffic:v4:mrtg:{$scopeKey}:live:{$now->toDateString()}";
+        $liveSeries = $this->appendTrafficSample($liveKey, $available, $rxVal, $txVal, $partial, $now, 30, 4);
+
+        // 2. 24h (5-minute RRD buckets, max 288 points)
+        $slot5m = sprintf('%02d:%02d', $now->hour, intdiv($now->minute, 5) * 5);
+        $bucket5m = $now->format('Y-m-d') . ' ' . $slot5m;
+        $series24h = $this->upsertMrtgBucket("traffic:v4:mrtg:{$scopeKey}:24h", $bucket5m, $slot5m, $now->timestamp, 288, $available, $rxVal, $txVal, $partial);
+
+        // 3. 7d (1-hour RRD buckets, max 168 points)
+        $bucket1h = $now->format('Y-m-d H:00');
+        $label1h = $now->format('d/m H:00');
+        $series7d = $this->upsertMrtgBucket("traffic:v4:mrtg:{$scopeKey}:7d", $bucket1h, $label1h, $now->timestamp, 168, $available, $rxVal, $txVal, $partial);
+
+        // 4. 30d (daily RRD buckets, max 30 points)
+        $bucket1d = $now->format('Y-m-d');
+        $label1d = $now->format('d M');
+        $series30d = $this->upsertMrtgBucket("traffic:v4:mrtg:{$scopeKey}:30d", $bucket1d, $label1d, $now->timestamp, 30, $available, $rxVal, $txVal, $partial);
+
+        return [
+            'live' => [
+                'series' => $liveSeries,
+                'stats' => $this->computeMrtgStats($liveSeries, $available ? $rxVal : null, $available ? $txVal : null),
+            ],
+            '24h' => [
+                'series' => $series24h,
+                'stats' => $this->computeMrtgStats($series24h, $available ? $rxVal : null, $available ? $txVal : null),
+            ],
+            '7d' => [
+                'series' => $series7d,
+                'stats' => $this->computeMrtgStats($series7d, $available ? $rxVal : null, $available ? $txVal : null),
+            ],
+            '30d' => [
+                'series' => $series30d,
+                'stats' => $this->computeMrtgStats($series30d, $available ? $rxVal : null, $available ? $txVal : null),
+            ],
+        ];
+    }
+
+    /**
+     * Perbarui atau buat bucket agregasi MRTG (Avg, Max, Min) secara persisten.
+     */
+    protected function upsertMrtgBucket(
+        string $cacheKey,
+        string $bucketId,
+        string $label,
+        int $timestamp,
+        int $maxSlots,
+        bool $available,
+        float $rx,
+        float $tx,
+        bool $partial
+    ): array {
+        $buckets = Cache::get($cacheKey, []);
+        if (!is_array($buckets)) {
+            $buckets = [];
+        }
+
+        if ($available) {
+            $foundIdx = null;
+            $count = count($buckets);
+            if ($count > 0 && ($buckets[$count - 1]['bucket'] ?? null) === $bucketId) {
+                $foundIdx = $count - 1;
+            }
+
+            if ($foundIdx !== null) {
+                $b = $buckets[$foundIdx];
+                // Throttle sub-sample accumulation to >= 10s so rapid page clicks don't over-weight one second
+                if ($timestamp - (int) ($b['last_ts'] ?? 0) >= 10) {
+                    $n = (int) ($b['cnt'] ?? 1) + 1;
+                    $rxSum = (float) ($b['rx_sum'] ?? $b['rx']) + $rx;
+                    $txSum = (float) ($b['tx_sum'] ?? $b['tx']) + $tx;
+                    $b['cnt'] = $n;
+                    $b['rx_sum'] = round($rxSum, 3);
+                    $b['tx_sum'] = round($txSum, 3);
+                    $b['rx'] = round($rxSum / $n, 2);
+                    $b['tx'] = round($txSum / $n, 2);
+                    $b['rx_max'] = round(max((float) ($b['rx_max'] ?? $b['rx']), $rx), 2);
+                    $b['tx_max'] = round(max((float) ($b['tx_max'] ?? $b['tx']), $tx), 2);
+                    $b['rx_min'] = round(min((float) ($b['rx_min'] ?? $b['rx']), $rx), 2);
+                    $b['tx_min'] = round(min((float) ($b['tx_min'] ?? $b['tx']), $tx), 2);
+                    $b['last_ts'] = $timestamp;
+                    $b['timestamp'] = $timestamp;
+                    $b['partial'] = !empty($b['partial']) || $partial;
+                    $buckets[$foundIdx] = $b;
+                    Cache::forever($cacheKey, $buckets);
+                }
+            } else {
+                $buckets[] = [
+                    'bucket' => $bucketId,
+                    'time' => $label,
+                    'timestamp' => $timestamp,
+                    'last_ts' => $timestamp,
+                    'cnt' => 1,
+                    'rx_sum' => $rx,
+                    'tx_sum' => $tx,
+                    'rx' => $rx,
+                    'tx' => $tx,
+                    'rx_max' => $rx,
+                    'tx_max' => $tx,
+                    'rx_min' => $rx,
+                    'tx_min' => $tx,
+                    'partial' => $partial,
+                ];
+                $buckets = array_slice($buckets, -$maxSlots);
+                Cache::forever($cacheKey, $buckets);
+            }
+        }
+
+        return array_map(fn ($b) => [
+            'time' => $b['time'] ?? '-',
+            'timestamp' => (int) ($b['timestamp'] ?? 0),
+            'rx' => (float) ($b['rx'] ?? 0),
+            'tx' => (float) ($b['tx'] ?? 0),
+            'rx_max' => (float) ($b['rx_max'] ?? $b['rx'] ?? 0),
+            'tx_max' => (float) ($b['tx_max'] ?? $b['tx'] ?? 0),
+            'rx_min' => (float) ($b['rx_min'] ?? $b['rx'] ?? 0),
+            'tx_min' => (float) ($b['tx_min'] ?? $b['tx'] ?? 0),
+            'partial' => !empty($b['partial']),
+        ], $buckets);
+    }
+
+    /**
+     * Hitung metrik MRTG lengkap: Current, Average, Max (Peak), Min, dan 95th Percentile (Rx, Tx, Total).
+     */
+    protected function computeMrtgStats(array $series, ?float $curRx, ?float $curTx): array
+    {
+        if (empty($series)) {
+            $curTot = ($curRx !== null && $curTx !== null) ? round($curRx + $curTx, 2) : null;
+            return [
+                'rx' => ['cur' => $curRx, 'avg' => $curRx, 'max' => $curRx, 'min' => $curRx, 'p95' => $curRx, 'peak_time' => null],
+                'tx' => ['cur' => $curTx, 'avg' => $curTx, 'max' => $curTx, 'min' => $curTx, 'p95' => $curTx, 'peak_time' => null],
+                'total' => ['cur' => $curTot, 'avg' => $curTot, 'max' => $curTot, 'min' => $curTot, 'p95' => $curTot],
+                'samples' => 0,
+            ];
+        }
+
+        $rxAvgList = [];
+        $txAvgList = [];
+        $rxMaxList = [];
+        $txMaxList = [];
+        $rxMinList = [];
+        $txMinList = [];
+        $totList = [];
+        $rxPeakVal = -1.0;
+        $rxPeakTime = null;
+        $txPeakVal = -1.0;
+        $txPeakTime = null;
+
+        foreach ($series as $pt) {
+            $r = (float) ($pt['rx'] ?? 0);
+            $t = (float) ($pt['tx'] ?? 0);
+            $rMax = (float) ($pt['rx_max'] ?? $r);
+            $tMax = (float) ($pt['tx_max'] ?? $t);
+            $rMin = (float) ($pt['rx_min'] ?? $r);
+            $tMin = (float) ($pt['tx_min'] ?? $t);
+
+            $rxAvgList[] = $r;
+            $txAvgList[] = $t;
+            $rxMaxList[] = $rMax;
+            $txMaxList[] = $tMax;
+            $rxMinList[] = $rMin;
+            $txMinList[] = $tMin;
+            $totList[] = round($r + $t, 2);
+
+            if ($rMax > $rxPeakVal) {
+                $rxPeakVal = $rMax;
+                $rxPeakTime = $pt['time'] ?? null;
+            }
+            if ($tMax > $txPeakVal) {
+                $txPeakVal = $tMax;
+                $txPeakTime = $pt['time'] ?? null;
+            }
+        }
+
+        $p95 = function (array $vals): float {
+            sort($vals, SORT_NUMERIC);
+            $n = count($vals);
+            if ($n === 0) {
+                return 0.0;
+            }
+            $idx = max(0, min($n - 1, (int) ceil(0.95 * $n) - 1));
+            return round((float) $vals[$idx], 2);
+        };
+
+        $last = end($series);
+        $effCurRx = $curRx ?? (float) ($last['rx'] ?? 0);
+        $effCurTx = $curTx ?? (float) ($last['tx'] ?? 0);
+        $cnt = count($series);
+
+        return [
+            'rx' => [
+                'cur' => round($effCurRx, 2),
+                'avg' => round(array_sum($rxAvgList) / $cnt, 2),
+                'max' => round(max($rxMaxList), 2),
+                'min' => round(min($rxMinList), 2),
+                'p95' => $p95($rxMaxList),
+                'peak_time' => $rxPeakTime,
+            ],
+            'tx' => [
+                'cur' => round($effCurTx, 2),
+                'avg' => round(array_sum($txAvgList) / $cnt, 2),
+                'max' => round(max($txMaxList), 2),
+                'min' => round(min($txMinList), 2),
+                'p95' => $p95($txMaxList),
+                'peak_time' => $txPeakTime,
+            ],
+            'total' => [
+                'cur' => round($effCurRx + $effCurTx, 2),
+                'avg' => round(array_sum($totList) / $cnt, 2),
+                'max' => round(max(array_map(fn ($i) => $rxMaxList[$i] + $txMaxList[$i], array_keys($rxMaxList))), 2),
+                'min' => round(min(array_map(fn ($i) => $rxMinList[$i] + $txMinList[$i], array_keys($rxMinList))), 2),
+                'p95' => $p95($totList),
+            ],
+            'samples' => $cnt,
+        ];
+    }
+
+    /**
+     * Pindai semua port / interface router MikroTik NAS on-demand ala MRTG Multi-Interface Index.
+     */
+    public function probeNasInterfaces(int $nasId): array
+    {
+        $nas = Nas::withoutGlobalScopes()->findOrFail($nasId);
+        $router = Router::withoutGlobalScopes()->where('nas_id', $nasId)->first();
+        $host = $nas->apiHost();
+        $port = (int) ($router?->api_port ?: 8728);
+        $now = now()->timezone('Asia/Jakarta');
+
+        if (!$host || !$nas->api_user || !$nas->api_password) {
+            return [
+                'nas_id' => $nasId,
+                'nas_name' => $router?->name ?: ($nas->shortname ?: $nas->nasname),
+                'online' => false,
+                'error' => 'Kredensial API atau Host VPN NAS belum dikonfigurasi.',
+                'interfaces' => [],
+                'probed_at' => $now->format('H:i:s'),
+            ];
+        }
+
+        $client = app(RouterOsApiClient::class);
+        $rows = [];
+        $error = null;
+        $online = false;
+
+        try {
+            $client->connect($host, $port, $nas->api_user, (string) $nas->api_password, (float) config('radius.api_timeout', 3.5));
+            $online = true;
+            $ifaces = $client->command('/interface/print', [
+                '.proplist' => 'name,type,running,disabled,rx-byte,tx-byte,mtu,link-downs,comment',
+            ])['rows'] ?? [];
+
+            // Prioritaskan interface yang sedang running agar respons cepat
+            usort($ifaces, function ($a, $b) {
+                $ra = ($a['running'] ?? 'false') === 'true' ? 0 : 1;
+                $rb = ($b['running'] ?? 'false') === 'true' ? 0 : 1;
+                if ($ra !== $rb) {
+                    return $ra <=> $rb;
+                }
+                return strcmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? ''));
+            });
+
+            $monitored = 0;
+            foreach ($ifaces as $iface) {
+                $name = (string) ($iface['name'] ?? '');
+                if ($name === '') {
+                    continue;
+                }
+                $running = ($iface['running'] ?? 'false') === 'true';
+                $disabled = ($iface['disabled'] ?? 'false') === 'true';
+                $rxMbps = 0.0;
+                $txMbps = 0.0;
+                $measured = false;
+
+                if ($running && !$disabled && $monitored < 16) {
+                    try {
+                        $mon = $client->command('/interface/monitor-traffic', [
+                            'interface' => $name,
+                            'once' => '',
+                        ])['rows'][0] ?? [];
+                        if (isset($mon['rx-bits-per-second'], $mon['tx-bits-per-second'])) {
+                            $rxMbps = round((float) $mon['rx-bits-per-second'] / 1000000, 2);
+                            $txMbps = round((float) $mon['tx-bits-per-second'] / 1000000, 2);
+                            $measured = true;
+                        }
+                    } catch (Throwable $e) {
+                    }
+                    $monitored++;
+                }
+
+                $ifHistory = $this->appendTrafficSample(
+                    "traffic:v4:nas_if:{$nasId}:" . md5($name),
+                    $measured,
+                    $rxMbps,
+                    $txMbps,
+                    false,
+                    $now,
+                    20,
+                    2
+                );
+
+                $rows[] = [
+                    'name' => $name,
+                    'type' => (string) ($iface['type'] ?? 'ether'),
+                    'running' => $running,
+                    'disabled' => $disabled,
+                    'mtu' => isset($iface['mtu']) ? (int) $iface['mtu'] : null,
+                    'link_downs' => isset($iface['link-downs']) ? (int) $iface['link-downs'] : 0,
+                    'comment' => $iface['comment'] ?? null,
+                    'rx_mbps' => $measured ? $rxMbps : null,
+                    'tx_mbps' => $measured ? $txMbps : null,
+                    'total_mbps' => $measured ? round($rxMbps + $txMbps, 2) : null,
+                    'rx_gb_counter' => isset($iface['rx-byte']) ? round((float) $iface['rx-byte'] / 1073741824, 2) : 0.0,
+                    'tx_gb_counter' => isset($iface['tx-byte']) ? round((float) $iface['tx-byte'] / 1073741824, 2) : 0.0,
+                    'history' => $ifHistory,
+                ];
+            }
+
+            usort($rows, function ($a, $b) {
+                $ta = $a['total_mbps'] ?? -1;
+                $tb = $b['total_mbps'] ?? -1;
+                if ($ta !== $tb) {
+                    return $tb <=> $ta;
+                }
+                return ($b['running'] ? 1 : 0) <=> ($a['running'] ? 1 : 0);
+            });
+        } catch (Throwable $e) {
+            $error = $e->getMessage();
+        } finally {
+            $client->close();
+        }
+
+        return [
+            'nas_id' => $nasId,
+            'nas_name' => $router?->name ?: ($nas->shortname ?: $nas->nasname),
+            'online' => $online,
+            'error' => $error,
+            'interfaces' => $rows,
+            'probed_at' => $now->format('H:i:s'),
+        ];
     }
 
     /**

@@ -99,6 +99,9 @@ Route::middleware(['auth'])->group(function () {
     });
     Route::get('/mitra-monitoring', [MitraMonitoringController::class, 'index'])->name('mitra-monitoring.index');
     Route::get('/mitra-monitoring/api', [MitraMonitoringController::class, 'api'])->name('mitra-monitoring.api');
+    Route::get('/mitra-monitoring/nas/{nasId}/interfaces', [MitraMonitoringController::class, 'interfaces'])
+        ->whereNumber('nasId')
+        ->name('mitra-monitoring.nas-interfaces');
     Route::get('/dashboard/search-customer', [DashboardController::class, 'searchCustomer'])->name('dashboard.search-customer');
     Route::get('/dashboard/quick-lookup', [DashboardController::class, 'quickLookup'])->name('dashboard.quick-lookup');
     Route::post('/dashboard/vouchers/delete-expired', [DashboardController::class, 'deleteExpiredVouchers'])

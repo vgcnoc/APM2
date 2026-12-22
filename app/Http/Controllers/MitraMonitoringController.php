@@ -49,6 +49,16 @@ class MitraMonitoringController extends Controller
     }
 
     /**
+     * Endpoint on-demand untuk memindai seluruh interface/port MikroTik NAS ala MRTG.
+     */
+    public function interfaces(Request $request, int $nasId): JsonResponse
+    {
+        $this->authorizeHoldingAccess($request->user());
+
+        return response()->json($this->trafficService->probeNasInterfaces($nasId));
+    }
+
+    /**
      * Pastikan hanya pengguna Holding Pusat berwenang (Super Admin / Admin / NOC Holding) yang dapat mengakses.
      */
     protected function authorizeHoldingAccess(?User $user): void

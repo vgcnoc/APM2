@@ -1,43 +1,43 @@
 <template>
     <AppLayout
-        title="Monitor Koneksi Mitra"
-        subtitle="Pusat kendali NOC Holding untuk memantau trafik, router NAS, & sesi seluruh Mitra"
+        title="Monitor Koneksi Mitra (MRTG NOC)"
+        subtitle="Sistem MRTG multi-timeframe, statistik 95th percentile, & inspeksi port router MikroTik seluruh Mitra"
     >
         <!-- ═══ 1. NOC MULTI-TENANT COMMAND BAR ═══ -->
         <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs mb-5">
-            <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-500"></div>
+            <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-indigo-500 to-sky-500"></div>
 
             <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                 <div class="flex items-start sm:items-center gap-3.5">
-                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm flex items-center justify-center shrink-0">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-600 to-indigo-600 text-white shadow-sm flex items-center justify-center shrink-0">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
                         </svg>
                     </div>
                     <div class="min-w-0">
                         <div class="flex items-center gap-2 flex-wrap">
                             <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
-                                Command Center Koneksi Mitra
+                                MRTG &amp; NOC Command Center Mitra
                             </h2>
                             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 inline-flex items-center gap-1.5">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
-                                LIVE TELEMETRY
+                                LIVE RRD TELEMETRY
                             </span>
                             <span v-if="incidents.length > 0" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white shadow-xs">
                                 {{ incidents.length }} Anomali Terdeteksi
                             </span>
                         </div>
                         <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                            Pemantauan serentak seluruh router MikroTik NAS, sesi PPPoE/Hotspot, &amp; kesehatan jaringan Mitra · Update terakhir:
+                            MRTG Multi-Router (Live · 24j · 7h · 30h), 95th Percentile ISP, &amp; Port Scanner MikroTik · Update:
                             <strong class="font-mono text-slate-700 dark:text-slate-200">{{ snapshot.last_updated_full || lastUpdated }}</strong>
                         </p>
                     </div>
                 </div>
 
-                <!-- Auto-refresh & Action Controls -->
+                <!-- Auto-refresh & Probe Controls -->
                 <div class="flex items-center gap-2 flex-wrap">
                     <div class="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700/80 text-[11px] font-bold">
-                        <span class="px-2 text-slate-500 dark:text-slate-400">Auto:</span>
+                        <span class="px-2 text-slate-500 dark:text-slate-400">Poll:</span>
                         <button
                             v-for="opt in pollOptions"
                             :key="opt.value"
@@ -46,7 +46,7 @@
                             :class="[
                                 'px-2.5 py-1 rounded-lg transition cursor-pointer',
                                 pollInterval === opt.value
-                                    ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-xs'
+                                    ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-300 shadow-xs'
                                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                             ]"
                         >
@@ -54,7 +54,7 @@
                         </button>
                     </div>
 
-                    <div v-if="pollInterval > 0" class="px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 text-[11px] font-mono font-extrabold tabular-nums">
+                    <div v-if="pollInterval > 0" class="px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30 text-[11px] font-mono font-extrabold tabular-nums">
                         {{ countdown }}s
                     </div>
 
@@ -67,7 +67,7 @@
                         <svg :class="['w-3.5 h-3.5', isRefreshing ? 'animate-spin' : '']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                         </svg>
-                        <span>{{ isRefreshing ? 'Memindai NAS...' : 'Probe Ulang Sekarang' }}</span>
+                        <span>{{ isRefreshing ? 'Memindai...' : 'Probe Sekarang' }}</span>
                     </button>
                 </div>
             </div>
@@ -91,7 +91,6 @@
                     type="button"
                     @click="isAlertBannerDismissed = true"
                     class="text-rose-500 hover:text-rose-700 text-xs font-bold px-2 py-0.5 cursor-pointer"
-                    title="Tutup sementara"
                 >
                     ✕
                 </button>
@@ -127,7 +126,6 @@
 
         <!-- ═══ 3. 5 GLOBAL KPI HERO CARDS ═══ -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-5">
-            <!-- Total Mitra -->
             <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-indigo-500 to-violet-500"></div>
                 <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Mitra Terdaftar</p>
@@ -141,7 +139,6 @@
                 </div>
             </div>
 
-            <!-- Status Router NAS -->
             <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500"></div>
                 <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Router NAS Mitra</p>
@@ -157,13 +154,12 @@
                 </div>
             </div>
 
-            <!-- Sesi Online Gabungan -->
             <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-sky-500 to-cyan-500"></div>
                 <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Sesi Aktif Mitra</p>
                 <div class="flex items-baseline justify-between mt-1.5">
                     <span class="text-2xl font-black text-slate-900 dark:text-white font-mono tabular-nums">{{ formatNum(summary.total_sessions_online) }}</span>
-                    <span class="text-[10.5px] font-bold text-slate-500 dark:text-slate-400">{{ formatNum(summary.total_customers) }} Pelanggan</span>
+                    <span class="text-[10.5px] font-bold text-slate-500 dark:text-slate-400">{{ formatNum(summary.total_customers) }} Plg</span>
                 </div>
                 <div class="flex items-center gap-2 mt-2 text-[10.5px] font-bold">
                     <span class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">{{ formatNum(summary.total_ppp_online) }} PPPoE</span>
@@ -171,10 +167,9 @@
                 </div>
             </div>
 
-            <!-- Throughput Live Gabungan -->
             <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-400 to-sky-500"></div>
-                <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Throughput Live Total</p>
+                <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Throughput Agregat</p>
                 <div class="flex items-baseline justify-between mt-1.5">
                     <span class="text-2xl font-black text-slate-900 dark:text-white font-mono tabular-nums">
                         {{ metric(summary.total_mbps) }} <span class="text-xs font-bold text-slate-400">Mbps</span>
@@ -187,7 +182,6 @@
                 </div>
             </div>
 
-            <!-- Total Transfer Teramati Hari Ini -->
             <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs">
                 <div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-500 to-orange-500"></div>
                 <p class="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Volume Transfer Hari Ini</p>
@@ -203,222 +197,379 @@
             </div>
         </div>
 
-        <!-- ═══ 4. MODERN LIVE TRAFFIC OSCILLOSCOPE + COMPARATIVE MITRA RANKING ═══ -->
+        <!-- ═══ 4. NEXT-GEN MRTG WORKBENCH + COMPARATIVE MITRA BAR RANKING ═══ -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-6">
-            <!-- Left 8 cols: Interactive Dual-Wave NOC Oscilloscope -->
+            <!-- Left 8 cols: Full Next-Gen MRTG Canvas + Legend Table -->
             <div class="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between">
                 <div>
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                        <div class="flex items-center gap-2.5">
-                            <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-500/30 flex items-center justify-center shrink-0">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-                                </svg>
+                    <!-- MRTG Top Toolbar -->
+                    <div class="flex flex-col gap-3 mb-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-500/30 flex items-center justify-center shrink-0">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                                    </svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <h3 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+                                        MRTG Trafik — {{ activeTargetTitle }}
+                                    </h3>
+                                    <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                        Inbound Hijau Terisi (Rx) · Outbound Biru (Tx) · Garis Putus Puncak &amp; 95th Percentile
+                                    </p>
+                                </div>
                             </div>
-                            <div>
-                                <h3 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
-                                    Grafik Trafik Live — {{ activeChartTitle }}
-                                </h3>
-                                <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                                    Arahkan kursor pada grafik untuk membaca titik Rx/Tx tepat per sampel waktu
-                                </p>
-                            </div>
-                        </div>
 
-                        <!-- Target Selector: All Mitra or Single Mitra -->
-                        <div class="flex items-center gap-2">
+                            <!-- Target Selector: All Mitra -> Mitra -> Router NAS -->
                             <select
-                                v-model="selectedChartMitraId"
-                                class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-700 dark:text-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                v-model="selectedMrtgTarget"
+                                class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 max-w-full sm:max-w-xs"
                             >
-                                <option value="all">Gabungan Semua Mitra ({{ mitraList.length }})</option>
-                                <option v-for="m in mitraList" :key="m.id" :value="String(m.id)">
-                                    {{ m.name }} ({{ metric(m.total_mbps) }} Mbps)
-                                </option>
+                                <option value="all">🌐 Gabungan Semua Mitra ({{ mitraList.length }})</option>
+                                <optgroup v-for="m in mitraList" :key="`optg-${m.id}`" :label="`${m.name} (${metric(m.total_mbps)} Mbps)`">
+                                    <option :value="`mitra:${m.id}`">
+                                        🏢 {{ m.name }} — Total ({{ metric(m.total_mbps) }}M)
+                                    </option>
+                                    <option v-for="r in (m.routers || [])" :key="`optr-${r.nas_id}`" :value="`nas:${r.nas_id}`">
+                                        &nbsp;&nbsp;↳ 📡 {{ r.name }} [{{ r.vpn_ip || r.ip || '-' }}] ({{ metric(r.total_mbps) }}M)
+                                    </option>
+                                </optgroup>
                             </select>
                         </div>
+
+                        <!-- MRTG Timeframe Tabs + Graph Mode + Port Capacity Controls -->
+                        <div class="flex items-center justify-between flex-wrap gap-2 bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl border border-slate-200/70 dark:border-slate-800">
+                            <!-- Timeframes -->
+                            <div class="flex items-center gap-1 flex-wrap">
+                                <button
+                                    v-for="tf in timeframeOptions"
+                                    :key="tf.key"
+                                    type="button"
+                                    @click="activeTimeframe = tf.key"
+                                    class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer"
+                                    :class="activeTimeframe === tf.key
+                                        ? 'bg-emerald-600 text-white shadow-xs'
+                                        : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700'"
+                                >
+                                    {{ tf.label }}
+                                </button>
+                            </div>
+
+                            <!-- Visual Mode, 95th %ile, Capacity & CSV -->
+                            <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
+                                <button
+                                    type="button"
+                                    @click="chartMode = chartMode === 'mirror' ? 'overlay' : 'mirror'"
+                                    class="px-2.5 py-1.5 rounded-lg border transition cursor-pointer"
+                                    :class="chartMode === 'mirror'
+                                        ? 'bg-indigo-600 text-white border-indigo-600'
+                                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'"
+                                    title="Beralih antara mode Mirror (Rx di atas / Tx di bawah sumbu 0) dan Overlay"
+                                >
+                                    {{ chartMode === 'mirror' ? '⇅ Mode Mirror (±)' : '◫ Mode Overlay' }}
+                                </button>
+
+                                <button
+                                    type="button"
+                                    @click="showP95Line = !showP95Line"
+                                    class="px-2.5 py-1.5 rounded-lg border transition cursor-pointer"
+                                    :class="showP95Line
+                                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
+                                        : 'bg-white dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'"
+                                    title="Tampilkan garis batas 95th Percentile standar ISP"
+                                >
+                                    95th %ile
+                                </button>
+
+                                <select
+                                    v-model.number="linkCapacityMbps"
+                                    class="text-[11px] font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-slate-700 dark:text-slate-200"
+                                    title="Referensi kapasitas port link untuk hitung % utilisasi"
+                                >
+                                    <option :value="0">Skala: Auto</option>
+                                    <option :value="100">Port 100M</option>
+                                    <option :value="500">Port 500M</option>
+                                    <option :value="1000">Port 1G</option>
+                                    <option :value="2500">Port 2.5G</option>
+                                    <option :value="10000">Port 10G</option>
+                                </select>
+
+                                <button
+                                    type="button"
+                                    @click="exportMrtgCsv"
+                                    :disabled="!activeSeries.length"
+                                    class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 cursor-pointer"
+                                    title="Unduh data grafik MRTG sebagai CSV"
+                                >
+                                    ⬇ CSV
+                                </button>
+                            </div>
+                        </div>
                     </div>
 
-                    <!-- 4 Sub-metrics for active chart target -->
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
-                        <div class="rounded-xl p-3 bg-emerald-50/80 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/25">
-                            <div class="flex items-center justify-between text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                                <span>↓ Download (Rx)</span>
-                                <span class="w-2 h-2 rounded-full" :class="(activeChartStats.rx_mbps || 0) > 0 ? 'bg-emerald-500 animate-ping' : 'bg-slate-400'"></span>
-                            </div>
-                            <p class="text-lg font-black font-mono text-emerald-800 dark:text-emerald-200 mt-0.5 tabular-nums">
-                                {{ metric(activeChartStats.rx_mbps) }} <span class="text-[10px] font-sans font-bold">Mbps</span>
-                            </p>
-                        </div>
-
-                        <div class="rounded-xl p-3 bg-sky-50/80 dark:bg-sky-500/10 border border-sky-200/70 dark:border-sky-500/25">
-                            <div class="flex items-center justify-between text-[11px] font-bold text-sky-700 dark:text-sky-300">
-                                <span>↑ Upload (Tx)</span>
-                                <span class="w-2 h-2 rounded-full" :class="(activeChartStats.tx_mbps || 0) > 0 ? 'bg-sky-500' : 'bg-slate-400'"></span>
-                            </div>
-                            <p class="text-lg font-black font-mono text-sky-800 dark:text-sky-200 mt-0.5 tabular-nums">
-                                {{ metric(activeChartStats.tx_mbps) }} <span class="text-[10px] font-sans font-bold">Mbps</span>
-                            </p>
-                        </div>
-
-                        <div class="rounded-xl p-3 bg-violet-50/80 dark:bg-violet-500/10 border border-violet-200/70 dark:border-violet-500/25">
-                            <p class="text-[11px] font-bold text-violet-700 dark:text-violet-300">Puncak Terukur</p>
-                            <p class="text-lg font-black font-mono text-violet-800 dark:text-violet-200 mt-0.5 tabular-nums">
-                                {{ metric(activeChartStats.peak_mbps_today) }} <span class="text-[10px] font-sans font-bold">Mbps</span>
-                            </p>
-                        </div>
-
-                        <div class="rounded-xl p-3 bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/25">
-                            <p class="text-[11px] font-bold text-amber-700 dark:text-amber-300">Transfer Harian</p>
-                            <p class="text-lg font-black font-mono text-amber-800 dark:text-amber-200 mt-0.5 tabular-nums">
-                                {{ metric(activeChartStats.total_gb_today) }} <span class="text-[10px] font-sans font-bold">GB</span>
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- Dark Glass SVG Oscilloscope -->
-                    <div class="relative bg-slate-950 rounded-2xl p-4 border border-slate-800/90 shadow-inner overflow-hidden">
+                    <!-- Dark Glass Interactive SVG MRTG Oscilloscope -->
+                    <div class="relative bg-slate-950 rounded-2xl p-4 border border-slate-800 shadow-inner overflow-hidden">
                         <div class="flex items-center justify-between text-[11px] font-bold text-slate-400 mb-3 flex-wrap gap-2">
-                            <div class="flex items-center gap-4">
+                            <div class="flex items-center gap-4 flex-wrap">
                                 <span class="flex items-center gap-1.5 text-emerald-400">
-                                    <span class="w-3 h-1 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
-                                    Download Rx: <strong class="font-mono text-white">{{ metric(hoveredPoint ? hoveredPoint.rx : activeChartStats.rx_mbps) }} Mbps</strong>
+                                    <span class="w-3 h-2 rounded-xs bg-emerald-400/80 border border-emerald-300"></span>
+                                    In (Rx): <strong class="font-mono text-white">{{ metric(hoveredPoint ? hoveredPoint.rx : mrtgStats.rx?.cur) }} Mbps</strong>
+                                    <span v-if="hoveredPoint && activeTimeframe !== 'live'" class="text-[10px] text-emerald-300/80 font-mono">
+                                        (Max {{ hoveredPoint.rx_max }}M)
+                                    </span>
                                 </span>
                                 <span class="flex items-center gap-1.5 text-sky-400">
-                                    <span class="w-3 h-1 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
-                                    Upload Tx: <strong class="font-mono text-white">{{ metric(hoveredPoint ? hoveredPoint.tx : activeChartStats.tx_mbps) }} Mbps</strong>
+                                    <span class="w-3 h-0.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+                                    Out (Tx): <strong class="font-mono text-white">{{ metric(hoveredPoint ? hoveredPoint.tx : mrtgStats.tx?.cur) }} Mbps</strong>
+                                    <span v-if="hoveredPoint && activeTimeframe !== 'live'" class="text-[10px] text-sky-300/80 font-mono">
+                                        (Max {{ hoveredPoint.tx_max }}M)
+                                    </span>
+                                </span>
+                                <span v-if="showP95Line && mrtgStats.rx?.p95 !== null" class="flex items-center gap-1 text-amber-300 font-mono text-[10.5px]">
+                                    --- 95th %ile Rx: {{ mrtgStats.rx.p95 }}M
                                 </span>
                             </div>
+
                             <span class="font-mono text-[10.5px] text-slate-400">
                                 <template v-if="hoveredPoint">
-                                    Sampel <strong class="text-amber-300">{{ hoveredPoint.time }}</strong> · Total {{ ((hoveredPoint.rx || 0) + (hoveredPoint.tx || 0)).toFixed(2) }} Mbps
+                                    Waktu <strong class="text-amber-300">{{ hoveredPoint.time }}</strong> · Total {{ ((hoveredPoint.rx || 0) + (hoveredPoint.tx || 0)).toFixed(2) }} Mbps
                                 </template>
                                 <template v-else>
-                                    {{ activeHistory.length }} sampel terukur
-                                    <span v-if="activeHistory.length === 1" class="text-amber-300 ml-1">· Menambah kurva tiap {{ pollInterval > 0 ? pollInterval : 15 }}s</span>
+                                    {{ activeSeries.length }} titik · {{ activeTimeframeLabel }}
                                 </template>
                             </span>
                         </div>
 
-                        <div v-if="activeHistory.length" class="h-44 w-full relative pl-14 select-none">
-                            <!-- Y-Axis Scale -->
-                            <div class="absolute left-0 top-0 bottom-0 w-12 flex flex-col justify-between text-[10px] font-mono font-bold text-slate-400 text-right pr-2 py-1 pointer-events-none">
-                                <span>{{ chartMaxMbps }}M</span>
-                                <span>{{ (chartMaxMbps / 2).toFixed(chartMaxMbps < 10 ? 1 : 0) }}M</span>
+                        <!-- SVG Graph Area -->
+                        <div v-if="activeSeries.length" class="h-52 w-full relative pl-14 select-none">
+                            <!-- Y-Axis Labels -->
+                            <div
+                                v-if="chartMode === 'overlay'"
+                                class="absolute left-0 top-0 bottom-0 w-12 flex flex-col justify-between text-[10px] font-mono font-bold text-slate-400 text-right pr-2 py-1 pointer-events-none"
+                            >
+                                <span>{{ chartScaleMax }}M</span>
+                                <span>{{ formatAxisVal(chartScaleMax * 0.5) }}M</span>
                                 <span>0M</span>
+                            </div>
+                            <div
+                                v-else
+                                class="absolute left-0 top-0 bottom-0 w-12 flex flex-col justify-between text-[10px] font-mono font-bold text-right pr-2 py-1 pointer-events-none"
+                            >
+                                <span class="text-emerald-400">+{{ chartScaleMax }}M</span>
+                                <span class="text-slate-400">0M</span>
+                                <span class="text-sky-400">-{{ chartScaleMax }}M</span>
                             </div>
 
                             <svg
                                 class="w-full h-full overflow-visible cursor-crosshair"
-                                viewBox="0 0 600 130"
+                                viewBox="0 0 640 160"
                                 preserveAspectRatio="none"
                                 @mouseleave="hoveredIndex = null"
                             >
                                 <defs>
-                                    <linearGradient id="mitraRxGrad" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stop-color="#34d399" stop-opacity="0.46" />
-                                        <stop offset="100%" stop-color="#10b981" stop-opacity="0.02" />
+                                    <linearGradient id="mrtgRxArea" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="#10b981" stop-opacity="0.58" />
+                                        <stop offset="100%" stop-color="#059669" stop-opacity="0.08" />
                                     </linearGradient>
-                                    <linearGradient id="mitraTxGrad" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34" />
-                                        <stop offset="100%" stop-color="#0284c7" stop-opacity="0.02" />
+                                    <linearGradient id="mrtgTxAreaOverlay" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
+                                        <stop offset="100%" stop-color="#0284c7" stop-opacity="0.03" />
+                                    </linearGradient>
+                                    <linearGradient id="mrtgTxAreaMirror" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stop-color="#0284c7" stop-opacity="0.06" />
+                                        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.46" />
                                     </linearGradient>
                                 </defs>
 
-                                <!-- Grid Lines -->
-                                <line x1="0" y1="10" x2="600" y2="10" stroke="rgba(148,163,184,0.16)" stroke-dasharray="4,4" />
-                                <line x1="0" y1="65" x2="600" y2="65" stroke="rgba(148,163,184,0.2)" stroke-dasharray="4,4" />
-                                <line x1="0" y1="120" x2="600" y2="120" stroke="rgba(148,163,184,0.3)" />
+                                <!-- Horizontal Grid Lines -->
+                                <line x1="0" y1="12" x2="640" y2="12" stroke="rgba(148,163,184,0.16)" stroke-dasharray="4,4" />
+                                <line x1="0" :y1="baselineY" x2="640" :y2="baselineY" :stroke="chartMode === 'mirror' ? 'rgba(148,163,184,0.45)' : 'rgba(148,163,184,0.35)'" stroke-width="1.2" />
+                                <line v-if="chartMode === 'overlay'" x1="0" y1="80" x2="640" y2="80" stroke="rgba(148,163,184,0.18)" stroke-dasharray="4,4" />
+                                <line v-if="chartMode === 'mirror'" x1="0" y1="148" x2="640" y2="148" stroke="rgba(148,163,184,0.16)" stroke-dasharray="4,4" />
 
-                                <!-- Vertical Hover Guideline -->
+                                <!-- 95th Percentile Reference Line (Inbound Rx) -->
+                                <line
+                                    v-if="showP95Line && p95RxY !== null"
+                                    x1="0"
+                                    :y1="p95RxY"
+                                    x2="640"
+                                    :y2="p95RxY"
+                                    stroke="#f59e0b"
+                                    stroke-width="1.3"
+                                    stroke-dasharray="6,4"
+                                    opacity="0.85"
+                                />
+
+                                <!-- Optional Port Capacity Ceiling Line -->
+                                <line
+                                    v-if="linkCapacityMbps > 0 && capacityLineY !== null"
+                                    x1="0"
+                                    :y1="capacityLineY"
+                                    x2="640"
+                                    :y2="capacityLineY"
+                                    stroke="#f43f5e"
+                                    stroke-width="1.2"
+                                    stroke-dasharray="3,3"
+                                    opacity="0.8"
+                                />
+
+                                <!-- Vertical Scrub Guideline -->
                                 <line
                                     v-if="hoveredCoord"
                                     :x1="hoveredCoord.x"
                                     y1="6"
                                     :x2="hoveredCoord.x"
-                                    y2="122"
+                                    y2="152"
                                     stroke="rgba(255,255,255,0.28)"
                                     stroke-width="1.2"
                                     stroke-dasharray="3,3"
                                 />
 
-                                <!-- Areas & Lines -->
-                                <polygon :points="rxAreaPoints" fill="url(#mitraRxGrad)" />
+                                <!-- RX (Inbound) Classic Green Filled Area + Line -->
+                                <polygon :points="rxAreaPoints" fill="url(#mrtgRxArea)" />
                                 <polyline
                                     :points="rxLinePoints"
                                     fill="none"
                                     stroke="#34d399"
-                                    stroke-width="2.8"
+                                    stroke-width="2.4"
                                     stroke-linecap="round"
                                     stroke-linejoin="round"
-                                    :stroke-dasharray="activeHistory.length === 1 ? '6,4' : undefined"
+                                    :stroke-dasharray="activeSeries.length === 1 ? '6,4' : undefined"
                                 />
 
-                                <polygon :points="txAreaPoints" fill="url(#mitraTxGrad)" />
+                                <!-- RX Peak Envelope in 24h / 7d / 30d -->
+                                <polyline
+                                    v-if="activeTimeframe !== 'live' && activeSeries.length > 1"
+                                    :points="rxMaxLinePoints"
+                                    fill="none"
+                                    stroke="#6ee7b7"
+                                    stroke-width="1.2"
+                                    stroke-dasharray="2,3"
+                                    opacity="0.75"
+                                />
+
+                                <!-- TX (Outbound) Blue Line + Area -->
+                                <polygon :points="txAreaPoints" :fill="chartMode === 'mirror' ? 'url(#mrtgTxAreaMirror)' : 'url(#mrtgTxAreaOverlay)'" />
                                 <polyline
                                     :points="txLinePoints"
                                     fill="none"
                                     stroke="#38bdf8"
-                                    stroke-width="2.3"
+                                    stroke-width="2.1"
                                     stroke-linecap="round"
                                     stroke-linejoin="round"
-                                    :stroke-dasharray="activeHistory.length === 1 ? '6,4' : undefined"
+                                    :stroke-dasharray="activeSeries.length === 1 ? '6,4' : undefined"
                                 />
 
-                                <!-- Sample Dots -->
+                                <!-- Interactive Highlight Points -->
                                 <circle
-                                    v-for="(pt, idx) in rxCoords"
-                                    :key="`m-rxd-${idx}`"
-                                    :cx="pt.x"
-                                    :cy="pt.y"
-                                    :r="hoveredIndex === idx ? 5 : 2.6"
+                                    v-if="hoveredIndex !== null && rxCoords[hoveredIndex]"
+                                    :cx="rxCoords[hoveredIndex].x"
+                                    :cy="rxCoords[hoveredIndex].y"
+                                    r="4.5"
                                     fill="#34d399"
-                                    :stroke="hoveredIndex === idx ? '#ffffff' : 'none'"
-                                    stroke-width="1.5"
+                                    stroke="#ffffff"
+                                    stroke-width="1.6"
                                 />
                                 <circle
-                                    v-for="(pt, idx) in txCoords"
-                                    :key="`m-txd-${idx}`"
-                                    :cx="pt.x"
-                                    :cy="pt.y"
-                                    :r="hoveredIndex === idx ? 4.5 : 2.2"
+                                    v-if="hoveredIndex !== null && txCoords[hoveredIndex]"
+                                    :cx="txCoords[hoveredIndex].x"
+                                    :cy="txCoords[hoveredIndex].y"
+                                    r="4.2"
                                     fill="#38bdf8"
-                                    :stroke="hoveredIndex === idx ? '#ffffff' : 'none'"
-                                    stroke-width="1.5"
+                                    stroke="#ffffff"
+                                    stroke-width="1.6"
                                 />
 
-                                <!-- Live Endpoint -->
-                                <circle :cx="latestX" :cy="latestTxY" r="4" fill="#38bdf8" stroke="#020617" stroke-width="1.8" />
-                                <circle :cx="latestX" :cy="latestRxY" r="5" fill="#34d399" stroke="#020617" stroke-width="2" class="animate-pulse" />
+                                <!-- Live Trailing Markers -->
+                                <circle :cx="latestX" :cy="latestTxY" r="3.8" fill="#38bdf8" stroke="#020617" stroke-width="1.6" />
+                                <circle :cx="latestX" :cy="latestRxY" r="4.5" fill="#34d399" stroke="#020617" stroke-width="1.8" class="animate-pulse" />
 
-                                <!-- Invisible Interactive Hover Columns -->
+                                <!-- Scrubbing Hover Zones -->
                                 <rect
                                     v-for="(pt, idx) in rxCoords"
-                                    :key="`hover-${idx}`"
+                                    :key="`scrub-${idx}`"
                                     :x="hoverBandStart(idx)"
                                     y="0"
                                     :width="hoverBandWidth()"
-                                    height="130"
+                                    height="160"
                                     fill="transparent"
                                     @mouseenter="hoveredIndex = idx"
                                 />
                             </svg>
                         </div>
-                        <div v-else class="h-44 flex flex-col items-center justify-center text-center text-xs text-slate-400 px-4">
-                            <p class="font-bold text-slate-300 mb-1">Belum ada sampel trafik terukur untuk target ini</p>
-                            <p class="text-[11px] text-slate-500">Pastikan router NAS Mitra terjangkau via VPN/API atau interval accounting RADIUS aktif, lalu klik Probe Ulang.</p>
+                        <div v-else class="h-52 flex flex-col items-center justify-center text-center text-xs text-slate-400 px-4">
+                            <p class="font-bold text-slate-300 mb-1">Belum ada sampel RRD MRTG pada rentang {{ activeTimeframeLabel }}</p>
+                            <p class="text-[11px] text-slate-500 max-w-md">
+                                Sistem mengumpulkan data MRTG secara otomatis tiap menit melalui scheduler NOC &amp; setiap kali halaman dibuka. Klik <strong class="text-slate-300">Probe Sekarang</strong> untuk merekam sampel langsung.
+                            </p>
                         </div>
 
-                        <!-- Time Axis -->
-                        <div v-if="activeHistory.length" class="flex items-center justify-between text-[9.5px] font-mono text-slate-400 mt-2 pl-14">
-                            <span
-                                v-for="(item, idx) in activeHistory"
-                                :key="idx"
-                                :class="{ 'hidden sm:inline': idx % 2 !== 0 && activeHistory.length > 7 }"
-                            >
-                                {{ item.time }}
-                            </span>
+                        <!-- Time Axis Labels (evenly sampled up to 8 ticks) -->
+                        <div v-if="activeSeries.length" class="flex items-center justify-between text-[9.5px] font-mono text-slate-400 mt-2 pl-14">
+                            <span v-for="(tick, idx) in timeAxisTicks" :key="`tick-${idx}`">{{ tick }}</span>
                         </div>
+                    </div>
+
+                    <!-- Authentic MRTG Statistical Legend Table -->
+                    <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800">
+                        <table class="w-full text-xs">
+                            <thead class="bg-slate-50 dark:bg-slate-800/70 text-[10.5px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <tr>
+                                    <th class="text-left px-3 py-2 font-extrabold">Arah Trafik ({{ activeTimeframeLabel }})</th>
+                                    <th class="text-right px-3 py-2 font-extrabold">Current</th>
+                                    <th class="text-right px-3 py-2 font-extrabold">Average</th>
+                                    <th class="text-right px-3 py-2 font-extrabold">Max (Peak)</th>
+                                    <th class="text-right px-3 py-2 font-extrabold">Min</th>
+                                    <th class="text-right px-3 py-2 font-extrabold">95th %ile</th>
+                                    <th class="text-right px-3 py-2 font-extrabold">Utilisasi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 dark:divide-slate-800 font-mono">
+                                <tr class="bg-emerald-50/35 dark:bg-emerald-950/15">
+                                    <td class="px-3 py-2 font-sans font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                                        <span class="w-3 h-3 rounded-xs bg-emerald-500 inline-block shrink-0"></span>
+                                        <span>Inbound (Download / Rx)</span>
+                                    </td>
+                                    <td class="px-3 py-2 text-right font-black text-slate-900 dark:text-white">{{ formatMbps(mrtgStats.rx?.cur) }}</td>
+                                    <td class="px-3 py-2 text-right text-slate-700 dark:text-slate-300">{{ formatMbps(mrtgStats.rx?.avg) }}</td>
+                                    <td class="px-3 py-2 text-right font-bold text-emerald-700 dark:text-emerald-300">
+                                        {{ formatMbps(mrtgStats.rx?.max) }}
+                                        <span v-if="mrtgStats.rx?.peak_time" class="block text-[9.5px] font-normal text-slate-400">@ {{ mrtgStats.rx.peak_time }}</span>
+                                    </td>
+                                    <td class="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{{ formatMbps(mrtgStats.rx?.min) }}</td>
+                                    <td class="px-3 py-2 text-right font-bold text-amber-600 dark:text-amber-400">{{ formatMbps(mrtgStats.rx?.p95) }}</td>
+                                    <td class="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{{ utilizationPct(mrtgStats.rx?.cur) }}</td>
+                                </tr>
+                                <tr class="bg-sky-50/35 dark:bg-sky-950/15">
+                                    <td class="px-3 py-2 font-sans font-extrabold text-sky-700 dark:text-sky-300 flex items-center gap-2">
+                                        <span class="w-3 h-0.5 rounded bg-sky-500 inline-block shrink-0"></span>
+                                        <span>Outbound (Upload / Tx)</span>
+                                    </td>
+                                    <td class="px-3 py-2 text-right font-black text-slate-900 dark:text-white">{{ formatMbps(mrtgStats.tx?.cur) }}</td>
+                                    <td class="px-3 py-2 text-right text-slate-700 dark:text-slate-300">{{ formatMbps(mrtgStats.tx?.avg) }}</td>
+                                    <td class="px-3 py-2 text-right font-bold text-sky-700 dark:text-sky-300">
+                                        {{ formatMbps(mrtgStats.tx?.max) }}
+                                        <span v-if="mrtgStats.tx?.peak_time" class="block text-[9.5px] font-normal text-slate-400">@ {{ mrtgStats.tx.peak_time }}</span>
+                                    </td>
+                                    <td class="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{{ formatMbps(mrtgStats.tx?.min) }}</td>
+                                    <td class="px-3 py-2 text-right font-bold text-amber-600 dark:text-amber-400">{{ formatMbps(mrtgStats.tx?.p95) }}</td>
+                                    <td class="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{{ utilizationPct(mrtgStats.tx?.cur) }}</td>
+                                </tr>
+                                <tr>
+                                    <td class="px-3 py-2 font-sans font-extrabold text-violet-700 dark:text-violet-300 flex items-center gap-2">
+                                        <span class="w-3 h-3 rounded-full bg-violet-500/20 border-2 border-violet-500 inline-block shrink-0"></span>
+                                        <span>Total Agregat (Rx + Tx)</span>
+                                    </td>
+                                    <td class="px-3 py-2 text-right font-black text-slate-900 dark:text-white">{{ formatMbps(mrtgStats.total?.cur) }}</td>
+                                    <td class="px-3 py-2 text-right text-slate-700 dark:text-slate-300">{{ formatMbps(mrtgStats.total?.avg) }}</td>
+                                    <td class="px-3 py-2 text-right font-bold text-violet-700 dark:text-violet-300">{{ formatMbps(mrtgStats.total?.max) }}</td>
+                                    <td class="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{{ formatMbps(mrtgStats.total?.min) }}</td>
+                                    <td class="px-3 py-2 text-right font-bold text-amber-600 dark:text-amber-400">{{ formatMbps(mrtgStats.total?.p95) }}</td>
+                                    <td class="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{{ utilizationPct(mrtgStats.total?.cur) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </div>
@@ -427,24 +578,24 @@
             <div class="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col">
                 <div class="flex items-center justify-between mb-3.5">
                     <div>
-                        <h3 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">Beban Trafik per Mitra</h3>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Klik baris untuk fokus grafik oscilloscope</p>
+                        <h3 class="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">Beban Bandwidth per Mitra</h3>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Klik Mitra untuk melihat MRTG khusus</p>
                     </div>
                     <span class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10.5px] font-mono font-bold text-slate-600 dark:text-slate-300">
                         Top {{ rankedMitra.length }}
                     </span>
                 </div>
 
-                <div v-if="rankedMitra.length" class="space-y-2.5 flex-1 overflow-y-auto max-h-80 pr-1">
+                <div v-if="rankedMitra.length" class="space-y-2.5 flex-1 overflow-y-auto max-h-[27rem] pr-1">
                     <button
                         v-for="m in rankedMitra"
                         :key="`rank-${m.id}`"
                         type="button"
-                        @click="selectedChartMitraId = String(m.id)"
+                        @click="selectedMrtgTarget = `mitra:${m.id}`"
                         class="w-full text-left p-2.5 rounded-xl border transition cursor-pointer"
-                        :class="selectedChartMitraId === String(m.id)
-                            ? 'bg-indigo-50/90 dark:bg-indigo-500/15 border-indigo-300 dark:border-indigo-500/40'
-                            : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/60 dark:border-slate-800 hover:border-indigo-200 dark:hover:border-slate-700'"
+                        :class="selectedMrtgTarget === `mitra:${m.id}`
+                            ? 'bg-emerald-50/90 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/40'
+                            : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/60 dark:border-slate-800 hover:border-emerald-200 dark:hover:border-slate-700'"
                     >
                         <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
                             <div class="flex items-center gap-2 min-w-0">
@@ -466,7 +617,7 @@
                             ></div>
                         </div>
                         <div class="flex items-center justify-between text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-1">
-                            <span>{{ m.sessions_online }} sesi ON · NAS {{ m.nas_online }}/{{ m.nas_total }}</span>
+                            <span>{{ m.sessions_online }} sesi · NAS {{ m.nas_online }}/{{ m.nas_total }}</span>
                             <span>↓{{ metric(m.rx_mbps) }}M / ↑{{ metric(m.tx_mbps) }}M</span>
                         </div>
                     </button>
@@ -480,7 +631,6 @@
         <!-- ═══ 5. FILTER, HEALTH TABS & SEARCH BAR ═══ -->
         <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-xs mb-5">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <!-- Health Status Filter Pills -->
                 <div class="flex items-center gap-1.5 flex-wrap">
                     <button
                         v-for="tab in statusTabs"
@@ -502,7 +652,6 @@
                     </button>
                 </div>
 
-                <!-- Search & Sort -->
                 <div class="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
                     <div class="relative flex-1 sm:w-64">
                         <input
@@ -529,7 +678,7 @@
             </div>
         </div>
 
-        <!-- ═══ 6. PER-MITRA MODERN TELEMETRY CARDS ═══ -->
+        <!-- ═══ 6. PER-MITRA MINI-MRTG MATRIX CARDS ═══ -->
         <div v-if="filteredMitra.length" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             <div
                 v-for="m in filteredMitra"
@@ -539,8 +688,8 @@
                 <div :class="['h-1.5 w-full', healthStripClass(m.health?.status)]"></div>
 
                 <div class="p-5 flex-1">
-                    <!-- Header: Mitra Identity + Health Score -->
-                    <div class="flex items-start justify-between gap-3 mb-4">
+                    <!-- Header -->
+                    <div class="flex items-start justify-between gap-3 mb-3.5">
                         <div class="min-w-0">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span :class="['w-2.5 h-2.5 rounded-full shrink-0', healthDotClass(m.health?.status)]"></span>
@@ -564,48 +713,57 @@
                         </div>
                     </div>
 
-                    <!-- Mini Dark Oscilloscope Sparkline + Live Bandwidth -->
-                    <div class="bg-slate-950 rounded-xl p-3 border border-slate-800 mb-3.5 flex items-center justify-between gap-3">
-                        <div>
-                            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Live Throughput</p>
-                            <p class="text-lg font-black font-mono text-white tabular-nums mt-0.5">
-                                {{ metric(m.total_mbps) }} <span class="text-[10px] font-sans font-bold text-slate-400">Mbps</span>
-                            </p>
-                            <div class="flex items-center gap-2 text-[10px] font-mono mt-0.5">
-                                <span class="text-emerald-400">↓ {{ metric(m.rx_mbps) }}M</span>
-                                <span class="text-sky-400">↑ {{ metric(m.tx_mbps) }}M</span>
+                    <!-- Mini MRTG Filled-Green + Blue Sparkline Box -->
+                    <div class="bg-slate-950 rounded-xl p-3 border border-slate-800 mb-3.5">
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">MRTG Live ({{ activeTimeframe }})</p>
+                                <p class="text-lg font-black font-mono text-white tabular-nums mt-0.5">
+                                    {{ metric(m.total_mbps) }} <span class="text-[10px] font-sans font-bold text-slate-400">Mbps</span>
+                                </p>
+                                <div class="flex items-center gap-2 text-[10px] font-mono mt-0.5">
+                                    <span class="text-emerald-400">↓ {{ metric(m.rx_mbps) }}M</span>
+                                    <span class="text-sky-400">↑ {{ metric(m.tx_mbps) }}M</span>
+                                </div>
+                            </div>
+
+                            <div class="w-40 h-14 shrink-0">
+                                <svg v-if="cardSeries(m).length" class="w-full h-full overflow-visible" viewBox="0 0 150 48" preserveAspectRatio="none">
+                                    <polygon :points="miniAreaPoints(cardSeries(m), 'rx')" fill="rgba(16,185,129,0.28)" />
+                                    <polyline
+                                        :points="miniSparkPoints(cardSeries(m), 'rx')"
+                                        fill="none"
+                                        stroke="#34d399"
+                                        stroke-width="2"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                    />
+                                    <polyline
+                                        :points="miniSparkPoints(cardSeries(m), 'tx')"
+                                        fill="none"
+                                        stroke="#38bdf8"
+                                        stroke-width="1.6"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                    />
+                                    <circle
+                                        :cx="miniLastPoint(cardSeries(m), 'rx').x"
+                                        :cy="miniLastPoint(cardSeries(m), 'rx').y"
+                                        r="2.6"
+                                        fill="#34d399"
+                                    />
+                                </svg>
+                                <div v-else class="w-full h-full flex items-center justify-end text-[10px] font-mono text-slate-500">
+                                    No MRTG sample
+                                </div>
                             </div>
                         </div>
 
-                        <div class="w-36 h-12 shrink-0">
-                            <svg v-if="(m.history || []).length" class="w-full h-full overflow-visible" viewBox="0 0 140 44" preserveAspectRatio="none">
-                                <polyline
-                                    :points="miniSparkPoints(m.history, 'rx')"
-                                    fill="none"
-                                    stroke="#34d399"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                />
-                                <polyline
-                                    :points="miniSparkPoints(m.history, 'tx')"
-                                    fill="none"
-                                    stroke="#38bdf8"
-                                    stroke-width="1.6"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                />
-                                <circle
-                                    v-if="(m.history || []).length"
-                                    :cx="miniLastPoint(m.history, 'rx').x"
-                                    :cy="miniLastPoint(m.history, 'rx').y"
-                                    r="2.8"
-                                    fill="#34d399"
-                                />
-                            </svg>
-                            <div v-else class="w-full h-full flex items-center justify-end text-[10px] font-mono text-slate-500">
-                                No traffic sample
-                            </div>
+                        <!-- Mini MRTG Avg / Max / 95th %ile Footer inside Dark Box -->
+                        <div class="grid grid-cols-3 gap-1 pt-2 mt-2 border-t border-slate-800/80 text-[9.5px] font-mono text-slate-400">
+                            <span>Avg: <strong class="text-slate-200">{{ metric(cardStats(m).total?.avg) }}M</strong></span>
+                            <span class="text-center">Max: <strong class="text-emerald-300">{{ metric(cardStats(m).total?.max) }}M</strong></span>
+                            <span class="text-right">P95: <strong class="text-amber-300">{{ metric(cardStats(m).rx?.p95) }}M</strong></span>
                         </div>
                     </div>
 
@@ -643,16 +801,20 @@
                                 <span class="font-bold text-slate-800 dark:text-slate-200 truncate">{{ r.name }}</span>
                                 <span class="text-[10px] font-mono text-slate-400 truncate hidden sm:inline">{{ r.vpn_ip || r.ip || '-' }}</span>
                             </div>
-                            <span class="font-mono font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                            <button
+                                type="button"
+                                @click="focusNasGraph(r.nas_id)"
+                                class="font-mono font-bold text-emerald-600 dark:text-emerald-400 hover:underline shrink-0 cursor-pointer"
+                                title="Fokuskan grafik MRTG ke router ini"
+                            >
                                 {{ r.total_mbps !== null ? `${r.total_mbps}M` : r.status_label }}
-                            </span>
+                            </button>
                         </div>
                         <p v-if="!(m.routers || []).length" class="text-[11px] text-center text-slate-400 py-1.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl">
                             Belum ada NAS router terdaftar
                         </p>
                     </div>
 
-                    <!-- Smart Alert Notes -->
                     <div
                         v-if="(m.health?.alerts || []).length"
                         class="px-3 py-2 rounded-xl text-[11px] font-medium border"
@@ -671,14 +833,14 @@
                         @click="selectedMitraDetailId = m.id"
                         class="flex-1 py-2 px-3 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-extrabold transition cursor-pointer"
                     >
-                        Detail Router ({{ m.nas_total }})
+                        MRTG &amp; Port ({{ m.nas_total }})
                     </button>
                     <button
                         type="button"
                         @click="switchToMitraWorkspace(m.id)"
                         class="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold transition cursor-pointer shrink-0"
                     >
-                        Buka Workspace →
+                        Workspace →
                     </button>
                 </div>
             </div>
@@ -689,28 +851,28 @@
             <p class="text-xs text-slate-400 mt-1">Ubah filter status atau kata kunci pencarian untuk menampilkan data Mitra.</p>
         </div>
 
-        <!-- ═══ 7. DRILL-DOWN MODAL DETAIL ROUTER & SESI MITRA ═══ -->
+        <!-- ═══ 7. DRILL-DOWN MODAL: ROUTER TELEMETRY + MRTG ALL-INTERFACES PORT SCANNER ═══ -->
         <div
             v-if="selectedMitraDetail"
             class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-4"
-            @click.self="selectedMitraDetailId = null"
+            @click.self="closeDetailModal"
         >
-            <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-4xl w-full max-h-[88vh] overflow-hidden border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-5xl w-full max-h-[90vh] overflow-hidden border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
                 <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0">
                         <span :class="['w-3 h-3 rounded-full shrink-0', healthDotClass(selectedMitraDetail.health?.status)]"></span>
                         <div class="min-w-0">
                             <h3 class="text-base font-extrabold text-slate-900 dark:text-white truncate">
-                                Telemetri Router &amp; Koneksi — {{ selectedMitraDetail.name }}
+                                MRTG Router &amp; Scanner Port Interface — {{ selectedMitraDetail.name }}
                             </h3>
                             <p class="text-xs text-slate-500 dark:text-slate-400">
-                                {{ selectedMitraDetail.mitra_type_label }} · Total Pelanggan: {{ selectedMitraDetail.customers_total }} ({{ selectedMitraDetail.customers_active }} Aktif, {{ selectedMitraDetail.customers_isolir }} Isolir) · Transfer Hari Ini: {{ metric(selectedMitraDetail.total_gb_today) }} GB
+                                {{ selectedMitraDetail.mitra_type_label }} · Pelanggan: {{ selectedMitraDetail.customers_total }} ({{ selectedMitraDetail.customers_active }} Aktif, {{ selectedMitraDetail.customers_isolir }} Isolir) · Transfer Hari Ini: {{ metric(selectedMitraDetail.total_gb_today) }} GB
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
-                        @click="selectedMitraDetailId = null"
+                        @click="closeDetailModal"
                         class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 font-bold cursor-pointer"
                     >
                         ✕
@@ -724,7 +886,7 @@
                                 {{ selectedMitraDetail.health?.label }}
                             </span>
                             <span class="px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-mono font-bold text-slate-700 dark:text-slate-200">
-                                Live Total: {{ metric(selectedMitraDetail.total_mbps) }} Mbps (Peak {{ metric(selectedMitraDetail.peak_mbps_today) }} Mbps)
+                                Live Total: {{ metric(selectedMitraDetail.total_mbps) }} Mbps · Peak {{ metric(selectedMitraDetail.peak_mbps_today) }} Mbps
                             </span>
                         </div>
                         <div class="flex items-center gap-2">
@@ -734,7 +896,7 @@
                                 :disabled="isRefreshing"
                                 class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-indigo-600 text-white text-xs font-bold cursor-pointer"
                             >
-                                {{ isRefreshing ? 'Memindai...' : 'Probe Ulang Mitra Ini' }}
+                                {{ isRefreshing ? 'Memindai...' : 'Probe Ulang Mitra' }}
                             </button>
                             <button
                                 type="button"
@@ -746,7 +908,7 @@
                         </div>
                     </div>
 
-                    <div v-if="(selectedMitraDetail.routers || []).length" class="space-y-3">
+                    <div v-if="(selectedMitraDetail.routers || []).length" class="space-y-4">
                         <div
                             v-for="r in selectedMitraDetail.routers"
                             :key="`modal-nas-${r.nas_id}`"
@@ -758,19 +920,29 @@
                                     <div>
                                         <h4 class="text-sm font-extrabold text-slate-900 dark:text-white">{{ r.name }}</h4>
                                         <p class="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                                            NAS IP: {{ r.ip || '-' }} · VPN: {{ r.vpn_ip || '-' }} · API Port: {{ r.api_port }}
+                                            NAS: {{ r.ip || '-' }} · VPN: {{ r.vpn_ip || '-' }} · API: {{ r.api_port }}
                                             <span v-if="r.board"> · {{ r.board }} ({{ r.version || '-' }})</span>
                                         </p>
                                     </div>
                                 </div>
-                                <span
-                                    class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold self-start sm:self-auto"
-                                    :class="r.status === 'online'
-                                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
-                                        : (r.status === 'radius_only' ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300')"
-                                >
-                                    {{ r.status_label }}
-                                </span>
+
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <button
+                                        type="button"
+                                        @click="focusNasGraph(r.nas_id); closeDetailModal();"
+                                        class="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                                    >
+                                        Grafik MRTG Router Ini
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="scanNasInterfaces(r.nas_id)"
+                                        :disabled="scanningNasId === r.nas_id"
+                                        class="px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-[11px] font-bold cursor-pointer"
+                                    >
+                                        {{ scanningNasId === r.nas_id ? 'Memindai Port...' : 'Scan Semua Port MRTG' }}
+                                    </button>
+                                </div>
                             </div>
 
                             <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
@@ -796,14 +968,61 @@
                                 </div>
                             </div>
 
-                            <div class="mt-2.5 flex items-center justify-between flex-wrap gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                                <span>
-                                    Interface WAN: <strong class="font-mono text-slate-700 dark:text-slate-200">{{ r.interface || 'Auto / RADIUS' }}</strong>
-                                    · Mode Backup: <strong class="uppercase text-slate-700 dark:text-slate-200">{{ r.local_backup_mode || 'radius' }}</strong>
-                                </span>
-                                <span v-if="r.error" class="text-rose-600 dark:text-rose-400 font-semibold">
-                                    {{ r.error }}
-                                </span>
+                            <!-- Live MRTG All-Interfaces Table (when scanned) -->
+                            <div v-if="nasInterfacesMap[r.nas_id]" class="mt-3 rounded-xl bg-slate-950 border border-slate-800 p-3 text-slate-200">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-[11px] font-extrabold text-emerald-400">
+                                        MRTG Multi-Interface Port ({{ nasInterfacesMap[r.nas_id].interfaces?.length || 0 }} port terdeteksi @ {{ nasInterfacesMap[r.nas_id].probed_at }})
+                                    </span>
+                                    <button
+                                        type="button"
+                                        @click="scanNasInterfaces(r.nas_id)"
+                                        class="text-[10.5px] font-bold text-sky-400 hover:underline cursor-pointer"
+                                    >
+                                        ↻ Refresh Port
+                                    </button>
+                                </div>
+
+                                <p v-if="nasInterfacesMap[r.nas_id].error" class="text-xs text-rose-400">
+                                    {{ nasInterfacesMap[r.nas_id].error }}
+                                </p>
+
+                                <div v-else class="overflow-x-auto max-h-64">
+                                    <table class="w-full text-[11px] font-mono">
+                                        <thead class="text-[10px] text-slate-400 uppercase border-b border-slate-800">
+                                            <tr>
+                                                <th class="text-left py-1.5 px-2">Interface</th>
+                                                <th class="text-left py-1.5 px-2">Tipe</th>
+                                                <th class="text-center py-1.5 px-2">Link</th>
+                                                <th class="text-right py-1.5 px-2">Rx Live</th>
+                                                <th class="text-right py-1.5 px-2">Tx Live</th>
+                                                <th class="text-right py-1.5 px-2">Total</th>
+                                                <th class="text-right py-1.5 px-2">Counter Rx/Tx</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-800/70">
+                                            <tr v-for="iface in nasInterfacesMap[r.nas_id].interfaces" :key="iface.name" class="hover:bg-slate-900/70">
+                                                <td class="py-1.5 px-2 font-bold text-white">
+                                                    {{ iface.name }}
+                                                    <span v-if="iface.comment" class="block text-[9.5px] font-sans text-slate-400">{{ iface.comment }}</span>
+                                                </td>
+                                                <td class="py-1.5 px-2 text-slate-400">{{ iface.type }}</td>
+                                                <td class="py-1.5 px-2 text-center">
+                                                    <span
+                                                        class="px-1.5 py-0.5 rounded text-[9.5px] font-bold"
+                                                        :class="iface.running ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-500'"
+                                                    >
+                                                        {{ iface.disabled ? 'DISABLED' : (iface.running ? 'UP' : 'DOWN') }}
+                                                    </span>
+                                                </td>
+                                                <td class="py-1.5 px-2 text-right text-emerald-400">{{ iface.rx_mbps !== null ? `${iface.rx_mbps}M` : '—' }}</td>
+                                                <td class="py-1.5 px-2 text-right text-sky-400">{{ iface.tx_mbps !== null ? `${iface.tx_mbps}M` : '—' }}</td>
+                                                <td class="py-1.5 px-2 text-right font-bold text-white">{{ iface.total_mbps !== null ? `${iface.total_mbps}M` : '—' }}</td>
+                                                <td class="py-1.5 px-2 text-right text-slate-400">{{ iface.rx_gb_counter }} / {{ iface.tx_gb_counter }} GB</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -836,13 +1055,30 @@ const props = defineProps({
 const snapshot = shallowRef({ ...props.initialSnapshot });
 const isRefreshing = ref(false);
 const lastUpdated = ref(props.initialSnapshot?.last_updated || new Date().toLocaleTimeString('id-ID'));
-const selectedChartMitraId = ref('all');
+
+// MRTG UI State
+const selectedMrtgTarget = ref('all'); // 'all' | 'mitra:<id>' | 'nas:<id>'
+const activeTimeframe = ref('live'); // 'live' | '24h' | '7d' | '30d'
+const chartMode = ref('mirror'); // 'mirror' | 'overlay'
+const showP95Line = ref(true);
+const linkCapacityMbps = ref(0);
+const hoveredIndex = ref(null);
+
+// Filters & Modals
 const statusFilter = ref('all');
 const searchQuery = ref('');
 const sortBy = ref('traffic');
 const selectedMitraDetailId = ref(null);
 const isAlertBannerDismissed = ref(false);
-const hoveredIndex = ref(null);
+const scanningNasId = ref(null);
+const nasInterfacesMap = ref({});
+
+const timeframeOptions = [
+    { key: 'live', label: '⚡ Live (Detik)' },
+    { key: '24h', label: '🕒 Harian (24j · 5m)' },
+    { key: '7d', label: '📅 Mingguan (7h · 1j)' },
+    { key: '30d', label: '📆 Bulanan (30h · 1h)' },
+];
 
 const pollOptions = [
     { label: 'Pause', value: 0 },
@@ -862,42 +1098,83 @@ const incidents = computed(() => snapshot.value.incidents || []);
 
 const metric = (value) => (value === null || value === undefined ? '—' : value);
 const formatNum = (val) => Number(val || 0).toLocaleString('id-ID');
+const formatMbps = (val) => (val === null || val === undefined ? '—' : `${Number(val).toFixed(2)} Mbps`);
+const formatAxisVal = (v) => (v < 10 ? Number(v).toFixed(1) : Math.round(v));
 
-// Active Oscilloscope Chart Source (Global or Focused Mitra)
-const focusedChartMitra = computed(() => {
-    if (selectedChartMitraId.value === 'all') return null;
-    return mitraList.value.find((m) => String(m.id) === String(selectedChartMitraId.value)) || null;
+const activeTimeframeLabel = computed(() => timeframeOptions.find((t) => t.key === activeTimeframe.value)?.label || 'Live');
+
+// Resolve active target (All Mitra, Specific Mitra, or Specific NAS Router)
+const activeTargetObject = computed(() => {
+    const t = String(selectedMrtgTarget.value || 'all');
+    if (t.startsWith('mitra:')) {
+        const cid = Number(t.split(':')[1]);
+        const m = mitraList.value.find((item) => Number(item.id) === cid);
+        if (m) return { title: m.name, mrtg: m.mrtg || {} };
+    }
+    if (t.startsWith('nas:')) {
+        const nid = Number(t.split(':')[1]);
+        for (const m of mitraList.value) {
+            const r = (m.routers || []).find((nas) => Number(nas.nas_id) === nid);
+            if (r) return { title: `${m.name} — ${r.name}`, mrtg: r.mrtg || {} };
+        }
+    }
+    return { title: 'Gabungan Semua Mitra', mrtg: summary.value.mrtg || {} };
 });
 
-const activeChartTitle = computed(() => focusedChartMitra.value ? focusedChartMitra.value.name : 'Gabungan Semua Mitra');
-const activeChartStats = computed(() => focusedChartMitra.value || summary.value);
-const activeHistory = computed(() => activeChartStats.value.history || []);
+const activeTargetTitle = computed(() => activeTargetObject.value.title);
+const activeBucketData = computed(() => activeTargetObject.value.mrtg?.[activeTimeframe.value] || { series: [], stats: {} });
+const activeSeries = computed(() => activeBucketData.value.series || []);
+const mrtgStats = computed(() => activeBucketData.value.stats || {});
 
-// SVG Oscilloscope Scale (600x130)
-const chartMaxMbps = computed(() => {
-    const vals = activeHistory.value.flatMap((h) => [Number(h.rx || 0), Number(h.tx || 0)]);
-    const raw = Math.max(1, ...vals);
+const utilizationPct = (mbps) => {
+    if (!linkCapacityMbps.value || mbps === null || mbps === undefined) return '—';
+    return `${((Number(mbps) / linkCapacityMbps.value) * 100).toFixed(1)}%`;
+};
+
+// SVG Scale & Coordinates (640 x 160)
+const baselineY = computed(() => (chartMode.value === 'mirror' ? 80 : 148));
+const chartScaleMax = computed(() => {
+    const vals = activeSeries.value.flatMap((h) => [
+        Number(h.rx_max ?? h.rx ?? 0),
+        Number(h.tx_max ?? h.tx ?? 0),
+    ]);
+    if (showP95Line.value && mrtgStats.value.rx?.p95) {
+        vals.push(Number(mrtgStats.value.rx.p95));
+    }
+    const raw = Math.max(1, ...vals, linkCapacityMbps.value > 0 ? linkCapacityMbps.value * 0.2 : 0);
     return raw < 5 ? Number((Math.ceil(raw * 2) / 2).toFixed(1)) : Math.ceil(raw * 1.15);
 });
 
-const buildCoords = (key) => {
-    const list = activeHistory.value;
+const valueToY = (val, isTxMirror = false) => {
+    const max = chartScaleMax.value;
+    const clamped = Math.min(max, Math.max(0, Number(val || 0)));
+    if (chartMode.value === 'mirror') {
+        const span = 68; // 80 - 12 = 68 above / below centerline
+        return isTxMirror ? baselineY.value + (clamped / max) * span : baselineY.value - (clamped / max) * span;
+    }
+    const span = 134; // 148 - 14 = 134
+    return baselineY.value - (clamped / max) * span;
+};
+
+const buildCoords = (key, isTxMirror = false) => {
+    const list = activeSeries.value;
     if (!list.length) return [];
-    const maxVal = chartMaxMbps.value;
-    const n = list.length;
-    if (n === 1) {
-        const y = 120 - (Math.min(maxVal, Number(list[0][key] || 0)) / maxVal) * 105;
-        return [{ x: 20, y }, { x: 580, y }];
+    if (list.length === 1) {
+        const y = valueToY(list[0][key] ?? list[0].rx, isTxMirror);
+        return [{ x: 16, y }, { x: 624, y }];
     }
     return list.map((item, idx) => ({
-        x: (idx / (n - 1)) * 580 + 10,
-        y: 120 - (Math.min(maxVal, Number(item[key] || 0)) / maxVal) * 105,
+        x: (idx / (list.length - 1)) * 616 + 12,
+        y: valueToY(item[key], isTxMirror),
     }));
 };
 
-const rxCoords = computed(() => buildCoords('rx'));
-const txCoords = computed(() => buildCoords('tx'));
+const rxCoords = computed(() => buildCoords('rx', false));
+const rxMaxCoords = computed(() => buildCoords('rx_max', false));
+const txCoords = computed(() => buildCoords('tx', true));
+
 const rxLinePoints = computed(() => rxCoords.value.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
+const rxMaxLinePoints = computed(() => rxMaxCoords.value.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
 const txLinePoints = computed(() => txCoords.value.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
 
 const buildArea = (coords) => {
@@ -905,75 +1182,92 @@ const buildArea = (coords) => {
     const line = coords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
     const first = coords[0].x.toFixed(1);
     const last = coords[coords.length - 1].x.toFixed(1);
-    return `${first},120 ${line} ${last},120`;
+    return `${first},${baselineY.value} ${line} ${last},${baselineY.value}`;
 };
 const rxAreaPoints = computed(() => buildArea(rxCoords.value));
 const txAreaPoints = computed(() => buildArea(txCoords.value));
 
-const latestX = computed(() => (rxCoords.value.length ? rxCoords.value[rxCoords.value.length - 1].x : 580));
-const latestRxY = computed(() => (rxCoords.value.length ? rxCoords.value[rxCoords.value.length - 1].y : 120));
-const latestTxY = computed(() => (txCoords.value.length ? txCoords.value[txCoords.value.length - 1].y : 120));
+const p95RxY = computed(() => {
+    const val = mrtgStats.value.rx?.p95;
+    if (val === null || val === undefined || !activeSeries.value.length) return null;
+    return valueToY(val, false);
+});
+
+const capacityLineY = computed(() => {
+    if (!linkCapacityMbps.value || linkCapacityMbps.value > chartScaleMax.value) return null;
+    return valueToY(linkCapacityMbps.value, false);
+});
+
+const latestX = computed(() => (rxCoords.value.length ? rxCoords.value[rxCoords.value.length - 1].x : 624));
+const latestRxY = computed(() => (rxCoords.value.length ? rxCoords.value[rxCoords.value.length - 1].y : baselineY.value));
+const latestTxY = computed(() => (txCoords.value.length ? txCoords.value[txCoords.value.length - 1].y : baselineY.value));
 
 const hoveredPoint = computed(() => {
     if (hoveredIndex.value === null) return null;
-    if (activeHistory.value.length === 1) return activeHistory.value[0];
-    return activeHistory.value[hoveredIndex.value] || null;
+    if (activeSeries.value.length === 1) return activeSeries.value[0];
+    return activeSeries.value[hoveredIndex.value] || null;
 });
-const hoveredCoord = computed(() => {
-    if (hoveredIndex.value === null) return null;
-    return rxCoords.value[hoveredIndex.value] || null;
-});
+const hoveredCoord = computed(() => (hoveredIndex.value === null ? null : rxCoords.value[hoveredIndex.value] || null));
 
-const hoverBandWidth = () => {
-    const n = rxCoords.value.length;
-    return n > 1 ? 600 / n : 600;
-};
+const hoverBandWidth = () => (rxCoords.value.length > 1 ? 640 / rxCoords.value.length : 640);
 const hoverBandStart = (idx) => {
-    const n = rxCoords.value.length;
-    if (n <= 1) return 0;
-    const w = 600 / n;
+    if (rxCoords.value.length <= 1) return 0;
+    const w = 640 / rxCoords.value.length;
     return Math.max(0, (rxCoords.value[idx]?.x || 0) - w / 2);
 };
 
-// Ranked Mitra Bandwidth Bars
-const rankedMitra = computed(() => {
-    return [...mitraList.value].sort((a, b) => Number(b.total_mbps || -1) - Number(a.total_mbps || -1));
-});
-const maxMitraTraffic = computed(() => {
-    const max = Math.max(1, ...mitraList.value.map((m) => Number(m.total_mbps || 0)));
-    return max;
-});
-const barPercent = (mbps) => {
-    const v = Number(mbps || 0);
-    if (v <= 0) return 0;
-    return Math.min(100, Math.max(2, (v / maxMitraTraffic.value) * 100));
-};
-
-// Mini Sparkline per Card
-const miniSparkPoints = (history, key) => {
-    if (!history || !history.length) return '';
-    const maxVal = Math.max(1, ...history.flatMap((h) => [Number(h.rx || 0), Number(h.tx || 0)]));
-    if (history.length === 1) {
-        const y = 39 - (Math.min(maxVal, Number(history[0][key] || 0)) / maxVal) * 32;
-        return `2,${y.toFixed(1)} 136,${y.toFixed(1)}`;
+const timeAxisTicks = computed(() => {
+    const s = activeSeries.value;
+    if (!s.length) return [];
+    if (s.length <= 8) return s.map((i) => i.time);
+    const out = [];
+    const step = (s.length - 1) / 7;
+    for (let i = 0; i < 8; i++) {
+        out.push(s[Math.round(i * step)].time);
     }
-    return history.map((item, idx) => {
-        const x = (idx / (history.length - 1)) * 134 + 3;
-        const y = 39 - (Math.min(maxVal, Number(item[key] || 0)) / maxVal) * 32;
+    return out;
+});
+
+// Per-card MRTG helper (follows activeTimeframe!)
+const cardSeries = (m) => m.mrtg?.[activeTimeframe.value]?.series || m.history || [];
+const cardStats = (m) => m.mrtg?.[activeTimeframe.value]?.stats || {};
+
+const miniSparkPoints = (series, key) => {
+    if (!series || !series.length) return '';
+    const maxVal = Math.max(1, ...series.flatMap((h) => [Number(h.rx || 0), Number(h.tx || 0)]));
+    if (series.length === 1) {
+        const y = 43 - (Math.min(maxVal, Number(series[0][key] || 0)) / maxVal) * 35;
+        return `2,${y.toFixed(1)} 146,${y.toFixed(1)}`;
+    }
+    return series.map((item, idx) => {
+        const x = (idx / (series.length - 1)) * 144 + 3;
+        const y = 43 - (Math.min(maxVal, Number(item[key] || 0)) / maxVal) * 35;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
     }).join(' ');
 };
-const miniLastPoint = (history, key) => {
-    if (!history || !history.length) return { x: 136, y: 39 };
-    const maxVal = Math.max(1, ...history.flatMap((h) => [Number(h.rx || 0), Number(h.tx || 0)]));
-    const last = history[history.length - 1];
+const miniAreaPoints = (series, key) => {
+    const pts = miniSparkPoints(series, key);
+    if (!pts) return '';
+    return `3,43 ${pts} 147,43`;
+};
+const miniLastPoint = (series, key) => {
+    if (!series || !series.length) return { x: 147, y: 43 };
+    const maxVal = Math.max(1, ...series.flatMap((h) => [Number(h.rx || 0), Number(h.tx || 0)]));
+    const last = series[series.length - 1];
     return {
-        x: history.length === 1 ? 136 : 137,
-        y: Number((39 - (Math.min(maxVal, Number(last[key] || 0)) / maxVal) * 32).toFixed(1)),
+        x: series.length === 1 ? 146 : 147,
+        y: Number((43 - (Math.min(maxVal, Number(last[key] || 0)) / maxVal) * 35).toFixed(1)),
     };
 };
 
-// Filter & Sort Mitra Cards
+// Ranking & Filters
+const rankedMitra = computed(() => [...mitraList.value].sort((a, b) => Number(b.total_mbps || -1) - Number(a.total_mbps || -1)));
+const maxMitraTraffic = computed(() => Math.max(1, ...mitraList.value.map((m) => Number(m.total_mbps || 0))));
+const barPercent = (mbps) => {
+    const v = Number(mbps || 0);
+    return v <= 0 ? 0 : Math.min(100, Math.max(2, (v / maxMitraTraffic.value) * 100));
+};
+
 const statusTabs = computed(() => [
     { key: 'all', label: 'Semua', count: mitraList.value.length },
     { key: 'healthy', label: 'Sehat / Online', count: mitraList.value.filter((m) => m.health?.status === 'healthy').length },
@@ -981,39 +1275,25 @@ const statusTabs = computed(() => [
     { key: 'critical', label: 'Kritis / Offline', count: mitraList.value.filter((m) => m.health?.status === 'critical').length },
     { key: 'unconfigured', label: 'Belum Ada NAS', count: mitraList.value.filter((m) => m.health?.status === 'unconfigured').length },
 ]);
-
 const severityRank = { critical: 0, warning: 1, unconfigured: 2, healthy: 3 };
 
 const filteredMitra = computed(() => {
     const q = searchQuery.value.trim().toLowerCase();
     const list = mitraList.value.filter((m) => {
-        if (statusFilter.value !== 'all' && m.health?.status !== statusFilter.value) {
-            return false;
-        }
+        if (statusFilter.value !== 'all' && m.health?.status !== statusFilter.value) return false;
         if (!q) return true;
         const routerMatch = (m.routers || []).some((r) =>
             (r.name && r.name.toLowerCase().includes(q)) ||
             (r.ip && r.ip.toLowerCase().includes(q)) ||
             (r.vpn_ip && r.vpn_ip.toLowerCase().includes(q))
         );
-        return (
-            (m.name && m.name.toLowerCase().includes(q)) ||
-            (m.code && m.code.toLowerCase().includes(q)) ||
-            (m.brand_name && m.brand_name.toLowerCase().includes(q)) ||
-            routerMatch
-        );
+        return (m.name && m.name.toLowerCase().includes(q)) || (m.code && m.code.toLowerCase().includes(q)) || (m.brand_name && m.brand_name.toLowerCase().includes(q)) || routerMatch;
     });
 
     return [...list].sort((a, b) => {
-        if (sortBy.value === 'severity') {
-            return (severityRank[a.health?.status] ?? 9) - (severityRank[b.health?.status] ?? 9);
-        }
-        if (sortBy.value === 'sessions') {
-            return Number(b.sessions_online || 0) - Number(a.sessions_online || 0);
-        }
-        if (sortBy.value === 'name') {
-            return String(a.name || '').localeCompare(String(b.name || ''));
-        }
+        if (sortBy.value === 'severity') return (severityRank[a.health?.status] ?? 9) - (severityRank[b.health?.status] ?? 9);
+        if (sortBy.value === 'sessions') return Number(b.sessions_online || 0) - Number(a.sessions_online || 0);
+        if (sortBy.value === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
         return Number(b.total_mbps || -1) - Number(a.total_mbps || -1);
     });
 });
@@ -1026,6 +1306,41 @@ const selectedMitraDetail = computed(() => {
 const openMitraModalById = (companyId) => {
     selectedMitraDetailId.value = companyId;
 };
+const closeDetailModal = () => {
+    selectedMitraDetailId.value = null;
+};
+const focusNasGraph = (nasId) => {
+    selectedMrtgTarget.value = `nas:${nasId}`;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+// On-demand Port Scanner per NAS
+const scanNasInterfaces = async (nasId) => {
+    scanningNasId.value = nasId;
+    try {
+        const { data } = await axios.get(`/mitra-monitoring/nas/${nasId}/interfaces`);
+        nasInterfacesMap.value = { ...nasInterfacesMap.value, [nasId]: data };
+    } catch (err) {
+        console.error('Gagal scan port NAS:', err);
+    } finally {
+        scanningNasId.value = null;
+    }
+};
+
+// CSV Export MRTG
+const exportMrtgCsv = () => {
+    const rows = activeSeries.value;
+    if (!rows.length) return;
+    const header = 'Waktu,Rx_Avg_Mbps,Tx_Avg_Mbps,Rx_Max_Mbps,Tx_Max_Mbps,Rx_Min_Mbps,Tx_Min_Mbps\n';
+    const body = rows.map((r) => [r.time, r.rx, r.tx, r.rx_max ?? r.rx, r.tx_max ?? r.tx, r.rx_min ?? r.rx, r.tx_min ?? r.tx].join(',')).join('\n');
+    const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mrtg-${activeTimeframe.value}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+};
 
 // Styling helpers
 const healthDotClass = (st) => {
@@ -1034,11 +1349,7 @@ const healthDotClass = (st) => {
     if (st === 'critical') return 'bg-rose-500 animate-ping';
     return 'bg-slate-400';
 };
-const routerDotClass = (st) => {
-    if (st === 'online') return 'bg-emerald-500';
-    if (st === 'radius_only') return 'bg-amber-500';
-    return 'bg-rose-500';
-};
+const routerDotClass = (st) => (st === 'online' ? 'bg-emerald-500' : (st === 'radius_only' ? 'bg-amber-500' : 'bg-rose-500'));
 const healthStripClass = (st) => {
     if (st === 'healthy') return 'bg-gradient-to-r from-emerald-500 to-teal-400';
     if (st === 'warning') return 'bg-gradient-to-r from-amber-500 to-orange-400';
@@ -1052,11 +1363,9 @@ const healthBadgeClass = (st) => {
     return 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
 };
 
-// Polling & API Fetch
+// Polling & Fetch
 const fetchSnapshot = async (forceRefresh = false, onlyCompanyId = null) => {
-    if (abortController) {
-        abortController.abort();
-    }
+    if (abortController) abortController.abort();
     abortController = new AbortController();
     isRefreshing.value = true;
 
@@ -1065,10 +1374,7 @@ const fetchSnapshot = async (forceRefresh = false, onlyCompanyId = null) => {
         if (forceRefresh) params._refresh = 1;
         if (onlyCompanyId) params.company_id = onlyCompanyId;
 
-        const { data } = await axios.get('/mitra-monitoring/api', {
-            params,
-            signal: abortController.signal,
-        });
+        const { data } = await axios.get('/mitra-monitoring/api', { params, signal: abortController.signal });
         if (data && data.summary) {
             snapshot.value = data;
             lastUpdated.value = data.last_updated || new Date().toLocaleTimeString('id-ID');
@@ -1084,17 +1390,13 @@ const fetchSnapshot = async (forceRefresh = false, onlyCompanyId = null) => {
 };
 
 const probeSingleMitra = (companyId) => fetchSnapshot(true, companyId);
-
 const setPollInterval = (sec) => {
     pollInterval.value = sec;
     countdown.value = sec;
 };
+const switchToMitraWorkspace = (companyId) => router.post(`/settings/companies/switch/${companyId}`);
 
-const switchToMitraWorkspace = (companyId) => {
-    router.post(`/settings/companies/switch/${companyId}`);
-};
-
-watch(selectedChartMitraId, () => {
+watch([selectedMrtgTarget, activeTimeframe], () => {
     hoveredIndex.value = null;
 });
 
