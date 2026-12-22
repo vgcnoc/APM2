@@ -13,8 +13,15 @@ class BillingIsolationSchedule
     {
         $targetCompanyId = ($companyId && $companyId > 0) ? $companyId : \App\Models\Role::resolveActiveCompanyId();
         $isolateDayRaw = Setting::forCompany($targetCompanyId, 'isolate_day', null);
+        $isolateDay = $isolateDayRaw !== null && $isolateDayRaw !== '' ? (int) $isolateDayRaw : null;
+        $isolateModeRaw = (string) Setting::forCompany($targetCompanyId, 'isolate_mode', '');
+        $isolateMode = in_array($isolateModeRaw, ['fixed_date', 'due_days'], true)
+            ? $isolateModeRaw
+            : ($isolateDay !== null ? 'fixed_date' : 'due_days');
+
         return [
-            'isolate_day' => $isolateDayRaw !== null && $isolateDayRaw !== '' ? (int) $isolateDayRaw : null,
+            'isolate_mode' => $isolateMode,
+            'isolate_day' => $isolateDay,
             'isolate_days' => max(0, (int) Setting::forCompany($targetCompanyId, 'isolate_days', 3)),
             'isolate_time' => Setting::forCompany($targetCompanyId, 'isolate_time', '00:00') ?: '00:00',
             'invoice_issue_date' => max(1, min(28, (int) Setting::forCompany($targetCompanyId, 'invoice_issue_date', 1))),
@@ -30,7 +37,11 @@ class BillingIsolationSchedule
         $date = $issuedDate instanceof CarbonInterface ? $issuedDate->format('Y-m-d') : substr($issuedDate, 0, 10);
         $issued = CarbonImmutable::parse($date, $this->timezone())->startOfDay();
         $day = $settings['isolate_day'] ?? null;
-        if ($day !== null) {
+        $mode = in_array($settings['isolate_mode'] ?? null, ['fixed_date', 'due_days'], true)
+            ? $settings['isolate_mode']
+            : ($day !== null ? 'fixed_date' : 'due_days');
+
+        if ($mode === 'fixed_date' && $day !== null) {
             $day = max(1, min(31, (int) $day));
             $month = $issued->startOfMonth();
             $target = $month->day(min($day, $month->daysInMonth));
@@ -39,7 +50,7 @@ class BillingIsolationSchedule
                 $target = $month->day(min($day, $month->daysInMonth));
             }
         } else {
-            // Preserve old installations until the new monthly date is explicitly saved.
+            // Mode H+Hari dari tanggal terbit / aktivasi (termasuk H+0 hari yang sama).
             $target = $issued->addDays(max(0, (int) ($settings['isolate_days'] ?? 3)));
         }
         $time = preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $settings['isolate_time'] ?? '', $parts) ? [$parts[1], $parts[2]] : [0, 0];

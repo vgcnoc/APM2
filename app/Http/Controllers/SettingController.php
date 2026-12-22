@@ -186,15 +186,19 @@ class SettingController extends Controller
             'billing',
             'Anda tidak memiliki hak akses ke pengaturan Billing & Payment Gateway.'
         );
+        $schedule = app(\App\Services\BillingIsolationSchedule::class);
+        $scheduleSettings = $schedule->settings();
+
         return Inertia::render('Settings/Billing', [
             'billing_cycle' => Setting::forActiveCompany('billing_cycle', 'anniversary'),
             'billing_type' => Setting::forActiveCompany('billing_type', 'prabayar'),
             'prorata_formula' => Setting::forActiveCompany('prorata_formula', 'exact_days'),
             'prorata_first_month' => Setting::forActiveCompany('prorata_first_month', '1') === '1',
             'invoice_issue_date' => Setting::forActiveCompany('invoice_issue_date', '1'),
-            'isolate_days' => Setting::forActiveCompany('isolate_days', '3'),
-            'isolate_day' => app(\App\Services\BillingIsolationSchedule::class)->displayDay(),
-            'isolate_time' => Setting::forActiveCompany('isolate_time', '00:00'),
+            'isolate_mode' => $scheduleSettings['isolate_mode'],
+            'isolate_days' => (string) $scheduleSettings['isolate_days'],
+            'isolate_day' => $schedule->displayDay($scheduleSettings),
+            'isolate_time' => $scheduleSettings['isolate_time'],
             'billing_timezone' => config('billing.timezone', 'Asia/Jakarta'),
             'payment_banks' => json_decode((string) (Setting::ownForActiveCompany('payment_banks', '[]') ?: '[]'), true) ?: [],
             'pg_provider' => Setting::ownForActiveCompany('pg_provider', 'none') ?: 'none',
@@ -775,9 +779,10 @@ class SettingController extends Controller
             'billing_type' => 'sometimes|required|in:prabayar,pascabayar',
             'prorata_formula' => 'nullable|in:exact_days,fixed_30,mid_month',
             'prorata_first_month' => 'nullable|boolean',
-            'invoice_issue_date' => 'sometimes|required|integer|min:1|max:28',
-            'isolate_days' => 'sometimes|required|integer|min:0',
-            'isolate_day' => 'sometimes|required|integer|min:1|max:31',
+            'invoice_issue_date' => 'nullable|integer|min:1|max:28',
+            'isolate_mode' => 'sometimes|required|in:fixed_date,due_days',
+            'isolate_days' => 'nullable|integer|min:0|max:90',
+            'isolate_day' => 'nullable|integer|min:1|max:31',
             'isolate_time' => 'sometimes|required|date_format:H:i',
             'payment_banks' => 'nullable|array',
             'payment_banks.*.bank_name' => 'required|string',
@@ -824,19 +829,22 @@ class SettingController extends Controller
         if ($request->has('prorata_first_month')) {
             Setting::setForActiveCompany('prorata_first_month', $request->boolean('prorata_first_month') ? '1' : '0');
         }
-        if ($request->has('invoice_issue_date')) {
+        if ($request->filled('invoice_issue_date')) {
             Setting::setForActiveCompany('invoice_issue_date', $request->invoice_issue_date);
         }
-        if ($request->has('isolate_days')) {
+        if ($request->filled('isolate_mode')) {
+            Setting::setForActiveCompany('isolate_mode', $request->isolate_mode);
+        }
+        if ($request->has('isolate_days') && $request->isolate_days !== null && $request->isolate_days !== '') {
             Setting::setForActiveCompany('isolate_days', $request->isolate_days);
         }
-        if ($request->has('isolate_time')) {
+        if ($request->has('isolate_time') && $request->isolate_time !== null && $request->isolate_time !== '') {
             Setting::setForActiveCompany('isolate_time', $request->isolate_time);
         }
-        if ($request->has('isolate_day')) {
+        if ($request->filled('isolate_day')) {
             Setting::setForActiveCompany('isolate_day', $request->isolate_day);
         }
-        if ($request->hasAny(['isolate_day', 'isolate_time', 'isolate_days'])) {
+        if ($request->hasAny(['isolate_mode', 'isolate_day', 'isolate_time', 'isolate_days'])) {
             app(\App\Services\BillingIsolationSchedule::class)->refreshOutstanding();
         }
         if ($request->has('invoice_template')) {

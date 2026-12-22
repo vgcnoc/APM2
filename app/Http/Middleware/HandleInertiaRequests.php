@@ -212,14 +212,22 @@ class HandleInertiaRequests extends Middleware
             'billingSettings' => function () {
                 $company = \App\Models\Company::resolveActiveCompany();
                 $get = fn (string $key, $default = null) => $company ? $company->getSetting($key, $default) : \App\Models\Setting::get($key, $default);
+                $isolateDayRaw = $get('isolate_day');
+                $isolateDay = $isolateDayRaw !== null && $isolateDayRaw !== '' ? (int) $isolateDayRaw : null;
+                $isolateModeRaw = (string) $get('isolate_mode', '');
+                $isolateMode = in_array($isolateModeRaw, ['fixed_date', 'due_days'], true)
+                    ? $isolateModeRaw
+                    : ($isolateDay !== null ? 'fixed_date' : 'due_days');
+
                 return [
                     'billing_cycle' => $get('billing_cycle', 'anniversary'),
                     'billing_type' => $get('billing_type', 'prabayar'),
                     'prorata_formula' => $get('prorata_formula', 'exact_days'),
                     'prorata_first_month' => $get('prorata_first_month', '1') === '1',
                     'invoice_issue_date' => (int) $get('invoice_issue_date', '1'),
+                    'isolate_mode' => $isolateMode,
                     'isolate_days' => (int) $get('isolate_days', '3'),
-                    'isolate_day' => $get('isolate_day'),
+                    'isolate_day' => $isolateDayRaw,
                     'isolate_time' => $get('isolate_time', '00:00'),
                     'tax_ppn' => (float) $get('tax_ppn', '0'),
                     'tax_bhp' => (float) $get('tax_bhp', '0'),

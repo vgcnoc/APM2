@@ -34,7 +34,7 @@
                                 </div>
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                                     <label class="relative flex cursor-pointer rounded-xl border p-4 shadow-sm focus:outline-none transition-all duration-200 hover:border-indigo-400 hover:shadow-md" :class="form.billing_cycle === 'anniversary' ? 'border-indigo-600 bg-white ring-2 ring-indigo-500' : 'border-gray-200 bg-white/70'">
-                                        <input type="radio" name="billing_cycle" value="anniversary" v-model="form.billing_cycle" class="sr-only">
+                                        <input type="radio" name="billing_cycle" value="anniversary" v-model="form.billing_cycle" @change="onBillingCycleChange('anniversary')" class="sr-only">
                                         <span class="flex flex-1">
                                             <span class="flex flex-col">
                                                 <span class="flex items-center gap-2">
@@ -52,7 +52,7 @@
                                     </label>
 
                                     <label class="relative flex cursor-pointer rounded-xl border p-4 shadow-sm focus:outline-none transition-all duration-200 hover:border-indigo-400 hover:shadow-md" :class="form.billing_cycle === 'calendar' ? 'border-indigo-600 bg-white ring-2 ring-indigo-500' : 'border-gray-200 bg-white/70'">
-                                        <input type="radio" name="billing_cycle" value="calendar" v-model="form.billing_cycle" class="sr-only">
+                                        <input type="radio" name="billing_cycle" value="calendar" v-model="form.billing_cycle" @change="onBillingCycleChange('calendar')" class="sr-only">
                                         <span class="flex flex-1">
                                             <span class="flex flex-col">
                                                 <span class="block text-sm font-bold" :class="form.billing_cycle === 'calendar' ? 'text-indigo-900' : 'text-gray-900'">Tanggal Serentak (Kalender)</span>
@@ -106,8 +106,22 @@
                             </div>
                             <div v-if="form.errors.billing_type" class="mt-1 text-sm text-red-600">{{ form.errors.billing_type }}</div>
 
+                            <!-- Info Mode Prabayar (Opsi Prorata disembunyikan otomatis) -->
+                            <div v-if="form.billing_type === 'prabayar'" class="bg-cyan-50/70 rounded-xl p-4 border border-cyan-200 flex items-start gap-3">
+                                <div class="w-8 h-8 rounded-lg bg-cyan-100 text-cyan-700 flex items-center justify-center shrink-0 mt-0.5">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                                </div>
+                                <div class="text-xs">
+                                    <span class="font-bold text-cyan-900 block">Mode Prabayar Aktif (Tanpa Prorata &amp; Bayar di Muka)</span>
+                                    <p class="text-cyan-800 mt-1 leading-relaxed">
+                                        <span v-if="form.billing_cycle === 'anniversary'">Pelanggan membayar penuh 1 bulan saat aktivasi sebelum internet menyala. Tagihan perpanjangan bulan berikutnya terbit otomatis pada tanggal yang sama dengan tanggal aktivasi masing-masing pelanggan.</span>
+                                        <span v-else>Pelanggan membayar penuh saat aktivasi sebelum internet menyala, lalu perpanjangan bulan berikutnya diterbitkan serentak pada tanggal kalender rutin.</span>
+                                    </p>
+                                </div>
+                            </div>
+
                             <!-- Opsi Prorata saat Pascabayar -->
-                            <div v-if="form.billing_type === 'pascabayar'" class="space-y-4">
+                            <div v-else class="space-y-4">
                                 <!-- Mode Anniversary: Flat 1 Bulan Penuh -->
                                 <div v-if="form.billing_cycle === 'anniversary'" class="bg-purple-50/70 rounded-xl p-4 border border-purple-200 flex items-start gap-3">
                                     <div class="w-8 h-8 rounded-lg bg-purple-100 text-purple-600 flex items-center justify-center shrink-0 mt-0.5">
@@ -204,23 +218,12 @@
                                 <h3 class="text-lg font-bold text-gray-900">Timeline & Penjadwalan</h3>
                             </div>
                             
-                            <div class="grid grid-cols-1 gap-y-6">
-                                <!-- Info Anniversary Billing -->
-                                <div v-if="form.billing_cycle === 'anniversary'" class="p-4 bg-indigo-50/80 border border-indigo-200 rounded-xl flex items-start gap-3">
-                                    <span class="text-xl">📅</span>
-                                    <div>
-                                        <h4 class="text-xs font-bold text-indigo-900">Siklus Tanggal Aktivasi Aktif (Anniversary Billing)</h4>
-                                        <p class="text-xs text-indigo-700 mt-0.5 leading-relaxed">
-                                            Sistem otomatis memeriksa setiap hari dan menerbitkan invoice pada tanggal aktivasi masing-masing pelanggan (contoh: aktif tanggal 12 &rarr; terbit tagihan tanggal 12 setiap bulan). Tanggal terbit di bawah ini menjadi nilai acuan jika tanggal aktivasi pelanggan belum terdaftar atau pelanggan memilih siklus kalender khusus.
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <!-- Tanggal Terbit -->
-                                <div class="bg-gray-50/50 p-5 rounded-xl border border-gray-100 flex flex-col md:flex-row md:items-start gap-4">
+                            <div class="grid grid-cols-1 gap-y-5">
+                                <!-- Tanggal Terbit: hanya tampil jika Mode Tanggal Serentak (Calendar) dipilih -->
+                                <div v-if="form.billing_cycle === 'calendar'" class="bg-gray-50/50 p-5 rounded-xl border border-gray-100 flex flex-col md:flex-row md:items-start gap-4">
                                     <div class="flex-1">
-                                        <label class="block text-sm font-bold text-gray-900 mb-1">Tanggal Terbit Invoice</label>
-                                        <p class="text-[11px] text-gray-500 mb-3 leading-relaxed">Tanggal rutin di setiap bulannya dimana sistem akan men-generate invoice baru untuk seluruh pelanggan aktif.</p>
+                                        <label class="block text-sm font-bold text-gray-900 mb-1">Tanggal Terbit Invoice Serentak</label>
+                                        <p class="text-[11px] text-gray-500 mb-3 leading-relaxed">Tanggal rutin setiap bulan saat sistem menerbitkan tagihan baru secara serentak untuk seluruh pelanggan aktif.</p>
                                     </div>
                                     <div class="w-full md:w-56">
                                         <div class="flex items-center rounded-lg border border-gray-300 shadow-sm focus-within:ring-1 focus-within:ring-indigo-500 focus-within:border-indigo-500 overflow-hidden bg-white">
@@ -236,17 +239,105 @@
                                     </div>
                                 </div>
 
-                                <!-- Isolir -->
-                                <div class="bg-red-50/30 p-5 rounded-xl border border-red-100 flex flex-col md:flex-row md:items-start gap-4">
-                                    <div class="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center flex-shrink-0">
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
-                                    </div>
-                                    <div class="flex-1">
-                                        <label class="block text-sm font-bold text-gray-900 mb-1">Tanggal & Jam Isolir</label>
-                                        <p class="text-[11px] text-gray-500 mb-4 leading-relaxed">
-                                            Pelanggan yang masih menunggak akan diisolir pada tanggal dan jam berikut (WIB), dihitung dari tanggal terbit invoice. Jika tanggal isolir lebih kecil dari tanggal terbit, jadwal masuk bulan berikutnya.
+                                <!-- Info Anniversary Billing (menyembunyikan input Tanggal Terbit Serentak agar tidak membingungkan) -->
+                                <div v-else class="p-4 bg-indigo-50/80 border border-indigo-200 rounded-xl flex items-start gap-3">
+                                    <span class="text-lg leading-none mt-0.5">📅</span>
+                                    <div>
+                                        <h4 class="text-xs font-bold text-indigo-900">Siklus Tanggal Aktivasi Aktif (Tanggal Terbit Serentak Disembunyikan)</h4>
+                                        <p class="text-xs text-indigo-700 mt-0.5 leading-relaxed">
+                                            Sistem otomatis menerbitkan invoice mengikuti tanggal aktivasi masing-masing pelanggan (contoh: aktif tanggal 12 &rarr; terbit tagihan tiap tanggal 12).
                                         </p>
-                                        
+                                    </div>
+                                </div>
+
+                                <!-- Mode Jatuh Tempo & Isolir -->
+                                <div class="bg-red-50/30 p-5 rounded-xl border border-red-100 space-y-4">
+                                    <div class="flex items-start gap-3">
+                                        <div class="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center flex-shrink-0">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                                        </div>
+                                        <div class="flex-1">
+                                            <label class="block text-sm font-bold text-gray-900 mb-1">Mode Jatuh Tempo &amp; Jadwal Isolir</label>
+                                            <p class="text-[11px] text-gray-500 leading-relaxed">
+                                                Pilih cara menghitung batas pembayaran &amp; isolir otomatis (WIB). Pengaturan yang tidak dipilih disembunyikan agar tetap ringkas.
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <!-- Pilihan Mode Isolir (2 kartu eksklusif) -->
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <label class="relative flex cursor-pointer rounded-xl border p-3.5 shadow-sm transition-all duration-200 hover:border-red-300" :class="form.isolate_mode === 'due_days' ? 'border-red-500 bg-white ring-2 ring-red-400' : 'border-red-100 bg-white/70'">
+                                            <input type="radio" name="isolate_mode" value="due_days" v-model="form.isolate_mode" class="sr-only">
+                                            <span class="flex flex-1 flex-col pr-2">
+                                                <span class="flex items-center gap-1.5 flex-wrap">
+                                                    <span class="text-xs font-bold" :class="form.isolate_mode === 'due_days' ? 'text-red-900' : 'text-gray-900'">H+Hari dari Terbit / Aktivasi</span>
+                                                    <span v-if="form.billing_cycle === 'anniversary'" class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Disarankan</span>
+                                                </span>
+                                                <span class="mt-1 text-[11px] leading-snug" :class="form.isolate_mode === 'due_days' ? 'text-red-700' : 'text-gray-500'">Batas bayar dihitung X hari setelah tanggal terbit atau aktivasi.</span>
+                                            </span>
+                                            <div class="flex items-center">
+                                                <div class="w-4 h-4 rounded-full border flex items-center justify-center" :class="form.isolate_mode === 'due_days' ? 'border-red-600 bg-red-600' : 'border-gray-300'">
+                                                    <svg v-if="form.isolate_mode === 'due_days'" class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+                                                </div>
+                                            </div>
+                                        </label>
+
+                                        <label class="relative flex cursor-pointer rounded-xl border p-3.5 shadow-sm transition-all duration-200 hover:border-red-300" :class="form.isolate_mode === 'fixed_date' ? 'border-red-500 bg-white ring-2 ring-red-400' : 'border-red-100 bg-white/70'">
+                                            <input type="radio" name="isolate_mode" value="fixed_date" v-model="form.isolate_mode" class="sr-only">
+                                            <span class="flex flex-1 flex-col pr-2">
+                                                <span class="flex items-center gap-1.5 flex-wrap">
+                                                    <span class="text-xs font-bold" :class="form.isolate_mode === 'fixed_date' ? 'text-red-900' : 'text-gray-900'">Tanggal Tetap Setiap Bulan</span>
+                                                    <span v-if="form.billing_cycle === 'calendar'" class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Standar Kalender</span>
+                                                </span>
+                                                <span class="mt-1 text-[11px] leading-snug" :class="form.isolate_mode === 'fixed_date' ? 'text-red-700' : 'text-gray-500'">Semua tagihan jatuh tempo di satu tanggal kalender tetap tiap bulan.</span>
+                                            </span>
+                                            <div class="flex items-center">
+                                                <div class="w-4 h-4 rounded-full border flex items-center justify-center" :class="form.isolate_mode === 'fixed_date' ? 'border-red-600 bg-red-600' : 'border-gray-300'">
+                                                    <svg v-if="form.isolate_mode === 'fixed_date'" class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+                                                </div>
+                                            </div>
+                                        </label>
+                                    </div>
+
+                                    <!-- Panel H+Hari (hanya tampil jika due_days) -->
+                                    <div v-if="form.isolate_mode === 'due_days'" class="bg-white p-4 rounded-xl border border-red-200/80 space-y-3">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <span class="text-xs font-bold text-gray-800">Masa Tenggang (Hari) &amp; Jam Isolir WIB</span>
+                                            <div class="flex flex-wrap gap-1.5">
+                                                <button v-for="preset in [{ v: 0, l: 'Hari H (0 Hr)' }, { v: 3, l: 'H+3' }, { v: 5, l: 'H+5' }, { v: 7, l: 'H+7' }, { v: 14, l: 'H+14' }]" :key="preset.v" type="button" @click="form.isolate_days = preset.v" class="px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer" :class="Number(form.isolate_days) === preset.v ? 'bg-red-600 text-white border-red-600' : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'">
+                                                    {{ preset.l }}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                                            <div class="w-full sm:w-52">
+                                                <div class="flex items-center rounded-lg border border-red-200 shadow-sm focus-within:ring-1 focus-within:ring-red-500 focus-within:border-red-500 overflow-hidden bg-white">
+                                                    <div class="pl-3 pr-2 py-2 flex items-center justify-center bg-red-50 text-red-600 text-xs font-bold border-r border-red-200">
+                                                        H+
+                                                    </div>
+                                                    <input type="number" aria-label="Masa tenggang isolir dalam hari" v-model="form.isolate_days" min="0" max="90" class="form-input flex-1 border-0 focus:ring-0 sm:text-sm font-medium py-2 px-3 min-w-0" />
+                                                    <div class="pr-3 pl-2 py-2 flex items-center justify-center bg-red-50 text-red-500 text-xs font-medium border-l border-red-200">
+                                                        Hari
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="text-sm font-bold text-gray-400 uppercase tracking-widest hidden sm:block">Pukul</div>
+                                            <div class="relative w-full sm:w-32">
+                                                <input type="time" aria-label="Jam isolir WIB" v-model="form.isolate_time" class="form-input block w-full rounded-lg border-red-200 px-3 focus:border-red-500 focus:ring-red-500 sm:text-sm font-medium bg-white shadow-sm" />
+                                            </div>
+                                        </div>
+                                        <div v-if="form.errors.isolate_days" class="text-sm text-red-600">{{ form.errors.isolate_days }}</div>
+                                        <div v-if="form.errors.isolate_time" class="text-sm text-red-600">{{ form.errors.isolate_time }}</div>
+                                        <span class="text-[11px] text-gray-500 block leading-relaxed">
+                                            <span v-if="Number(form.isolate_days || 0) === 0">Isi <strong>0 hari</strong> berarti jatuh tempo di <strong>hari yang sama</strong> dengan tanggal terbit/aktivasi sebelum pukul <strong>{{ form.isolate_time || '00:00' }} WIB</strong>.</span>
+                                            <span v-else>Pelanggan yang belum lunas akan diisolir otomatis <strong>{{ Number(form.isolate_days) }} hari setelah tanggal terbit invoice</strong> pada pukul <strong>{{ form.isolate_time || '00:00' }} WIB</strong>.</span>
+                                            Perubahan berlaku untuk invoice yang belum lunas; janji bayar aktif tetap dihormati.
+                                        </span>
+                                    </div>
+
+                                    <!-- Panel Tanggal Tetap Bulanan (hanya tampil jika fixed_date) -->
+                                    <div v-else class="bg-white p-4 rounded-xl border border-red-200/80 space-y-3">
+                                        <span class="text-xs font-bold text-gray-800 block">Tanggal Tetap Bulanan &amp; Jam Isolir WIB</span>
                                         <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3">
                                             <div class="w-full sm:w-48">
                                                 <div class="flex items-center rounded-lg border border-red-200 shadow-sm focus-within:ring-1 focus-within:ring-red-500 focus-within:border-red-500 overflow-hidden bg-white">
@@ -261,9 +352,11 @@
                                                 <input type="time" aria-label="Jam isolir WIB" v-model="form.isolate_time" class="form-input block w-full rounded-lg border-red-200 px-3 focus:border-red-500 focus:ring-red-500 sm:text-sm font-medium bg-white shadow-sm" />
                                             </div>
                                         </div>
-                                        <div v-if="form.errors.isolate_day" class="mt-1 text-sm text-red-600">{{ form.errors.isolate_day }}</div>
-                                        <div v-if="form.errors.isolate_time" class="mt-1 text-sm text-red-600">{{ form.errors.isolate_time }}</div>
-                                        <span class="text-[11px] text-gray-500 mt-2 block">Tanggal 29–31 menyesuaikan hari terakhir pada bulan yang lebih pendek. Perubahan berlaku untuk invoice yang belum lunas; janji bayar aktif tetap dihormati.</span>
+                                        <div v-if="form.errors.isolate_day" class="text-sm text-red-600">{{ form.errors.isolate_day }}</div>
+                                        <div v-if="form.errors.isolate_time" class="text-sm text-red-600">{{ form.errors.isolate_time }}</div>
+                                        <span class="text-[11px] text-gray-500 block leading-relaxed">
+                                            Jika tanggal isolir lebih kecil dari tanggal terbit, jadwal masuk bulan berikutnya. Tanggal 29–31 menyesuaikan hari terakhir pada bulan yang lebih pendek. Janji bayar aktif tetap dihormati.
+                                        </span>
                                     </div>
                                 </div>
                             </div>
@@ -1009,7 +1102,12 @@
                                 <span class="text-[10px] font-bold text-red-700 dark:text-red-200 uppercase tracking-wider">Tanggal & Jam Isolir</span>
                             </div>
                             <p class="text-sm font-bold text-slate-900 dark:text-white pl-4">Tgl {{ isolateDateFormatted }}</p>
-                            <p class="text-[10px] text-red-700 dark:text-red-200 pl-4 mt-0.5">Tanggal {{ form.isolate_day }}, pukul {{ form.isolate_time || '00:00' }} WIB · diperiksa setiap menit</p>
+                            <p class="text-[10px] text-red-700 dark:text-red-200 pl-4 mt-0.5">
+                                <span v-if="form.isolate_mode === 'due_days'">
+                                    {{ Number(form.isolate_days || 0) === 0 ? 'Hari H (0 hari setelah terbit/aktivasi)' : `H+${Number(form.isolate_days || 0)} hari setelah terbit/aktivasi` }}, pukul {{ form.isolate_time || '00:00' }} WIB · diperiksa setiap menit
+                                </span>
+                                <span v-else>Tanggal {{ form.isolate_day }}, pukul {{ form.isolate_time || '00:00' }} WIB · diperiksa setiap menit</span>
+                            </p>
                         </div>
                     </div>
 
@@ -1197,6 +1295,7 @@ const props = defineProps({
     prorata_formula: String,
     prorata_first_month: Boolean,
     invoice_issue_date: [String, Number],
+    isolate_mode: String,
     isolate_days: [String, Number],
     isolate_day: [String, Number],
     billing_timezone: String,
@@ -1226,6 +1325,8 @@ const form = useForm({
     prorata_formula: props.prorata_formula || 'exact_days',
     prorata_first_month: props.prorata_first_month !== undefined ? props.prorata_first_month : true,
     invoice_issue_date: props.invoice_issue_date || '1',
+    isolate_mode: props.isolate_mode || 'due_days',
+    isolate_days: props.isolate_days !== undefined && props.isolate_days !== null ? Number(props.isolate_days) : 3,
     isolate_day: props.isolate_day ?? 4,
     isolate_time: props.isolate_time || '00:00',
     invoice_template: props.invoice_template || 'executive_indigo',
@@ -1253,6 +1354,8 @@ watch(() => props.billing_type, (val) => { if (val) form.billing_type = val; });
 watch(() => props.prorata_formula, (val) => { if (val) form.prorata_formula = val; });
 watch(() => props.prorata_first_month, (val) => { form.prorata_first_month = val !== undefined ? val : true; });
 watch(() => props.invoice_issue_date, (val) => { if (val) form.invoice_issue_date = val; });
+watch(() => props.isolate_mode, (val) => { if (val) form.isolate_mode = val; });
+watch(() => props.isolate_days, (val) => { if (val != null) form.isolate_days = Number(val); });
 watch(() => props.isolate_day, (val) => { if (val != null) form.isolate_day = val; });
 watch(() => props.isolate_time, (val) => { if (val) form.isolate_time = val; });
 watch(() => props.payment_banks, (val) => { if (val) form.payment_banks = JSON.parse(JSON.stringify(val)); });
@@ -1556,6 +1659,12 @@ function sanitizeBanks() {
     });
 }
 
+const billingCycleChanged = ref(false);
+function onBillingCycleChange(mode) {
+    billingCycleChanged.value = true;
+    form.isolate_mode = mode === 'anniversary' ? 'due_days' : 'fixed_date';
+}
+
 function saveSection(sectionKey, sectionLabel) {
     if (savingSection.value) return;
 
@@ -1588,9 +1697,20 @@ function saveSection(sectionKey, sectionLabel) {
         payload.billing_type = form.billing_type;
         payload.prorata_formula = form.prorata_formula;
         payload.prorata_first_month = form.prorata_first_month;
+        if (billingCycleChanged.value) {
+            payload.isolate_mode = form.isolate_mode;
+            billingCycleChanged.value = false;
+        }
     } else if (sectionKey === 'timeline') {
-        payload.invoice_issue_date = form.invoice_issue_date;
-        payload.isolate_day = form.isolate_day;
+        if (form.billing_cycle === 'calendar') {
+            payload.invoice_issue_date = form.invoice_issue_date;
+        }
+        payload.isolate_mode = form.isolate_mode;
+        if (form.isolate_mode === 'due_days') {
+            payload.isolate_days = form.isolate_days;
+        } else {
+            payload.isolate_day = form.isolate_day;
+        }
         payload.isolate_time = form.isolate_time;
     } else if (sectionKey === 'tax') {
         payload.tax_ppn = form.tax_ppn;

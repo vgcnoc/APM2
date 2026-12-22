@@ -2,7 +2,12 @@
 export function billingIsolationDate(issued, settings) {
     const date = new Date(issued.getFullYear(), issued.getMonth(), issued.getDate());
     const day = Number(settings.isolate_day);
-    if (settings.isolate_day != null && settings.isolate_day !== '' && day >= 1 && day <= 31) {
+    const hasValidDay = settings.isolate_day != null && settings.isolate_day !== '' && day >= 1 && day <= 31;
+    const mode = (settings.isolate_mode === 'fixed_date' || settings.isolate_mode === 'due_days')
+        ? settings.isolate_mode
+        : (hasValidDay ? 'fixed_date' : 'due_days');
+
+    if (mode === 'fixed_date' && hasValidDay) {
         let month = date.getMonth();
         let year = date.getFullYear();
         let target = new Date(year, month, Math.min(day, new Date(year, month + 1, 0).getDate()));
