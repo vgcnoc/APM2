@@ -207,6 +207,7 @@
             $sumDebit = (float) $resellers->sum('total_debit');
             $sumKasbon = (float) $resellers->sum('total_kasbon');
             $sumPiutang = (float) $resellers->sum('piutang');
+            $sumKonsinyasi = (float) $resellers->sum('consignment_unsettled_amount');
             $sumTx = (int) $resellers->sum('tx_count');
         @endphp
 
@@ -215,8 +216,8 @@
                 <td style="width:20%;"><div class="kpi-card"><div class="kpi-label">Reseller Bertransaksi</div><div class="kpi-value">{{ number_format($resellers->count(), 0, ',', '.') }}</div><div class="kpi-sub">{{ number_format($sumTx, 0, ',', '.') }} total aktivitas</div></div></td>
                 <td style="width:20%;"><div class="kpi-card"><div class="kpi-label">Total Saldo Dompet</div><div class="kpi-value">Rp {{ number_format($sumBalance, 0, ',', '.') }}</div><div class="kpi-sub">Saldo aktif beredar</div></div></td>
                 <td style="width:20%;"><div class="kpi-card"><div class="kpi-label">Total Kredit / Deposit</div><div class="kpi-value" style="color:#047857;">Rp {{ number_format($sumCredit, 0, ',', '.') }}</div><div class="kpi-sub">Pemakaian: Rp {{ number_format($sumDebit, 0, ',', '.') }}</div></div></td>
-                <td style="width:20%;"><div class="kpi-card"><div class="kpi-label">Total Kasbon</div><div class="kpi-value">Rp {{ number_format($sumKasbon, 0, ',', '.') }}</div><div class="kpi-sub">Tagihan deposit kasbon</div></div></td>
-                <td style="width:20%;"><div class="kpi-card" style="background:#fff1f2;border-color:#fecdd3;"><div class="kpi-label" style="color:#be123c;">Total Sisa Tagihan</div><div class="kpi-value" style="color:#be123c;">Rp {{ number_format($sumPiutang, 0, ',', '.') }}</div><div class="kpi-sub">Wajib ditagih ke reseller</div></div></td>
+                <td style="width:20%;"><div class="kpi-card" style="background:#fffbeb;border-color:#fde68a;"><div class="kpi-label" style="color:#b45309;">Wajib Setor Konsinyasi</div><div class="kpi-value" style="color:#b45309;">Rp {{ number_format($sumKonsinyasi, 0, ',', '.') }}</div><div class="kpi-sub">Dari voucher terjual</div></div></td>
+                <td style="width:20%;"><div class="kpi-card" style="background:#fff1f2;border-color:#fecdd3;"><div class="kpi-label" style="color:#be123c;">Total Sisa Tagihan Kasbon</div><div class="kpi-value" style="color:#be123c;">Rp {{ number_format($sumPiutang, 0, ',', '.') }}</div><div class="kpi-sub">Kasbon: Rp {{ number_format($sumKasbon, 0, ',', '.') }}</div></div></td>
             </tr>
         </table>
 
@@ -261,6 +262,9 @@
                         </td>
                         <td class="text-right mono">
                             <strong style="color:{{ $r['piutang'] > 0 ? '#be123c' : '#166534' }};">Rp {{ number_format($r['piutang'], 0, ',', '.') }}</strong>
+                            @if(($r['consignment_unsettled_amount'] ?? 0) > 0)
+                                <div style="color:#b45309;font-weight:bold;font-size:8px;">Setor Konsinyasi: Rp {{ number_format($r['consignment_unsettled_amount'], 0, ',', '.') }} ({{ $r['consignment_unsettled_qty'] ?? 0 }} pcs)</div>
+                            @endif
                             @if($r['pending_amount'] > 0)
                                 <div style="color:#b45309;font-size:7.6px;">Pending: Rp {{ number_format($r['pending_amount'], 0, ',', '.') }}</div>
                             @endif
@@ -291,7 +295,12 @@
                         <td class="text-right mono">Rp {{ number_format($sumBalance, 0, ',', '.') }}</td>
                         <td class="text-right mono">+Rp {{ number_format($sumCredit, 0, ',', '.') }}</td>
                         <td class="text-right mono">Rp {{ number_format($sumKasbon, 0, ',', '.') }}</td>
-                        <td class="text-right mono" style="color:#be123c;">Rp {{ number_format($sumPiutang, 0, ',', '.') }}</td>
+                        <td class="text-right mono" style="color:#be123c;">
+                            <div>Rp {{ number_format($sumPiutang, 0, ',', '.') }}</div>
+                            @if($sumKonsinyasi > 0)
+                                <div style="color:#b45309;font-size:8px;">Konsinyasi: Rp {{ number_format($sumKonsinyasi, 0, ',', '.') }}</div>
+                            @endif
+                        </td>
                         <td colspan="2"></td>
                     </tr>
                 </tfoot>

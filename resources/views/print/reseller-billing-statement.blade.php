@@ -163,10 +163,11 @@
 
     <table class="kpi-grid">
         <tr>
-            <td style="width:25%;"><div class="kpi-card"><div class="kpi-label">Saldo Dompet Aktif</div><div class="kpi-val mono">Rp {{ number_format($summary['balance'], 0, ',', '.') }}</div></div></td>
-            <td style="width:25%;"><div class="kpi-card"><div class="kpi-label">Total Kredit Masuk</div><div class="kpi-val mono" style="color:#047857;">Rp {{ number_format($summary['total_credit'], 0, ',', '.') }}</div></div></td>
-            <td style="width:25%;"><div class="kpi-card"><div class="kpi-label">Total Kasbon</div><div class="kpi-val mono">Rp {{ number_format($summary['total_kasbon'], 0, ',', '.') }}</div></div></td>
-            <td style="width:25%;"><div class="kpi-card" style="background:#fff1f2;border-color:#fecdd3;"><div class="kpi-label" style="color:#be123c;">Sisa Tagihan Kasbon</div><div class="kpi-val mono" style="color:#be123c;">Rp {{ number_format($summary['total_piutang'], 0, ',', '.') }}</div></div></td>
+            <td style="width:20%;"><div class="kpi-card"><div class="kpi-label">Saldo Dompet Aktif</div><div class="kpi-val mono">Rp {{ number_format($summary['balance'], 0, ',', '.') }}</div></div></td>
+            <td style="width:20%;"><div class="kpi-card"><div class="kpi-label">Total Kredit Masuk</div><div class="kpi-val mono" style="color:#047857;">Rp {{ number_format($summary['total_credit'], 0, ',', '.') }}</div></div></td>
+            <td style="width:20%;"><div class="kpi-card"><div class="kpi-label">Total Kasbon</div><div class="kpi-val mono">Rp {{ number_format($summary['total_kasbon'], 0, ',', '.') }}</div></div></td>
+            <td style="width:20%;"><div class="kpi-card" style="background:#fffbeb;border-color:#fde68a;"><div class="kpi-label" style="color:#b45309;">Wajib Setor Konsinyasi</div><div class="kpi-val mono" style="color:#b45309;">Rp {{ number_format($summary['consignment_unsettled_amount'] ?? 0, 0, ',', '.') }}</div></div></td>
+            <td style="width:20%;"><div class="kpi-card" style="background:#fff1f2;border-color:#fecdd3;"><div class="kpi-label" style="color:#be123c;">Sisa Tagihan Kasbon</div><div class="kpi-val mono" style="color:#be123c;">Rp {{ number_format($summary['total_piutang'], 0, ',', '.') }}</div></div></td>
         </tr>
     </table>
 
@@ -219,6 +220,7 @@
                     <th class="text-center">Terjual</th>
                     <th class="text-right">Harga / Fee</th>
                     <th class="text-right">Setoran Net</th>
+                    <th class="text-right">Konsinyasi Belum Setor</th>
                 </tr>
             </thead>
             <tbody>
@@ -230,6 +232,12 @@
                         <td class="text-center mono"><strong>{{ $vs['sold_qty'] }}</strong></td>
                         <td class="text-right mono">Rp {{ number_format($vs['price'], 0, ',', '.') }} / -{{ number_format($vs['fee_reseller'], 0, ',', '.') }}</td>
                         <td class="text-right mono"><strong>Rp {{ number_format($vs['sold_net_total'], 0, ',', '.') }}</strong></td>
+                        <td class="text-right mono" style="color:{{ ($vs['consignment_unsettled_total'] ?? 0) > 0 ? '#b45309' : '#64748b' }};font-weight:bold;">
+                            Rp {{ number_format($vs['consignment_unsettled_total'] ?? 0, 0, ',', '.') }}
+                            @if(($vs['consignment_unsettled_qty'] ?? 0) > 0)
+                                ({{ $vs['consignment_unsettled_qty'] }} pcs)
+                            @endif
+                        </td>
                     </tr>
                 @endforeach
             </tbody>

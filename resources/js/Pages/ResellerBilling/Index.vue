@@ -304,6 +304,7 @@
                                     'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800': activeTab === 'promise',
                                     'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800': activeTab === 'overdue',
                                     'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800': activeTab === 'paid',
+                                    'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800': activeTab === 'consignment',
                                     'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800': activeTab === 'resellers',
                                 }"
                             >
@@ -312,14 +313,17 @@
                                     activeTab === 'partial' ? 'Bayar Sebagian' :
                                     activeTab === 'promise' ? 'Janji Bayar' :
                                     activeTab === 'overdue' ? 'Jatuh Tempo' :
+                                    activeTab === 'consignment' ? 'Setoran Konsinyasi' :
                                     activeTab === 'resellers' ? 'Reseller Transaksi' : 'Sudah Lunas' 
                                 }}
                             </span>
                         </h3>
                         <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-                            {{ activeTab === 'resellers'
-                                ? 'Daftar reseller yang memiliki transaksi saldo, kasbon, atau voucher — siap dicetak untuk memudahkan penagihan'
-                                : 'Menampilkan kasbon deposit voucher reseller sesuai tab dan filter yang dipilih' }}
+                            {{ activeTab === 'consignment'
+                                ? 'Daftar reseller dengan skema Konsinyasi / Titip Jual — hanya wajib setor voucher yang sudah laku terjual'
+                                : activeTab === 'resellers'
+                                    ? 'Daftar reseller yang memiliki transaksi saldo, kasbon, konsinyasi, atau voucher — siap dicetak untuk memudahkan penagihan'
+                                    : 'Menampilkan kasbon deposit voucher reseller sesuai tab dan filter yang dipilih' }}
                         </p>
                     </div>
                     
@@ -377,6 +381,16 @@
                         </button>
                         <button 
                             type="button"
+                            @click="switchTab('consignment')" 
+                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                            :class="activeTab === 'consignment' ? 'bg-amber-600 text-white shadow-xs' : 'text-amber-700 dark:text-amber-300 hover:bg-white/70 dark:hover:bg-slate-800/70'">
+                            <span>🤝 Konsinyasi</span>
+                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'consignment' ? 'bg-white/25 text-white' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'">
+                                {{ stats?.consignment?.count || 0 }}
+                            </span>
+                        </button>
+                        <button 
+                            type="button"
                             @click="switchTab('resellers')" 
                             class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                             :class="activeTab === 'resellers' ? 'bg-indigo-600 text-white shadow-xs' : 'text-indigo-700 dark:text-indigo-300 hover:bg-white/70 dark:hover:bg-slate-800/70'">
@@ -388,8 +402,135 @@
                     </div>
                 </div>
 
+                <!-- Table Content: TAB SETORAN KONSINYASI -->
+                <div v-if="activeTab === 'consignment'" class="overflow-x-auto w-full overscroll-x-contain">
+                    <div class="px-6 py-3 bg-amber-50/70 dark:bg-amber-950/30 border-b border-amber-100 dark:border-amber-900/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span class="font-black text-amber-900 dark:text-amber-300">
+                                🤝 Total Wajib Setor Konsinyasi: <span class="font-mono">Rp {{ formatRupiah(stats?.consignment?.total || 0) }}</span>
+                                <span class="font-semibold text-amber-700 dark:text-amber-400">({{ stats?.consignment?.total_qty || 0 }} voucher terjual)</span>
+                            </span>
+                            <span class="text-amber-300 dark:text-amber-700">|</span>
+                            <span class="font-bold text-teal-700 dark:text-teal-400">
+                                ✓ Sudah Disetor: <span class="font-mono">Rp {{ formatRupiah(stats?.consignment?.settled_total || 0) }}</span>
+                            </span>
+                        </div>
+                        <span class="text-[11px] text-amber-800 dark:text-amber-300 font-medium">
+                            Kas ISP otomatis tercatat saat klik <strong>Terima Setoran</strong> (BKM-VCS).
+                        </span>
+                    </div>
+
+                    <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
+                        <thead class="bg-gray-50/80 dark:bg-slate-900/60">
+                            <tr>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Reseller / Wilayah</th>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Stok &amp; Terjual Konsinyasi</th>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Wajib Setor ke ISP</th>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Sudah Disetor</th>
+                                <th scope="col" class="px-5 py-3.5 text-right text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white dark:bg-slate-800 divide-y divide-gray-100 dark:divide-slate-700/60">
+                            <tr v-for="r in consignmentResellers" :key="r.id" class="hover:bg-amber-50/30 dark:hover:bg-slate-700/40 transition-colors">
+                                <td class="px-5 py-4 whitespace-nowrap">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-sm font-bold text-gray-900 dark:text-white">{{ r.name }}</span>
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                            🤝 Konsinyasi
+                                        </span>
+                                    </div>
+                                    <div class="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap">
+                                        <span class="font-mono">{{ r.code }}</span>
+                                        <span>&middot;</span>
+                                        <span>{{ r.phone }}</span>
+                                        <a
+                                            v-if="r.phone && r.phone !== '-'"
+                                            :href="`https://wa.me/${formatWa(r.phone)}?text=${encodeURIComponent(getWaResellerMessage(r))}`"
+                                            target="_blank"
+                                            class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold hover:underline"
+                                        >
+                                            💬 WA
+                                        </a>
+                                        <span v-if="r.area_name && r.area_name !== '-'" class="text-[10px] bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 px-1.5 py-0.5 rounded font-medium border border-slate-200/60 dark:border-slate-600">
+                                            📍 {{ r.area_name }}
+                                        </span>
+                                    </div>
+                                </td>
+                                <td class="px-5 py-4 whitespace-nowrap">
+                                    <div class="text-xs font-bold text-gray-900 dark:text-white">
+                                        Terjual: <span class="text-emerald-700 dark:text-emerald-400">{{ r.consignment_sold_count || 0 }}</span> / {{ r.consignment_total_count || 0 }} pcs
+                                    </div>
+                                    <div class="text-[11px] text-purple-700 dark:text-purple-400 font-semibold mt-0.5">
+                                        Sisa Stok Titip: {{ r.consignment_available_count || 0 }} pcs
+                                    </div>
+                                    <div v-if="(r.consignment_unsettled_breakdown || []).length > 0" class="flex flex-wrap gap-1 mt-1">
+                                        <span
+                                            v-for="b in r.consignment_unsettled_breakdown"
+                                            :key="b.profile_id"
+                                            class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800"
+                                        >
+                                            {{ b.profile_name }}: {{ b.qty }} pcs (Rp {{ formatRupiah(b.amount) }})
+                                        </span>
+                                    </div>
+                                </td>
+                                <td class="px-5 py-4 whitespace-nowrap">
+                                    <div v-if="r.consignment_unsettled_amount > 0">
+                                        <div class="text-sm font-black font-mono text-amber-700 dark:text-amber-300">
+                                            Rp {{ formatRupiah(r.consignment_unsettled_amount) }}
+                                        </div>
+                                        <div class="text-[10px] font-bold text-amber-600 dark:text-amber-400 mt-0.5">
+                                            {{ r.consignment_unsettled_qty }} voucher terjual belum disetor
+                                        </div>
+                                    </div>
+                                    <div v-else class="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                                        ✓ Tidak Ada Setoran Tertunggak
+                                    </div>
+                                </td>
+                                <td class="px-5 py-4 whitespace-nowrap">
+                                    <div class="text-sm font-bold font-mono text-teal-700 dark:text-teal-400">
+                                        Rp {{ formatRupiah(r.consignment_settled_amount || 0) }}
+                                    </div>
+                                    <div class="text-[10px] text-gray-400 mt-0.5">Sudah masuk Buku Kas</div>
+                                </td>
+                                <td class="px-5 py-4 whitespace-nowrap text-right text-xs font-semibold">
+                                    <div class="inline-flex items-center justify-end gap-1.5">
+                                        <button
+                                            v-if="permissions?.can_settle_consignment && r.consignment_unsettled_amount > 0"
+                                            type="button"
+                                            @click="openSettleConsignmentModal(r)"
+                                            class="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-extrabold shadow-xs transition-all cursor-pointer"
+                                        >
+                                            💰 Terima Setoran
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="openPrintReseller(r, 'print')"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 rounded-xl border border-emerald-200 dark:border-emerald-800 font-bold transition-all cursor-pointer"
+                                        >
+                                            Print
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="openPrintReseller(r, 'pdf')"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 rounded-xl border border-rose-200 dark:border-rose-800 font-bold transition-all cursor-pointer"
+                                        >
+                                            PDF
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr v-if="!consignmentResellers.length">
+                                <td colspan="5" class="px-6 py-12 text-center text-gray-500 dark:text-slate-400">
+                                    <p class="font-bold text-gray-600 dark:text-slate-300">Belum ada reseller dengan skema Konsinyasi / Titip Jual.</p>
+                                    <p class="text-xs text-gray-400 mt-1">Pilih metode pembayaran <strong>🤝 Konsinyasi</strong> saat generate voucher reseller agar muncul di sini.</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
                 <!-- Table Content: TAB RESELLER TRANSAKSI -->
-                <div v-if="activeTab === 'resellers'" class="overflow-x-auto w-full overscroll-x-contain">
+                <div v-else-if="activeTab === 'resellers'" class="overflow-x-auto w-full overscroll-x-contain">
                     <div v-if="transactingResellers.length > 0" class="px-6 py-3 bg-indigo-50/50 dark:bg-slate-900/50 border-b border-gray-100 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div class="flex flex-wrap items-center gap-3">
                             <span class="font-bold text-indigo-900 dark:text-indigo-300">
@@ -403,6 +544,12 @@
                             <span class="font-bold text-rose-700 dark:text-rose-400">
                                 Sisa Piutang Kasbon: <span class="font-mono">Rp {{ formatRupiah(stats?.resellers?.total_piutang || 0) }}</span>
                             </span>
+                            <template v-if="Number(stats?.resellers?.total_consignment_unsettled || 0) > 0">
+                                <span class="text-gray-300 dark:text-slate-600">|</span>
+                                <span class="font-black text-amber-700 dark:text-amber-300">
+                                    🤝 Setor Konsinyasi: <span class="font-mono">Rp {{ formatRupiah(stats?.resellers?.total_consignment_unsettled || 0) }}</span>
+                                </span>
+                            </template>
                         </div>
                         <div v-if="selectedResellerIds.length > 0" class="flex items-center gap-2">
                             <span class="text-indigo-700 dark:text-indigo-300 font-semibold">{{ selectedResellerIds.length }} reseller dipilih</span>
@@ -430,7 +577,7 @@
                                 </th>
                                 <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Reseller / Wilayah</th>
                                 <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Saldo &amp; Mutasi</th>
-                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Tagihan Kasbon &amp; Sisa</th>
+                                <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Tagihan Kasbon &amp; Konsinyasi</th>
                                 <th scope="col" class="px-5 py-3.5 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aktivitas Terakhir</th>
                                 <th scope="col" class="px-5 py-3.5 text-right text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aksi Cetak</th>
                             </tr>
@@ -480,11 +627,25 @@
                                     </div>
                                 </td>
                                 <td class="px-5 py-4 whitespace-nowrap">
-                                    <div class="text-xs text-gray-500 dark:text-slate-400">
+                                    <div v-if="r.total_kasbon > 0 || r.piutang > 0" class="text-xs text-gray-500 dark:text-slate-400">
                                         Kasbon: <span class="font-mono font-semibold text-gray-800 dark:text-slate-200">Rp {{ formatRupiah(r.total_kasbon) }}</span>
                                     </div>
-                                    <div class="text-sm font-black font-mono mt-0.5" :class="r.piutang > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'">
-                                        {{ r.piutang > 0 ? `Sisa: Rp ${formatRupiah(r.piutang)}` : 'Tidak Ada Tunggakan' }}
+                                    <div v-if="r.piutang > 0" class="text-sm font-black font-mono mt-0.5 text-rose-600 dark:text-rose-400">
+                                        Sisa Kasbon: Rp {{ formatRupiah(r.piutang) }}
+                                    </div>
+                                    <div v-if="Number(r.consignment_unsettled_amount || 0) > 0" class="mt-0.5">
+                                        <div class="text-sm font-black font-mono text-amber-700 dark:text-amber-300">
+                                            🤝 Setor Konsinyasi: Rp {{ formatRupiah(r.consignment_unsettled_amount) }}
+                                        </div>
+                                        <div class="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                            {{ r.consignment_unsettled_qty }} terjual belum disetor ({{ r.consignment_available_count || 0 }} stok)
+                                        </div>
+                                    </div>
+                                    <div v-else-if="Number(r.consignment_settled_amount || 0) > 0 && r.piutang <= 0" class="text-xs font-bold text-teal-700 dark:text-teal-400 mt-0.5">
+                                        ✓ Konsinyasi Disetor: Rp {{ formatRupiah(r.consignment_settled_amount) }}
+                                    </div>
+                                    <div v-else-if="r.piutang <= 0" class="text-sm font-black font-mono mt-0.5 text-emerald-700 dark:text-emerald-400">
+                                        Tidak Ada Tunggakan
                                     </div>
                                     <div v-if="r.pending_amount > 0" class="text-[10px] font-bold text-amber-700 dark:text-amber-300 mt-0.5">
                                         Pending Validasi: Rp {{ formatRupiah(r.pending_amount) }}
@@ -504,6 +665,15 @@
                                 </td>
                                 <td class="px-5 py-4 whitespace-nowrap text-right text-xs font-semibold">
                                     <div class="inline-flex items-center justify-end gap-1.5">
+                                        <button
+                                            v-if="permissions?.can_settle_consignment && Number(r.consignment_unsettled_amount || 0) > 0"
+                                            type="button"
+                                            @click="openSettleConsignmentModal(r)"
+                                            class="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-extrabold shadow-xs transition-all cursor-pointer"
+                                            :title="`Terima setoran konsinyasi Rp ${formatRupiah(r.consignment_unsettled_amount)}`"
+                                        >
+                                            <span>💰 Terima Setoran</span>
+                                        </button>
                                         <button
                                             type="button"
                                             @click="openPrintReseller(r, 'print')"
@@ -1017,6 +1187,118 @@
             </div>
         </Teleport>
 
+        <!-- Modal Terima Setoran Konsinyasi / Titip Jual -->
+        <Teleport to="body">
+            <div v-if="settleConsignmentModal.open" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" @click.self="closeSettleConsignmentModal">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-lg overflow-hidden">
+                    <div class="px-5 py-4 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-gradient-to-r from-emerald-50 via-teal-50/60 to-white dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900">
+                        <div>
+                            <h3 class="text-base font-black text-gray-900 dark:text-white">
+                                💰 Terima Setoran Konsinyasi
+                            </h3>
+                            <p class="text-xs text-gray-600 dark:text-slate-400 mt-0.5">
+                                {{ settleConsignmentModal.resellerName }} &bull; Hanya voucher konsinyasi terjual
+                            </p>
+                        </div>
+                        <button type="button" @click="closeSettleConsignmentModal" class="p-2 rounded-xl text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-700 cursor-pointer">✕</button>
+                    </div>
+
+                    <form @submit.prevent="submitSettleConsignment" class="p-5 space-y-4">
+                        <div class="rounded-xl border border-indigo-100 dark:border-slate-700 bg-indigo-50/40 dark:bg-slate-800/60 p-3 space-y-2">
+                            <div class="flex items-center justify-between text-[11px] font-bold text-indigo-900 dark:text-indigo-300">
+                                <span>Rincian Wajib Setor ke ISP</span>
+                                <span class="font-mono">{{ selectedConsignmentSummary.qty }} voucher terjual</span>
+                            </div>
+                            <div class="divide-y divide-indigo-100/80 dark:divide-slate-700 text-xs">
+                                <div v-for="b in settleConsignmentModal.breakdown" :key="b.profile_id" class="py-1.5 flex items-center justify-between gap-2">
+                                    <div>
+                                        <span class="font-bold text-gray-800 dark:text-slate-100">{{ b.profile_name }}</span>
+                                        <span class="text-[11px] text-gray-500 ml-1">({{ b.qty }} pcs)</span>
+                                    </div>
+                                    <span class="font-extrabold text-indigo-700 dark:text-indigo-300 font-mono">Rp {{ formatRupiah(b.amount) }}</span>
+                                </div>
+                            </div>
+                            <div class="pt-2 border-t border-indigo-200/80 dark:border-slate-600 flex items-center justify-between">
+                                <span class="text-xs font-black text-gray-900 dark:text-white uppercase">Total Setoran Diterima</span>
+                                <span class="text-lg font-black text-emerald-700 dark:text-emerald-400 font-mono">Rp {{ formatRupiah(selectedConsignmentSummary.amount) }}</span>
+                            </div>
+                        </div>
+
+                        <div v-if="settleConsignmentModal.breakdown.length > 1">
+                            <label class="block text-[11px] font-bold text-gray-700 dark:text-slate-300 mb-1">Cakupan Paket yang Disetor</label>
+                            <select
+                                v-model="settleConsignmentModal.profileId"
+                                class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
+                            >
+                                <option value="">Semua Paket Terjual (Rp {{ formatRupiah(settleConsignmentModal.totalAmount) }})</option>
+                                <option v-for="b in settleConsignmentModal.breakdown" :key="b.profile_id" :value="String(b.profile_id)">
+                                    Khusus {{ b.profile_name }} — {{ b.qty }} pcs (Rp {{ formatRupiah(b.amount) }})
+                                </option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-bold text-gray-700 dark:text-slate-300 mb-1.5">Metode Penerimaan Uang</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label
+                                    :class="settleConsignmentModal.paymentChannel === 'cash' ? 'border-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/40 ring-1 ring-emerald-500/30' : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800'"
+                                    class="flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer text-xs transition"
+                                >
+                                    <input type="radio" value="cash" v-model="settleConsignmentModal.paymentChannel" class="text-emerald-600 focus:ring-emerald-500">
+                                    <span class="font-bold text-gray-900 dark:text-white">💵 Tunai / Cash</span>
+                                </label>
+                                <label
+                                    :class="settleConsignmentModal.paymentChannel === 'transfer' ? 'border-indigo-500 bg-indigo-50/80 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800'"
+                                    class="flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer text-xs transition"
+                                >
+                                    <input type="radio" value="transfer" v-model="settleConsignmentModal.paymentChannel" class="text-indigo-600 focus:ring-indigo-500">
+                                    <span class="font-bold text-gray-900 dark:text-white">🏦 Transfer Bank</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-bold text-gray-700 dark:text-slate-300 mb-1">Tanggal Terima Setoran</label>
+                                <input
+                                    v-model="settleConsignmentModal.settledDate"
+                                    type="date"
+                                    required
+                                    class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
+                                />
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-gray-700 dark:text-slate-300 mb-1">Catatan (Opsional)</label>
+                                <input
+                                    v-model="settleConsignmentModal.notes"
+                                    type="text"
+                                    placeholder="Contoh: Setoran mingguan"
+                                    class="w-full rounded-xl border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs py-2"
+                                />
+                            </div>
+                        </div>
+
+                        <div class="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-300">
+                            ✓ Uang setoran <strong>Rp {{ formatRupiah(selectedConsignmentSummary.amount) }}</strong> otomatis tercatat masuk di <strong>Buku Kas Umum ISP</strong> (BKM-VCS) tanpa dobel hitung.
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100 dark:border-slate-800">
+                            <button type="button" @click="closeSettleConsignmentModal" class="px-4 py-2 rounded-xl text-xs font-bold bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-300 cursor-pointer">
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                :disabled="settleConsignmentModal.processing || selectedConsignmentSummary.qty <= 0"
+                                class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white shadow-xs transition cursor-pointer"
+                            >
+                                {{ settleConsignmentModal.processing ? 'Memproses...' : '✓ Konfirmasi Terima Setoran' }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </Teleport>
+
     </AppLayout>
 </template>
 
@@ -1033,6 +1315,10 @@ const props = defineProps({
         default: () => ({ data: [] }),
     },
     transactingResellers: {
+        type: Array,
+        default: () => [],
+    },
+    consignmentResellers: {
         type: Array,
         default: () => [],
     },
@@ -1126,6 +1412,12 @@ const getWaInvoiceMessage = (inv) => {
 };
 
 const getWaResellerMessage = (r) => {
+    if (Number(r.consignment_unsettled_amount || 0) > 0 && r.piutang > 0) {
+        return `Halo kak ${r.name}, berikut informasi penagihan reseller Anda: Setoran konsinyasi voucher terjual (${r.consignment_unsettled_qty} pcs) sebesar Rp ${formatRupiah(r.consignment_unsettled_amount)} dan sisa kasbon Rp ${formatRupiah(r.piutang)}. Terima kasih.`;
+    }
+    if (Number(r.consignment_unsettled_amount || 0) > 0) {
+        return `Halo kak ${r.name}, berikut informasi setoran konsinyasi voucher Anda: ${r.consignment_unsettled_qty} voucher sudah terjual dengan total wajib setor ke ISP sebesar Rp ${formatRupiah(r.consignment_unsettled_amount)} (sisa stok titip ${r.consignment_available_count || 0} pcs). Terima kasih.`;
+    }
     if (r.piutang > 0) {
         return `Halo kak ${r.name}, berikut informasi rekap kasbon reseller Anda: Sisa tagihan kasbon Rp ${formatRupiah(r.piutang)} (Saldo dompet aktif Rp ${formatRupiah(r.balance)}). Terima kasih.`;
     }
@@ -1161,7 +1453,7 @@ const toggleSelectAllResellers = (e) => {
 
 const openPrintList = (mode = 'print') => {
     const params = new URLSearchParams();
-    const scope = filterForm.tab === 'resellers' ? 'resellers' : 'invoices';
+    const scope = (filterForm.tab === 'resellers' || filterForm.tab === 'consignment') ? 'resellers' : 'invoices';
     params.set('scope', scope);
     params.set('tab', filterForm.tab || 'unpaid');
     if (filterForm.area_id) params.set('area_id', filterForm.area_id);
@@ -1243,6 +1535,91 @@ const resetFilters = () => {
     filterForm.end_date = '';
     filterForm.search = '';
     executeFilter();
+};
+
+// ── Modal Terima Setoran Konsinyasi ──
+const todayLocalIso = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
+const settleConsignmentModal = reactive({
+    open: false,
+    processing: false,
+    resellerId: null,
+    resellerName: '',
+    totalQty: 0,
+    totalAmount: 0,
+    breakdown: [],
+    profileId: '',
+    paymentChannel: 'cash',
+    settledDate: todayLocalIso(),
+    notes: '',
+});
+
+const selectedConsignmentSummary = computed(() => {
+    if (!settleConsignmentModal.profileId) {
+        return { qty: settleConsignmentModal.totalQty, amount: settleConsignmentModal.totalAmount };
+    }
+    const found = (settleConsignmentModal.breakdown || []).find((b) => String(b.profile_id) === String(settleConsignmentModal.profileId));
+    return found ? { qty: found.qty, amount: found.amount } : { qty: 0, amount: 0 };
+});
+
+const openSettleConsignmentModal = (r) => {
+    settleConsignmentModal.resellerId = r.id;
+    settleConsignmentModal.resellerName = r.name;
+    settleConsignmentModal.totalQty = Number(r.consignment_unsettled_qty || 0);
+    settleConsignmentModal.totalAmount = Number(r.consignment_unsettled_amount || 0);
+    settleConsignmentModal.breakdown = Array.isArray(r.consignment_unsettled_breakdown) ? r.consignment_unsettled_breakdown : [];
+    settleConsignmentModal.profileId = '';
+    settleConsignmentModal.paymentChannel = 'cash';
+    settleConsignmentModal.settledDate = todayLocalIso();
+    settleConsignmentModal.notes = '';
+    settleConsignmentModal.processing = false;
+    settleConsignmentModal.open = true;
+};
+
+const closeSettleConsignmentModal = () => {
+    if (settleConsignmentModal.processing) return;
+    settleConsignmentModal.open = false;
+};
+
+const submitSettleConsignment = () => {
+    if (!settleConsignmentModal.resellerId || settleConsignmentModal.processing || selectedConsignmentSummary.value.qty <= 0) return;
+    settleConsignmentModal.processing = true;
+    router.post(
+        route('reseller-billing.settle-consignment', settleConsignmentModal.resellerId),
+        {
+            payment_channel: settleConsignmentModal.paymentChannel,
+            settled_date: settleConsignmentModal.settledDate,
+            profile_id: settleConsignmentModal.profileId || null,
+            notes: settleConsignmentModal.notes || null,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: (res) => {
+                settleConsignmentModal.processing = false;
+                if (res?.props?.flash?.error) {
+                    Swal.fire('Gagal', res.props.flash.error, 'error');
+                    return;
+                }
+                settleConsignmentModal.open = false;
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Setoran Diterima!',
+                    text: res?.props?.flash?.success || 'Setoran konsinyasi berhasil dicatat & masuk Buku Kas Umum.',
+                    timer: 2600,
+                    showConfirmButton: false,
+                });
+            },
+            onError: () => {
+                settleConsignmentModal.processing = false;
+            },
+            onFinish: () => {
+                settleConsignmentModal.processing = false;
+            },
+        }
+    );
 };
 
 // ── Modal State ──

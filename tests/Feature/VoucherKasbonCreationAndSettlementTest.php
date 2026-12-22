@@ -780,5 +780,20 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
         $this->assertTrue($delUnsold['success']);
         $this->assertSame(0.0, $delUnsold['total_refunded']);
         $this->assertSame(46000.0, (float) Reseller::find(30)->balance);
+
+        // 8. Mark 1 remaining consignment voucher as sold and settle via Penagihan Reseller endpoint (/reseller-billing/reseller/30/settle-consignment)
+        $thirdVoucher = $vouchers->get(2)->fresh();
+        $thirdVoucher->update(['status' => 'used', 'used_at' => now()]);
+        $billingSettleResp = $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->post('/reseller-billing/reseller/30/settle-consignment', [
+                'payment_channel' => 'cash',
+                'settled_date' => now()->toDateString(),
+                'notes' => 'Setor via penagihan reseller',
+            ]);
+        $billingSettleResp->assertRedirect()->assertSessionHas('success');
+        $this->assertNotNull($thirdVoucher->fresh()->consignment_settled_at);
+        $this->assertSame(12000.0, $svc->getSummary($start, $end)['consignment_settled_amount']);
+        $this->assertSame(12000.0, $svc->getSummary($start, $end)['total']);
     }
 }
