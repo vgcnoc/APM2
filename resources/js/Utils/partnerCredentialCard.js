@@ -255,30 +255,18 @@ export async function downloadPartnerIdCardPng(credential) {
     let headerBottomY = brandTopY + 106;
     if (logoImg) {
         const isWideLogo = logoImg.width / Math.max(1, logoImg.height) > 1.35;
-        const boxW = isWideLogo ? 240 : 108;
-        const boxH = isWideLogo ? 88 : 108;
-        const bx = (width - boxW) / 2;
-        ctx.save();
-        ctx.shadowColor = 'rgba(88, 28, 135, 0.14)';
-        ctx.shadowBlur = 24;
-        ctx.shadowOffsetY = 8;
-        drawRoundedRect(ctx, bx, brandTopY, boxW, boxH, 24);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
-        ctx.fill();
-        ctx.restore();
-
-        drawRoundedRect(ctx, bx, brandTopY, boxW, boxH, 24);
-        ctx.strokeStyle = 'rgba(124, 58, 237, 0.22)';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        const padX = isWideLogo ? 22 : 14;
-        const padY = 14;
-        const scale = Math.min((boxW - padX * 2) / logoImg.width, (boxH - padY * 2) / logoImg.height);
+        const maxW = isWideLogo ? 236 : 108;
+        const maxH = isWideLogo ? 82 : 100;
+        const scale = Math.min(maxW / logoImg.width, maxH / logoImg.height);
         const lw = logoImg.width * scale;
         const lh = logoImg.height * scale;
-        ctx.drawImage(logoImg, bx + (boxW - lw) / 2, brandTopY + (boxH - lh) / 2, lw, lh);
-        headerBottomY = brandTopY + boxH;
+        ctx.save();
+        ctx.shadowColor = 'rgba(88, 28, 135, 0.12)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 3;
+        ctx.drawImage(logoImg, (width - lw) / 2, brandTopY + (maxH - lh) / 2, lw, lh);
+        ctx.restore();
+        headerBottomY = brandTopY + maxH;
     } else {
         const boxW = 100;
         const bx = (width - boxW) / 2;

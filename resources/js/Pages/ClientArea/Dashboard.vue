@@ -3157,8 +3157,8 @@
 
                                     <!-- Centered Corporate Brand Lockup -->
                                     <div class="px-6 pt-5 pb-2 text-center">
-                                        <div v-if="official_credential.company?.logo_url" class="inline-flex items-center justify-center px-3.5 py-2 rounded-2xl bg-white/95 border border-purple-200/80 shadow-md shadow-purple-900/10 max-w-[170px] h-12">
-                                            <img :src="official_credential.company.logo_url" :alt="official_credential.company.name" class="max-h-8 max-w-full object-contain" />
+                                        <div v-if="official_credential.company?.logo_url" class="inline-flex items-center justify-center max-w-[180px] h-12 mx-auto">
+                                            <img :src="official_credential.company.logo_url" :alt="official_credential.company.name" class="max-h-10 max-w-full object-contain drop-shadow-sm" />
                                         </div>
                                         <div v-else class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-purple-800 to-fuchsia-600 text-white font-black text-sm flex items-center justify-center shadow-md shadow-purple-900/20">
                                             VGC
