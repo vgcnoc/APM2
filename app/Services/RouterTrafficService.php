@@ -88,9 +88,9 @@ class RouterTrafficService
         $history = Cache::get($historyKey, []);
         $last = end($history);
         // No synthetic zero points: only append a sample that was actually measured.
-        if ($available && (!$last || $now->timestamp - $last['timestamp'] >= 30)) {
-            $history[] = ['time' => $now->format('H:i'), 'timestamp' => $now->timestamp, 'rx' => round($rx, 2), 'tx' => round($tx, 2), 'partial' => !$complete];
-            $history = array_slice($history, -12);
+        if ($available && (!$last || $now->timestamp - $last['timestamp'] >= 10)) {
+            $history[] = ['time' => $now->format('H:i:s'), 'timestamp' => $now->timestamp, 'rx' => round($rx, 2), 'tx' => round($tx, 2), 'partial' => !$complete];
+            $history = array_slice($history, -20);
             Cache::put($historyKey, $history, $now->copy()->endOfDay());
         }
         return [
