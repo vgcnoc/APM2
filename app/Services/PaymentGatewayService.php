@@ -1433,7 +1433,29 @@ class PaymentGatewayService
             'notes' => 'Top Up Saldo Mandiri Reseller via Payment Gateway (' . strtoupper($channel) . ') [Reseller #' . $reseller->id . ']',
         ]);
 
-        $result = $this->createPaymentTransaction($invoice, $channel);
+        try {
+            $result = $this->createPaymentTransaction($invoice, $channel);
+        } catch (\Throwable $e) {
+            // Rollback invoice agar tidak meninggalkan tagihan unpaid hantu saat API Payment Gateway error
+            try {
+                $invoice->delete();
+            } catch (\Throwable $delErr) {
+                Log::warning('[PaymentGateway] Gagal menghapus invoice orphan top-up reseller #' . $invoice->id . ': ' . $delErr->getMessage());
+            }
+            throw $e;
+        }
+
+        if (empty($result['success'])) {
+            // Jangan tinggalkan invoice unpaid hantu saat pembuatan transaksi VA/QRIS di Payment Gateway gagal
+            try {
+                $invoice->delete();
+            } catch (\Throwable $delErr) {
+                Log::warning('[PaymentGateway] Gagal menghapus invoice top-up gagal #' . $invoice->id . ': ' . $delErr->getMessage());
+            }
+            $result['invoice_id'] = null;
+            return $result;
+        }
+
         $result['invoice_id'] = $invoice->id;
         return $result;
     }

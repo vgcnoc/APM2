@@ -63,6 +63,33 @@ class Invoice extends Model
         return $this->belongsTo(Reseller::class);
     }
 
+    /**
+     * Apakah invoice ini merupakan Top Up Saldo Mandiri Reseller via Payment Gateway
+     * yang BELUM lunas (saldo belum pernah masuk ke akun reseller, bukan kasbon).
+     */
+    public function isUnpaidResellerGatewayTopUp(): bool
+    {
+        if (!$this->is_reseller_balance || $this->status === 'paid') {
+            return false;
+        }
+
+        $notes = strtolower((string) ($this->notes ?? ''));
+        return str_contains($notes, 'top up saldo mandiri reseller via payment gateway');
+    }
+
+    /**
+     * Kecualikan invoice Top Up Saldo Mandiri Reseller via Payment Gateway yang belum lunas
+     * agar tidak terbaca sebagai piutang/kasbon reseller di Penagihan & Laporan Reseller.
+     */
+    public function scopeExcludeUnpaidResellerGatewayTopUps($query)
+    {
+        return $query->where(function ($q) {
+            $q->where('invoices.status', 'paid')
+              ->orWhereNull('invoices.notes')
+              ->orWhereRaw('LOWER(invoices.notes) NOT LIKE ?', ['%top up saldo mandiri reseller via payment gateway%']);
+        });
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);

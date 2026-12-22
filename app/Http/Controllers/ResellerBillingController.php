@@ -173,9 +173,10 @@ class ResellerBillingController extends Controller
         }
         $reqByReseller = $reqQuery->orderByDesc('id')->get()->groupBy('reseller_id');
 
-        // 3. Tagihan Kasbon & Saldo Reseller (mendukung customer_id maupun reseller_id mandiri)
+        // 3. Tagihan Kasbon & Saldo Reseller (mendukung customer_id maupun reseller_id mandiri; kecualikan top-up PG belum bayar)
         $invQuery = Invoice::with('payments')
             ->where('is_reseller_balance', true)
+            ->excludeUnpaidResellerGatewayTopUps()
             ->where(function ($q) use ($resellerIds, $customerIds) {
                 $q->whereIn('reseller_id', $resellerIds);
                 if (!empty($customerIds)) {
@@ -332,6 +333,7 @@ class ResellerBillingController extends Controller
         // Helper untuk membangun query dengan filter area, tanggal, dan search
         $buildFilteredQuery = function ($tabType) use ($request, $userAccessibleAreaIds) {
             $q = Invoice::where('is_reseller_balance', true)
+                ->excludeUnpaidResellerGatewayTopUps()
                 ->where(function($sub) {
                     $sub->whereHas('customer', function($cq) {
                         $cq->where('is_reseller', true)
@@ -591,6 +593,7 @@ class ResellerBillingController extends Controller
         } else {
             $q = Invoice::with(['customer.areaModel', 'customer.reseller.user', 'payments.collector'])
                 ->where('is_reseller_balance', true)
+                ->excludeUnpaidResellerGatewayTopUps()
                 ->where(function ($sub) {
                     $sub->whereHas('customer', function ($cq) {
                         $cq->where('is_reseller', true)->orWhereHas('reseller');
@@ -726,10 +729,16 @@ class ResellerBillingController extends Controller
         $transactions = $txQuery->limit(100)->get();
 
         $invoices = collect();
-        if ($reseller->customer_id) {
+        if ($reseller->customer_id || $reseller->id) {
             $invQuery = Invoice::with(['payments.collector'])
                 ->where('is_reseller_balance', true)
-                ->where('customer_id', $reseller->customer_id)
+                ->excludeUnpaidResellerGatewayTopUps()
+                ->where(function ($q) use ($reseller) {
+                    $q->where('reseller_id', $reseller->id);
+                    if ($reseller->customer_id) {
+                        $q->orWhere('customer_id', $reseller->customer_id);
+                    }
+                })
                 ->orderByDesc('id');
             if ($startDate) $invQuery->whereDate('issued_date', '>=', $startDate);
             if ($endDate) $invQuery->whereDate('issued_date', '<=', $endDate);
@@ -861,6 +870,10 @@ class ResellerBillingController extends Controller
     {
         $this->authorizeResellerInvoice($invoice, false);
 
+        if ($invoice->isUnpaidResellerGatewayTopUp()) {
+            return back()->with('error', 'Invoice ini adalah Top Up Mandiri Payment Gateway yang belum dibayar (bukan Kasbon). Saldo belum masuk ke reseller sehingga tidak boleh ditagih manual.');
+        }
+
         $validated = $request->validate([
             'amount' => 'required|numeric|min:1',
             'payment_date' => 'required|date',
@@ -950,6 +963,10 @@ class ResellerBillingController extends Controller
     public function promise(Request $request, Invoice $invoice)
     {
         $this->authorizeResellerInvoice($invoice, false);
+
+        if ($invoice->isUnpaidResellerGatewayTopUp()) {
+            return back()->with('error', 'Invoice Top Up Mandiri Payment Gateway yang belum dibayar bukan merupakan tagihan kasbon.');
+        }
 
         if ($invoice->status === 'paid') {
             return back()->with('error', 'Tagihan kasbon yang sudah lunas tidak dapat diatur janji bayarnya.');
