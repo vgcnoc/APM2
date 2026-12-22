@@ -92,7 +92,7 @@
                         Rp {{ formatRupiah(summary.modal_generated) }}
                     </div>
                     <div class="mt-1.5 text-[11px] text-gray-500 dark:text-slate-400">
-                        Modal terjual: <strong class="text-gray-700 dark:text-slate-200">Rp {{ formatRupiah(summary.modal_sold) }}</strong>
+                        Setor ke ISP: <strong class="text-indigo-700 dark:text-indigo-300">Rp {{ formatRupiah(summary.modal_sold) }}</strong>
                     </div>
                 </div>
 
@@ -241,6 +241,7 @@
                             <option value="qty_sold_desc">Keping Terjual Terbanyak</option>
                             <option value="qty_generated_desc">Generate Terbanyak</option>
                             <option value="modal_desc">Modal ISP Tertinggi</option>
+                            <option value="setor_desc">Setor ke ISP Tertinggi</option>
                             <option value="profit_desc">Laba Reseller Tertinggi</option>
                             <option value="stock_desc">Sisa Stok Terbanyak</option>
                             <option value="name_asc">Nama Reseller (A-Z)</option>
@@ -308,9 +309,15 @@
                                 <div class="font-black text-purple-700 dark:text-purple-400">{{ formatNumber(ps.qty_available) }}</div>
                             </div>
                         </div>
-                        <div class="mt-2 pt-2 border-t border-gray-200/70 dark:border-slate-700 flex items-center justify-between text-[11px]">
-                            <span class="text-gray-500">Omzet: <strong class="text-emerald-700 dark:text-emerald-400">Rp {{ formatRupiah(ps.omzet_sold) }}</strong></span>
-                            <span class="text-gray-400">Modal: Rp {{ formatRupiah(ps.modal_generated) }}</span>
+                        <div class="mt-2 pt-2 border-t border-gray-200/70 dark:border-slate-700 space-y-0.5 text-[11px]">
+                            <div class="flex items-center justify-between">
+                                <span class="text-gray-500">Omzet: <strong class="text-emerald-700 dark:text-emerald-400">Rp {{ formatRupiah(ps.omzet_sold) }}</strong></span>
+                                <span class="text-gray-400">Modal: Rp {{ formatRupiah(ps.modal_generated) }}</span>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span class="text-indigo-600 dark:text-indigo-400 font-semibold">Setor ke ISP: <strong>Rp {{ formatRupiah(ps.modal_sold) }}</strong></span>
+                                <span class="text-amber-600 dark:text-amber-400">Laba: Rp {{ formatRupiah(ps.profit_sold) }}</span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -356,7 +363,7 @@
                                 <th class="px-3 py-3 text-right">Terjual / Online</th>
                                 <th class="px-3 py-3 text-right">Sisa Stok</th>
                                 <th class="px-3 py-3 text-left">Rincian Paket</th>
-                                <th class="px-3 py-3 text-right">Modal ISP</th>
+                                <th class="px-3 py-3 text-right">Modal &amp; Setor ISP</th>
                                 <th class="px-3 py-3 text-right">Omzet &amp; Laba</th>
                                 <th class="px-4 py-3 text-right print:hidden">Aksi</th>
                             </tr>
@@ -459,10 +466,10 @@
                                         <span v-else class="text-[11px] italic text-gray-400">Belum ada voucher</span>
                                     </td>
 
-                                    <!-- Modal ISP -->
+                                    <!-- Modal & Setor ISP -->
                                     <td class="px-3 py-3 text-right align-top tabular-nums">
                                         <div class="font-black text-blue-700 dark:text-blue-400">Rp {{ formatRupiah(row.modal_generated) }}</div>
-                                        <div class="text-[10px] text-gray-400 mt-0.5">Terjual: Rp {{ formatRupiah(row.modal_sold) }}</div>
+                                        <div class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">Setor ke ISP: Rp {{ formatRupiah(row.modal_sold) }}</div>
                                     </td>
 
                                     <!-- Omzet & Laba -->
@@ -516,6 +523,7 @@
                                                         <th class="px-3 py-2 text-right">Sisa Stok</th>
                                                         <th class="px-3 py-2 text-right">Modal ISP (Gen)</th>
                                                         <th class="px-3 py-2 text-right">Omzet Terjual</th>
+                                                        <th class="px-3 py-2 text-right">Setor ke ISP</th>
                                                         <th class="px-3 py-2 text-right">Laba Reseller</th>
                                                     </tr>
                                                 </thead>
@@ -528,9 +536,22 @@
                                                         <td class="px-3 py-2 text-right text-purple-700 dark:text-purple-400">{{ formatNumber(pb.qty_available) }}</td>
                                                         <td class="px-3 py-2 text-right font-semibold text-blue-700 dark:text-blue-400">Rp {{ formatRupiah(pb.modal_generated) }}</td>
                                                         <td class="px-3 py-2 text-right font-bold text-emerald-700 dark:text-emerald-400">Rp {{ formatRupiah(pb.omzet_sold) }}</td>
+                                                        <td class="px-3 py-2 text-right font-bold text-indigo-700 dark:text-indigo-400">Rp {{ formatRupiah(pb.modal_sold) }}</td>
                                                         <td class="px-3 py-2 text-right font-bold text-amber-600 dark:text-amber-400">Rp {{ formatRupiah(pb.profit_sold) }}</td>
                                                     </tr>
                                                 </tbody>
+                                                <tfoot class="bg-indigo-50/60 dark:bg-slate-800/80 border-t border-indigo-100 dark:border-slate-700 font-black tabular-nums">
+                                                    <tr>
+                                                        <td colspan="2" class="px-3 py-2 text-left text-[10px] uppercase text-indigo-900 dark:text-indigo-300">Total {{ row.name }}</td>
+                                                        <td class="px-3 py-2 text-right text-gray-900 dark:text-white">{{ formatNumber(row.qty_generated) }}</td>
+                                                        <td class="px-3 py-2 text-right text-emerald-700 dark:text-emerald-400">{{ formatNumber(row.qty_sold) }}</td>
+                                                        <td class="px-3 py-2 text-right text-purple-700 dark:text-purple-400">{{ formatNumber(row.qty_available) }}</td>
+                                                        <td class="px-3 py-2 text-right text-blue-700 dark:text-blue-400">Rp {{ formatRupiah(row.modal_generated) }}</td>
+                                                        <td class="px-3 py-2 text-right text-emerald-700 dark:text-emerald-400">Rp {{ formatRupiah(row.omzet_sold) }}</td>
+                                                        <td class="px-3 py-2 text-right text-indigo-700 dark:text-indigo-400">Rp {{ formatRupiah(row.modal_sold) }}</td>
+                                                        <td class="px-3 py-2 text-right text-amber-600 dark:text-amber-400">Rp {{ formatRupiah(row.profit_sold) }}</td>
+                                                    </tr>
+                                                </tfoot>
                                             </table>
                                         </div>
                                     </td>
@@ -544,7 +565,10 @@
                                 <td class="px-3 py-3 text-right text-emerald-700 dark:text-emerald-400">{{ formatNumber(summary.qty_sold) }} pcs ({{ summary.sell_through_rate }}%)</td>
                                 <td class="px-3 py-3 text-right text-purple-700 dark:text-purple-400">{{ formatNumber(summary.qty_available) }} pcs</td>
                                 <td class="px-3 py-3"></td>
-                                <td class="px-3 py-3 text-right text-blue-700 dark:text-blue-400">Rp {{ formatRupiah(summary.modal_generated) }}</td>
+                                <td class="px-3 py-3 text-right">
+                                    <div class="text-blue-700 dark:text-blue-400">Rp {{ formatRupiah(summary.modal_generated) }}</div>
+                                    <div class="text-[10px] text-indigo-600 dark:text-indigo-400">Setor ke ISP: Rp {{ formatRupiah(summary.modal_sold) }}</div>
+                                </td>
                                 <td class="px-3 py-3 text-right">
                                     <div class="text-emerald-700 dark:text-emerald-400">Rp {{ formatRupiah(summary.omzet_sold) }}</div>
                                     <div class="text-[10px] text-amber-600 dark:text-amber-400">Laba: Rp {{ formatRupiah(summary.profit_sold) }}</div>
@@ -1010,7 +1034,7 @@ const exportCsv = () => {
         'Qty Sisa Stok',
         'Qty Expired Hangus',
         'Modal ISP Generate (Rp)',
-        'Modal ISP Terjual (Rp)',
+        'Setor ke ISP / Modal Terjual (Rp)',
         'Omzet Terjual (Rp)',
         'Laba Reseller (Rp)',
         'Nilai Sisa Stok (Rp)',

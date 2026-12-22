@@ -194,6 +194,7 @@ class ResellerVoucherSalesController extends Controller
                     'qty_sold' => 0,
                     'qty_available' => 0,
                     'modal_generated' => 0.0,
+                    'modal_sold' => 0.0,
                     'omzet_sold' => 0.0,
                     'profit_sold' => 0.0,
                 ];
@@ -202,6 +203,7 @@ class ResellerVoucherSalesController extends Controller
             $profileSummaryMap[$pid]['qty_sold'] += $qtySold;
             $profileSummaryMap[$pid]['qty_available'] += $qtyAvail;
             $profileSummaryMap[$pid]['modal_generated'] += $modalGen;
+            $profileSummaryMap[$pid]['modal_sold'] += $modalSold;
             $profileSummaryMap[$pid]['omzet_sold'] += $omzetSold;
             $profileSummaryMap[$pid]['profit_sold'] += $profitSold;
         }
@@ -288,6 +290,7 @@ class ResellerVoucherSalesController extends Controller
             'qty_sold_desc' => $rows->sortByDesc('qty_sold'),
             'qty_generated_desc' => $rows->sortByDesc('qty_generated'),
             'modal_desc' => $rows->sortByDesc('modal_generated'),
+            'setor_desc' => $rows->sortByDesc('modal_sold'),
             'profit_desc' => $rows->sortByDesc('profit_sold'),
             'stock_desc' => $rows->sortByDesc('qty_available'),
             'name_asc' => $rows->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE),
