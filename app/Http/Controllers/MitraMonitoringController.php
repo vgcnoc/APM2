@@ -21,7 +21,7 @@ class MitraMonitoringController extends Controller
      */
     public function index(Request $request): Response
     {
-        $this->authorizeHoldingAccess($request->user());
+        $this->authorizeHoldingAccess($request->user(), 'menu_mitra_monitoring');
 
         $snapshot = $this->trafficService->getMitraConnectionsSnapshot(
             $request->boolean('_refresh'),
@@ -30,6 +30,7 @@ class MitraMonitoringController extends Controller
 
         return Inertia::render('MitraMonitoring/Index', [
             'initialSnapshot' => $snapshot,
+            'canScanPorts' => $this->hasHoldingPermission($request->user(), 'mitra_monitoring_port_scan'),
         ]);
     }
 
@@ -38,7 +39,7 @@ class MitraMonitoringController extends Controller
      */
     public function api(Request $request): JsonResponse
     {
-        $this->authorizeHoldingAccess($request->user());
+        $this->authorizeHoldingAccess($request->user(), 'menu_mitra_monitoring');
 
         $snapshot = $this->trafficService->getMitraConnectionsSnapshot(
             $request->boolean('_refresh'),
@@ -53,15 +54,15 @@ class MitraMonitoringController extends Controller
      */
     public function interfaces(Request $request, int $nasId): JsonResponse
     {
-        $this->authorizeHoldingAccess($request->user());
+        $this->authorizeHoldingAccess($request->user(), 'mitra_monitoring_port_scan');
 
         return response()->json($this->trafficService->probeNasInterfaces($nasId));
     }
 
     /**
-     * Pastikan hanya pengguna Holding Pusat berwenang (Super Admin / Admin / NOC Holding) yang dapat mengakses.
+     * Pastikan hanya pengguna Holding Pusat berwenang (Super Admin Holding atau karyawan Holding yang dicentang izinnya di Role & Akses).
      */
-    protected function authorizeHoldingAccess(?User $user): void
+    protected function authorizeHoldingAccess(?User $user, string $requiredPermission = 'menu_mitra_monitoring'): void
     {
         if (!$user) {
             abort(403, 'Akses ditolak.');
@@ -80,13 +81,26 @@ class MitraMonitoringController extends Controller
             abort(403, 'Menu Monitor Koneksi Mitra tidak tersedia di workspace Mitra.');
         }
 
-        $role = strtolower((string) ($user->role ?? ''));
-        $isPrivileged = (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin())
-            || in_array($role, ['admin', 'super admin', 'superadmin', 'super-admin', 'noc'], true)
-            || (method_exists($user, 'hasPermission') && $user->hasPermission('menu_dashboard_realtime'));
-
-        if (!$isPrivileged) {
-            abort(403, 'Anda tidak memiliki izin untuk mengakses Monitor Koneksi Mitra.');
+        if (!$this->hasHoldingPermission($user, $requiredPermission)) {
+            abort(403, 'Anda tidak memiliki izin Role & Akses untuk Monitor Koneksi Mitra.');
         }
+    }
+
+    protected function hasHoldingPermission(?User $user, string $permission): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        $role = strtolower((string) ($user->role ?? ''));
+        if (
+            (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin())
+            || in_array($role, ['admin', 'super admin', 'superadmin', 'super-admin'], true)
+        ) {
+            return true;
+        }
+
+        return (method_exists($user, 'hasPermission') && $user->hasPermission($permission))
+            || $user->can($permission);
     }
 }

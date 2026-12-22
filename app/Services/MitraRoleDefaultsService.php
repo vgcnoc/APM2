@@ -28,6 +28,8 @@ class MitraRoleDefaultsService
         'data_migration_template_download',
         'data_migration_dry_run',
         'data_migration_execute',
+        'menu_mitra_monitoring',
+        'mitra_monitoring_port_scan',
     ];
 
     /**
@@ -44,6 +46,8 @@ class MitraRoleDefaultsService
         'settings_roles_edit',
         'settings_roles_delete',
         'settings_roles_clone',
+        'menu_mitra_monitoring',
+        'mitra_monitoring_port_scan',
     ];
 
     /**
@@ -174,8 +178,8 @@ class MitraRoleDefaultsService
             return true;
         }
 
-        // Privasi & Target Omset (Data Masking) mutlak khusus Holding Pusat (termasuk untuk Owner Mitra)
-        if ($permName === 'menu_data_masking') {
+        // Privasi & Target Omset (Data Masking) & Monitor Koneksi Mitra mutlak khusus Holding Pusat (termasuk tidak untuk Owner Mitra)
+        if (in_array($permName, ['menu_data_masking', 'menu_mitra_monitoring', 'mitra_monitoring_port_scan'], true)) {
             return false;
         }
 

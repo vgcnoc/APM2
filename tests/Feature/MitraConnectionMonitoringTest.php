@@ -14,6 +14,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class MitraConnectionMonitoringTest extends TestCase
@@ -74,6 +76,7 @@ class MitraConnectionMonitoringTest extends TestCase
 
         Schema::create('roles', function (Blueprint $t) {
             $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
             $t->string('name');
             $t->string('guard_name')->default('web');
             $t->timestamps();
@@ -443,5 +446,72 @@ class MitraConnectionMonitoringTest extends TestCase
         $this->assertTrue($ifRes->json('online'));
         $this->assertSame('ether1-WAN', $ifRes->json('interfaces.0.name'));
         $this->assertEquals(45.2, $ifRes->json('interfaces.0.rx_mbps'));
+    }
+
+    public function test_role_akses_registers_permissions_without_auto_granting_employees_or_mitra(): void
+    {
+        // Presets for non-admin employee roles must NOT auto-check menu_mitra_monitoring or mitra_monitoring_port_scan
+        $presets = \App\Support\PermissionRegistry::getDefaultRolePresets();
+        foreach (['noc', 'cs', 'admin cs', 'collector', 'teknisi', 'finance'] as $empRole) {
+            $this->assertNotContains('menu_mitra_monitoring', $presets[$empRole] ?? []);
+            $this->assertNotContains('mitra_monitoring_port_scan', $presets[$empRole] ?? []);
+        }
+
+        // Mitra Role & Akses registry & company permission filter must completely exclude Holding monitoring permissions
+        $this->assertFalse(\App\Services\MitraRoleDefaultsService::isPermissionAllowedForCompany($this->mitraHealthy, 'menu_mitra_monitoring', 'owner mitra'));
+        $this->assertFalse(\App\Services\MitraRoleDefaultsService::isPermissionAllowedForCompany($this->mitraHealthy, 'mitra_monitoring_port_scan', 'owner mitra'));
+        $mitraGroups = \App\Http\Controllers\RoleController::getPermissionRegistry(true, $this->mitraHealthy);
+        $mitraPermNames = collect($mitraGroups)->flatMap(fn ($g) => collect($g['permissions'] ?? [])->pluck('name'))->all();
+        $this->assertNotContains('menu_mitra_monitoring', $mitraPermNames);
+        $this->assertNotContains('mitra_monitoring_port_scan', $mitraPermNames);
+
+        // Holding registry includes them
+        $holdingGroups = \App\Http\Controllers\RoleController::getPermissionRegistry(false, $this->holding);
+        $holdingPermNames = collect($holdingGroups)->flatMap(fn ($g) => collect($g['permissions'] ?? [])->pluck('name'))->all();
+        $this->assertContains('menu_mitra_monitoring', $holdingPermNames);
+        $this->assertContains('mitra_monitoring_port_scan', $holdingPermNames);
+
+        // Create permissions & Holding NOC employee without Monitor Koneksi Mitra checked
+        Permission::firstOrCreate(['name' => 'menu_mitra_monitoring', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'mitra_monitoring_port_scan', 'guard_name' => 'web']);
+        $nocRole = Role::create(['company_id' => 1, 'name' => 'noc', 'guard_name' => 'web']);
+
+        $holdingNocUser = User::create([
+            'company_id' => $this->holding->id,
+            'name' => 'NOC Staf Holding',
+            'email' => 'noc@vizbill.test',
+            'role' => 'noc',
+        ]);
+        $holdingNocUser->assignRole($nocRole);
+
+        // Denied by default until checked
+        $this->actingAs($holdingNocUser)
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->getJson('/mitra-monitoring/api')
+            ->assertStatus(403);
+
+        // Admin manually checks menu_mitra_monitoring when needed -> allowed to view, but port scan still 403
+        $nocRole->givePermissionTo('menu_mitra_monitoring');
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->actingAs($holdingNocUser->fresh())
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->getJson('/mitra-monitoring/api')
+            ->assertStatus(200);
+
+        $nasId = Nas::where('company_id', $this->mitraHealthy->id)->value('id');
+        $this->actingAs($holdingNocUser->fresh())
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->getJson("/mitra-monitoring/nas/{$nasId}/interfaces")
+            ->assertStatus(403);
+
+        // Check mitra_monitoring_port_scan -> port scan succeeds
+        $nocRole->givePermissionTo('mitra_monitoring_port_scan');
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->actingAs($holdingNocUser->fresh())
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->getJson("/mitra-monitoring/nas/{$nasId}/interfaces")
+            ->assertStatus(200);
     }
 }

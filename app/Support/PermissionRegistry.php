@@ -27,6 +27,8 @@ class PermissionRegistry
                 'permissions' => [
                     ['name' => 'menu_dashboard', 'type' => 'menu', 'label' => 'Akses Menu Dashboard'],
                     ['name' => 'menu_dashboard_realtime', 'type' => 'menu', 'label' => 'Akses Menu Dashboard Realtime'],
+                    ['name' => 'menu_mitra_monitoring', 'type' => 'menu', 'label' => 'Akses Menu Monitor Koneksi Mitra (MRTG · Khusus Holding)'],
+                    ['name' => 'mitra_monitoring_port_scan', 'type' => 'button', 'label' => 'Tombol Scan Semua Port / Interface MikroTik Mitra (Khusus Holding)'],
                     ['name' => 'dashboard_card_realtime', 'type' => 'card', 'label' => 'Card Monitoring Realtime (Online, Voucher vs Billing, Unpaid vs Isolir)'],
                     ['name' => 'dashboard_realtime_btn_unpaid', 'type' => 'button', 'label' => 'Tombol Aksi Notifikasi / Broadcast Unpaid'],
                     ['name' => 'dashboard_realtime_btn_isolir', 'type' => 'button', 'label' => 'Tombol Aksi Notifikasi / Broadcast Isolir'],

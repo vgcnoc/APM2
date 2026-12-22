@@ -1080,7 +1080,7 @@ const menuItems = [
     // 1. DASHBOARD & MENU UTAMA
     { type: 'link', href: '/', icon: 'dashboard', label: 'Dashboard', active: (url) => (url || '') === '/' || (url || '').startsWith('/?'), permission: 'menu_dashboard' },
     { type: 'link', href: '/dashboard/realtime', icon: 'zap', label: 'Dashboard Realtime', active: (url) => (url || '').startsWith('/dashboard/realtime'), permission: 'menu_dashboard_realtime', module: 'dashboard_realtime' },
-    { type: 'link', href: '/mitra-monitoring', icon: 'zap', label: 'Monitor Koneksi Mitra', active: (url) => (url || '').startsWith('/mitra-monitoring'), permission: 'menu_dashboard_realtime' },
+    { type: 'link', href: '/mitra-monitoring', icon: 'zap', label: 'Monitor Koneksi Mitra', active: (url) => (url || '').startsWith('/mitra-monitoring'), permission: 'menu_mitra_monitoring' },
     { type: 'link', href: '/absen-terbaik', icon: 'trophy', label: 'Absen Terbaik', active: (url) => (url || '').startsWith('/absen-terbaik'), permission: 'attendance_tab_best', module: 'best_attendance' },
     { type: 'link', href: '/bonus-target-market', icon: 'target', label: 'Target Market', active: (url) => (url || '').startsWith('/bonus-target-market'), permission: ['menu_target_market', 'payroll_tab_target'], module: 'target_market' },
     
@@ -1736,7 +1736,12 @@ const filteredMenuItems = computed(() => {
                     }
                 } else {
                     if (item.href === '/settings/companies' && !isHoldingSuperAdmin()) return;
-                    if (item.href === '/mitra-monitoring' && !(isHoldingSuperAdmin() && isActualHoldingSuperAdmin())) return;
+                    if (item.href === '/mitra-monitoring') {
+                        const isActiveHolding = Boolean(page.props?.current_company?.is_holding);
+                        const homeCid = Number(page.props?.auth?.user?.company_id || 1);
+                        const isHomeHolding = homeCid === 1 || Boolean(page.props?.auth?.user?.is_holding_super_admin);
+                        if (!isActiveHolding || !isHomeHolding) return;
+                    }
                     const hasPerm = !item.permission
                         || hasPermission(item.permission)
                         || (item.affiliateEligible && Boolean(page.props?.auth?.user?.is_affiliate));

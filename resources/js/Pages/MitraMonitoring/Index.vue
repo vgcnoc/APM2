@@ -935,6 +935,7 @@
                                         Grafik MRTG Router Ini
                                     </button>
                                     <button
+                                        v-if="canScanPorts"
                                         type="button"
                                         @click="scanNasInterfaces(r.nas_id)"
                                         :disabled="scanningNasId === r.nas_id"
@@ -1049,6 +1050,10 @@ const props = defineProps({
             mitra: [],
             incidents: [],
         }),
+    },
+    canScanPorts: {
+        type: Boolean,
+        default: true,
     },
 });
 
