@@ -539,14 +539,18 @@
                             </div>
                             <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Area / Wilayah</label>
+                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                                        Area / Wilayah <span v-if="isFlexibleFlow" class="text-[10px] font-semibold text-indigo-600 normal-case">(Opsional di Mitra)</span>
+                                    </label>
                                     <div class="max-h-40 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-2 space-y-1.5">
                                         <label v-for="area in areas" :key="area.id" class="flex items-center gap-2.5 cursor-pointer rounded-md px-2.5 py-2 hover:bg-white transition-colors">
                                             <input v-model="form.area_ids" :value="area.id" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" />
                                             <span class="text-sm font-medium text-gray-700">{{ area.name }}</span>
                                         </label>
                                     </div>
-                                    <p class="text-[11px] text-gray-500 mt-1">Centang satu atau beberapa area. Area pertama menjadi area utama untuk kompatibilitas data lama.</p>
+                                    <p class="text-[11px] text-gray-500 mt-1">
+                                        {{ isFlexibleFlow ? 'Opsional: centang area cakupan bila ingin dikelompokkan per wilayah.' : 'Centang satu atau beberapa area. Area pertama menjadi area utama untuk kompatibilitas data lama.' }}
+                                    </p>
                                     <p v-if="form.errors.area_ids" class="text-red-500 text-xs mt-1">{{ form.errors.area_ids }}</p>
                                 </div>
                                 <div>
@@ -770,6 +774,7 @@ const props = defineProps({
     areas: Array,
     brands: Array,
     stats: Object,
+    isFlexibleFlow: { type: Boolean, default: false },
     filters: Object
 });
 

@@ -14,6 +14,8 @@ class Odp extends Model
     protected $fillable = [
         'company_id',
         'odc_id',
+        'olt_id',
+        'pon_port',
         'area_id',
         'name',
         'type',
@@ -38,6 +40,7 @@ class Odp extends Model
         return [
             'latitude' => 'decimal:8',
             'longitude' => 'decimal:8',
+            'pon_port' => 'integer',
             'total_ports' => 'integer',
             'used_ports' => 'integer',
             'core_capacity' => 'integer',
@@ -56,6 +59,14 @@ class Odp extends Model
 
             if ($odp->type === 'Split 2' || !empty($odp->parent_odp_id)) {
                 $odp->is_split = true;
+            }
+
+            // Jika terhubung via ODC, relasi OLT & PON mengikuti ODC agar tidak ambigu
+            if (!empty($odp->odc_id)) {
+                $odp->olt_id = null;
+                $odp->pon_port = null;
+            } elseif (empty($odp->olt_id)) {
+                $odp->pon_port = null;
             }
         });
 
@@ -145,6 +156,14 @@ class Odp extends Model
     public function odc(): BelongsTo
     {
         return $this->belongsTo(Odc::class);
+    }
+
+    /**
+     * OLT langsung apabila ODP dihubungkan tanpa melalui ODC (alur fleksibel Mitra)
+     */
+    public function olt(): BelongsTo
+    {
+        return $this->belongsTo(Olt::class);
     }
 
     /**

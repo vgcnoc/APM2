@@ -5726,7 +5726,8 @@ class CustomerController extends Controller
 
         $odp = !empty($validated['odp_id']) ? Odp::findOrFail($validated['odp_id']) : null;
         $customerAreaId = $customer->area_id ?: ($customer->area ? \App\Models\Area::where('name', $customer->area)->value('id') : null);
-        if ($odp && $customerAreaId && (int) $odp->area_id !== (int) $customerAreaId) {
+        $isFlexibleMitra = $custCompany && !$custCompany->is_holding;
+        if (!$isFlexibleMitra && $odp && $odp->area_id && $customerAreaId && (int) $odp->area_id !== (int) $customerAreaId) {
             return back()->withErrors(['odp_id' => 'ODP tidak sesuai dengan Area/Wilayah pelanggan.']);
         }
 

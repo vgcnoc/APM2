@@ -37,6 +37,14 @@ const props = defineProps({
         type: Array,
         default: () => []
     },
+    standaloneOdcs: {
+        type: Array,
+        default: () => []
+    },
+    standaloneOdps: {
+        type: Array,
+        default: () => []
+    },
     areas: {
         type: Array,
         default: () => []
@@ -191,6 +199,18 @@ const expandAll = () => {
                 });
             });
         });
+        olt.direct_odps?.forEach(odp => {
+            expandedNodes.value.add(`odp-${odp.id}`);
+        });
+    });
+    props.standaloneOdcs.forEach(odc => {
+        expandedNodes.value.add(`odc-${odc.id}`);
+        odc.odps?.forEach(odp => {
+            expandedNodes.value.add(`odp-${odp.id}`);
+        });
+    });
+    props.standaloneOdps.forEach(odp => {
+        expandedNodes.value.add(`odp-${odp.id}`);
     });
 };
 
@@ -221,6 +241,17 @@ const applyHierarchyLevel = (level) => {
                 });
             }
         });
+        if (level === 'all' || level >= 3) {
+            props.standaloneOdcs.forEach(odc => {
+                expandedNodes.value.add(`odc-${odc.id}`);
+                if (level === 'all' || level >= 4) {
+                    odc.odps?.forEach(odp => expandedNodes.value.add(`odp-${odp.id}`));
+                }
+            });
+        }
+        if (level === 'all' || level >= 4) {
+            props.standaloneOdps.forEach(odp => expandedNodes.value.add(`odp-${odp.id}`));
+        }
     }
 };
 
@@ -235,7 +266,7 @@ const handleAreaChange = (e) => {
         {
             preserveState: true,
             preserveScroll: true,
-            only: ['olts', 'filters', 'stats']
+            only: ['olts', 'standaloneOdcs', 'standaloneOdps', 'filters', 'stats']
         }
     );
 };
@@ -905,12 +936,14 @@ onUnmounted(() => {
                                 <!-- Card Actions -->
                                 <div class="flex items-center gap-2">
                                     <button 
-                                        v-if="olt.pons?.length"
+                                        v-if="olt.pons?.length || olt.direct_odps?.length"
                                         @click.stop="toggleExpand(`olt-${olt.id}`)" 
                                         class="flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 border"
                                         :class="isExpanded(`olt-${olt.id}`) ? 'bg-indigo-50 border-indigo-200 text-indigo-700' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
                                     >
-                                        <span>{{ isExpanded(`olt-${olt.id}`) ? 'Sembunyikan PON' : `Lihat ${olt.pons.length} PON` }}</span>
+                                        <span>
+                                            {{ isExpanded(`olt-${olt.id}`) ? 'Sembunyikan Cabang' : `Lihat ${olt.pons?.length || 0} PON${olt.direct_odps?.length ? ` + ${olt.direct_odps.length} ODP` : ''}` }}
+                                        </span>
                                         <ChevronUpIcon v-if="isExpanded(`olt-${olt.id}`)" class="w-3.5 h-3.5" />
                                         <ChevronDownIcon v-else class="w-3.5 h-3.5" />
                                     </button>
@@ -1249,11 +1282,127 @@ onUnmounted(() => {
                                 </div>
                             </div>
 
+                            <!-- Direct OLT -> ODP Branches (Flexible Mode) -->
+                            <div
+                                v-if="olt.direct_odps?.length"
+                                v-show="isExpanded(`olt-${olt.id}`)"
+                                class="flex flex-wrap justify-center gap-4 mt-4 pt-4 border-t border-dashed border-teal-200 w-full max-w-4xl"
+                            >
+                                <div
+                                    v-for="odp in olt.direct_odps"
+                                    :key="`direct-odp-${odp.id}`"
+                                    :id="`node-odp-${odp.id}`"
+                                    class="node-card bg-white border-2 rounded-xl shadow-sm p-3 w-56 cursor-pointer hover:shadow-md transition-all relative"
+                                    :class="[isNodeInPath('odp', odp.id) ? 'border-teal-600 ring-4 ring-teal-100' : 'border-teal-200 hover:border-teal-400']"
+                                    @click="selectNode('odp', odp, [{type: 'olt', id: olt.id}, {type: 'odp', id: odp.id}])"
+                                >
+                                    <div class="flex items-center justify-between gap-1 mb-1.5">
+                                        <span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
+                                            Langsung OLT{{ odp.pon_port ? ` PON ${odp.pon_port}` : '' }}
+                                        </span>
+                                        <span class="text-[10px] font-bold text-slate-500">{{ odp.ports?.filter(p => p.ont)?.length || 0 }}/{{ odp.total_ports || 0 }}</span>
+                                    </div>
+                                    <div class="font-bold text-xs text-slate-900 truncate">{{ odp.name }}</div>
+                                    <div class="text-[10px] text-slate-500 truncate">{{ odp.area?.name || 'Fleksibel' }}</div>
+                                    <button
+                                        v-if="odp.ports?.length"
+                                        @click.stop="toggleExpand(`odp-${odp.id}`)"
+                                        class="mt-2 w-full py-1 px-2 rounded-lg text-[10px] font-bold border bg-slate-50 border-slate-200 text-slate-700 hover:bg-teal-50"
+                                    >
+                                        {{ isExpanded(`odp-${odp.id}`) ? 'Tutup Port' : `Lihat ${odp.ports.length} Port` }}
+                                    </button>
+                                    <div v-if="odp.ports?.length" v-show="isExpanded(`odp-${odp.id}`)" class="mt-2 grid grid-cols-2 gap-1">
+                                        <div v-for="port in odp.ports" :key="port.id" class="p-1 rounded border text-[9px] truncate" :class="port.ont ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-400'">
+                                            P{{ port.port_number }}: {{ port.ont?.customer?.name || (port.ont ? port.ont.serial_number : 'Kosong') }}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <!-- Standalone ODC (Tanpa OLT) & Standalone ODP (Tanpa ODC/OLT) untuk Jalur Fleksibel Mitra -->
+                        <div v-if="standaloneOdcs.length || standaloneOdps.length" class="w-full max-w-6xl mx-auto mt-10 pt-8 border-t border-dashed border-slate-300 space-y-6">
+                            <div v-if="standaloneOdcs.length">
+                                <div class="text-xs font-extrabold uppercase tracking-wider text-amber-700 mb-3 text-center">
+                                    ODC Mandiri (Tanpa OLT Induk) — {{ standaloneOdcs.length }} Unit
+                                </div>
+                                <div class="flex flex-wrap justify-center gap-4">
+                                    <div
+                                        v-for="odc in standaloneOdcs"
+                                        :key="`standalone-odc-${odc.id}`"
+                                        :id="`node-odc-${odc.id}`"
+                                        class="node-card bg-white border-2 rounded-2xl shadow-sm p-3.5 w-64 cursor-pointer hover:shadow-md transition-all"
+                                        :class="[isNodeInPath('odc', odc.id) ? 'border-amber-600 ring-4 ring-amber-100' : 'border-amber-200 hover:border-amber-400']"
+                                        @click="selectNode('odc', odc, [{type: 'odc', id: odc.id}])"
+                                    >
+                                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                                            <span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">ODC Mandiri</span>
+                                            <span class="text-[10px] font-bold text-slate-500">{{ odc.odps?.length || 0 }} ODP</span>
+                                        </div>
+                                        <div class="font-bold text-xs text-slate-900 truncate">{{ odc.name }}</div>
+                                        <div class="text-[10px] text-slate-500 truncate mb-2">{{ odc.area?.name || 'Semua Area' }}</div>
+                                        <button
+                                            v-if="odc.odps?.length"
+                                            @click.stop="toggleExpand(`odc-${odc.id}`)"
+                                            class="w-full py-1 px-2 rounded-lg text-[10px] font-bold border bg-amber-50/60 border-amber-200 text-amber-800 hover:bg-amber-100/70"
+                                        >
+                                            {{ isExpanded(`odc-${odc.id}`) ? 'Sembunyikan ODP' : `Lihat ${odc.odps.length} ODP` }}
+                                        </button>
+                                        <div v-if="odc.odps?.length" v-show="isExpanded(`odc-${odc.id}`)" class="mt-2 space-y-1.5">
+                                            <div
+                                                v-for="odp in odc.odps"
+                                                :key="`s-odc-odp-${odp.id}`"
+                                                @click.stop="selectNode('odp', odp, [{type: 'odc', id: odc.id}, {type: 'odp', id: odp.id}])"
+                                                class="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-emerald-400 text-[10px]"
+                                            >
+                                                <div class="font-bold text-slate-800 truncate">{{ odp.name }}</div>
+                                                <div class="text-slate-500">{{ odp.ports?.filter(p => p.ont)?.length || 0 }}/{{ odp.total_ports || 0 }} Port Terisi</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div v-if="standaloneOdps.length">
+                                <div class="text-xs font-extrabold uppercase tracking-wider text-emerald-700 mb-3 text-center">
+                                    ODP Mandiri (Tanpa ODC / OLT) — {{ standaloneOdps.length }} Unit
+                                </div>
+                                <div class="flex flex-wrap justify-center gap-4">
+                                    <div
+                                        v-for="odp in standaloneOdps"
+                                        :key="`standalone-odp-${odp.id}`"
+                                        :id="`node-odp-${odp.id}`"
+                                        class="node-card bg-white border-2 rounded-2xl shadow-sm p-3.5 w-60 cursor-pointer hover:shadow-md transition-all"
+                                        :class="[isNodeInPath('odp', odp.id) ? 'border-emerald-600 ring-4 ring-emerald-100' : 'border-emerald-200 hover:border-emerald-400']"
+                                        @click="selectNode('odp', odp, [{type: 'odp', id: odp.id}])"
+                                    >
+                                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                                            <span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">ODP Mandiri</span>
+                                            <span class="text-[10px] font-bold text-slate-500">{{ odp.ports?.filter(p => p.ont)?.length || 0 }}/{{ odp.total_ports || 0 }} Port</span>
+                                        </div>
+                                        <div class="font-bold text-xs text-slate-900 truncate">{{ odp.name }}</div>
+                                        <div class="text-[10px] text-slate-500 truncate mb-2">{{ odp.area?.name || 'Semua Area' }}</div>
+                                        <button
+                                            v-if="odp.ports?.length"
+                                            @click.stop="toggleExpand(`odp-${odp.id}`)"
+                                            class="w-full py-1 px-2 rounded-lg text-[10px] font-bold border bg-emerald-50/60 border-emerald-200 text-emerald-800 hover:bg-emerald-100/70"
+                                        >
+                                            {{ isExpanded(`odp-${odp.id}`) ? 'Tutup Port' : `Lihat ${odp.ports.length} Port` }}
+                                        </button>
+                                        <div v-if="odp.ports?.length" v-show="isExpanded(`odp-${odp.id}`)" class="mt-2 grid grid-cols-2 gap-1">
+                                            <div v-for="port in odp.ports" :key="port.id" class="p-1 rounded border text-[9px] truncate" :class="port.ont ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-400'">
+                                                P{{ port.port_number }}: {{ port.ont?.customer?.name || (port.ont ? port.ont.serial_number : 'Kosong') }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
                     <!-- Empty State -->
-                    <div v-if="olts.length === 0" class="flex flex-col items-center justify-center h-[55vh] text-slate-500 p-8 max-w-md mx-auto text-center">
+                    <div v-if="olts.length === 0 && standaloneOdcs.length === 0 && standaloneOdps.length === 0" class="flex flex-col items-center justify-center h-[55vh] text-slate-500 p-8 max-w-md mx-auto text-center">
                         <div class="p-4 bg-white rounded-3xl border border-slate-200 shadow-sm mb-4">
                             <ShareIcon class="w-12 h-12 text-slate-300" />
                         </div>

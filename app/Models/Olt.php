@@ -39,6 +39,17 @@ class Olt extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::deleting(function (Olt $olt) {
+            // Lepas relasi ODC dan ODP direct agar penghapusan OLT tetap aman
+            Odc::where('olt_id', $olt->id)->update(['olt_id' => null, 'pon_id' => null]);
+            if (\Illuminate\Support\Facades\Schema::hasColumn('odps', 'olt_id')) {
+                Odp::where('olt_id', $olt->id)->update(['olt_id' => null, 'pon_port' => null]);
+            }
+        });
+    }
+
     // ── Relationships ──────────────────────────────────────────
 
     /**
@@ -52,6 +63,14 @@ class Olt extends Model
     public function odcs(): HasMany
     {
         return $this->hasMany(Odc::class);
+    }
+
+    /**
+     * ODP yang terhubung langsung ke OLT tanpa melalui ODC (alur fleksibel Mitra)
+     */
+    public function directOdps(): HasMany
+    {
+        return $this->hasMany(Odp::class, 'olt_id')->whereNull('odc_id');
     }
 
     /**
@@ -73,11 +92,15 @@ class Olt extends Model
     // ── Computed ───────────────────────────────────────────────
 
     /**
-     * Hitung total ODP di bawah OLT ini (melalui ODC)
+     * Hitung total ODP di bawah OLT ini (baik melalui ODC maupun langsung)
      */
     public function getTotalOdpsAttribute(): int
     {
-        return $this->odcs->sum(fn ($odc) => $odc->odps->count());
+        $viaOdc = $this->odcs->sum(fn ($odc) => $odc->odps->count());
+        $direct = \Illuminate\Support\Facades\Schema::hasColumn('odps', 'olt_id')
+            ? $this->directOdps()->count()
+            : 0;
+        return $viaOdc + $direct;
     }
 
     /**
@@ -85,7 +108,12 @@ class Olt extends Model
      */
     public function getTotalCustomersAttribute(): int
     {
-        return Ont::whereHas('odp.odc', fn ($q) => $q->where('olt_id', $this->id))
+        return Ont::whereHas('odp', function ($oq) {
+                $oq->whereHas('odc', fn ($cq) => $cq->where('olt_id', $this->id));
+                if (\Illuminate\Support\Facades\Schema::hasColumn('odps', 'olt_id')) {
+                    $oq->orWhere('olt_id', $this->id);
+                }
+            })
             ->whereNotNull('customer_id')
             ->count();
     }

@@ -160,6 +160,7 @@ class InfrastructureWorkOrderController extends Controller
             'materials' => $materials,
             'materialTransactions' => $materialTransactions,
             'initialData' => $initialData,
+            'isFlexibleFlow' => \App\Models\Company::isFlexibleNetworkFlow(),
         ]);
     }
 
@@ -221,13 +222,13 @@ class InfrastructureWorkOrderController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk membuat penugasan pembangunan ODC/ODP.');
         }
 
-        // Normalisasi input string kosong menjadi null
-        foreach (['odc_id', 'olt_id', 'pon_port', 'odc_splitter_port', 'planned_latitude', 'planned_longitude', 'location', 'start_point', 'end_point', 'cable_pull', 'notes', 'splitter_ratio', 'core_capacity'] as $f) {
+        foreach (['area_id', 'odc_id', 'olt_id', 'pon_port', 'odc_splitter_port', 'planned_latitude', 'planned_longitude', 'location', 'start_point', 'end_point', 'cable_pull', 'notes', 'splitter_ratio', 'core_capacity'] as $f) {
             if ($request->has($f) && ($request->$f === '' || $request->$f === 'null' || $request->$f === null)) {
                 $request->merge([$f => null]);
             }
         }
         $this->normalizeSplitUnitsInput($request);
+        $isFlexible = \App\Models\Company::isFlexibleNetworkFlow();
 
         // Auto-fallback jika target_name kosong
         if (empty($request->target_name)) {
@@ -254,7 +255,7 @@ class InfrastructureWorkOrderController extends Controller
             'type' => 'required|in:odc_deployment,odp_deployment',
             'device_type' => 'nullable|string|max:50',
             'target_name' => 'required|string|max:255',
-            'area_id' => 'required|exists:areas,id',
+            'area_id' => ($isFlexible ? 'nullable' : 'required') . '|exists:areas,id',
             'olt_id' => 'nullable|exists:olts,id',
             'pon_port' => 'nullable|integer|min:1',
             'odc_id' => 'nullable|exists:odcs,id',

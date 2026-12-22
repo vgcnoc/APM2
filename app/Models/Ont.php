@@ -750,7 +750,8 @@ class Ont extends Model
             try {
                 $olts = \App\Models\Olt::select('id', 'pon_vlans', 'default_vlan')->get()->keyBy('id');
                 $odcs = \App\Models\Odc::select('id', 'olt_id', 'pon_port')->get()->keyBy('id');
-                $odps = \App\Models\Odp::select('id', 'odc_id')->get();
+                $hasDirectOlt = \Illuminate\Support\Facades\Schema::hasColumn('odps', 'olt_id');
+                $odps = \App\Models\Odp::select($hasDirectOlt ? ['id', 'odc_id', 'olt_id', 'pon_port'] : ['id', 'odc_id'])->get();
 
                 $oltParsed = [];
                 foreach ($olts as $oltId => $olt) {
@@ -785,9 +786,11 @@ class Ont extends Model
 
                 foreach ($odps as $odp) {
                     $odc = $odp->odc_id ? ($odcs[$odp->odc_id] ?? null) : null;
-                    if (!$odc || !$odc->olt_id || !isset($oltParsed[$odc->olt_id])) continue;
-                    $oltInfo = $oltParsed[$odc->olt_id];
-                    $portInfo = $odc->pon_port ? ($oltInfo['ports'][(string) $odc->pon_port] ?? null) : null;
+                    $resolvedOltId = $odc?->olt_id ?: ($hasDirectOlt ? ($odp->olt_id ?? null) : null);
+                    $resolvedPonPort = $odc?->olt_id ? ($odc->pon_port ?? null) : ($hasDirectOlt ? ($odp->pon_port ?? null) : null);
+                    if (!$resolvedOltId || !isset($oltParsed[$resolvedOltId])) continue;
+                    $oltInfo = $oltParsed[$resolvedOltId];
+                    $portInfo = $resolvedPonPort ? ($oltInfo['ports'][(string) $resolvedPonPort] ?? null) : null;
                     $map[(int) $odp->id] = [
                         'pppoe' => $portInfo['pppoe'] ?? $oltInfo['default_vlan'],
                         'hotspot' => $portInfo['hotspot'] ?? null,

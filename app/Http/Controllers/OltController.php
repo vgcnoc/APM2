@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Olt;
 use App\Models\Area;
+use App\Models\Company;
+use App\Models\Olt;
 use App\Services\DataScopeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -78,6 +79,7 @@ class OltController extends Controller
             'areas' => $areas,
             'brands' => $brands,
             'stats' => $stats,
+            'isFlexibleFlow' => Company::isFlexibleNetworkFlow(),
             'filters' => $request->only([
                 'search',
                 'status',
@@ -102,16 +104,17 @@ class OltController extends Controller
             $request->merge(['area_ids' => [$request->input('area_id')]]);
         }
 
+        $isFlexible = Company::isFlexibleNetworkFlow();
         $validated = $request->validate([
             'area_id' => 'nullable|exists:areas,id',
-            'area_ids' => 'required|array|min:1',
-            'area_ids.*' => 'required|integer|exists:areas,id',
+            'area_ids' => ($isFlexible ? 'nullable' : 'required') . '|array' . ($isFlexible ? '' : '|min:1'),
+            'area_ids.*' => 'integer|exists:areas,id',
             'name' => 'required|string|max:255',
             'hostname' => 'nullable|string|max:255',
             'ip_address' => 'nullable|string|max:255',
             'brand' => 'nullable|string|max:100',
             'model' => 'nullable|string|max:100',
-            'total_pon_ports' => 'required|integer|min:1',
+            'total_pon_ports' => 'nullable|integer|min:1',
             'pon_capacity' => 'nullable|integer|min:1',
             'location' => 'nullable|string',
             'latitude' => 'nullable|numeric|between:-90,90',
@@ -124,10 +127,11 @@ class OltController extends Controller
         if (isset($validated['ip_address'])) {
             $validated['ip_address'] = trim((string)$validated['ip_address']) ?: null;
         }
+        $validated['total_pon_ports'] = max(1, (int) ($validated['total_pon_ports'] ?? 4));
 
-        $areaIds = collect($validated['area_ids'])->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $areaIds = collect($validated['area_ids'] ?? [])->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
         $oltData = collect($validated)->except(['area_ids', 'pon_capacity'])->all();
-        $oltData['area_id'] = $areaIds[0];
+        $oltData['area_id'] = $areaIds[0] ?? null;
 
         DB::transaction(function () use (&$olt, $oltData, $areaIds, $request) {
             $olt = Olt::create($oltData);
@@ -151,7 +155,7 @@ class OltController extends Controller
 
     public function show(Olt $olt): Response
     {
-        $olt->load(['odcs.odps', 'area', 'areas', 'pons']);
+        $olt->load(['odcs.odps', 'directOdps', 'area', 'areas', 'pons']);
 
         return Inertia::render('Infrastructure/Olt/Show', [
             'olt' => $olt,
@@ -168,16 +172,17 @@ class OltController extends Controller
             $request->merge(['area_ids' => [$request->input('area_id')]]);
         }
 
+        $isFlexible = Company::isFlexibleNetworkFlow();
         $validated = $request->validate([
             'area_id' => 'nullable|exists:areas,id',
-            'area_ids' => 'required|array|min:1',
-            'area_ids.*' => 'required|integer|exists:areas,id',
+            'area_ids' => ($isFlexible ? 'nullable' : 'required') . '|array' . ($isFlexible ? '' : '|min:1'),
+            'area_ids.*' => 'integer|exists:areas,id',
             'name' => 'required|string|max:255',
             'hostname' => 'nullable|string|max:255',
             'ip_address' => 'nullable|string|max:255',
             'brand' => 'nullable|string|max:100',
             'model' => 'nullable|string|max:100',
-            'total_pon_ports' => 'required|integer|min:1',
+            'total_pon_ports' => 'nullable|integer|min:1',
             'pon_capacity' => 'nullable|integer|min:1',
             'location' => 'nullable|string',
             'latitude' => 'nullable|numeric|between:-90,90',
@@ -190,10 +195,11 @@ class OltController extends Controller
         if (isset($validated['ip_address'])) {
             $validated['ip_address'] = trim((string)$validated['ip_address']) ?: null;
         }
+        $validated['total_pon_ports'] = max(1, (int) ($validated['total_pon_ports'] ?? $olt->total_pon_ports ?: 4));
 
-        $areaIds = collect($validated['area_ids'])->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $areaIds = collect($validated['area_ids'] ?? [])->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
         $oltData = collect($validated)->except(['area_ids', 'pon_capacity'])->all();
-        $oltData['area_id'] = $areaIds[0];
+        $oltData['area_id'] = $areaIds[0] ?? null;
 
         DB::transaction(function () use ($olt, $oltData, $areaIds, $request) {
             $oldPonCount = $olt->total_pon_ports;

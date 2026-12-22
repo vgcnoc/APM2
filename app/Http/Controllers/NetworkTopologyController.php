@@ -3,9 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Area;
+use App\Models\Odc;
+use App\Models\Odp;
 use App\Models\Olt;
 use App\Services\DataScopeService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 class NetworkTopologyController extends Controller
@@ -19,13 +22,24 @@ class NetworkTopologyController extends Controller
         $scopeKey = ($user && !$user->hasRole('admin') && !$user->can('network_data_view_all'))
             ? ('u' . $user->id)
             : 'all';
-        $cacheKey = "network_topology_v1_c{$companyKey}_{$scopeKey}_a" . ($areaId ?: 'all');
+        $cacheKey = "network_topology_v2_c{$companyKey}_{$scopeKey}_a" . ($areaId ?: 'all');
 
         if (!$request->boolean('refresh') && \Illuminate\Support\Facades\Cache::has($cacheKey)) {
             return Inertia::render('Infrastructure/Topology/Index', \Illuminate\Support\Facades\Cache::get($cacheKey));
         }
 
-        $query = Olt::with([
+        $odpRelations = [
+            'parent:id,name,parent_odp_id',
+            'children:id,name,parent_odp_id',
+            'area:id,name',
+            'ports' => fn ($portq) => $portq->select('id', 'odp_id', 'port_number', 'status')->orderBy('port_number'),
+            'ports.ont:id,serial_number,brand,model,rx_power,tx_power,status,wifi_ssid,ip_login,customer_id,odp_port_id,odp_id',
+            'ports.ont.customer' => fn ($cq) => $cq->select('id', 'name', 'customer_code', 'phone', 'address', 'status', 'package_id'),
+            'ports.ont.customer.package:id,name',
+        ];
+
+        $hasDirectOdpOlt = Schema::hasColumn('odps', 'olt_id');
+        $oltWith = [
             'area:id,name',
             'areas:id,name',
             'pons' => fn ($pq) => $pq->select('id', 'olt_id', 'port_number', 'name', 'capacity', 'status')->orderBy('port_number'),
@@ -43,8 +57,15 @@ class NetworkTopologyController extends Controller
             'pons.odcs.odps.ports.ont:id,serial_number,brand,model,rx_power,tx_power,status,wifi_ssid,ip_login,customer_id,odp_port_id,odp_id',
             'pons.odcs.odps.ports.ont.customer' => fn ($cq) => $cq->select('id', 'name', 'customer_code', 'phone', 'address', 'status', 'package_id'),
             'pons.odcs.odps.ports.ont.customer.package:id,name',
-        ]);
+        ];
+        if ($hasDirectOdpOlt) {
+            $oltWith['directOdps'] = fn ($dq) => $dq->select('id', 'name', 'odc_id', 'olt_id', 'pon_port', 'area_id', 'parent_odp_id', 'total_ports', 'used_ports', 'status', 'type', 'is_split', 'latitude', 'longitude')
+                ->with($odpRelations)
+                ->orderBy('pon_port')
+                ->orderBy('id');
+        }
 
+        $query = Olt::with($oltWith);
         DataScopeService::applyOltScope($query, $user);
 
         if ($areaId) {
@@ -55,6 +76,33 @@ class NetworkTopologyController extends Controller
         }
 
         $olts = $query->get();
+
+        // ODC Mandiri (tanpa OLT) untuk alur fleksibel Mitra
+        $standaloneOdcQuery = Odc::whereNull('olt_id')->with([
+            'parent:id,name,parent_odc_id',
+            'children:id,name,parent_odc_id',
+            'area:id,name',
+            'odps' => fn ($odpq) => $odpq->select('id', 'name', 'odc_id', 'area_id', 'parent_odp_id', 'total_ports', 'used_ports', 'status', 'type', 'is_split', 'latitude', 'longitude')
+                ->with($odpRelations)
+                ->orderByRaw('COALESCE(parent_odp_id, id) ASC, CASE WHEN parent_odp_id IS NULL THEN 0 ELSE 1 END ASC, id ASC'),
+        ])->orderBy('name');
+        DataScopeService::applyOdcScope($standaloneOdcQuery, $user);
+        if ($areaId) {
+            $standaloneOdcQuery->where('area_id', $areaId);
+        }
+        $standaloneOdcs = $standaloneOdcQuery->get();
+
+        // ODP Mandiri (tanpa ODC maupun OLT) untuk alur fleksibel Mitra
+        $standaloneOdpQuery = Odp::whereNull('odc_id')
+            ->when($hasDirectOdpOlt, fn ($q) => $q->whereNull('olt_id'))
+            ->with($odpRelations)
+            ->orderByRaw('COALESCE(parent_odp_id, id) ASC, CASE WHEN parent_odp_id IS NULL THEN 0 ELSE 1 END ASC, id ASC');
+        DataScopeService::applyOdpScope($standaloneOdpQuery, $user);
+        if ($areaId) {
+            $standaloneOdpQuery->where('area_id', $areaId);
+        }
+        $standaloneOdps = $standaloneOdpQuery->get();
+
         $areas = DataScopeService::getScopedAreas($user, 'topology');
 
         $totalOlts = $olts->count();
@@ -70,48 +118,64 @@ class NetworkTopologyController extends Controller
         $usedPorts = 0;
         $connectedCustomers = 0;
 
+        $countOdpStats = function ($odp) use (&$totalOdps, &$splitIndukOdps, &$splitLanjutanOdps, &$totalPorts, &$usedPorts, &$connectedCustomers) {
+            $totalOdps++;
+            if (!empty($odp->parent_odp_id)) {
+                $splitLanjutanOdps++;
+            } elseif ($odp->children && $odp->children->isNotEmpty()) {
+                $splitIndukOdps++;
+            }
+            $totalPorts += (int) ($odp->total_ports ?? 0);
+            $usedPorts += (int) ($odp->used_ports ?? 0);
+            if ($odp->ports) {
+                foreach ($odp->ports as $port) {
+                    if ($port->ont) {
+                        $port->ont->setAppends([]);
+                        if ($port->ont->customer) {
+                            $port->ont->customer->setAppends([]);
+                            $connectedCustomers++;
+                        }
+                    }
+                }
+            }
+        };
+
+        $countOdcStats = function ($odc) use (&$totalOdcs, &$splitIndukOdcs, &$splitLanjutanOdcs, $countOdpStats) {
+            $totalOdcs++;
+            if (!empty($odc->parent_odc_id)) {
+                $splitLanjutanOdcs++;
+            } elseif ($odc->children && $odc->children->isNotEmpty()) {
+                $splitIndukOdcs++;
+            }
+            if ($odc->odps) {
+                foreach ($odc->odps as $odp) {
+                    $countOdpStats($odp);
+                }
+            }
+        };
+
         foreach ($olts as $olt) {
             if ($olt->pons) {
                 $totalPons += $olt->pons->count();
                 foreach ($olt->pons as $pon) {
                     if ($pon->odcs) {
-                        $totalOdcs += $pon->odcs->count();
                         foreach ($pon->odcs as $odc) {
-                            if (!empty($odc->parent_odc_id)) {
-                                $splitLanjutanOdcs++;
-                            } elseif ($odc->children && $odc->children->isNotEmpty()) {
-                                $splitIndukOdcs++;
-                            }
-
-                            if ($odc->odps) {
-                                $totalOdps += $odc->odps->count();
-                                foreach ($odc->odps as $odp) {
-                                    if (!empty($odp->parent_odp_id)) {
-                                        $splitLanjutanOdps++;
-                                    } elseif ($odp->children && $odp->children->isNotEmpty()) {
-                                        $splitIndukOdps++;
-                                    }
-
-                                    $totalPorts += (int) ($odp->total_ports ?? 0);
-                                    $usedPorts += (int) ($odp->used_ports ?? 0);
-
-                                    if ($odp->ports) {
-                                        foreach ($odp->ports as $port) {
-                                            if ($port->ont) {
-                                                $port->ont->setAppends([]);
-                                                if ($port->ont->customer) {
-                                                    $port->ont->customer->setAppends([]);
-                                                    $connectedCustomers++;
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            $countOdcStats($odc);
                         }
                     }
                 }
             }
+            if ($hasDirectOdpOlt && $olt->directOdps) {
+                foreach ($olt->directOdps as $directOdp) {
+                    $countOdpStats($directOdp);
+                }
+            }
+        }
+        foreach ($standaloneOdcs as $sOdc) {
+            $countOdcStats($sOdc);
+        }
+        foreach ($standaloneOdps as $sOdp) {
+            $countOdpStats($sOdp);
         }
 
         $availablePorts = max(0, $totalPorts - $usedPorts);
@@ -136,6 +200,8 @@ class NetworkTopologyController extends Controller
 
         $payload = [
             'olts' => $olts->toArray(),
+            'standaloneOdcs' => $standaloneOdcs->toArray(),
+            'standaloneOdps' => $standaloneOdps->toArray(),
             'areas' => $areas instanceof \Illuminate\Support\Collection ? $areas->toArray() : $areas,
             'filters' => $request->only('area_id'),
             'stats' => $stats,

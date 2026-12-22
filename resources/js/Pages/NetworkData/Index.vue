@@ -1441,7 +1441,17 @@ const getPonVlans = (odcItem) => {
 
 const getOdpPonVlans = (odpItem) => {
     if (!odpItem) return [];
-    return getPonVlans(odpItem.odc);
+    if (odpItem.odc) {
+        return getPonVlans(odpItem.odc);
+    }
+    if (odpItem.olt || odpItem.olt_id) {
+        return getPonVlans({
+            olt: odpItem.olt,
+            olt_id: odpItem.olt_id,
+            pon_port: odpItem.pon_port,
+        });
+    }
+    return [];
 };
 
 const getVlanDisplayId = (vlan) => {

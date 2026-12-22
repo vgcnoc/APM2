@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Company;
 use App\Models\Odc;
 use App\Models\Odp;
+use App\Models\Olt;
 use App\Services\DataScopeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -109,9 +111,10 @@ class OdpController extends Controller
             'odc.olt',
             'odc.parent:id,name,parent_odc_id',
             'odc.children:id,name,parent_odc_id',
+            'olt',
             'area',
-            'parent:id,name,total_ports,used_ports,odc_id,parent_odp_id',
-            'children:id,name,total_ports,used_ports,odc_id,parent_odp_id',
+            'parent:id,name,total_ports,used_ports,odc_id,olt_id,parent_odp_id',
+            'children:id,name,total_ports,used_ports,odc_id,olt_id,parent_odp_id',
         ])->withCount('onts');
 
         // Status Filter
@@ -154,19 +157,24 @@ class OdpController extends Controller
         $odcQuery = Odc::with('olt')->where('status', 'active');
         DataScopeService::applyOdcScope($odcQuery, $user);
 
+        $oltQuery = Olt::where('status', 'active');
+        DataScopeService::applyOltScope($oltQuery, $user);
+
         $parentOdpOptions = (clone $baseQuery)
             ->whereNull('parent_odp_id')
             ->orderBy('name')
-            ->get(['id', 'name', 'odc_id', 'area_id', 'total_ports', 'type', 'is_split']);
+            ->get(['id', 'name', 'odc_id', 'olt_id', 'area_id', 'total_ports', 'type', 'is_split']);
 
         return Inertia::render('Infrastructure/Odp/Index', [
             'odps' => $odps,
             'odcs' => $odcQuery->get(['id', 'name', 'area_id', 'capacity', 'olt_id', 'pon_port', 'splitter_ratio', 'type', 'is_split', 'parent_odc_id']),
+            'olts' => $oltQuery->with('areas:id,name')->get(['id', 'name', 'total_pon_ports', 'area_id', 'pon_vlans']),
             'parentOdpOptions' => $parentOdpOptions,
             'areas' => DataScopeService::getScopedAreas($user, 'network_odp'),
             'types' => $types,
             'portOptions' => [2, 4, 8, 12, 16, 24, 32, 64],
             'stats' => $stats,
+            'isFlexibleFlow' => Company::isFlexibleNetworkFlow(),
             'filters' => $request->only([
                 'search', 'odc_id', 'area_id', 'status', 'total_ports', 'type',
                 'port_availability', 'available_only', 'date_from', 'date_to', 'per_page'
@@ -181,9 +189,18 @@ class OdpController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk menambahkan data ODP.');
         }
 
+        foreach (['odc_id', 'olt_id', 'pon_port', 'area_id', 'parent_odp_id'] as $nullableKey) {
+            if ($request->has($nullableKey) && in_array($request->input($nullableKey), ['', 'null', null], true)) {
+                $request->merge([$nullableKey => null]);
+            }
+        }
+
+        $isFlexible = Company::isFlexibleNetworkFlow();
         $validated = $request->validate([
-            'odc_id' => 'required|exists:odcs,id',
-            'area_id' => 'required|exists:areas,id',
+            'odc_id' => ($isFlexible ? 'nullable' : 'required') . '|exists:odcs,id',
+            'olt_id' => 'nullable|exists:olts,id',
+            'pon_port' => 'nullable|integer|min:1',
+            'area_id' => ($isFlexible ? 'nullable' : 'required') . '|exists:areas,id',
             'name' => 'nullable|string|max:255',
             'type' => 'required|string|in:Normal,Split 2,Closure,Pedestal,Pole Mount,Wall Mount,FAT Mini,Inline Closure',
             'address' => 'nullable|string',
@@ -198,9 +215,27 @@ class OdpController extends Controller
         ]);
         $validated['used_ports'] = 0;
 
-        $odc = Odc::findOrFail($validated['odc_id']);
-        if ($odc->area_id != $validated['area_id']) {
-            return back()->withErrors(['area_id' => 'Area ODP harus sama dengan Area ODC yang dipilih.']);
+        $odc = !empty($validated['odc_id']) ? Odc::findOrFail($validated['odc_id']) : null;
+        $olt = (!$odc && !empty($validated['olt_id'])) ? Olt::findOrFail($validated['olt_id']) : null;
+
+        if ($odc) {
+            $validated['olt_id'] = null;
+            $validated['pon_port'] = null;
+            if (empty($validated['area_id']) && $odc->area_id) {
+                $validated['area_id'] = $odc->area_id;
+            }
+            if (!$isFlexible && $odc->area_id && !empty($validated['area_id']) && $odc->area_id != $validated['area_id']) {
+                return back()->withErrors(['area_id' => 'Area ODP harus sama dengan Area ODC yang dipilih.']);
+            }
+        } elseif ($olt) {
+            $validated['odc_id'] = null;
+            if (empty($validated['area_id']) && $olt->area_id) {
+                $validated['area_id'] = $olt->area_id;
+            }
+        } else {
+            $validated['odc_id'] = null;
+            $validated['olt_id'] = null;
+            $validated['pon_port'] = null;
         }
         
         if ($request->hasFile('photo')) {
@@ -208,6 +243,7 @@ class OdpController extends Controller
         }
 
         if ($validated['type'] === 'Split 2' && !empty($validated['split_units'])) {
+            $defaultStart = $odc?->name ?? ($olt ? ($olt->name . ($validated['pon_port'] ? " PON {$validated['pon_port']}" : '')) : 'Mandiri');
             // Simpan sebagai 2 unit ODP terpisah namun saling bertautan (Induk -> Lanjutan)
             $parentOdp = null;
             foreach ($validated['split_units'] as $index => $unit) {
@@ -222,14 +258,16 @@ class OdpController extends Controller
                 }
 
                 $createdOdp = Odp::create([
-                    'odc_id' => $validated['odc_id'],
-                    'area_id' => $validated['area_id'],
+                    'odc_id' => $validated['odc_id'] ?? null,
+                    'olt_id' => $validated['olt_id'] ?? null,
+                    'pon_port' => $validated['pon_port'] ?? null,
+                    'area_id' => $validated['area_id'] ?? null,
                     'type' => 'Split 2',
                     'name' => $unitName,
                     'address' => $unit['address'] ?? null,
                     'latitude' => ($unit['latitude'] ?? '') !== '' ? $unit['latitude'] : null,
                     'longitude' => ($unit['longitude'] ?? '') !== '' ? $unit['longitude'] : null,
-                    'start_point' => $unit['start_point'] ?? ($parentOdp ? $parentOdp->name : $odc->name),
+                    'start_point' => $unit['start_point'] ?? ($parentOdp ? $parentOdp->name : $defaultStart),
                     'end_point' => $unit['end_point'] ?? $unitName,
                     'cable_pull' => $unit['cable_pull'] ?? 'Individu',
                     'total_ports' => max(1, (int) ($unit['ratio'] ?? intdiv((int) $validated['total_ports'], 2))),
@@ -261,6 +299,7 @@ class OdpController extends Controller
             'odc.olt',
             'odc.parent:id,name,parent_odc_id',
             'odc.children:id,name,parent_odc_id',
+            'olt',
             'area',
             'parent',
             'children',
@@ -286,13 +325,18 @@ class OdpController extends Controller
             }
         }
 
-        if ($request->has('parent_odp_id') && ($request->input('parent_odp_id') === '' || $request->input('parent_odp_id') === 'null')) {
-            $request->merge(['parent_odp_id' => null]);
+        foreach (['odc_id', 'olt_id', 'pon_port', 'area_id', 'parent_odp_id'] as $nullableKey) {
+            if ($request->has($nullableKey) && in_array($request->input($nullableKey), ['', 'null', null], true)) {
+                $request->merge([$nullableKey => null]);
+            }
         }
 
+        $isFlexible = Company::isFlexibleNetworkFlow();
         $validated = $request->validate([
-            'odc_id' => 'required|exists:odcs,id',
-            'area_id' => 'required|exists:areas,id',
+            'odc_id' => ($isFlexible ? 'nullable' : 'required') . '|exists:odcs,id',
+            'olt_id' => 'nullable|exists:olts,id',
+            'pon_port' => 'nullable|integer|min:1',
+            'area_id' => ($isFlexible ? 'nullable' : 'required') . '|exists:areas,id',
             'name' => 'required|string|max:255',
             'type' => 'required|string|in:Normal,Split 2,Closure,Pedestal,Pole Mount,Wall Mount,FAT Mini,Inline Closure',
             'parent_odp_id' => 'nullable|exists:odps,id',
@@ -316,9 +360,27 @@ class OdpController extends Controller
             $validated['photo'] = $request->file('photo')->store('odp_photos', 'public');
         }
 
-        $odc = Odc::findOrFail($validated['odc_id']);
-        if ($odc->area_id != $validated['area_id']) {
-            return back()->withErrors(['area_id' => 'Area ODP harus sama dengan Area ODC yang dipilih.']);
+        $odc = !empty($validated['odc_id']) ? Odc::findOrFail($validated['odc_id']) : null;
+        $olt = (!$odc && !empty($validated['olt_id'])) ? Olt::findOrFail($validated['olt_id']) : null;
+
+        if ($odc) {
+            $validated['olt_id'] = null;
+            $validated['pon_port'] = null;
+            if (empty($validated['area_id']) && $odc->area_id) {
+                $validated['area_id'] = $odc->area_id;
+            }
+            if (!$isFlexible && $odc->area_id && !empty($validated['area_id']) && $odc->area_id != $validated['area_id']) {
+                return back()->withErrors(['area_id' => 'Area ODP harus sama dengan Area ODC yang dipilih.']);
+            }
+        } elseif ($olt) {
+            $validated['odc_id'] = null;
+            if (empty($validated['area_id']) && $olt->area_id) {
+                $validated['area_id'] = $olt->area_id;
+            }
+        } else {
+            $validated['odc_id'] = null;
+            $validated['olt_id'] = null;
+            $validated['pon_port'] = null;
         }
 
         if ($validated['type'] !== 'Split 2') {

@@ -468,7 +468,10 @@ class DataScopeService
         if (empty($accessibleAreas)) return $query->whereRaw('1 = 0');
         return $query->where(function ($q) use ($accessibleAreas) {
             $q->whereIn('area_id', $accessibleAreas)
-                ->orWhereHas('areas', fn ($areaQuery) => $areaQuery->whereIn('areas.id', $accessibleAreas));
+                ->orWhereHas('areas', fn ($areaQuery) => $areaQuery->whereIn('areas.id', $accessibleAreas))
+                ->orWhere(function ($unassigned) {
+                    $unassigned->whereNull('area_id')->doesntHave('areas');
+                });
         });
     }
 
@@ -494,6 +497,9 @@ class DataScopeService
                                   ->orWhereHas('areas', fn ($areasQuery) => $areasQuery->whereIn('areas.id', $accessibleAreas));
                           });
                       });
+              })
+              ->orWhere(function ($standalone) {
+                  $standalone->whereNull('area_id')->whereNull('olt_id');
               });
         });
     }
@@ -526,6 +532,21 @@ class DataScopeService
                                        });
                                });
                       });
+              })
+              ->orWhere(function ($directOlt) use ($accessibleAreas) {
+                  if (\Illuminate\Support\Facades\Schema::hasColumn('odps', 'olt_id')) {
+                      $directOlt->whereNull('area_id')->whereNull('odc_id')
+                          ->whereHas('olt', function ($oltQuery) use ($accessibleAreas) {
+                              $oltQuery->whereIn('area_id', $accessibleAreas)
+                                  ->orWhereHas('areas', fn ($areasQuery) => $areasQuery->whereIn('areas.id', $accessibleAreas));
+                          });
+                  }
+              })
+              ->orWhere(function ($standalone) {
+                  $standalone->whereNull('area_id')->whereNull('odc_id');
+                  if (\Illuminate\Support\Facades\Schema::hasColumn('odps', 'olt_id')) {
+                      $standalone->whereNull('olt_id');
+                  }
               });
         });
     }

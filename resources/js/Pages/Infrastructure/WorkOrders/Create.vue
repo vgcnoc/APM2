@@ -17,6 +17,10 @@ const props = defineProps({
     initialData: {
         type: Object,
         default: () => ({})
+    },
+    isFlexibleFlow: {
+        type: Boolean,
+        default: false
     }
 });
 
@@ -175,6 +179,7 @@ const setLeadTechnician = (id) => {
 
 // Filter OLT dan ODC berdasarkan Area yang dipilih
 const filteredOlts = computed(() => {
+    if (props.isFlexibleFlow) return props.olts || [];
     if (!form.area_id) return [];
     return props.olts.filter(o => oltServesArea(o, form.area_id));
 });
@@ -185,6 +190,7 @@ const oltServesArea = (olt, areaId) => {
 };
 
 const filteredOdcs = computed(() => {
+    if (props.isFlexibleFlow) return props.odcs || [];
     if (!form.area_id) return [];
     return props.odcs.filter(o => o.area_id == form.area_id);
 });
@@ -278,6 +284,7 @@ const totalSplitPorts = computed(() => {
 
 // Watch area_id to reset unselected OLT/ODC
 watch(() => form.area_id, () => {
+    if (props.isFlexibleFlow) return;
     if (form.olt_id && !filteredOlts.value.some(o => o.id === form.olt_id)) {
         form.olt_id = '';
         form.pon_port = 1;
@@ -839,15 +846,15 @@ const submit = (action = 'work_order') => {
         form.target_name = generateTargetName();
     }
 
-    // 2. Validasi Relasi Induk ODC / OLT
-    if (form.type === 'odp_deployment' && !form.odc_id) {
+    // 2. Validasi Relasi Induk ODC / OLT (wajib hanya untuk non-fleksibel / Holding)
+    if (!props.isFlexibleFlow && form.type === 'odp_deployment' && !form.odc_id) {
         if (viewMode.value === 'wizard') currentStep.value = 1;
         scrollToSection('section-spesifikasi');
         submitErrorMessage.value = 'Silakan pilih ODC Induk untuk ODP ini pada Langkah 1.';
         alert(submitErrorMessage.value);
         return;
     }
-    if (form.type === 'odc_deployment' && !form.olt_id) {
+    if (!props.isFlexibleFlow && form.type === 'odc_deployment' && !form.olt_id) {
         if (viewMode.value === 'wizard') currentStep.value = 1;
         scrollToSection('section-spesifikasi');
         submitErrorMessage.value = 'Silakan pilih OLT Induk untuk ODC ini pada Langkah 1.';
@@ -856,7 +863,7 @@ const submit = (action = 'work_order') => {
     }
 
     // 3. Validasi Area
-    if (!form.area_id) {
+    if (!props.isFlexibleFlow && !form.area_id) {
         if (viewMode.value === 'wizard') currentStep.value = 1;
         scrollToSection('section-spesifikasi');
         submitErrorMessage.value = 'Silakan pilih Wilayah / Area terlebih dahulu pada Langkah 1.';
@@ -1156,13 +1163,15 @@ onUnmounted(() => {
                     <div v-if="form.type === 'odc_deployment'" class="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">OLT Induk</label>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                    OLT Induk <span v-if="isFlexibleFlow" class="text-[10px] font-semibold text-indigo-600 normal-case">(Opsional di Mitra)</span>
+                                </label>
                                 <select
                                     v-model="form.olt_id"
-                                    :disabled="!form.area_id"
+                                    :disabled="!isFlexibleFlow && !form.area_id"
                                     class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:ring-indigo-500 focus:border-indigo-500 disabled:opacity-50"
                                 >
-                                    <option value="">-- Pilih OLT di Area Ini --</option>
+                                    <option value="">{{ isFlexibleFlow ? '-- Mandiri (Tanpa OLT) / Pilih OLT --' : '-- Pilih OLT di Area Ini --' }}</option>
                                     <option v-for="o in filteredOlts" :key="o.id" :value="o.id">{{ o.name }}</option>
                                 </select>
                             </div>
@@ -1214,13 +1223,15 @@ onUnmounted(() => {
                     <div v-else class="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">ODC Induk</label>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                    ODC Induk <span v-if="isFlexibleFlow" class="text-[10px] font-semibold text-purple-600 normal-case">(Opsional di Mitra)</span>
+                                </label>
                                 <select
                                     v-model="form.odc_id"
-                                    :disabled="!form.area_id"
+                                    :disabled="!isFlexibleFlow && !form.area_id"
                                     class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:ring-indigo-500 focus:border-indigo-500 disabled:opacity-50"
                                 >
-                                    <option value="">-- Pilih ODC di Area Ini --</option>
+                                    <option value="">{{ isFlexibleFlow ? '-- Mandiri / Langsung dari OLT (Tanpa ODC) --' : '-- Pilih ODC di Area Ini --' }}</option>
                                     <option v-for="odc in filteredOdcs" :key="odc.id" :value="odc.id">{{ odc.name }} (Kapasitas {{ odc.capacity }})</option>
                                 </select>
                             </div>

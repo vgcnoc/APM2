@@ -267,7 +267,7 @@ class InfrastructureWorkOrderService
                 'type' => $data['type'],
                 'device_type' => $data['device_type'] ?? 'Normal',
                 'target_name' => $data['target_name'],
-                'area_id' => $data['area_id'],
+                'area_id' => $data['area_id'] ?? null,
                 'olt_id' => $data['olt_id'] ?? null,
                 'pon_port' => $data['pon_port'] ?? null,
                 'odc_id' => $data['odc_id'] ?? null,
@@ -678,6 +678,8 @@ class InfrastructureWorkOrderService
 
                     $indukPayload = [
                         'odc_id' => $workOrder->odc_id,
+                        'olt_id' => $workOrder->odc_id ? null : $workOrder->olt_id,
+                        'pon_port' => $workOrder->odc_id ? null : $workOrder->pon_port,
                         'area_id' => $workOrder->area_id,
                         'name' => $indukName,
                         'type' => 'Split 2',
@@ -691,7 +693,7 @@ class InfrastructureWorkOrderService
                         'is_split' => true,
                         'parent_odp_id' => null,
                         'total_ports' => max(1, (int) ($u0['ratio'] ?? $halfPorts)),
-                        'core_capacity' => $workOrder->core_capacity ?: null,
+                        'core_capacity' => $workOrder->core_capacity ?: ($workOrder->capacity ?: 8),
                         'used_ports' => $existingInduk ? $existingInduk->used_ports : 0,
                         'status' => $existingInduk ? $existingInduk->status : 'active',
                         'description' => "Dibangun otomatis (Unit Induk Split 2, pasangan: {$lanjutanName}) via Rollout {$workOrder->wo_number} oleh {$techName}",
@@ -709,6 +711,8 @@ class InfrastructureWorkOrderService
 
                     $lanjutanPayload = [
                         'odc_id' => $workOrder->odc_id,
+                        'olt_id' => $workOrder->odc_id ? null : $workOrder->olt_id,
+                        'pon_port' => $workOrder->odc_id ? null : $workOrder->pon_port,
                         'area_id' => $workOrder->area_id,
                         'name' => $lanjutanName,
                         'type' => 'Split 2',
@@ -722,7 +726,7 @@ class InfrastructureWorkOrderService
                         'is_split' => true,
                         'parent_odp_id' => $indukOdp->id,
                         'total_ports' => max(1, (int) ($u1['ratio'] ?? $halfPorts)),
-                        'core_capacity' => $workOrder->core_capacity ?: null,
+                        'core_capacity' => $workOrder->core_capacity ?: ($workOrder->capacity ?: 8),
                         'used_ports' => $existingLanjutan ? $existingLanjutan->used_ports : 0,
                         'status' => $existingLanjutan ? $existingLanjutan->status : 'active',
                         'description' => "Dibangun otomatis (Unit Lanjutan Split 2 dari Induk: {$indukOdp->name}) via Rollout {$workOrder->wo_number} oleh {$techName}",
@@ -741,6 +745,8 @@ class InfrastructureWorkOrderService
 
                     $odpPayload = [
                         'odc_id' => $workOrder->odc_id,
+                        'olt_id' => $workOrder->odc_id ? null : $workOrder->olt_id,
+                        'pon_port' => $workOrder->odc_id ? null : $workOrder->pon_port,
                         'area_id' => $workOrder->area_id,
                         'name' => $workOrder->target_name,
                         'type' => $odpType,
@@ -753,7 +759,7 @@ class InfrastructureWorkOrderService
                         'photo' => $photo,
                         'is_split' => $isSplit,
                         'total_ports' => $workOrder->capacity ?: 8,
-                        'core_capacity' => $workOrder->core_capacity ?: null,
+                        'core_capacity' => $workOrder->core_capacity ?: ($workOrder->capacity ?: 8),
                         'used_ports' => $existingOdp ? $existingOdp->used_ports : 0,
                         'status' => $existingOdp ? $existingOdp->status : 'active',
                         'description' => "Dibangun otomatis via Rollout {$workOrder->wo_number} oleh {$techName}",

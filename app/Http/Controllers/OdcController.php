@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Company;
 use App\Models\Odc;
 use App\Models\Olt;
 use App\Services\DataScopeService;
@@ -151,6 +152,7 @@ class OdcController extends Controller
             'capacities' => $capacities,
             'types' => $types,
             'stats' => $stats,
+            'isFlexibleFlow' => Company::isFlexibleNetworkFlow(),
             'filters' => $request->only([
                 'search', 'olt_id', 'area_id', 'status', 'capacity', 'type',
                 'odp_status', 'min_capacity', 'max_capacity', 'date_from', 'date_to', 'per_page'
@@ -164,11 +166,18 @@ class OdcController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk menambahkan data ODC.');
         }
 
+        foreach (['olt_id', 'pon_port', 'area_id', 'parent_odc_id'] as $nullableKey) {
+            if ($request->has($nullableKey) && in_array($request->input($nullableKey), ['', 'null', null], true)) {
+                $request->merge([$nullableKey => null]);
+            }
+        }
+
+        $isFlexible = Company::isFlexibleNetworkFlow();
         $validated = $request->validate([
-            'olt_id' => 'required|exists:olts,id',
+            'olt_id' => ($isFlexible ? 'nullable' : 'required') . '|exists:olts,id',
             'pon_port' => 'nullable|integer|min:1',
             'splitter_ratio' => 'nullable|string|max:50',
-            'area_id' => 'required|exists:areas,id',
+            'area_id' => ($isFlexible ? 'nullable' : 'required') . '|exists:areas,id',
             'name' => 'nullable|string|max:255',
             'type' => 'required|in:Normal,Split,Pedestal,Pole Mount,Wall Mount,Mini ODC',
             'location' => 'nullable|string',
@@ -181,9 +190,17 @@ class OdcController extends Controller
             'split_units' => 'nullable|array',
         ]);
 
-        $olt = Olt::findOrFail($validated['olt_id']);
-        if (!$this->oltServesArea($olt, $validated['area_id'])) {
-            return back()->withErrors(['area_id' => 'Area ODC harus sesuai dengan Area layanan OLT yang dipilih.']);
+        if (!empty($validated['olt_id'])) {
+            $olt = Olt::findOrFail($validated['olt_id']);
+            if (empty($validated['area_id']) && $olt->area_id) {
+                $validated['area_id'] = $olt->area_id;
+            }
+            if (!$isFlexible && !empty($validated['area_id']) && !$this->oltServesArea($olt, $validated['area_id'])) {
+                return back()->withErrors(['area_id' => 'Area ODC harus sesuai dengan Area layanan OLT yang dipilih.']);
+            }
+        } else {
+            $validated['olt_id'] = null;
+            $validated['pon_port'] = null;
         }
 
         if ($validated['type'] === 'Split' && !empty($validated['split_units'])) {
@@ -202,10 +219,10 @@ class OdcController extends Controller
                 }
 
                 $odcData = [
-                    'olt_id' => $validated['olt_id'],
+                    'olt_id' => $validated['olt_id'] ?? null,
                     'pon_port' => $validated['pon_port'] ?? null,
                     'splitter_ratio' => $validated['splitter_ratio'] ?? 'Split 1:2 FBT',
-                    'area_id' => $validated['area_id'],
+                    'area_id' => $validated['area_id'] ?? null,
                     'type' => 'Split',
                     'name' => $unitName,
                     'location' => $unit['location'] ?? null,
@@ -264,15 +281,18 @@ class OdcController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk mengubah data ODC.');
         }
 
-        if ($request->has('parent_odc_id') && ($request->input('parent_odc_id') === '' || $request->input('parent_odc_id') === 'null')) {
-            $request->merge(['parent_odc_id' => null]);
+        foreach (['olt_id', 'pon_port', 'area_id', 'parent_odc_id'] as $nullableKey) {
+            if ($request->has($nullableKey) && in_array($request->input($nullableKey), ['', 'null', null], true)) {
+                $request->merge([$nullableKey => null]);
+            }
         }
 
+        $isFlexible = Company::isFlexibleNetworkFlow();
         $validated = $request->validate([
-            'olt_id' => 'required|exists:olts,id',
+            'olt_id' => ($isFlexible ? 'nullable' : 'required') . '|exists:olts,id',
             'pon_port' => 'nullable|integer|min:1',
             'splitter_ratio' => 'nullable|string|max:50',
-            'area_id' => 'required|exists:areas,id',
+            'area_id' => ($isFlexible ? 'nullable' : 'required') . '|exists:areas,id',
             'name' => 'required|string|max:255',
             'type' => 'required|in:Normal,Split,Pedestal,Pole Mount,Wall Mount,Mini ODC',
             'parent_odc_id' => 'nullable|exists:odcs,id',
@@ -288,9 +308,17 @@ class OdcController extends Controller
             'cable_pull' => 'nullable|string|max:50',
         ]);
 
-        $olt = Olt::findOrFail($validated['olt_id']);
-        if (!$this->oltServesArea($olt, $validated['area_id'])) {
-            return back()->withErrors(['area_id' => 'Area ODC harus sesuai dengan Area layanan OLT yang dipilih.']);
+        if (!empty($validated['olt_id'])) {
+            $olt = Olt::findOrFail($validated['olt_id']);
+            if (empty($validated['area_id']) && $olt->area_id) {
+                $validated['area_id'] = $olt->area_id;
+            }
+            if (!$isFlexible && !empty($validated['area_id']) && !$this->oltServesArea($olt, $validated['area_id'])) {
+                return back()->withErrors(['area_id' => 'Area ODC harus sesuai dengan Area layanan OLT yang dipilih.']);
+            }
+        } else {
+            $validated['olt_id'] = null;
+            $validated['pon_port'] = null;
         }
 
         if ($validated['type'] !== 'Split') {

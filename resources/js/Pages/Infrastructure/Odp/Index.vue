@@ -458,7 +458,13 @@
                                 </td>
                                 <td class="px-6 py-4 text-sm text-gray-600">
                                     <div class="flex items-center gap-1.5 flex-wrap">
-                                        <div class="font-bold text-gray-900">{{ odp.odc ? odp.odc.name : '-' }}</div>
+                                        <div v-if="odp.odc" class="font-bold text-gray-900">{{ odp.odc.name }}</div>
+                                        <div v-else-if="odp.olt" class="font-bold text-indigo-800">
+                                            Langsung OLT: {{ odp.olt.name }}
+                                        </div>
+                                        <span v-else class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                            Mandiri (Tanpa ODC/OLT)
+                                        </span>
                                         <span v-if="odp.odc?.children?.length" class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                                             🟢 ODC Induk
                                         </span>
@@ -487,6 +493,20 @@
                                         </div>
                                         <div v-else-if="odp.odc.pon_port" class="text-[10px] text-gray-400 italic mt-0.5">
                                             (Belum diset VLAN di PON {{ odp.odc.pon_port }})
+                                        </div>
+                                    </div>
+                                    <div v-else-if="odp.olt" class="mt-1">
+                                        <div class="text-[11px] text-gray-500 flex flex-wrap items-center gap-1.5">
+                                            <span v-if="odp.pon_port" class="font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100">
+                                                PON {{ odp.pon_port }}
+                                            </span>
+                                        </div>
+                                        <div v-if="getOdpPonVlans(odp).length > 0" class="flex flex-wrap gap-1 mt-1">
+                                            <span v-for="(v, vi) in getOdpPonVlans(odp)" :key="vi" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border" :class="getModeBadgeClass(v.access_mode)">
+                                                <span>{{ v.vlan_id }}</span>
+                                                <span class="opacity-75">· {{ v.name }}</span>
+                                                <span class="px-1 py-0.2 rounded text-[9px] bg-white/70 font-bold uppercase">{{ v.access_mode }}</span>
+                                            </span>
                                         </div>
                                     </div>
                                 </td>
@@ -626,21 +646,46 @@
                                     <p v-if="form.errors.name" class="text-red-500 text-xs mt-1">{{ form.errors.name }}</p>
                                 </div>
                                 <div class="col-span-2">
-                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Area / Wilayah</label>
-                                    <select v-model="form.area_id" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
-                                        <option value="">Pilih Area</option>
+                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                                        Area / Wilayah <span v-if="isFlexibleFlow" class="text-[10px] font-semibold text-purple-600 normal-case">(Opsional di Mitra)</span>
+                                    </label>
+                                    <select v-model="form.area_id" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" :required="!isFlexibleFlow">
+                                        <option value="">{{ isFlexibleFlow ? '-- Tanpa Area / Pilih Area --' : 'Pilih Area' }}</option>
                                         <option v-for="area in areas" :key="area.id" :value="area.id">{{ area.name }}</option>
                                     </select>
                                     <p v-if="form.errors.area_id" class="text-red-500 text-xs mt-1">{{ form.errors.area_id }}</p>
                                 </div>
-                                <div :class="form.type === 'Split 2' ? 'col-span-2' : ''">
-                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Induk ODC</label>
-                                    <select v-model="form.odc_id" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" required :disabled="!form.area_id">
-                                        <option value="">Pilih ODC Induk</option>
+                                <div :class="form.type === 'Split 2' || isFlexibleFlow ? 'col-span-2' : ''">
+                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                                        Induk ODC <span v-if="isFlexibleFlow" class="text-[10px] font-semibold text-purple-600 normal-case">(Opsional — kosongkan jika langsung ke OLT atau mandiri)</span>
+                                    </label>
+                                    <select v-model="form.odc_id" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" :required="!isFlexibleFlow" :disabled="!isFlexibleFlow && !form.area_id">
+                                        <option value="">{{ isFlexibleFlow ? '-- Mandiri / Langsung dari OLT (Tanpa ODC) --' : 'Pilih ODC Induk' }}</option>
                                         <option v-for="odc in filteredOdcs" :key="odc.id" :value="odc.id">{{ odc.name }} ({{ odc.capacity }} Port)</option>
                                     </select>
                                     <p v-if="form.errors.odc_id" class="text-red-500 text-xs mt-1">{{ form.errors.odc_id }}</p>
                                 </div>
+
+                                <!-- Jalur Langsung OLT -> ODP (hanya tampil di Mitra bila tidak memilih ODC) -->
+                                <template v-if="isFlexibleFlow && !form.odc_id">
+                                    <div>
+                                        <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                                            Langsung dari OLT <span class="text-[10px] font-semibold text-indigo-600 normal-case">(Opsional)</span>
+                                        </label>
+                                        <select v-model="form.olt_id" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                            <option value="">-- Tanpa OLT (ODP Mandiri) --</option>
+                                            <option v-for="olt in (olts || [])" :key="olt.id" :value="olt.id">{{ olt.name }}</option>
+                                        </select>
+                                        <p v-if="form.errors.olt_id" class="text-red-500 text-xs mt-1">{{ form.errors.olt_id }}</p>
+                                    </div>
+                                    <div v-if="form.olt_id">
+                                        <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Port PON OLT (Opsional)</label>
+                                        <select v-model="form.pon_port" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                            <option value="">-- Pilih Port PON --</option>
+                                            <option v-for="port in selectedDirectOltPonPorts" :key="port" :value="port">PON {{ port }}</option>
+                                        </select>
+                                    </div>
+                                </template>
 
                                 <!-- Preview Sinkronisasi VLAN & Mode Akses dari OLT melalui ODC -->
                                 <div v-if="selectedOdcInfo" class="col-span-1 sm:col-span-2 bg-purple-50/70 border border-purple-200 rounded-xl p-3.5 space-y-1.5">
@@ -1004,11 +1049,13 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 const props = defineProps({
     odps: Object,
     odcs: Array,
+    olts: { type: Array, default: () => [] },
     parentOdpOptions: { type: Array, default: () => [] },
     areas: Array,
     types: Array,
     portOptions: Array,
     stats: Object,
+    isFlexibleFlow: { type: Boolean, default: false },
     filters: Object
 });
 
@@ -1193,6 +1240,8 @@ const activeTab = ref(0);
 const form = useForm({
     name: '',
     odc_id: '',
+    olt_id: '',
+    pon_port: '',
     area_id: '',
     type: 'Normal',
     parent_odp_id: '',
@@ -1282,11 +1331,40 @@ const totalSplitPorts = computed(() => {
 });
 
 const filteredOdcs = computed(() => {
+    if (props.isFlexibleFlow) {
+        return props.odcs || [];
+    }
     if (!form.area_id) return [];
     return props.odcs.filter(o => o.area_id == form.area_id);
 });
 
+const selectedDirectOltPonPorts = computed(() => {
+    if (!form.olt_id) return [];
+    const olt = (props.olts || []).find(o => o.id == form.olt_id);
+    if (!olt || !olt.total_pon_ports) return [];
+    return Array.from({ length: olt.total_pon_ports }, (_, i) => i + 1);
+});
+
+watch(() => form.odc_id, (val) => {
+    if (val) {
+        form.olt_id = '';
+        form.pon_port = '';
+    }
+});
+
+watch(() => form.olt_id, (newVal) => {
+    if (newVal) {
+        const olt = (props.olts || []).find(o => o.id == newVal);
+        if (olt && olt.total_pon_ports && form.pon_port > olt.total_pon_ports) {
+            form.pon_port = '';
+        }
+    } else {
+        form.pon_port = '';
+    }
+});
+
 watch(() => form.area_id, (newVal) => {
+    if (props.isFlexibleFlow) return;
     if (form.odc_id) {
         const odc = props.odcs.find(o => o.id === form.odc_id);
         if (odc && odc.area_id != newVal) {
@@ -1296,6 +1374,7 @@ watch(() => form.area_id, (newVal) => {
 });
 
 const isBranchMismatch = computed(() => {
+    if (props.isFlexibleFlow) return false;
     if (!form.odc_id || !form.area_id) return false;
     const odc = props.odcs.find(o => o.id === form.odc_id);
     if (!odc || !odc.area_id) return false;
@@ -1317,8 +1396,10 @@ function openEditModal(odp) {
     isEditing.value = true;
     editId.value = odp.id;
     form.name = odp.name;
-    form.odc_id = odp.odc_id;
-    form.area_id = odp.area_id;
+    form.odc_id = odp.odc_id || '';
+    form.olt_id = odp.olt_id || '';
+    form.pon_port = odp.pon_port || '';
+    form.area_id = odp.area_id || '';
     form.type = odp.type || 'Normal';
     form.parent_odp_id = odp.parent_odp_id || '';
     form.total_ports = odp.total_ports;
@@ -1413,14 +1494,16 @@ function getModeBadgeClass(mode) {
 }
 
 function getOdpPonVlans(odp) {
-    if (!odp || !odp.odc || !odp.odc.pon_port || !odp.odc.olt || !odp.odc.olt.pon_vlans) return [];
-    let vlans = odp.odc.olt.pon_vlans;
+    const oltObj = odp?.odc?.olt || odp?.olt;
+    const ponPort = odp?.odc?.pon_port || odp?.pon_port;
+    if (!oltObj || !ponPort || !oltObj.pon_vlans) return [];
+    let vlans = oltObj.pon_vlans;
     if (typeof vlans === 'string') {
         try { vlans = JSON.parse(vlans); } catch (e) { return []; }
     }
     if (!Array.isArray(vlans)) return [];
     
-    const ponData = vlans.find(p => p.port == odp.odc.pon_port);
+    const ponData = vlans.find(p => p.port == ponPort);
     if (!ponData || !ponData.vlans || !Array.isArray(ponData.vlans)) return [];
     return ponData.vlans.map(v => ({
         name: v.name,

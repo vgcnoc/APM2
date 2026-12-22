@@ -197,6 +197,7 @@ class NetworkDataController extends Controller
             'odc.area:id,name',
             'odc.parent:id,name,capacity,olt_id,pon_port,splitter_ratio,type,is_split,location,parent_odc_id',
             'odc.children:id,name,capacity,olt_id,pon_port,splitter_ratio,type,is_split,location,parent_odc_id',
+            'olt:' . $oltColumns,
             'area:id,name',
             'parent:id,name,odc_id,total_ports,used_ports,type,is_split,parent_odp_id',
             'children:id,name,odc_id,total_ports,used_ports,type,is_split,parent_odp_id',
@@ -230,8 +231,12 @@ class NetworkDataController extends Controller
 
         // Apply filters
         if ($oltId) {
-            $odpQuery->whereHas('odc', function ($q) use ($oltId) {
-                $q->where('olt_id', $oltId);
+            $odpQuery->where(function ($q) use ($oltId) {
+                if (Schema::hasColumn('odps', 'olt_id')) {
+                    $q->where('olt_id', $oltId)->orWhereHas('odc', fn ($oq) => $oq->where('olt_id', $oltId));
+                } else {
+                    $q->whereHas('odc', fn ($oq) => $oq->where('olt_id', $oltId));
+                }
             });
         }
         if (!empty($expandedOdcFilterIds)) {
@@ -272,7 +277,9 @@ class NetworkDataController extends Controller
                 $odpQuery->where($isOdpSplit);
             } elseif ($split === 'non_split' || $split === 'normal') {
                 $odpQuery->where($isOdpNonSplit)
-                         ->whereHas('odc', $isOdcNonSplit);
+                         ->where(function ($q) use ($isOdcNonSplit) {
+                             $q->doesntHave('odc')->orWhereHas('odc', $isOdcNonSplit);
+                         });
             } elseif (str_starts_with($split, 'ratio:') || preg_match('/^1:\d+/', $split)) {
                 $ratioVal = str_starts_with($split, 'ratio:') ? substr($split, 6) : $split;
                 $odpQuery->whereHas('odc', function ($odcq) use ($ratioVal) {
@@ -492,7 +499,13 @@ class NetworkDataController extends Controller
         $baseOdpQuery = Odp::query();
         DataScopeService::applyOdpScope($baseOdpQuery, $user);
         if ($oltId) {
-            $baseOdpQuery->whereHas('odc', fn($q) => $q->where('olt_id', $oltId));
+            $baseOdpQuery->where(function ($q) use ($oltId) {
+                if (Schema::hasColumn('odps', 'olt_id')) {
+                    $q->where('olt_id', $oltId)->orWhereHas('odc', fn ($oq) => $oq->where('olt_id', $oltId));
+                } else {
+                    $q->whereHas('odc', fn ($oq) => $oq->where('olt_id', $oltId));
+                }
+            });
         }
         if (!empty($expandedOdcFilterIds)) {
             $baseOdpQuery->whereIn('odc_id', $expandedOdcFilterIds);
@@ -527,7 +540,9 @@ class NetworkDataController extends Controller
             } elseif ($split === 'odp_split') {
                 $baseOdpQuery->where($isOdpSplit);
             } elseif ($split === 'non_split') {
-                $baseOdpQuery->where($isOdpNonSplit)->whereHas('odc', $isOdcNonSplit);
+                $baseOdpQuery->where($isOdpNonSplit)->where(function ($q) use ($isOdcNonSplit) {
+                    $q->doesntHave('odc')->orWhereHas('odc', $isOdcNonSplit);
+                });
             } elseif (str_starts_with($split, 'ratio:') || preg_match('/^1:\d+/', $split)) {
                 $ratioVal = str_starts_with($split, 'ratio:') ? substr($split, 6) : $split;
                 $baseOdpQuery->whereHas('odc', function ($odcq) use ($ratioVal) {

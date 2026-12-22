@@ -453,8 +453,11 @@
                                     <span v-else class="text-xs text-gray-400 italic">Belum diset</span>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-gray-600">
-                                    <div class="font-bold text-gray-900">{{ odc.olt ? odc.olt.name : '-' }}</div>
-                                    <div v-if="odc.pon_port" class="mt-1">
+                                    <div class="font-bold text-gray-900">
+                                        <span v-if="odc.olt">{{ odc.olt.name }}</span>
+                                        <span v-else class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">Mandiri (Tanpa OLT)</span>
+                                    </div>
+                                    <div v-if="odc.olt && odc.pon_port" class="mt-1">
                                         <span class="bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded text-[11px] font-bold border border-indigo-200">
                                             PON {{ odc.pon_port }}
                                         </span>
@@ -469,7 +472,7 @@
                                             (Belum diset VLAN di PON {{ odc.pon_port }})
                                         </div>
                                     </div>
-                                    <div v-else class="text-[11px] text-gray-400 italic mt-0.5">
+                                    <div v-else-if="odc.olt" class="text-[11px] text-gray-400 italic mt-0.5">
                                         Port PON belum dipilih
                                     </div>
                                 </td>
@@ -672,17 +675,21 @@
                                     <p v-if="form.errors.name" class="text-red-500 text-xs mt-1">{{ form.errors.name }}</p>
                                 </div>
                                 <div class="col-span-2">
-                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Area / Wilayah</label>
-                                    <select v-model="form.area_id" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
-                                        <option value="">Pilih Area</option>
+                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                                        Area / Wilayah <span v-if="isFlexibleFlow" class="text-[10px] font-semibold text-indigo-600 normal-case">(Opsional di Mitra)</span>
+                                    </label>
+                                    <select v-model="form.area_id" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" :required="!isFlexibleFlow">
+                                        <option value="">{{ isFlexibleFlow ? '-- Tanpa Area / Pilih Area --' : 'Pilih Area' }}</option>
                                         <option v-for="area in areas" :key="area.id" :value="area.id">{{ area.name }}</option>
                                     </select>
                                     <p v-if="form.errors.area_id" class="text-red-500 text-xs mt-1">{{ form.errors.area_id }}</p>
                                 </div>
                                 <div :class="form.type === 'Split' ? 'col-span-2' : ''">
-                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Induk OLT</label>
-                                    <select v-model="form.olt_id" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" required :disabled="!form.area_id">
-                                        <option value="">Pilih OLT Induk</option>
+                                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                                        Induk OLT <span v-if="isFlexibleFlow" class="text-[10px] font-semibold text-indigo-600 normal-case">(Opsional)</span>
+                                    </label>
+                                    <select v-model="form.olt_id" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" :required="!isFlexibleFlow" :disabled="!isFlexibleFlow && !form.area_id">
+                                        <option value="">{{ isFlexibleFlow ? '-- Mandiri (Tanpa OLT) / Pilih OLT --' : 'Pilih OLT Induk' }}</option>
                                         <option v-for="olt in filteredOlts" :key="olt.id" :value="olt.id">{{ olt.name }}</option>
                                     </select>
                                     <p v-if="form.errors.olt_id" class="text-red-500 text-xs mt-1">{{ form.errors.olt_id }}</p>
@@ -966,6 +973,7 @@ const props = defineProps({
     capacities: Array,
     types: Array,
     stats: Object,
+    isFlexibleFlow: { type: Boolean, default: false },
     filters: Object
 });
 
@@ -1298,11 +1306,15 @@ watch(() => form.olt_id, (newVal) => {
 });
 
 const filteredOlts = computed(() => {
+    if (props.isFlexibleFlow) {
+        return props.olts || [];
+    }
     if (!form.area_id) return [];
     return props.olts.filter(o => oltServesArea(o, form.area_id));
 });
 
 watch(() => form.area_id, (newVal) => {
+    if (props.isFlexibleFlow) return;
     // Reset OLT if the selected OLT doesn't belong to the new Area
     if (form.olt_id) {
         const olt = props.olts.find(o => o.id === form.olt_id);
@@ -1334,7 +1346,7 @@ function openEditModal(odc) {
     isEditing.value = true;
     editId.value = odc.id;
     form.name = odc.name;
-    form.olt_id = odc.olt_id;
+    form.olt_id = odc.olt_id || '';
     form.pon_port = odc.pon_port || '';
     form.splitter_ratio = odc.splitter_ratio || '1:4';
     form.area_id = odc.area_id || '';

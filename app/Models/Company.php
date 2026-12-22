@@ -614,6 +614,15 @@ class Company extends Model
     }
 
     /**
+     * Periksa apakah perusahaan aktif adalah Mitra dengan alur jaringan OLT/ODC/ODP fleksibel.
+     */
+    public static function isFlexibleNetworkFlow(?self $company = null): bool
+    {
+        $company = $company ?? static::resolveActiveCompany();
+        return $company !== null && !$company->is_holding;
+    }
+
+    /**
      * Dapatkan map seluruh fitur granular beserta status efektifnya
      */
     public function getFeatures(): array
