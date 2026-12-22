@@ -325,6 +325,9 @@
                                         <span v-if="row.reseller_type === 'system'" class="text-[9px] font-bold px-1.5 py-0.2 bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400 rounded border border-gray-200 dark:border-slate-700">Pusat</span>
                                         <span v-else-if="row.reseller_type === 'mitra_user'" class="text-[9px] font-bold px-1.5 py-0.2 bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded border border-purple-200 dark:border-purple-800">Mitra User</span>
                                     </div>
+                                    <span v-if="row.reseller_type === 'system' && row.creator_name" class="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-800" :title="'Digenerate oleh: ' + row.creator_name">
+                                        ✍️ {{ row.creator_name }}
+                                    </span>
                                     <span v-if="row.area && row.area !== '-'" class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
                                         📍 {{ row.area }}
                                     </span>

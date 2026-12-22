@@ -990,7 +990,7 @@ class VoucherController extends Controller
         }
 
         // 2. Ambil data Voucher yang valid (Voucher Hotspot selain khusus ONT Langganan)
-        $vouchersQuery = Voucher::with(['profile', 'reseller.customer.areaModel', 'reseller.user', 'customer.areaModel'])
+        $vouchersQuery = Voucher::with(['profile', 'reseller.customer.areaModel', 'reseller.user', 'customer.areaModel', 'creator:id,name'])
             ->whereDoesntHave('profile', function($pq) {
                 $pq->where('is_customer_free', true)
                    ->orWhere('duration', 'Mengikuti Pelanggan')
@@ -1094,12 +1094,14 @@ class VoucherController extends Controller
 
                 $buyerName = strtolower($voucher?->buyer_name ?? '');
                 $buyerPhone = strtolower($voucher?->buyer_phone ?? '');
+                $creatorName = strtolower($voucher?->creator?->name ?? '');
 
                 if (
                     strpos($code, $q) === false &&
                     strpos($username, $q) === false &&
                     strpos($buyerName, $q) === false &&
                     strpos($buyerPhone, $q) === false &&
+                    strpos($creatorName, $q) === false &&
                     strpos($profileName, $q) === false &&
                     strpos($resellerName, $q) === false &&
                     strpos($areaName, $q) === false &&
@@ -1160,6 +1162,7 @@ class VoucherController extends Controller
                 'reseller' => $resInfo['name'],
                 'reseller_type' => $resInfo['type'],
                 'reseller_phone' => $resInfo['phone'],
+                'creator_name' => $v->reseller_id ? null : $v->creator?->name,
                 'area' => $resInfo['area'],
                 'ip_address' => $s->framedipaddress ?? '-',
                 'mac_address' => $s->callingstationid ?? '-',
@@ -1299,6 +1302,7 @@ class VoucherController extends Controller
                 'reseller' => $resInfo['name'],
                 'reseller_type' => $resInfo['type'],
                 'reseller_phone' => $resInfo['phone'],
+                'creator_name' => $v->reseller_id ? null : $v->creator?->name,
                 'area' => $resInfo['area'],
                 'ip_address' => $lastSession?->framedipaddress ?? '-',
                 'mac_address' => $lastSession?->callingstationid ?? '-',
@@ -1367,7 +1371,7 @@ class VoucherController extends Controller
         // 0. Otomatis cek dan sinkronkan status voucher yang durasinya habis menjadi expired (dithrottle 45s pada GET)
         self::checkAndExpireVouchers(false);
 
-        $vQuery = Voucher::with(['profile', 'reseller.customer.areaModel', 'reseller.user', 'customer.areaModel'])
+        $vQuery = Voucher::with(['profile', 'reseller.customer.areaModel', 'reseller.user', 'customer.areaModel', 'creator:id,name'])
             ->where('status', 'expired')
             ->whereDoesntHave('profile', function($pq) {
                 $pq->where('is_customer_free', true)
@@ -1443,6 +1447,7 @@ class VoucherController extends Controller
                 'reseller_id' => $v->reseller_id,
                 'reseller_type' => $resInfo['type'],
                 'reseller_phone' => $resInfo['phone'],
+                'creator_name' => $v->reseller_id ? null : $v->creator?->name,
                 'area' => $resInfo['area'],
                 'area_id' => $v->reseller?->customer?->area_id ?? $v->customer?->area_id,
                 'is_free' => (bool) $v->is_free,
