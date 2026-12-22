@@ -110,16 +110,20 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/switch-portal/staff', function (\Illuminate\Http\Request $request) {
         $user = auth()->user();
         $staffRoles = [
-            'admin', 'super admin', 'superadmin', 'super-admin',
+            'admin', 'super admin', 'superadmin', 'super-admin', 'owner mitra',
             'dispatcher', 'auditor', 'management', 'manager',
-            'noc', 'teknisi', 'teknisi-2', 'maintenance', 'kepala teknisi',
-            'cs', 'admin cs', 'finance', 'hrd', 'hrd & finance', 'operator', 'sales',
+            'noc', 'teknisi', 'teknisi-2', 'teknisi tim serbu', 'tim serbu', 'maintenance', 'kepala teknisi',
+            'cs', 'admin cs', 'admin/cs', 'admin / cs',
+            'finance', 'keuangan', 'hrd', 'hrd & finance',
+            'collector', 'kolektor', 'kolektor & sales',
+            'operator', 'sales', 'staff', 'karyawan', 'aktivator',
         ];
         $userRole = strtolower(trim((string) ($user?->role ?? '')));
         $allowed = $user && (
             $user->isAdmin()
             || in_array($userRole, $staffRoles, true)
             || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole($staffRoles))
+            || \App\Services\AffiliateService::isInternalEmployee($user)
         );
         if (!$allowed) {
             abort(403);
@@ -1175,6 +1179,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/booking', [CustomerController::class, 'store'])->name('booking.store');
         Route::post('/bank', [\App\Http\Controllers\AffiliatePortalController::class, 'updateBank'])->name('bank');
         Route::post('/withdraw', [\App\Http\Controllers\AffiliatePortalController::class, 'withdraw'])->name('withdraw');
+        Route::post('/register-downline', [\App\Http\Controllers\AffiliatePortalController::class, 'registerDownline'])->middleware('throttle:20,1')->name('register-downline');
     });
 
     // ── Manajemen Afiliasi & Pengaturan Komisi (Admin) ─────────

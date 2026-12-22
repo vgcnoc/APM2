@@ -334,8 +334,11 @@ class AffiliateService
             return false;
         }
 
-        // Terdaftar di master employee (tabel employees)
-        if (\App\Models\Employee::where('email', $user->email)->exists()) {
+        // Terdaftar di master employee (tabel employees) - bebas global scope agar lintas portal tetap akurat
+        if (
+            (!empty($user->email) && \App\Models\Employee::withoutGlobalScopes()->where('email', $user->email)->exists())
+            || (method_exists($user, 'employee') && $user->employee()->withoutGlobalScopes()->exists())
+        ) {
             return true;
         }
 
@@ -349,13 +352,250 @@ class AffiliateService
             return false;
         }
 
-        // Role internal operasional / kantor
-        $internalRoles = ['admin', 'teknisi', 'teknisi-2', 'noc', 'cs', 'admin cs', 'admin/cs', 'admin / cs', 'dispatcher', 'auditor', 'aktivator', 'staff', 'karyawan', 'superadmin', 'maintenance', 'kepala teknisi', 'manager', 'finance', 'hrd', 'collector', 'kolektor', 'kolektor & sales'];
+        // Role internal operasional / kantor (termasuk seluruh divisi karyawan Pusat & Mitra)
+        $internalRoles = [
+            'admin', 'super admin', 'superadmin', 'super-admin', 'owner mitra',
+            'teknisi', 'teknisi-2', 'teknisi tim serbu', 'tim serbu',
+            'noc', 'cs', 'admin cs', 'admin/cs', 'admin / cs',
+            'dispatcher', 'auditor', 'aktivator', 'staff', 'karyawan', 'operator',
+            'maintenance', 'kepala teknisi', 'manager', 'management',
+            'finance', 'keuangan', 'hrd', 'hrd & finance',
+            'collector', 'kolektor', 'kolektor & sales',
+        ];
         if (in_array($role, $internalRoles, true) || $user->hasAnyRole($internalRoles)) {
             return true;
         }
 
         return false;
+    }
+
+    /**
+     * Tentukan company_id yang akurat milik sponsor (Reseller/Biller/Master Biller, Pelanggan, atau Karyawan/Affiliate).
+     */
+    public static function resolveSponsorCompanyId(User $sponsor): int
+    {
+        $reseller = \App\Models\Reseller::withoutGlobalScopes()
+            ->where('user_id', $sponsor->id)
+            ->first(['id', 'company_id', 'customer_id']);
+
+        if ($reseller && !empty($reseller->company_id)) {
+            return (int) $reseller->company_id;
+        }
+
+        $customer = \App\Models\Customer::withoutGlobalScopes()
+            ->where('user_id', $sponsor->id)
+            ->first(['id', 'company_id']);
+
+        if (!$customer && $reseller && $reseller->customer_id) {
+            $customer = \App\Models\Customer::withoutGlobalScopes()
+                ->find($reseller->customer_id, ['id', 'company_id']);
+        }
+
+        if ($customer && !empty($customer->company_id)) {
+            return (int) $customer->company_id;
+        }
+
+        if (method_exists($sponsor, 'isSuperAdmin') && $sponsor->isSuperAdmin()) {
+            $switched = session('active_company_id');
+            if ($switched && $switched !== 'all' && is_numeric($switched)) {
+                return (int) $switched;
+            }
+        }
+
+        return (int) ($sponsor->company_id ?: 1);
+    }
+
+    /**
+     * Ringkasan cepat tim Downline Affiliate (Level 1 & Level 2) untuk kartu ringkasan di Portal Reseller/Biller & Portal Pelanggan.
+     */
+    public static function getQuickDownlinesSummary(User $sponsor, ?int $companyId = null): array
+    {
+        $resolvedCompanyId = $companyId ?: self::resolveSponsorCompanyId($sponsor);
+        $settings = self::getSettings($resolvedCompanyId);
+        $upline1Rate = (float) ($settings['affiliate_commission_upline_1'] ?? 2000);
+        $upline2Rate = (float) ($settings['affiliate_commission_upline_2'] ?? 1000);
+
+        $l1Profiles = AffiliateProfile::where('upline_id', $sponsor->id)
+            ->where('user_id', '!=', $sponsor->id)
+            ->whereHas('user')
+            ->with('user:id,name,email,phone,is_active')
+            ->withCount([
+                'eligibleCustomers as active_customers_count',
+            ])
+            ->latest('id')
+            ->get();
+
+        $l1UserIds = $l1Profiles->pluck('user_id')->map(fn ($id) => (int) $id)->values()->all();
+        $l2Count = 0;
+        if (!empty($l1UserIds)) {
+            $l2Count = AffiliateProfile::whereIn('upline_id', $l1UserIds)
+                ->where('user_id', '!=', $sponsor->id)
+                ->whereNotIn('user_id', $l1UserIds)
+                ->whereHas('user')
+                ->count();
+        }
+
+        $recentDownlines = $l1Profiles->take(5)->map(function (AffiliateProfile $dl) {
+            return [
+                'id' => $dl->id,
+                'user_id' => $dl->user_id,
+                'name' => $dl->user?->name ?? 'Mitra Affiliate',
+                'email' => $dl->user?->email ?? '-',
+                'whatsapp' => $dl->whatsapp ?: ($dl->user?->phone ?: '-'),
+                'referral_code' => $dl->referral_code,
+                'active_customers' => (int) ($dl->active_customers_count ?? 0),
+                'status' => $dl->status ?? 'active',
+                'joined_at' => $dl->created_at ? $dl->created_at->translatedFormat('d M Y') : '-',
+            ];
+        })->values()->all();
+
+        return [
+            'downlines_l1_count' => $l1Profiles->count(),
+            'downlines_l2_count' => $l2Count,
+            'total_downlines' => $l1Profiles->count() + $l2Count,
+            'upline_1_rate' => $upline1Rate,
+            'upline_2_rate' => $upline2Rate,
+            'recent_downlines' => $recentDownlines,
+        ];
+    }
+
+    /**
+     * Daftarkan akun Downline Affiliate baru secara mandiri (langsung aktif) di bawah sponsor yang sedang login
+     * (mendukung Reseller, Biller, Reseller+Biller, Master Biller, Portal Pelanggan, Karyawan, maupun Mitra Affiliate).
+     */
+    public static function registerDownlineForSponsor(User $sponsor, array $validated): array
+    {
+        $sponsorProfile = self::ensureAffiliateProfile($sponsor);
+        if (($sponsorProfile->status ?? 'active') !== 'active') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'name' => 'Profil affiliate Anda sedang ditangguhkan sehingga belum dapat mendaftarkan downline baru.',
+            ]);
+        }
+
+        $targetCompanyId = self::resolveSponsorCompanyId($sponsor);
+        $sponsorCustomer = \App\Models\Customer::withoutGlobalScopes()
+            ->where('user_id', $sponsor->id)
+            ->first(['id', 'area_id']);
+
+        $candidateAreaId = !empty($validated['area_id'])
+            ? (int) $validated['area_id']
+            : (int) ($sponsor->area_id ?: ($sponsorCustomer?->area_id ?: 0));
+
+        $resolvedAreaId = null;
+        if ($candidateAreaId > 0) {
+            $areaExists = \App\Models\Area::withoutGlobalScopes()
+                ->where('id', $candidateAreaId)
+                ->where(function ($q) use ($targetCompanyId) {
+                    $q->where('company_id', $targetCompanyId);
+                    if ($targetCompanyId === 1) {
+                        $q->orWhereNull('company_id');
+                    }
+                })
+                ->exists();
+            if ($areaExists) {
+                $resolvedAreaId = $candidateAreaId;
+            }
+        }
+
+        $cleanName = trim((string) $validated['name']);
+        $cleanEmail = strtolower(trim((string) $validated['email']));
+        $cleanPhone = User::sanitizePhone($validated['phone'] ?? null, 20) ?: trim((string) $validated['phone']);
+        $cleanAddress = !empty($validated['address']) ? trim((string) $validated['address']) : null;
+        $bankName = !empty($validated['bank_name']) ? trim((string) $validated['bank_name']) : null;
+        $bankNumber = ($bankName && !empty($validated['bank_account_number'])) ? trim((string) $validated['bank_account_number']) : null;
+        $bankHolder = $bankName
+            ? (!empty($validated['bank_account_holder']) ? trim((string) $validated['bank_account_holder']) : $cleanName)
+            : null;
+
+        $downlineUser = null;
+        $downlineProfile = null;
+
+        DB::transaction(function () use (
+            $sponsor,
+            $sponsorProfile,
+            $targetCompanyId,
+            $resolvedAreaId,
+            $cleanName,
+            $cleanEmail,
+            $cleanPhone,
+            $cleanAddress,
+            $bankName,
+            $bankNumber,
+            $bankHolder,
+            $validated,
+            &$downlineUser,
+            &$downlineProfile
+        ) {
+            $lockedSponsorProfile = AffiliateProfile::where('id', $sponsorProfile->id)->lockForUpdate()->first();
+            if (!$lockedSponsorProfile || ($lockedSponsorProfile->status ?? 'active') !== 'active') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'name' => 'Profil affiliate sponsor tidak aktif.',
+                ]);
+            }
+
+            $downlineUser = User::create([
+                'company_id' => $targetCompanyId,
+                'name' => $cleanName,
+                'email' => $cleanEmail,
+                'phone' => $cleanPhone,
+                'password' => $validated['password'],
+                'role' => 'affiliate',
+                'area_id' => $resolvedAreaId,
+                'address' => $cleanAddress,
+                'bank_name' => $bankName,
+                'bank_account_number' => $bankNumber,
+                'bank_account_holder' => $bankHolder,
+                'is_active' => true,
+            ]);
+
+            try {
+                $role = \App\Models\Role::firstOrCreate([
+                    'company_id' => $targetCompanyId,
+                    'name' => 'affiliate',
+                    'guard_name' => 'web',
+                ]);
+                $downlineUser->assignRole($role);
+            } catch (\Throwable $e) {}
+
+            $downlineProfile = self::ensureAffiliateProfile($downlineUser, $sponsor->id, [
+                'whatsapp' => $cleanPhone,
+                'address' => $cleanAddress,
+                'bank_name' => $bankName,
+                'bank_account_number' => $bankNumber,
+                'bank_account_holder' => $bankHolder,
+            ]);
+
+            try {
+                \App\Models\AuditLog::createLog(
+                    'Register Affiliate Downline',
+                    $downlineProfile,
+                    null,
+                    'active',
+                    "Sponsor {$sponsor->name} ({$lockedSponsorProfile->referral_code}) mendaftarkan Downline Affiliate mandiri: {$downlineUser->name} ({$downlineUser->email} / {$downlineProfile->referral_code}) [Langsung Aktif]"
+                );
+            } catch (\Throwable $e) {}
+        });
+
+        $settings = self::getSettings($targetCompanyId);
+
+        return [
+            'id' => $downlineProfile->id,
+            'user_id' => $downlineUser->id,
+            'name' => $downlineUser->name,
+            'email' => $downlineUser->email,
+            'plain_password' => $validated['password'],
+            'phone' => $downlineUser->phone,
+            'referral_code' => $downlineProfile->referral_code,
+            'sponsor_name' => $sponsor->name,
+            'sponsor_code' => $sponsorProfile->referral_code,
+            'bank_summary' => ($bankName && $bankNumber) ? "{$bankName} • {$bankNumber} a.n. {$bankHolder}" : null,
+            'booking_commission_rate' => (float) ($settings['affiliate_commission_booking'] ?? 35000),
+            'monthly_commission_rate' => (float) ($settings['affiliate_commission_monthly'] ?? 5000),
+            'upline_1_rate' => (float) ($settings['affiliate_commission_upline_1'] ?? 2000),
+            'upline_2_rate' => (float) ($settings['affiliate_commission_upline_2'] ?? 1000),
+            'login_url' => url('/login?portal=affiliate'),
+            'register_affiliate_url' => url('/register-affiliate?ref=' . urlencode((string) $downlineProfile->referral_code)),
+        ];
     }
 
     /**

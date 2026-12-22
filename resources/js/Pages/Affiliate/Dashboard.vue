@@ -5,7 +5,7 @@
             <AffiliateOverview v-if="activeTab === 'overview'" :profile="profile" :kpi="kpi" :settings="settings" :customers="customers"
                 :is-employee="is_employee" :pending-payroll="pending_payroll_incentives" :payout-info="payout_info"
                 :customer-share-url="generateWaCustomerShareUrl()" :affiliate-share-url="generateWaAffiliateShareUrl()"
-                @copy="copyToClipboard" @withdraw="openWithdrawModal" />
+                @copy="copyToClipboard" @withdraw="openWithdrawModal" @register-downline="showAffiliateDownlineModal = true" />
             <div v-else class="sales-detail-intro">
                 <p>RUANG KERJA PRIBADI</p>
                 <h1>{{ currentSection.label }}</h1>
@@ -459,7 +459,10 @@
                             <p class="font-bold text-slate-900">{{ profile.name }}</p>
                             <p class="text-sm font-mono text-indigo-700">{{ profile.referral_code }}</p>
                         </div>
-                        <button type="button" @click="copyToClipboard(profile.referral_code)" class="px-3 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-semibold text-indigo-700">Salin Nomor</button>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" @click="copyToClipboard(profile.referral_code)" class="px-3 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-semibold text-indigo-700">Salin Nomor</button>
+                            <button type="button" @click="showAffiliateDownlineModal = true" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold shadow-sm transition-colors cursor-pointer">+ Daftarkan Downline Affiliate</button>
+                        </div>
                         <p class="w-full text-xs text-slate-600">Daftar ini hanya menampilkan afiliasi Anda serta downline tingkat 1 dan 2 yang terhubung dengan Anda.</p>
                     </div>
 
@@ -604,8 +607,9 @@
                                 </tbody>
                             </table>
                         </div>
-                        <div v-else class="p-6 text-center text-xs text-slate-400 bg-slate-50/50 rounded-2xl border border-slate-100">
-                            Belum ada mitra Level 1. Ajak rekan bergabung menggunakan link referral tim Anda.
+                        <div v-else class="p-6 text-center text-xs text-slate-400 bg-slate-50/50 rounded-2xl border border-slate-100 space-y-3">
+                            <p>Belum ada mitra Level 1. Daftarkan langsung atau ajak rekan bergabung menggunakan link referral tim Anda.</p>
+                            <button type="button" @click="showAffiliateDownlineModal = true" class="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold transition-colors cursor-pointer">+ Daftarkan Downline Pertama</button>
                         </div>
                     </div>
 
@@ -1323,15 +1327,42 @@
             </DialogPanel>
             </div>
         </Dialog>
+
+        <RegisterAffiliateDownlineModal
+            :show="showAffiliateDownlineModal"
+            :sponsor-name="profile?.name || ''"
+            :referral-code="profile?.referral_code || ''"
+            :booking-rate="Number(settings?.affiliate_commission_booking || 35000)"
+            :monthly-rate="Number(settings?.affiliate_commission_monthly || 5000)"
+            :upline1-rate="Number(settings?.affiliate_commission_upline_1 || 2000)"
+            :upline2-rate="Number(settings?.affiliate_commission_upline_2 || 1000)"
+            :is-employee-sponsor="Boolean(is_employee)"
+            @close="showAffiliateDownlineModal = false"
+        />
     </AffiliateLayout>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, onMounted } from 'vue';
 import { Link, useForm } from '@inertiajs/vue3';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/vue';
 import AffiliateLayout from '@/Layouts/AffiliateLayout.vue';
 import AffiliateOverview from '@/Components/AffiliateOverview.vue';
+import RegisterAffiliateDownlineModal from '@/Components/RegisterAffiliateDownlineModal.vue';
+
+const showAffiliateDownlineModal = ref(false);
+
+onMounted(() => {
+    try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('register') === '1') {
+            showAffiliateDownlineModal.value = true;
+            params.delete('register');
+            const qs = params.toString();
+            window.history.replaceState(window.history.state, '', window.location.pathname + (qs ? `?${qs}` : ''));
+        }
+    } catch (e) {}
+});
 import { affiliateSections, affiliateSection } from '@/Composables/affiliateNavigation';
 
 const props = defineProps({

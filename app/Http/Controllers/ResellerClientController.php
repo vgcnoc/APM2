@@ -468,19 +468,31 @@ class ResellerClientController extends Controller
                 ->notPureReseller()
                 ->count();
             $totalEarnedCommission = (float) AffiliateCommission::where('affiliate_id', $user->id)
-                ->whereIn('status', ['pending', 'approved', 'paid'])
+                ->whereIn('status', ['pending', 'approved', 'paid', 'payroll'])
                 ->selectRaw("COALESCE(SUM(CASE WHEN type IN ('clawback_booking', 'clawback_survey', 'clawback_monthly') THEN -ABS(amount) ELSE amount END), 0) AS total")
                 ->value('total');
 
+            $downlineStats = AffiliateService::getQuickDownlinesSummary($user, $resellerCompanyId);
+
             $affiliateSummary = [
+                'status' => $affiliateProfile->status ?? 'active',
+                'is_profile_active' => ($affiliateProfile->status ?? 'active') === 'active',
                 'referral_code' => $affiliateProfile->referral_code,
+                'register_affiliate_url' => url('/register-affiliate?ref=' . urlencode((string) $affiliateProfile->referral_code)),
                 'balance' => (float) $affiliateProfile->balance,
                 'total_earned' => $totalEarnedCommission,
                 'booked_count' => $bookedCustomersCount,
                 'active_count' => $activeAffiliateCustomersCount,
                 'booking_commission_rate' => (float) ($affiliateSettings['affiliate_commission_booking'] ?? 35000),
                 'monthly_commission_rate' => (float) ($affiliateSettings['affiliate_commission_monthly'] ?? 5000),
+                'upline_1_rate' => (float) ($affiliateSettings['affiliate_commission_upline_1'] ?? 2000),
+                'upline_2_rate' => (float) ($affiliateSettings['affiliate_commission_upline_2'] ?? 1000),
                 'min_withdraw' => (float) ($affiliateSettings['affiliate_min_withdraw'] ?? 50000),
+                'payout_day' => (int) ($affiliateSettings['affiliate_payout_day'] ?? 15),
+                'downlines_l1_count' => $downlineStats['downlines_l1_count'],
+                'downlines_l2_count' => $downlineStats['downlines_l2_count'],
+                'total_downlines' => $downlineStats['total_downlines'],
+                'recent_downlines' => $downlineStats['recent_downlines'],
             ];
         }
 

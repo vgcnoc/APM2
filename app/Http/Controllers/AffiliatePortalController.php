@@ -614,4 +614,61 @@ class AffiliatePortalController extends Controller
              return back()->with('error', $e->getMessage());
          }
      }
+
+    /**
+     * Daftarkan akun Downline Affiliate baru secara mandiri (langsung aktif)
+     * oleh Reseller, Biller, Reseller+Biller, Master Biller, Pelanggan, Karyawan, maupun Mitra Affiliate.
+     */
+    public function registerDownline(Request $request)
+    {
+        $user = Auth::user();
+        if (!$user || !AffiliateService::canAccessPortal($user)) {
+            return back()->with('error', 'Anda tidak memiliki hak akses untuk mendaftarkan downline affiliate.');
+        }
+
+        $companyId = AffiliateService::resolveSponsorCompanyId($user);
+        $company = \App\Models\Company::findSafe($companyId);
+        if ($company && !$company->is_holding) {
+            if (!$company->hasModule('affiliates')) {
+                return back()->with('error', 'Modul Affiliate tidak diaktifkan pada perusahaan ini.');
+            }
+            $isPureCustomerSponsor = AffiliateService::isCustomerPartner($user)
+                && !AffiliateService::isResellerPartner($user)
+                && !AffiliateService::isInternalEmployee($user);
+            if ($isPureCustomerSponsor && !$company->hasFeature('affiliate_customer_booking_enabled')) {
+                return back()->with('error', 'Fitur Affiliate Pelanggan sedang dinonaktifkan oleh manajemen.');
+            }
+        }
+
+        $request->merge([
+            'email' => strtolower(trim((string) $request->input('email', ''))),
+        ]);
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:120',
+            'phone' => 'required|string|min:8|max:25',
+            'email' => 'required|string|email|max:255|unique:users,email',
+            'password' => 'required|string|min:6|max:100',
+            'address' => 'nullable|string|max:500',
+            'bank_name' => 'nullable|string|max:50',
+            'bank_account_number' => 'nullable|required_with:bank_name|string|max:50',
+            'bank_account_holder' => 'nullable|string|max:100',
+        ], [
+            'name.required' => 'Nama lengkap downline affiliate wajib diisi.',
+            'phone.required' => 'Nomor WhatsApp aktif wajib diisi.',
+            'phone.min' => 'Nomor WhatsApp minimal 8 digit.',
+            'email.required' => 'Email login downline wajib diisi.',
+            'email.email' => 'Format email login tidak valid.',
+            'email.unique' => 'Email ini sudah terdaftar di sistem. Gunakan email lain.',
+            'password.required' => 'Password login downline wajib diisi.',
+            'password.min' => 'Password login minimal 6 karakter.',
+            'bank_account_number.required_with' => 'Nomor rekening / nomor e-wallet wajib diisi jika memilih Bank / E-Wallet.',
+        ]);
+
+        $created = AffiliateService::registerDownlineForSponsor($user, $validated);
+
+        return back()
+            ->with('success', "Downline Affiliate '{$created['name']}' ({$created['referral_code']}) berhasil didaftarkan dan LANGSUNG AKTIF!")
+            ->with('created_affiliate_downline', $created);
+    }
 }

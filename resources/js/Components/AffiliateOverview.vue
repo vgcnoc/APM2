@@ -4,7 +4,7 @@ import { Link } from '@inertiajs/vue3';
 import { ArrowRightIcon, ArrowUpRightIcon, BanknotesIcon, ClipboardDocumentIcon, PlusIcon, ShareIcon, UserGroupIcon, UsersIcon, WalletIcon } from '@heroicons/vue/24/outline';
 
 const props = defineProps({ profile: Object, kpi: Object, settings: Object, customers: Array, isEmployee: Boolean, pendingPayroll: Number, customerShareUrl: String, affiliateShareUrl: String, payoutInfo: Object });
-defineEmits(['copy', 'withdraw']);
+defineEmits(['copy', 'withdraw', 'register-downline']);
 const currency = value => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value || 0);
 const stats = computed(() => [
     { label: 'Total booking saya', value: props.kpi.total_customers, detail: `${props.kpi.pending_bookings} menunggu proses`, icon: UsersIcon, tone: 'blue' },
@@ -80,6 +80,10 @@ const latestCustomers = computed(() => (props.customers || []).slice(0, 5));
                 <div class="share-card-icon"><ShareIcon /></div><p class="sales-eyebrow">TUMBUH BERSAMA</p><h2>Perluas jaringan Anda.</h2><p>Ajak pelanggan baru atau undang rekan menjadi bagian dari tim afiliasi Anda.</p>
                 <div class="sales-share-rewards"><span>Booking <strong>{{ currency(settings.affiliate_commission_booking) }}</strong></span><span>Bulanan <strong>{{ currency(settings.affiliate_commission_monthly) }}/pelanggan</strong></span></div>
                 <div class="sales-share-actions">
+                    <button type="button" class="share-register-downline" @click="$emit('register-downline')">
+                        <span>+ Daftarkan Downline Affiliate (Langsung Aktif)</span>
+                        <PlusIcon class="w-3.5 h-3.5 shrink-0" />
+                    </button>
                     <a :href="customerShareUrl" target="_blank" rel="noopener noreferrer">
                         <span>Bagikan kode ke WhatsApp</span>
                         <ArrowUpRightIcon class="w-3.5 h-3.5 shrink-0" />
@@ -185,6 +189,9 @@ html.dark .state-pending { color: #dbc393; }
 .sales-share-actions :is(a, button):hover { background: var(--sales-subtle); border-color: var(--sales-accent); }
 .sales-share-actions svg { width: 14px; height: 14px; flex-shrink: 0; color: var(--sales-muted); transition: transform .18s, color .18s; }
 .sales-share-actions :is(a, button):hover svg { color: var(--sales-accent); }
+.sales-share-actions .share-register-downline { background: #059669; border-color: #059669; color: #fff; font-weight: 700; }
+.sales-share-actions .share-register-downline:hover { background: #047857; border-color: #047857; }
+.sales-share-actions .share-register-downline svg { color: #fff; }
 .sales-team-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 10px; font-weight: 550; color: var(--sales-accent); transition: color .18s; }
 .sales-team-link:hover { color: #4a8cd6; }
 .sales-team-link svg { width: 13px; height: 13px; flex-shrink: 0; transition: transform .18s; }

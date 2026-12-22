@@ -5,6 +5,9 @@ import axios from 'axios';
 import CustomerLayout from '@/Layouts/CustomerLayout.vue';
 import CustomerIsolatedBanner from '@/Components/CustomerIsolatedBanner.vue';
 import CustomerBankTransferCard from '@/Components/CustomerBankTransferCard.vue';
+import RegisterAffiliateDownlineModal from '@/Components/RegisterAffiliateDownlineModal.vue';
+
+const showAffiliateDownlineModal = ref(false);
 
 const props = defineProps({
     customer: Object,
@@ -1033,6 +1036,15 @@ const seekTutorial = (seconds) => {
                         <svg class="w-4 h-4 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                         <span>Tutorial Booking</span>
                     </button>
+                    <button
+                        v-if="affiliateSummary.is_profile_active"
+                        type="button"
+                        @click="showAffiliateDownlineModal = true"
+                        class="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-extrabold shadow-md shadow-emerald-600/20 transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                        <span>+ Daftarkan Downline Affiliate</span>
+                    </button>
                     <Link
                         v-if="affiliateSummary.is_profile_active"
                         href="/affiliate/booking/create"
@@ -1057,8 +1069,8 @@ const seekTutorial = (seconds) => {
                 </div>
             </div>
 
-            <!-- 3 KPI Cards -->
-            <div class="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
+            <!-- 4 KPI Cards -->
+            <div class="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-5">
                 <!-- Saldo Dompet Komisi -->
                 <div class="p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 flex flex-col justify-between">
                     <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Saldo Dompet Komisi</span>
@@ -1084,6 +1096,23 @@ const seekTutorial = (seconds) => {
                         <template v-else>
                             Terhubung otomatis ke akun referral Anda
                         </template>
+                    </p>
+                </div>
+
+                <!-- Tim Downline Affiliate -->
+                <div class="p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-800/70 border border-violet-200/80 dark:border-violet-800/60 flex flex-col justify-between">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">Tim Downline Affiliate</span>
+                        <Link href="/affiliate/dashboard?tab=downlines" class="text-[10.5px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+                            Lihat Tim &rarr;
+                        </Link>
+                    </div>
+                    <div class="flex items-baseline gap-2 my-1">
+                        <span class="text-2xl font-black text-slate-900 dark:text-white">{{ affiliateSummary.total_downlines || 0 }}</span>
+                        <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400">Mitra (L1: {{ affiliateSummary.downlines_l1_count || 0 }} &bull; L2: {{ affiliateSummary.downlines_l2_count || 0 }})</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                        Pasif L1 +{{ formatRupiah(affiliateSummary.upline_1_rate) }}/plg/bln
                     </p>
                 </div>
 
@@ -1116,6 +1145,29 @@ const seekTutorial = (seconds) => {
                     <p class="text-[11px] text-slate-500 dark:text-slate-400">
                         Bonus pasif tim: L1 {{ formatRupiah(affiliateSummary.upline_1_rate) }} &bull; L2 {{ formatRupiah(affiliateSummary.upline_2_rate) }}/bln
                     </p>
+                </div>
+            </div>
+
+            <!-- Tim Downline Affiliate Terbaru -->
+            <div v-if="affiliateSummary.recent_downlines && affiliateSummary.recent_downlines.length > 0" class="relative z-10 mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <div class="flex items-center justify-between mb-2.5">
+                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                        Downline Affiliate Level 1 Terbaru Anda
+                    </h4>
+                    <Link href="/affiliate/dashboard?tab=downlines" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+                        Lihat Jaringan &rarr;
+                    </Link>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <div
+                        v-for="dl in affiliateSummary.recent_downlines"
+                        :key="dl.id"
+                        class="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs flex items-center gap-2"
+                    >
+                        <span class="font-bold text-slate-800 dark:text-slate-100">{{ dl.name }}</span>
+                        <span class="font-mono text-[10.5px] text-amber-600 dark:text-amber-300 font-bold">{{ dl.referral_code }}</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold">{{ dl.active_customers }} plg</span>
+                    </div>
                 </div>
             </div>
 
@@ -1345,5 +1397,17 @@ const seekTutorial = (seconds) => {
                 </div>
             </div>
         </div>
+
+        <RegisterAffiliateDownlineModal
+            v-if="affiliateSummary"
+            :show="showAffiliateDownlineModal"
+            :sponsor-name="customer?.name || $page.props.auth?.user?.name || ''"
+            :referral-code="affiliateSummary.referral_code || ''"
+            :booking-rate="Number(affiliateSummary.booking_commission_rate || 35000)"
+            :monthly-rate="Number(affiliateSummary.monthly_commission_rate || 5000)"
+            :upline1-rate="Number(affiliateSummary.upline_1_rate || 2000)"
+            :upline2-rate="Number(affiliateSummary.upline_2_rate || 1000)"
+            @close="showAffiliateDownlineModal = false"
+        />
     </CustomerLayout>
 </template>

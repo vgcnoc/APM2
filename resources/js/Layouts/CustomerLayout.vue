@@ -131,6 +131,14 @@
                                 </Link>
                                 <Link
                                     v-if="canAffiliateBook"
+                                    href="/affiliate/dashboard?tab=downlines&register=1"
+                                    @click="showUserMenu = false"
+                                    class="block w-full text-left px-4 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors"
+                                >
+                                    + Daftar Downline Affiliate
+                                </Link>
+                                <Link
+                                    v-if="canAffiliateBook"
                                     href="/affiliate/dashboard"
                                     @click="showUserMenu = false"
                                     class="block w-full text-left px-4 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors"
@@ -172,6 +180,7 @@
                 <Link href="/my/dashboard" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold" :class="route().current('customer-area.dashboard') ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'">Beranda</Link>
                 <Link href="/my/billing" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold" :class="route().current('customer-area.billing') ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'">Tagihan Saya</Link>
                 <Link v-if="canAffiliateBook" href="/affiliate/booking/create" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/40">+ Booking Pelanggan Baru</Link>
+                <Link v-if="canAffiliateBook" href="/affiliate/dashboard?tab=downlines&register=1" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40">+ Daftar Downline Affiliate</Link>
                 <Link v-if="canAffiliateBook" href="/affiliate/dashboard" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40">Dompet &amp; Komisi Affiliate</Link>
                 <a href="#kontak-support" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">Kontak Support</a>
                 <Link v-if="isReseller" href="/client-area/dashboard" @click="showMobileMenu = false" class="block px-3.5 py-2.5 rounded-xl text-sm font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40">Portal Reseller</Link>

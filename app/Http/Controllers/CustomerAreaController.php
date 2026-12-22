@@ -384,6 +384,7 @@ class CustomerAreaController extends Controller
         })->values()->all();
 
         $overdueCount = AffiliateService::getUnpaidCustomersForAffiliate($user, true)->count();
+        $downlineStats = AffiliateService::getQuickDownlinesSummary($user, $custCompany?->id ?: ($user->company_id ?: null));
 
         return [
             'status' => $affiliateProfile->status ?? 'active',
@@ -402,6 +403,10 @@ class CustomerAreaController extends Controller
             'upline_2_rate' => (float) ($affiliateSettings['affiliate_commission_upline_2'] ?? 1000),
             'min_withdraw' => (float) ($affiliateSettings['affiliate_min_withdraw'] ?? 50000),
             'payout_day' => (int) ($affiliateSettings['affiliate_payout_day'] ?? 15),
+            'downlines_l1_count' => $downlineStats['downlines_l1_count'],
+            'downlines_l2_count' => $downlineStats['downlines_l2_count'],
+            'total_downlines' => $downlineStats['total_downlines'],
+            'recent_downlines' => $downlineStats['recent_downlines'],
             'recent_bookings' => $recentBookings,
         ];
     }

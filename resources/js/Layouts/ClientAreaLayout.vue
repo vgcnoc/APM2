@@ -251,6 +251,22 @@
                                         </div>
                                     </Link>
                                     <Link
+                                        href="/affiliate/dashboard?tab=downlines&register=1"
+                                        @click="closeAllMenus"
+                                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-teal-50/80 dark:hover:bg-gray-800/80 transition-colors group"
+                                    >
+                                        <div class="w-8 h-8 rounded-xl bg-teal-100 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                        </div>
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex items-center gap-1.5">
+                                                <p class="text-xs font-bold text-gray-900 dark:text-gray-100">+ Daftarkan Downline Affiliate</p>
+                                                <span class="text-[9px] font-extrabold px-1.5 py-0.5 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300 rounded-md">Aktif</span>
+                                            </div>
+                                            <p class="text-[11px] text-gray-500 dark:text-gray-400 truncate">Bangun tim sales &amp; komisi pasif L1/L2</p>
+                                        </div>
+                                    </Link>
+                                    <Link
                                         href="/affiliate/dashboard"
                                         @click="closeAllMenus"
                                         class="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-emerald-50/80 dark:hover:bg-gray-800/80 transition-colors group"
@@ -540,6 +556,19 @@
                                 <span>Booking Pelanggan Baru</span>
                             </span>
                             <span class="text-[10px] font-extrabold px-2 py-0.5 bg-violet-100 dark:bg-violet-500/25 text-violet-700 dark:text-violet-300 rounded-md">+Komisi</span>
+                        </Link>
+                        <Link
+                            href="/affiliate/dashboard?tab=downlines&register=1"
+                            @click="closeAllMenus"
+                            class="flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-teal-700 dark:text-teal-300 bg-teal-50/60 dark:bg-teal-500/10 hover:bg-teal-100/70 transition-colors"
+                        >
+                            <span class="flex items-center gap-3">
+                                <span class="w-7 h-7 rounded-lg bg-teal-100 dark:bg-teal-500/25 text-teal-600 dark:text-teal-300 flex items-center justify-center shrink-0">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                </span>
+                                <span>+ Daftarkan Downline Affiliate</span>
+                            </span>
+                            <span class="text-[10px] font-extrabold px-2 py-0.5 bg-teal-100 dark:bg-teal-500/25 text-teal-700 dark:text-teal-300 rounded-md">Aktif</span>
                         </Link>
                         <Link
                             href="/affiliate/dashboard"

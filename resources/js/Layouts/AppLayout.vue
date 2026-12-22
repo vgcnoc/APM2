@@ -1363,6 +1363,7 @@ const menuItems = [
         module: 'affiliates',
         active: (url) => (url || '').startsWith('/affiliate'),
         permission: ['menu_affiliate_portal', 'menu_marketing_affiliates_portal', 'affiliate_portal'],
+        affiliateEligible: true,
     },
 
     // 7. INFRASTRUKTUR JARINGAN
@@ -1734,7 +1735,9 @@ const filteredMenuItems = computed(() => {
                     }
                 } else {
                     if (item.href === '/settings/companies' && !isHoldingSuperAdmin()) return;
-                    const hasPerm = !item.permission || hasPermission(item.permission);
+                    const hasPerm = !item.permission
+                        || hasPermission(item.permission)
+                        || (item.affiliateEligible && Boolean(page.props?.auth?.user?.is_affiliate));
                     const isHidden = isPathHiddenByMasking(item.href);
                     isAllowed = hasPerm && !isHidden;
                 }

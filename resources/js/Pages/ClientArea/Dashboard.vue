@@ -763,6 +763,15 @@
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                            v-if="affiliate_summary.is_profile_active !== false"
+                            type="button"
+                            @click="showAffiliateDownlineModal = true"
+                            class="px-4 py-2.5 bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 rounded-xl text-xs font-extrabold shadow-lg shadow-emerald-500/20 transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                            <span>+ Daftarkan Downline Affiliate</span>
+                        </button>
                         <Link
                             href="/affiliate/booking/create"
                             class="px-4 py-2.5 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 text-white rounded-xl text-xs font-extrabold shadow-lg shadow-violet-500/25 transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
@@ -780,7 +789,7 @@
                     </div>
                 </div>
 
-                <div class="relative grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-4">
+                <div class="relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-4">
                     <div class="bg-white/[0.04] hover:bg-white/[0.07] rounded-2xl p-4 border border-white/10 transition-all flex flex-col justify-between">
                         <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-300">Saldo Dompet Komisi Affiliate</span>
                         <div class="text-xl font-extrabold text-emerald-400 tracking-tight tabular-nums my-1">
@@ -800,6 +809,22 @@
                         <p class="text-[11px] text-slate-400">Terhubung otomatis ke akun referral Anda</p>
                     </div>
 
+                    <div class="bg-white/[0.04] hover:bg-white/[0.07] rounded-2xl p-4 border border-violet-400/25 transition-all flex flex-col justify-between">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[10.5px] font-bold uppercase tracking-wider text-violet-200">Tim Downline Affiliate</span>
+                            <Link href="/affiliate/dashboard?tab=downlines" class="text-[10px] font-bold text-emerald-300 hover:underline">
+                                Lihat Tim &rarr;
+                            </Link>
+                        </div>
+                        <div class="flex items-baseline gap-2 my-1">
+                            <span class="text-xl font-extrabold text-white tabular-nums">{{ affiliate_summary.total_downlines || 0 }}</span>
+                            <span class="text-xs font-semibold text-emerald-300">Mitra (L1: {{ affiliate_summary.downlines_l1_count || 0 }} &bull; L2: {{ affiliate_summary.downlines_l2_count || 0 }})</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400">
+                            Pasif L1 +Rp {{ Number(affiliate_summary.upline_1_rate || 2000).toLocaleString('id-ID') }}/plg/bln
+                        </p>
+                    </div>
+
                     <div class="bg-white/[0.04] hover:bg-white/[0.07] rounded-2xl p-4 border border-amber-400/25 transition-all flex flex-col justify-between">
                         <div class="flex items-center justify-between gap-2">
                             <span class="text-[10.5px] font-bold uppercase tracking-wider text-amber-300">Kode Referral Affiliate</span>
@@ -815,6 +840,28 @@
                             {{ affiliate_summary.referral_code || '-' }}
                         </div>
                         <p class="text-[11px] text-slate-400">Gunakan untuk booking &amp; undang mitra</p>
+                    </div>
+                </div>
+
+                <div v-if="affiliate_summary.recent_downlines && affiliate_summary.recent_downlines.length > 0" class="relative mt-4 pt-3.5 border-t border-white/10">
+                    <div class="flex items-center justify-between gap-2 mb-2.5">
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-violet-200">
+                            Downline Affiliate Level 1 Terbaru Anda
+                        </span>
+                        <Link href="/affiliate/dashboard?tab=downlines" class="text-[11px] font-bold text-emerald-300 hover:underline">
+                            Kelola Jaringan &rarr;
+                        </Link>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <div
+                            v-for="dl in affiliate_summary.recent_downlines"
+                            :key="dl.id"
+                            class="px-3 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 text-xs flex items-center gap-2"
+                        >
+                            <span class="font-bold text-white">{{ dl.name }}</span>
+                            <span class="font-mono text-[10.5px] text-amber-300">{{ dl.referral_code }}</span>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-400/15 text-emerald-300 font-bold">{{ dl.active_customers }} plg</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -3766,6 +3813,18 @@
             :current-reseller="reseller"
             @close="closeRenewModal"
         />
+
+        <RegisterAffiliateDownlineModal
+            v-if="affiliate_summary"
+            :show="showAffiliateDownlineModal"
+            :sponsor-name="reseller?.outlet_name || reseller?.user?.name || $page.props.auth?.user?.name || ''"
+            :referral-code="affiliate_summary.referral_code || ''"
+            :booking-rate="Number(affiliate_summary.booking_commission_rate || 35000)"
+            :monthly-rate="Number(affiliate_summary.monthly_commission_rate || 5000)"
+            :upline1-rate="Number(affiliate_summary.upline_1_rate || 2000)"
+            :upline2-rate="Number(affiliate_summary.upline_2_rate || 1000)"
+            @close="showAffiliateDownlineModal = false"
+        />
     </ClientAreaLayout>
 </template>
 
@@ -3777,6 +3836,7 @@ import { downloadAllTiersPoster } from '@/Utils/partnerBenefitPoster';
 import { downloadPartnerIdCardPng, generateQrDataUrl } from '@/Utils/partnerCredentialCard';
 import { downloadPartnerPromoBanner, renderPartnerPromoBanner } from '@/Utils/partnerPromoBanner';
 import VoucherRenewModal from '@/Components/VoucherRenewModal.vue';
+import RegisterAffiliateDownlineModal from '@/Components/RegisterAffiliateDownlineModal.vue';
 import Swal from 'sweetalert2';
 
 const page = usePage();
@@ -3921,6 +3981,7 @@ const showKasbonModal = ref(false);
 const showTopUpModal = ref(false);
 const showGuideAccordion = ref(false);
 const showOutletModal = ref(false);
+const showAffiliateDownlineModal = ref(false);
 
 const outletForm = useForm({
     outlet_name: props.reseller?.outlet_name || '',
