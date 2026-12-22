@@ -42,15 +42,6 @@
                         <p class="text-[9.5px] uppercase tracking-wider font-bold text-slate-300">Perangkat FTTH</p>
                         <p class="text-sm font-mono font-black text-violet-200 tabular-nums">{{ infraStats?.olt_total || 0 }} OLT · {{ infraStats?.odp_total || 0 }} ODP</p>
                     </div>
-
-                    <a
-                        v-can="'menu_dashboard_realtime'"
-                        href="/dashboard/realtime"
-                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-violet-950/50 border border-violet-400/30 transition active:scale-95"
-                    >
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-ping"></span>
-                        <span>Monitor Realtime</span>
-                    </a>
                 </div>
             </div>
         </div>
