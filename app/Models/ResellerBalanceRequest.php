@@ -17,8 +17,18 @@ class ResellerBalanceRequest extends Model
         'due_date',
         'status',
         'notes',
-        'approved_by'
+        'approved_by',
+        'created_by',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (ResellerBalanceRequest $request) {
+            if (empty($request->created_by) && auth()->check()) {
+                $request->created_by = auth()->id();
+            }
+        });
+    }
 
     protected $casts = [
         'order_date' => 'date:Y-m-d',
@@ -33,5 +43,10 @@ class ResellerBalanceRequest extends Model
     public function approver()
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 }

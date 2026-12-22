@@ -42,7 +42,7 @@ class ResellerBalanceRequestController extends Controller
 
         // 1. Transactions Query (Mutasi Saldo)
         $txQuery = ResellerTransaction::whereHas('reseller')
-            ->with(['reseller.customer', 'reseller.user'])
+            ->with(['reseller.customer', 'reseller.user', 'creator:id,name,role'])
             ->latest('id');
 
         if ($request->filled('reseller_id')) {
@@ -67,6 +67,9 @@ class ResellerBalanceRequestController extends Controller
                   ->orWhereHas('reseller.user', function($uq) use ($search) {
                       $uq->where('name', 'like', "%{$search}%")
                         ->orWhere('email', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('creator', function($crq) use ($search) {
+                      $crq->where('name', 'like', "%{$search}%");
                   });
             });
         }
@@ -82,7 +85,7 @@ class ResellerBalanceRequestController extends Controller
 
         // 2. Requests Query (Permintaan Saldo / Topup)
         $reqQuery = ResellerBalanceRequest::whereHas('reseller')
-            ->with(['reseller.customer', 'reseller.user', 'approver'])
+            ->with(['reseller.customer', 'reseller.user', 'creator:id,name,role', 'approver:id,name,role'])
             ->latest('id');
 
         if ($request->filled('reseller_id')) {
@@ -108,6 +111,12 @@ class ResellerBalanceRequestController extends Controller
                   ->orWhereHas('reseller.user', function($uq) use ($search) {
                       $uq->where('name', 'like', "%{$search}%")
                         ->orWhere('email', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('creator', function($crq) use ($search) {
+                      $crq->where('name', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('approver', function($apq) use ($search) {
+                      $apq->where('name', 'like', "%{$search}%");
                   });
             });
         }
@@ -245,6 +254,8 @@ class ResellerBalanceRequestController extends Controller
                 : ($isKasbon ? $orderDate->copy()->addDay() : $orderDate->copy());
             $orderDateTime = $orderDate->copy()->setTimeFrom($now);
 
+            $actorName = trim((string) (auth()->user()?->name ?: 'Admin'));
+
             $balanceRequest = new ResellerBalanceRequest([
                 'company_id' => $reseller->company_id ?: ($customer?->company_id ?: ($reseller->user?->company_id ?: 1)),
                 'reseller_id' => $reseller->id,
@@ -254,6 +265,7 @@ class ResellerBalanceRequestController extends Controller
                 'due_date' => $dueDate->toDateString(),
                 'notes' => $validated['notes'] ?? null,
                 'status' => 'approved',
+                'created_by' => auth()->id(),
                 'approved_by' => auth()->id(),
             ]);
             $balanceRequest->created_at = $orderDateTime;
@@ -266,9 +278,10 @@ class ResellerBalanceRequestController extends Controller
             $tx = new ResellerTransaction([
                 'company_id' => $reseller->company_id ?: ($customer?->company_id ?: ($reseller->user?->company_id ?: 1)),
                 'reseller_id' => $reseller->id,
+                'created_by' => auth()->id(),
                 'type' => 'credit',
                 'amount' => $validated['amount'],
-                'description' => 'Penambahan Saldo (' . ucfirst($validated['payment_method']) . ') via Admin' . (!empty($validated['notes']) ? ' - ' . $validated['notes'] : ''),
+                'description' => 'Penambahan Saldo (' . ucfirst($validated['payment_method']) . ') oleh ' . $actorName . (!empty($validated['notes']) ? ' - ' . $validated['notes'] : ''),
                 'reference_id' => 'TOPUP-' . $balanceRequest->id,
             ]);
             $tx->created_at = $orderDateTime;
@@ -287,7 +300,7 @@ class ResellerBalanceRequestController extends Controller
                 'period_month' => (int) $orderDate->format('n'),
                 'period_year' => (int) $orderDate->format('Y'),
                 'is_reseller_balance' => true,
-                'notes' => ($isKasbon ? 'Kasbon' : 'Pembelian') . ' Saldo Reseller via Admin. Ref: REQ-' . $balanceRequest->id,
+                'notes' => ($isKasbon ? 'Kasbon' : 'Pembelian') . ' Saldo Reseller oleh ' . $actorName . '. Ref: REQ-' . $balanceRequest->id,
             ]);
 
             // Jika cash atau transfer, langsung buatkan record pembayaran (Lunas)
@@ -298,7 +311,7 @@ class ResellerBalanceRequestController extends Controller
                     'payment_date' => $orderDateTime,
                     'amount' => $validated['amount'],
                     'payment_method' => $validated['payment_method'] === 'transfer' ? 'transfer' : 'cash',
-                    'notes' => 'Pembayaran Langsung via Admin (' . $validated['payment_method'] . ')',
+                    'notes' => 'Pembayaran Langsung oleh ' . $actorName . ' (' . $validated['payment_method'] . ')',
                     'status' => 'verified',
                     'collected_by' => auth()->id(),
                 ]);
@@ -332,6 +345,8 @@ class ResellerBalanceRequestController extends Controller
             $this->assertResellerInCurrentCompany($reseller);
             $customer = $reseller->customer;
 
+            $actorName = trim((string) (auth()->user()?->name ?: 'Admin'));
+
             $lockedRequest->update([
                 'status' => 'approved',
                 'approved_by' => auth()->id(),
@@ -343,9 +358,10 @@ class ResellerBalanceRequestController extends Controller
             ResellerTransaction::create([
                 'company_id' => $reseller->company_id ?: ($customer?->company_id ?: ($reseller->user?->company_id ?: 1)),
                 'reseller_id' => $reseller->id,
+                'created_by' => auth()->id(),
                 'type' => 'credit',
                 'amount' => $lockedRequest->amount,
-                'description' => 'Persetujuan Permintaan Saldo (' . ucfirst($lockedRequest->payment_method) . ')' . ($lockedRequest->notes ? ' - ' . $lockedRequest->notes : ''),
+                'description' => 'Persetujuan Permintaan Saldo (' . ucfirst($lockedRequest->payment_method) . ') oleh ' . $actorName . ($lockedRequest->notes ? ' - ' . $lockedRequest->notes : ''),
                 'reference_id' => 'REQ-' . $lockedRequest->id,
             ]);
 
@@ -368,7 +384,7 @@ class ResellerBalanceRequestController extends Controller
                 'period_month' => (int) $orderDate->format('n'),
                 'period_year' => (int) $orderDate->format('Y'),
                 'is_reseller_balance' => true,
-                'notes' => ($isKasbon ? 'Kasbon' : 'Pembelian') . ' Saldo Reseller (Approval). Ref: REQ-' . $lockedRequest->id,
+                'notes' => ($isKasbon ? 'Kasbon' : 'Pembelian') . ' Saldo Reseller (Disetujui oleh ' . $actorName . '). Ref: REQ-' . $lockedRequest->id,
             ]);
 
             if (!$isKasbon) {
@@ -378,7 +394,7 @@ class ResellerBalanceRequestController extends Controller
                     'payment_date' => Carbon::now(),
                     'amount' => $lockedRequest->amount,
                     'payment_method' => $lockedRequest->payment_method === 'transfer' ? 'transfer' : 'cash',
-                    'notes' => 'Disetujui Admin (' . $lockedRequest->payment_method . ')',
+                    'notes' => 'Disetujui oleh ' . $actorName . ' (' . $lockedRequest->payment_method . ')',
                     'status' => 'verified',
                     'collected_by' => auth()->id(),
                 ]);
@@ -445,12 +461,14 @@ class ResellerBalanceRequestController extends Controller
                     $tx->description = $cleanDesc . $koreksiNote;
                     $tx->save();
                 } else {
+                    $actorName = trim((string) (auth()->user()?->name ?: 'Admin'));
                     ResellerTransaction::create([
                         'company_id' => $reseller->company_id ?: 1,
                         'reseller_id' => $reseller->id,
+                        'created_by' => auth()->id(),
                         'type' => 'credit',
                         'amount' => $newAmount,
-                        'description' => 'Penambahan Saldo (' . ucfirst($balanceRequest->payment_method) . ') via Admin' . $koreksiNote,
+                        'description' => 'Penambahan Saldo (' . ucfirst($balanceRequest->payment_method) . ') oleh ' . $actorName . $koreksiNote,
                         'reference_id' => 'TOPUP-' . $balanceRequest->id,
                     ]);
                 }

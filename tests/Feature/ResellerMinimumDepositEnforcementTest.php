@@ -96,6 +96,7 @@ class ResellerMinimumDepositEnforcementTest extends TestCase
             $t->date('due_date')->nullable();
             $t->string('status')->default('pending');
             $t->text('notes')->nullable();
+            $t->unsignedBigInteger('created_by')->nullable();
             $t->unsignedBigInteger('approved_by')->nullable();
             $t->timestamp('approved_at')->nullable();
             $t->timestamps();
@@ -105,6 +106,7 @@ class ResellerMinimumDepositEnforcementTest extends TestCase
             $t->id();
             $t->unsignedBigInteger('company_id')->default(1);
             $t->unsignedBigInteger('reseller_id');
+            $t->unsignedBigInteger('created_by')->nullable();
             $t->string('type');
             $t->decimal('amount', 12, 2);
             $t->string('description')->nullable();
@@ -256,6 +258,16 @@ class ResellerMinimumDepositEnforcementTest extends TestCase
         $controller->store($reqOk);
         $this->assertEquals(400000, (float) $this->billerReseller->fresh()->balance);
         $this->assertSame(1, ResellerBalanceRequest::count());
+
+        // Verifikasi nama akun pembuat tercatat pada balance request & mutasi saldo
+        $savedReq = ResellerBalanceRequest::with('creator')->firstOrFail();
+        $this->assertSame($this->staff->id, (int) $savedReq->created_by);
+        $this->assertSame('Karyawan Admin', $savedReq->creator?->name);
+
+        $savedTx = \App\Models\ResellerTransaction::with('creator')->firstOrFail();
+        $this->assertSame($this->staff->id, (int) $savedTx->created_by);
+        $this->assertSame('Karyawan Admin', $savedTx->creator?->name);
+        $this->assertStringContainsString('oleh Karyawan Admin', (string) $savedTx->description);
     }
 
     public function test_employee_correction_update_below_configured_minimum_is_rejected(): void

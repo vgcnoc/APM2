@@ -135,6 +135,7 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->id();
             $t->unsignedBigInteger('company_id')->nullable();
             $t->unsignedBigInteger('reseller_id');
+            $t->unsignedBigInteger('created_by')->nullable();
             $t->string('type');
             $t->decimal('amount', 15, 2);
             $t->string('description')->nullable();
@@ -179,6 +180,7 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->unsignedBigInteger('company_id')->nullable();
             $t->unsignedBigInteger('voucher_profile_id')->nullable();
             $t->unsignedBigInteger('reseller_id')->nullable();
+            $t->unsignedBigInteger('created_by')->nullable();
             $t->unsignedBigInteger('customer_id')->nullable();
             $t->unsignedBigInteger('renewed_from_id')->nullable();
             $t->unsignedBigInteger('kasbon_invoice_id')->nullable();
@@ -318,6 +320,8 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
         $respSingle->assertSessionHas('success');
 
         $vSingle = Voucher::withoutGlobalScopes()->where('code', 'KSB001')->firstOrFail();
+        $this->assertSame($admin->id, (int) $vSingle->created_by);
+        $this->assertSame('Admin #1', $vSingle->creator?->name);
         $this->assertSame('kasbon', $vSingle->payment_method);
         $this->assertNull($vSingle->kasbon_paid_at);
         $this->assertNull($vSingle->kasbon_invoice_id);
@@ -400,6 +404,7 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
 
         $batchVouchers = Voucher::withoutGlobalScopes()->where('kasbon_invoice_id', $invoice->id)->orderBy('id')->get();
         $this->assertCount(5, $batchVouchers);
+        $this->assertTrue($batchVouchers->every(fn ($v) => (int) $v->created_by === $admin->id));
 
         // Partial bulk settlement of 2 out of 5 vouchers via cash (2 * 4000 = 8000)
         $firstTwoIds = $batchVouchers->take(2)->pluck('id')->all();
@@ -603,6 +608,8 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
         $this->assertSame('unpaid', $singleInv->status);
         $this->assertStringContainsString('30 DAYS', (string) $singleInv->notes);
         $this->assertStringContainsString('Pak Budi', (string) $singleInv->notes);
+        $this->assertStringContainsString('Pembuat: Admin #1', (string) $singleInv->notes);
+        $this->assertSame($admin->id, (int) $vSingle->created_by);
 
         // 2. Bulk system generate (3x 30 DAYS) attempting office_payment=system -> MUST force kasbon + 1 Invoice Rp 90.000
         $this->actingAs($admin)

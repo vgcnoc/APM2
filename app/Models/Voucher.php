@@ -15,6 +15,7 @@ class Voucher extends Model
         'sell_price',
         'fee_reseller',
         'reseller_id',
+        'created_by',
         'renewed_from_id',
         'customer_id',
         'code',
@@ -44,6 +45,20 @@ class Voucher extends Model
         'sell_price' => 'decimal:2',
         'fee_reseller' => 'decimal:2',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Voucher $voucher) {
+            if (empty($voucher->created_by) && auth()->check()) {
+                $voucher->created_by = auth()->id();
+            }
+        });
+    }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
 
     public function kasbonInvoice()
     {

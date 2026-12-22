@@ -88,6 +88,9 @@ class VoucherController extends Controller
                   })
                   ->orWhereHas('reseller.customer', function($sub) use ($search) {
                       $sub->where('name', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('creator', function($sub) use ($search) {
+                      $sub->where('name', 'like', "%{$search}%");
                   });
             });
         }
@@ -621,7 +624,7 @@ class VoucherController extends Controller
             }
         })();
 
-        $query = Voucher::with(['profile', 'reseller.customer.areaModel', 'reseller.user', 'customer.areaModel']);
+        $query = Voucher::with(['profile', 'reseller.customer.areaModel', 'reseller.user', 'customer.areaModel', 'creator:id,name,role']);
         $this->applyPaidVoucherFilter($query);
 
         if ($request->filled('profile_id')) {
@@ -661,6 +664,9 @@ class VoucherController extends Controller
                   ->orWhere('vouchers.buyer_name', 'like', "%{$search}%")
                   ->orWhere('vouchers.buyer_phone', 'like', "%{$search}%")
                   ->orWhereHas('reseller.customer', function($sub) use ($search) {
+                      $sub->where('name', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('creator', function($sub) use ($search) {
                       $sub->where('name', 'like', "%{$search}%");
                   });
             });
@@ -1860,6 +1866,7 @@ class VoucherController extends Controller
 
             try {
                 \DB::transaction(function () use (
+                    $user,
                     $validated,
                     $profile,
                     $targetResellerId,
@@ -1920,9 +1927,11 @@ class VoucherController extends Controller
                     } elseif ($forceSystemKasbon && $kasbonNominalSingle > 0) {
                         $orderDate = now();
                         $buyerLabel = !empty($validated['buyer_name']) ? trim($validated['buyer_name']) : null;
+                        $creatorLabel = $user?->name ? trim((string) $user->name) : null;
                         $sysNotes = "Kasbon Voucher System {$username} ({$profile->name})"
                             . ($buyerLabel ? " • Pembeli: {$buyerLabel}" : '')
                             . ($buyerPhone ? " ({$buyerPhone})" : '')
+                            . ($creatorLabel ? " • Pembuat: {$creatorLabel}" : '')
                             . ($kasbonNotes ? " - {$kasbonNotes}" : '');
                         $kasbonInvoice = \App\Models\Invoice::create([
                             'company_id' => $activeCompanyId,
@@ -1945,6 +1954,7 @@ class VoucherController extends Controller
                         'sell_price' => $isFree ? 0 : (float) $profile->price,
                         'fee_reseller' => $isFree ? 0 : (float) ($profile->fee_reseller ?? 0),
                         'reseller_id' => !empty($targetResellerId) ? $targetResellerId : null,
+                        'created_by' => $user?->id,
                         'customer_id' => !empty($validated['customer_id']) ? $validated['customer_id'] : null,
                         'code' => $username,
                         'username' => $username,
@@ -2216,6 +2226,7 @@ class VoucherController extends Controller
                 'sell_price' => $isFree ? 0 : (float) $profile->price,
                 'fee_reseller' => $isFree ? 0 : (float) ($profile->fee_reseller ?? 0),
                 'reseller_id' => !empty($targetResellerId) ? $targetResellerId : null,
+                'created_by' => $user?->id,
                 'customer_id' => !empty($validated['customer_id']) ? $validated['customer_id'] : null,
                 'code' => $code,
                 'username' => $username,
@@ -2236,6 +2247,7 @@ class VoucherController extends Controller
         $kasbonInvoice = null;
         try {
             \DB::transaction(function () use (
+                $user,
                 $targetResellerId,
                 $isFree,
                 $isResellerUser,
@@ -2299,6 +2311,7 @@ class VoucherController extends Controller
                     }
                 } elseif ($forceSystemKasbon && $totalKasbonNominal > 0) {
                     $orderDate = now();
+                    $creatorLabel = $user?->name ? trim((string) $user->name) : null;
                     $kasbonInvoice = \App\Models\Invoice::create([
                         'company_id' => $activeCompanyId,
                         'customer_id' => !empty($validated['customer_id']) ? $validated['customer_id'] : null,
@@ -2310,7 +2323,9 @@ class VoucherController extends Controller
                         'period_month' => (int) $orderDate->format('n'),
                         'period_year' => (int) $orderDate->format('Y'),
                         'is_reseller_balance' => true,
-                        'notes' => "Kasbon Voucher System {$validated['amount']}x {$profile->name}" . ($kasbonNotes ? " - {$kasbonNotes}" : ''),
+                        'notes' => "Kasbon Voucher System {$validated['amount']}x {$profile->name}"
+                            . ($creatorLabel ? " • Pembuat: {$creatorLabel}" : '')
+                            . ($kasbonNotes ? " - {$kasbonNotes}" : ''),
                     ]);
 
                     foreach ($vouchers as &$row) {

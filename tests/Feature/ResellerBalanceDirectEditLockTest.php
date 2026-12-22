@@ -82,6 +82,7 @@ class ResellerBalanceDirectEditLockTest extends TestCase
             $t->id();
             $t->unsignedBigInteger('company_id')->nullable();
             $t->unsignedBigInteger('reseller_id');
+            $t->unsignedBigInteger('created_by')->nullable();
             $t->string('type');
             $t->decimal('amount', 15, 2);
             $t->string('description')->nullable();

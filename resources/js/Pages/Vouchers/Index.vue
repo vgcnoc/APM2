@@ -431,6 +431,9 @@
                                             💳 Saldo Reseller
                                         </span>
                                     </div>
+                                    <span v-if="voucher.creator?.name" class="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200" title="Akun pembuat voucher">
+                                        ✍️ {{ voucher.creator.name }}
+                                    </span>
                                 </div>
                                 <div v-else class="flex flex-col items-start gap-1">
                                     <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 text-gray-600 border border-gray-200">
@@ -439,9 +442,14 @@
                                         </svg>
                                         <span>Kantor / System</span>
                                     </div>
-                                    <span v-if="voucher.customer?.area_model?.name || voucher.customer?.areaModel?.name || voucher.customer?.area" class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                                        📍 {{ voucher.customer?.area_model?.name || voucher.customer?.areaModel?.name || voucher.customer?.area }}
-                                    </span>
+                                    <div class="flex items-center gap-1 flex-wrap">
+                                        <span v-if="voucher.creator?.name" class="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200" title="Akun pembuat voucher">
+                                            ✍️ {{ voucher.creator.name }}
+                                        </span>
+                                        <span v-if="voucher.customer?.area_model?.name || voucher.customer?.areaModel?.name || voucher.customer?.area" class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                            📍 {{ voucher.customer?.area_model?.name || voucher.customer?.areaModel?.name || voucher.customer?.area }}
+                                        </span>
+                                    </div>
                                 </div>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap">

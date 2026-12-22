@@ -483,13 +483,28 @@ class ResellerBillingController extends Controller
         $pageInvoiceIds = $paginatedInvoices->getCollection()->pluck('id')->all();
         $vouchersByInvoice = !empty($pageInvoiceIds)
             ? Voucher::withoutGlobalScopes()
-                ->with('profile')
+                ->with(['profile', 'creator:id,name'])
                 ->whereIn('kasbon_invoice_id', $pageInvoiceIds)
-                ->get(['id', 'kasbon_invoice_id', 'voucher_profile_id', 'code', 'buyer_name', 'buyer_phone'])
+                ->get(['id', 'kasbon_invoice_id', 'voucher_profile_id', 'created_by', 'code', 'buyer_name', 'buyer_phone'])
                 ->groupBy('kasbon_invoice_id')
             : collect();
 
-        $invoices = $paginatedInvoices->through(function ($invoice) use ($vouchersByInvoice) {
+        // Kumpulkan ID ResellerBalanceRequest dari notes (Ref: REQ-xx) agar nama pembuat isi saldo ikut tampil
+        $reqIdsFromNotes = [];
+        foreach ($paginatedInvoices->getCollection() as $invRow) {
+            if (preg_match('/\bREQ-(\d+)\b/', (string) ($invRow->notes ?? ''), $m)) {
+                $reqIdsFromNotes[(int) $m[1]] = true;
+            }
+        }
+        $requestsById = !empty($reqIdsFromNotes)
+            ? ResellerBalanceRequest::withoutGlobalScopes()
+                ->with(['creator:id,name', 'approver:id,name'])
+                ->whereIn('id', array_keys($reqIdsFromNotes))
+                ->get(['id', 'created_by', 'approved_by'])
+                ->keyBy('id')
+            : collect();
+
+        $invoices = $paginatedInvoices->through(function ($invoice) use ($vouchersByInvoice, $requestsById) {
             $verifiedPaid = $invoice->payments->where('status', 'verified')->sum('amount');
             $pendingPaid = $invoice->payments->where('status', 'pending')->sum('amount');
             $linkedVouchers = $vouchersByInvoice->get($invoice->id, collect());
@@ -517,6 +532,12 @@ class ResellerBillingController extends Controller
                     : "{$linkedVouchers->count()}x {$profileLabel}";
             }
 
+            $creatorName = $firstVoucher?->creator?->name;
+            if (!$creatorName && preg_match('/\bREQ-(\d+)\b/', (string) ($invoice->notes ?? ''), $m)) {
+                $reqObj = $requestsById->get((int) $m[1]);
+                $creatorName = $reqObj?->creator?->name ?? $reqObj?->approver?->name;
+            }
+
             return array_merge($invoice->toArray(), [
                 'remaining' => max(0, $invoice->amount - $verifiedPaid),
                 'total_paid' => $verifiedPaid,
@@ -526,6 +547,7 @@ class ResellerBillingController extends Controller
                 'display_phone' => $displayPhone,
                 'is_system_voucher_kasbon' => $isSystemVoucherKasbon,
                 'voucher_summary' => $voucherSummary,
+                'creator_name' => $creatorName,
             ]);
         });
 

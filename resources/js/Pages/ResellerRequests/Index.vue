@@ -297,9 +297,12 @@
                                         <div class="text-xs text-gray-800 dark:text-slate-200 font-medium break-words max-w-md">
                                             {{ tx.description }}
                                         </div>
-                                        <div v-if="tx.reference_id" class="mt-1">
-                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-slate-600">
+                                        <div class="mt-1 flex items-center gap-1.5 flex-wrap">
+                                            <span v-if="tx.reference_id" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-slate-600">
                                                 Ref: {{ tx.reference_id }}
+                                            </span>
+                                            <span v-if="tx.creator?.name" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800" title="Akun pembuat transaksi">
+                                                ✍️ {{ tx.creator.name }}
                                             </span>
                                         </div>
                                     </td>
@@ -385,7 +388,7 @@
                                     <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Nominal</th>
                                     <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Metode &amp; Catatan</th>
                                     <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Status</th>
-                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Disetujui Oleh</th>
+                                    <th scope="col" class="px-6 py-4 text-left text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Dibuat / Disetujui Oleh</th>
                                     <th scope="col" class="px-6 py-4 text-right text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider">Aksi</th>
                                 </tr>
                             </thead>
@@ -468,10 +471,19 @@
                                         </span>
                                     </td>
 
-                                    <!-- Approver -->
+                                    <!-- Creator & Approver -->
                                     <td class="px-6 py-4 whitespace-nowrap text-xs text-gray-500 dark:text-slate-400">
-                                        <div v-if="req.approver" class="font-bold text-gray-800 dark:text-slate-200">{{ req.approver.name }}</div>
-                                        <div v-else class="text-gray-400 dark:text-slate-500 italic">-</div>
+                                        <div v-if="req.creator" class="font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1" title="Akun pembuat pengajuan / isi saldo">
+                                            <span>✍️</span>
+                                            <span>{{ req.creator.name }}</span>
+                                        </div>
+                                        <div v-if="req.approver && req.approver.id !== req.creator?.id" class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5" title="Akun penyetuju">
+                                            ✓ ACC: {{ req.approver.name }}
+                                        </div>
+                                        <div v-else-if="req.approver && !req.creator" class="font-bold text-gray-800 dark:text-slate-200">
+                                            {{ req.approver.name }}
+                                        </div>
+                                        <div v-else-if="!req.creator && !req.approver" class="text-gray-400 dark:text-slate-500 italic">-</div>
                                     </td>
 
                                     <!-- Aksi -->

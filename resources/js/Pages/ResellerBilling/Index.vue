@@ -578,8 +578,13 @@
                                             🏢 Voucher System
                                         </span>
                                     </div>
-                                    <div v-if="inv.voucher_summary" class="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 mt-0.5">
-                                        {{ inv.voucher_summary }}
+                                    <div v-if="inv.voucher_summary || inv.creator_name" class="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                        <span v-if="inv.voucher_summary" class="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                                            {{ inv.voucher_summary }}
+                                        </span>
+                                        <span v-if="inv.creator_name" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800" title="Akun pembuat">
+                                            ✍️ {{ inv.creator_name }}
+                                        </span>
                                     </div>
                                     <div class="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
                                         <span>{{ getCustomerPhone(inv) }}</span>
