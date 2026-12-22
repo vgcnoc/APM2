@@ -34,8 +34,62 @@
                     </div>
                 </div>
 
-                <!-- Auto-refresh & Probe Controls -->
+                <!-- Auto-refresh, Alarm & Probe Controls -->
                 <div class="flex items-center gap-2 flex-wrap">
+                    <!-- Alarm Toggle -->
+                    <button
+                        type="button"
+                        @click="toggleAlarmSound"
+                        class="px-3 py-1.5 rounded-xl text-xs font-extrabold border transition inline-flex items-center gap-1.5 cursor-pointer active:scale-95"
+                        :class="isAlarmSoundEnabled
+                            ? (isSirenRinging
+                                ? 'bg-rose-600 text-white border-rose-600 animate-pulse shadow-sm'
+                                : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30')
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'"
+                        :title="isAlarmSoundEnabled ? 'Klik untuk membisukan alarm suara' : 'Klik untuk menyalakan alarm suara'"
+                    >
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                        </svg>
+                        <span>{{ isAlarmSoundEnabled ? (isSirenRinging ? 'SIRINE BUNYI' : 'Alarm: Nyala') : 'Alarm: Bisu' }}</span>
+                    </button>
+
+                    <!-- Voice Announcement Toggle -->
+                    <button
+                        type="button"
+                        @click="toggleVoiceAnnounce"
+                        class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition inline-flex items-center gap-1 cursor-pointer active:scale-95"
+                        :class="isVoiceEnabled
+                            ? 'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-500/30'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'"
+                        title="Umumkan nama Mitra yang down secara lisan (Bahasa Indonesia)"
+                    >
+                        <span>{{ isVoiceEnabled ? '🗣 Suara Mitra: ON' : '🗣 Suara: OFF' }}</span>
+                    </button>
+
+                    <!-- Desktop Popup Toggle -->
+                    <button
+                        type="button"
+                        @click="toggleDesktopNotif"
+                        class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer active:scale-95"
+                        :class="isDesktopNotifEnabled
+                            ? 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'"
+                        title="Notifikasi popup desktop browser saat Mitra terdeteksi down"
+                    >
+                        {{ isDesktopNotifEnabled ? '🔔 Popup: ON' : '🔔 Popup' }}
+                    </button>
+
+                    <!-- Test Alarm Button -->
+                    <button
+                        type="button"
+                        @click="testMitraAlarm"
+                        class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition cursor-pointer active:scale-95"
+                        title="Uji sirine alarm & pengumuman nama Mitra down"
+                    >
+                        🔊 Tes
+                    </button>
+
                     <div class="flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700/80 text-[11px] font-bold">
                         <span class="px-2 text-slate-500 dark:text-slate-400">Poll:</span>
                         <button
@@ -73,52 +127,148 @@
             </div>
         </div>
 
-        <!-- ═══ 2. SMART ANOMALY ALERT STRIP ═══ -->
+        <!-- ═══ 2A. RADAR ALARM MITRA DOWN (KRITIS - SELALU JELAS SIAPA YANG DOWN) ═══ -->
         <div
-            v-if="incidents.length > 0 && !isAlertBannerDismissed"
-            class="bg-rose-50/95 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/40 rounded-2xl p-4 mb-5 shadow-xs"
+            v-if="downMitraList.length > 0"
+            class="bg-rose-50 dark:bg-rose-950/50 border-2 border-rose-400 dark:border-rose-500/70 rounded-2xl p-4 mb-5 shadow-md"
         >
-            <div class="flex items-start justify-between gap-3 mb-2.5">
-                <div class="flex items-center gap-2.5">
-                    <span class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-black tracking-wider uppercase animate-pulse">
-                        Deteksi NOC Cerdas
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <span class="px-3 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-black tracking-wider uppercase animate-pulse inline-flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                        ALARM MITRA DOWN
                     </span>
-                    <h3 class="text-xs sm:text-sm font-extrabold text-rose-900 dark:text-rose-200">
-                        {{ incidents.length }} Kondisi Perhatian Koneksi Mitra Terdeteksi
+                    <h3 class="text-sm sm:text-base font-black text-rose-900 dark:text-rose-100">
+                        {{ downMitraList.length }} Mitra Sedang Offline / Router Terputus:
+                    </h3>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button
+                            v-for="dm in downMitraList"
+                            :key="`pill-down-${dm.id}`"
+                            type="button"
+                            @click="openMitraModalById(dm.id)"
+                            class="px-2.5 py-0.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-xs cursor-pointer"
+                        >
+                            ● {{ dm.name }}
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 flex-wrap shrink-0">
+                    <button
+                        v-if="!isOutageAcknowledged && isAlarmSoundEnabled"
+                        type="button"
+                        @click="acknowledgeOutageAlarm"
+                        class="px-3 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-extrabold transition cursor-pointer shadow-xs"
+                    >
+                        🔇 Matikan Sirine Insiden Ini
+                    </button>
+                    <button
+                        v-else-if="isAlarmSoundEnabled"
+                        type="button"
+                        @click="replayDownAlert"
+                        class="px-3 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 dark:bg-rose-900/50 text-rose-800 dark:text-rose-200 text-xs font-extrabold transition cursor-pointer"
+                    >
+                        🔊 Bunyikan Ulang Alarm
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="copyDownMitraReport"
+                        class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 text-slate-800 dark:text-slate-100 border border-rose-300 dark:border-rose-500/40 text-xs font-extrabold transition cursor-pointer"
+                    >
+                        {{ reportCopied ? '✓ Laporan Disalin' : '📋 Salin Laporan Down' }}
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                <div
+                    v-for="dm in downMitraList"
+                    :key="`down-card-${dm.id}`"
+                    class="bg-white dark:bg-slate-900 rounded-xl p-3.5 border border-rose-300 dark:border-rose-500/50 shadow-xs flex flex-col justify-between gap-2.5"
+                >
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping shrink-0"></span>
+                                <h4 class="text-sm font-black text-rose-700 dark:text-rose-300 truncate">{{ dm.name }}</h4>
+                                <span class="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-[9.5px] font-extrabold shrink-0">
+                                    {{ dm.mitra_type_label }}
+                                </span>
+                            </div>
+                            <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-1">
+                                Router Offline:
+                                <strong class="font-mono text-rose-700 dark:text-rose-300">
+                                    {{ offlineRouterSummary(dm) }}
+                                </strong>
+                            </p>
+                            <p class="text-[10.5px] font-mono text-slate-400 mt-0.5">
+                                NAS Online: {{ dm.nas_online }}/{{ dm.nas_total }} · Pelanggan: {{ dm.customers_total }}
+                                <span v-if="downSinceMap[dm.id]"> · Terdeteksi down {{ downSinceMap[dm.id] }}</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 pt-1 border-t border-rose-100 dark:border-rose-500/20">
+                        <button
+                            type="button"
+                            @click="openMitraModalById(dm.id)"
+                            class="flex-1 py-1.5 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold cursor-pointer"
+                        >
+                            Inspeksi Router
+                        </button>
+                        <button
+                            type="button"
+                            @click="selectedMrtgTarget = `mitra:${dm.id}`"
+                            class="py-1.5 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-[11px] font-bold cursor-pointer"
+                        >
+                            Fokus MRTG
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ═══ 2B. SMART WARNING / DEGRADATION STRIP (NON-CRITICAL) ═══ -->
+        <div
+            v-if="warningIncidents.length > 0 && !isAlertBannerDismissed"
+            class="bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/40 rounded-2xl p-3.5 mb-5 shadow-xs"
+        >
+            <div class="flex items-center justify-between gap-3 mb-2">
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-black uppercase">
+                        Peringatan Degradasi
+                    </span>
+                    <h3 class="text-xs font-extrabold text-amber-900 dark:text-amber-200">
+                        {{ warningIncidents.length }} Mitra Perlu Perhatian (API Putus / CPU Tinggi / Parsial)
                     </h3>
                 </div>
                 <button
                     type="button"
                     @click="isAlertBannerDismissed = true"
-                    class="text-rose-500 hover:text-rose-700 text-xs font-bold px-2 py-0.5 cursor-pointer"
+                    class="text-amber-600 hover:text-amber-800 text-xs font-bold px-2 py-0.5 cursor-pointer"
                 >
                     ✕
                 </button>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
                 <div
-                    v-for="inc in incidents.slice(0, 6)"
-                    :key="inc.company_id"
-                    class="bg-white/90 dark:bg-slate-900/90 rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-3"
-                    :class="inc.severity === 'critical' ? 'border-rose-300 dark:border-rose-500/40' : 'border-amber-300 dark:border-amber-500/40'"
+                    v-for="inc in warningIncidents.slice(0, 6)"
+                    :key="`warn-${inc.company_id}`"
+                    class="bg-white/90 dark:bg-slate-900/90 rounded-xl px-3 py-2 border border-amber-300/80 dark:border-amber-500/30 flex items-center justify-between gap-2.5"
                 >
                     <div class="min-w-0">
-                        <div class="flex items-center gap-1.5">
-                            <span
-                                class="w-2 h-2 rounded-full shrink-0"
-                                :class="inc.severity === 'critical' ? 'bg-rose-500 animate-ping' : 'bg-amber-500'"
-                            ></span>
-                            <p class="text-xs font-extrabold text-slate-900 dark:text-white truncate">{{ inc.title }}</p>
-                        </div>
-                        <p class="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5">{{ inc.detail }}</p>
+                        <p class="text-xs font-extrabold text-slate-900 dark:text-white truncate">{{ inc.title }}</p>
+                        <p class="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">{{ inc.detail }}</p>
                     </div>
                     <button
                         type="button"
                         @click="openMitraModalById(inc.company_id)"
-                        class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-indigo-600 dark:bg-slate-800 dark:hover:bg-indigo-600 text-white text-[10.5px] font-bold shrink-0 transition cursor-pointer"
+                        class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10.5px] font-bold shrink-0 cursor-pointer"
                     >
-                        Inspeksi
+                        Cek
                     </button>
                 </div>
             </div>
@@ -1033,6 +1183,59 @@
                 </div>
             </div>
         </div>
+
+        <!-- ═══ 8. FLOATING LIVE ALARM TOASTS (BOTTOM-RIGHT) ═══ -->
+        <div
+            v-if="liveAlertToasts.length > 0"
+            class="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 w-80 sm:w-96 max-w-[calc(100vw-2rem)]"
+        >
+            <div
+                v-for="t in liveAlertToasts"
+                :key="t.key"
+                class="rounded-2xl p-3.5 shadow-xl border backdrop-blur-md flex items-start justify-between gap-3 transition-all"
+                :class="t.level === 'critical'
+                    ? 'bg-rose-950/95 border-rose-500 text-white'
+                    : (t.level === 'recovery'
+                        ? 'bg-emerald-950/95 border-emerald-500 text-white'
+                        : 'bg-amber-950/95 border-amber-400 text-white')"
+            >
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                        <span
+                            class="w-2.5 h-2.5 rounded-full shrink-0"
+                            :class="t.level === 'critical' ? 'bg-rose-400 animate-ping' : (t.level === 'recovery' ? 'bg-emerald-400' : 'bg-amber-400')"
+                        ></span>
+                        <p class="text-[11px] font-black uppercase tracking-wider truncate">{{ t.title }}</p>
+                    </div>
+                    <p class="text-sm font-black mt-1 truncate">{{ t.mitraName }}</p>
+                    <p class="text-[11px] opacity-90 mt-0.5 leading-snug">{{ t.detail }}</p>
+                    <div v-if="t.companyId" class="mt-2 flex items-center gap-2">
+                        <button
+                            type="button"
+                            @click="openMitraModalById(t.companyId)"
+                            class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[10.5px] font-bold cursor-pointer"
+                        >
+                            Inspeksi Mitra
+                        </button>
+                        <button
+                            v-if="t.level === 'critical' && !isOutageAcknowledged"
+                            type="button"
+                            @click="acknowledgeOutageAlarm"
+                            class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10.5px] font-bold cursor-pointer"
+                        >
+                            Matikan Sirine
+                        </button>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    @click="dismissLiveToast(t.key)"
+                    class="text-white/70 hover:text-white text-xs font-bold p-1 cursor-pointer"
+                >
+                    ✕
+                </button>
+            </div>
+        </div>
     </AppLayout>
 </template>
 
@@ -1041,6 +1244,14 @@ import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vu
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import {
+    initNocAudioContext,
+    stopActiveNocSiren,
+    playNocChime,
+    playNocSoftWarningBeep,
+    playNocSiren,
+    speakMitraDownAlert,
+} from '@/utils/nocAlarm';
 
 const props = defineProps({
     initialSnapshot: {
@@ -1078,6 +1289,21 @@ const isAlertBannerDismissed = ref(false);
 const scanningNasId = ref(null);
 const nasInterfacesMap = ref({});
 
+// Alarm & Down-Mitra Tracking State
+const isAlarmSoundEnabled = ref(true);
+const isVoiceEnabled = ref(true);
+const isDesktopNotifEnabled = ref(false);
+const isOutageAcknowledged = ref(false);
+const isSirenRinging = ref(false);
+const reportCopied = ref(false);
+const liveAlertToasts = ref([]);
+const downSinceMap = ref({});
+let alarmLoopTimer = null;
+let lastOutageFingerprint = '';
+let lastSpokenAt = 0;
+let previousDownIds = new Set();
+let unlockAudioHandler = null;
+
 const timeframeOptions = [
     { key: 'live', label: '⚡ Live (Detik)' },
     { key: '24h', label: '🕒 Harian (24j · 5m)' },
@@ -1100,6 +1326,14 @@ let abortController = null;
 const summary = computed(() => snapshot.value.summary || {});
 const mitraList = computed(() => snapshot.value.mitra || []);
 const incidents = computed(() => snapshot.value.incidents || []);
+const downMitraList = computed(() => mitraList.value.filter((m) => m.health?.status === 'critical'));
+const warningIncidents = computed(() => incidents.value.filter((i) => i.severity !== 'critical'));
+
+const offlineRouterSummary = (m) => {
+    const off = (m.routers || []).filter((r) => r.status !== 'online');
+    if (!off.length) return 'Tidak ada router aktif';
+    return off.map((r) => `${r.name}${r.vpn_ip || r.ip ? ` (${r.vpn_ip || r.ip})` : ''}`).join(', ');
+};
 
 const metric = (value) => (value === null || value === undefined ? '—' : value);
 const formatNum = (val) => Number(val || 0).toLocaleString('id-ID');
@@ -1383,6 +1617,7 @@ const fetchSnapshot = async (forceRefresh = false, onlyCompanyId = null) => {
         if (data && data.summary) {
             snapshot.value = data;
             lastUpdated.value = data.last_updated || new Date().toLocaleTimeString('id-ID');
+            evaluateOutageAlarms(data, false);
         }
     } catch (err) {
         if (err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') {
@@ -1392,6 +1627,231 @@ const fetchSnapshot = async (forceRefresh = false, onlyCompanyId = null) => {
         isRefreshing.value = false;
         countdown.value = pollInterval.value;
     }
+};
+
+// ── NOC Alarm & Down-Mitra Engine ───────────────────────────────────
+const pushLiveToast = (toast) => {
+    const key = toast.key || `${Date.now()}-${Math.random()}`;
+    if (liveAlertToasts.value.some((t) => t.key === key)) return;
+    liveAlertToasts.value = [{ ...toast, key }, ...liveAlertToasts.value].slice(0, 4);
+    setTimeout(() => dismissLiveToast(key), toast.level === 'critical' ? 25000 : 12000);
+};
+const dismissLiveToast = (key) => {
+    liveAlertToasts.value = liveAlertToasts.value.filter((t) => t.key !== key);
+};
+
+const sendDesktopNotif = (title, body) => {
+    if (!isDesktopNotifEnabled.value || typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    try {
+        new Notification(title, { body, tag: 'vizbill-mitra-noc-alarm' });
+    } catch (e) {}
+};
+
+const startSirenLoop = () => {
+    stopSirenLoop();
+    if (!isAlarmSoundEnabled.value || !downMitraList.value.length || isOutageAcknowledged.value) return;
+    isSirenRinging.value = true;
+    playNocSiren();
+    alarmLoopTimer = setInterval(() => {
+        if (isAlarmSoundEnabled.value && downMitraList.value.length > 0 && !isOutageAcknowledged.value) {
+            playNocSiren();
+        } else {
+            stopSirenLoop();
+        }
+    }, 10000);
+};
+
+const stopSirenLoop = () => {
+    if (alarmLoopTimer) {
+        clearInterval(alarmLoopTimer);
+        alarmLoopTimer = null;
+    }
+    stopActiveNocSiren();
+    isSirenRinging.value = false;
+};
+
+const acknowledgeOutageAlarm = () => {
+    isOutageAcknowledged.value = true;
+    stopSirenLoop();
+    try {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+        }
+    } catch (e) {}
+};
+
+const replayDownAlert = () => {
+    isOutageAcknowledged.value = false;
+    initNocAudioContext();
+    startSirenLoop();
+    if (isVoiceEnabled.value && downMitraList.value.length > 0) {
+        const names = downMitraList.value.map((m) => m.name).join(', ');
+        speakMitraDownAlert(`Perhatian NOC! Mitra ${names} terdeteksi down!`);
+    }
+};
+
+const toggleAlarmSound = () => {
+    isAlarmSoundEnabled.value = !isAlarmSoundEnabled.value;
+    try { localStorage.setItem('noc_mitra_alarm_sound', isAlarmSoundEnabled.value ? '1' : '0'); } catch (e) {}
+    if (isAlarmSoundEnabled.value) {
+        playNocChime(880, 0.14);
+        if (downMitraList.value.length > 0 && !isOutageAcknowledged.value) {
+            startSirenLoop();
+        }
+    } else {
+        stopSirenLoop();
+    }
+};
+
+const toggleVoiceAnnounce = () => {
+    isVoiceEnabled.value = !isVoiceEnabled.value;
+    try { localStorage.setItem('noc_mitra_voice_announce', isVoiceEnabled.value ? '1' : '0'); } catch (e) {}
+    if (!isVoiceEnabled.value) {
+        try { window.speechSynthesis?.cancel(); } catch (e) {}
+    } else {
+        playNocChime(660, 0.1);
+    }
+};
+
+const toggleDesktopNotif = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (isDesktopNotifEnabled.value) {
+        isDesktopNotifEnabled.value = false;
+        try { localStorage.setItem('noc_mitra_desktop_notif', '0'); } catch (e) {}
+        return;
+    }
+    let perm = Notification.permission;
+    if (perm === 'default') perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+        isDesktopNotifEnabled.value = true;
+        try { localStorage.setItem('noc_mitra_desktop_notif', '1'); } catch (e) {}
+        sendDesktopNotif('Alarm Desktop NOC Mitra Aktif', 'Popup otomatis akan muncul bila ada Mitra terdeteksi down.');
+    }
+};
+
+const testMitraAlarm = () => {
+    initNocAudioContext();
+    playNocSiren();
+    const targetText = downMitraList.value.length > 0
+        ? downMitraList.value.map((m) => m.name).join(', ')
+        : 'Contoh Mitra (Simulasi Tes Alarm)';
+    if (isVoiceEnabled.value) {
+        speakMitraDownAlert(`Tes Alarm NOC! Mitra ${targetText} terdeteksi down.`);
+    }
+    pushLiveToast({
+        key: `test-${Date.now()}`,
+        level: 'critical',
+        title: 'Tes Alarm MRTG NOC Mitra',
+        mitraName: targetText,
+        detail: 'Sirine NOC, pengumuman suara Mitra, dan toast notifikasi berfungsi normal.',
+        companyId: downMitraList.value[0]?.id || null,
+    });
+};
+
+const copyDownMitraReport = async () => {
+    if (!downMitraList.value.length) return;
+    const lines = [
+        `🚨 *LAPORAN MITRA DOWN NOC* (${snapshot.value.last_updated_full || lastUpdated.value})`,
+        ...downMitraList.value.map((m, i) => `${i + 1}. *${m.name}* (${m.mitra_type_label}) — Router: ${offlineRouterSummary(m)} [NAS ${m.nas_online}/${m.nas_total}]`),
+    ];
+    try {
+        await navigator.clipboard.writeText(lines.join('\n'));
+        reportCopied.value = true;
+        setTimeout(() => { reportCopied.value = false; }, 2500);
+    } catch (e) {}
+};
+
+const evaluateOutageAlarms = (data, isInitialMount = false) => {
+    const list = data?.mitra || [];
+    const criticals = list.filter((m) => m.health?.status === 'critical');
+    const currentDownIds = new Set(criticals.map((m) => Number(m.id)));
+    const nowTime = data?.last_updated || new Date().toLocaleTimeString('id-ID');
+
+    // Track timestamps since detected down
+    const updatedSince = { ...downSinceMap.value };
+    criticals.forEach((m) => {
+        if (!updatedSince[m.id]) updatedSince[m.id] = nowTime;
+    });
+    Object.keys(updatedSince).forEach((id) => {
+        if (!currentDownIds.has(Number(id))) delete updatedSince[id];
+    });
+    downSinceMap.value = updatedSince;
+
+    // Notify recovered Mitra
+    if (!isInitialMount) {
+        previousDownIds.forEach((oldId) => {
+            if (!currentDownIds.has(oldId)) {
+                const recovered = list.find((m) => Number(m.id) === oldId);
+                if (recovered) {
+                    if (isAlarmSoundEnabled.value) playNocChime(987.77, 0.18);
+                    pushLiveToast({
+                        key: `rec-${oldId}-${Date.now()}`,
+                        level: 'recovery',
+                        title: 'Mitra Kembali Online',
+                        mitraName: recovered.name,
+                        detail: `Router NAS terhubung kembali (${recovered.nas_online}/${recovered.nas_total} NAS online).`,
+                        companyId: recovered.id,
+                    });
+                }
+            }
+        });
+    }
+
+    const fingerprint = criticals
+        .map((m) => `${m.id}:${(m.routers || []).filter((r) => r.status !== 'online').map((r) => r.nas_id).join(',')}`)
+        .sort()
+        .join('|');
+
+    if (criticals.length > 0) {
+        const isNewIncident = fingerprint !== lastOutageFingerprint;
+        if (isNewIncident) {
+            lastOutageFingerprint = fingerprint;
+            isOutageAcknowledged.value = false;
+            if (isAlarmSoundEnabled.value) {
+                startSirenLoop();
+            }
+
+            const names = criticals.map((m) => m.name).join(', ');
+            const routersSummary = criticals.map((m) => `${m.name}: ${offlineRouterSummary(m)}`).join(' | ');
+            sendDesktopNotif(`🚨 ${criticals.length} MITRA DOWN: ${names}`, routersSummary);
+
+            criticals.slice(0, 3).forEach((m) => {
+                pushLiveToast({
+                    key: `down-${m.id}-${fingerprint}`,
+                    level: 'critical',
+                    title: 'Mitra Terdeteksi Down',
+                    mitraName: m.name,
+                    detail: `Router offline: ${offlineRouterSummary(m)}`,
+                    companyId: m.id,
+                });
+            });
+
+            // Speak newly down Mitra (cooldown >= 15s)
+            if (isAlarmSoundEnabled.value && isVoiceEnabled.value && Date.now() - lastSpokenAt > 15000) {
+                lastSpokenAt = Date.now();
+                setTimeout(() => {
+                    if (!isOutageAcknowledged.value && downMitraList.value.length > 0) {
+                        speakMitraDownAlert(`Perhatian NOC! Mitra ${names} terdeteksi down.`);
+                    }
+                }, 2600);
+            }
+        } else if (!isOutageAcknowledged.value && isAlarmSoundEnabled.value && !alarmLoopTimer) {
+            startSirenLoop();
+        }
+    } else {
+        lastOutageFingerprint = '';
+        isOutageAcknowledged.value = false;
+        stopSirenLoop();
+
+        // Soft warning beep when new partial degradation appears without critical down
+        const warnings = list.filter((m) => m.health?.status === 'warning' && m.nas_offline > 0);
+        if (!isInitialMount && warnings.length > 0 && isAlarmSoundEnabled.value) {
+            playNocSoftWarningBeep();
+        }
+    }
+
+    previousDownIds = currentDownIds;
 };
 
 const probeSingleMitra = (companyId) => fetchSnapshot(true, companyId);
@@ -1406,6 +1866,32 @@ watch([selectedMrtgTarget, activeTimeframe], () => {
 });
 
 onMounted(() => {
+    try {
+        const sSound = localStorage.getItem('noc_mitra_alarm_sound');
+        if (sSound !== null) isAlarmSoundEnabled.value = sSound === '1';
+        const sVoice = localStorage.getItem('noc_mitra_voice_announce');
+        if (sVoice !== null) isVoiceEnabled.value = sVoice === '1';
+        const sDesk = localStorage.getItem('noc_mitra_desktop_notif');
+        if (sDesk === '1' && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+            isDesktopNotifEnabled.value = true;
+        }
+    } catch (e) {}
+
+    unlockAudioHandler = () => {
+        initNocAudioContext();
+        if (downMitraList.value.length > 0 && !isOutageAcknowledged.value && isAlarmSoundEnabled.value && !alarmLoopTimer) {
+            startSirenLoop();
+        }
+        window.removeEventListener('click', unlockAudioHandler);
+        window.removeEventListener('keydown', unlockAudioHandler);
+        window.removeEventListener('touchstart', unlockAudioHandler);
+    };
+    window.addEventListener('click', unlockAudioHandler, { once: true });
+    window.addEventListener('keydown', unlockAudioHandler, { once: true });
+    window.addEventListener('touchstart', unlockAudioHandler, { once: true });
+
+    evaluateOutageAlarms(snapshot.value, true);
+
     pollTimer = setInterval(() => {
         if (pollInterval.value <= 0 || isRefreshing.value) return;
         countdown.value -= 1;
@@ -1416,6 +1902,12 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    stopSirenLoop();
+    if (unlockAudioHandler) {
+        window.removeEventListener('click', unlockAudioHandler);
+        window.removeEventListener('keydown', unlockAudioHandler);
+        window.removeEventListener('touchstart', unlockAudioHandler);
+    }
     if (pollTimer) clearInterval(pollTimer);
     if (abortController) abortController.abort();
 });
