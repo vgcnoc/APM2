@@ -390,141 +390,222 @@
 
             <!-- ── TABLE SECTION RESELLER ── -->
             <div class="bg-white dark:bg-slate-800 rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-gray-100 dark:border-slate-700/80 overflow-hidden min-w-0 transition-colors">
-                <!-- Table Header with Tabs -->
-                <div class="p-4 sm:p-6 border-b border-gray-100 dark:border-slate-700/80 bg-gray-50/50 dark:bg-slate-850 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
-                    <div class="min-w-0">
-                        <h3 class="text-base sm:text-lg font-bold text-gray-900 dark:text-white flex flex-wrap items-center gap-2">
-                            <span>{{ activeTab === 'resellers' ? 'Data Reseller Bertransaksi' : 'Daftar Tagihan Kasbon Reseller' }}</span>
-                            <span 
-                                class="text-xs font-bold px-2.5 py-0.5 rounded-full"
-                                :class="{
-                                    'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800': activeTab === 'unpaid' || activeTab === 'resellers',
-                                    'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border border-sky-200 dark:border-sky-800': activeTab === 'upcoming' || activeTab === 'partial',
-                                    'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800': activeTab === 'due_today' || activeTab === 'consignment',
-                                    'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-200 dark:border-purple-800': activeTab === 'promise',
-                                    'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800': activeTab === 'overdue',
-                                    'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800': activeTab === 'paid',
-                                }"
-                            >
-                                {{ 
-                                    activeTab === 'unpaid' ? 'Semua Belum Lunas' : 
-                                    activeTab === 'upcoming' ? 'Berjalan / Belum Tempo' :
-                                    activeTab === 'due_today' ? 'Jatuh Tempo Hari Ini' :
-                                    activeTab === 'partial' ? 'Bayar Sebagian' :
-                                    activeTab === 'promise' ? 'Janji Bayar' :
-                                    activeTab === 'overdue' ? 'Menunggak (Lewat Tempo)' :
-                                    activeTab === 'consignment' ? 'Setoran Konsinyasi' :
-                                    activeTab === 'resellers' ? 'Reseller Transaksi' : 'Sudah Lunas' 
-                                }}
-                            </span>
-                        </h3>
-                        <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-                            {{ activeTab === 'upcoming'
-                                ? 'Tagihan kasbon yang baru diisi saldo / belum melewati tanggal jatuh tempo — diurutkan dari yang jatuh tempo paling dekat (Besok / H-1)'
-                                : activeTab === 'due_today'
-                                    ? 'Tagihan kasbon yang tepat jatuh tempo HARI INI sesuai jadwal yang diset Admin saat isi saldo'
-                                    : activeTab === 'overdue'
-                                        ? 'Tagihan kasbon yang sudah melewati tanggal jatuh tempo (otomatis menunggak) — diurutkan dari tunggakan terlama'
+                <!-- Table Header with Clean Professional Grouped Tabs -->
+                <div class="p-4 sm:p-5 border-b border-gray-100 dark:border-slate-700/80 bg-gray-50/60 dark:bg-slate-850 flex flex-col gap-3.5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+                        <div class="min-w-0">
+                            <h3 class="text-base sm:text-lg font-extrabold text-gray-900 dark:text-white flex flex-wrap items-center gap-2 tracking-tight">
+                                <span>
+                                    {{ activeTab === 'resellers'
+                                        ? 'Data Reseller Bertransaksi'
                                         : activeTab === 'consignment'
-                                            ? 'Daftar reseller dengan skema Konsinyasi / Titip Jual — hanya wajib setor voucher yang sudah laku terjual'
-                                            : activeTab === 'resellers'
-                                                ? 'Daftar reseller yang memiliki transaksi saldo, kasbon, konsinyasi, atau voucher — siap dicetak untuk memudahkan penagihan'
-                                                : 'Menampilkan kasbon deposit voucher reseller sesuai tab dan filter yang dipilih' }}
-                        </p>
+                                            ? 'Daftar Setoran Konsinyasi Reseller'
+                                            : 'Daftar Tagihan Kasbon Reseller' }}
+                                </span>
+                                <span
+                                    class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border"
+                                    :class="{
+                                        'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800': activeTab === 'unpaid' || activeTab === 'resellers',
+                                        'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800': activeTab === 'upcoming' || activeTab === 'partial',
+                                        'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800': activeTab === 'due_today' || activeTab === 'consignment',
+                                        'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800': activeTab === 'promise',
+                                        'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800': activeTab === 'overdue',
+                                        'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800': activeTab === 'paid',
+                                    }"
+                                >
+                                    {{
+                                        activeTab === 'unpaid' ? 'Semua Belum Lunas' :
+                                        activeTab === 'upcoming' ? 'Berjalan / Belum Tempo' :
+                                        activeTab === 'due_today' ? 'Jatuh Tempo Hari Ini' :
+                                        activeTab === 'partial' ? 'Bayar Sebagian' :
+                                        activeTab === 'promise' ? 'Janji Bayar' :
+                                        activeTab === 'overdue' ? 'Menunggak (Lewat Tempo)' :
+                                        activeTab === 'consignment' ? 'Titip Jual / Konsinyasi' :
+                                        activeTab === 'resellers' ? 'Reseller Transaksi' : 'Sudah Lunas'
+                                    }}
+                                </span>
+                            </h3>
+                            <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                                {{ activeTab === 'upcoming'
+                                    ? 'Tagihan kasbon yang baru diisi saldo / belum melewati tanggal jatuh tempo — diurutkan dari yang jatuh tempo paling dekat (Besok / H-1)'
+                                    : activeTab === 'due_today'
+                                        ? 'Tagihan kasbon yang tepat jatuh tempo HARI INI sesuai jadwal yang diset Admin saat isi saldo'
+                                        : activeTab === 'overdue'
+                                            ? 'Tagihan kasbon yang sudah melewati tanggal jatuh tempo (otomatis menunggak) — diurutkan dari tunggakan terlama'
+                                            : activeTab === 'consignment'
+                                                ? 'Daftar reseller dengan skema Konsinyasi / Titip Jual — hanya wajib setor voucher yang sudah laku terjual'
+                                                : activeTab === 'resellers'
+                                                    ? 'Daftar reseller yang memiliki transaksi saldo, kasbon, konsinyasi, atau voucher — siap dicetak untuk memudahkan penagihan'
+                                                    : 'Menampilkan kasbon deposit voucher reseller sesuai tab dan filter yang dipilih' }}
+                            </p>
+                        </div>
                     </div>
-                    
-                    <!-- Tabs Switcher -->
-                    <div class="flex bg-gray-200/70 dark:bg-slate-700/70 p-1 rounded-xl w-full xl:w-auto max-w-full overflow-x-auto overscroll-x-contain gap-1">
-                        <button 
-                            type="button"
-                            @click="switchTab('unpaid')" 
-                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                            :class="activeTab === 'unpaid' ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-400 shadow-xs' : 'text-gray-500 dark:text-slate-300 hover:text-gray-700 dark:hover:text-white'">
-                            <span>Belum Lunas</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'unpaid' ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300' : 'bg-gray-300/80 dark:bg-slate-600 text-gray-700 dark:text-slate-300'">
-                                {{ stats?.unpaid?.count || 0 }}
-                            </span>
-                        </button>
-                        <button 
-                            type="button"
-                            @click="switchTab('upcoming')" 
-                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                            :class="activeTab === 'upcoming' ? 'bg-sky-600 text-white shadow-xs' : 'text-sky-700 dark:text-sky-300 hover:bg-white/70 dark:hover:bg-slate-800/70'">
-                            <span>📅 Berjalan / H-1</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'upcoming' ? 'bg-white/25 text-white' : 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300'">
-                                {{ stats?.upcoming?.count || 0 }}
-                            </span>
-                        </button>
-                        <button 
-                            type="button"
-                            @click="switchTab('due_today')" 
-                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                            :class="activeTab === 'due_today' ? 'bg-amber-500 text-white shadow-xs' : 'text-amber-700 dark:text-amber-300 hover:bg-white/70 dark:hover:bg-slate-800/70'">
-                            <span>🔔 Jatuh Tempo</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'due_today' ? 'bg-white text-amber-700' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'">
-                                {{ stats?.due_today?.count || 0 }}
-                            </span>
-                        </button>
-                        <button 
-                            type="button"
-                            @click="switchTab('overdue')" 
-                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                            :class="activeTab === 'overdue' ? 'bg-rose-600 text-white shadow-xs' : 'text-rose-700 dark:text-rose-300 hover:bg-white/70 dark:hover:bg-slate-800/70'">
-                            <span>🚨 Menunggak</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'overdue' ? 'bg-white text-rose-600' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'">
-                                {{ stats?.overdue?.count || 0 }}
-                            </span>
-                        </button>
-                        <button 
-                            type="button"
-                            @click="switchTab('partial')" 
-                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                            :class="activeTab === 'partial' ? 'bg-white dark:bg-slate-800 text-sky-700 dark:text-sky-400 shadow-xs' : 'text-gray-500 dark:text-slate-300 hover:text-gray-700 dark:hover:text-white'">
-                            <span>Bayar Sebagian</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'partial' ? 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300' : 'bg-gray-300/80 dark:bg-slate-600 text-gray-700 dark:text-slate-300'">
-                                {{ stats?.partial?.count || 0 }}
-                            </span>
-                        </button>
-                        <button 
-                            type="button"
-                            @click="switchTab('promise')" 
-                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                            :class="activeTab === 'promise' ? 'bg-white dark:bg-slate-800 text-purple-700 dark:text-purple-400 shadow-xs' : 'text-gray-500 dark:text-slate-300 hover:text-gray-700 dark:hover:text-white'">
-                            <span>Janji Bayar</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'promise' ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300' : 'bg-gray-300/80 dark:bg-slate-600 text-gray-700 dark:text-slate-300'">
-                                {{ stats?.promise?.count || 0 }}
-                            </span>
-                        </button>
-                        <button 
-                            type="button"
-                            @click="switchTab('paid')" 
-                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                            :class="activeTab === 'paid' ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-xs' : 'text-gray-500 dark:text-slate-300 hover:text-gray-700 dark:hover:text-white'">
-                            <span>Sudah Lunas</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'paid' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' : 'bg-gray-300/80 dark:bg-slate-600 text-gray-700 dark:text-slate-300'">
-                                {{ stats?.paid?.count || 0 }}
-                            </span>
-                        </button>
-                        <button 
-                            type="button"
-                            @click="switchTab('consignment')" 
-                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                            :class="activeTab === 'consignment' ? 'bg-amber-600 text-white shadow-xs' : 'text-amber-700 dark:text-amber-300 hover:bg-white/70 dark:hover:bg-slate-800/70'">
-                            <span>🤝 Konsinyasi</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'consignment' ? 'bg-white/25 text-white' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'">
-                                {{ stats?.consignment?.count || 0 }}
-                            </span>
-                        </button>
-                        <button 
-                            type="button"
-                            @click="switchTab('resellers')" 
-                            class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                            :class="activeTab === 'resellers' ? 'bg-indigo-600 text-white shadow-xs' : 'text-indigo-700 dark:text-indigo-300 hover:bg-white/70 dark:hover:bg-slate-800/70'">
-                            <span>Reseller Transaksi</span>
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="activeTab === 'resellers' ? 'bg-white/25 text-white' : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300'">
-                                {{ stats?.resellers?.count || 0 }}
-                            </span>
-                        </button>
+
+                    <!-- Professional Full-Width Grouped Tabs Bar (Zero Overflow / Zero Scrollbar) -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <!-- Grup 1: Status Tagihan Kasbon -->
+                        <div class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-900/70 p-1.5 rounded-2xl border border-gray-200/80 dark:border-slate-700/80 shadow-2xs">
+                            <button
+                                type="button"
+                                @click="switchTab('unpaid')"
+                                class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer border"
+                                :class="activeTab === 'unpaid'
+                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                    : 'bg-transparent border-transparent text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-white'"
+                            >
+                                <span>Belum Lunas</span>
+                                <span
+                                    class="min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums text-center leading-none"
+                                    :class="activeTab === 'unpaid' ? 'bg-white/20 text-white' : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'"
+                                >
+                                    {{ stats?.unpaid?.count || 0 }}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="switchTab('upcoming')"
+                                class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer border"
+                                :class="activeTab === 'upcoming'
+                                    ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                                    : 'bg-transparent border-transparent text-gray-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 hover:text-sky-700 dark:hover:text-sky-300'"
+                            >
+                                <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="activeTab === 'upcoming' ? 'bg-white' : 'bg-sky-500'"></span>
+                                <span>Berjalan / H-1</span>
+                                <span
+                                    class="min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums text-center leading-none"
+                                    :class="activeTab === 'upcoming' ? 'bg-white/20 text-white' : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'"
+                                >
+                                    {{ stats?.upcoming?.count || 0 }}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="switchTab('due_today')"
+                                class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer border"
+                                :class="activeTab === 'due_today'
+                                    ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+                                    : 'bg-transparent border-transparent text-gray-600 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-700 dark:hover:text-amber-300'"
+                            >
+                                <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="activeTab === 'due_today' ? 'bg-white' : ((stats?.due_today?.count || 0) > 0 ? 'bg-amber-500 animate-pulse' : 'bg-amber-400')"></span>
+                                <span>Jatuh Tempo</span>
+                                <span
+                                    class="min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums text-center leading-none"
+                                    :class="activeTab === 'due_today' ? 'bg-white/25 text-white' : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'"
+                                >
+                                    {{ stats?.due_today?.count || 0 }}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="switchTab('overdue')"
+                                class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer border"
+                                :class="activeTab === 'overdue'
+                                    ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                                    : 'bg-transparent border-transparent text-gray-600 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300'"
+                            >
+                                <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="activeTab === 'overdue' ? 'bg-white' : ((stats?.overdue?.count || 0) > 0 ? 'bg-rose-500 animate-pulse' : 'bg-rose-400')"></span>
+                                <span>Menunggak</span>
+                                <span
+                                    class="min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums text-center leading-none"
+                                    :class="activeTab === 'overdue' ? 'bg-white/20 text-white' : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'"
+                                >
+                                    {{ stats?.overdue?.count || 0 }}
+                                </span>
+                            </button>
+
+                            <span class="hidden sm:inline-block w-px h-4 bg-gray-200 dark:bg-slate-700 mx-0.5"></span>
+
+                            <button
+                                type="button"
+                                @click="switchTab('partial')"
+                                class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer border"
+                                :class="activeTab === 'partial'
+                                    ? 'bg-slate-800 dark:bg-slate-700 text-white border-slate-800 dark:border-slate-600 shadow-xs'
+                                    : 'bg-transparent border-transparent text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-white'"
+                            >
+                                <span>Bayar Sebagian</span>
+                                <span
+                                    class="min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums text-center leading-none"
+                                    :class="activeTab === 'partial' ? 'bg-white/20 text-white' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300'"
+                                >
+                                    {{ stats?.partial?.count || 0 }}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="switchTab('promise')"
+                                class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer border"
+                                :class="activeTab === 'promise'
+                                    ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                                    : 'bg-transparent border-transparent text-gray-600 dark:text-slate-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 hover:text-purple-700 dark:hover:text-purple-300'"
+                            >
+                                <span>Janji Bayar</span>
+                                <span
+                                    class="min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums text-center leading-none"
+                                    :class="activeTab === 'promise' ? 'bg-white/20 text-white' : 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'"
+                                >
+                                    {{ stats?.promise?.count || 0 }}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="switchTab('paid')"
+                                class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer border"
+                                :class="activeTab === 'paid'
+                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                    : 'bg-transparent border-transparent text-gray-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-emerald-300'"
+                            >
+                                <span>Sudah Lunas</span>
+                                <span
+                                    class="min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums text-center leading-none"
+                                    :class="activeTab === 'paid' ? 'bg-white/20 text-white' : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'"
+                                >
+                                    {{ stats?.paid?.count || 0 }}
+                                </span>
+                            </button>
+                        </div>
+
+                        <!-- Grup 2: Konsinyasi & Rekap Reseller -->
+                        <div class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-900/70 p-1.5 rounded-2xl border border-gray-200/80 dark:border-slate-700/80 shadow-2xs">
+                            <button
+                                type="button"
+                                @click="switchTab('consignment')"
+                                class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer border"
+                                :class="activeTab === 'consignment'
+                                    ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                                    : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200/70 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-950/60'"
+                            >
+                                <span>🤝 Konsinyasi</span>
+                                <span
+                                    class="min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums text-center leading-none"
+                                    :class="activeTab === 'consignment' ? 'bg-white/25 text-white' : 'bg-amber-200/80 dark:bg-amber-900/70 text-amber-900 dark:text-amber-200'"
+                                >
+                                    {{ stats?.consignment?.count || 0 }}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="switchTab('resellers')"
+                                class="px-3 py-1.5 text-xs font-bold rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer border"
+                                :class="activeTab === 'resellers'
+                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                    : 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200/70 dark:border-indigo-800/60 text-indigo-800 dark:text-indigo-300 hover:bg-indigo-100/80 dark:hover:bg-indigo-950/60'"
+                            >
+                                <span>Reseller Transaksi</span>
+                                <span
+                                    class="min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums text-center leading-none"
+                                    :class="activeTab === 'resellers' ? 'bg-white/25 text-white' : 'bg-indigo-200/80 dark:bg-indigo-900/70 text-indigo-900 dark:text-indigo-200'"
+                                >
+                                    {{ stats?.resellers?.count || 0 }}
+                                </span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
