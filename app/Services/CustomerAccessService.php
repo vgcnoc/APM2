@@ -87,6 +87,12 @@ class CustomerAccessService
                 'connection_disable_state' => $state ?: null,
             ])->saveQuietly();
 
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('routers') && \Illuminate\Support\Facades\Schema::hasColumn('routers', 'local_backup_enabled')) {
+                    app(PppSecretBackupService::class)->syncCustomer($customer);
+                }
+            } catch (Throwable $ignored) {}
+
             return ['complete' => !$warnings, 'warnings' => $warnings];
         });
     }

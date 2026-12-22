@@ -1122,6 +1122,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('routers/{router}/update', [\App\Http\Controllers\RouterController::class, 'update'])->name('routers.update.post');
         Route::post('routers/{router}/delete', [\App\Http\Controllers\RouterController::class, 'destroy'])->name('routers.destroy.post');
         Route::get('routers/{router}/ping', [\App\Http\Controllers\RouterController::class, 'ping'])->name('routers.ping');
+        Route::post('routers/{router}/sync-local-backup', [\App\Http\Controllers\RouterController::class, 'syncLocalBackup'])->name('routers.sync-local-backup');
+        Route::post('routers/{router}/failover-mode', [\App\Http\Controllers\RouterController::class, 'toggleFailoverMode'])->name('routers.failover-mode');
+        Route::post('routers/{router}/install-watchdog', [\App\Http\Controllers\RouterController::class, 'installWatchdog'])->name('routers.install-watchdog');
 
         Route::prefix('radius')->name('radius.')->group(function () {
             Route::post('nas/apply', [\App\Http\Controllers\Radius\NasController::class, 'apply'])->name('nas.apply');

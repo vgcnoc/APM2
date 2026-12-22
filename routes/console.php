@@ -48,6 +48,9 @@ Schedule::command('vouchers:expire')->everyMinute();
 // Pre-warm cache trafik & sesi aktif MikroTik secara paralel agar halaman Realtime & Monitoring Online selalu instan
 Schedule::command('routers:warm-cache')->everyMinute()->withoutOverlapping(2);
 
+// Sinkronkan mirror PPPoE Secret lokal (mode standby/failover) ke router yang mengaktifkan backup lokal
+Schedule::command('routers:sync-local-backup')->everyThirtyMinutes()->withoutOverlapping(10);
+
 // Auto Generate Reward Absen Bulanan
 Schedule::command('attendance:generate-rewards')->hourly();
 

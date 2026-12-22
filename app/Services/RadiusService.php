@@ -516,6 +516,7 @@ class RadiusService
             foreach (Voucher::where('customer_id', $customer->id)->where('is_free', true)->get() as $voucher) {
                 if ($voucher->username) $this->blockUser($voucher->username);
             }
+            $this->syncLocalBackupMirror($customer, $staleUsernames);
             return;
         }
 
@@ -621,6 +622,25 @@ class RadiusService
                     Voucher::where('customer_id', $customer->id)->where('is_free', true)->delete();
                 });
             }
+        }
+
+        $this->syncLocalBackupMirror($customer, $staleUsernames);
+    }
+
+    /**
+     * Sinkronkan salinan secret backup lokal ke router yang mengaktifkan backup failover.
+     */
+    protected function syncLocalBackupMirror(Customer $customer, array $staleUsernames = []): void
+    {
+        try {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('routers') || !\Illuminate\Support\Facades\Schema::hasColumn('routers', 'local_backup_enabled')) {
+                return;
+            }
+            app(PppSecretBackupService::class)->syncCustomer($customer, $staleUsernames);
+        } catch (\Throwable $e) {
+            Log::warning('[VizBillRadius] Local backup mirror skipped: ' . $e->getMessage(), [
+                'customer_id' => $customer->id,
+            ]);
         }
     }
 

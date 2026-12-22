@@ -198,6 +198,7 @@
                                 <th class="px-6 py-4 text-[11px] font-black uppercase tracking-wider text-slate-500">Port API</th>
                                 <th class="px-6 py-4 text-[11px] font-black uppercase tracking-wider text-slate-500">Port Winbox</th>
                                 <th class="px-6 py-4 text-[11px] font-black uppercase tracking-wider text-slate-500">PIC / Penanggung Jawab</th>
+                                <th class="px-6 py-4 text-[11px] font-black uppercase tracking-wider text-slate-500">Backup Secret &amp; Failover</th>
                                 <th class="px-6 py-4 text-[11px] font-black uppercase tracking-wider text-slate-500">Status Koneksi</th>
                                 <th class="px-6 py-4 text-[11px] font-black uppercase tracking-wider text-slate-500 text-right">Aksi</th>
                             </tr>
@@ -286,6 +287,71 @@
                                         </div>
                                     </div>
                                     <span v-else class="text-xs text-slate-400 font-medium">-</span>
+                                </td>
+
+                                <!-- Backup Secret Lokal & Failover -->
+                                <td class="px-6 py-4">
+                                    <div class="space-y-1.5 min-w-[175px]">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span
+                                                v-if="routerItem.local_backup_mode === 'failover_active'"
+                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300"
+                                            >
+                                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                                                Darurat: Lokal Aktif
+                                            </span>
+                                            <span
+                                                v-else-if="routerItem.local_backup_enabled"
+                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                            >
+                                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                                Standby RADIUS ({{ routerItem.local_backup_last_count || 0 }})
+                                            </span>
+                                            <span
+                                                v-else
+                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200"
+                                            >
+                                                Belum Mirror
+                                            </span>
+                                        </div>
+
+                                        <div class="flex flex-wrap items-center gap-1">
+                                            <button
+                                                type="button"
+                                                @click="syncLocalBackup(routerItem)"
+                                                :disabled="backupLoadingId === routerItem.id"
+                                                class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition cursor-pointer disabled:opacity-50"
+                                                title="Salin/perbarui PPPoE secret pelanggan ke MikroTik (standby/terisolir)"
+                                            >
+                                                {{ backupLoadingId === routerItem.id ? 'Syncing...' : '🔄 Sync Secret' }}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                @click="toggleFailoverMode(routerItem, routerItem.local_backup_mode !== 'failover_active')"
+                                                :disabled="backupLoadingId === routerItem.id"
+                                                :class="routerItem.local_backup_mode === 'failover_active'
+                                                    ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                                                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'"
+                                                class="px-2 py-0.5 rounded-lg text-[10px] font-bold border transition cursor-pointer disabled:opacity-50"
+                                                :title="routerItem.local_backup_mode === 'failover_active' ? 'Kembalikan autentikasi ke FreeRADIUS & nonaktifkan secret lokal' : 'Aktifkan secret backup lokal segera (darurat saat RADIUS gangguan)'"
+                                            >
+                                                {{ routerItem.local_backup_mode === 'failover_active' ? '✓ Kembali RADIUS' : '⚡ Aktifkan Lokal' }}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                @click="installWatchdog(routerItem)"
+                                                :disabled="backupLoadingId === routerItem.id"
+                                                class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition cursor-pointer disabled:opacity-50"
+                                                title="Pasang scheduler Watchdog 30 detik langsung ke RouterOS via API"
+                                            >
+                                                🛡️ Auto-Failover
+                                            </button>
+                                        </div>
+
+                                        <p v-if="routerItem.local_backup_last_error" class="text-[10px] text-rose-600 leading-tight max-w-52 truncate" :title="routerItem.local_backup_last_error">
+                                            ⚠️ {{ routerItem.local_backup_last_error }}
+                                        </p>
+                                    </div>
                                 </td>
 
                                 <!-- Status Koneksi -->
@@ -388,7 +454,7 @@
 
                             <!-- Empty Row -->
                             <tr v-if="!routers.data || routers.data.length === 0">
-                                <td colspan="7" class="px-6 py-12 text-center text-slate-500">
+                                <td colspan="8" class="px-6 py-12 text-center text-slate-500">
                                     <div class="max-w-xs mx-auto space-y-2">
                                         <div class="w-12 h-12 bg-slate-100 rounded-2xl flex items-center justify-center text-slate-400 mx-auto">
                                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -633,6 +699,20 @@
                                 </select>
                                 <p v-if="form.errors.pic_id" class="text-rose-500 text-xs mt-1 font-medium">{{ form.errors.pic_id }}</p>
                             </div>
+
+                            <!-- Pengaturan Backup PPPoE Secret Lokal -->
+                            <div class="pt-3 border-t border-slate-200/80 space-y-2.5">
+                                <div class="flex items-center justify-between gap-3">
+                                    <div>
+                                        <span class="text-xs font-extrabold text-slate-800 block">🛡️ Auto Mirror Backup PPPoE Secret Lokal</span>
+                                        <span class="text-[11px] text-slate-500 block mt-0.5">Menyimpan salinan secret PPPoE di router dalam kondisi <strong>disabled (standby)</strong> agar otomatis siap dipakai saat FreeRADIUS gangguan tanpa mengganggu monitoring RADIUS saat normal.</span>
+                                    </div>
+                                    <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                        <input type="checkbox" v-model="form.local_backup_enabled" class="sr-only peer">
+                                        <div class="w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
+                                    </label>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     
@@ -736,6 +816,9 @@
                         Paste melalui Winbox lokal/MAC. Dua tunnel tidak aktif bersamaan; tetap di backup selama sehat.
                         Tombol ini menyiapkan script, bukan menjalankannya di router. Uji perpindahan setelah pemasangan.
                     </div>
+                    <div v-if="isBackupWatchdogScript" role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                        <strong>Watchdog Backup Secret Lokal:</strong> mengecek koneksi ke server RADIUS setiap 30 detik. Jika 3x gagal berturut-turut, secret <code>VIZBILL-BACKUP:AKTIF</code> diaktifkan; pelanggan terisolir (<code>VIZBILL-BACKUP:ISOLIR</code>) tetap terkunci. Saat RADIUS pulih (3x cek sukses), secret backup dinonaktifkan kembali dan sesi lokal di-reconnect ke RADIUS.
+                    </div>
                     <!-- Script Textarea -->
                     <div class="relative">
                         <textarea 
@@ -757,6 +840,10 @@
 
                     <div class="flex flex-wrap items-center justify-end gap-2">
                         <OntRemotePreparationButton />
+                        <button type="button" @click="toggleBackupWatchdogScript" :aria-pressed="isBackupWatchdogScript"
+                            class="px-4 py-2 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl hover:bg-emerald-100 cursor-pointer">
+                            {{ isBackupWatchdogScript ? 'Kembali ke Script Normal' : 'Watchdog Backup Secret' }}
+                        </button>
                         <button v-if="props.vpn?.enabled && props.vpn?.endpoints?.length === 2" type="button" @click="toggleFailoverScript" :aria-pressed="isFailoverOnly"
                             class="px-4 py-2 text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100">
                             {{ isFailoverOnly ? 'Kembali ke Script Normal' : 'Failover VPN Saja' }}
@@ -793,7 +880,7 @@ import { useForm, router, Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import { buildRouterOsScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
+import { buildRouterOsScript, buildRadiusBackupWatchdogScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
 import OntRemotePreparationButton from '@/Components/OntRemotePreparationButton.vue';
 
 const props = defineProps({
@@ -859,6 +946,8 @@ const form = useForm({
     pic_id: null,
     nasname: '',
     use_vpn: false,
+    local_backup_enabled: false,
+    local_backup_auto_failover: true,
 });
 
 function toggleCustomArea() {
@@ -879,6 +968,8 @@ function openCreateModal() {
     form.use_vpn = false;
     form.api_port = 8728;
     form.winbox_port = 8291;
+    form.local_backup_enabled = false;
+    form.local_backup_auto_failover = true;
     form.clearErrors();
     isModalOpen.value = true;
 }
@@ -894,6 +985,8 @@ function openEditModal(routerData) {
     form.api_port = routerData.api_port || 8728;
     form.winbox_port = routerData.winbox_port || 8291;
     form.pic_id = routerData.pic_id || null;
+    form.local_backup_enabled = Boolean(routerData.local_backup_enabled);
+    form.local_backup_auto_failover = routerData.local_backup_auto_failover !== undefined ? Boolean(routerData.local_backup_auto_failover) : true;
     form.clearErrors();
     isModalOpen.value = true;
 }
@@ -1026,6 +1119,65 @@ const generatedRouterScript = ref('');
 const isScriptCopied = ref(false);
 const isForceScript = ref(false);
 const isFailoverOnly = ref(false);
+const isBackupWatchdogScript = ref(false);
+const backupLoadingId = ref(null);
+
+async function syncLocalBackup(routerData) {
+    if (backupLoadingId.value) return;
+    backupLoadingId.value = routerData.id;
+    try {
+        const res = await axios.post(`/routers/${routerData.id}/sync-local-backup`);
+        Swal.fire({ icon: 'success', title: 'Backup Secret Tersinkron', text: res.data?.message || 'Sinkronisasi berhasil.' });
+        router.reload({ only: ['routers'], preserveScroll: true });
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: 'Gagal Sinkronisasi', text: e?.response?.data?.message || 'Router tidak dapat dihubungi.' });
+        router.reload({ only: ['routers'], preserveScroll: true });
+    } finally {
+        backupLoadingId.value = null;
+    }
+}
+
+async function toggleFailoverMode(routerData, active) {
+    if (backupLoadingId.value) return;
+    const confirm = await Swal.fire({
+        icon: active ? 'warning' : 'question',
+        title: active ? `Aktifkan Secret Backup Lokal (${routerData.name})?` : `Kembalikan ke FreeRADIUS (${routerData.name})?`,
+        text: active
+            ? 'Pelanggan aktif akan dapat login langsung ke secret lokal router (pelanggan terisolir tetap terkunci). Gunakan saat server RADIUS sedang gangguan.'
+            : 'Secret backup lokal akan dinonaktifkan kembali dan sesi non-RADIUS akan di-reconnect agar masuk ke FreeRADIUS.',
+        showCancelButton: true,
+        confirmButtonText: active ? 'Ya, Aktifkan Lokal' : 'Ya, Kembali RADIUS',
+        cancelButtonText: 'Batal',
+        confirmButtonColor: active ? '#d97706' : '#059669',
+    });
+    if (!confirm.isConfirmed) return;
+
+    backupLoadingId.value = routerData.id;
+    try {
+        const res = await axios.post(`/routers/${routerData.id}/failover-mode`, { active });
+        Swal.fire({ icon: 'success', title: active ? 'Mode Lokal Aktif' : 'Kembali ke RADIUS', text: res.data?.message });
+        router.reload({ only: ['routers'], preserveScroll: true });
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: 'Gagal Ubah Mode', text: e?.response?.data?.message || 'Router tidak dapat dihubungi.' });
+        router.reload({ only: ['routers'], preserveScroll: true });
+    } finally {
+        backupLoadingId.value = null;
+    }
+}
+
+async function installWatchdog(routerData) {
+    if (backupLoadingId.value) return;
+    backupLoadingId.value = routerData.id;
+    try {
+        const res = await axios.post(`/routers/${routerData.id}/install-watchdog`);
+        Swal.fire({ icon: 'success', title: 'Auto-Failover Terpasang', text: res.data?.message });
+        router.reload({ only: ['routers'], preserveScroll: true });
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: 'Gagal Pasang Watchdog', text: e?.response?.data?.message || 'Router tidak dapat dihubungi.' });
+    } finally {
+        backupLoadingId.value = null;
+    }
+}
 
 function rosEscape(src) {
     if (!src) return '';
@@ -1047,6 +1199,14 @@ function buildRouterScript() {
 
     isScriptCopied.value = false;
     try {
+        if (isBackupWatchdogScript.value) {
+            generatedRouterScript.value = buildRadiusBackupWatchdogScript({
+                nasItem,
+                serverIp: props.serverIp,
+                hostname: window.location.hostname,
+            });
+            return;
+        }
         generatedRouterScript.value = buildRouterOsScript({
             routerName: routerItem.name || nasItem.shortname || 'VIZBILL-ROUTER',
             nasItem,
@@ -1072,6 +1232,14 @@ function buildRouterScript() {
 function toggleFailoverScript() {
     isFailoverOnly.value = !isFailoverOnly.value;
     isForceScript.value = false;
+    isBackupWatchdogScript.value = false;
+    buildRouterScript();
+}
+
+function toggleBackupWatchdogScript() {
+    isBackupWatchdogScript.value = !isBackupWatchdogScript.value;
+    isForceScript.value = false;
+    isFailoverOnly.value = false;
     buildRouterScript();
 }
 
@@ -1095,6 +1263,7 @@ async function toggleForceScript() {
     if (!result.isConfirmed || !isScriptModalOpen.value || activeScriptRouter.value !== target) return;
     isForceScript.value = true;
     isFailoverOnly.value = false;
+    isBackupWatchdogScript.value = false;
     buildRouterScript();
 }
 
@@ -1103,6 +1272,7 @@ function openScriptModal(routerData) {
     isScriptCopied.value = false;
     isForceScript.value = false;
     isFailoverOnly.value = false;
+    isBackupWatchdogScript.value = false;
     scriptOsVersion.value = defaultRouterOsVersion;
     buildRouterScript();
     isScriptModalOpen.value = true;

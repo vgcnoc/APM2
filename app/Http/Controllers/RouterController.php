@@ -100,11 +100,15 @@ class RouterController extends Controller
             'use_vpn' => 'sometimes|boolean',
             'nasname' => $useVpn ? 'nullable|ip' : 'required|ip',
             'pic_id' => 'nullable|exists:users,id',
+            'local_backup_enabled' => 'sometimes|boolean',
+            'local_backup_auto_failover' => 'sometimes|boolean',
         ]);
 
         $validated['name'] = trim($validated['name']);
         $validated['api_port'] = !empty($validated['api_port']) ? (int) $validated['api_port'] : 8728;
         $validated['winbox_port'] = !empty($validated['winbox_port']) ? (int) $validated['winbox_port'] : 8291;
+        $validated['local_backup_enabled'] = $request->boolean('local_backup_enabled', false);
+        $validated['local_backup_auto_failover'] = $request->boolean('local_backup_auto_failover', true);
 
         if (!empty($validated['new_area_name'])) {
             $newArea = Area::findOrCreateFlexible(trim($validated['new_area_name']));
@@ -152,11 +156,19 @@ class RouterController extends Controller
             'api_port' => 'nullable|integer|between:1,65535',
             'winbox_port' => 'nullable|integer|between:1,65535',
             'pic_id' => 'nullable|exists:users,id',
+            'local_backup_enabled' => 'sometimes|boolean',
+            'local_backup_auto_failover' => 'sometimes|boolean',
         ]);
 
         $validated['name'] = trim($validated['name']);
         $validated['api_port'] = !empty($validated['api_port']) ? (int) $validated['api_port'] : 8728;
         $validated['winbox_port'] = !empty($validated['winbox_port']) ? (int) $validated['winbox_port'] : 8291;
+        if ($request->has('local_backup_enabled')) {
+            $validated['local_backup_enabled'] = $request->boolean('local_backup_enabled');
+        }
+        if ($request->has('local_backup_auto_failover')) {
+            $validated['local_backup_auto_failover'] = $request->boolean('local_backup_auto_failover');
+        }
 
         if (!empty($validated['new_area_name'])) {
             $newArea = Area::findOrCreateFlexible(trim($validated['new_area_name']));
@@ -198,5 +210,60 @@ class RouterController extends Controller
         return response()->json($router->nas
             ? app(RouterConnectionService::class)->probe($router->nas, (int) ($router->api_port ?: 8728), $refresh)
             : ['status' => 'offline', 'message' => 'Router belum memiliki NAS.']);
+    }
+
+    public function syncLocalBackup(Request $request, Router $router, \App\Services\PppSecretBackupService $backupService)
+    {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('routers_edit') && !auth()->user()->can('menu_routers')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk menyinkronkan backup secret router.');
+        }
+
+        try {
+            $result = $backupService->syncRouter($router, null, true);
+            return response()->json($result);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal sinkronisasi backup secret ke router: ' . $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    public function toggleFailoverMode(Request $request, Router $router, \App\Services\PppSecretBackupService $backupService)
+    {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('routers_edit') && !auth()->user()->can('menu_routers')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengubah mode failover router.');
+        }
+
+        $validated = $request->validate([
+            'active' => 'required|boolean',
+        ]);
+
+        try {
+            $result = $backupService->setFailoverMode($router, (bool) $validated['active']);
+            return response()->json($result);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal mengubah mode failover: ' . $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    public function installWatchdog(Request $request, Router $router, \App\Services\PppSecretBackupService $backupService)
+    {
+        if (auth()->check() && !auth()->user()->isAdmin() && !auth()->user()->can('routers_edit') && !auth()->user()->can('menu_routers')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk memasang auto-failover watchdog router.');
+        }
+
+        try {
+            $result = $backupService->installRadiusFailoverWatchdog($router, $request->getHost());
+            return response()->json($result);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memasang watchdog auto-failover: ' . $e->getMessage(),
+            ], 422);
+        }
     }
 }

@@ -612,3 +612,70 @@ export function buildForceRouterScript({ script, nas, osVersion }) {
         '}',
     ].join('\n');
 }
+
+/**
+ * Script Watchdog Auto-Failover RADIUS -> Backup PPPoE Secret Lokal.
+ * Pelanggan aktif ditandai VIZBILL-BACKUP:AKTIF (enable saat RADIUS down);
+ * pelanggan terisolir ditandai VIZBILL-BACKUP:ISOLIR (selalu tetap disabled=yes).
+ */
+export function buildRadiusBackupWatchdogScript({ nasItem, serverIp, hostname }) {
+    const vpnOn = Boolean(nasItem?.vpn_ip);
+    const radiusIp = isIpAddress(serverIp) ? serverIp : (extractHostname(hostname) || '127.0.0.1');
+    const vpnSrcIp = vpnOn && isIpAddress(nasItem?.vpn_ip) ? nasItem.vpn_ip : null;
+    const pingCmd = vpnSrcIp
+        ? `:set pingOk [/ping address=${radiusIp} src-address=${vpnSrcIp} count=2 interval=500ms]`
+        : `:set pingOk [/ping address=${radiusIp} count=2 interval=500ms]`;
+
+    const watchdogEvent = [
+        '{',
+        ':global vizbillRadFailCount;',
+        ':global vizbillRadRecoverCount;',
+        ':global vizbillRadBackupActive;',
+        ':if ([:typeof $vizbillRadFailCount] != "num") do={ :set vizbillRadFailCount 0; }',
+        ':if ([:typeof $vizbillRadRecoverCount] != "num") do={ :set vizbillRadRecoverCount 0; }',
+        ':if ([:typeof $vizbillRadBackupActive] != "bool") do={ :set vizbillRadBackupActive false; }',
+        ':local pingOk 0;',
+        `:do { ${pingCmd}; } on-error={ :set pingOk 0; }`,
+        ':if ($pingOk > 0) do={',
+        '  :set vizbillRadFailCount 0;',
+        '  :if ($vizbillRadBackupActive = true) do={',
+        '    :set vizbillRadRecoverCount ($vizbillRadRecoverCount + 1);',
+        '    :if ($vizbillRadRecoverCount >= 3) do={',
+        '      /ppp secret disable [find where comment~"VIZBILL-BACKUP:"];',
+        '      :foreach actId in=[/ppp active find] do={',
+        '        :if ([/ppp active get $actId radius] != true) do={',
+        '          :local actName [/ppp active get $actId name];',
+        '          :if ([:len [/ppp secret find where name=$actName and comment~"VIZBILL-BACKUP:"]] > 0) do={',
+        '            /ppp active remove $actId;',
+        '          }',
+        '        }',
+        '      }',
+        '      :set vizbillRadBackupActive false;',
+        '      :set vizbillRadRecoverCount 0;',
+        '      :log warning "VIZBILL: RADIUS pulih -> Backup Secret Lokal dinonaktifkan, kembali ke RADIUS.";',
+        '    }',
+        '  }',
+        '} else={',
+        '  :set vizbillRadRecoverCount 0;',
+        '  :set vizbillRadFailCount ($vizbillRadFailCount + 1);',
+        '  :if (($vizbillRadBackupActive = false) && ($vizbillRadFailCount >= 3)) do={',
+        '    /ppp secret enable [find where comment~"VIZBILL-BACKUP:AKTIF"];',
+        '    /ppp secret disable [find where comment~"VIZBILL-BACKUP:ISOLIR"];',
+        '    :set vizbillRadBackupActive true;',
+        '    :log warning "VIZBILL: RADIUS gangguan (3x cek gagal) -> Backup Secret Lokal DIAKTIFKAN.";',
+        '  }',
+        '}',
+        '}',
+    ].join('\n');
+
+    return [
+        '# VIZBILL AUTO-FAILOVER WATCHDOG: RADIUS -> BACKUP SECRET LOKAL',
+        '# Interval cek: 30 detik (3x gagal -> aktifkan backup secret; 3x pulih -> kembali ke RADIUS).',
+        '# Aman: pelanggan terisolir (VIZBILL-BACKUP:ISOLIR) tetap terkunci disabled=yes.',
+        ':do {',
+        '  /system scheduler remove [find where name="vizbillradiusbackup"];',
+        '} on-error={};',
+        `/system scheduler add name="vizbillradiusbackup" interval=30s start-time=startup policy=read,write,test comment="Auto Failover RADIUS ke PPPoE Secret Lokal [VIZBILL]" on-event=${quote(watchdogEvent)};`,
+        ':put "VIZBILL: Watchdog Auto-Failover RADIUS -> Backup Secret Lokal berhasil dipasang.";',
+    ].join('\n');
+}
