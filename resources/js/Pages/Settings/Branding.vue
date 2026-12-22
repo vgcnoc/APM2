@@ -284,13 +284,108 @@
                             </div>
 
                             <div>
-                                <label class="block text-xs font-bold text-gray-700 mb-2">Preview Logo Aplikasi Saat Ini</label>
-                                <div class="bg-gray-50/60 rounded-2xl p-6 flex items-center justify-center border-2 border-dashed border-gray-200 relative min-h-[160px] group transition-all hover:bg-gray-50 hover:border-indigo-300">
-                                    <img v-if="appLogoPreview" :src="appLogoPreview" class="max-h-[80px] w-auto object-contain drop-shadow-xs transition-transform group-hover:scale-105" @error="onAppImgError" />
-                                    <div v-else class="text-center text-gray-400">
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <label class="block text-xs font-bold text-gray-700">Preview Logo Aplikasi Saat Ini</label>
+                                    <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/80">
+                                        {{ form.appLogoScale }}% • {{ form.appLogoPosition === 'left' ? 'Kiri' : (form.appLogoPosition === 'right' ? 'Kanan' : 'Tengah') }}
+                                    </span>
+                                </div>
+                                <div
+                                    class="bg-gray-50/60 rounded-2xl p-6 flex items-center border-2 border-dashed border-gray-200 relative min-h-[160px] group transition-all hover:bg-gray-50 hover:border-indigo-300 overflow-hidden"
+                                    :class="form.appLogoPosition === 'left' ? 'justify-start' : (form.appLogoPosition === 'right' ? 'justify-end' : 'justify-center')"
+                                >
+                                    <img
+                                        v-if="appLogoPreview"
+                                        :src="appLogoPreview"
+                                        class="w-auto max-w-full object-contain drop-shadow-xs transition-all duration-200"
+                                        :style="{ height: `${Math.round(52 * form.appLogoScale / 100)}px` }"
+                                        @error="onAppImgError"
+                                    />
+                                    <div v-else class="w-full text-center text-gray-400">
                                         <svg class="w-12 h-12 mx-auto mb-2 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                                         <span class="text-xs font-bold block text-gray-600">Belum ada logo aplikasi</span>
                                         <span class="text-[11px] mt-0.5 block text-gray-400">Sistem menggunakan teks nama aplikasi</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Kontrol Ukuran (Perbesar / Perkecil) & Posisi Logo -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/80">
+                                <div>
+                                    <div class="flex items-center justify-between mb-1.5">
+                                        <label class="text-xs font-bold text-gray-700">Ukuran Logo</label>
+                                        <button
+                                            type="button"
+                                            @click="form.appLogoScale = 100"
+                                            class="text-[10.5px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                                        >
+                                            Reset 100%
+                                        </button>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            @click="adjustLogoScale(-10)"
+                                            :disabled="form.appLogoScale <= 50"
+                                            class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-gray-200 text-xs font-black text-gray-700 disabled:opacity-40 cursor-pointer transition"
+                                            title="Perkecil Logo (-10%)"
+                                        >
+                                            − Perkecil
+                                        </button>
+                                        <input
+                                            type="range"
+                                            min="50"
+                                            max="200"
+                                            step="5"
+                                            v-model.number="form.appLogoScale"
+                                            class="flex-1 accent-indigo-600 cursor-pointer"
+                                            aria-label="Skala ukuran logo"
+                                        />
+                                        <button
+                                            type="button"
+                                            @click="adjustLogoScale(10)"
+                                            :disabled="form.appLogoScale >= 200"
+                                            class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-gray-200 text-xs font-black text-gray-700 disabled:opacity-40 cursor-pointer transition"
+                                            title="Perbesar Logo (+10%)"
+                                        >
+                                            + Perbesar
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-bold text-gray-700 mb-1.5">Posisi Logo</label>
+                                    <div class="grid grid-cols-3 gap-1.5">
+                                        <button
+                                            type="button"
+                                            @click="form.appLogoPosition = 'left'"
+                                            class="py-1.5 px-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center justify-center gap-1"
+                                            :class="form.appLogoPosition === 'left'
+                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                                : 'bg-white text-gray-700 border-gray-200 hover:bg-indigo-50'"
+                                        >
+                                            <span>Kiri</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="form.appLogoPosition = 'center'"
+                                            class="py-1.5 px-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center justify-center gap-1"
+                                            :class="form.appLogoPosition === 'center'
+                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                                : 'bg-white text-gray-700 border-gray-200 hover:bg-indigo-50'"
+                                        >
+                                            <span>Tengah</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="form.appLogoPosition = 'right'"
+                                            class="py-1.5 px-2 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center justify-center gap-1"
+                                            :class="form.appLogoPosition === 'right'
+                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                                : 'bg-white text-gray-700 border-gray-200 hover:bg-indigo-50'"
+                                        >
+                                            <span>Kanan</span>
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -429,6 +524,14 @@ const props = defineProps({
     current_app_favicon: String,
     current_company_logo: String,
     current_app_name: String,
+    app_logo_scale: {
+        type: Number,
+        default: 100,
+    },
+    app_logo_position: {
+        type: String,
+        default: 'center',
+    },
     company_name: String,
     company_address: String,
     company_phone: String,
@@ -529,6 +632,8 @@ const isSubmitting = ref(false);
 
 const form = reactive({
     appName: props.current_app_name || '',
+    appLogoScale: props.app_logo_scale || 100,
+    appLogoPosition: props.app_logo_position || 'center',
     companyName: props.company_name || '',
     companyAddress: props.company_address || '',
     companyPhone: props.company_phone || '',
@@ -545,6 +650,8 @@ watch(() => props.current_app_logo, (val) => { appLogoPreview.value = val; });
 watch(() => props.current_app_favicon, (val) => { appFaviconPreview.value = val; });
 watch(() => props.current_company_logo, (val) => { compLogoPreview.value = val; });
 watch(() => props.current_app_name, (val) => { form.appName = val || ''; });
+watch(() => props.app_logo_scale, (val) => { form.appLogoScale = val || 100; });
+watch(() => props.app_logo_position, (val) => { form.appLogoPosition = val || 'center'; });
 watch(() => props.company_name, (val) => { form.companyName = val || ''; });
 watch(() => props.company_address, (val) => { form.companyAddress = val || ''; });
 watch(() => props.company_phone, (val) => { form.companyPhone = val || ''; });
@@ -580,11 +687,18 @@ const handleCompFileChange = (e) => {
     }
 };
 
+const adjustLogoScale = (delta) => {
+    const next = Math.max(50, Math.min(200, Number(form.appLogoScale || 100) + delta));
+    form.appLogoScale = next;
+};
+
 const submitForm = () => {
     isSubmitting.value = true;
     
     const formData = new FormData();
     formData.append('app_name', form.appName);
+    formData.append('app_logo_scale', String(form.appLogoScale || 100));
+    formData.append('app_logo_position', form.appLogoPosition || 'center');
     formData.append('company_name', form.companyName);
     formData.append('company_address', form.companyAddress);
     formData.append('company_phone', form.companyPhone);

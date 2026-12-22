@@ -302,6 +302,20 @@ class HandleInertiaRequests extends Middleware
                 }
                 return \App\Models\Setting::get('app_logo') ? asset('storage/' . \App\Models\Setting::get('app_logo')) : null;
             },
+            'app_logo_scale' => function () {
+                $c = \App\Support\CompanyDomain::company() ?: \App\Models\Company::resolveActiveCompany();
+                $raw = ($c && !$c->is_holding)
+                    ? $c->getSetting('app_logo_scale', 100)
+                    : \App\Models\Setting::get('app_logo_scale', 100);
+                return max(50, min(200, (int) ($raw ?: 100)));
+            },
+            'app_logo_position' => function () {
+                $c = \App\Support\CompanyDomain::company() ?: \App\Models\Company::resolveActiveCompany();
+                $pos = ($c && !$c->is_holding)
+                    ? $c->getSetting('app_logo_position', 'center')
+                    : \App\Models\Setting::get('app_logo_position', 'center');
+                return in_array($pos, ['left', 'center', 'right'], true) ? $pos : 'center';
+            },
             'app_favicon' => function () {
                 if ($c = \App\Support\CompanyDomain::company()) return $c->favicon_url ? asset('storage/'.$c->favicon_url) : null;
                 return \App\Models\Setting::get('app_favicon') ? asset('storage/'.\App\Models\Setting::get('app_favicon')) : null;

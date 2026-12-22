@@ -140,11 +140,20 @@ class SettingController extends Controller
         $appLogo = Setting::get('app_logo');
         $appFavicon = Setting::get('app_favicon');
         $companyLogo = $isBranch ? ($activeCompany->logo_url ?? null) : Setting::get('company_logo');
+        $logoScaleRaw = $isBranch
+            ? $activeCompany->getSetting('app_logo_scale', 100)
+            : Setting::get('app_logo_scale', 100);
+        $logoPositionRaw = $isBranch
+            ? $activeCompany->getSetting('app_logo_position', 'center')
+            : Setting::get('app_logo_position', 'center');
+
         return Inertia::render('Settings/Branding', [
             'current_app_logo' => $appLogo ? asset('storage/' . $appLogo) : null,
             'current_app_favicon' => $appFavicon ? asset('storage/' . $appFavicon) : null,
             'current_company_logo' => $companyLogo ? asset('storage/' . $companyLogo) : null,
             'current_app_name' => $isBranch ? ($activeCompany->brand_name ?: $activeCompany->name) : Setting::get('app_name', ''),
+            'app_logo_scale' => max(50, min(200, (int) ($logoScaleRaw ?: 100))),
+            'app_logo_position' => in_array($logoPositionRaw, ['left', 'center', 'right'], true) ? $logoPositionRaw : 'center',
             'company_name' => $isBranch ? ($activeCompany->brand_name ?: $activeCompany->name) : Setting::get('company_name', ''),
             'company_address' => $isBranch ? ($activeCompany->address ?? '') : Setting::get('company_address', ''),
             'company_phone' => $isBranch ? ($activeCompany->phone ?? '') : Setting::get('company_phone', ''),
@@ -1069,6 +1078,8 @@ class SettingController extends Controller
             'company_website' => 'nullable|string|max:255',
             'hotspot_dns_name' => 'nullable|string|max:255',
             'app_theme' => ['nullable', 'string', 'in:' . implode(',', self::VALID_THEMES)],
+            'app_logo_scale' => 'nullable|integer|min:50|max:200',
+            'app_logo_position' => 'nullable|string|in:left,center,right',
         ]);
 
         $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
@@ -1107,9 +1118,21 @@ class SettingController extends Controller
                 \Illuminate\Support\Facades\Cache::forget("inertia_company_{$activeCompany->id}");
                 \Illuminate\Support\Facades\Cache::forget('inertia_all_active_companies');
             }
+            if ($request->filled('app_logo_scale')) {
+                $activeCompany->setSetting('app_logo_scale', max(50, min(200, (int) $request->input('app_logo_scale'))));
+            }
+            if ($request->filled('app_logo_position')) {
+                $activeCompany->setSetting('app_logo_position', $request->input('app_logo_position'));
+            }
         } else {
             if ($request->filled('app_theme')) {
                 Setting::set('app_theme', $request->input('app_theme'));
+            }
+            if ($request->filled('app_logo_scale')) {
+                Setting::set('app_logo_scale', max(50, min(200, (int) $request->input('app_logo_scale'))));
+            }
+            if ($request->filled('app_logo_position')) {
+                Setting::set('app_logo_position', $request->input('app_logo_position'));
             }
             if ($request->has('app_name')) Setting::set('app_name', $request->app_name ?? '');
             if ($request->has('company_name')) Setting::set('company_name', $request->company_name ?? '');

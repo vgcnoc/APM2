@@ -1,13 +1,14 @@
 <template>
-    <div class="flex items-center" :class="[justifyClass]">
+    <div class="flex items-center w-full" :class="[justifyClass]">
         <!-- Logo from Settings (mengikuti Logo Perusahaan atau Logo Aplikasi) -->
         <img v-if="logoSrc && !imageError" 
              :src="logoSrc" 
-             class="object-contain w-auto transition-all duration-300" 
+             class="object-contain transition-all duration-300" 
              :class="[
                  sizeClasses,
                  isWhiteLogo ? 'brightness-0 invert drop-shadow-[0_2px_12px_rgba(255,255,255,0.35)]' : ''
              ]"
+             :style="logoScaleStyle"
              :alt="displayName" 
              @error="handleImageError" />
              
@@ -69,11 +70,17 @@ const props = defineProps({
 const { isDarkMode } = useTheme();
 
 const justifyClass = computed(() => {
+    if (props.sidebarCollapsed) return 'justify-center';
     if (props.align === 'center') return 'justify-center';
-    if (props.align === 'start') return 'justify-start';
-    if (props.align === 'end') return 'justify-end';
+    if (props.align === 'start' || props.align === 'left') return 'justify-start';
+    if (props.align === 'end' || props.align === 'right') return 'justify-end';
     if (props.context === 'register') return 'justify-center';
-    return props.context === 'login' ? 'justify-start' : 'justify-center';
+    if (props.context === 'login') return 'justify-start';
+
+    const pos = page.props.app_logo_position || 'center';
+    if (pos === 'left') return 'justify-start';
+    if (pos === 'right') return 'justify-end';
+    return 'justify-center';
 });
 
 const isWhiteLogo = computed(() => {
@@ -109,25 +116,33 @@ watch([() => page.props.app_logo, () => page.props.company_logo, () => page.prop
     imageError.value = false;
 });
 
+const logoScale = computed(() => {
+    const raw = Number(page.props.app_logo_scale ?? 100);
+    if (!Number.isFinite(raw)) return 100;
+    return Math.max(50, Math.min(200, Math.round(raw)));
+});
+
+const logoScaleStyle = computed(() => {
+    if (props.sidebarCollapsed) return undefined;
+    let basePx = 42;
+    if (props.context === 'mobile') basePx = 34;
+    else if (props.context === 'tablet' || props.context === 'navbar') basePx = 38;
+    else if (props.context === 'login' || props.context === 'register') basePx = 54;
+
+    const scaledPx = Math.round((basePx * logoScale.value) / 100);
+    return {
+        height: `${scaledPx}px`,
+        maxWidth: props.context === 'login' || props.context === 'register' ? '100%' : '190px',
+        width: 'auto',
+    };
+});
+
 // Calculate sizes for the uploaded image based on context and state
 const sizeClasses = computed(() => {
     if (props.sidebarCollapsed) {
         return 'h-[32px] sm:h-[40px] max-w-[48px] w-auto px-1'; // Shrink when sidebar collapsed
     }
-    
-    switch (props.context) {
-        case 'mobile':
-            return 'h-[30px] sm:h-[36px] max-w-[140px] w-auto';
-        case 'tablet':
-            return 'h-[34px] sm:h-[40px] max-w-[160px] w-auto';
-        case 'navbar':
-            return 'h-[34px] sm:h-[40px] max-w-[180px] w-auto';
-        case 'login':
-        case 'register':
-            return 'h-[44px] sm:h-[56px] max-w-[260px] w-auto';
-        default:
-            return 'h-[38px] sm:h-[44px] max-w-[180px] w-auto';
-    }
+    return 'w-auto max-w-full';
 });
 
 // Fallback sizes

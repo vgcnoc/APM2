@@ -10,8 +10,8 @@
             ]"
         >
             <!-- Logo & Brand Header -->
-            <div class="workspace-brand flex items-center justify-between px-4 py-3.5 border-b border-slate-200/75 dark:border-slate-800/80 shrink-0">
-                <Link href="/" class="block transition-transform hover:scale-[1.015] focus:outline-none">
+            <div class="workspace-brand flex items-center justify-between gap-2 px-4 py-3.5 border-b border-slate-200/75 dark:border-slate-800/80 shrink-0">
+                <Link href="/" class="block flex-1 min-w-0 transition-transform hover:scale-[1.01] focus:outline-none">
                     <AppLogo :sidebar-collapsed="!sidebarOpen" context="desktop" :white="isDarkMode || isDarkSidebar" />
                 </Link>
                 <!-- Desktop Mini Collapse Toggle inside Header -->
