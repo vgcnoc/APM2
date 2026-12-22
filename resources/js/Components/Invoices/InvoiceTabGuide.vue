@@ -3,7 +3,7 @@
         <!-- ── 1. CONTEXTUAL INLINE BANNER (Ringkasan Cerdas Tab Aktif) ───────────────── -->
         <div 
             v-if="showInlineHelper" 
-            class="mb-5 rounded-2xl border transition-all duration-300 shadow-2xs overflow-hidden"
+            class="mb-5 rounded-2xl border border-l-4 transition-all duration-300 shadow-sm overflow-hidden"
             :class="activeTabMeta.bgLight + ' ' + activeTabMeta.borderClass"
         >
             <div class="p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">

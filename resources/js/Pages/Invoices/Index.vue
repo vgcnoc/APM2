@@ -1,121 +1,127 @@
 <template>
     <AppLayout title="Invoice Pelanggan" subtitle="Kelola tagihan pelanggan dan status pembayarannya">
-        <!-- Summary Cards -->
-        <div v-if="$can('invoices_card_summary')" v-can="'invoices_card_summary'" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
+        <!-- Summary Cards (Tegas & Modern) -->
+        <div v-if="$can('invoices_card_summary')" v-can="'invoices_card_summary'" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4 mb-5">
             <!-- Card 1: Total Belum Lunas -->
-            <div class="bg-white rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-gray-100 shadow-sm flex items-center justify-between">
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-slate-200/90 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center justify-between">
+                <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-slate-700 to-slate-900"></div>
                 <div class="min-w-0">
                     <div class="flex items-center flex-wrap gap-1.5 mb-1">
-                        <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Total Belum Lunas</p>
-                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">{{ activePeriodLabel }}</span>
+                        <p class="text-[11px] font-extrabold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Total Belum Lunas</p>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">{{ activePeriodLabel }}</span>
                     </div>
-                    <h3 class="text-lg sm:text-xl font-black text-gray-900 break-words leading-tight">{{ formatCurrency(stats?.total_unpaid_amount) }}</h3>
+                    <h3 class="text-lg sm:text-xl font-black font-mono tabular-nums text-slate-900 dark:text-white break-words leading-tight">{{ formatCurrency(stats?.total_unpaid_amount) }}</h3>
                 </div>
-                <div class="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-red-500 shrink-0">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <div class="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200/80 dark:border-rose-500/30 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </div>
             </div>
 
             <!-- Card 2: Tagihan Jatuh Tempo -->
-            <div class="bg-white rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-gray-100 shadow-sm flex items-center justify-between">
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-slate-200/90 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center justify-between">
+                <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-rose-500 to-red-600"></div>
                 <div class="min-w-0">
                     <div class="flex items-center flex-wrap gap-1.5 mb-1">
-                        <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Tagihan Jatuh Tempo</p>
-                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-red-50 text-red-600">{{ activePeriodLabel }}</span>
+                        <p class="text-[11px] font-extrabold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Tagihan Jatuh Tempo</p>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30">{{ activePeriodLabel }}</span>
                     </div>
-                    <h3 class="text-lg sm:text-xl font-black text-red-600 break-words leading-tight">{{ formatCurrency(stats?.total_jatuh_tempo_amount) }}</h3>
+                    <h3 class="text-lg sm:text-xl font-black font-mono tabular-nums text-rose-600 dark:text-rose-400 break-words leading-tight">{{ formatCurrency(stats?.total_jatuh_tempo_amount) }}</h3>
                 </div>
-                <div class="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center text-red-600 shrink-0">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <div class="w-11 h-11 rounded-xl bg-rose-100/90 dark:bg-rose-500/20 border border-rose-300/70 dark:border-rose-500/30 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </div>
             </div>
 
             <!-- Card 3: Total Piutang -->
-            <div class="bg-white rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-gray-100 shadow-sm flex items-center justify-between">
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-slate-200/90 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center justify-between">
+                <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-amber-500 to-orange-500"></div>
                 <div class="min-w-0">
                     <div class="flex items-center flex-wrap gap-1.5 mb-1">
-                        <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Total Piutang</p>
-                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700">{{ activePeriodLabel }}</span>
+                        <p class="text-[11px] font-extrabold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Total Piutang</p>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">{{ activePeriodLabel }}</span>
                     </div>
-                    <h3 class="text-lg sm:text-xl font-black text-amber-600 break-words leading-tight">{{ formatCurrency(stats?.total_piutang_amount) }}</h3>
+                    <h3 class="text-lg sm:text-xl font-black font-mono tabular-nums text-amber-600 dark:text-amber-400 break-words leading-tight">{{ formatCurrency(stats?.total_piutang_amount) }}</h3>
                 </div>
-                <div class="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-500 shrink-0">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <div class="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200/80 dark:border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </div>
             </div>
 
             <!-- Card 4: Pendapatan Periode -->
-            <div class="bg-white rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-gray-100 shadow-sm flex items-center justify-between">
+            <div class="relative overflow-hidden bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 min-w-0 gap-3 border border-slate-200/90 dark:border-slate-800 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all flex items-center justify-between">
+                <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-emerald-500 to-teal-600"></div>
                 <div class="min-w-0">
                     <div class="flex items-center flex-wrap gap-1.5 mb-1">
-                        <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Pendapatan</p>
-                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700">{{ hasDateRangeFilter ? 'Filter Tanggal' : activePeriodLabel }}</span>
+                        <p class="text-[11px] font-extrabold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Pendapatan</p>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">{{ hasDateRangeFilter ? 'Filter Tanggal' : activePeriodLabel }}</span>
                     </div>
-                    <h3 class="text-lg sm:text-xl font-black text-emerald-600 break-words leading-tight">{{ formatCurrency(stats?.total_paid_amount) }}</h3>
+                    <h3 class="text-lg sm:text-xl font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400 break-words leading-tight">{{ formatCurrency(stats?.total_paid_amount) }}</h3>
                 </div>
-                <div class="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-500 shrink-0">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <div class="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/80 dark:border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </div>
             </div>
         </div>
 
-        <!-- Tabs Section -->
-        <div class="flex flex-nowrap lg:flex-wrap gap-2 mb-5 border-b border-gray-200 pb-3 overflow-x-auto max-w-full overscroll-x-contain custom-scrollbar">
-            <button v-can="'invoices_tab_all'" @click="filterTab('semua')" :class="['px-4 py-2 text-sm font-semibold rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap', filterTabVal === 'semua' || !filterTabVal ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white']">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                Daftar Tagihan <span class="bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full text-[10px]">{{ stats?.semua ?? 0 }}</span>
-            </button>
-            <button v-can="'invoices_tab_unpaid'" @click="filterTab('belum_lunas')" :class="['px-4 py-2 text-sm font-semibold rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap', filterTabVal === 'belum_lunas' ? 'text-rose-600 border-b-2 border-rose-600' : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white']">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                Belum Lunas (Menunggak) <span class="bg-rose-50 text-rose-600 px-2 py-0.5 rounded-full text-[10px]">{{ stats?.belum_lunas ?? 0 }}</span>
-            </button>
-            <button v-can="'invoices_tab_unpaid'" @click="filterTab('jatuh_tempo')" :class="['px-4 py-2 text-sm font-semibold rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap', filterTabVal === 'jatuh_tempo' ? 'text-red-600 border-b-2 border-red-600' : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white']">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                Tagihan Jatuh Tempo <span class="bg-red-50 text-red-600 px-2 py-0.5 rounded-full text-[10px]">{{ stats?.jatuh_tempo ?? 0 }}</span>
-            </button>
-            <button v-can="'invoices_tab_unpaid'" @click="filterTab('piutang')" :class="['px-4 py-2 text-sm font-semibold rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap', filterTabVal === 'piutang' ? 'text-amber-600 border-b-2 border-amber-600' : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white']">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                Piutang (Bayar Sebagian) <span class="bg-amber-50 text-amber-600 px-2 py-0.5 rounded-full text-[10px]">{{ stats?.piutang ?? 0 }}</span>
-            </button>
-            <button v-can="'invoices_tab_paid'" @click="filterTab('lunas')" :class="['px-4 py-2 text-sm font-semibold rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap', filterTabVal === 'lunas' ? 'text-emerald-600 border-b-2 border-emerald-600' : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white']">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                Lunas <span class="bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded-full text-[10px]">{{ stats?.lunas ?? 0 }}</span>
-            </button>
-            <button v-can="'invoices_tab_all'" @click="filterTab('prorata')" :class="['px-4 py-2 text-sm font-semibold rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap', filterTabVal === 'prorata' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white']">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-                Pelanggan Prorata <span class="bg-blue-50 text-blue-600 px-2 py-0.5 rounded-full text-[10px]">{{ stats?.prorata ?? 0 }}</span>
-            </button>
-            <button v-can="'invoices_change_package'" @click="filterTab('upgrade')" :class="['px-4 py-2 text-sm font-semibold rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap', filterTabVal === 'upgrade' ? 'text-purple-600 border-b-2 border-purple-600' : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white']">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
-                Upgrade / Downgrade <span class="bg-purple-50 text-purple-600 px-2 py-0.5 rounded-full text-[10px]">{{ stats?.upgrade ?? 0 }}</span>
-            </button>
-            <button v-can="'invoices_promise'" @click="filterTab('janji_bayar')" :class="['px-4 py-2 text-sm font-semibold rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap', filterTabVal === 'janji_bayar' ? 'text-yellow-600 border-b-2 border-yellow-600' : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white']">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                Janji Bayar <span class="bg-yellow-50 text-yellow-600 px-2 py-0.5 rounded-full text-[10px]">{{ stats?.janji_bayar ?? 0 }}</span>
-            </button>
-            <button v-can="'invoices_tab_isolated'" @click="filterTab('terisolir')" :class="['px-4 py-2 text-sm font-semibold rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap', filterTabVal === 'terisolir' ? 'text-rose-600 border-b-2 border-rose-600' : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white']">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                Terisolir <span class="bg-rose-50 text-rose-600 px-2 py-0.5 rounded-full text-[10px]">{{ stats?.terisolir ?? 0 }}</span>
-            </button>
-            <button v-can="'invoices_tab_isolated'" @click="filterTab('stop_sementara')" :class="['px-4 py-2 text-sm font-semibold rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap', filterTabVal === 'stop_sementara' ? 'text-amber-600 border-b-2 border-amber-600' : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white']">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                Stop Sementara (Cuti) <span class="bg-amber-50 text-amber-600 px-2 py-0.5 rounded-full text-[10px]">{{ stats?.stop_sementara ?? 0 }}</span>
-            </button>
-            <button v-can="'invoices_tab_isolated'" @click="filterTab('stop_permanen')" :class="['px-4 py-2 text-sm font-semibold rounded-t-lg transition-colors flex items-center gap-2 whitespace-nowrap', filterTabVal === 'stop_permanen' ? 'text-red-800 border-b-2 border-red-800' : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white']">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
-                Stop Permanen <span class="bg-red-50 text-red-800 px-2 py-0.5 rounded-full text-[10px]">{{ stats?.stop_permanen ?? 0 }}</span>
-            </button>
+        <!-- Tabs Section (Tegas Segmented Command Tray) -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-2 shadow-sm mb-5">
+            <div class="flex flex-nowrap lg:flex-wrap gap-1.5 overflow-x-auto max-w-full overscroll-x-contain custom-scrollbar items-center">
+                <button v-can="'invoices_tab_all'" @click="filterTab('semua')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'semua' || !filterTabVal ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    Daftar Tagihan <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'semua' || !filterTabVal ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300']">{{ stats?.semua ?? 0 }}</span>
+                </button>
+                <button v-can="'invoices_tab_unpaid'" @click="filterTab('belum_lunas')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'belum_lunas' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-slate-800']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Belum Lunas (Menunggak) <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'belum_lunas' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700 border border-rose-200/70']">{{ stats?.belum_lunas ?? 0 }}</span>
+                </button>
+                <button v-can="'invoices_tab_unpaid'" @click="filterTab('jatuh_tempo')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'jatuh_tempo' ? 'bg-red-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-red-50 dark:hover:bg-slate-800']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Tagihan Jatuh Tempo <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'jatuh_tempo' ? 'bg-white/20 text-white' : 'bg-red-50 text-red-700 border border-red-200/70']">{{ stats?.jatuh_tempo ?? 0 }}</span>
+                </button>
+                <button v-can="'invoices_tab_unpaid'" @click="filterTab('piutang')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'piutang' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-slate-800']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Piutang (Bayar Sebagian) <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'piutang' ? 'bg-white/20 text-white' : 'bg-amber-50 text-amber-800 border border-amber-200/70']">{{ stats?.piutang ?? 0 }}</span>
+                </button>
+                <button v-can="'invoices_tab_paid'" @click="filterTab('lunas')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'lunas' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-slate-800']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Lunas <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'lunas' ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70']">{{ stats?.lunas ?? 0 }}</span>
+                </button>
+                <button v-can="'invoices_tab_all'" @click="filterTab('prorata')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'prorata' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-800']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                    Pelanggan Prorata <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'prorata' ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700 border border-blue-200/70']">{{ stats?.prorata ?? 0 }}</span>
+                </button>
+                <button v-can="'invoices_change_package'" @click="filterTab('upgrade')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'upgrade' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-purple-50 dark:hover:bg-slate-800']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/></svg>
+                    Upgrade / Downgrade <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'upgrade' ? 'bg-white/20 text-white' : 'bg-purple-50 text-purple-700 border border-purple-200/70']">{{ stats?.upgrade ?? 0 }}</span>
+                </button>
+                <button v-can="'invoices_promise'" @click="filterTab('janji_bayar')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'janji_bayar' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-slate-800']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    Janji Bayar <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'janji_bayar' ? 'bg-white/20 text-white' : 'bg-amber-50 text-amber-800 border border-amber-200/70']">{{ stats?.janji_bayar ?? 0 }}</span>
+                </button>
+                <button v-can="'invoices_tab_isolated'" @click="filterTab('terisolir')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'terisolir' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-slate-800']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                    Terisolir <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'terisolir' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700 border border-rose-200/70']">{{ stats?.terisolir ?? 0 }}</span>
+                </button>
+                <button v-can="'invoices_tab_isolated'" @click="filterTab('stop_sementara')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'stop_sementara' ? 'bg-orange-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-orange-50 dark:hover:bg-slate-800']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Stop Sementara (Cuti) <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'stop_sementara' ? 'bg-white/20 text-white' : 'bg-orange-50 text-orange-700 border border-orange-200/70']">{{ stats?.stop_sementara ?? 0 }}</span>
+                </button>
+                <button v-can="'invoices_tab_isolated'" @click="filterTab('stop_permanen')" :class="['px-3.5 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer', filterTabVal === 'stop_permanen' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800']">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                    Stop Permanen <span :class="['px-2 py-0.5 rounded-full text-[10px] font-mono tabular-nums', filterTabVal === 'stop_permanen' ? 'bg-white/20 text-white' : 'bg-red-50 text-red-800 border border-red-200/70']">{{ stats?.stop_permanen ?? 0 }}</span>
+                </button>
 
-            <!-- Tombol Panduan Detail 11 Tab -->
-            <button 
-                type="button"
-                @click="tabGuideRef?.openModal(filterTabVal || 'semua')" 
-                class="ml-auto px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 shadow-2xs whitespace-nowrap"
-                title="Buka Buku Panduan Detail 11 Tab Invoice"
-            >
-                <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-                <span>Panduan 11 Tab</span>
-            </button>
+                <!-- Tombol Panduan Detail 11 Tab -->
+                <button 
+                    type="button"
+                    @click="tabGuideRef?.openModal(filterTabVal || 'semua')" 
+                    class="ml-auto px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white border border-slate-700 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 shrink-0 shadow-xs whitespace-nowrap cursor-pointer"
+                    title="Buka Buku Panduan Detail 11 Tab Invoice"
+                >
+                    <svg class="w-4 h-4 text-violet-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                    <span>Panduan 11 Tab</span>
+                </button>
+            </div>
         </div>
 
         <!-- Dynamic Smart Tab Guide Component -->

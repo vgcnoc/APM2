@@ -146,24 +146,24 @@
 
     /* ── 11b. ROYAL VIOLET (Terang - Sidebar Ungu Royal & Workspace Lavender) */
     html[data-theme="royal-violet"] {
-        --ws-canvas: #f3ecff;
+        --ws-canvas: #f1e9fe;
         --ws-shell: #ffffff;
         --ws-surface: #ffffff;
         --ws-subtle: #faf7ff;
-        --ws-raised: #ede4ff;
-        --ws-hover: #e2d4ff;
-        --ws-border: #dcd0fc;
-        --ws-heading: #1e0b4b;
-        --ws-text: #352161;
-        --ws-muted: #6b5897;
+        --ws-raised: #ebe1ff;
+        --ws-hover: #dfd0ff;
+        --ws-border: #c9b7f9;
+        --ws-heading: #19083f;
+        --ws-text: #2f1c59;
+        --ws-muted: #5d4a87;
         --ws-accent: #6d28d9;
         --ws-accent-2: #9333ea;
         --ws-accent-soft: #ede9fe;
         --ws-accent-text: #5b21b6;
-        --ws-accent-glow: rgba(109, 40, 217, 0.26);
+        --ws-accent-glow: rgba(109, 40, 217, 0.28);
         --ws-accent-gradient: linear-gradient(135deg, #5b21b6 0%, #7c3aed 55%, #9333ea 100%);
-        --ws-shadow: 0 3px 6px -2px rgb(30 11 75 / 0.06), 0 10px 26px -12px rgb(109 40, 217, 0.16);
-        --ws-focus: 0 0 0 3px rgba(109, 40, 217, 0.20);
+        --ws-shadow: 0 3px 8px -2px rgb(25 8 63 / 0.08), 0 10px 26px -12px rgba(109, 40, 217, 0.18);
+        --ws-focus: 0 0 0 3px rgba(109, 40, 217, 0.22);
         --ws-welcome-bg: linear-gradient(115deg, #3b0f75 0%, #6d28d9 55%, #9333ea 100%);
     }
 

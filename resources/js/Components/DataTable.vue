@@ -1,7 +1,7 @@
 <template>
     <div class="glass-card w-full min-w-0 overflow-hidden">
         <!-- Table Header: Search & Filters -->
-        <div class="p-3.5 sm:p-4 border-b border-gray-200 space-y-3.5">
+        <div class="p-4 sm:p-4.5 border-b-2 border-slate-200/90 dark:border-slate-800 space-y-3.5 bg-white dark:bg-slate-900">
             <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
                 <!-- Search -->
                 <div :class="['relative min-w-0 flex-1', $slots.actions ? 'max-w-full lg:max-w-md xl:max-w-lg' : 'w-full sm:max-w-md lg:max-w-xl']">
@@ -51,7 +51,7 @@
             </div>
 
             <!-- Filters Slot -->
-            <div v-if="$slots.filters" class="p-3 sm:px-4 sm:py-3 bg-slate-50/70 border border-slate-100 rounded-xl flex flex-wrap items-center gap-2.5 sm:gap-3 w-full min-w-0 shadow-sm">
+            <div v-if="$slots.filters" class="p-3 sm:px-4 sm:py-3 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 rounded-xl flex flex-wrap items-center gap-2.5 sm:gap-3 w-full min-w-0 shadow-2xs">
                 <slot name="filters" />
             </div>
         </div>

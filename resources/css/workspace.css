@@ -384,11 +384,11 @@
 
     /* Tab Buttons & Table Headers */
     .workspace-ui :is(.data-table, table) thead th {
-        color: #1e293b !important;
-        font-weight: 700;
+        color: var(--ws-heading) !important;
+        font-weight: 800;
     }
     html.dark .workspace-ui :is(.data-table, table) thead th {
-        color: #e2e8f0 !important;
+        color: #f1f5f9 !important;
     }
 
     .workspace-ui nav[class*="flex"] button:not([class*="border-b-2"]):not([class*="bg-"]):not([class*="text-white"]),
@@ -433,15 +433,16 @@
 
     /* Common forms: inherited padding and custom icons remain intact. */
     .workspace-ui :is(.form-input, .form-select, input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="search"], input[type="tel"], input[type="url"], input[type="date"], input[type="time"], input[type="datetime-local"], select, textarea) {
-        min-height: 42px;
+        min-height: 40px;
         background-color: var(--ws-surface) !important;
         color: var(--ws-heading) !important;
-        border: 1px solid var(--ws-border) !important;
-        border-radius: 9px;
+        border: 1.5px solid var(--ws-border) !important;
+        border-radius: 10px;
         font-size: 13px;
+        font-weight: 600;
         line-height: 1.5;
-        box-shadow: 0 1px 2px rgb(20 36 59 / .025);
-        transition: border-color .1s ease;
+        box-shadow: 0 1px 2px rgb(20 36 59 / .04);
+        transition: border-color .15s ease, box-shadow .15s ease;
     }
     .workspace-ui :is(input, select, textarea)::placeholder { color: var(--ws-muted) !important; opacity: .8; }
     .workspace-ui :is(input, select, textarea):focus {
@@ -490,27 +491,31 @@
     .workspace-ui input[type="checkbox"], .workspace-ui input[type="radio"] { accent-color: var(--ws-accent); }
     .workspace-ui :is(a, button):focus-visible { outline: 2px solid var(--ws-accent); outline-offset: 3px; }
 
-    .workspace-ui .btn { min-height: 40px; border-radius: 9px; font-size: 12px; font-weight: 600; gap: 8px; box-shadow: none; }
-    .workspace-ui .btn-primary { background: var(--ws-accent) !important; color: #fff !important; border: 1px solid var(--ws-accent); box-shadow: 0 2px 6px var(--ws-accent-glow, rgba(37, 99, 235, 0.22)); }
-    .workspace-ui .btn-primary:hover { filter: brightness(0.92); }
-    .workspace-ui :is(.btn-secondary, .btn-outline) { background: var(--ws-surface); color: var(--ws-text); border: 1px solid var(--ws-border); }
-    .workspace-ui :is(.btn-secondary, .btn-outline, .btn-ghost):hover { background: var(--ws-raised); color: var(--ws-heading); }
+    .workspace-ui .btn { min-height: 38px; border-radius: 10px; font-size: 12.5px; font-weight: 700; gap: 8px; box-shadow: none; }
+    .workspace-ui .btn-primary { background: var(--ws-accent) !important; color: #fff !important; border: 1.5px solid var(--ws-accent); box-shadow: 0 3px 10px -2px var(--ws-accent-glow, rgba(37, 99, 235, 0.28)); }
+    .workspace-ui .btn-primary:hover { filter: brightness(0.94); transform: translateY(-0.5px); }
+    .workspace-ui :is(.btn-secondary, .btn-outline) { background: var(--ws-surface); color: var(--ws-heading); border: 1.5px solid var(--ws-border); font-weight: 700; }
+    .workspace-ui :is(.btn-secondary, .btn-outline, .btn-ghost):hover { background: var(--ws-raised); color: var(--ws-heading); border-color: var(--ws-accent); }
     .workspace-ui :is(button, .btn):disabled { opacity: .5; cursor: not-allowed; }
 
     /* Tables retain status colors, row actions, sticky columns and horizontal scrolling. */
-    .workspace-ui .data-table { font-size: 12px; }
-    .workspace-ui :is(.data-table thead, table thead) { background: var(--ws-subtle) !important; }
-    .workspace-ui :is(.data-table, table) thead th {
-        padding-top: 14px;
-        padding-bottom: 14px;
-        color: var(--ws-muted) !important;
-        border-color: var(--ws-border);
-        font-size: 10px;
-        font-weight: 650;
-        letter-spacing: .055em;
-        line-height: 1.5;
+    .workspace-ui .data-table { font-size: 12.5px; }
+    .workspace-ui :is(.data-table thead, table thead) {
+        background: var(--ws-raised) !important;
+        border-top: 1px solid var(--ws-border);
+        border-bottom: 2px solid var(--ws-border) !important;
     }
-    .workspace-ui .data-table tbody td { padding-top: 16px; padding-bottom: 16px; color: var(--ws-text); }
+    .workspace-ui :is(.data-table, table) thead th {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        color: var(--ws-heading) !important;
+        border-color: var(--ws-border);
+        font-size: 10.5px;
+        font-weight: 800;
+        letter-spacing: .055em;
+        line-height: 1.45;
+    }
+    .workspace-ui .data-table tbody td { padding-top: 14px; padding-bottom: 14px; color: var(--ws-text); font-weight: 500; }
     .workspace-ui table tbody tr { border-color: var(--ws-border); }
     .workspace-ui table tbody tr:hover { background-color: var(--ws-subtle); }
     .workspace-ui table :is(.font-mono, [class*="text-right"]) { font-variant-numeric: tabular-nums; }
