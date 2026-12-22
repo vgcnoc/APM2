@@ -35,17 +35,24 @@ class GenerateInvoices extends Command
         $billingTimezone = config('billing.timezone', 'Asia/Jakarta');
         $today = now()->setTimezone($billingTimezone);
         $todayDateString = $today->toDateString();
-
-        $globalCycle = Setting::get('billing_cycle', 'anniversary');
-        $globalBillingType = Setting::get('billing_type', 'prabayar');
-        $globalTaxPpn = (float) Setting::get('tax_ppn', '0');
-        $calendarIssueDay = max(1, (int) Setting::get('invoice_issue_date', '1'));
         $force = (bool) $this->option('force');
 
         $isolationSchedule = app(BillingIsolationSchedule::class);
-        $isolationSettings = $isolationSchedule->settings();
-        $dueDateTime = $isolationSchedule->forIssueDate($today, $isolationSettings)
-            ->setTimezone($billingTimezone);
+        $companyConfigCache = [];
+        $getCompanyBilling = function (?int $companyId) use (&$companyConfigCache, $isolationSchedule, $today, $billingTimezone): array {
+            $cid = ($companyId && $companyId > 0) ? $companyId : 1;
+            if (!isset($companyConfigCache[$cid])) {
+                $isoSettings = $isolationSchedule->settings($cid);
+                $companyConfigCache[$cid] = [
+                    'cycle' => Setting::forCompany($cid, 'billing_cycle', 'anniversary'),
+                    'billing_type' => Setting::forCompany($cid, 'billing_type', 'prabayar'),
+                    'tax_ppn' => (float) Setting::forCompany($cid, 'tax_ppn', '0'),
+                    'issue_day' => max(1, (int) Setting::forCompany($cid, 'invoice_issue_date', '1')),
+                    'due_date_time' => $isolationSchedule->forIssueDate($today, $isoSettings)->setTimezone($billingTimezone),
+                ];
+            }
+            return $companyConfigCache[$cid];
+        };
 
         $customers = Customer::excludeTerminatedAndPencabutan()
             ->whereIn('status', ['active', 'suspended'])
@@ -58,7 +65,14 @@ class GenerateInvoices extends Command
         $count = 0;
 
         foreach ($customers as $customer) {
-            // Evaluasi siklus penagihan pelanggan: custom per pelanggan atau ikut default sistem
+            $companyCfg = $getCompanyBilling($customer->company_id ?: null);
+            $globalCycle = $companyCfg['cycle'];
+            $globalBillingType = $companyCfg['billing_type'];
+            $globalTaxPpn = $companyCfg['tax_ppn'];
+            $calendarIssueDay = $companyCfg['issue_day'];
+            $dueDateTime = $companyCfg['due_date_time'];
+
+            // Evaluasi siklus penagihan pelanggan: custom per pelanggan atau ikut default perusahaan
             $customerCycle = $customer->billing_cycle ?: 'default';
             $effectiveCycle = ($customerCycle === 'default') ? $globalCycle : $customerCycle;
 
@@ -227,7 +241,9 @@ class GenerateInvoices extends Command
             $count++;
         }
 
-        $summary = "Generated {$count} invoices for period {$today->format('M Y')} (Default Cycle: {$globalCycle}, Issue Date: {$calendarIssueDay}).";
+        $defaultCycle = Setting::forCompany(null, 'billing_cycle', 'anniversary');
+        $defaultIssueDay = max(1, (int) Setting::forCompany(null, 'invoice_issue_date', '1'));
+        $summary = "Generated {$count} invoices for period {$today->format('M Y')} (Default Cycle: {$defaultCycle}, Issue Date: {$defaultIssueDay}).";
         $this->info($summary);
 
         if ($count > 0) {

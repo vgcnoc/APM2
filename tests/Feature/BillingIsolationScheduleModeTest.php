@@ -47,6 +47,15 @@ class BillingIsolationScheduleModeTest extends TestCase
             $t->timestamps();
         });
 
+        Schema::create('company_settings', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->index();
+            $t->string('key')->index();
+            $t->longText('value')->nullable();
+            $t->timestamps();
+            $t->unique(['company_id', 'key']);
+        });
+
         Schema::create('roles', function (Blueprint $t) {
             $t->id();
             $t->string('name');
@@ -104,6 +113,7 @@ class BillingIsolationScheduleModeTest extends TestCase
             $t->string('status')->default('unpaid');
             $t->boolean('is_reseller_balance')->default(false);
             $t->date('issued_date')->nullable();
+            $t->date('due_date')->nullable();
             $t->dateTime('isolation_at')->nullable();
             $t->decimal('amount', 15, 2)->default(150000);
             $t->decimal('total_amount', 15, 2)->default(150000);
@@ -176,6 +186,7 @@ class BillingIsolationScheduleModeTest extends TestCase
             'status' => 'unpaid',
             'is_reseller_balance' => false,
             'issued_date' => '2026-12-22',
+            'due_date' => '2027-01-12',
             'isolation_at' => '2027-01-12 23:59:00',
             'amount' => 150000,
             'total_amount' => 150000,
@@ -211,5 +222,59 @@ class BillingIsolationScheduleModeTest extends TestCase
 
         $invoice->refresh();
         $this->assertSame('2026-12-27 18:30:00', $invoice->isolation_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-27', $invoice->due_date->format('Y-m-d'));
+    }
+
+    public function test_refresh_outstanding_uses_each_company_isolation_mode_independently(): void
+    {
+        DB::table('companies')->insert([
+            'id' => 2,
+            'name' => 'Mitra Net',
+            'is_holding' => false,
+            'is_active' => true,
+        ]);
+
+        // Holding uses fixed_date day 12
+        Setting::set('isolate_mode', 'fixed_date');
+        Setting::set('isolate_day', '12');
+        Setting::set('isolate_time', '23:59');
+
+        // Mitra overrides to due_days H+3 at 10:00
+        DB::table('company_settings')->insert([
+            ['company_id' => 2, 'key' => 'isolate_mode', 'value' => 'due_days'],
+            ['company_id' => 2, 'key' => 'isolate_days', 'value' => '3'],
+            ['company_id' => 2, 'key' => 'isolate_time', 'value' => '10:00'],
+        ]);
+
+        $invHolding = Invoice::create([
+            'company_id' => 1,
+            'customer_id' => 1,
+            'invoice_number' => 'INV-H-01',
+            'status' => 'unpaid',
+            'is_reseller_balance' => false,
+            'issued_date' => '2026-12-22',
+            'amount' => 150000,
+            'total_amount' => 150000,
+        ]);
+
+        $invMitra = Invoice::create([
+            'company_id' => 2,
+            'customer_id' => 2,
+            'invoice_number' => 'INV-M-01',
+            'status' => 'unpaid',
+            'is_reseller_balance' => false,
+            'issued_date' => '2026-12-22',
+            'amount' => 150000,
+            'total_amount' => 150000,
+        ]);
+
+        app(BillingIsolationSchedule::class)->refreshOutstanding();
+
+        $invHolding->refresh();
+        $invMitra->refresh();
+
+        $this->assertSame('2027-01-12 23:59:00', $invHolding->isolation_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-25 10:00:00', $invMitra->isolation_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-25', $invMitra->due_date->format('Y-m-d'));
     }
 }

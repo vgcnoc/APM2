@@ -25,7 +25,7 @@ class BillingIsolationService
     public function hasDueBalance(Customer $customer, bool $respectOverrides = true): bool
     {
         if (in_array($customer->service_status, ['gratis', 'free_home'], true)) return false;
-        $settings = $this->schedule->settings();
+        $settings = $this->schedule->settings($customer->company_id ?: null);
         $now = now();
         $manualActiveAt = $respectOverrides && $this->hasManualActiveColumn() && $customer->billing_manual_active_at
             ? \Carbon\CarbonImmutable::parse($customer->billing_manual_active_at)
@@ -74,7 +74,7 @@ class BillingIsolationService
         if (!$this->hasManualActiveColumn() || !$customer->billing_manual_active_at) {
             return false;
         }
-        $settings = $this->schedule->settings();
+        $settings = $this->schedule->settings($customer->company_id ?: null);
         $manualActiveAt = \Carbon\CarbonImmutable::parse($customer->billing_manual_active_at);
         $invoices = Invoice::withoutGlobalScopes()
             ->where('customer_id', $customer->id)
@@ -104,7 +104,7 @@ class BillingIsolationService
     private function resolveManualActiveUntil(Customer $customer): \Carbon\CarbonImmutable
     {
         $now = \Carbon\CarbonImmutable::now();
-        $settings = $this->schedule->settings();
+        $settings = $this->schedule->settings($customer->company_id ?: null);
         $until = $now;
 
         $openInvoices = Invoice::withoutGlobalScopes()

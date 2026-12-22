@@ -3140,7 +3140,9 @@ class CustomerController extends Controller
             'billingSettings' => fn () => [
                 'billing_cycle' => \App\Models\Setting::forActiveCompany('billing_cycle', 'anniversary'),
                 'billing_type' => \App\Models\Setting::forActiveCompany('billing_type', 'prabayar'),
+                'prorata_first_month' => \App\Models\Setting::forActiveCompany('prorata_first_month', '1') === '1',
                 'invoice_issue_date' => \App\Models\Setting::forActiveCompany('invoice_issue_date', '1'),
+                'isolate_mode' => app(\App\Services\BillingIsolationSchedule::class)->settings()['isolate_mode'],
                 'isolate_days' => \App\Models\Setting::forActiveCompany('isolate_days', '3'),
                 'isolate_day' => \App\Models\Setting::forActiveCompany('isolate_day'),
                 'isolate_time' => \App\Models\Setting::forActiveCompany('isolate_time', '00:00'),
@@ -6630,7 +6632,8 @@ class CustomerController extends Controller
                     }
                 }
                 
-                $dueDateTime = app(\App\Services\BillingIsolationSchedule::class)->forIssueDate($invoiceIssuedDate)
+                $isolationSvc = app(\App\Services\BillingIsolationSchedule::class);
+                $dueDateTime = $isolationSvc->forIssueDate($invoiceIssuedDate, $isolationSvc->settings($customer->company_id ?: null))
                     ->setTimezone(config('billing.timezone', 'Asia/Jakarta'));
 
                 // RESELLER VOUCHER MURNI TIDAK BOLEH ADA INVOICE PELANGGAN (BEGITUPUN STATUS GRATIS, FREE HOME, ATAU NOMINAL <= 0)

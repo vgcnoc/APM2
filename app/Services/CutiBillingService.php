@@ -249,7 +249,8 @@ class CutiBillingService
         ])->saveQuietly();
 
         // Beri jadwal isolir baru untuk tagihan belum lunas yang tanggal isolirnya lewat saat cuti
-        $graceIsolationAt = $this->schedule->forIssueDate($localToday->addDays(3));
+        $companyIsolationSettings = $this->schedule->settings($customer->company_id ?: null);
+        $graceIsolationAt = $this->schedule->forIssueDate($localToday->addDays(3), $companyIsolationSettings);
         $graceDueDate = $graceIsolationAt->setTimezone($tz)->toDateString();
         $nowUtc = now();
         $deferredCount = 0;
@@ -423,7 +424,7 @@ class CutiBillingService
         $daysUsed = $summary['days_used'];
         $daysInMonth = $summary['days_in_month'];
 
-        $deferredIsolation = $this->schedule->forIssueDate($end->addDays(4));
+        $deferredIsolation = $this->schedule->forIssueDate($end->addDays(4), $this->schedule->settings($customer->company_id ?: null));
         $deferredDue = $deferredIsolation->setTimezone($this->timezone())->toDateString();
 
         if ($daysUsed <= 0) {
