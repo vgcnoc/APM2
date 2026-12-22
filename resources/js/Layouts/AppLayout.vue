@@ -1736,7 +1736,7 @@ const filteredMenuItems = computed(() => {
                     }
                 } else {
                     if (item.href === '/settings/companies' && !isHoldingSuperAdmin()) return;
-                    if (item.href === '/mitra-monitoring' && !isActualHoldingSuperAdmin()) return;
+                    if (item.href === '/mitra-monitoring' && !(isHoldingSuperAdmin() && isActualHoldingSuperAdmin())) return;
                     const hasPerm = !item.permission
                         || hasPermission(item.permission)
                         || (item.affiliateEligible && Boolean(page.props?.auth?.user?.is_affiliate));

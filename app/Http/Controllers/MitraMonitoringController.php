@@ -75,6 +75,11 @@ class MitraMonitoringController extends Controller
             abort(403, 'Menu Monitor Koneksi Mitra hanya tersedia untuk Holding Pusat.');
         }
 
+        $activeCompany = Company::resolveActiveCompany();
+        if ($activeCompany && !$activeCompany->is_holding) {
+            abort(403, 'Menu Monitor Koneksi Mitra tidak tersedia di workspace Mitra.');
+        }
+
         $role = strtolower((string) ($user->role ?? ''));
         $isPrivileged = (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin())
             || in_array($role, ['admin', 'super admin', 'superadmin', 'super-admin', 'noc'], true)

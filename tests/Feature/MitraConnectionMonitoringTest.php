@@ -343,6 +343,19 @@ class MitraConnectionMonitoringTest extends TestCase
             ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
             ->getJson('/mitra-monitoring/api')
             ->assertStatus(403);
+
+        // Even Holding Super Admin switched inside a Mitra workspace must not access it
+        $this->actingAs($this->holdingAdmin)
+            ->withSession(['active_company_id' => $this->mitraHealthy->id])
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->get('/mitra-monitoring')
+            ->assertStatus(403);
+
+        $this->actingAs($this->holdingAdmin)
+            ->withSession(['active_company_id' => $this->mitraHealthy->id])
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->getJson('/mitra-monitoring/api')
+            ->assertStatus(403);
     }
 
     public function test_holding_super_admin_receives_multi_mitra_telemetry_and_history(): void
