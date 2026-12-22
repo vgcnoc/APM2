@@ -522,14 +522,21 @@
                                     <td class="px-4 py-3 text-right align-top whitespace-nowrap print:hidden">
                                         <div class="inline-flex items-center gap-1 flex-wrap justify-end">
                                             <button
-                                                v-if="canSettleConsignment && Number(row.consignment_all_unsettled_amount || 0) > 0"
+                                                v-if="canSettleConsignment && Number(row.consignment_effective_remaining ?? row.consignment_all_unsettled_amount ?? 0) > 0"
                                                 type="button"
                                                 @click="openSettleModal(row)"
                                                 class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition cursor-pointer"
-                                                :title="`Terima setoran konsinyasi Rp ${formatRupiah(row.consignment_all_unsettled_amount)}`"
+                                                :title="`Terima setoran konsinyasi Rp ${formatRupiah(row.consignment_effective_remaining ?? row.consignment_all_unsettled_amount)}`"
                                             >
                                                 💰 Terima Setoran
                                             </button>
+                                            <a
+                                                v-else-if="Number(row.consignment_pending_amount || 0) > 0"
+                                                href="/reseller-settlements?tab=pending&type=consignment"
+                                                class="px-2 py-1.5 rounded-lg text-[10px] font-extrabold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                                            >
+                                                ⏳ Pending Rp {{ formatRupiah(row.consignment_pending_amount) }}
+                                            </a>
                                             <button
                                                 v-if="row.profile_breakdown.length > 0"
                                                 type="button"
@@ -848,8 +855,11 @@
                                 </div>
                             </div>
                             <div class="pt-2 border-t border-indigo-200/80 dark:border-slate-600 flex items-center justify-between">
-                                <span class="text-xs font-black text-gray-900 dark:text-white uppercase">Sisa Wajib Setor</span>
+                                <span class="text-xs font-black text-gray-900 dark:text-white uppercase">Sisa Bisa Diterima</span>
                                 <span class="text-lg font-black text-indigo-700 dark:text-indigo-300 tabular-nums">Rp {{ formatRupiah(selectedSettleSummary.amount) }}</span>
+                            </div>
+                            <div v-if="settleModal.pendingAmount > 0" class="rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                                ⏳ Ada setoran <strong>Rp {{ formatRupiah(settleModal.pendingAmount) }}</strong> sedang menunggu validasi di menu Pelunasan Reseller.
                             </div>
                         </div>
 
@@ -1000,20 +1010,54 @@
                                         <span class="font-bold text-gray-800 dark:text-slate-200">{{ formatDateTime(st.settled_at) }}</span>
                                         <span class="mx-1 text-gray-400">&bull;</span>
                                         <span class="uppercase font-semibold text-gray-600 dark:text-slate-300">{{ st.payment_channel === 'transfer' ? 'Transfer' : 'Tunai' }}</span>
-                                        <span v-if="st.is_partial" class="ml-1 px-1 py-0.2 rounded text-[9px] font-bold bg-sky-100 text-sky-700">Sebagian</span>
-                                        <span v-else class="ml-1 px-1 py-0.2 rounded text-[9px] font-bold bg-emerald-100 text-emerald-700">Lunas</span>
+                                        <span v-if="st.status === 'pending'" class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-800">⏳ Pending</span>
+                                        <span v-else-if="st.is_partial" class="ml-1 px-1 py-0.2 rounded text-[9px] font-bold bg-sky-100 text-sky-700">✓ Sebagian</span>
+                                        <span v-else class="ml-1 px-1 py-0.2 rounded text-[9px] font-bold bg-emerald-100 text-emerald-700">✓ Lunas</span>
                                         <span class="ml-1 text-[10px] text-gray-400">✍️ {{ st.settler_name }}</span>
                                     </div>
-                                    <span class="font-black tabular-nums text-emerald-700 dark:text-emerald-400 shrink-0">Rp {{ formatRupiah(st.amount) }}</span>
+                                    <span class="font-black tabular-nums shrink-0" :class="st.status === 'pending' ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'">Rp {{ formatRupiah(st.amount) }}</span>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-300">
-                            ✓ Uang setoran <strong>Rp {{ formatRupiah(effectiveSettlePayAmount) }}</strong>
-                            <span v-if="settleRemainingAfter > 0"> (Bayar Sebagian • Sisa <strong>Rp {{ formatRupiah(settleRemainingAfter) }}</strong>)</span>
-                            <span v-else> (Lunas)</span>
-                            akan otomatis masuk ke <strong>Buku Kas Umum ISP</strong> (dengan kwitansi BKM-VCS) tanpa dobel hitung.
+                        <!-- Pembayaran Langsung di Kantor (Khusus Admin / Keuangan) -->
+                        <div v-if="canDirectPayConsignment" class="flex items-start bg-indigo-50/80 dark:bg-slate-800/80 p-3 rounded-2xl border border-indigo-100 dark:border-slate-700">
+                            <div class="flex items-center h-5">
+                                <input
+                                    id="direct-consignment-report"
+                                    v-model="settleModal.isDirectPayment"
+                                    type="checkbox"
+                                    class="focus:ring-indigo-500 h-4 w-4 text-indigo-600 border-gray-300 rounded cursor-pointer"
+                                />
+                            </div>
+                            <div class="ml-3 text-xs">
+                                <label for="direct-consignment-report" class="font-bold text-indigo-900 dark:text-indigo-300 cursor-pointer">
+                                    Pembayaran Langsung di Kantor
+                                </label>
+                                <p class="text-indigo-700 dark:text-slate-400 text-[11px] mt-0.5">
+                                    Mencentang ini akan langsung memvalidasi setoran &amp; memasukkannya ke Buku Kas Umum (bypass verifikasi). Jika tidak dicentang, setoran masuk antrean Menunggu Validasi di Pelunasan Reseller.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div
+                            class="rounded-xl border px-3 py-2 text-[11px]"
+                            :class="settleModal.isDirectPayment
+                                ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'"
+                        >
+                            <template v-if="settleModal.isDirectPayment">
+                                ✓ Uang setoran <strong>Rp {{ formatRupiah(effectiveSettlePayAmount) }}</strong>
+                                <span v-if="settleRemainingAfter > 0"> (Bayar Sebagian • Sisa <strong>Rp {{ formatRupiah(settleRemainingAfter) }}</strong>)</span>
+                                <span v-else> (Lunas)</span>
+                                langsung divalidasi &amp; masuk ke <strong>Buku Kas Umum ISP</strong> (BKM-VCS) tanpa dobel hitung.
+                            </template>
+                            <template v-else>
+                                ⏳ Setoran <strong>Rp {{ formatRupiah(effectiveSettlePayAmount) }}</strong>
+                                <span v-if="settleRemainingAfter > 0"> (Bayar Sebagian • Sisa <strong>Rp {{ formatRupiah(settleRemainingAfter) }}</strong>)</span>
+                                <span v-else> (Lunas)</span>
+                                akan dicatat sebagai <strong>Menunggu Validasi</strong> di menu <strong>Pelunasan Reseller</strong> sebelum masuk Buku Kas Umum.
+                            </template>
                         </div>
 
                         <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100 dark:border-slate-800">
@@ -1022,15 +1066,19 @@
                             </button>
                             <button
                                 type="submit"
-                                :disabled="settleModal.processing || selectedSettleSummary.qty <= 0 || !!settleAmountError"
+                                :disabled="settleModal.processing || selectedSettleSummary.amount <= 0 || !!settleAmountError"
                                 class="px-4 py-2 rounded-xl text-xs font-extrabold text-white shadow-xs transition cursor-pointer disabled:opacity-50"
-                                :class="settleRemainingAfter > 0 ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700'"
+                                :class="settleModal.isDirectPayment
+                                    ? (settleRemainingAfter > 0 ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700')
+                                    : 'bg-indigo-600 hover:bg-indigo-700'"
                             >
                                 {{ settleModal.processing
                                     ? 'Memproses...'
-                                    : (settleRemainingAfter > 0
-                                        ? `💳 Konfirmasi Bayar Sebagian (Rp ${formatRupiah(effectiveSettlePayAmount)})`
-                                        : '✓ Konfirmasi Terima Setoran Lunas') }}
+                                    : (settleModal.isDirectPayment
+                                        ? (settleRemainingAfter > 0
+                                            ? `✓ Validasi Langsung Sebagian (Rp ${formatRupiah(effectiveSettlePayAmount)})`
+                                            : '✓ Validasi Langsung Lunas')
+                                        : `⏳ Catat Setoran (Rp ${formatRupiah(effectiveSettlePayAmount)})`) }}
                             </button>
                         </div>
                     </form>
@@ -1055,6 +1103,7 @@ const props = defineProps({
     resellerOptions: Array,
     canExport: Boolean,
     canSettleConsignment: Boolean,
+    canDirectPayConsignment: Boolean,
     filters: Object,
 });
 
@@ -1300,20 +1349,28 @@ const settleModal = reactive({
     totalAmount: 0,
     breakdown: [],
     recentSettlements: [],
+    pendingAmount: 0,
     profileId: '',
     paymentMode: 'full',
     amount: 0,
     paymentChannel: 'cash',
     settledDate: todayIso(),
     notes: '',
+    isDirectPayment: false,
 });
 
 const selectedSettleSummary = computed(() => {
+    const pending = Number(settleModal.pendingAmount || 0);
     if (!settleModal.profileId) {
-        return { qty: settleModal.totalQty, amount: settleModal.totalAmount };
+        return {
+            qty: settleModal.totalQty,
+            amount: Math.max(0, Number(settleModal.totalAmount || 0) - pending),
+        };
     }
     const found = (settleModal.breakdown || []).find((b) => String(b.profile_id) === String(settleModal.profileId));
-    return found ? { qty: found.qty, amount: found.amount } : { qty: 0, amount: 0 };
+    if (!found) return { qty: 0, amount: 0 };
+    const effectiveAll = Math.max(0, Number(settleModal.totalAmount || 0) - pending);
+    return { qty: found.qty, amount: Math.min(Number(found.amount || 0), effectiveAll) };
 });
 
 const effectiveSettlePayAmount = computed(() => {
@@ -1369,18 +1426,23 @@ const onSettleScopeChange = () => {
 };
 
 const openSettleModal = (row) => {
+    const totalAmt = Number(row.consignment_all_unsettled_amount || 0);
+    const pendingAmt = Number(row.consignment_pending_amount || 0);
+    const effectiveAmt = Math.max(0, totalAmt - pendingAmt);
     settleModal.resellerId = row.id;
     settleModal.resellerName = row.name;
     settleModal.totalQty = Number(row.consignment_all_unsettled_qty || 0);
-    settleModal.totalAmount = Number(row.consignment_all_unsettled_amount || 0);
+    settleModal.totalAmount = totalAmt;
+    settleModal.pendingAmount = pendingAmt;
     settleModal.breakdown = Array.isArray(row.consignment_unsettled_breakdown) ? row.consignment_unsettled_breakdown : [];
     settleModal.recentSettlements = Array.isArray(row.consignment_recent_settlements) ? row.consignment_recent_settlements : [];
     settleModal.profileId = '';
     settleModal.paymentMode = 'full';
-    settleModal.amount = Number(row.consignment_all_unsettled_amount || 0);
+    settleModal.amount = effectiveAmt;
     settleModal.paymentChannel = 'cash';
     settleModal.settledDate = todayIso();
     settleModal.notes = '';
+    settleModal.isDirectPayment = false;
     settleModal.processing = false;
     settleModal.open = true;
 };
@@ -1391,7 +1453,7 @@ const closeSettleModal = () => {
 };
 
 const submitSettleConsignment = () => {
-    if (!settleModal.resellerId || settleModal.processing || selectedSettleSummary.value.qty <= 0 || settleAmountError.value) return;
+    if (!settleModal.resellerId || settleModal.processing || selectedSettleSummary.value.amount <= 0 || settleAmountError.value) return;
     settleModal.processing = true;
     router.post(
         `/reseller-voucher-sales/${settleModal.resellerId}/settle-consignment`,
@@ -1402,6 +1464,7 @@ const submitSettleConsignment = () => {
             settled_date: settleModal.settledDate,
             profile_id: settleModal.profileId || null,
             notes: settleModal.notes || null,
+            is_direct_payment: !!settleModal.isDirectPayment,
         },
         {
             preserveScroll: true,

@@ -218,7 +218,7 @@ class ResellerBillingController extends Controller
             ->groupBy('reseller_id');
 
         $settlementsByReseller = Schema::hasTable('consignment_settlements')
-            ? ConsignmentSettlement::with(['settler:id,name', 'profile:id,name'])
+            ? ConsignmentSettlement::with(['settler:id,name', 'verifier:id,name', 'profile:id,name'])
                 ->whereIn('reseller_id', $resellerIds)
                 ->orderByDesc('settled_at')
                 ->orderByDesc('id')
@@ -259,6 +259,10 @@ class ResellerBillingController extends Controller
             $consUnsettledList = $consSoldList->filter(fn ($v) => $calcRem($v) > 0.009);
             $consUnsettledQty = $consUnsettledList->count();
             $consUnsettledAmount = (float) round($consUnsettledList->sum($calcRem), 2);
+            $consPendingList = $consSettlementList->filter(fn (ConsignmentSettlement $st) => ($st->status ?? 'verified') === 'pending');
+            $consPendingAmount = (float) round($consPendingList->sum('amount'), 2);
+            $consPendingCount = $consPendingList->count();
+            $consEffectiveRemaining = max(0.0, round($consUnsettledAmount - $consPendingAmount, 2));
             $consSettledAmount = (float) round($consSoldList->sum($calcPaid), 2);
             $consTotalSoldNet = (float) round($consSoldList->sum($calcNet), 2);
             $consIsPartial = $consSettledAmount > 0.009 && $consUnsettledAmount > 0.009;
@@ -284,10 +288,12 @@ class ResellerBillingController extends Controller
                 'id' => $st->id,
                 'amount' => (float) $st->amount,
                 'payment_channel' => $st->payment_channel,
+                'status' => $st->status ?? 'verified',
                 'is_partial' => (bool) $st->is_partial,
                 'remaining_after' => (float) $st->remaining_after,
                 'profile_name' => $st->profile?->name,
                 'settler_name' => $st->settler?->name ?: 'Admin',
+                'verifier_name' => $st->verifier?->name,
                 'settled_at' => $st->settled_at ? $st->settled_at->toIso8601String() : null,
                 'notes' => $st->notes,
             ])->values()->all();
@@ -365,6 +371,9 @@ class ResellerBillingController extends Controller
                 'consignment_sold_count' => $consSoldCount,
                 'consignment_unsettled_qty' => $consUnsettledQty,
                 'consignment_unsettled_amount' => $consUnsettledAmount,
+                'consignment_pending_amount' => $consPendingAmount,
+                'consignment_pending_count' => $consPendingCount,
+                'consignment_effective_remaining' => $consEffectiveRemaining,
                 'consignment_settled_amount' => $consSettledAmount,
                 'consignment_total_sold_net' => $consTotalSoldNet,
                 'consignment_is_partial' => $consIsPartial,
@@ -596,6 +605,32 @@ class ResellerBillingController extends Controller
         $todayPendingAmount = (float) (clone $todayPaymentsQuery)->where('status', 'pending')->sum('amount');
         $todayPendingCount = (clone $todayPaymentsQuery)->where('status', 'pending')->count();
 
+        if (Schema::hasTable('consignment_settlements')) {
+            $todayConsQuery = ConsignmentSettlement::whereDate('settled_at', $todayStr);
+            if (!empty($userAccessibleAreaIds)) {
+                $todayConsQuery->whereHas('reseller', function ($rq) use ($userAccessibleAreaIds) {
+                    $rq->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds))
+                       ->orWhereHas('user', fn ($u) => $u->whereIn('area_id', $userAccessibleAreaIds));
+                });
+            }
+            if ($request->filled('area_id')) {
+                $aId = (int) $request->area_id;
+                $todayConsQuery->whereHas('reseller', function ($rq) use ($aId) {
+                    $rq->whereHas('customer', fn ($c) => $c->where('area_id', $aId))
+                       ->orWhereHas('user', fn ($u) => $u->where('area_id', $aId));
+                });
+            }
+            if (Schema::hasColumn('consignment_settlements', 'status')) {
+                $todayVerifiedAmount += (float) (clone $todayConsQuery)->where('status', 'verified')->sum('amount');
+                $todayVerifiedCount += (clone $todayConsQuery)->where('status', 'verified')->count();
+                $todayPendingAmount += (float) (clone $todayConsQuery)->where('status', 'pending')->sum('amount');
+                $todayPendingCount += (clone $todayConsQuery)->where('status', 'pending')->count();
+            } else {
+                $todayVerifiedAmount += (float) (clone $todayConsQuery)->sum('amount');
+                $todayVerifiedCount += (clone $todayConsQuery)->count();
+            }
+        }
+
         // Data Invoice dengan urutan cerdas (Berjalan & Menunggak diurutkan dari jatuh tempo terdekat/terlama)
         $invoiceListQuery = $buildFilteredQuery($activeTab)
             ->with(['customer.areaModel', 'customer.reseller.user', 'reseller.user', 'payments.collector']);
@@ -779,6 +814,8 @@ class ResellerBillingController extends Controller
                     'count' => $consignmentResellers->filter(fn ($r) => ($r['consignment_unsettled_amount'] ?? 0) > 0)->count(),
                     'total_resellers' => $consignmentResellers->count(),
                     'total' => (float) $consignmentResellers->sum('consignment_unsettled_amount'),
+                    'pending_total' => (float) $consignmentResellers->sum('consignment_pending_amount'),
+                    'effective_total' => (float) $consignmentResellers->sum('consignment_effective_remaining'),
                     'total_qty' => (int) $consignmentResellers->sum('consignment_unsettled_qty'),
                     'settled_total' => (float) $consignmentResellers->sum('consignment_settled_amount'),
                 ],
@@ -1138,7 +1175,14 @@ class ResellerBillingController extends Controller
             'settled_date' => 'nullable|date',
             'profile_id' => 'nullable|integer',
             'notes' => 'nullable|string|max:255',
+            'is_direct_payment' => 'nullable|boolean',
         ]);
+
+        $requestedDirect = !empty($validated['is_direct_payment']);
+        $isDirect = $requestedDirect && $this->isGlobalResellerFinance($user);
+        if ($requestedDirect && !$isDirect) {
+            return back()->with('error', 'Pembayaran langsung di kantor (bypass verifikasi) hanya diperbolehkan untuk Admin atau Keuangan.');
+        }
 
         $tz = config('app.timezone', 'Asia/Jakarta');
         $now = Carbon::now($tz);
@@ -1160,7 +1204,8 @@ class ResellerBillingController extends Controller
             $requestedAmount,
             !empty($validated['profile_id']) ? (int) $validated['profile_id'] : null,
             $validated['notes'] ?? null,
-            'Penagihan Reseller'
+            'Penagihan Reseller',
+            $isDirect
         );
 
         if (!$result['success']) {
@@ -1403,7 +1448,7 @@ class ResellerBillingController extends Controller
     }
 
     /**
-     * Menu Pelunasan (Untuk Perusahaan/Admin)
+     * Menu Pelunasan Reseller (Validasi Setoran Kasbon & Setoran Konsinyasi untuk Perusahaan/Admin/Keuangan)
      */
     public function settlements(Request $request)
     {
@@ -1416,140 +1461,301 @@ class ResellerBillingController extends Controller
         }
 
         $activeTab = $request->get('tab', 'pending');
-        
-        $baseQuery = Payment::whereHas('invoice', function($q) {
-            $q->where('is_reseller_balance', true);
-        });
+        $settlementType = in_array($request->get('type'), ['kasbon', 'consignment'], true)
+            ? (string) $request->get('type')
+            : '';
 
         $isGlobalFinance = $user && (
             $user->hasAnyRole(['super admin', 'admin', 'keuangan', 'finance', 'hrd & finance', 'hrd & keuangan', 'manager', 'management'])
             || str_contains(strtolower((string) ($user->role ?? '')), 'finance')
             || str_contains(strtolower((string) ($user->role ?? '')), 'keuangan')
             || $user->can('customer_settlements_approve')
+            || $user->can('menu_reseller_settlements')
         );
 
+        // 1. Base Query Kasbon (payments)
+        $baseQuery = Payment::whereHas('invoice', function ($q) {
+            $q->where('is_reseller_balance', true);
+        });
         if (!empty($userAccessibleAreaIds) && !$isGlobalFinance) {
-            $baseQuery->whereHas('customer', fn($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+            $baseQuery->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
         }
-
         if ($request->filled('area_id')) {
-            $baseQuery->whereHas('customer', fn($c) => $c->where('area_id', $request->area_id));
+            $baseQuery->whereHas('customer', fn ($c) => $c->where('area_id', $request->area_id));
         }
 
-        $todayStr = now()->toDateString();
+        // 2. Base Query Konsinyasi (consignment_settlements)
+        $hasConsTable = Schema::hasTable('consignment_settlements');
+        $hasConsStatusCol = $hasConsTable && Schema::hasColumn('consignment_settlements', 'status');
+        $consBaseQuery = null;
+        if ($hasConsTable) {
+            $consBaseQuery = ConsignmentSettlement::query();
+            if (!empty($userAccessibleAreaIds) && !$isGlobalFinance) {
+                $consBaseQuery->whereHas('reseller', function ($rq) use ($userAccessibleAreaIds) {
+                    $rq->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds))
+                       ->orWhereHas('user', fn ($u) => $u->whereIn('area_id', $userAccessibleAreaIds));
+                });
+            }
+            if ($request->filled('area_id')) {
+                $aId = (int) $request->area_id;
+                $consBaseQuery->whereHas('reseller', function ($rq) use ($aId) {
+                    $rq->whereHas('customer', fn ($c) => $c->where('area_id', $aId))
+                       ->orWhereHas('user', fn ($u) => $u->where('area_id', $aId));
+                });
+            }
+        }
+
+        $todayStr = now()->timezone(config('app.timezone', 'Asia/Jakarta'))->toDateString();
+        $nowTz = now()->timezone(config('app.timezone', 'Asia/Jakarta'));
+
+        $pendingKasbonCount = (clone $baseQuery)->where('status', 'pending')->count();
+        $pendingKasbonAmount = (float) (clone $baseQuery)->where('status', 'pending')->sum('amount');
+        $todayVerifiedKasbonCount = (clone $baseQuery)->where('status', 'verified')->whereDate('updated_at', $todayStr)->count();
+        $todayVerifiedKasbonAmount = (float) (clone $baseQuery)->where('status', 'verified')->whereDate('updated_at', $todayStr)->sum('amount');
+        $monthVerifiedKasbonCount = (clone $baseQuery)->where('status', 'verified')->whereMonth('payment_date', $nowTz->month)->whereYear('payment_date', $nowTz->year)->count();
+        $monthVerifiedKasbonAmount = (float) (clone $baseQuery)->where('status', 'verified')->whereMonth('payment_date', $nowTz->month)->whereYear('payment_date', $nowTz->year)->sum('amount');
+        $totalVerifiedKasbonCount = (clone $baseQuery)->where('status', 'verified')->count();
+        $totalVerifiedKasbonAmount = (float) (clone $baseQuery)->where('status', 'verified')->sum('amount');
+
+        $pendingConsCount = 0;
+        $pendingConsAmount = 0.0;
+        $todayVerifiedConsCount = 0;
+        $todayVerifiedConsAmount = 0.0;
+        $monthVerifiedConsCount = 0;
+        $monthVerifiedConsAmount = 0.0;
+        $totalVerifiedConsCount = 0;
+        $totalVerifiedConsAmount = 0.0;
+
+        if ($consBaseQuery) {
+            if ($hasConsStatusCol) {
+                $pendingConsCount = (clone $consBaseQuery)->where('status', 'pending')->count();
+                $pendingConsAmount = (float) (clone $consBaseQuery)->where('status', 'pending')->sum('amount');
+                $verifiedConsQuery = (clone $consBaseQuery)->where('status', 'verified');
+            } else {
+                $verifiedConsQuery = (clone $consBaseQuery);
+            }
+            $todayVerifiedConsCount = (clone $verifiedConsQuery)->whereDate(DB::raw('COALESCE(verified_at, settled_at)'), $todayStr)->count();
+            $todayVerifiedConsAmount = (float) (clone $verifiedConsQuery)->whereDate(DB::raw('COALESCE(verified_at, settled_at)'), $todayStr)->sum('amount');
+            $monthVerifiedConsCount = (clone $verifiedConsQuery)->whereMonth('settled_at', $nowTz->month)->whereYear('settled_at', $nowTz->year)->count();
+            $monthVerifiedConsAmount = (float) (clone $verifiedConsQuery)->whereMonth('settled_at', $nowTz->month)->whereYear('settled_at', $nowTz->year)->sum('amount');
+            $totalVerifiedConsCount = (clone $verifiedConsQuery)->count();
+            $totalVerifiedConsAmount = (float) (clone $verifiedConsQuery)->sum('amount');
+        }
+
         $stats = [
-            'pending_count' => (clone $baseQuery)->where('status', 'pending')->count(),
-            'pending_amount' => (float) (clone $baseQuery)->where('status', 'pending')->sum('amount'),
-            'today_verified_count' => (clone $baseQuery)->where('status', 'verified')->whereDate('updated_at', $todayStr)->count(),
-            'today_verified_amount' => (float) (clone $baseQuery)->where('status', 'verified')->whereDate('updated_at', $todayStr)->sum('amount'),
-            'month_verified_count' => (clone $baseQuery)->where('status', 'verified')->whereMonth('payment_date', now()->month)->whereYear('payment_date', now()->year)->count(),
-            'month_verified_amount' => (float) (clone $baseQuery)->where('status', 'verified')->whereMonth('payment_date', now()->month)->whereYear('payment_date', now()->year)->sum('amount'),
-            'total_verified_count' => (clone $baseQuery)->where('status', 'verified')->count(),
-            'total_verified_amount' => (float) (clone $baseQuery)->where('status', 'verified')->sum('amount'),
+            'pending_count' => $pendingKasbonCount + $pendingConsCount,
+            'pending_amount' => round($pendingKasbonAmount + $pendingConsAmount, 2),
+            'pending_kasbon_count' => $pendingKasbonCount,
+            'pending_consignment_count' => $pendingConsCount,
+            'today_verified_count' => $todayVerifiedKasbonCount + $todayVerifiedConsCount,
+            'today_verified_amount' => round($todayVerifiedKasbonAmount + $todayVerifiedConsAmount, 2),
+            'month_verified_count' => $monthVerifiedKasbonCount + $monthVerifiedConsCount,
+            'month_verified_amount' => round($monthVerifiedKasbonAmount + $monthVerifiedConsAmount, 2),
+            'total_verified_count' => $totalVerifiedKasbonCount + $totalVerifiedConsCount,
+            'total_verified_amount' => round($totalVerifiedKasbonAmount + $totalVerifiedConsAmount, 2),
+            'verified_kasbon_count' => $totalVerifiedKasbonCount,
+            'verified_consignment_count' => $totalVerifiedConsCount,
         ];
 
-        $query = Payment::with([
-                'invoice.payments', 
-                'customer.areaModel', 
-                'customer.reseller.user', 
-                'collector'
-            ])
-            ->whereHas('invoice', function($q) {
+        $mergedItems = collect();
+
+        // 3. Ambil baris Kasbon (kecuali filter khusus consignment)
+        if ($settlementType !== 'consignment') {
+            $query = Payment::with([
+                'invoice.payments',
+                'customer.areaModel',
+                'customer.reseller.user',
+                'collector',
+            ])->whereHas('invoice', function ($q) {
                 $q->where('is_reseller_balance', true);
             });
 
-        if (!empty($userAccessibleAreaIds) && !$isGlobalFinance) {
-            $query->whereHas('customer', fn($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
-        }
+            if (!empty($userAccessibleAreaIds) && !$isGlobalFinance) {
+                $query->whereHas('customer', fn ($c) => $c->whereIn('area_id', $userAccessibleAreaIds));
+            }
+            if ($request->filled('area_id')) {
+                $query->whereHas('customer', fn ($c) => $c->where('area_id', $request->area_id));
+            }
+            if ($activeTab === 'verified') {
+                $query->where('status', 'verified');
+            } else {
+                $query->where('status', 'pending');
+            }
+            if ($request->filled('search')) {
+                $search = $request->search;
+                $query->where(function ($q) use ($search) {
+                    $q->whereHas('customer', function ($cq) use ($search) {
+                        $cq->where('name', 'like', "%{$search}%")
+                           ->orWhere('phone', 'like', "%{$search}%")
+                           ->orWhere('customer_code', 'like', "%{$search}%")
+                           ->orWhereHas('reseller.user', function ($ruq) use ($search) {
+                               $ruq->where('name', 'like', "%{$search}%")
+                                   ->orWhere('phone', 'like', "%{$search}%");
+                           });
+                    })->orWhereHas('invoice', function ($iq) use ($search) {
+                        $iq->where('invoice_number', 'like', "%{$search}%")
+                           ->orWhere('notes', 'like', "%{$search}%");
+                    })->orWhereHas('collector', function ($colq) use ($search) {
+                        $colq->where('name', 'like', "%{$search}%");
+                    })->orWhere('notes', 'like', "%{$search}%")
+                      ->orWhere('reference_number', 'like', "%{$search}%");
+                });
+            }
+            if ($request->filled('collector_id')) {
+                $query->where('collected_by', $request->collector_id);
+            }
+            if ($request->filled('payment_method')) {
+                $query->where('payment_method', $request->payment_method);
+            }
+            if ($request->filled('start_date')) {
+                $query->whereDate('payment_date', '>=', $request->start_date);
+            }
+            if ($request->filled('end_date')) {
+                $query->whereDate('payment_date', '<=', $request->end_date);
+            }
 
-        if ($request->filled('area_id')) {
-            $query->whereHas('customer', fn($c) => $c->where('area_id', $request->area_id));
-        }
-
-        if ($activeTab === 'verified') {
-            $query->where('status', 'verified');
-        } else {
-            $query->where('status', 'pending');
-        }
-
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->whereHas('customer', function($cq) use ($search) {
-                    $cq->where('name', 'like', "%{$search}%")
-                       ->orWhere('phone', 'like', "%{$search}%")
-                       ->orWhere('customer_code', 'like', "%{$search}%")
-                       ->orWhereHas('reseller.user', function($ruq) use ($search) {
-                           $ruq->where('name', 'like', "%{$search}%")
-                               ->orWhere('phone', 'like', "%{$search}%");
-                       });
-                })->orWhereHas('invoice', function($iq) use ($search) {
-                    $iq->where('invoice_number', 'like', "%{$search}%")
-                       ->orWhere('notes', 'like', "%{$search}%");
-                })->orWhereHas('collector', function($colq) use ($search) {
-                    $colq->where('name', 'like', "%{$search}%");
-                })->orWhere('notes', 'like', "%{$search}%")
-                  ->orWhere('reference_number', 'like', "%{$search}%");
-            });
-        }
-
-        // Filter Petugas Penagih
-        if ($request->filled('collector_id')) {
-            $query->where('collected_by', $request->collector_id);
-        }
-
-        // Filter Metode Pembayaran
-        if ($request->filled('payment_method')) {
-            $query->where('payment_method', $request->payment_method);
-        }
-
-        if ($request->filled('start_date')) {
-            $query->whereDate('payment_date', '>=', $request->start_date);
-        }
-        if ($request->filled('end_date')) {
-            $query->whereDate('payment_date', '<=', $request->end_date);
-        }
-            
-        $payments = $query->latest('id')->paginate(15)
-            ->withQueryString()
-            ->through(function ($payment) {
+            foreach ($query->latest('id')->get() as $payment) {
                 if ($payment->invoice) {
                     $verifiedPaid = (float) $payment->invoice->payments->where('status', 'verified')->sum('amount');
                     $pendingPaid = (float) $payment->invoice->payments->where('status', 'pending')->sum('amount');
-                    
-                    $payment->invoice->setAttribute('remaining', max(0, (float)$payment->invoice->amount - $verifiedPaid));
+
+                    $payment->invoice->setAttribute('remaining', max(0, (float) $payment->invoice->amount - $verifiedPaid));
                     $payment->invoice->setAttribute('total_paid', $verifiedPaid);
                     $payment->invoice->setAttribute('pending_amount', $pendingPaid);
-                    $payment->invoice->setAttribute('effective_remaining', max(0, (float)$payment->invoice->amount - $verifiedPaid - $pendingPaid));
+                    $payment->invoice->setAttribute('effective_remaining', max(0, (float) $payment->invoice->amount - $verifiedPaid - $pendingPaid));
                 }
 
-                $resellerName = $payment->customer?->name 
-                    ?? $payment->invoice?->customer?->name 
-                    ?? $payment->customer?->reseller?->user?->name 
+                $resellerName = $payment->customer?->name
+                    ?? $payment->invoice?->customer?->name
+                    ?? $payment->customer?->reseller?->user?->name
                     ?? $payment->invoice?->customer?->reseller?->user?->name;
 
-                $resellerPhone = $payment->customer?->phone 
-                    ?? $payment->invoice?->customer?->phone 
-                    ?? $payment->customer?->reseller?->user?->phone 
+                $resellerPhone = $payment->customer?->phone
+                    ?? $payment->invoice?->customer?->phone
+                    ?? $payment->customer?->reseller?->user?->phone
                     ?? $payment->invoice?->customer?->reseller?->user?->phone;
 
                 $resellerCode = $payment->customer?->customer_code
                     ?? $payment->invoice?->customer?->customer_code
                     ?? ('MITRA-' . ($payment->customer_id ?? $payment->id));
 
-                $payment->setAttribute('reseller_name', $resellerName ?: ('Reseller #' . ($payment->customer_id ?? 'Unknown')));
-                $payment->setAttribute('reseller_phone', $resellerPhone ?: '-');
-                $payment->setAttribute('reseller_code', $resellerCode);
+                $arr = $payment->toArray();
+                $arr['settlement_type'] = 'kasbon';
+                $arr['row_key'] = 'kasbon_' . $payment->id;
+                $arr['reseller_name'] = $resellerName ?: ('Reseller #' . ($payment->customer_id ?? 'Unknown'));
+                $arr['reseller_phone'] = $resellerPhone ?: '-';
+                $arr['reseller_code'] = $resellerCode;
+                $arr['sort_ts'] = $payment->created_at ? $payment->created_at->timestamp : 0;
+                $mergedItems->push($arr);
+            }
+        }
 
-                return $payment;
-            });
+        // 4. Ambil baris Konsinyasi (kecuali filter khusus kasbon)
+        if ($consBaseQuery && $settlementType !== 'kasbon') {
+            $cQuery = (clone $consBaseQuery)
+                ->with(['reseller.customer.areaModel', 'reseller.user.area', 'profile:id,name', 'settler:id,name', 'verifier:id,name']);
+
+            if ($hasConsStatusCol) {
+                $cQuery->where('status', $activeTab === 'verified' ? 'verified' : 'pending');
+            } elseif ($activeTab !== 'verified') {
+                $cQuery->whereRaw('1 = 0');
+            }
+
+            if ($request->filled('search')) {
+                $search = $request->search;
+                $cQuery->where(function ($q) use ($search) {
+                    $q->where('notes', 'like', "%{$search}%")
+                      ->orWhereHas('settler', fn ($sq) => $sq->where('name', 'like', "%{$search}%"))
+                      ->orWhereHas('profile', fn ($pq) => $pq->where('name', 'like', "%{$search}%"))
+                      ->orWhereHas('reseller', function ($rq) use ($search) {
+                          $rq->where('outlet_name', 'like', "%{$search}%")
+                             ->orWhereHas('customer', fn ($cq) => $cq->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%")->orWhere('customer_code', 'like', "%{$search}%"))
+                             ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%"));
+                      });
+                });
+            }
+            if ($request->filled('collector_id')) {
+                $cQuery->where('settled_by', $request->collector_id);
+            }
+            if ($request->filled('payment_method')) {
+                $cQuery->where('payment_channel', $request->payment_method);
+            }
+            if ($request->filled('start_date')) {
+                $cQuery->whereDate('settled_at', '>=', $request->start_date);
+            }
+            if ($request->filled('end_date')) {
+                $cQuery->whereDate('settled_at', '<=', $request->end_date);
+            }
+
+            foreach ($cQuery->orderByDesc('id')->get() as $st) {
+                $res = $st->reseller;
+                $resellerName = $res?->customer?->name ?? $res?->outlet_name ?? $res?->user?->name ?? ('Reseller #' . $st->reseller_id);
+                $resellerPhone = $res?->customer?->phone ?? $res?->user?->phone ?? '-';
+                $resellerCode = $res?->customer?->customer_code ?? ('RES-' . str_pad((string) $st->reseller_id, 4, '0', STR_PAD_LEFT));
+                $refNo = 'VCH-KNS-' . str_pad((string) $st->id, 5, '0', STR_PAD_LEFT);
+
+                $mergedItems->push([
+                    'id' => $st->id,
+                    'settlement_type' => 'consignment',
+                    'row_key' => 'consignment_' . $st->id,
+                    'payment_date' => $st->settled_at ? $st->settled_at->toIso8601String() : ($st->created_at ? $st->created_at->toIso8601String() : null),
+                    'created_at' => $st->created_at ? $st->created_at->toIso8601String() : null,
+                    'verified_at' => $st->verified_at ? $st->verified_at->toIso8601String() : null,
+                    'amount' => (float) $st->amount,
+                    'payment_method' => $st->payment_channel ?: 'cash',
+                    'status' => $st->status ?? 'verified',
+                    'notes' => $st->notes,
+                    'reseller_id' => $st->reseller_id,
+                    'reseller_name' => $resellerName,
+                    'reseller_phone' => $resellerPhone,
+                    'reseller_code' => $resellerCode,
+                    'collector' => $st->settler ? ['id' => $st->settler->id, 'name' => $st->settler->name] : null,
+                    'verifier' => $st->verifier ? ['id' => $st->verifier->id, 'name' => $st->verifier->name] : null,
+                    'invoice' => null,
+                    'consignment' => [
+                        'ref_no' => $refNo,
+                        'profile_name' => $st->profile?->name ?: 'Semua Paket Terjual',
+                        'voucher_count' => (int) $st->voucher_count,
+                        'is_partial' => (bool) $st->is_partial,
+                        'remaining_after' => (float) $st->remaining_after,
+                    ],
+                    'sort_ts' => $st->created_at ? $st->created_at->timestamp : 0,
+                ]);
+            }
+        }
+
+        // 5. Urutkan terbaru di atas & paginasi 15 baris/halaman (kompatibel 100% dengan tabel & pagination Vue)
+        $sorted = $mergedItems->sortByDesc(fn ($item) => [$item['sort_ts'] ?? 0, $item['id'] ?? 0])->values();
+        $perPage = 15;
+        $currentPage = max(1, (int) $request->input('page', 1));
+        $pageItems = $sorted->slice(($currentPage - 1) * $perPage, $perPage)->values();
+
+        $payments = (new \Illuminate\Pagination\LengthAwarePaginator(
+            $pageItems,
+            $sorted->count(),
+            $perPage,
+            $currentPage,
+            [
+                'path' => $request->url(),
+                'query' => $request->query(),
+            ]
+        ));
 
         // Daftar penagih untuk opsi filter
+        $collectorUserIds = Payment::select('collected_by')->whereNotNull('collected_by')->pluck('collected_by');
+        if ($hasConsTable) {
+            $collectorUserIds = $collectorUserIds->merge(
+                ConsignmentSettlement::select('settled_by')->whereNotNull('settled_by')->pluck('settled_by')
+            )->unique()->values();
+        }
+
         $collectors = \App\Models\User::forAssignment()
             ->where('is_active', true)
-            ->where(function($q) {
-                $q->whereHas('roles', fn($rq) => $rq->whereIn('name', ['penagih', 'admin', 'super admin', 'biller', 'teknisi', 'teknisi-2']))
-                  ->orWhereIn('id', Payment::select('collected_by')->whereNotNull('collected_by'));
+            ->where(function ($q) use ($collectorUserIds) {
+                $q->whereHas('roles', fn ($rq) => $rq->whereIn('name', ['penagih', 'admin', 'super admin', 'biller', 'teknisi', 'teknisi-2']));
+                if ($collectorUserIds->isNotEmpty()) {
+                    $q->orWhereIn('id', $collectorUserIds->all());
+                }
             })
             ->orderBy('name')
             ->get(['id', 'name']);
@@ -1564,10 +1770,50 @@ class ResellerBillingController extends Controller
             'payments' => $payments,
             'activeTab' => $activeTab,
             'stats' => $stats,
-            'filters' => $request->only(['search', 'collector_id', 'payment_method', 'start_date', 'end_date', 'tab', 'area_id']),
+            'filters' => $request->only(['search', 'collector_id', 'payment_method', 'start_date', 'end_date', 'tab', 'area_id', 'type']),
             'collectors' => $collectors,
             'areas' => $areas,
         ]);
+    }
+
+    /**
+     * Validasi / setujui setoran konsinyasi pending dari menu Pelunasan Reseller
+     */
+    public function approveConsignment(Request $request, ConsignmentSettlement $settlement)
+    {
+        $this->authorizeSettlementAction('Anda tidak memiliki hak akses untuk menyetujui pelunasan konsinyasi reseller.');
+
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        if ((int) ($settlement->company_id ?: 1) !== $activeCompanyId) {
+            abort(403, 'Data setoran konsinyasi ini tidak termasuk dalam perusahaan yang sedang aktif.');
+        }
+
+        $result = app(ConsignmentSettlementService::class)->approve($settlement, auth()->user());
+        if (!$result['success']) {
+            return back()->with('error', $result['message']);
+        }
+
+        return back()->with('success', $result['message']);
+    }
+
+    /**
+     * Batalkan setoran konsinyasi (pending maupun verified -> rollback alokasi voucher & Buku Kas)
+     */
+    public function cancelConsignment(Request $request, ConsignmentSettlement $settlement)
+    {
+        $this->authorizeSettlementAction('Anda tidak memiliki hak akses untuk membatalkan setoran konsinyasi reseller.');
+
+        $activeCompanyId = \App\Models\Role::resolveActiveCompanyId();
+        if ((int) ($settlement->company_id ?: 1) !== $activeCompanyId) {
+            abort(403, 'Data setoran konsinyasi ini tidak termasuk dalam perusahaan yang sedang aktif.');
+        }
+
+        $result = app(ConsignmentSettlementService::class)->cancel($settlement, auth()->user());
+        if (!$result['success']) {
+            return back()->with('error', $result['message']);
+        }
+
+        return back()->with('success', $result['message']);
     }
 
     private function authorizeSettlementAction(string $message): void

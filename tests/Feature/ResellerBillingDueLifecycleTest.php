@@ -206,11 +206,15 @@ class ResellerBillingDueLifecycleTest extends TestCase
             $t->unsignedBigInteger('voucher_profile_id')->nullable();
             $t->decimal('amount', 15, 2);
             $t->string('payment_channel', 32)->default('cash');
+            $t->string('status', 24)->default('verified');
             $t->timestamp('settled_at');
             $t->unsignedBigInteger('settled_by')->nullable();
+            $t->timestamp('verified_at')->nullable();
+            $t->unsignedBigInteger('verified_by')->nullable();
             $t->unsignedInteger('voucher_count')->default(0);
             $t->boolean('is_partial')->default(false);
             $t->decimal('remaining_after', 15, 2)->default(0);
+            $t->json('allocations')->nullable();
             $t->string('notes', 255)->nullable();
             $t->timestamps();
         });

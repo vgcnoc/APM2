@@ -1,5 +1,5 @@
 <template>
-    <AppLayout title="Pelunasan Reseller" subtitle="Verifikasi penerimaan uang saldo/tagihan dari Reseller">
+    <AppLayout title="Pelunasan Reseller" subtitle="Verifikasi penerimaan setoran Kasbon & Konsinyasi dari Reseller">
         <div class="w-full max-w-7xl mx-auto min-w-0 space-y-5 sm:space-y-6 pb-12 font-sans">
             
             <!-- Alert Messages -->
@@ -40,6 +40,10 @@
                     <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-amber-800 dark:text-amber-300/90 font-semibold">
                         <span>{{ stats?.pending_count || 0 }} Setoran Menunggu</span>
                         <span class="text-xs">&rarr;</span>
+                    </div>
+                    <div v-if="(stats?.pending_kasbon_count || 0) > 0 || (stats?.pending_consignment_count || 0) > 0" class="mt-1.5 flex items-center gap-1.5 flex-wrap text-[10px] font-bold">
+                        <span v-if="(stats?.pending_kasbon_count || 0) > 0" class="px-1.5 py-0.5 rounded bg-indigo-100/80 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300">💳 {{ stats.pending_kasbon_count }} Kasbon</span>
+                        <span v-if="(stats?.pending_consignment_count || 0) > 0" class="px-1.5 py-0.5 rounded bg-teal-100/80 dark:bg-teal-900/50 text-teal-800 dark:text-teal-300">🤝 {{ stats.pending_consignment_count }} Konsinyasi</span>
                     </div>
                 </div>
 
@@ -108,6 +112,10 @@
                     <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-emerald-800 dark:text-emerald-300/90 font-semibold">
                         <span>{{ stats?.total_verified_count || 0 }} Masuk Kas</span>
                         <span class="text-xs">&rarr;</span>
+                    </div>
+                    <div v-if="(stats?.verified_kasbon_count || 0) > 0 || (stats?.verified_consignment_count || 0) > 0" class="mt-1.5 flex items-center gap-1.5 flex-wrap text-[10px] font-bold">
+                        <span v-if="(stats?.verified_kasbon_count || 0) > 0" class="px-1.5 py-0.5 rounded bg-indigo-100/80 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300">💳 {{ stats.verified_kasbon_count }} Kasbon</span>
+                        <span v-if="(stats?.verified_consignment_count || 0) > 0" class="px-1.5 py-0.5 rounded bg-teal-100/80 dark:bg-teal-900/50 text-teal-800 dark:text-teal-300">🤝 {{ stats.verified_consignment_count }} Konsinyasi</span>
                     </div>
                 </div>
 
@@ -213,9 +221,23 @@
 
                 </div>
 
-                <!-- Date Range Row -->
+                <!-- Date Range & Jenis Setoran Row -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 mt-3 pt-3 border-t border-gray-100 dark:border-slate-800 items-center">
-                    <div class="xl:col-span-4 min-w-0">
+                    <div class="xl:col-span-3 min-w-0">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
+                            Jenis Setoran
+                        </label>
+                        <select
+                            v-model="filterForm.type"
+                            @change="applyFilters"
+                            class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors cursor-pointer"
+                        >
+                            <option value="">Semua Jenis (Kasbon &amp; Konsinyasi)</option>
+                            <option value="kasbon">💳 Kasbon Reseller</option>
+                            <option value="consignment">🤝 Konsinyasi / Titip Jual</option>
+                        </select>
+                    </div>
+                    <div class="xl:col-span-3 min-w-0">
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
                             Tanggal Terima Dari
                         </label>
@@ -226,7 +248,7 @@
                             class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
                         />
                     </div>
-                    <div class="xl:col-span-4 min-w-0">
+                    <div class="xl:col-span-3 min-w-0">
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 mb-1">
                             Sampai Dengan Tanggal
                         </label>
@@ -237,7 +259,7 @@
                             class="block w-full text-xs rounded-xl border-gray-300 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800 text-gray-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 py-1.5 transition-colors"
                         />
                     </div>
-                    <div class="sm:col-span-2 xl:col-span-4 flex items-center justify-start xl:justify-end text-xs text-gray-500 dark:text-slate-400 pt-1 xl:pt-4">
+                    <div class="sm:col-span-2 xl:col-span-3 flex items-center justify-start xl:justify-end text-xs text-gray-500 dark:text-slate-400 pt-1 xl:pt-4">
                         <span v-if="hasActiveFilters" class="inline-flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 px-3 py-1 rounded-xl border border-amber-200 dark:border-amber-800 font-bold text-xs">
                             <span class="w-2 h-2 rounded-full bg-amber-500"></span>
                             Filter sedang aktif
@@ -250,8 +272,8 @@
             <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-gray-100 dark:border-slate-800 overflow-hidden min-w-0">
                 <div class="p-4 sm:p-6 border-b border-gray-100 dark:border-slate-800 bg-gray-50/50 dark:bg-slate-800/40 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div class="min-w-0">
-                        <h3 class="text-base sm:text-lg font-bold text-gray-900 dark:text-white">Validasi Setoran Reseller</h3>
-                        <p class="text-xs sm:text-sm text-gray-500 dark:text-slate-400">Uang setoran saldo/tagihan reseller diverifikasi di sini.</p>
+                        <h3 class="text-base sm:text-lg font-bold text-gray-900 dark:text-white">Validasi Setoran Reseller (Kasbon &amp; Konsinyasi)</h3>
+                        <p class="text-xs sm:text-sm text-gray-500 dark:text-slate-400">Uang setoran kasbon maupun titip jual konsinyasi diverifikasi di sini sebelum masuk ke Buku Kas Umum.</p>
                     </div>
                     
                     <div class="flex bg-gray-200/70 dark:bg-slate-800 p-1 rounded-xl w-full lg:w-auto max-w-full overflow-x-auto overscroll-x-contain gap-1">
@@ -296,7 +318,7 @@
                             </tr>
                         </thead>
                         <tbody class="bg-white dark:bg-slate-900 divide-y divide-gray-200 dark:divide-slate-800">
-                            <tr v-for="pay in payments.data" :key="pay.id" class="hover:bg-gray-50/60 dark:hover:bg-slate-800/40 transition-colors">
+                            <tr v-for="pay in payments.data" :key="pay.row_key || pay.id" class="hover:bg-gray-50/60 dark:hover:bg-slate-800/40 transition-colors">
                                 <!-- Tanggal Terima -->
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-slate-400">
                                     <div class="font-bold text-gray-900 dark:text-slate-100">
@@ -311,6 +333,18 @@
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     <div class="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-1.5 flex-wrap">
                                         <span>{{ pay.reseller_name || pay.customer?.name || 'Reseller #' + (pay.customer_id || pay.id) }}</span>
+                                        <span
+                                            v-if="pay.settlement_type === 'consignment'"
+                                            class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800"
+                                        >
+                                            🤝 Konsinyasi
+                                        </span>
+                                        <span
+                                            v-else
+                                            class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"
+                                        >
+                                            💳 Kasbon
+                                        </span>
                                     </div>
                                     <div class="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
                                         <span class="text-indigo-600 dark:text-indigo-400 font-mono font-medium">{{ pay.reseller_code || pay.customer?.customer_code || '-' }}</span>
@@ -325,7 +359,12 @@
                                             💬 WA
                                         </a>
                                     </div>
-                                    <div class="text-[11px] font-mono text-gray-500 dark:text-slate-400 mt-0.5">
+                                    <div v-if="pay.settlement_type === 'consignment'" class="text-[11px] font-mono text-gray-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                        <span>REF: <span class="font-semibold text-teal-700 dark:text-teal-300">{{ pay.consignment?.ref_no || '-' }}</span></span>
+                                        <span class="text-gray-300">&bull;</span>
+                                        <span class="font-sans text-gray-600 dark:text-slate-300">{{ pay.consignment?.profile_name }} ({{ pay.consignment?.voucher_count || 0 }} vch)</span>
+                                    </div>
+                                    <div v-else class="text-[11px] font-mono text-gray-500 dark:text-slate-400 mt-0.5">
                                         INV: <span class="font-semibold text-gray-700 dark:text-slate-300">{{ pay.invoice?.invoice_number || '-' }}</span>
                                     </div>
                                 </td>
@@ -345,6 +384,18 @@
                                         >
                                             {{ pay.payment_method || 'Tunai' }}
                                         </span>
+                                        <span
+                                            v-if="pay.settlement_type === 'consignment' && pay.consignment?.is_partial"
+                                            class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800"
+                                        >
+                                            💳 Bayar Sebagian
+                                        </span>
+                                        <span
+                                            v-else-if="pay.settlement_type === 'consignment'"
+                                            class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                                        >
+                                            ✓ Lunas
+                                        </span>
                                         <button 
                                             v-if="pay.proof_url || pay.proof_image" 
                                             type="button"
@@ -359,14 +410,19 @@
                                 <!-- Rincian Pembayaran -->
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     <div class="flex flex-col gap-1">
-                                        <div class="text-[11px] text-gray-500 dark:text-slate-400 font-medium">
+                                        <div v-if="pay.settlement_type !== 'consignment'" class="text-[11px] text-gray-500 dark:text-slate-400 font-medium">
                                             Tagihan: Rp {{ formatRupiah(pay.invoice?.amount || 0) }}
                                         </div>
                                         <div class="text-sm font-black text-green-600 dark:text-green-400 flex items-center gap-1">
                                             <span class="bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-300 px-1.5 py-0.5 rounded text-[10px] uppercase font-bold">Setor</span>
                                             Rp {{ formatRupiah(pay.amount) }}
                                         </div>
-                                        <div class="text-[11px] font-bold" :class="(pay.invoice?.remaining || 0) > 0 ? 'text-red-500 dark:text-red-400' : 'text-gray-400 dark:text-slate-500'">
+                                        <div v-if="pay.settlement_type === 'consignment'" class="text-[11px] font-bold" :class="(pay.consignment?.remaining_after || 0) > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'">
+                                            {{ (pay.consignment?.remaining_after || 0) > 0
+                                                ? `Sisa Konsinyasi: Rp ${formatRupiah(pay.consignment?.remaining_after || 0)}`
+                                                : '✓ Lunas Wajib Setor' }}
+                                        </div>
+                                        <div v-else class="text-[11px] font-bold" :class="(pay.invoice?.remaining || 0) > 0 ? 'text-red-500 dark:text-red-400' : 'text-gray-400 dark:text-slate-500'">
                                             Sisa Utang: Rp {{ formatRupiah(pay.invoice?.remaining || 0) }}
                                         </div>
                                         <div v-if="pay.notes" class="text-[11px] text-gray-500 dark:text-slate-400 italic mt-0.5 line-clamp-1 max-w-[220px]" :title="pay.notes">
@@ -537,6 +593,7 @@ const filterForm = reactive({
     start_date: props.filters?.start_date || '',
     end_date: props.filters?.end_date || '',
     area_id: props.filters?.area_id || '',
+    type: props.filters?.type || '',
     tab: props.activeTab || 'pending',
 });
 
@@ -548,7 +605,8 @@ const hasActiveFilters = computed(() => {
         filterForm.payment_method ||
         filterForm.start_date ||
         filterForm.end_date ||
-        filterForm.area_id
+        filterForm.area_id ||
+        filterForm.type
     );
 });
 
@@ -570,6 +628,7 @@ const applyFilters = () => {
         start_date: filterForm.start_date || undefined,
         end_date: filterForm.end_date || undefined,
         area_id: filterForm.area_id || undefined,
+        type: filterForm.type || undefined,
         tab: filterForm.tab || 'pending',
     }, {
         preserveState: true,
@@ -592,6 +651,7 @@ const resetFilters = () => {
     filterForm.start_date = '';
     filterForm.end_date = '';
     filterForm.area_id = '';
+    filterForm.type = '';
     applyFilters();
 };
 
@@ -614,27 +674,38 @@ const getWhatsAppUrl = (pay) => {
     }
     const name = pay.reseller_name || 'Mitra Reseller';
     const amount = formatRupiah(pay.amount);
-    const inv = pay.invoice?.invoice_number || '-';
     const collector = pay.collector?.name || 'Petugas Lapangan';
+    if (pay.settlement_type === 'consignment') {
+        const ref = pay.consignment?.ref_no || '-';
+        const msg = `Halo ${name},\nKonfirmasi penerimaan setoran konsinyasi voucher:\n• Ref: ${ref}\n• Paket: ${pay.consignment?.profile_name || 'Voucher Konsinyasi'}\n• Jumlah: Rp ${amount}\n• Penagih: ${collector}\nStatus setoran telah kami proses. Terima kasih!`;
+        return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+    }
+    const inv = pay.invoice?.invoice_number || '-';
     const msg = `Halo ${name},\nKonfirmasi penerimaan setoran kasbon:\n• No Tagihan: ${inv}\n• Jumlah: Rp ${amount}\n• Penagih: ${collector}\nStatus setoran telah kami proses. Terima kasih!`;
     return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
 };
 
 const approve = (pay) => {
+    const isCons = pay.settlement_type === 'consignment';
     const name = pay.reseller_name || pay.customer?.name || 'Reseller';
     const amountStr = formatRupiah(pay.amount);
+    const docLabel = isCons ? 'Ref Konsinyasi' : 'Invoice';
+    const docVal = isCons ? (pay.consignment?.ref_no || '-') : (pay.invoice?.invoice_number || '-');
+    const postUrl = isCons
+        ? route('reseller-settlements.consignment.approve', pay.id)
+        : route('reseller-settlements.approve', pay.id);
 
     Swal.fire({
-        title: 'Validasi Setoran Kasbon?',
+        title: isCons ? 'Validasi Setoran Konsinyasi?' : 'Validasi Setoran Kasbon?',
         html: `
             <div class="text-left text-sm space-y-2 mt-2">
-                <p>Uang setoran dari <b>${name}</b> sebesar <b>Rp ${amountStr}</b> akan diverifikasi.</p>
+                <p>Uang setoran ${isCons ? '<b>Konsinyasi</b>' : '<b>Kasbon</b>'} dari <b>${name}</b> sebesar <b>Rp ${amountStr}</b> akan diverifikasi.</p>
                 <div class="bg-gray-50 dark:bg-slate-800 p-3 rounded-xl border border-gray-200 dark:border-slate-700 text-xs text-gray-600 dark:text-slate-300">
-                    <div>• Invoice: <b>${pay.invoice?.invoice_number || '-'}</b></div>
+                    <div>• ${docLabel}: <b>${docVal}</b></div>
                     <div>• Penagih: <b>${pay.collector?.name || '-'}</b></div>
                     <div>• Metode: <b>${pay.payment_method || 'Tunai'}</b></div>
                 </div>
-                <p class="text-emerald-600 dark:text-emerald-400 font-semibold text-xs">Saldo utang kasbon reseller akan berkurang dan dana masuk ke kas perusahaan.</p>
+                <p class="text-emerald-600 dark:text-emerald-400 font-semibold text-xs">${isCons ? 'Sisa wajib setor konsinyasi akan berkurang (FIFO) dan dana resmi masuk ke Buku Kas Umum (BKM-VCS).' : 'Saldo utang kasbon reseller akan berkurang dan dana masuk ke kas perusahaan.'}</p>
             </div>
         `,
         icon: 'question',
@@ -645,12 +716,12 @@ const approve = (pay) => {
         cancelButtonText: 'Batal'
     }).then((result) => {
         if (result.isConfirmed) {
-            router.post(route('reseller-settlements.approve', pay.id), {}, { 
+            router.post(postUrl, {}, { 
                 preserveScroll: true,
                 onSuccess: () => {
                     Swal.fire({
                         title: 'Tervalidasi!',
-                        text: `Setoran Rp ${amountStr} berhasil disetujui.`,
+                        text: `Setoran Rp ${amountStr} berhasil disetujui & masuk Buku Kas Umum.`,
                         icon: 'success',
                         timer: 1800,
                         showConfirmButton: false
@@ -662,15 +733,19 @@ const approve = (pay) => {
 };
 
 const cancel = (pay) => {
+    const isCons = pay.settlement_type === 'consignment';
     const name = pay.reseller_name || pay.customer?.name || 'Reseller';
     const amountStr = formatRupiah(pay.amount);
+    const postUrl = isCons
+        ? route('reseller-settlements.consignment.cancel', pay.id)
+        : route('reseller-settlements.cancel', pay.id);
 
     Swal.fire({
-        title: 'Batalkan Setoran?',
+        title: isCons ? 'Batalkan Setoran Konsinyasi?' : 'Batalkan Setoran?',
         html: `
             <div class="text-left text-sm space-y-2 mt-2">
-                <p>Apakah Anda yakin ingin membatalkan setoran dari <b>${name}</b> sebesar <b>Rp ${amountStr}</b>?</p>
-                <p class="text-rose-500 font-semibold text-xs">Catatan pembayaran akan dihapus dan status tagihan invoice akan dikembalikan seperti semula.</p>
+                <p>Apakah Anda yakin ingin membatalkan setoran ${isCons ? '<b>Konsinyasi</b>' : '<b>Kasbon</b>'} dari <b>${name}</b> sebesar <b>Rp ${amountStr}</b>?</p>
+                <p class="text-rose-500 font-semibold text-xs">${isCons ? 'Catatan setoran akan dihapus, sisa wajib setor voucher dikembalikan, dan entri Buku Kas (jika sudah tervalidasi) akan otomatis ditarik.' : 'Catatan pembayaran akan dihapus dan status tagihan invoice akan dikembalikan seperti semula.'}</p>
             </div>
         `,
         icon: 'warning',
@@ -681,12 +756,12 @@ const cancel = (pay) => {
         cancelButtonText: 'Kembali'
     }).then((result) => {
         if (result.isConfirmed) {
-            router.post(route('reseller-settlements.cancel', pay.id), {}, { 
+            router.post(postUrl, {}, { 
                 preserveScroll: true,
                 onSuccess: () => {
                     Swal.fire({
                         title: 'Dibatalkan',
-                        text: 'Setoran penagih berhasil dibatalkan.',
+                        text: 'Setoran berhasil dibatalkan.',
                         icon: 'info',
                         timer: 1600,
                         showConfirmButton: false

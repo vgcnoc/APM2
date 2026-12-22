@@ -680,11 +680,13 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('/reseller-billing/{invoice}', [\App\Http\Controllers\ResellerBillingController::class, 'destroy'])->name('reseller-billing.destroy');
     });
     
-    // ── Reseller Settlements (Pelunasan Kasbon) ──────────────────
+    // ── Reseller Settlements (Pelunasan Kasbon & Konsinyasi) ─────
     Route::middleware(['permission:menu_reseller_settlements'])->group(function () {
         Route::get('/reseller-settlements', [\App\Http\Controllers\ResellerBillingController::class, 'settlements'])->name('reseller-settlements.index');
         Route::post('/reseller-settlements/{payment}/approve', [\App\Http\Controllers\ResellerBillingController::class, 'approve'])->name('reseller-settlements.approve');
         Route::post('/reseller-settlements/{payment}/cancel', [\App\Http\Controllers\ResellerBillingController::class, 'cancel'])->name('reseller-settlements.cancel');
+        Route::post('/reseller-settlements/consignment/{settlement}/approve', [\App\Http\Controllers\ResellerBillingController::class, 'approveConsignment'])->name('reseller-settlements.consignment.approve');
+        Route::post('/reseller-settlements/consignment/{settlement}/cancel', [\App\Http\Controllers\ResellerBillingController::class, 'cancelConsignment'])->name('reseller-settlements.consignment.cancel');
     });
 
     // ── Reseller Reports (Laporan Keuangan Reseller) ─────────────

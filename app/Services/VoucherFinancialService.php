@@ -33,6 +33,7 @@ class VoucherFinancialService
 {
     private static ?bool $hasHotspotOrdersTable = null;
     private static ?bool $hasConsignmentSettlementsTable = null;
+    private static ?bool $hasConsignmentSettlementStatusColumn = null;
 
     private function hasHotspotOrdersTable(): bool
     {
@@ -51,6 +52,18 @@ class VoucherFinancialService
             self::$hasConsignmentSettlementsTable = Schema::hasTable('consignment_settlements');
         }
         return self::$hasConsignmentSettlementsTable;
+    }
+
+    private function hasConsignmentSettlementStatusColumn(): bool
+    {
+        if (app()->runningUnitTests()) {
+            return Schema::hasTable('consignment_settlements') && Schema::hasColumn('consignment_settlements', 'status');
+        }
+        if (self::$hasConsignmentSettlementStatusColumn === null) {
+            self::$hasConsignmentSettlementStatusColumn = $this->hasConsignmentSettlementsTable()
+                && Schema::hasColumn('consignment_settlements', 'status');
+        }
+        return self::$hasConsignmentSettlementStatusColumn;
     }
 
     /**
@@ -709,8 +722,11 @@ class VoucherFinancialService
 
         if ($prefix === 'vcs') {
             if ($this->hasConsignmentSettlementsTable()) {
-                $st = ConsignmentSettlement::with(['profile', 'settler:id,name', 'reseller.user.area', 'reseller.customer.areaModel'])
-                    ->findOrFail($rawId);
+                $stQuery = ConsignmentSettlement::with(['profile', 'settler:id,name', 'reseller.user.area', 'reseller.customer.areaModel']);
+                if ($this->hasConsignmentSettlementStatusColumn()) {
+                    $stQuery->where('status', 'verified');
+                }
+                $st = $stQuery->findOrFail($rawId);
                 $settledAt = Carbon::parse($st->settled_at);
                 $reseller = $st->reseller;
                 $resellerName = $reseller?->outlet_name
@@ -891,8 +907,14 @@ class VoucherFinancialService
 
     private function queryConsignmentSettlements(Carbon $startDate, Carbon $endDate)
     {
-        return ConsignmentSettlement::query()
+        $query = ConsignmentSettlement::query()
             ->whereBetween('settled_at', [$startDate, $endDate]);
+
+        if ($this->hasConsignmentSettlementStatusColumn()) {
+            $query->where('status', 'verified');
+        }
+
+        return $query;
     }
 
     private function querySettledConsignmentVouchers(Carbon $startDate, Carbon $endDate)

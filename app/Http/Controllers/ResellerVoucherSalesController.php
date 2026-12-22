@@ -381,12 +381,16 @@ class ResellerVoucherSalesController extends Controller
                 'consignment_settled_amount' => $s['consignment_settled_amount'],
                 'consignment_all_unsettled_qty' => (int) $allUnsettled['qty'],
                 'consignment_all_unsettled_amount' => (float) $allUnsettled['amount'],
+                'consignment_pending_amount' => (float) round($recentConsignmentSettlementsByReseller->get($reseller->id, collect())->filter(fn (ConsignmentSettlement $st) => ($st->status ?? 'verified') === 'pending')->sum('amount'), 2),
+                'consignment_pending_count' => $recentConsignmentSettlementsByReseller->get($reseller->id, collect())->filter(fn (ConsignmentSettlement $st) => ($st->status ?? 'verified') === 'pending')->count(),
+                'consignment_effective_remaining' => max(0.0, round((float) $allUnsettled['amount'] - (float) $recentConsignmentSettlementsByReseller->get($reseller->id, collect())->filter(fn (ConsignmentSettlement $st) => ($st->status ?? 'verified') === 'pending')->sum('amount'), 2)),
                 'consignment_is_partial' => $s['consignment_settled_amount'] > 0.009 && (float) $allUnsettled['amount'] > 0.009,
                 'consignment_unsettled_breakdown' => $allUnsettled['breakdown'],
                 'consignment_recent_settlements' => $recentConsignmentSettlementsByReseller->get($reseller->id, collect())->take(6)->map(fn (ConsignmentSettlement $st) => [
                     'id' => $st->id,
                     'amount' => (float) $st->amount,
                     'payment_channel' => $st->payment_channel,
+                    'status' => $st->status ?? 'verified',
                     'is_partial' => (bool) $st->is_partial,
                     'remaining_after' => (float) $st->remaining_after,
                     'profile_name' => $st->profile?->name,
@@ -491,6 +495,7 @@ class ResellerVoucherSalesController extends Controller
         $user = $request->user();
         $canExport = $user && ($user->isAdmin() || $user->can('reseller_voucher_sales_export'));
         $canSettleConsignment = $this->canUserSettleConsignment($user);
+        $canDirectPayConsignment = $this->canUserDirectPayConsignment($user);
 
         return Inertia::render('ResellerReports/VoucherSales', [
             'summary' => $summary,
@@ -501,6 +506,7 @@ class ResellerVoucherSalesController extends Controller
             'resellerOptions' => $resellerOptions,
             'canExport' => $canExport,
             'canSettleConsignment' => $canSettleConsignment,
+            'canDirectPayConsignment' => $canDirectPayConsignment,
             'filters' => [
                 'period' => $period,
                 'date_basis' => $dateBasis,
@@ -604,7 +610,14 @@ class ResellerVoucherSalesController extends Controller
             'settled_date' => 'nullable|date',
             'profile_id' => 'nullable|integer',
             'notes' => 'nullable|string|max:255',
+            'is_direct_payment' => 'nullable|boolean',
         ]);
+
+        $requestedDirect = !empty($validated['is_direct_payment']);
+        $isDirect = $requestedDirect && $this->canUserDirectPayConsignment($user);
+        if ($requestedDirect && !$isDirect) {
+            return back()->with('error', 'Pembayaran langsung di kantor (bypass verifikasi) hanya diperbolehkan untuk Admin atau Keuangan.');
+        }
 
         $tz = config('app.timezone', 'Asia/Jakarta');
         $now = Carbon::now($tz);
@@ -626,7 +639,8 @@ class ResellerVoucherSalesController extends Controller
             $requestedAmount,
             !empty($validated['profile_id']) ? (int) $validated['profile_id'] : null,
             $validated['notes'] ?? null,
-            'Monitoring Voucher Reseller'
+            'Monitoring Voucher Reseller',
+            $isDirect
         );
 
         if (!$result['success']) {
@@ -634,6 +648,22 @@ class ResellerVoucherSalesController extends Controller
         }
 
         return back()->with('success', $result['message']);
+    }
+
+    private function canUserDirectPayConsignment($user): bool
+    {
+        if (!$user || session('login_portal') === 'reseller') {
+            return false;
+        }
+        if (method_exists($user, 'isAdmin') && $user->isAdmin()) {
+            return true;
+        }
+        $roleStr = strtolower((string) ($user->role ?? ''));
+        return $user->hasAnyRole(['super admin', 'admin', 'keuangan', 'finance', 'hrd & finance', 'hrd & keuangan', 'manager', 'management'])
+            || str_contains($roleStr, 'finance')
+            || str_contains($roleStr, 'keuangan')
+            || $user->can('customer_settlements_approve')
+            || $user->can('menu_reseller_settlements');
     }
 
     private function canUserSettleConsignment($user): bool

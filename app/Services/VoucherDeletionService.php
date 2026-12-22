@@ -125,8 +125,27 @@ class VoucherDeletionService
      */
     public function validateDeletable(Voucher $voucher, ?User $user, string $portal = ''): ?string
     {
-        if ((string) $voucher->payment_method === 'consignment' && ($voucher->consignment_settled_at !== null || (float) ($voucher->consignment_paid_amount ?? 0) > 0)) {
-            return "Voucher konsinyasi {$voucher->code} sudah memiliki setoran ke ISP sehingga tidak dapat dihapus demi akurasi Buku Kas.";
+        if ((string) $voucher->payment_method === 'consignment') {
+            if ($voucher->consignment_settled_at !== null || (float) ($voucher->consignment_paid_amount ?? 0) > 0) {
+                return "Voucher konsinyasi {$voucher->code} sudah memiliki setoran ke ISP sehingga tidak dapat dihapus demi akurasi Buku Kas.";
+            }
+            if (($voucher->status === 'used' || $voucher->used_at !== null)
+                && !empty($voucher->reseller_id)
+                && \Illuminate\Support\Facades\Schema::hasTable('consignment_settlements')
+                && \Illuminate\Support\Facades\Schema::hasColumn('consignment_settlements', 'status')
+            ) {
+                $hasPending = \App\Models\ConsignmentSettlement::withoutGlobalScopes()
+                    ->where('reseller_id', $voucher->reseller_id)
+                    ->where('status', 'pending')
+                    ->where(function ($q) use ($voucher) {
+                        $q->whereNull('voucher_profile_id')
+                          ->orWhere('voucher_profile_id', $voucher->voucher_profile_id);
+                    })
+                    ->exists();
+                if ($hasPending) {
+                    return "Voucher konsinyasi {$voucher->code} tidak dapat dihapus karena masih ada setoran konsinyasi berstatus Menunggu Validasi untuk reseller ini.";
+                }
+            }
         }
 
         if (!$this->isExternalActor($user, $portal)) {

@@ -217,11 +217,15 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->unsignedBigInteger('voucher_profile_id')->nullable();
             $t->decimal('amount', 15, 2);
             $t->string('payment_channel', 32)->default('cash');
+            $t->string('status', 24)->default('verified');
             $t->timestamp('settled_at');
             $t->unsignedBigInteger('settled_by')->nullable();
+            $t->timestamp('verified_at')->nullable();
+            $t->unsignedBigInteger('verified_by')->nullable();
             $t->unsignedInteger('voucher_count')->default(0);
             $t->boolean('is_partial')->default(false);
             $t->decimal('remaining_after', 15, 2)->default(0);
+            $t->json('allocations')->nullable();
             $t->string('notes', 255)->nullable();
             $t->timestamps();
         });
@@ -746,63 +750,102 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             ])->assertStatus(404);
         $this->withoutExceptionHandling();
 
-        // 5. Admin settles consignment PARTIALLY first: Rp 3.000 out of Rp 8.000 (2 sold vouchers * Rp 4.000)
-        // Must allocate Rp 3.000 FIFO to voucher #1, leaving voucher #1 unpaid (consignment_paid_amount=3000, settled_at=null)
-        $partialSettleResp = $this->actingAs($admin)
+        // 5. Collector collects PARTIAL Rp 3.000 out of Rp 8.000 WITHOUT direct pay -> MUST be `pending` & Buku Kas = Rp 0!
+        $collector = $this->makeUser(4, 1, 'collector');
+
+        // Collector attempting bypass (is_direct_payment=true) MUST be rejected!
+        $bypassResp = $this->actingAs($collector)
             ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
             ->post('/reseller-voucher-sales/30/settle-consignment', [
-                'settlement_mode' => 'partial',
+                'payment_mode' => 'partial',
+                'amount' => 3000,
+                'payment_channel' => 'cash',
+                'settled_date' => now()->toDateString(),
+                'is_direct_payment' => true,
+            ]);
+        $bypassResp->assertRedirect()->assertSessionHas('error');
+        $this->assertSame(0, ConsignmentSettlement::withoutGlobalScopes()->count());
+
+        // Collector submits normal pending partial settlement Rp 3.000
+        $partialSettleResp = $this->actingAs($collector)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->post('/reseller-voucher-sales/30/settle-consignment', [
+                'payment_mode' => 'partial',
                 'amount' => 3000,
                 'payment_channel' => 'cash',
                 'settled_date' => now()->toDateString(),
                 'notes' => 'Cicilan tahap 1',
+                'is_direct_payment' => false,
             ]);
         $partialSettleResp->assertRedirect()->assertSessionHas('success');
 
         $firstSold = $soldTwo->first()->fresh();
         $secondSold = $soldTwo->last()->fresh();
-        $this->assertSame(3000.0, (float) $firstSold->consignment_paid_amount);
+        // While pending: vouchers NOT mutated yet & Buku Kas STILL Rp 0!
+        $this->assertSame(0.0, (float) $firstSold->consignment_paid_amount);
         $this->assertNull($firstSold->consignment_settled_at);
-        $this->assertSame(0.0, (float) $secondSold->consignment_paid_amount);
-        $this->assertNull($secondSold->consignment_settled_at);
+        $this->assertSame(0.0, $svc->getSummary($start, $end)['total']);
 
         $firstSettlement = ConsignmentSettlement::withoutGlobalScopes()->orderBy('id')->firstOrFail();
+        $this->assertSame('pending', $firstSettlement->status);
         $this->assertSame(3000.0, (float) $firstSettlement->amount);
         $this->assertTrue((bool) $firstSettlement->is_partial);
         $this->assertSame(5000.0, (float) $firstSettlement->remaining_after);
         $this->assertSame('cash', $firstSettlement->payment_channel);
 
-        // Buku Kas MUST record ONLY Rp 3.000 (actual cash received!) with BKM-VCS receipt!
+        // Deletion guard MUST block deleting sold consignment voucher while a pending settlement exists!
+        $delSvc = app(\App\Services\VoucherDeletionService::class);
+        $delWhilePending = $delSvc->deleteVouchers(collect([$firstSold]), $admin, 'admin');
+        $this->assertFalse($delWhilePending['success']);
+        $this->assertStringContainsString('Menunggu Validasi', $delWhilePending['message']);
+
+        // Overpayment attempt while Rp 3.000 is pending (effective remaining = Rp 5.000; trying Rp 6.000 MUST fail!)
+        $overpayResp = $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->post('/reseller-voucher-sales/30/settle-consignment', [
+                'payment_mode' => 'partial',
+                'amount' => 6000,
+                'payment_channel' => 'transfer',
+                'settled_date' => now()->toDateString(),
+                'is_direct_payment' => true,
+            ]);
+        $overpayResp->assertRedirect()->assertSessionHas('error');
+        $this->assertSame(0.0, $svc->getSummary($start, $end)['total']);
+
+        // 5a. Admin APPROVES pending Rp 3.000 in Pelunasan Reseller (/reseller-settlements/consignment/{id}/approve)
+        // NOW FIFO allocates Rp 3.000 to voucher #1 & Buku Kas becomes Rp 3.000!
+        $approveResp = $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->post("/reseller-settlements/consignment/{$firstSettlement->id}/approve");
+        $approveResp->assertRedirect()->assertSessionHas('success');
+
+        $firstSettlement->refresh();
+        $firstSold->refresh();
+        $this->assertSame('verified', $firstSettlement->status);
+        $this->assertNotNull($firstSettlement->verified_at);
+        $this->assertSame(3000.0, (float) $firstSold->consignment_paid_amount);
+        $this->assertNull($firstSold->consignment_settled_at);
+        $this->assertSame(0.0, (float) $secondSold->fresh()->consignment_paid_amount);
+
+        // Buku Kas MUST record ONLY Rp 3.000 (actual validated cash received!) with BKM-VCS receipt!
         $partialSummary = $svc->getSummary($start, $end);
         $this->assertSame(3000.0, $partialSummary['consignment_settled_amount']);
         $this->assertSame(3000.0, $partialSummary['total']);
 
         // Deletion guard MUST block deleting partially-paid consignment voucher!
-        $delSvc = app(\App\Services\VoucherDeletionService::class);
         $delPartial = $delSvc->deleteVouchers(collect([$firstSold]), $admin, 'admin');
         $this->assertFalse($delPartial['success']);
         $this->assertStringContainsString('memiliki setoran', $delPartial['message']);
 
-        // Overpayment attempt (Rp 9.000 when remaining is Rp 5.000) MUST be rejected & Buku Kas unchanged!
-        $overpayResp = $this->actingAs($admin)
-            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
-            ->post('/reseller-voucher-sales/30/settle-consignment', [
-                'settlement_mode' => 'partial',
-                'amount' => 9000,
-                'payment_channel' => 'transfer',
-                'settled_date' => now()->toDateString(),
-            ]);
-        $overpayResp->assertRedirect()->assertSessionHas('error');
-        $this->assertSame(3000.0, $svc->getSummary($start, $end)['total']);
-
-        // 5b. Admin settles the remaining Rp 5.000 via Transfer (FIFO completes voucher #1 Rp 1.000 + voucher #2 Rp 4.000)
+        // 5b. Admin settles the remaining Rp 5.000 via Transfer with is_direct_payment=true (direct office payment!)
         $settleResp = $this->actingAs($admin)
             ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
             ->post('/reseller-voucher-sales/30/settle-consignment', [
-                'settlement_mode' => 'full',
+                'payment_mode' => 'full',
                 'payment_channel' => 'transfer',
                 'settled_date' => now()->toDateString(),
                 'notes' => 'Setoran pelunasan BCA',
+                'is_direct_payment' => true,
             ]);
         $settleResp->assertRedirect()->assertSessionHas('success');
 
@@ -839,6 +882,7 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             ->withSession(['active_company_id' => 1])
             ->post('/reseller-voucher-sales/30/settle-consignment', [
                 'payment_channel' => 'cash',
+                'is_direct_payment' => true,
             ]);
         $againResp->assertRedirect()->assertSessionHas('error');
         $this->assertSame(8000.0, $svc->getSummary($start, $end)['total']);
@@ -855,35 +899,71 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
         $this->assertSame(0.0, $delUnsold['total_refunded']);
         $this->assertSame(46000.0, (float) Reseller::find(30)->balance);
 
-        // 8. Mark 1 remaining consignment voucher as sold (Rp 4.000) and pay PARTIAL Rp 1.500 + Rp 2.500 via Penagihan Reseller endpoint
+        // 8. Mark 1 remaining consignment voucher as sold (Rp 4.000):
+        //    8a. Pay PARTIAL Rp 1.500 (direct) + Rp 2.500 (pending -> cancel -> re-pay & approve) via Penagihan Reseller & Pelunasan Reseller!
         $thirdVoucher = $vouchers->get(2)->fresh();
         $thirdVoucher->update(['status' => 'used', 'used_at' => now()]);
         $billingPartialResp = $this->actingAs($admin)
             ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
             ->post('/reseller-billing/reseller/30/settle-consignment', [
-                'settlement_mode' => 'partial',
+                'payment_mode' => 'partial',
                 'amount' => 1500,
                 'payment_channel' => 'cash',
                 'settled_date' => now()->toDateString(),
                 'notes' => 'Cicil via penagihan reseller',
+                'is_direct_payment' => true,
             ]);
         $billingPartialResp->assertRedirect()->assertSessionHas('success');
         $this->assertNull($thirdVoucher->fresh()->consignment_settled_at);
         $this->assertSame(1500.0, (float) $thirdVoucher->fresh()->consignment_paid_amount);
         $this->assertSame(9500.0, $svc->getSummary($start, $end)['consignment_settled_amount']);
 
+        // Submit remaining Rp 2.500 as PENDING -> cancel it -> verify still Rp 9.500 -> resubmit & approve -> Rp 12.000!
+        $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->post('/reseller-billing/reseller/30/settle-consignment', [
+                'payment_mode' => 'full',
+                'payment_channel' => 'cash',
+                'settled_date' => now()->toDateString(),
+                'is_direct_payment' => false,
+            ])->assertRedirect()->assertSessionHas('success');
+
+        $pendingFinal = ConsignmentSettlement::withoutGlobalScopes()->where('status', 'pending')->latest('id')->firstOrFail();
+        $this->assertSame(2500.0, (float) $pendingFinal->amount);
+        $this->assertSame(9500.0, $svc->getSummary($start, $end)['consignment_settled_amount']);
+
+        // Cancel pending settlement
+        $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->post("/reseller-settlements/consignment/{$pendingFinal->id}/cancel")
+            ->assertRedirect()->assertSessionHas('success');
+        $this->assertSame(0, ConsignmentSettlement::withoutGlobalScopes()->where('status', 'pending')->count());
+
+        // Resubmit Rp 2.500 as direct payment -> Rp 12.000!
         $billingFinalResp = $this->actingAs($admin)
             ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
             ->post('/reseller-billing/reseller/30/settle-consignment', [
-                'settlement_mode' => 'full',
+                'payment_mode' => 'full',
                 'payment_channel' => 'cash',
                 'settled_date' => now()->toDateString(),
                 'notes' => 'Pelunasan sisa via penagihan reseller',
+                'is_direct_payment' => true,
             ]);
         $billingFinalResp->assertRedirect()->assertSessionHas('success');
         $this->assertNotNull($thirdVoucher->fresh()->consignment_settled_at);
         $this->assertSame(4000.0, (float) $thirdVoucher->fresh()->consignment_paid_amount);
         $this->assertSame(12000.0, $svc->getSummary($start, $end)['consignment_settled_amount']);
         $this->assertSame(12000.0, $svc->getSummary($start, $end)['total']);
+
+        // 9. Cancel that VERIFIED Rp 2.500 settlement -> MUST reverse voucher #3 back to paid=1500, settled_at=null & Buku Kas=9500!
+        $verifiedFinal = ConsignmentSettlement::withoutGlobalScopes()->where('status', 'verified')->latest('id')->firstOrFail();
+        $this->actingAs($admin)
+            ->withSession(['login_portal' => 'admin', 'active_company_id' => 1])
+            ->post("/reseller-settlements/consignment/{$verifiedFinal->id}/cancel")
+            ->assertRedirect()->assertSessionHas('success');
+        $this->assertNull($thirdVoucher->fresh()->consignment_settled_at);
+        $this->assertSame(1500.0, (float) $thirdVoucher->fresh()->consignment_paid_amount);
+        $this->assertSame(9500.0, $svc->getSummary($start, $end)['consignment_settled_amount']);
+        $this->assertSame(9500.0, $svc->getSummary($start, $end)['total']);
     }
 }
