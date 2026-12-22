@@ -9,6 +9,7 @@ use App\Models\Reseller;
 use App\Models\Radius\RadAcct;
 use App\Services\RadiusService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Illuminate\Support\Str;
 
@@ -798,6 +799,21 @@ class VoucherController extends Controller
             ->leftJoin('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
             ->sum(\Illuminate\Support\Facades\DB::raw('COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0)'));
 
+        // Statistik Kasbon / Belum Lunas (berbayar)
+        $kasbonBase = (clone $statsBase)
+            ->where('vouchers.payment_method', 'kasbon')
+            ->whereNull('vouchers.kasbon_paid_at')
+            ->where('vouchers.is_free', false);
+        $kasbonCount = (clone $kasbonBase)->count();
+        $kasbonNominal = (float) (clone $kasbonBase)
+            ->leftJoin('voucher_profiles', 'vouchers.voucher_profile_id', '=', 'voucher_profiles.id')
+            ->sum(\Illuminate\Support\Facades\DB::raw(
+                'CASE WHEN vouchers.reseller_id IS NOT NULL THEN ' .
+                'CASE WHEN (COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) > 0 ' .
+                'THEN (COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) - COALESCE(vouchers.fee_reseller, voucher_profiles.fee_reseller, 0)) ELSE 0 END ' .
+                'ELSE COALESCE(NULLIF(vouchers.sell_price, 0), voucher_profiles.price, 0) END'
+            ));
+
         $stats = [
             'total' => $totalCount,
             'available' => $availableCount,
@@ -807,6 +823,8 @@ class VoucherController extends Controller
             'offline' => $offlineCount,
             'nominal_used' => $totalNominalUsed,
             'nominal_available' => $totalNominalAvailable,
+            'kasbon_count' => $kasbonCount,
+            'kasbon_nominal' => $kasbonNominal,
         ];
 
         return Inertia::render('Vouchers/Index', [
@@ -1736,6 +1754,10 @@ class VoucherController extends Controller
                 'customer_id' => 'nullable|exists:customers,id',
                 'is_free' => 'nullable|boolean',
                 'cost_type' => 'nullable|string',
+                'reseller_payment' => 'nullable|in:balance,cash,kasbon',
+                'office_payment' => 'nullable|in:system,kasbon',
+                'kasbon_due_date' => 'nullable|date',
+                'kasbon_notes' => 'nullable|string|max:255',
             ]);
 
             $profile = VoucherProfile::findOrFail($validated['voucher_profile_id']);
@@ -1780,14 +1802,40 @@ class VoucherController extends Controller
                 $password = trim($validated['password']);
             }
 
-            // Keamanan: Reseller WAJIB memakai ID reseller miliknya sendiri dan WAJIB potong saldo (cegah IDOR & bypass reseller_payment=cash)
+            // Keamanan: Reseller WAJIB memakai ID reseller miliknya sendiri dan WAJIB potong saldo (cegah IDOR & bypass reseller_payment=cash/kasbon)
             if ($isResellerUser) {
                 $targetResellerId = $lockedActorReseller->id;
                 $resellerPayment = 'balance';
+                $officePayment = 'system';
             } else {
                 $targetResellerId = $validated['reseller_id'] ?? null;
-                $resellerPayment = $request->input('reseller_payment', 'balance');
+                $resellerPayment = in_array($request->input('reseller_payment'), ['balance', 'cash', 'kasbon'], true)
+                    ? $request->input('reseller_payment')
+                    : 'balance';
+                $officePayment = in_array($request->input('office_payment'), ['system', 'kasbon'], true)
+                    ? $request->input('office_payment')
+                    : 'system';
             }
+
+            $isKasbon = !$isFree && (!empty($targetResellerId) ? $resellerPayment === 'kasbon' : $officePayment === 'kasbon');
+            $kasbonDueDate = $isKasbon
+                ? (!empty($validated['kasbon_due_date']) ? \Carbon\Carbon::parse($validated['kasbon_due_date'])->toDateString() : now()->addDays(7)->toDateString())
+                : null;
+            $kasbonNotes = $isKasbon && !empty($validated['kasbon_notes']) ? trim($validated['kasbon_notes']) : null;
+            $costPerVoucher = max(0, (float) $profile->price - (float) ($profile->fee_reseller ?? 0));
+            $kasbonNominalSingle = !empty($targetResellerId) ? $costPerVoucher : (float) $profile->price;
+
+            if ($isKasbon && $kasbonNominalSingle <= 0) {
+                return redirect()->back()->withErrors([
+                    'voucher_profile_id' => 'Nominal kasbon voucher harus lebih dari Rp 0.'
+                ])->withInput();
+            }
+
+            $resolvedPaymentMethod = $isFree
+                ? 'free'
+                : (!empty($targetResellerId)
+                    ? ($resellerPayment === 'kasbon' ? 'kasbon' : ($resellerPayment === 'cash' ? 'cash' : 'balance'))
+                    : ($officePayment === 'kasbon' ? 'kasbon' : 'system'));
 
             // Normalisasi nomor telepon pembeli jika diisi (08xxx / 628xxx)
             $buyerPhone = !empty($validated['buyer_phone']) ? trim($validated['buyer_phone']) : null;
@@ -1802,9 +1850,28 @@ class VoucherController extends Controller
 
             $reseller = null;
             $voucher = null;
+            $kasbonInvoice = null;
 
             try {
-                \DB::transaction(function () use ($validated, $profile, $targetResellerId, $isFree, $isResellerUser, $resellerPayment, $username, $password, $buyerPhone, $activeCompanyId, &$voucher) {
+                \DB::transaction(function () use (
+                    $validated,
+                    $profile,
+                    $targetResellerId,
+                    $isFree,
+                    $isResellerUser,
+                    $resellerPayment,
+                    $isKasbon,
+                    $kasbonDueDate,
+                    $kasbonNotes,
+                    $costPerVoucher,
+                    $resolvedPaymentMethod,
+                    $username,
+                    $password,
+                    $buyerPhone,
+                    $activeCompanyId,
+                    &$voucher,
+                    &$kasbonInvoice
+                ) {
                     if (!empty($targetResellerId) && !$isFree) {
                         $reseller = Reseller::lockForUpdate()->find($targetResellerId);
                         if (!$reseller) {
@@ -1813,7 +1880,6 @@ class VoucherController extends Controller
                         if ($isResellerUser && (!$reseller->is_active || $reseller->status === 'pending')) {
                             throw new \Exception('Akun kemitraan reseller sedang nonaktif.');
                         }
-                        $costPerVoucher = max(0, (float)$profile->price - (float)($profile->fee_reseller ?? 0));
                         if ($resellerPayment === 'balance') {
                             if ($reseller->balance < $costPerVoucher) {
                                 throw new \Exception('Saldo reseller tidak mencukupi (Butuh Rp ' . number_format($costPerVoucher, 0, ',', '.') . ', Saldo: Rp ' . number_format($reseller->balance, 0, ',', '.') . ').');
@@ -1826,6 +1892,21 @@ class VoucherController extends Controller
                                 'amount' => $costPerVoucher,
                                 'description' => "Pembelian 1 Voucher {$profile->name}",
                                 'reference_id' => 'VOUCHER-SINGLE',
+                            ]);
+                        } elseif ($resellerPayment === 'kasbon' && $costPerVoucher > 0) {
+                            $orderDate = now();
+                            $kasbonInvoice = \App\Models\Invoice::create([
+                                'company_id' => $reseller->company_id ?: $activeCompanyId,
+                                'customer_id' => $reseller->customer_id,
+                                'reseller_id' => $reseller->id,
+                                'amount' => $costPerVoucher,
+                                'status' => 'unpaid',
+                                'issued_date' => $orderDate->toDateString(),
+                                'due_date' => $kasbonDueDate,
+                                'period_month' => (int) $orderDate->format('n'),
+                                'period_year' => (int) $orderDate->format('Y'),
+                                'is_reseller_balance' => true,
+                                'notes' => "Kasbon Generate Voucher {$username} ({$profile->name})" . ($kasbonNotes ? " - {$kasbonNotes}" : ''),
                             ]);
                         }
                     }
@@ -1845,7 +1926,11 @@ class VoucherController extends Controller
                         'status' => 'available',
                         'is_active' => true,
                         'is_free' => $isFree,
-                        'payment_method' => $isFree ? 'free' : (!empty($targetResellerId) ? ($resellerPayment === 'cash' ? 'cash' : 'balance') : 'system'),
+                        'payment_method' => $resolvedPaymentMethod,
+                        'kasbon_due_date' => $kasbonDueDate,
+                        'kasbon_paid_at' => null,
+                        'kasbon_invoice_id' => $kasbonInvoice?->id,
+                        'kasbon_notes' => $kasbonNotes,
                     ]);
                 });
             } catch (\Exception $e) {
@@ -1860,15 +1945,40 @@ class VoucherController extends Controller
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning("Radius sync error: " . $e->getMessage());
                 }
+
+                if ($isKasbon) {
+                    try {
+                        \App\Models\AuditLog::createLog(
+                            'Generate Voucher Kasbon',
+                            $voucher,
+                            null,
+                            [
+                                'code' => $username,
+                                'profile' => $profile->name,
+                                'reseller_id' => $targetResellerId,
+                                'nominal' => $kasbonNominalSingle,
+                                'due_date' => $kasbonDueDate,
+                                'invoice_id' => $kasbonInvoice?->id,
+                            ],
+                            "Generate Voucher Kasbon {$username} ({$profile->name}) Rp " . number_format($kasbonNominalSingle, 0, ',', '.')
+                        );
+                    } catch (\Throwable $e) {}
+                }
             }
 
-            $msg = $isFree 
-                ? "Voucher Gratis {$username} ({$profile->name}) berhasil dibuat." 
-                : "Voucher {$username} ({$profile->name}) berhasil dibuat.";
+            if ($isFree) {
+                $msg = "Voucher Gratis {$username} ({$profile->name}) berhasil dibuat.";
+            } elseif ($isKasbon) {
+                $invInfo = $kasbonInvoice ? " • Invoice {$kasbonInvoice->invoice_number}" : '';
+                $dueInfo = $kasbonDueDate ? \Carbon\Carbon::parse($kasbonDueDate)->format('d/m/Y') : '-';
+                $msg = "Voucher Kasbon {$username} ({$profile->name}) berhasil dibuat — Belum Bayar Rp " . number_format($kasbonNominalSingle, 0, ',', '.') . " (Tempo {$dueInfo}{$invInfo}).";
+            } else {
+                $msg = "Voucher {$username} ({$profile->name}) berhasil dibuat.";
+            }
             return redirect()->back()->with('success', $msg);
         }
 
-        // â”€â”€ Bulk / Massal Voucher â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // Bulk / Massal Voucher
         $validated = $request->validate([
             'voucher_profile_id' => 'required|exists:voucher_profiles,id',
             'amount' => 'required|integer|min:1|max:500',
@@ -1880,6 +1990,10 @@ class VoucherController extends Controller
             'combination' => 'nullable|string|in:alphanumeric,alphanumeric_lower,alphanumeric_mixed,numeric,alpha,alpha_lower,clean_readable,clean_readable_lower,consonant_vowel,words_numeric',
             'is_free' => 'nullable|boolean',
             'cost_type' => 'nullable|string',
+            'reseller_payment' => 'nullable|in:balance,cash,kasbon',
+            'office_payment' => 'nullable|in:system,kasbon',
+            'kasbon_due_date' => 'nullable|date',
+            'kasbon_notes' => 'nullable|string|max:255',
         ]);
 
         $profile = VoucherProfile::findOrFail($validated['voucher_profile_id']);
@@ -1899,18 +2013,42 @@ class VoucherController extends Controller
             }
         }
 
-        // Keamanan: Reseller WAJIB memakai ID reseller miliknya sendiri dan WAJIB potong saldo (cegah IDOR & bypass reseller_payment=cash)
+        // Keamanan: Reseller WAJIB memakai ID reseller miliknya sendiri dan WAJIB potong saldo (cegah IDOR & bypass reseller_payment=cash/kasbon)
         if ($isResellerUser) {
             $targetResellerId = $lockedActorReseller->id;
             $resellerPayment = 'balance';
+            $officePayment = 'system';
         } else {
             $targetResellerId = $validated['reseller_id'] ?? null;
-            $resellerPayment = $request->input('reseller_payment', 'balance');
+            $resellerPayment = in_array($request->input('reseller_payment'), ['balance', 'cash', 'kasbon'], true)
+                ? $request->input('reseller_payment')
+                : 'balance';
+            $officePayment = in_array($request->input('office_payment'), ['system', 'kasbon'], true)
+                ? $request->input('office_payment')
+                : 'system';
         }
 
         $reseller = null;
         $costPerVoucher = max(0, (float)$profile->price - (float)($profile->fee_reseller ?? 0));
         $totalPrice = $costPerVoucher * $validated['amount'];
+        $isKasbon = !$isFree && (!empty($targetResellerId) ? $resellerPayment === 'kasbon' : $officePayment === 'kasbon');
+        $kasbonDueDate = $isKasbon
+            ? (!empty($validated['kasbon_due_date']) ? \Carbon\Carbon::parse($validated['kasbon_due_date'])->toDateString() : now()->addDays(7)->toDateString())
+            : null;
+        $kasbonNotes = $isKasbon && !empty($validated['kasbon_notes']) ? trim($validated['kasbon_notes']) : null;
+        $totalKasbonNominal = !empty($targetResellerId) ? $totalPrice : ((float) $profile->price * (int) $validated['amount']);
+
+        if ($isKasbon && $totalKasbonNominal <= 0) {
+            return redirect()->back()->withErrors([
+                'voucher_profile_id' => 'Nominal kasbon voucher harus lebih dari Rp 0.'
+            ])->withInput();
+        }
+
+        $resolvedPaymentMethod = $isFree
+            ? 'free'
+            : (!empty($targetResellerId)
+                ? ($resellerPayment === 'kasbon' ? 'kasbon' : ($resellerPayment === 'cash' ? 'cash' : 'balance'))
+                : ($officePayment === 'kasbon' ? 'kasbon' : 'system'));
 
         if (!empty($targetResellerId) && !$isFree && $resellerPayment === 'balance') {
             $reseller = Reseller::find($targetResellerId);
@@ -2050,15 +2188,35 @@ class VoucherController extends Controller
                 'status' => 'available',
                 'is_active' => true,
                 'is_free' => $isFree,
-                'payment_method' => $isFree ? 'free' : (!empty($targetResellerId) ? ($resellerPayment === 'cash' ? 'cash' : 'balance') : 'system'),
+                'payment_method' => $resolvedPaymentMethod,
+                'kasbon_due_date' => $kasbonDueDate,
+                'kasbon_paid_at' => null,
+                'kasbon_invoice_id' => null,
+                'kasbon_notes' => $kasbonNotes,
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
         }
 
+        $kasbonInvoice = null;
         try {
-            \DB::transaction(function () use ($targetResellerId, $isFree, $isResellerUser, $profile, $validated, $resellerPayment, $costPerVoucher, $totalPrice, $vouchers) {
-                if (!empty($targetResellerId) && !$isFree && $resellerPayment === 'balance') {
+            \DB::transaction(function () use (
+                $targetResellerId,
+                $isFree,
+                $isResellerUser,
+                $profile,
+                $validated,
+                $resellerPayment,
+                $isKasbon,
+                $kasbonDueDate,
+                $kasbonNotes,
+                $costPerVoucher,
+                $totalPrice,
+                $activeCompanyId,
+                &$vouchers,
+                &$kasbonInvoice
+            ) {
+                if (!empty($targetResellerId) && !$isFree) {
                     $reseller = Reseller::lockForUpdate()->find($targetResellerId);
                     if (!$reseller) {
                         throw new \Exception('Data akun reseller tidak ditemukan.');
@@ -2066,20 +2224,42 @@ class VoucherController extends Controller
                     if ($isResellerUser && (!$reseller->is_active || $reseller->status === 'pending')) {
                         throw new \Exception('Akun kemitraan reseller sedang nonaktif.');
                     }
-                    if ($reseller->balance < $totalPrice) {
-                        throw new \Exception('Saldo reseller tidak mencukupi (Butuh Rp ' . number_format($totalPrice, 0, ',', '.') . ', Saldo: Rp ' . number_format($reseller->balance, 0, ',', '.') . ').');
+                    if ($resellerPayment === 'balance') {
+                        if ($reseller->balance < $totalPrice) {
+                            throw new \Exception('Saldo reseller tidak mencukupi (Butuh Rp ' . number_format($totalPrice, 0, ',', '.') . ', Saldo: Rp ' . number_format($reseller->balance, 0, ',', '.') . ').');
+                        }
+
+                        $reseller->balance -= $totalPrice;
+                        $reseller->save();
+
+                        \App\Models\ResellerTransaction::create([
+                            'reseller_id' => $reseller->id,
+                            'type' => 'debit',
+                            'amount' => $totalPrice,
+                            'description' => "Pembelian {$validated['amount']} Voucher {$profile->name} (Modal: Rp " . number_format($costPerVoucher, 0, ',', '.') . "/voucher)",
+                            'reference_id' => 'VOUCHER-GEN',
+                        ]);
+                    } elseif ($resellerPayment === 'kasbon' && $totalPrice > 0) {
+                        $orderDate = now();
+                        $kasbonInvoice = \App\Models\Invoice::create([
+                            'company_id' => $reseller->company_id ?: $activeCompanyId,
+                            'customer_id' => $reseller->customer_id,
+                            'reseller_id' => $reseller->id,
+                            'amount' => $totalPrice,
+                            'status' => 'unpaid',
+                            'issued_date' => $orderDate->toDateString(),
+                            'due_date' => $kasbonDueDate,
+                            'period_month' => (int) $orderDate->format('n'),
+                            'period_year' => (int) $orderDate->format('Y'),
+                            'is_reseller_balance' => true,
+                            'notes' => "Kasbon Generate {$validated['amount']} Voucher {$profile->name}" . ($kasbonNotes ? " - {$kasbonNotes}" : ''),
+                        ]);
+
+                        foreach ($vouchers as &$row) {
+                            $row['kasbon_invoice_id'] = $kasbonInvoice->id;
+                        }
+                        unset($row);
                     }
-
-                    $reseller->balance -= $totalPrice;
-                    $reseller->save();
-
-                    \App\Models\ResellerTransaction::create([
-                        'reseller_id' => $reseller->id,
-                        'type' => 'debit',
-                        'amount' => $totalPrice,
-                        'description' => "Pembelian {$validated['amount']} Voucher {$profile->name} (Modal: Rp " . number_format($costPerVoucher, 0, ',', '.') . "/voucher)",
-                        'reference_id' => 'VOUCHER-GEN',
-                    ]);
                 }
 
                 // Chunk insert vouchers to keep queries light and safe
@@ -2102,11 +2282,36 @@ class VoucherController extends Controller
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning("Radius sync error: " . $e->getMessage());
             }
+
+            if ($isKasbon) {
+                try {
+                    \App\Models\AuditLog::createLog(
+                        'Generate Voucher Kasbon Massal',
+                        $kasbonInvoice ?? $createdVouchers->first(),
+                        null,
+                        [
+                            'amount' => (int) $validated['amount'],
+                            'profile' => $profile->name,
+                            'reseller_id' => $targetResellerId,
+                            'total_nominal' => $totalKasbonNominal,
+                            'due_date' => $kasbonDueDate,
+                            'invoice_id' => $kasbonInvoice?->id,
+                        ],
+                        "Generate Kasbon {$validated['amount']} Voucher ({$profile->name}) Rp " . number_format($totalKasbonNominal, 0, ',', '.')
+                    );
+                } catch (\Throwable $e) {}
+            }
         }
 
-        $msg = $isFree 
-            ? "{$validated['amount']} Voucher Gratis ({$profile->name}) berhasil di-generate." 
-            : "{$validated['amount']} Voucher ({$profile->name}) berhasil di-generate.";
+        if ($isFree) {
+            $msg = "{$validated['amount']} Voucher Gratis ({$profile->name}) berhasil di-generate.";
+        } elseif ($isKasbon) {
+            $invInfo = $kasbonInvoice ? " • Invoice {$kasbonInvoice->invoice_number}" : '';
+            $dueInfo = $kasbonDueDate ? \Carbon\Carbon::parse($kasbonDueDate)->format('d/m/Y') : '-';
+            $msg = "{$validated['amount']} Voucher Kasbon ({$profile->name}) berhasil di-generate — Belum Bayar Rp " . number_format($totalKasbonNominal, 0, ',', '.') . " (Tempo {$dueInfo}{$invInfo}).";
+        } else {
+            $msg = "{$validated['amount']} Voucher ({$profile->name}) berhasil di-generate.";
+        }
 
         return redirect()->back()->with('success', $msg);
     }
@@ -3219,13 +3424,14 @@ class VoucherController extends Controller
     }
 
     /**
-     * Lunasi voucher yang sebelumnya diperpanjang/dibuat secara Kasbon (Belum Bayar).
+     * Lunasi 1 voucher yang sebelumnya diperpanjang/dibuat secara Kasbon (Belum Bayar).
      */
     public function settleKasbon(Request $request, Voucher $voucher)
     {
         $user = auth()->user();
         $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo']));
-        if (!$user || (!$isAdminLike && !$user->can('vouchers_create') && !$user->can('menu_vouchers'))) {
+        $isResellerPortal = $this->isResellerPortalActor($user, $isAdminLike);
+        if (!$user || $isResellerPortal || (!$isAdminLike && !$user->can('vouchers_create') && !$user->can('menu_vouchers'))) {
             abort(403, 'Hanya Admin/Staf berwenang yang dapat melunasi kasbon voucher.');
         }
 
@@ -3235,62 +3441,208 @@ class VoucherController extends Controller
         ]);
 
         try {
-            DB::transaction(function () use ($voucher, $validated, $user) {
-                $locked = Voucher::withoutGlobalScopes()->lockForUpdate()->findOrFail($voucher->id);
-                if ($locked->payment_method !== 'kasbon' || $locked->kasbon_paid_at !== null) {
-                    throw new \Exception("Voucher {$locked->code} sudah lunas atau bukan transaksi kasbon.");
-                }
-
-                $channel = $validated['payment_channel'] === 'transfer' ? 'transfer' : 'cash';
-                $now = now();
-
-                if ($locked->kasbon_invoice_id) {
-                    $invoice = \App\Models\Invoice::withoutGlobalScopes()->lockForUpdate()->find($locked->kasbon_invoice_id);
-                    if ($invoice && $invoice->status !== 'paid' && $invoice->status !== 'cancelled') {
-                        $verifiedPaid = (float) $invoice->payments()->where('status', 'verified')->sum('amount');
-                        $remaining = max(0.0, (float) $invoice->amount - $verifiedPaid);
-                        if ($remaining > 0) {
-                            $invoice->payments()->create([
-                                'company_id' => $invoice->company_id ?: ($locked->company_id ?: 1),
-                                'customer_id' => $invoice->customer_id,
-                                'payment_date' => $now,
-                                'amount' => $remaining,
-                                'payment_method' => $channel,
-                                'notes' => 'Pelunasan Kasbon Voucher ' . $locked->code . (!empty($validated['notes']) ? ' - ' . trim($validated['notes']) : ''),
-                                'status' => 'verified',
-                                'collected_by' => $user->id,
-                            ]);
-                        }
-                        $invoice->status = 'paid';
-                        $invoice->save();
-                    }
-                }
-
-                Voucher::withoutEvents(function () use ($locked, $channel, $now, $validated) {
-                    $locked->kasbon_paid_at = $now;
-                    $locked->payment_method = $channel;
-                    if (!empty($validated['notes'])) {
-                        $locked->kasbon_notes = trim(($locked->kasbon_notes ? $locked->kasbon_notes . ' | ' : '') . 'Lunas: ' . trim($validated['notes']));
-                    }
-                    $locked->save();
-                });
-
-                try {
-                    \App\Models\AuditLog::createLog(
-                        'Pelunasan Kasbon Voucher',
-                        $locked,
-                        ['payment_method' => 'kasbon'],
-                        ['payment_method' => $channel, 'paid_at' => $now->toIso8601String()],
-                        "Pelunasan Kasbon Voucher {$locked->code} via " . ($channel === 'transfer' ? 'Transfer Bank' : 'Tunai / Cash')
-                    );
-                } catch (\Throwable $e) {}
-            });
+            $result = $this->settleKasbonVoucherIds(
+                [$voucher->id],
+                $validated['payment_channel'],
+                $validated['notes'] ?? null,
+                $user,
+                true
+            );
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', $e->getMessage());
         }
 
         $methodLabel = $validated['payment_channel'] === 'transfer' ? 'Transfer Bank' : 'Tunai (Cash)';
-        return redirect()->back()->with('success', "Kasbon voucher {$voucher->code} berhasil dilunasi via {$methodLabel}.");
+        $nominalLabel = 'Rp ' . number_format($result['total_nominal'], 0, ',', '.');
+        return redirect()->back()->with('success', "Kasbon voucher {$voucher->code} ({$nominalLabel}) berhasil dilunasi via {$methodLabel}.");
+    }
+
+    /**
+     * Lunasi banyak voucher Kasbon sekaligus (mendukung pelunasan penuh maupun parsial per invoice).
+     */
+    public function bulkSettleKasbon(Request $request)
+    {
+        $user = auth()->user();
+        $isAdminLike = $user && ($user->isAdmin() || in_array(strtolower($user->role ?? ''), ['admin', 'super admin', 'superadmin', 'demo']));
+        $isResellerPortal = $this->isResellerPortalActor($user, $isAdminLike);
+        if (!$user || $isResellerPortal || (!$isAdminLike && !$user->can('vouchers_create') && !$user->can('menu_vouchers'))) {
+            abort(403, 'Hanya Admin/Staf berwenang yang dapat melunasi kasbon voucher.');
+        }
+
+        $validated = $request->validate([
+            'ids' => 'required|array|min:1|max:500',
+            'ids.*' => 'integer|exists:vouchers,id',
+            'payment_channel' => 'required|in:cash,transfer',
+            'notes' => 'nullable|string|max:255',
+        ]);
+
+        try {
+            $result = $this->settleKasbonVoucherIds(
+                array_values(array_unique(array_map('intval', $validated['ids']))),
+                $validated['payment_channel'],
+                $validated['notes'] ?? null,
+                $user,
+                false
+            );
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+
+        $methodLabel = $validated['payment_channel'] === 'transfer' ? 'Transfer Bank' : 'Tunai (Cash)';
+        $nominalLabel = 'Rp ' . number_format($result['total_nominal'], 0, ',', '.');
+        $skippedInfo = $result['skipped'] > 0 ? " ({$result['skipped']} voucher non-kasbon/sudah lunas dilewati)" : '';
+        return redirect()->back()->with(
+            'success',
+            "{$result['count']} voucher kasbon ({$nominalLabel}) berhasil dilunasi via {$methodLabel}{$skippedInfo}."
+        );
+    }
+
+    /**
+     * Core helper transaksional pelunasan kasbon (single & bulk) dengan sinkronisasi invoice reseller (full & partial).
+     */
+    private function settleKasbonVoucherIds(array $voucherIds, string $paymentChannel, ?string $notes, $user, bool $strictSingle): array
+    {
+        $channel = $paymentChannel === 'transfer' ? 'transfer' : 'cash';
+        $cleanNotes = $notes !== null && trim($notes) !== '' ? trim($notes) : null;
+        $isSuperAdmin = method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin();
+        $sessionCompanyId = session('active_company_id');
+        $scopedCompanyId = null;
+        if (!$isSuperAdmin) {
+            $scopedCompanyId = (int) ($user->company_id ?: 1);
+        } elseif ($sessionCompanyId && $sessionCompanyId !== 'all') {
+            $scopedCompanyId = (int) $sessionCompanyId;
+        }
+
+        $voucherNominal = static function (Voucher $v): float {
+            $sell = (float) ($v->sell_price !== null && (float) $v->sell_price > 0 ? $v->sell_price : ($v->profile?->price ?? 0));
+            $fee = (float) ($v->fee_reseller !== null ? $v->fee_reseller : ($v->profile?->fee_reseller ?? 0));
+            return $v->reseller_id ? max(0.0, $sell - $fee) : max(0.0, $sell);
+        };
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($voucherIds, $channel, $cleanNotes, $user, $strictSingle, $scopedCompanyId, $voucherNominal) {
+            $lockedAll = Voucher::withoutGlobalScopes()
+                ->with('profile')
+                ->whereIn('id', $voucherIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            if ($lockedAll->isEmpty()) {
+                throw new \Exception('Data voucher tidak ditemukan.');
+            }
+
+            foreach ($lockedAll as $item) {
+                if ($scopedCompanyId !== null && (int) $item->company_id !== $scopedCompanyId) {
+                    abort(403, 'Anda tidak memiliki hak akses untuk melunasi kasbon voucher milik perusahaan lain.');
+                }
+            }
+
+            $unpaidKasbons = $lockedAll->filter(fn (Voucher $v) => $v->payment_method === 'kasbon' && $v->kasbon_paid_at === null)->values();
+            if ($unpaidKasbons->isEmpty()) {
+                if ($strictSingle) {
+                    $first = $lockedAll->first();
+                    throw new \Exception("Voucher {$first->code} sudah lunas atau bukan transaksi kasbon.");
+                }
+                throw new \Exception('Tidak ada voucher kasbon yang belum lunas di antara pilihan Anda.');
+            }
+
+            $now = now();
+            $totalNominal = 0.0;
+            $settledCodes = [];
+
+            // 1. Sinkronisasi Invoice Kasbon Reseller (mendukung penuh maupun parsial untuk batch multi-voucher)
+            $groupedByInvoice = $unpaidKasbons
+                ->filter(fn (Voucher $v) => !empty($v->kasbon_invoice_id))
+                ->groupBy('kasbon_invoice_id');
+
+            foreach ($groupedByInvoice as $invoiceId => $groupVouchers) {
+                $invoice = \App\Models\Invoice::withoutGlobalScopes()->lockForUpdate()->find((int) $invoiceId);
+                if (!$invoice || in_array($invoice->status, ['paid', 'cancelled'], true)) {
+                    continue;
+                }
+
+                $groupIds = $groupVouchers->pluck('id')->all();
+                $stillUnpaidOthers = Voucher::withoutGlobalScopes()
+                    ->where('kasbon_invoice_id', $invoice->id)
+                    ->where('payment_method', 'kasbon')
+                    ->whereNull('kasbon_paid_at')
+                    ->whereNotIn('id', $groupIds)
+                    ->count();
+
+                $verifiedPaid = (float) $invoice->payments()->where('status', 'verified')->sum('amount');
+                $remaining = max(0.0, (float) $invoice->amount - $verifiedPaid);
+                $groupNominal = (float) $groupVouchers->sum(fn (Voucher $v) => $voucherNominal($v));
+
+                $payAmount = $stillUnpaidOthers === 0
+                    ? $remaining
+                    : min($remaining, $groupNominal);
+
+                if ($payAmount > 0.009) {
+                    $codesLabel = $groupVouchers->count() === 1
+                        ? 'Voucher ' . $groupVouchers->first()->code
+                        : $groupVouchers->count() . ' Voucher (' . $groupVouchers->first()->code . ', ...)';
+                    $invoice->payments()->create([
+                        'company_id' => $invoice->company_id ?: ($groupVouchers->first()->company_id ?: 1),
+                        'customer_id' => $invoice->customer_id,
+                        'payment_date' => $now,
+                        'amount' => round($payAmount, 2),
+                        'payment_method' => $channel,
+                        'notes' => 'Pelunasan Kasbon ' . $codesLabel . ($cleanNotes ? ' - ' . $cleanNotes : ''),
+                        'status' => 'verified',
+                        'collected_by' => $user->id,
+                    ]);
+                }
+
+                $newRemaining = max(0.0, $remaining - $payAmount);
+                if ($stillUnpaidOthers === 0 || $newRemaining <= 0.009) {
+                    $invoice->status = 'paid';
+                } elseif ($payAmount > 0.009 || $verifiedPaid > 0.009) {
+                    $invoice->status = 'partial';
+                }
+                $invoice->save();
+            }
+
+            // 2. Tandai seluruh voucher kasbon terpilih sebagai LUNAS
+            foreach ($unpaidKasbons as $locked) {
+                $totalNominal += $voucherNominal($locked);
+                $settledCodes[] = $locked->code;
+
+                Voucher::withoutEvents(function () use ($locked, $channel, $now, $cleanNotes) {
+                    $locked->kasbon_paid_at = $now;
+                    $locked->payment_method = $channel;
+                    if ($cleanNotes !== null) {
+                        $locked->kasbon_notes = trim(($locked->kasbon_notes ? $locked->kasbon_notes . ' | ' : '') . 'Lunas: ' . $cleanNotes);
+                    }
+                    $locked->save();
+                });
+            }
+
+            try {
+                $firstVoucher = $unpaidKasbons->first();
+                $channelName = $channel === 'transfer' ? 'Transfer Bank' : 'Tunai / Cash';
+                $desc = $unpaidKasbons->count() === 1
+                    ? "Pelunasan Kasbon Voucher {$firstVoucher->code} via {$channelName}"
+                    : "Pelunasan Kasbon Massal {$unpaidKasbons->count()} Voucher (Rp " . number_format($totalNominal, 0, ',', '.') . ") via {$channelName}";
+                \App\Models\AuditLog::createLog(
+                    $unpaidKasbons->count() === 1 ? 'Pelunasan Kasbon Voucher' : 'Pelunasan Kasbon Voucher Massal',
+                    $firstVoucher,
+                    ['payment_method' => 'kasbon', 'count' => $unpaidKasbons->count()],
+                    ['payment_method' => $channel, 'paid_at' => $now->toIso8601String(), 'total_nominal' => $totalNominal, 'codes' => array_slice($settledCodes, 0, 20)],
+                    $desc
+                );
+            } catch (\Throwable $e) {}
+
+            return [
+                'count' => $unpaidKasbons->count(),
+                'skipped' => max(0, $lockedAll->count() - $unpaidKasbons->count()),
+                'total_nominal' => $totalNominal,
+                'codes' => $settledCodes,
+            ];
+        });
     }
 
     /**

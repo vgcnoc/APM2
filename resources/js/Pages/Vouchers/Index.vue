@@ -164,6 +164,39 @@
             </div>
         </div>
 
+        <!-- BANNER RINGKASAN KASBON BELUM LUNAS (KHUSUS ADMIN) -->
+        <div
+            v-if="!isReseller && Number(stats?.kasbon_count || 0) > 0"
+            class="mb-4 px-4 py-3 rounded-2xl border border-rose-200 dark:border-rose-500/35 bg-gradient-to-r from-rose-50 via-amber-50/70 to-white dark:from-rose-950/40 dark:via-amber-950/20 dark:to-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs"
+        >
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center shrink-0 text-base">
+                    ⏳
+                </div>
+                <div>
+                    <p class="text-xs sm:text-sm font-bold text-rose-900 dark:text-rose-200">
+                        {{ Number(stats?.kasbon_count || 0).toLocaleString('id-ID') }} Voucher Kasbon Belum Lunas
+                        <span class="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[11px] font-extrabold tabular-nums">
+                            Rp {{ Number(stats?.kasbon_nominal || 0).toLocaleString('id-ID') }}
+                        </span>
+                    </p>
+                    <p class="text-[11px] text-slate-600 dark:text-slate-400">
+                        Klik tombol di kanan untuk memfilter voucher kasbon, lalu lunasi satuan atau centang banyak untuk <b>Lunasi Massal</b>.
+                    </p>
+                </div>
+            </div>
+            <button
+                type="button"
+                @click="filterByStatus('kasbon')"
+                :class="statusFilter === 'kasbon'
+                    ? 'bg-slate-800 hover:bg-slate-900 text-white'
+                    : 'bg-rose-600 hover:bg-rose-700 text-white'"
+                class="px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors shrink-0 cursor-pointer"
+            >
+                {{ statusFilter === 'kasbon' ? '✕ Tampilkan Semua Status' : '🔍 Filter Voucher Kasbon' }}
+            </button>
+        </div>
+
         <!-- FILTER BAR & ACTIONS -->
         <div class="mb-6 flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-3">
             <div class="flex flex-wrap items-center gap-2 flex-1">
@@ -221,7 +254,16 @@
                 </button>
             </div>
             
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                    v-if="!isReseller && selectedKasbonVouchers.length > 0"
+                    @click="bulkSettleKasbon"
+                    class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-sm font-semibold shadow-sm flex items-center gap-2 transition-colors cursor-pointer"
+                    :title="`Lunasi ${selectedKasbonVouchers.length} voucher kasbon terpilih (Rp ${selectedKasbonTotal.toLocaleString('id-ID')})`"
+                >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Lunasi Kasbon ({{ selectedKasbonVouchers.length }})
+                </button>
                 <button v-if="selectedVouchers.length > 0" @click="printSelected" class="px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 shadow-sm flex items-center gap-2 transition-colors cursor-pointer">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                     Cetak ({{ selectedVouchers.length }})
@@ -747,20 +789,79 @@
                                     </div>
 
                                     <!-- Opsi Pembayaran Reseller jika Berbayar -->
-                                    <div v-if="singleForm.reseller_id && singleForm.cost_type === 'paid'" class="pt-2 border-t border-slate-200 dark:border-slate-700">
-                                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                    <div v-if="singleForm.reseller_id && singleForm.cost_type === 'paid'" class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
                                             Metode Pembayaran Reseller:
                                         </label>
-                                        <div class="grid grid-cols-2 gap-2">
-                                            <label class="flex items-center gap-1.5 p-1.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer text-xs shadow-xs">
+                                        <div class="grid grid-cols-3 gap-1.5">
+                                            <label
+                                                :class="singleForm.reseller_payment === 'balance' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
+                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                            >
                                                 <input type="radio" value="balance" v-model="singleForm.reseller_payment" class="text-indigo-600 focus:ring-indigo-500">
-                                                <span class="font-bold text-slate-900 dark:text-slate-100 text-[11px]">💳 Potong Saldo</span>
+                                                <span class="font-bold text-slate-900 dark:text-slate-100 text-[11px]">💳 Saldo</span>
                                             </label>
-                                            <label class="flex items-center gap-1.5 p-1.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer text-xs shadow-xs">
-                                                <input type="radio" value="cash" v-model="singleForm.reseller_payment" class="text-indigo-600 focus:ring-indigo-500">
-                                                <span class="font-bold text-emerald-700 dark:text-emerald-400 text-[11px]">💵 Bayar Tunai</span>
+                                            <label
+                                                :class="singleForm.reseller_payment === 'cash' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-1 ring-emerald-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
+                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                            >
+                                                <input type="radio" value="cash" v-model="singleForm.reseller_payment" class="text-emerald-600 focus:ring-emerald-500">
+                                                <span class="font-bold text-emerald-700 dark:text-emerald-400 text-[11px]">💵 Tunai</span>
+                                            </label>
+                                            <label
+                                                :class="singleForm.reseller_payment === 'kasbon' ? 'border-rose-500 bg-rose-50/80 dark:bg-rose-950/40 ring-1 ring-rose-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
+                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                            >
+                                                <input type="radio" value="kasbon" v-model="singleForm.reseller_payment" class="text-rose-600 focus:ring-rose-500">
+                                                <span class="font-bold text-rose-700 dark:text-rose-400 text-[11px]">⏳ Kasbon</span>
                                             </label>
                                         </div>
+                                    </div>
+
+                                    <!-- Opsi Pembayaran Kantor / System jika tanpa Reseller & Berbayar -->
+                                    <div v-else-if="!singleForm.reseller_id && singleForm.cost_type === 'paid'" class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                                        <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                                            Status Pembayaran Kantor:
+                                        </label>
+                                        <div class="grid grid-cols-2 gap-1.5">
+                                            <label
+                                                :class="singleForm.office_payment === 'system' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
+                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                            >
+                                                <input type="radio" value="system" v-model="singleForm.office_payment" class="text-indigo-600 focus:ring-indigo-500">
+                                                <span class="font-bold text-slate-900 dark:text-slate-100 text-[11px]">⚡ Lunas / System</span>
+                                            </label>
+                                            <label
+                                                :class="singleForm.office_payment === 'kasbon' ? 'border-rose-500 bg-rose-50/80 dark:bg-rose-950/40 ring-1 ring-rose-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
+                                                class="flex items-center gap-1.5 p-1.5 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                            >
+                                                <input type="radio" value="kasbon" v-model="singleForm.office_payment" class="text-rose-600 focus:ring-rose-500">
+                                                <span class="font-bold text-rose-700 dark:text-rose-400 text-[11px]">⏳ Kasbon / Belum Bayar</span>
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <!-- Detail Kasbon (Single) -->
+                                    <div v-if="isSingleKasbon" class="p-2.5 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/70 space-y-2">
+                                        <div class="flex items-center justify-between text-[11px]">
+                                            <span class="font-bold text-rose-800 dark:text-rose-300">⏳ Tagihan Kasbon:</span>
+                                            <span class="font-extrabold text-rose-700 dark:text-rose-300 tabular-nums">Rp {{ Number(singleKasbonNominal).toLocaleString('id-ID') }}</span>
+                                        </div>
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-rose-900 dark:text-rose-200 mb-0.5">Jatuh Tempo</label>
+                                                <input v-model="singleForm.kasbon_due_date" type="date" class="w-full bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 rounded-lg text-xs p-1.5 text-slate-900 dark:text-slate-100" />
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-rose-900 dark:text-rose-200 mb-0.5">Catatan (Opsional)</label>
+                                                <input v-model="singleForm.kasbon_notes" type="text" placeholder="Contoh: Bayar akhir pekan" class="w-full bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 rounded-lg text-xs p-1.5 text-slate-900 dark:text-slate-100" />
+                                            </div>
+                                        </div>
+                                        <p class="text-[10px] text-rose-700 dark:text-rose-300 leading-snug">
+                                            {{ singleForm.reseller_id
+                                                ? '✓ Saldo reseller tidak dipotong. Invoice Kasbon resmi otomatis diterbitkan & sinkron dengan Penagihan Reseller.'
+                                                : '✓ Voucher tetap aktif, tercatat Belum Bayar hingga dilunasi lewat tombol Lunasi di Data Voucher.' }}
+                                        </p>
                                     </div>
                                 </div>
 
@@ -790,6 +891,9 @@
                                         </div>
                                         <span v-if="singleForm.cost_type === 'free'" class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500 text-white shadow-sm">
                                             GRATIS (Rp 0)
+                                        </span>
+                                        <span v-else-if="isSingleKasbon" class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-500 text-white shadow-sm">
+                                            ⏳ KASBON • Rp {{ Number(singleKasbonNominal).toLocaleString('id-ID') }}
                                         </span>
                                         <span v-else class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-indigo-500 text-white shadow-sm">
                                             Rp {{ getSelectedProfilePrice(singleForm.voucher_profile_id) }}
@@ -918,24 +1022,82 @@
                                     <div v-if="bulkForm.errors.reseller_id" class="text-rose-500 text-xs mt-1 font-semibold">{{ bulkForm.errors.reseller_id }}</div>
                                 </div>
 
-                                <div v-if="bulkForm.reseller_id && bulkForm.cost_type === 'paid'" class="pt-2 border-t border-slate-200 dark:border-slate-700">
-                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Metode Pembayaran Reseller:</label>
-                                    <div class="grid grid-cols-2 gap-2">
-                                        <label class="flex items-center gap-2 p-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer text-xs shadow-xs">
+                                <div v-if="bulkForm.reseller_id && bulkForm.cost_type === 'paid'" class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">Metode Pembayaran Reseller:</label>
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        <label
+                                            :class="bulkForm.reseller_payment === 'balance' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
+                                            class="flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                        >
                                             <input type="radio" value="balance" v-model="bulkForm.reseller_payment" class="text-indigo-600 focus:ring-indigo-500">
                                             <div>
                                                 <span class="font-bold text-slate-900 dark:text-slate-100">💳 Potong Saldo</span>
                                             </div>
                                         </label>
-                                        <label class="flex items-center gap-2 p-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer text-xs shadow-xs">
-                                            <input type="radio" value="cash" v-model="bulkForm.reseller_payment" class="text-indigo-600 focus:ring-indigo-500">
+                                        <label
+                                            :class="bulkForm.reseller_payment === 'cash' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-1 ring-emerald-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
+                                            class="flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                        >
+                                            <input type="radio" value="cash" v-model="bulkForm.reseller_payment" class="text-emerald-600 focus:ring-emerald-500">
                                             <div>
-                                                <span class="font-bold text-emerald-700 dark:text-emerald-400">💵 Bayar Tunai di Kantor</span>
+                                                <span class="font-bold text-emerald-700 dark:text-emerald-400">💵 Bayar Tunai</span>
+                                            </div>
+                                        </label>
+                                        <label
+                                            :class="bulkForm.reseller_payment === 'kasbon' ? 'border-rose-500 bg-rose-50/80 dark:bg-rose-950/40 ring-1 ring-rose-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
+                                            class="flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                        >
+                                            <input type="radio" value="kasbon" v-model="bulkForm.reseller_payment" class="text-rose-600 focus:ring-rose-500">
+                                            <div>
+                                                <span class="font-bold text-rose-700 dark:text-rose-400">⏳ Kasbon / Titip</span>
                                             </div>
                                         </label>
                                     </div>
-                                    <p v-if="bulkForm.reseller_payment === 'cash'" class="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium mt-1">
-                                        ✓ Saldo reseller tidak akan dipotong. Voucher tetap terhubung ke akun reseller ini.
+                                    <p v-if="bulkForm.reseller_payment === 'cash'" class="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                                        ✓ Saldo reseller tidak dipotong & langsung tercatat Tunai di Laporan Keuangan.
+                                    </p>
+                                </div>
+
+                                <div v-else-if="!bulkForm.reseller_id && bulkForm.cost_type === 'paid'" class="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300">Status Pembayaran Kantor:</label>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <label
+                                            :class="bulkForm.office_payment === 'system' ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-1 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
+                                            class="flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                        >
+                                            <input type="radio" value="system" v-model="bulkForm.office_payment" class="text-indigo-600 focus:ring-indigo-500">
+                                            <span class="font-bold text-slate-900 dark:text-slate-100">⚡ Otomatis / System</span>
+                                        </label>
+                                        <label
+                                            :class="bulkForm.office_payment === 'kasbon' ? 'border-rose-500 bg-rose-50/80 dark:bg-rose-950/40 ring-1 ring-rose-500/30' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'"
+                                            class="flex items-center gap-2 p-2 rounded-xl border cursor-pointer text-xs shadow-xs transition-all"
+                                        >
+                                            <input type="radio" value="kasbon" v-model="bulkForm.office_payment" class="text-rose-600 focus:ring-rose-500">
+                                            <span class="font-bold text-rose-700 dark:text-rose-400">⏳ Kasbon / Belum Bayar</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <!-- Detail Kasbon (Bulk) -->
+                                <div v-if="isBulkKasbon" class="p-3 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/70 space-y-2">
+                                    <div class="flex items-center justify-between text-xs">
+                                        <span class="font-bold text-rose-800 dark:text-rose-300">⏳ Total Tagihan Kasbon ({{ bulkForm.amount || 0 }} voucher):</span>
+                                        <span class="font-extrabold text-rose-700 dark:text-rose-300 tabular-nums">Rp {{ Number(bulkKasbonNominal).toLocaleString('id-ID') }}</span>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-rose-900 dark:text-rose-200 mb-0.5">Jatuh Tempo</label>
+                                            <input v-model="bulkForm.kasbon_due_date" type="date" class="w-full bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 rounded-lg text-xs p-2 text-slate-900 dark:text-slate-100" />
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-rose-900 dark:text-rose-200 mb-0.5">Catatan Kasbon (Opsional)</label>
+                                            <input v-model="bulkForm.kasbon_notes" type="text" placeholder="Contoh: Titip jual warung / counter" class="w-full bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 rounded-lg text-xs p-2 text-slate-900 dark:text-slate-100" />
+                                        </div>
+                                    </div>
+                                    <p class="text-[11px] text-rose-700 dark:text-rose-300 leading-snug">
+                                        {{ bulkForm.reseller_id
+                                            ? '✓ Saldo reseller tidak dipotong. 1 Invoice Kasbon resmi untuk batch ini otomatis dibuat & sinkron 2 arah dengan Penagihan Reseller.'
+                                            : '✓ Semua voucher tetap aktif & bertanda Kasbon. Anda bisa melunasinya satuan atau massal lewat tombol Lunasi Kasbon.' }}
                                     </p>
                                 </div>
                             </div>
@@ -1290,11 +1452,39 @@ const closeRenewModal = () => {
     selectedRenewVoucher.value = null;
 };
 
+const defaultKasbonDueDate = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+};
+
+const getVoucherKasbonNominal = (voucher) => {
+    const sell = Number(voucher?.sell_price > 0 ? voucher.sell_price : (voucher?.profile?.price ?? 0));
+    const fee = Number(voucher?.fee_reseller ?? voucher?.profile?.fee_reseller ?? 0);
+    return voucher?.reseller_id ? Math.max(0, sell - fee) : Math.max(0, sell);
+};
+
+const selectedKasbonVouchers = computed(() => {
+    const rows = props.vouchers?.data || [];
+    const selectedSet = new Set(selectedVouchers.value);
+    return rows.filter(v => selectedSet.has(v.id) && v.payment_method === 'kasbon' && !v.kasbon_paid_at);
+});
+
+const selectedKasbonTotal = computed(() => {
+    return selectedKasbonVouchers.value.reduce((sum, v) => sum + getVoucherKasbonNominal(v), 0);
+});
+
 const settleKasbon = (voucher) => {
+    const nominal = getVoucherKasbonNominal(voucher);
+    const isResellerVoucher = Boolean(voucher.reseller_id);
     Swal.fire({
         title: `Lunasi Kasbon ${voucher.code}?`,
         html: `
-            <p class="text-xs text-slate-600 mb-3">Nominal tagihan: <b>Rp ${Number(voucher.sell_price ?? voucher.profile?.price ?? 0).toLocaleString('id-ID')}</b></p>
+            <p class="text-xs text-slate-600 mb-1">Nominal tagihan${isResellerVoucher ? ' (Modal Reseller)' : ''}: <b>Rp ${Number(nominal).toLocaleString('id-ID')}</b></p>
+            ${voucher.kasbon_notes ? `<p class="text-[11px] text-slate-500 mb-2">Catatan: ${voucher.kasbon_notes}</p>` : '<div class="mb-2"></div>'}
             <select id="swal-settle-channel" class="swal2-input" style="width:85%;font-size:13px;">
                 <option value="cash">💵 Tunai (Cash ke Kantor)</option>
                 <option value="transfer">🏦 Transfer Bank</option>
@@ -1326,6 +1516,54 @@ const settleKasbon = (voucher) => {
                     text: pageRes.props?.flash?.success || `Kasbon voucher ${voucher.code} berhasil dilunasi.`,
                     timer: 2200,
                     showConfirmButton: false,
+                });
+            },
+        });
+    });
+};
+
+const bulkSettleKasbon = () => {
+    const targets = selectedKasbonVouchers.value;
+    if (targets.length === 0) return;
+    const total = selectedKasbonTotal.value;
+
+    Swal.fire({
+        title: `Lunasi ${targets.length} Voucher Kasbon?`,
+        html: `
+            <p class="text-xs text-slate-600 mb-3">Total tagihan terpilih: <b>Rp ${Number(total).toLocaleString('id-ID')}</b><br/><span class="text-[11px] text-slate-500">Invoice Kasbon Reseller terkait otomatis disinkronkan (penuh / parsial).</span></p>
+            <select id="swal-bulk-settle-channel" class="swal2-input" style="width:85%;font-size:13px;">
+                <option value="cash">💵 Tunai (Cash ke Kantor)</option>
+                <option value="transfer">🏦 Transfer Bank</option>
+            </select>
+            <input id="swal-bulk-settle-notes" class="swal2-input" placeholder="Catatan pelunasan massal (opsional)" style="width:85%;font-size:13px;" />
+        `,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#059669',
+        confirmButtonText: `Ya, Lunasi ${targets.length} Voucher`,
+        cancelButtonText: 'Batal',
+        preConfirm: () => ({
+            ids: targets.map(v => v.id),
+            payment_channel: document.getElementById('swal-bulk-settle-channel')?.value || 'cash',
+            notes: document.getElementById('swal-bulk-settle-notes')?.value || '',
+        }),
+    }).then((res) => {
+        if (!res.isConfirmed) return;
+        router.post(route('vouchers.bulk-settle-kasbon'), res.value, {
+            preserveScroll: true,
+            onSuccess: (pageRes) => {
+                const errMsg = pageRes.props?.flash?.error;
+                if (errMsg) {
+                    Swal.fire('Gagal', errMsg, 'error');
+                    return;
+                }
+                selectedVouchers.value = [];
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Kasbon Massal Lunas!',
+                    text: pageRes.props?.flash?.success || `${targets.length} voucher kasbon berhasil dilunasi.`,
+                    timer: 2600,
+                    showConfirmButton: true,
                 });
             },
         });
@@ -1382,7 +1620,10 @@ const singleForm = useForm({
     buyer_name: '',
     buyer_phone: '',
     reseller_id: '',
-    reseller_payment: 'balance', // 'balance' atau 'cash'
+    reseller_payment: 'balance', // 'balance', 'cash', atau 'kasbon'
+    office_payment: 'system', // 'system' atau 'kasbon'
+    kasbon_due_date: defaultKasbonDueDate(),
+    kasbon_notes: '',
 });
 
 // Form Bulk Voucher
@@ -1396,7 +1637,33 @@ const bulkForm = useForm({
     combination: 'alphanumeric',
     cost_type: 'paid', // 'paid' atau 'free'
     reseller_id: '',
-    reseller_payment: 'balance', // 'balance' atau 'cash'
+    reseller_payment: 'balance', // 'balance', 'cash', atau 'kasbon'
+    office_payment: 'system', // 'system' atau 'kasbon'
+    kasbon_due_date: defaultKasbonDueDate(),
+    kasbon_notes: '',
+});
+
+const isSingleKasbon = computed(() => {
+    if (isReseller.value || singleForm.cost_type !== 'paid') return false;
+    return singleForm.reseller_id ? singleForm.reseller_payment === 'kasbon' : singleForm.office_payment === 'kasbon';
+});
+
+const isBulkKasbon = computed(() => {
+    if (isReseller.value || bulkForm.cost_type !== 'paid') return false;
+    return bulkForm.reseller_id ? bulkForm.reseller_payment === 'kasbon' : bulkForm.office_payment === 'kasbon';
+});
+
+const singleKasbonNominal = computed(() => {
+    const prof = (props.profiles || []).find(p => p.id === singleForm.voucher_profile_id);
+    if (!prof) return 0;
+    return singleForm.reseller_id ? getProfileResellerCost(prof) : Number(prof.price || 0);
+});
+
+const bulkKasbonNominal = computed(() => {
+    const prof = (props.profiles || []).find(p => p.id === bulkForm.voucher_profile_id);
+    if (!prof) return 0;
+    const perVoucher = bulkForm.reseller_id ? getProfileResellerCost(prof) : Number(prof.price || 0);
+    return perVoucher * Math.max(0, Number(bulkForm.amount || 0));
 });
 
 // Helper Generate Random Strings
@@ -1467,10 +1734,15 @@ const resetFilter = () => {
 };
 
 const openGenerateModal = () => {
+    const nextDue = defaultKasbonDueDate();
     singleForm.reset();
     singleForm.clearErrors();
     singleForm.buyer_name = '';
     singleForm.buyer_phone = '';
+    singleForm.office_payment = 'system';
+    singleForm.reseller_payment = 'balance';
+    singleForm.kasbon_due_date = nextDue;
+    singleForm.kasbon_notes = '';
     singleForm.voucher_profile_id = sellableProfiles.value[0]?.id || props.profiles[0]?.id || '';
     if (isReseller.value) {
         singleForm.cost_type = 'paid';
@@ -1481,6 +1753,10 @@ const openGenerateModal = () => {
     
     bulkForm.reset();
     bulkForm.clearErrors();
+    bulkForm.office_payment = 'system';
+    bulkForm.reseller_payment = 'balance';
+    bulkForm.kasbon_due_date = nextDue;
+    bulkForm.kasbon_notes = '';
     bulkForm.voucher_profile_id = sellableProfiles.value[0]?.id || props.profiles[0]?.id || '';
     if (isReseller.value) {
         bulkForm.cost_type = 'paid';
@@ -1542,8 +1818,9 @@ const submitSingleForm = () => {
 
     singleForm.post(route('vouchers.store'), {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (pageRes) => {
             closeModal();
+            const flashSuccess = pageRes?.props?.flash?.success;
             if (cleanBuyerPhone) {
                 const waMessage = `Halo Kak *${buyerName}*,\nBerikut detail voucher internet WiFi Anda:\n\n📶 *Paket:* ${profileName}${profileDuration ? ' (' + profileDuration + ')' : ''}\n💰 *Harga:* Rp ${profilePrice}\n\n🔑 *Kode Login:* ${createdUsername}\n${singleForm.login_type === 'username_password' ? '🔒 *Password:* ' + passwordText + '\n' : '_(Username dan Password sama)_\n'}\n🌐 *Cara Login:*\n1. Hubungkan HP/Laptop ke WiFi Hotspot\n2. Buka browser dan masukkan Kode Login di atas\n\nTerima kasih! 🙏`;
                 const waUrl = `https://api.whatsapp.com/send?phone=${cleanBuyerPhone}&text=${encodeURIComponent(waMessage)}`;
@@ -1555,6 +1832,7 @@ const submitSingleForm = () => {
                         <p>Kode Login: <strong class="font-mono text-indigo-600 dark:text-indigo-400 text-sm sm:text-base">${createdUsername}</strong></p>
                         ${singleForm.login_type === 'username_password' ? '<p>Password: <strong class="font-mono text-amber-500">' + passwordText + '</strong></p>' : ''}
                         <p>Pembeli: <strong>${buyerName}</strong> (${cleanBuyerPhone})</p>
+                        ${flashSuccess ? '<p class="text-xs text-emerald-700 dark:text-emerald-300 font-semibold">' + flashSuccess + '</p>' : ''}
                         <p class="text-xs text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200 dark:border-slate-700">Ingin langsung kirimkan detail voucher ke WhatsApp pembeli sekarang?</p>
                     </div>`,
                     showCancelButton: true,
@@ -1571,8 +1849,8 @@ const submitSingleForm = () => {
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil Dibuat',
-                    text: `Single Voucher ${createdUsername} berhasil dibuat (${isFreeVoucher ? 'Gratis' : 'Berbayar'}).`,
-                    timer: 2500,
+                    text: flashSuccess || `Single Voucher ${createdUsername} berhasil dibuat (${isFreeVoucher ? 'Gratis' : 'Berbayar'}).`,
+                    timer: 2800,
                     showConfirmButton: true,
                 });
             }
@@ -1612,12 +1890,13 @@ const submitBulkForm = () => {
     }
     bulkForm.post(route('vouchers.store'), {
         preserveScroll: true,
-        onSuccess: () => {
+        onSuccess: (pageRes) => {
             closeModal();
+            const flashSuccess = pageRes?.props?.flash?.success;
             Swal.fire({
                 icon: 'success',
                 title: 'Berhasil Digenerate',
-                text: `${bulkForm.amount} Voucher berhasil digenerate (${bulkForm.cost_type === 'free' ? 'Gratis' : 'Berbayar'}).`,
+                text: flashSuccess || `${bulkForm.amount} Voucher berhasil digenerate (${bulkForm.cost_type === 'free' ? 'Gratis' : 'Berbayar'}).`,
             });
         },
         onError: (errors) => {

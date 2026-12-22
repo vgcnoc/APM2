@@ -1,0 +1,562 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Middleware\CheckPermission;
+use App\Http\Middleware\EnsureCompanyModule;
+use App\Models\Invoice;
+use App\Models\Payment;
+use App\Models\Reseller;
+use App\Models\User;
+use App\Models\Voucher;
+use App\Models\VoucherProfile;
+use App\Services\RadiusService;
+use App\Services\VoucherFinancialService;
+use Carbon\Carbon;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class VoucherKasbonCreationAndSettlementTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+            'session.driver' => 'array',
+        ]);
+        DB::purge('sqlite');
+
+        Schema::create('companies', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('domain')->nullable();
+            $t->boolean('is_holding')->default(false);
+            $t->boolean('is_active')->default(true);
+            $t->json('enabled_modules')->nullable();
+            $t->softDeletes();
+            $t->timestamps();
+        });
+
+        Schema::create('roles', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+
+        Schema::create('permissions', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+
+        Schema::create('model_has_roles', function (Blueprint $t) {
+            $t->unsignedBigInteger('role_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+
+        Schema::create('model_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+
+        Schema::create('role_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->unsignedBigInteger('role_id');
+        });
+
+        Schema::create('reseller_voucher_profiles', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('user_id');
+            $t->unsignedBigInteger('voucher_profile_id');
+            $t->timestamps();
+        });
+
+        Schema::create('users', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->string('email')->unique();
+            $t->string('password');
+            $t->string('role')->default('admin');
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
+        });
+
+        Schema::create('customers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->string('area')->nullable();
+            $t->string('name');
+            $t->string('customer_code')->nullable();
+            $t->string('phone')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('voucher_profiles', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('name');
+            $t->decimal('price', 15, 2)->default(0);
+            $t->decimal('fee_reseller', 15, 2)->default(0);
+            $t->string('duration')->nullable();
+            $t->boolean('is_customer_free')->default(false);
+            $t->timestamps();
+        });
+
+        Schema::create('resellers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->string('outlet_name')->nullable();
+            $t->decimal('balance', 15, 2)->default(0);
+            $t->boolean('is_active')->default(true);
+            $t->string('status')->default('active');
+            $t->boolean('can_sell_vouchers')->default(true);
+            $t->boolean('can_pay_bills')->default(true);
+            $t->string('tier')->default('regular');
+            $t->timestamps();
+        });
+
+        Schema::create('reseller_transactions', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('reseller_id');
+            $t->string('type');
+            $t->decimal('amount', 15, 2);
+            $t->string('description')->nullable();
+            $t->string('reference_id')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('invoices', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('invoice_number')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->unsignedBigInteger('reseller_id')->nullable();
+            $t->decimal('amount', 15, 2)->default(0);
+            $t->string('status')->default('unpaid');
+            $t->date('issued_date')->nullable();
+            $t->date('due_date')->nullable();
+            $t->integer('period_month')->nullable();
+            $t->integer('period_year')->nullable();
+            $t->boolean('is_reseller_balance')->default(false);
+            $t->text('notes')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('payments', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('invoice_id')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->timestamp('payment_date')->nullable();
+            $t->decimal('amount', 15, 2)->default(0);
+            $t->string('payment_method')->nullable();
+            $t->text('notes')->nullable();
+            $t->string('status')->default('verified');
+            $t->unsignedBigInteger('collected_by')->nullable();
+            $t->string('proof_image')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('vouchers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('voucher_profile_id')->nullable();
+            $t->unsignedBigInteger('reseller_id')->nullable();
+            $t->unsignedBigInteger('customer_id')->nullable();
+            $t->unsignedBigInteger('renewed_from_id')->nullable();
+            $t->unsignedBigInteger('kasbon_invoice_id')->nullable();
+            $t->date('kasbon_due_date')->nullable();
+            $t->timestamp('kasbon_paid_at')->nullable();
+            $t->string('kasbon_notes')->nullable();
+            $t->decimal('sell_price', 15, 2)->default(0);
+            $t->decimal('fee_reseller', 15, 2)->default(0);
+            $t->string('code')->unique();
+            $t->string('username')->nullable();
+            $t->string('password')->nullable();
+            $t->string('buyer_name')->nullable();
+            $t->string('buyer_phone')->nullable();
+            $t->string('status')->default('available');
+            $t->boolean('is_free')->default(false);
+            $t->boolean('is_active')->default(true);
+            $t->boolean('is_renewal_archive')->default(false);
+            $t->string('payment_method')->nullable();
+            $t->timestamp('used_at')->nullable();
+            $t->timestamp('expired_at')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('incentives', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->string('reference_id')->nullable();
+            $t->string('status')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('audit_logs', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('user_id')->nullable();
+            $t->string('user_name')->nullable();
+            $t->string('role')->nullable();
+            $t->string('action')->nullable();
+            $t->string('entity_type')->nullable();
+            $t->unsignedBigInteger('entity_id')->nullable();
+            $t->text('status_before')->nullable();
+            $t->text('status_after')->nullable();
+            $t->text('notes')->nullable();
+            $t->string('ip_address')->nullable();
+            $t->timestamps();
+        });
+
+        DB::table('companies')->insert([
+            ['id' => 1, 'name' => 'Pusat', 'is_holding' => true, 'is_active' => true],
+            ['id' => 2, 'name' => 'Mitra Lain', 'is_holding' => false, 'is_active' => true],
+        ]);
+
+        DB::table('voucher_profiles')->insert([
+            'id' => 10,
+            'company_id' => 1,
+            'name' => 'Paket 24 Jam',
+            'price' => 5000,
+            'fee_reseller' => 1000,
+            'duration' => '1d',
+            'is_customer_free' => false,
+        ]);
+
+        DB::table('customers')->insert([
+            'id' => 20,
+            'company_id' => 1,
+            'name' => 'Warung Jaya',
+            'customer_code' => 'CUS-001',
+            'phone' => '628123456789',
+        ]);
+
+        DB::table('resellers')->insert([
+            'id' => 30,
+            'company_id' => 1,
+            'user_id' => 2,
+            'customer_id' => 20,
+            'outlet_name' => 'Counter Jaya',
+            'balance' => 50000,
+            'is_active' => true,
+            'status' => 'active',
+            'can_sell_vouchers' => true,
+            'can_pay_bills' => true,
+            'tier' => 'regular',
+        ]);
+
+        $radiusMock = \Mockery::mock(RadiusService::class);
+        $radiusMock->shouldReceive('enabled')->andReturn(false);
+        $radiusMock->shouldReceive('guard')->andReturnNull();
+        $radiusMock->shouldReceive('findUsernameCollisionDetail')->andReturn(null);
+        $radiusMock->shouldReceive('isUsernameTakenAcrossSystem')->andReturn(false);
+        $radiusMock->shouldReceive('ensureVoucherProfileGroupSynced')->andReturnNull();
+        $radiusMock->shouldReceive('syncVouchers')->andReturnNull();
+        $this->app->instance(RadiusService::class, $radiusMock);
+
+        $this->withoutMiddleware([
+            CheckPermission::class,
+            EnsureCompanyModule::class,
+            \Spatie\Permission\Middleware\PermissionMiddleware::class,
+            \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+            \Illuminate\Routing\Middleware\ThrottleRequests::class,
+        ]);
+        $this->withoutExceptionHandling();
+    }
+
+    private function makeUser(int $id, int $companyId, string $role): User
+    {
+        DB::table('users')->insertOrIgnore([
+            'id' => $id,
+            'company_id' => $companyId,
+            'name' => ucfirst($role) . ' #' . $id,
+            'email' => "{$role}{$id}@test.local",
+            'password' => bcrypt('secret'),
+            'role' => $role,
+            'is_active' => true,
+        ]);
+
+        return User::findOrFail($id);
+    }
+
+    public function test_admin_can_create_and_settle_direct_office_kasbon_without_double_counting(): void
+    {
+        $admin = $this->makeUser(1, 1, 'admin');
+
+        // 1. Admin creates 1 single direct office kasbon voucher
+        $respSingle = $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post('/vouchers', [
+                'mode' => 'single',
+                'voucher_profile_id' => 10,
+                'username' => 'KSB001',
+                'login_type' => 'username_only',
+                'cost_type' => 'paid',
+                'office_payment' => 'kasbon',
+                'kasbon_due_date' => '2026-12-30',
+                'kasbon_notes' => 'Titip kasir sore',
+            ]);
+        $respSingle->assertRedirect();
+        $respSingle->assertSessionHas('success');
+
+        $vSingle = Voucher::withoutGlobalScopes()->where('code', 'KSB001')->firstOrFail();
+        $this->assertSame('kasbon', $vSingle->payment_method);
+        $this->assertNull($vSingle->kasbon_paid_at);
+        $this->assertNull($vSingle->kasbon_invoice_id);
+        $this->assertSame('2026-12-30', $vSingle->kasbon_due_date->toDateString());
+        $this->assertSame('Titip kasir sore', $vSingle->kasbon_notes);
+
+        // Mark as used BEFORE settlement — must still be 0 in VoucherFinancialService!
+        $vSingle->update(['status' => 'used', 'used_at' => now()]);
+
+        $svc = app(VoucherFinancialService::class);
+        $start = now()->startOfDay();
+        $end = now()->endOfDay();
+        $beforeSummary = $svc->getSummary($start, $end);
+        $this->assertSame(0.0, $beforeSummary['total']);
+        $this->assertSame(0.0, $beforeSummary['kasbon_settled_amount']);
+
+        // 2. Settle single kasbon via transfer
+        $settleResp = $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post("/vouchers/{$vSingle->id}/settle-kasbon", [
+                'payment_channel' => 'transfer',
+                'notes' => 'Transfer BCA',
+            ]);
+        $settleResp->assertRedirect();
+        $this->assertNull(session('error'), 'Unexpected settle error: ' . (string) session('error'));
+        $settleResp->assertSessionHas('success');
+
+        $vSingle->refresh();
+        $this->assertSame('transfer', $vSingle->payment_method);
+        $this->assertNotNull($vSingle->kasbon_paid_at);
+
+        // Must be counted ONCE in kasbon_settled_amount and 0 in system_amount (ZERO double counting!)
+        $afterSummary = $svc->getSummary($start, $end);
+        $this->assertSame(0.0, $afterSummary['system_amount']);
+        $this->assertSame(5000.0, $afterSummary['kasbon_settled_amount']);
+        $this->assertSame(1, $afterSummary['kasbon_settled_count']);
+        $this->assertSame(5000.0, $afterSummary['total']);
+
+        // Verify ledger entry & BKM receipt resolution for prefix `vks`
+        $ledger = $svc->getLedgerEntries($start, $end);
+        $this->assertCount(1, $ledger);
+        $this->assertStringStartsWith('vks_', $ledger[0]['id']);
+        $rawId = (int) substr($ledger[0]['id'], 4);
+        $receipt = $svc->resolveReceiptData('vks', $rawId);
+        $this->assertNotNull($receipt);
+        $this->assertSame(5000.0, (float) $receipt['amount']);
+        $this->assertSame('TRANSFER BANK', $receipt['method']);
+    }
+
+    public function test_admin_bulk_reseller_kasbon_supports_partial_and_full_bulk_settlement_without_double_counting(): void
+    {
+        $admin = $this->makeUser(1, 1, 'admin');
+
+        $respBulk = $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post('/vouchers', [
+                'mode' => 'bulk',
+                'voucher_profile_id' => 10,
+                'amount' => 5,
+                'length' => 6,
+                'prefix' => 'KB',
+                'type' => 'vc',
+                'combination' => 'alphanumeric',
+                'cost_type' => 'paid',
+                'reseller_id' => 30,
+                'reseller_payment' => 'kasbon',
+                'kasbon_due_date' => '2026-12-31',
+                'kasbon_notes' => 'Stok akhir tahun',
+            ]);
+        $respBulk->assertRedirect();
+        $respBulk->assertSessionHas('success');
+
+        // Reseller balance must remain untouched (50,000)
+        $this->assertSame(50000.0, (float) Reseller::find(30)->balance);
+
+        // 1 Reseller Kasbon Invoice created for 5 * (5000 - 1000) = 20,000
+        $invoice = Invoice::withoutGlobalScopes()->where('reseller_id', 30)->where('is_reseller_balance', true)->firstOrFail();
+        $this->assertSame(20000.0, (float) $invoice->amount);
+        $this->assertSame('unpaid', $invoice->status);
+
+        $batchVouchers = Voucher::withoutGlobalScopes()->where('kasbon_invoice_id', $invoice->id)->orderBy('id')->get();
+        $this->assertCount(5, $batchVouchers);
+
+        // Partial bulk settlement of 2 out of 5 vouchers via cash (2 * 4000 = 8000)
+        $firstTwoIds = $batchVouchers->take(2)->pluck('id')->all();
+        $partialResp = $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post('/vouchers/bulk-settle-kasbon', [
+                'ids' => $firstTwoIds,
+                'payment_channel' => 'cash',
+                'notes' => 'Setoran tahap 1',
+            ]);
+        $partialResp->assertRedirect();
+        $this->assertNull(session('error'), 'Unexpected partial settle error: ' . (string) session('error'));
+        $partialResp->assertSessionHas('success');
+
+        $invoice->refresh();
+        $this->assertSame('partial', $invoice->status);
+        $this->assertSame(8000.0, (float) $invoice->payments()->where('status', 'verified')->sum('amount'));
+        $this->assertSame(2, Voucher::withoutGlobalScopes()->where('kasbon_invoice_id', $invoice->id)->whereNotNull('kasbon_paid_at')->count());
+        $this->assertSame(3, Voucher::withoutGlobalScopes()->where('kasbon_invoice_id', $invoice->id)->where('payment_method', 'kasbon')->whereNull('kasbon_paid_at')->count());
+
+        // Settle remaining 3 vouchers via transfer (3 * 4000 = 12000 -> invoice becomes paid, total 20000)
+        $remainingThreeIds = $batchVouchers->slice(2)->pluck('id')->all();
+        $fullResp = $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post('/vouchers/bulk-settle-kasbon', [
+                'ids' => $remainingThreeIds,
+                'payment_channel' => 'transfer',
+                'notes' => 'Pelunasan sisa',
+            ]);
+        $fullResp->assertRedirect();
+        $fullResp->assertSessionHas('success');
+
+        $invoice->refresh();
+        $this->assertSame('paid', $invoice->status);
+        $this->assertSame(20000.0, (float) $invoice->payments()->where('status', 'verified')->sum('amount'));
+        $this->assertSame(5, Voucher::withoutGlobalScopes()->where('kasbon_invoice_id', $invoice->id)->whereNotNull('kasbon_paid_at')->count());
+
+        // VoucherFinancialService MUST exclude invoiced reseller kasbons (already counted via payments / omzet_reseller)
+        $svc = app(VoucherFinancialService::class);
+        $summary = $svc->getSummary(now()->startOfDay(), now()->endOfDay());
+        $this->assertSame(0.0, $summary['total']);
+    }
+
+    public function test_reseller_billing_collect_and_cancel_sync_linked_kasbon_vouchers_two_ways(): void
+    {
+        $admin = $this->makeUser(1, 1, 'admin');
+
+        $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post('/vouchers', [
+                'mode' => 'bulk',
+                'voucher_profile_id' => 10,
+                'amount' => 3,
+                'length' => 6,
+                'prefix' => 'SYNC',
+                'type' => 'vc',
+                'combination' => 'alphanumeric',
+                'cost_type' => 'paid',
+                'reseller_id' => 30,
+                'reseller_payment' => 'kasbon',
+            ])->assertRedirect();
+
+        $invoice = Invoice::withoutGlobalScopes()->where('reseller_id', 30)->firstOrFail();
+        $this->assertSame(12000.0, (float) $invoice->amount);
+
+        // Pay invoice from Penagihan Reseller (/reseller-billing/{invoice}/collect with is_direct_payment=true)
+        $collectResp = $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post("/reseller-billing/{$invoice->id}/collect", [
+                'amount' => 12000,
+                'payment_method' => 'cash',
+                'payment_date' => now()->toDateString(),
+                'is_direct_payment' => true,
+                'notes' => 'Bayar lunas di loket',
+            ]);
+        $collectResp->assertRedirect();
+        $this->assertNull(session('error'), 'Collect error: ' . (string) session('error'));
+
+        $invoice->refresh();
+        $this->assertSame('paid', $invoice->status);
+        $this->assertSame(
+            3,
+            Voucher::withoutGlobalScopes()
+                ->where('kasbon_invoice_id', $invoice->id)
+                ->where('payment_method', 'cash')
+                ->whereNotNull('kasbon_paid_at')
+                ->count()
+        );
+
+        // Cancel that payment from Pelunasan Kasbon (/reseller-settlements/{payment}/cancel) -> vouchers must revert to kasbon!
+        $payment = Payment::withoutGlobalScopes()->where('invoice_id', $invoice->id)->firstOrFail();
+        $this->actingAs($admin)
+            ->withSession(['active_company_id' => 1])
+            ->post("/reseller-settlements/{$payment->id}/cancel")
+            ->assertRedirect();
+
+        $invoice->refresh();
+        $this->assertSame('unpaid', $invoice->status);
+        $this->assertSame(
+            3,
+            Voucher::withoutGlobalScopes()
+                ->where('kasbon_invoice_id', $invoice->id)
+                ->where('payment_method', 'kasbon')
+                ->whereNull('kasbon_paid_at')
+                ->count()
+        );
+    }
+
+    public function test_reseller_portal_user_cannot_bypass_balance_to_kasbon_and_tenant_isolation_holds(): void
+    {
+        $resellerUser = $this->makeUser(2, 1, 'reseller');
+        $otherCompanyAdmin = $this->makeUser(3, 2, 'admin');
+
+        // Reseller tries to submit reseller_payment=kasbon -> MUST be forced to balance!
+        $this->actingAs($resellerUser)
+            ->withSession(['login_portal' => 'reseller', 'active_company_id' => 1])
+            ->post('/vouchers', [
+                'mode' => 'single',
+                'voucher_profile_id' => 10,
+                'username' => 'RSLFORCE1',
+                'login_type' => 'username_only',
+                'cost_type' => 'paid',
+                'reseller_id' => 30,
+                'reseller_payment' => 'kasbon',
+            ])->assertRedirect();
+
+        $v = Voucher::withoutGlobalScopes()->where('code', 'RSLFORCE1')->firstOrFail();
+        $this->assertSame('balance', $v->payment_method);
+        $this->assertNull($v->kasbon_invoice_id);
+        $this->assertSame(46000.0, (float) Reseller::find(30)->balance);
+
+        // Tenant isolation: admin of Company 2 cannot settle Company 1 kasbon voucher
+        $c1Kasbon = Voucher::create([
+            'company_id' => 1,
+            'voucher_profile_id' => 10,
+            'sell_price' => 5000,
+            'code' => 'C1KSB',
+            'username' => 'C1KSB',
+            'password' => 'C1KSB',
+            'status' => 'available',
+            'is_active' => true,
+            'is_free' => false,
+            'payment_method' => 'kasbon',
+        ]);
+
+        $this->withExceptionHandling();
+        // Route model binding with CompanyScope returns 404 for cross-company single settle
+        $this->actingAs($otherCompanyAdmin)
+            ->withSession(['active_company_id' => 2])
+            ->post("/vouchers/{$c1Kasbon->id}/settle-kasbon", [
+                'payment_channel' => 'cash',
+            ])->assertStatus(404);
+
+        // Bulk settle receives raw IDs and must enforce 403 cross-tenant isolation
+        $this->actingAs($otherCompanyAdmin)
+            ->withSession(['active_company_id' => 2])
+            ->post('/vouchers/bulk-settle-kasbon', [
+                'ids' => [$c1Kasbon->id],
+                'payment_channel' => 'cash',
+            ])->assertStatus(403);
+    }
+}

@@ -636,6 +636,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/vouchers/{voucher}/kick', [\App\Http\Controllers\VoucherController::class, 'kickSession'])->middleware('throttle:30,1')->name('vouchers.kick');
     Route::post('/vouchers/{voucher}/renew', [\App\Http\Controllers\VoucherController::class, 'renew'])->middleware('throttle:30,1')->name('vouchers.renew');
     Route::post('/vouchers/{voucher}/settle-kasbon', [\App\Http\Controllers\VoucherController::class, 'settleKasbon'])->middleware('throttle:30,1')->name('vouchers.settle-kasbon');
+    Route::post('/vouchers/bulk-settle-kasbon', [\App\Http\Controllers\VoucherController::class, 'bulkSettleKasbon'])->middleware('throttle:30,1')->name('vouchers.bulk-settle-kasbon');
     Route::post('/vouchers/{voucher}/expire', [\App\Http\Controllers\VoucherController::class, 'forceExpire'])->name('vouchers.force-expire');
     Route::post('/vouchers/bulk-destroy', [\App\Http\Controllers\VoucherController::class, 'bulkDestroy'])->name('vouchers.bulk-destroy');
     Route::post('/vouchers/{voucher}/assign-buyer', [\App\Http\Controllers\VoucherController::class, 'assignBuyer'])->name('vouchers.assign-buyer');

@@ -916,6 +916,7 @@ class ResellerBillingController extends Controller
                 $totalPaid = (float) $lockedInvoice->payments()->where('status', 'verified')->sum('amount');
                 if ($totalPaid >= (float) $lockedInvoice->amount) {
                     $lockedInvoice->update(['status' => 'paid']);
+                    $this->syncLinkedKasbonVouchersOnInvoiceStatus($lockedInvoice, 'paid', $validated['payment_method']);
                 } elseif ($totalPaid > 0) {
                     $lockedInvoice->update(['status' => 'partial']);
                 }
@@ -1243,6 +1244,7 @@ class ResellerBillingController extends Controller
 
                 if ($totalPaid >= (float) $invoice->amount) {
                     $invoice->update(['status' => 'paid']);
+                    $this->syncLinkedKasbonVouchersOnInvoiceStatus($invoice, 'paid', $lockedPayment->payment_method);
                 } elseif ($totalPaid > 0) {
                     $invoice->update(['status' => 'partial']);
                 }
@@ -1315,6 +1317,7 @@ class ResellerBillingController extends Controller
                     $invoice->update(['status' => 'partial']);
                 } else {
                     $invoice->update(['status' => 'unpaid']);
+                    $this->syncLinkedKasbonVouchersOnInvoiceStatus($invoice, 'unpaid', null);
                 }
             }
 
@@ -1331,6 +1334,35 @@ class ResellerBillingController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->with('error', 'Gagal membatalkan setoran: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Sinkronkan status kasbon voucher yang tertaut pada Invoice Kasbon Reseller saat dilunasi/dibatalkan dari Penagihan Reseller.
+     */
+    private function syncLinkedKasbonVouchersOnInvoiceStatus(Invoice $invoice, string $status, ?string $paymentMethod): void
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasColumn('vouchers', 'kasbon_invoice_id')) {
+            return;
+        }
+        $channel = strtolower((string) $paymentMethod) === 'transfer' ? 'transfer' : 'cash';
+        if ($status === 'paid') {
+            \App\Models\Voucher::withoutGlobalScopes()
+                ->where('kasbon_invoice_id', $invoice->id)
+                ->where('payment_method', 'kasbon')
+                ->whereNull('kasbon_paid_at')
+                ->update([
+                    'payment_method' => $channel,
+                    'kasbon_paid_at' => now(),
+                ]);
+        } elseif ($status === 'unpaid') {
+            \App\Models\Voucher::withoutGlobalScopes()
+                ->where('kasbon_invoice_id', $invoice->id)
+                ->whereNotNull('kasbon_paid_at')
+                ->update([
+                    'payment_method' => 'kasbon',
+                    'kasbon_paid_at' => null,
+                ]);
         }
     }
 

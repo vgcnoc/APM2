@@ -91,15 +91,28 @@ class VoucherFinancialService
             }
         }
 
+        $settledKasbonVouchers = $this->querySettledDirectKasbonVouchers($startDate, $endDate)->get();
+        $kasbonSettledAmount = 0.0;
+        $kasbonSettledCount = 0;
+        foreach ($settledKasbonVouchers as $v) {
+            $amt = $this->resolveSettledKasbonAmount($v);
+            if ($amt > 0) {
+                $kasbonSettledAmount += $amt;
+                $kasbonSettledCount++;
+            }
+        }
+
         return [
-            'total' => round($systemAmount + $gatewayAmount + $cashResellerAmount, 2),
+            'total' => round($systemAmount + $gatewayAmount + $cashResellerAmount + $kasbonSettledAmount, 2),
             'system_amount' => round($systemAmount, 2),
             'gateway_amount' => round($gatewayAmount, 2),
             'cash_reseller_amount' => round($cashResellerAmount, 2),
+            'kasbon_settled_amount' => round($kasbonSettledAmount, 2),
             'system_count' => $systemCount,
             'gateway_count' => $gatewayCount,
             'cash_reseller_count' => $cashResellerCount,
-            'total_count' => $systemCount + $gatewayCount + $cashResellerCount,
+            'kasbon_settled_count' => $kasbonSettledCount,
+            'total_count' => $systemCount + $gatewayCount + $cashResellerCount + $kasbonSettledCount,
         ];
     }
 
@@ -268,6 +281,74 @@ class VoucherFinancialService
             ]);
         }
 
+        // 4. Pelunasan Kasbon Voucher Non-Invoice (Kantor / Langsung, atau Reseller tanpa kasbon_invoice_id)
+        $settledKasbons = $this->querySettledDirectKasbonVouchers($startDate, $endDate)
+            ->with(['profile', 'customer.areaModel', 'reseller.user.area', 'reseller.customer.areaModel'])
+            ->orderBy('id')
+            ->get();
+
+        $groupedSettledKasbons = $settledKasbons->groupBy(function (Voucher $v) {
+            $ts = $v->kasbon_paid_at ? Carbon::parse($v->kasbon_paid_at)->format('Y-m-d H:i:s') : '0';
+            $rid = $v->reseller_id ?: 0;
+            $pm = strtolower((string) ($v->payment_method ?: 'cash'));
+            return "{$rid}|{$v->voucher_profile_id}|{$pm}|{$ts}";
+        });
+
+        foreach ($groupedSettledKasbons as $batch) {
+            /** @var Voucher $first */
+            $first = $batch->first();
+            $totalAmt = 0.0;
+            $validCount = 0;
+            foreach ($batch as $v) {
+                $amt = $this->resolveSettledKasbonAmount($v);
+                if ($amt > 0) {
+                    $totalAmt += $amt;
+                    $validCount++;
+                }
+            }
+            if ($totalAmt <= 0 || $validCount <= 0) {
+                continue;
+            }
+
+            $profileName = $first->profile?->name ?: 'Voucher Hotspot';
+            $channelUpper = strtoupper((string) ($first->payment_method ?: 'CASH'));
+            $person = $first->reseller
+                ? ($first->reseller->outlet_name ?: ($first->reseller->customer?->name ?: ($first->reseller->user?->name ?: 'Reseller #' . $first->reseller_id)))
+                : ($first->buyer_name ?: ($first->customer?->name ?: ($first->buyer_phone ?: 'Pembeli Voucher')));
+            $areaName = $first->reseller
+                ? ($first->reseller->customer?->areaModel?->name ?? $first->reseller->customer?->area ?? $first->reseller->user?->area?->name ?? null)
+                : ($first->customer?->areaModel?->name ?? $first->customer?->area ?? null);
+            $areaId = $first->reseller
+                ? ($first->reseller->customer?->area_id ?? $first->reseller->user?->area_id ?? null)
+                : ($first->customer?->area_id ?? null);
+            $refNo = $validCount === 1
+                ? $first->code
+                : "VCH-KSB-{$first->id} ({$validCount} pcs)";
+
+            $entries->push([
+                'id' => 'vks_' . $first->id,
+                'date' => Carbon::parse($first->kasbon_paid_at)->format('Y-m-d H:i:s'),
+                'type' => 'income',
+                'is_voucher_system' => true,
+                'voucher_channel' => 'kasbon_settled',
+                'category' => 'voucher_system',
+                'category_id' => null,
+                'category_name' => 'Pelunasan Kasbon Voucher',
+                'category_code' => 'VCH',
+                'category_color' => 'emerald',
+                'amount' => round($totalAmt, 2),
+                'description' => "Pelunasan Kasbon {$validCount} Voucher {$profileName}" . ($first->buyer_name ? " ({$first->buyer_name})" : '') . " via {$channelUpper}",
+                'source' => 'Pelunasan Kasbon Voucher',
+                'payment_method' => $channelUpper,
+                'reference_no' => $refNo,
+                'person' => $person,
+                'user' => 'Admin Kantor',
+                'material_order' => null,
+                'area_id' => $areaId,
+                'area' => $areaName,
+            ]);
+        }
+
         return $entries;
     }
 
@@ -400,6 +481,64 @@ class VoucherFinancialService
             ];
         }
 
+        if ($prefix === 'vks') {
+            $first = Voucher::with(['profile', 'customer.areaModel', 'reseller.user.area', 'reseller.customer.areaModel'])
+                ->whereNull('kasbon_invoice_id')
+                ->whereNotNull('kasbon_paid_at')
+                ->whereIn('payment_method', ['cash', 'transfer'])
+                ->findOrFail($rawId);
+
+            $batch = Voucher::with('profile')
+                ->where('reseller_id', $first->reseller_id)
+                ->where('voucher_profile_id', $first->voucher_profile_id)
+                ->where('payment_method', $first->payment_method)
+                ->whereNull('kasbon_invoice_id')
+                ->where('kasbon_paid_at', $first->kasbon_paid_at)
+                ->where(function ($q) {
+                    $q->whereNull('is_free')->orWhere('is_free', false);
+                })
+                ->get();
+
+            $totalAmt = 0.0;
+            $validCount = 0;
+            foreach ($batch as $v) {
+                $amt = $this->resolveSettledKasbonAmount($v);
+                if ($amt > 0) {
+                    $totalAmt += $amt;
+                    $validCount++;
+                }
+            }
+
+            $paidAt = Carbon::parse($first->kasbon_paid_at);
+            $profileName = $first->profile?->name ?: 'Voucher Hotspot';
+            $channelUpper = strtoupper((string) ($first->payment_method ?: 'CASH'));
+            $person = $first->reseller
+                ? ($first->reseller->outlet_name ?: ($first->reseller->customer?->name ?: ($first->reseller->user?->name ?: 'Reseller #' . $first->reseller_id)))
+                : ($first->buyer_name ?: ($first->customer?->name ?: ($first->buyer_phone ?: 'Pembeli Voucher')));
+            $areaName = $first->reseller
+                ? ($first->reseller->customer?->areaModel?->name ?? $first->reseller->customer?->area ?? $first->reseller->user?->area?->name ?? '-')
+                : ($first->customer?->areaModel?->name ?? $first->customer?->area ?? '-');
+
+            return [
+                'type' => 'income',
+                'docTitle' => 'BUKTI PENERIMAAN KAS',
+                'docSubtitle' => 'PELUNASAN KASBON VOUCHER',
+                'docNumber' => 'BKM-VKS-' . $paidAt->format('Ym') . '-' . str_pad($first->id, 5, '0', STR_PAD_LEFT),
+                'date' => $paidAt->format('Y-m-d'),
+                'dateTime' => $paidAt->timezone('Asia/Jakarta')->translatedFormat('d F Y, H:i') . ' WIB',
+                'amount' => round($totalAmt, 2),
+                'categoryName' => 'Pelunasan Kasbon Voucher',
+                'categoryCode' => 'VCH',
+                'description' => "Pelunasan Kasbon {$validCount} Voucher {$profileName}" . ($first->buyer_name ? " ({$first->buyer_name})" : '') . " via {$channelUpper}",
+                'recipientOrPayer' => $person,
+                'userName' => 'Admin Kantor',
+                'areaName' => $areaName,
+                'method' => $channelUpper === 'TRANSFER' ? 'TRANSFER BANK' : 'TUNAI / CASH',
+                'refNo' => $validCount === 1 ? $first->code : "VCH-KSB-{$first->id} ({$validCount} pcs)",
+                'materialTransaction' => null,
+            ];
+        }
+
         return null;
     }
 
@@ -407,6 +546,7 @@ class VoucherFinancialService
     {
         return Voucher::with('profile')
             ->whereNull('reseller_id')
+            ->whereNull('kasbon_paid_at')
             ->where(function ($q) {
                 $q->whereNull('is_free')->orWhere('is_free', false);
             })
@@ -419,6 +559,21 @@ class VoucherFinancialService
             })
             ->whereNotNull('used_at')
             ->whereBetween('used_at', [$startDate, $endDate]);
+    }
+
+    private function querySettledDirectKasbonVouchers(Carbon $startDate, Carbon $endDate)
+    {
+        return Voucher::with('profile')
+            ->whereNull('kasbon_invoice_id')
+            ->whereNotNull('kasbon_paid_at')
+            ->whereIn('payment_method', ['cash', 'transfer'])
+            ->where(function ($q) {
+                $q->whereNull('is_free')->orWhere('is_free', false);
+            })
+            ->whereDoesntHave('profile', function ($p) {
+                $p->where('is_customer_free', true);
+            })
+            ->whereBetween('kasbon_paid_at', [$startDate, $endDate]);
     }
 
     private function queryPaidHotspotOrders(Carbon $startDate, Carbon $endDate)
@@ -474,5 +629,13 @@ class VoucherFinancialService
         $sell = $v->sell_price !== null ? (float) $v->sell_price : (float) ($v->profile?->price ?? 0);
         $fee = (float) ($v->fee_reseller ?? 0);
         return max(0.0, $sell - $fee);
+    }
+
+    private function resolveSettledKasbonAmount(Voucher $v): float
+    {
+        if (!empty($v->reseller_id)) {
+            return $this->resolveCashResellerNetAmount($v);
+        }
+        return $this->resolveSystemVoucherAmount($v);
     }
 }
