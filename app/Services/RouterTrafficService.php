@@ -2,11 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\Company;
+use App\Models\Customer;
 use App\Models\Radius\Nas;
 use App\Models\Radius\RadAcct;
 use App\Models\Router;
+use App\Models\Voucher;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 class RouterTrafficService
@@ -102,6 +106,576 @@ class RouterTrafficService
             'data_available' => $available, 'coverage' => $complete ? 'complete' : ($available ? 'partial' : 'unavailable'),
             'measured_nas_ids' => $measured, 'online_nas_ids' => $online, 'selected_nas_count' => $nases->count(),
             'router_online' => count($online) > 0, 'active_ppp_users' => array_values(array_unique($ppp)), 'active_hotspot_users' => array_values(array_unique($hotspot)),
+        ];
+    }
+
+    /**
+     * Snapshot real-time koneksi, trafik bandwidth, kesehatan router NAS, dan sesi aktif
+     * seluruh perusahaan Mitra non-holding untuk Command Center NOC Holding Pusat.
+     */
+    public function getMitraConnectionsSnapshot(bool $forceRefresh = false, ?int $filterCompanyId = null): array
+    {
+        $now = now()->timezone('Asia/Jakarta');
+        $today = $now->toDateString();
+
+        $companies = Company::query()
+            ->where('is_holding', false)
+            ->orderBy('name')
+            ->get();
+
+        if ($companies->isEmpty()) {
+            return [
+                'summary' => [
+                    'total_mitra' => 0, 'healthy_count' => 0, 'warning_count' => 0, 'critical_count' => 0, 'unconfigured_count' => 0,
+                    'total_nas' => 0, 'online_nas' => 0, 'radius_only_nas' => 0, 'offline_nas' => 0,
+                    'total_sessions_online' => 0, 'total_ppp_online' => 0, 'total_hotspot_online' => 0,
+                    'total_customers' => 0, 'total_customers_active' => 0, 'total_customers_isolir' => 0,
+                    'rx_mbps' => null, 'tx_mbps' => null, 'total_mbps' => null, 'peak_mbps_today' => null,
+                    'download_gb_today' => null, 'upload_gb_today' => null, 'total_gb_today' => null,
+                    'data_available' => false, 'history' => [],
+                ],
+                'mitra' => [],
+                'incidents' => [],
+                'last_updated' => $now->format('H:i:s'),
+                'last_updated_full' => $now->format('d M Y H:i:s'),
+            ];
+        }
+
+        $mitraIds = $companies->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        $allNases = Nas::withoutGlobalScopes()
+            ->whereIn('company_id', $mitraIds)
+            ->orderBy('company_id')
+            ->orderBy('id')
+            ->get();
+
+        $routersByCompany = Router::withoutGlobalScopes()
+            ->whereIn('company_id', $mitraIds)
+            ->get()
+            ->groupBy('company_id');
+
+        $portsByNas = [];
+        $routerByNasId = [];
+        foreach ($routersByCompany as $routers) {
+            foreach ($routers as $r) {
+                if ($r->nas_id) {
+                    $portsByNas[(int) $r->nas_id] = (int) ($r->api_port ?: 8728);
+                    $routerByNasId[(int) $r->nas_id] = $r;
+                }
+            }
+        }
+        $this->preloadedPorts = $portsByNas;
+
+        // Batasi probe ke company tertentu jika diminta, tetap pertahankan daftar semua mitra
+        $probeNases = $filterCompanyId
+            ? $allNases->where('company_id', $filterCompanyId)->values()
+            : $allNases;
+        $apisByNas = $probeNases->isNotEmpty()
+            ? $this->probeAllNases($probeNases, $portsByNas, $forceRefresh)
+            : [];
+
+        // Batched RADIUS active sessions across all Mitra NAS IPs
+        $allAccountingIps = $allNases->flatMap(fn (Nas $n) => $n->accountingAddresses())->unique()->values()->all();
+        $radOnlineByIp = [];
+        $radFreshByIp = [];
+        try {
+            if (!empty($allAccountingIps) && Schema::hasTable('radacct')) {
+                $freshThreshold = now()->subSeconds(RadAcct::freshnessSeconds());
+                $radRows = RadAcct::online()
+                    ->whereIn('nasipaddress', $allAccountingIps)
+                    ->get(['nasipaddress', 'username', 'acctupdatetime']);
+                foreach ($radRows as $row) {
+                    $ip = (string) $row->nasipaddress;
+                    $radOnlineByIp[$ip] = ($radOnlineByIp[$ip] ?? 0) + 1;
+                    if ($row->acctupdatetime && $row->acctupdatetime->greaterThanOrEqualTo($freshThreshold)) {
+                        $radFreshByIp[$ip] = ($radFreshByIp[$ip] ?? 0) + 1;
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+        }
+
+        // Batched Customer counts per Mitra
+        $customerAgg = [];
+        try {
+            if (Schema::hasTable('customers')) {
+                $rows = Customer::withoutGlobalScopes()
+                    ->whereIn('company_id', $mitraIds)
+                    ->selectRaw('company_id, status, COUNT(*) as cnt')
+                    ->groupBy('company_id', 'status')
+                    ->get();
+                foreach ($rows as $row) {
+                    $cid = (int) $row->company_id;
+                    $st = strtolower((string) ($row->status ?? 'active'));
+                    $customerAgg[$cid]['total'] = ($customerAgg[$cid]['total'] ?? 0) + (int) $row->cnt;
+                    if ($st === 'active') {
+                        $customerAgg[$cid]['active'] = ($customerAgg[$cid]['active'] ?? 0) + (int) $row->cnt;
+                    } elseif (in_array($st, ['isolir', 'suspended', 'isolated'], true)) {
+                        $customerAgg[$cid]['isolir'] = ($customerAgg[$cid]['isolir'] ?? 0) + (int) $row->cnt;
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+        }
+
+        // Batched Voucher counts per Mitra
+        $voucherAgg = [];
+        try {
+            if (Schema::hasTable('vouchers')) {
+                $vq = Voucher::withoutGlobalScopes()->whereIn('company_id', $mitraIds);
+                if (Schema::hasColumn('vouchers', 'is_renewal_archive')) {
+                    $vq->where('is_renewal_archive', false);
+                }
+                $rows = $vq->selectRaw('company_id, status, COUNT(*) as cnt')
+                    ->groupBy('company_id', 'status')
+                    ->get();
+                foreach ($rows as $row) {
+                    $cid = (int) $row->company_id;
+                    $st = strtolower((string) ($row->status ?? ''));
+                    if (in_array($st, ['active', 'online', 'used'], true)) {
+                        $voucherAgg[$cid]['active'] = ($voucherAgg[$cid]['active'] ?? 0) + (int) $row->cnt;
+                    } elseif (in_array($st, ['available', 'unused', 'stock'], true)) {
+                        $voucherAgg[$cid]['available'] = ($voucherAgg[$cid]['available'] ?? 0) + (int) $row->cnt;
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+        }
+
+        $nasesByCompany = $allNases->groupBy('company_id');
+
+        $globalRx = 0.0;
+        $globalTx = 0.0;
+        $globalMeasured = false;
+        $globalDownloadBytes = 0.0;
+        $globalUploadBytes = 0.0;
+        $globalObservedDaily = false;
+        $globalSessionsOnline = 0;
+        $globalPppOnline = 0;
+        $globalHotspotOnline = 0;
+        $globalCustomers = 0;
+        $globalCustomersActive = 0;
+        $globalCustomersIsolir = 0;
+        $globalNasTotal = 0;
+        $globalNasOnline = 0;
+        $globalNasRadiusOnly = 0;
+        $globalNasOffline = 0;
+        $healthyCount = 0;
+        $warningCount = 0;
+        $criticalCount = 0;
+        $unconfiguredCount = 0;
+
+        $mitraItems = [];
+        $incidents = [];
+
+        foreach ($companies as $company) {
+            $cid = (int) $company->id;
+            $companyNases = $nasesByCompany->get($cid, collect());
+
+            $cRx = 0.0;
+            $cTx = 0.0;
+            $cMeasuredCount = 0;
+            $cSources = [];
+            $cDownloadBytes = 0.0;
+            $cUploadBytes = 0.0;
+            $cObservedDaily = false;
+            $cNasOnline = 0;
+            $cNasRadiusOnly = 0;
+            $cNasOffline = 0;
+            $cPppActive = 0;
+            $cHotspotActive = 0;
+            $cRadFreshTotal = 0;
+            $cCpuLoads = [];
+            $cCapacityTotal = 0;
+            $cLocalBackupActive = false;
+            $routerDetails = [];
+
+            foreach ($companyNases as $nas) {
+                $routerModel = $routerByNasId[$nas->id] ?? null;
+                $api = $apisByNas[$nas->id] ?? ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
+                $cpuInfo = Cache::get("router_cpu_live_{$nas->id}") ?: Cache::get("router_cpu_last_{$nas->id}") ?: [];
+
+                $radFreshForNas = 0;
+                $radOpenForNas = 0;
+                foreach ($nas->accountingAddresses() as $ip) {
+                    $radFreshForNas += (int) ($radFreshByIp[$ip] ?? 0);
+                    $radOpenForNas += (int) ($radOnlineByIp[$ip] ?? 0);
+                }
+                $cRadFreshTotal += $radFreshForNas;
+
+                $apiOnline = ($api['status'] ?? '') === 'online';
+                $nasState = $apiOnline ? 'online' : ($radFreshForNas > 0 ? 'radius_only' : 'offline');
+
+                if ($nasState === 'online') {
+                    $cNasOnline++;
+                } elseif ($nasState === 'radius_only') {
+                    $cNasRadiusOnly++;
+                } else {
+                    $cNasOffline++;
+                }
+
+                $pppCnt = count($api['ppp_active'] ?? []);
+                $hotspotCnt = count($api['hotspot_active'] ?? []);
+                if (!$apiOnline && $radFreshForNas > 0) {
+                    // Fallback estimasi sesi aktif bila API down tapi RADIUS accounting berjalan
+                    $pppCnt = $radFreshForNas;
+                }
+                $cPppActive += $pppCnt;
+                $cHotspotActive += $hotspotCnt;
+
+                $rate = !empty($api['traffic_available']) ? $api : $this->accountingRate($nas);
+                $nasRx = null;
+                $nasTx = null;
+                $nasSource = 'unavailable';
+                if ($rate && isset($rate['rx_mbps'], $rate['tx_mbps'])) {
+                    $nasRx = round((float) $rate['rx_mbps'], 2);
+                    $nasTx = round((float) $rate['tx_mbps'], 2);
+                    $nasSource = !empty($api['traffic_available']) ? 'routeros' : 'radius';
+                    $cRx += (float) $rate['rx_mbps'];
+                    $cTx += (float) $rate['tx_mbps'];
+                    $cMeasuredCount++;
+                    $cSources[] = $nasSource;
+                }
+
+                $usage = $this->observedDailyUsage($nas);
+                $cDownloadBytes += $usage['download_bytes'];
+                $cUploadBytes += $usage['upload_bytes'];
+                $cObservedDaily = $cObservedDaily || $usage['observed'];
+
+                $cpuLoad = ($apiOnline && isset($cpuInfo['cpu_load']) && is_numeric($cpuInfo['cpu_load']))
+                    ? (int) $cpuInfo['cpu_load']
+                    : null;
+                if ($cpuLoad !== null) {
+                    $cCpuLoads[] = $cpuLoad;
+                }
+                $cCapacityTotal += (int) ($cpuInfo['capacity'] ?? 0);
+
+                $isLocalBackup = $routerModel && ($routerModel->local_backup_mode === 'local');
+                if ($isLocalBackup) {
+                    $cLocalBackupActive = true;
+                }
+
+                $routerDetails[] = [
+                    'nas_id' => (int) $nas->id,
+                    'name' => $routerModel?->name ?: ($nas->shortname ?: $nas->nasname),
+                    'ip' => \App\Support\NasAddress::ip($nas->nasname),
+                    'vpn_ip' => \App\Support\NasAddress::ip($nas->vpn_ip),
+                    'api_host' => $nas->apiHost(),
+                    'api_port' => (int) ($portsByNas[$nas->id] ?? 8728),
+                    'winbox_port' => $routerModel?->winbox_port ? (int) $routerModel->winbox_port : null,
+                    'status' => $nasState,
+                    'status_label' => $nasState === 'online' ? 'Online (API + VPN)' : ($nasState === 'radius_only' ? 'API Putus · RADIUS Aktif' : 'Offline'),
+                    'error' => $nasState === 'online' ? null : ($cpuInfo['error'] ?? (empty($nas->apiHost()) ? 'Host VPN/IP belum dikonfigurasi' : 'Router API tidak terjangkau')),
+                    'interface' => $api['interface'] ?? null,
+                    'rx_mbps' => $nasRx,
+                    'tx_mbps' => $nasTx,
+                    'total_mbps' => ($nasRx !== null && $nasTx !== null) ? round($nasRx + $nasTx, 2) : null,
+                    'source' => $nasSource,
+                    'ppp_online' => $pppCnt,
+                    'hotspot_online' => $hotspotCnt,
+                    'rad_fresh' => $radFreshForNas,
+                    'rad_open' => $radOpenForNas,
+                    'cpu_load' => $cpuLoad,
+                    'board' => $cpuInfo['board'] ?? null,
+                    'version' => $cpuInfo['version'] ?? null,
+                    'capacity' => $cpuInfo['capacity'] ?? null,
+                    'local_backup_enabled' => (bool) ($routerModel?->local_backup_enabled ?? false),
+                    'local_backup_mode' => $routerModel?->local_backup_mode ?? 'radius',
+                    'local_backup_last_error' => $routerModel?->local_backup_last_error,
+                ];
+            }
+
+            $cAvailable = $cMeasuredCount > 0;
+            $cComplete = $cAvailable && $cMeasuredCount === $companyNases->count();
+            $cTotalMbps = $cAvailable ? round($cRx + $cTx, 2) : null;
+            $cPeakKey = "traffic:v3:mitra_peak:{$today}:{$cid}";
+            $cPeak = Cache::get($cPeakKey);
+            if ($cAvailable && $cTotalMbps !== null) {
+                $cPeak = max((float) ($cPeak ?? 0), $cTotalMbps);
+                Cache::put($cPeakKey, $cPeak, $now->copy()->endOfDay());
+            }
+
+            $cHistoryKey = "traffic:v3:mitra_history:{$today}:{$cid}";
+            $cHistory = $this->appendTrafficSample($cHistoryKey, $cAvailable, $cRx, $cTx, !$cComplete, $now);
+
+            $cCustTotal = (int) ($customerAgg[$cid]['total'] ?? 0);
+            $cCustActive = (int) ($customerAgg[$cid]['active'] ?? 0);
+            $cCustIsolir = (int) ($customerAgg[$cid]['isolir'] ?? 0);
+            $cVoucherOnline = (int) ($voucherAgg[$cid]['active'] ?? 0);
+            $cVoucherStock = (int) ($voucherAgg[$cid]['available'] ?? 0);
+
+            $cSessionsOnline = $cPppActive + $cHotspotActive;
+            $avgCpu = count($cCpuLoads) ? (int) round(array_sum($cCpuLoads) / count($cCpuLoads)) : null;
+            $maxCpu = count($cCpuLoads) ? max($cCpuLoads) : null;
+
+            $health = $this->resolveMitraHealth(
+                $companyNases->count(),
+                $cNasOnline,
+                $cNasRadiusOnly,
+                $cNasOffline,
+                $cCustTotal,
+                $cCustIsolir,
+                $maxCpu,
+                $avgCpu,
+                $cLocalBackupActive
+            );
+
+            if ($health['status'] === 'healthy') {
+                $healthyCount++;
+            } elseif ($health['status'] === 'warning') {
+                $warningCount++;
+            } elseif ($health['status'] === 'critical') {
+                $criticalCount++;
+            } else {
+                $unconfiguredCount++;
+            }
+
+            if (in_array($health['status'], ['critical', 'warning'], true) && !empty($health['alerts'])) {
+                $offlineNames = collect($routerDetails)->where('status', '!=', 'online')->pluck('name')->values()->all();
+                $incidents[] = [
+                    'company_id' => $cid,
+                    'company_name' => $company->name,
+                    'mitra_type_label' => $company->getMitraTypeLabel() ?: 'Mitra',
+                    'severity' => $health['status'],
+                    'title' => $health['status'] === 'critical'
+                        ? "{$company->name}: Router Offline / Terputus"
+                        : "{$company->name}: {$health['label']}",
+                    'detail' => implode(' · ', $health['alerts']),
+                    'router_names' => $offlineNames,
+                ];
+            }
+
+            if ($cAvailable) {
+                $globalRx += $cRx;
+                $globalTx += $cTx;
+                $globalMeasured = true;
+            }
+            $globalDownloadBytes += $cDownloadBytes;
+            $globalUploadBytes += $cUploadBytes;
+            $globalObservedDaily = $globalObservedDaily || $cObservedDaily;
+            $globalSessionsOnline += $cSessionsOnline;
+            $globalPppOnline += $cPppActive;
+            $globalHotspotOnline += $cHotspotActive;
+            $globalCustomers += $cCustTotal;
+            $globalCustomersActive += $cCustActive;
+            $globalCustomersIsolir += $cCustIsolir;
+            $globalNasTotal += $companyNases->count();
+            $globalNasOnline += $cNasOnline;
+            $globalNasRadiusOnly += $cNasRadiusOnly;
+            $globalNasOffline += $cNasOffline;
+
+            $cSourceTypes = array_unique($cSources);
+            $cSourceType = !$cAvailable ? 'unavailable' : (count($cSourceTypes) > 1 ? 'mixed' : reset($cSourceTypes));
+
+            $mitraItems[] = [
+                'id' => $cid,
+                'name' => $company->name,
+                'code' => $company->code,
+                'brand_name' => $company->brand_name ?: $company->name,
+                'status' => $company->status ?: 'active',
+                'mitra_type' => $company->resolveMitraType(),
+                'mitra_type_label' => $company->getMitraTypeLabel() ?: 'Mitra',
+                'phone' => $company->phone,
+                'health' => $health,
+                'nas_total' => $companyNases->count(),
+                'nas_online' => $cNasOnline,
+                'nas_radius_only' => $cNasRadiusOnly,
+                'nas_offline' => $cNasOffline,
+                'sessions_online' => $cSessionsOnline,
+                'ppp_online' => $cPppActive,
+                'hotspot_online' => $cHotspotActive,
+                'rad_fresh_sessions' => $cRadFreshTotal,
+                'customers_total' => $cCustTotal,
+                'customers_active' => $cCustActive,
+                'customers_isolir' => $cCustIsolir,
+                'vouchers_online' => $cVoucherOnline,
+                'vouchers_stock' => $cVoucherStock,
+                'avg_cpu_load' => $avgCpu,
+                'max_cpu_load' => $maxCpu,
+                'capacity_total' => $cCapacityTotal,
+                'rx_mbps' => $cAvailable ? round($cRx, 2) : null,
+                'tx_mbps' => $cAvailable ? round($cTx, 2) : null,
+                'total_mbps' => $cTotalMbps,
+                'peak_mbps_today' => $cPeak !== null ? round((float) $cPeak, 2) : null,
+                'download_gb_today' => $cObservedDaily ? round($cDownloadBytes / 1073741824, 3) : null,
+                'upload_gb_today' => $cObservedDaily ? round($cUploadBytes / 1073741824, 3) : null,
+                'total_gb_today' => $cObservedDaily ? round(($cDownloadBytes + $cUploadBytes) / 1073741824, 3) : null,
+                'source_type' => $cSourceType,
+                'data_available' => $cAvailable,
+                'local_backup_active' => $cLocalBackupActive,
+                'history' => $cHistory,
+                'routers' => $routerDetails,
+            ];
+        }
+
+        // Sort incidents: critical first
+        usort($incidents, fn ($a, $b) => ($a['severity'] === 'critical' ? 0 : 1) <=> ($b['severity'] === 'critical' ? 0 : 1));
+
+        $globalTotalMbps = $globalMeasured ? round($globalRx + $globalTx, 2) : null;
+        $globalPeakKey = "traffic:v3:mitra_global_peak:{$today}";
+        $globalPeak = Cache::get($globalPeakKey);
+        if ($globalMeasured && $globalTotalMbps !== null) {
+            $globalPeak = max((float) ($globalPeak ?? 0), $globalTotalMbps);
+            Cache::put($globalPeakKey, $globalPeak, $now->copy()->endOfDay());
+        }
+        $globalHistoryKey = "traffic:v3:mitra_global_history:{$today}";
+        $globalHistory = $this->appendTrafficSample(
+            $globalHistoryKey,
+            $globalMeasured,
+            $globalRx,
+            $globalTx,
+            $globalNasOffline > 0,
+            $now
+        );
+
+        return [
+            'summary' => [
+                'total_mitra' => $companies->count(),
+                'healthy_count' => $healthyCount,
+                'warning_count' => $warningCount,
+                'critical_count' => $criticalCount,
+                'unconfigured_count' => $unconfiguredCount,
+                'total_nas' => $globalNasTotal,
+                'online_nas' => $globalNasOnline,
+                'radius_only_nas' => $globalNasRadiusOnly,
+                'offline_nas' => $globalNasOffline,
+                'total_sessions_online' => $globalSessionsOnline,
+                'total_ppp_online' => $globalPppOnline,
+                'total_hotspot_online' => $globalHotspotOnline,
+                'total_customers' => $globalCustomers,
+                'total_customers_active' => $globalCustomersActive,
+                'total_customers_isolir' => $globalCustomersIsolir,
+                'rx_mbps' => $globalMeasured ? round($globalRx, 2) : null,
+                'tx_mbps' => $globalMeasured ? round($globalTx, 2) : null,
+                'total_mbps' => $globalTotalMbps,
+                'peak_mbps_today' => $globalPeak !== null ? round((float) $globalPeak, 2) : null,
+                'download_gb_today' => $globalObservedDaily ? round($globalDownloadBytes / 1073741824, 3) : null,
+                'upload_gb_today' => $globalObservedDaily ? round($globalUploadBytes / 1073741824, 3) : null,
+                'total_gb_today' => $globalObservedDaily ? round(($globalDownloadBytes + $globalUploadBytes) / 1073741824, 3) : null,
+                'data_available' => $globalMeasured,
+                'history' => $globalHistory,
+            ],
+            'mitra' => $mitraItems,
+            'incidents' => $incidents,
+            'last_updated' => $now->format('H:i:s'),
+            'last_updated_full' => $now->format('d M Y H:i:s'),
+        ];
+    }
+
+    /**
+     * Rekam titik history trafik terukur dengan jeda minimal 10 detik tanpa titik sintetis nol.
+     */
+    protected function appendTrafficSample(string $cacheKey, bool $available, float $rx, float $tx, bool $partial, Carbon $now): array
+    {
+        $history = Cache::get($cacheKey, []);
+        $last = end($history);
+        if ($available && (!$last || $now->timestamp - (int) ($last['timestamp'] ?? 0) >= 10)) {
+            $history[] = [
+                'time' => $now->format('H:i:s'),
+                'timestamp' => $now->timestamp,
+                'rx' => round($rx, 2),
+                'tx' => round($tx, 2),
+                'partial' => $partial,
+            ];
+            $history = array_slice($history, -20);
+            Cache::put($cacheKey, $history, $now->copy()->endOfDay());
+        }
+
+        return $history;
+    }
+
+    /**
+     * Evaluasi skor kesehatan NOC cerdas per perusahaan Mitra.
+     */
+    protected function resolveMitraHealth(
+        int $nasTotal,
+        int $nasOnline,
+        int $nasRadiusOnly,
+        int $nasOffline,
+        int $customersTotal,
+        int $customersIsolir,
+        ?int $maxCpu,
+        ?int $avgCpu,
+        bool $localBackupActive
+    ): array {
+        $alerts = [];
+
+        if ($nasTotal === 0) {
+            if ($customersTotal === 0) {
+                return [
+                    'status' => 'unconfigured',
+                    'label' => 'Belum Ada NAS',
+                    'score' => null,
+                    'alerts' => ['Mitra belum memiliki perangkat router NAS terdaftar'],
+                ];
+            }
+
+            return [
+                'status' => 'warning',
+                'label' => 'NAS Belum Terdaftar',
+                'score' => 50,
+                'alerts' => ["Memiliki {$customersTotal} pelanggan namun belum ada router NAS terhubung"],
+            ];
+        }
+
+        if ($nasOnline === 0 && $nasRadiusOnly === 0) {
+            $alerts[] = "{$nasOffline} dari {$nasTotal} router NAS offline / tidak merespons";
+            if ($localBackupActive) {
+                $alerts[] = 'Mode backup lokal failover aktif';
+            }
+
+            return [
+                'status' => 'critical',
+                'label' => 'Kritis · Router Offline',
+                'score' => 15,
+                'alerts' => $alerts,
+            ];
+        }
+
+        if ($nasOnline === 0 && $nasRadiusOnly > 0) {
+            $alerts[] = 'API Router tidak terhubung, trafik dibaca melalui accounting RADIUS';
+            if ($nasOffline > 0) {
+                $alerts[] = "{$nasOffline} router tidak mengirim accounting";
+            }
+
+            return [
+                'status' => 'warning',
+                'label' => 'API Terputus · RADIUS Aktif',
+                'score' => 68,
+                'alerts' => $alerts,
+            ];
+        }
+
+        if ($nasOffline > 0 || $nasRadiusOnly > 0) {
+            $downCount = $nasOffline + $nasRadiusOnly;
+            $alerts[] = "{$downCount} dari {$nasTotal} NAS mengalami gangguan / tidak terhubung API penuh";
+        }
+        if ($maxCpu !== null && $maxCpu >= 85) {
+            $alerts[] = "Beban CPU Router tinggi ({$maxCpu}%)";
+        }
+        if ($localBackupActive) {
+            $alerts[] = 'Failover mode backup lokal sedang aktif';
+        }
+        if ($customersIsolir > 0) {
+            $alerts[] = "{$customersIsolir} pelanggan berstatus isolir";
+        }
+
+        if ($nasOffline > 0 || ($maxCpu !== null && $maxCpu >= 85) || $localBackupActive) {
+            return [
+                'status' => 'warning',
+                'label' => 'Peringatan · Degradasi',
+                'score' => max(45, 78 - ($nasOffline * 15) - ($localBackupActive ? 10 : 0)),
+                'alerts' => $alerts,
+            ];
+        }
+
+        $score = min(100, max(78, 100 - (int) round(($avgCpu ?? 0) * 0.2)));
+
+        return [
+            'status' => 'healthy',
+            'label' => 'Sehat · Online',
+            'score' => $score,
+            'alerts' => $alerts,
         ];
     }
 

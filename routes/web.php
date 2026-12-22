@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\MitraMonitoringController;
 use App\Http\Controllers\NetworkTopologyController;
 use App\Http\Controllers\OdcController;
 use App\Http\Controllers\OdpController;
@@ -96,6 +97,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/dashboard/realtime', [DashboardController::class, 'realtime'])->name('dashboard.realtime');
         Route::get('/dashboard/realtime-api', [DashboardController::class, 'realtimeApi'])->name('dashboard.realtime-api');
     });
+    Route::get('/mitra-monitoring', [MitraMonitoringController::class, 'index'])->name('mitra-monitoring.index');
+    Route::get('/mitra-monitoring/api', [MitraMonitoringController::class, 'api'])->name('mitra-monitoring.api');
     Route::get('/dashboard/search-customer', [DashboardController::class, 'searchCustomer'])->name('dashboard.search-customer');
     Route::get('/dashboard/quick-lookup', [DashboardController::class, 'quickLookup'])->name('dashboard.quick-lookup');
     Route::post('/dashboard/vouchers/delete-expired', [DashboardController::class, 'deleteExpiredVouchers'])

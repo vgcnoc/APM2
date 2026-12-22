@@ -1,0 +1,403 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Company;
+use App\Models\Customer;
+use App\Models\Radius\Nas;
+use App\Models\Radius\RadAcct;
+use App\Models\Router;
+use App\Models\User;
+use App\Models\Voucher;
+use App\Services\RouterOsApiClient;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class MitraConnectionMonitoringTest extends TestCase
+{
+    protected Company $holding;
+    protected Company $mitraHealthy;
+    protected Company $mitraRadiusOnly;
+    protected Company $mitraOffline;
+    protected User $holdingAdmin;
+    protected User $mitraAdmin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+            'radius.connection' => 'sqlite',
+            'session.driver' => 'array',
+            'cache.default' => 'array',
+        ]);
+        DB::purge('sqlite');
+        Cache::flush();
+
+        Schema::create('companies', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('code')->nullable();
+            $t->string('brand_name')->nullable();
+            $t->string('phone')->nullable();
+            $t->string('status')->default('active');
+            $t->string('mitra_type')->nullable();
+            $t->boolean('is_holding')->default(false);
+            $t->json('allowed_modules')->nullable();
+            $t->softDeletes();
+            $t->timestamps();
+        });
+
+        Schema::create('company_settings', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id');
+            $t->string('key');
+            $t->text('value')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('users', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->default(1);
+            $t->string('name');
+            $t->string('email')->unique();
+            $t->string('password')->nullable();
+            $t->string('role')->default('admin');
+            $t->rememberToken();
+            $t->timestamps();
+        });
+
+        Schema::create('roles', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+
+        Schema::create('permissions', function (Blueprint $t) {
+            $t->id();
+            $t->string('name');
+            $t->string('guard_name')->default('web');
+            $t->timestamps();
+        });
+
+        Schema::create('model_has_roles', function (Blueprint $t) {
+            $t->unsignedBigInteger('role_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+
+        Schema::create('model_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->string('model_type');
+            $t->unsignedBigInteger('model_id');
+        });
+
+        Schema::create('role_has_permissions', function (Blueprint $t) {
+            $t->unsignedBigInteger('permission_id');
+            $t->unsignedBigInteger('role_id');
+        });
+
+        Schema::create('nas', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id');
+            $t->string('nasname');
+            $t->string('shortname')->nullable();
+            $t->string('vpn_ip')->nullable();
+            $t->string('secret')->nullable();
+            $t->string('api_user')->nullable();
+            $t->string('api_password')->nullable();
+        });
+
+        Schema::create('routers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id');
+            $t->string('name');
+            $t->unsignedBigInteger('area_id')->nullable();
+            $t->unsignedBigInteger('nas_id')->nullable();
+            $t->integer('api_port')->default(8728);
+            $t->integer('winbox_port')->nullable();
+            $t->boolean('local_backup_enabled')->default(false);
+            $t->string('local_backup_mode')->default('radius');
+            $t->text('local_backup_last_error')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('radacct', function (Blueprint $t) {
+            $t->bigIncrements('radacctid');
+            $t->string('username')->nullable();
+            $t->string('nasipaddress')->nullable();
+            $t->dateTime('acctstarttime')->nullable();
+            $t->dateTime('acctupdatetime')->nullable();
+            $t->dateTime('acctstoptime')->nullable();
+            $t->integer('acctsessiontime')->default(0);
+            $t->bigInteger('acctinputoctets')->default(0);
+            $t->bigInteger('acctoutputoctets')->default(0);
+        });
+
+        Schema::create('customers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id');
+            $t->string('customer_code')->nullable();
+            $t->string('name');
+            $t->string('status')->default('active');
+            $t->date('suspend_start')->nullable();
+            $t->date('suspend_end')->nullable();
+            $t->date('registration_date')->nullable();
+            $t->timestamps();
+        });
+
+        Schema::create('vouchers', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id');
+            $t->string('code');
+            $t->string('status')->default('available');
+            $t->boolean('is_renewal_archive')->default(false);
+            $t->timestamps();
+        });
+
+        $this->holding = Company::create([
+            'id' => 1,
+            'name' => 'VIRUZS Holding',
+            'code' => 'VRZ',
+            'is_holding' => true,
+            'status' => 'active',
+        ]);
+
+        $this->mitraHealthy = Company::create([
+            'id' => 2,
+            'name' => 'Dania Net',
+            'code' => 'DN-01',
+            'brand_name' => 'DANIA NET',
+            'mitra_type' => 'mitra_reseller',
+            'is_holding' => false,
+            'status' => 'active',
+        ]);
+
+        $this->mitraRadiusOnly = Company::create([
+            'id' => 3,
+            'name' => 'Kencana Fiber',
+            'code' => 'KF-02',
+            'mitra_type' => 'pop',
+            'is_holding' => false,
+            'status' => 'active',
+        ]);
+
+        $this->mitraOffline = Company::create([
+            'id' => 4,
+            'name' => 'Surya Link',
+            'code' => 'SL-03',
+            'mitra_type' => 'mitra_reseller',
+            'is_holding' => false,
+            'status' => 'active',
+        ]);
+
+        $this->holdingAdmin = User::create([
+            'company_id' => $this->holding->id,
+            'name' => 'Super Admin Holding',
+            'email' => 'holding@vizbill.test',
+            'role' => 'super admin',
+        ]);
+
+        $this->mitraAdmin = User::create([
+            'company_id' => $this->mitraHealthy->id,
+            'name' => 'Owner Dania',
+            'email' => 'owner@dania.test',
+            'role' => 'owner mitra',
+        ]);
+
+        // NAS & Router for Healthy Mitra (connected via mocked RouterOS API)
+        $nasHealthy = Nas::create([
+            'company_id' => $this->mitraHealthy->id,
+            'nasname' => '10.10.2.1',
+            'shortname' => 'RB-Dania-Core',
+            'vpn_ip' => '10.200.2.1',
+            'api_user' => 'api',
+            'api_password' => 'secret',
+        ]);
+        Router::create([
+            'company_id' => $this->mitraHealthy->id,
+            'nas_id' => $nasHealthy->id,
+            'name' => 'RB-Dania-Core',
+            'api_port' => 8728,
+        ]);
+
+        // NAS & Router for Radius-Only Mitra (API offline, fresh RadAcct active)
+        $nasRadius = Nas::create([
+            'company_id' => $this->mitraRadiusOnly->id,
+            'nasname' => '10.10.3.1',
+            'shortname' => 'CCR-Kencana',
+            'vpn_ip' => '10.200.3.1',
+            'api_user' => 'api',
+            'api_password' => 'secret',
+        ]);
+        Router::create([
+            'company_id' => $this->mitraRadiusOnly->id,
+            'nas_id' => $nasRadius->id,
+            'name' => 'CCR-Kencana',
+            'api_port' => 8728,
+        ]);
+        RadAcct::create([
+            'username' => 'kencana-pppoe-1',
+            'nasipaddress' => '10.200.3.1',
+            'acctstarttime' => now()->subMinutes(15),
+            'acctupdatetime' => now()->subSeconds(20),
+            'acctinputoctets' => 10000000,
+            'acctoutputoctets' => 50000000,
+        ]);
+
+        // NAS & Router for Critical Offline Mitra
+        $nasOffline = Nas::create([
+            'company_id' => $this->mitraOffline->id,
+            'nasname' => '10.10.4.1',
+            'shortname' => 'RB-Surya-Edge',
+            'vpn_ip' => '10.200.4.1',
+            'api_user' => 'api',
+            'api_password' => 'secret',
+        ]);
+        Router::create([
+            'company_id' => $this->mitraOffline->id,
+            'nas_id' => $nasOffline->id,
+            'name' => 'RB-Surya-Edge',
+            'api_port' => 8728,
+            'local_backup_mode' => 'local',
+        ]);
+
+        Customer::create(['company_id' => $this->mitraHealthy->id, 'customer_code' => 'CUS-0001', 'name' => 'Pelanggan 1', 'status' => 'active']);
+        Customer::create(['company_id' => $this->mitraHealthy->id, 'customer_code' => 'CUS-0002', 'name' => 'Pelanggan 2', 'status' => 'isolir']);
+        Voucher::create(['company_id' => $this->mitraHealthy->id, 'code' => 'V-001', 'status' => 'available']);
+
+        // Fake RouterOsApiClient so MikroTik calls succeed deterministically for Dania Net & timeout for others
+        $this->app->bind(RouterOsApiClient::class, function () {
+            return new class extends RouterOsApiClient {
+                private string $connectedHost = '';
+
+                public function connect(string $host, int $port, string $user, string $password, ?float $timeout = null): void
+                {
+                    if ($host !== '10.200.2.1') {
+                        throw new \RuntimeException('Connection timed out');
+                    }
+                    $this->connectedHost = $host;
+                }
+
+                public function command(string $path, array $params = []): array
+                {
+                    if ($path === '/system/resource/print') {
+                        return ['rows' => [[
+                            'board-name' => 'RB4011iGS+',
+                            'cpu' => 'ARMv7',
+                            'cpu-count' => '4',
+                            'cpu-frequency' => '1400',
+                            'architecture-name' => 'arm',
+                            'cpu-load' => '18',
+                            'version' => '7.14',
+                        ]]];
+                    }
+                    if ($path === '/interface/print') {
+                        return ['rows' => [['name' => 'ether1-WAN', 'running' => 'true', 'type' => 'ether']]];
+                    }
+                    if ($path === '/interface/list/member/print') {
+                        return ['rows' => [['interface' => 'ether1-WAN']]];
+                    }
+                    if ($path === '/interface/monitor-traffic') {
+                        return ['rows' => [['rx-bits-per-second' => '45200000', 'tx-bits-per-second' => '8500000']]];
+                    }
+                    if ($path === '/ppp/active/print') {
+                        return ['rows' => [['name' => 'ppp-u1'], ['name' => 'ppp-u2']]];
+                    }
+                    if ($path === '/ip/hotspot/active/print') {
+                        return ['rows' => [['user' => 'hs-v1']]];
+                    }
+                    return ['rows' => []];
+                }
+
+                public function close(): void
+                {
+                }
+            };
+        });
+    }
+
+    public function test_mitra_user_is_blocked_from_monitor_koneksi_mitra(): void
+    {
+        $this->actingAs($this->mitraAdmin)
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->get('/mitra-monitoring')
+            ->assertStatus(403);
+
+        $this->actingAs($this->mitraAdmin)
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->getJson('/mitra-monitoring/api')
+            ->assertStatus(403);
+    }
+
+    public function test_holding_super_admin_receives_multi_mitra_telemetry_and_history(): void
+    {
+        $this->withoutExceptionHandling();
+        $pageRes = $this->actingAs($this->holdingAdmin)
+            ->withoutMiddleware([
+                \App\Http\Middleware\CheckPermission::class,
+                \App\Http\Middleware\HandleInertiaRequests::class,
+            ])
+            ->get('/mitra-monitoring');
+        $pageRes->assertStatus(200);
+        $this->assertStringContainsString('MitraMonitoring\\/Index', $pageRes->getContent());
+
+        $apiRes = $this->actingAs($this->holdingAdmin)
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->getJson('/mitra-monitoring/api?_refresh=1');
+        $apiRes->assertStatus(200);
+
+        $payload = $apiRes->json();
+
+        // Holding company must NEVER be listed inside Mitra rows
+        $mitraNames = collect($payload['mitra'])->pluck('name')->all();
+        $this->assertNotContains('VIRUZS Holding', $mitraNames);
+        $this->assertCount(3, $payload['mitra']);
+
+        // Global summary counts
+        $this->assertSame(3, $payload['summary']['total_mitra']);
+        $this->assertSame(1, $payload['summary']['healthy_count']);
+        $this->assertSame(1, $payload['summary']['warning_count']);
+        $this->assertSame(1, $payload['summary']['critical_count']);
+        $this->assertSame(1, $payload['summary']['online_nas']);
+        $this->assertSame(1, $payload['summary']['radius_only_nas']);
+        $this->assertSame(1, $payload['summary']['offline_nas']);
+        $this->assertEquals(45.2, $payload['summary']['rx_mbps']);
+        $this->assertEquals(8.5, $payload['summary']['tx_mbps']);
+        $this->assertEquals(53.7, $payload['summary']['total_mbps']);
+        $this->assertCount(1, $payload['summary']['history']);
+
+        // Verify per-Mitra statuses & details
+        $byId = collect($payload['mitra'])->keyBy('id');
+
+        $dania = $byId[$this->mitraHealthy->id];
+        $this->assertSame('healthy', $dania['health']['status']);
+        $this->assertSame(2, $dania['ppp_online']);
+        $this->assertSame(1, $dania['hotspot_online']);
+        $this->assertSame(3, $dania['sessions_online']);
+        $this->assertSame(18, $dania['avg_cpu_load']);
+        $this->assertCount(1, $dania['history']);
+        $this->assertSame('ether1-WAN', $dania['routers'][0]['interface']);
+
+        $kencana = $byId[$this->mitraRadiusOnly->id];
+        $this->assertSame('warning', $kencana['health']['status']);
+        $this->assertSame('radius_only', $kencana['routers'][0]['status']);
+        $this->assertSame(1, $kencana['ppp_online']);
+
+        $surya = $byId[$this->mitraOffline->id];
+        $this->assertSame('critical', $surya['health']['status']);
+        $this->assertSame('offline', $surya['routers'][0]['status']);
+        $this->assertTrue($surya['local_backup_active']);
+
+        // Incidents list includes Critical first then Warning
+        $this->assertGreaterThanOrEqual(2, count($payload['incidents']));
+        $this->assertSame('critical', $payload['incidents'][0]['severity']);
+        $this->assertSame($this->mitraOffline->id, $payload['incidents'][0]['company_id']);
+    }
+}
