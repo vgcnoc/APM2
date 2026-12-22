@@ -310,9 +310,10 @@
                 <table class="min-w-full divide-y divide-gray-200">
                     <thead class="bg-gray-50">
                         <tr>
-                            <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider w-10">
+                            <th class="px-4 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider w-10">
                                 <input type="checkbox" @change="toggleSelectAll" :checked="isAllSelected" class="rounded border-gray-300 text-indigo-600 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50">
                             </th>
+                            <th class="px-4 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap w-24">Aksi</th>
                             <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Kode / User</th>
                             <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Password</th>
                             <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Profil</th>
@@ -321,7 +322,6 @@
                             <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Terpakai Sejak</th>
                             <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Aktif Sampai</th>
                             <th class="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Penggunaan</th>
-                            <th class="px-6 py-4 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="bg-white divide-y divide-gray-200">
@@ -337,8 +337,34 @@
                             ]"
                             class="transition-colors"
                         >
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-4">
                                 <input type="checkbox" v-model="selectedVouchers" :value="voucher.id" class="rounded border-gray-300 text-indigo-600 shadow-sm">
+                            </td>
+                            <!-- Kolom Aksi Dropdown di Depan Kode Voucher -->
+                            <td class="px-4 py-4 whitespace-nowrap">
+                                <button
+                                    type="button"
+                                    @click.stop="toggleActionDropdown($event, voucher)"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-indigo-50/70 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-indigo-700 border border-slate-200/90 dark:border-slate-700 hover:border-indigo-300 rounded-xl transition-all cursor-pointer text-xs font-bold shadow-2xs focus:outline-none relative"
+                                    :class="{ 'ring-2 ring-indigo-500/30 bg-indigo-50 text-indigo-700 border-indigo-400': activeDropdownVoucher?.id === voucher.id }"
+                                    title="Pilihan Aksi Voucher"
+                                >
+                                    <span
+                                        v-if="!isReseller && voucher.payment_method === 'kasbon' && !voucher.kasbon_paid_at"
+                                        class="w-2 h-2 rounded-full bg-rose-500 shrink-0"
+                                        title="Kasbon Belum Lunas"
+                                    ></span>
+                                    <span>Aksi</span>
+                                    <svg
+                                        class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
+                                        :class="{ 'rotate-180 text-indigo-600': activeDropdownVoucher?.id === voucher.id }"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        viewBox="0 0 24 24"
+                                    >
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                    </svg>
+                                </button>
                             </td>
                             <td class="px-6 py-4">
                                 <div class="text-sm font-bold text-gray-900 font-mono">{{ voucher.code }}</div>
@@ -471,70 +497,6 @@
                                 </div>
                                 <div v-else class="text-gray-400">-</div>
                             </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                <div class="flex items-center justify-end gap-2">
-                                    <!-- Tombol Lunasi Kasbon Voucher (Khusus Admin) -->
-                                    <button
-                                        v-if="!isReseller && voucher.payment_method === 'kasbon' && !voucher.kasbon_paid_at"
-                                        type="button"
-                                        @click="settleKasbon(voucher)"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 hover:bg-emerald-600 hover:text-white border border-rose-300 hover:border-emerald-600 shadow-2xs transition-all cursor-pointer"
-                                        title="Terima pembayaran & lunasi kasbon voucher ini"
-                                    >
-                                        <span>✅</span>
-                                        <span>Lunasi</span>
-                                    </button>
-                                    <!-- Tombol Perpanjang Masa Aktif Voucher Expired (Kode Tetap Sama) -->
-                                    <button
-                                        v-if="voucher.status === 'expired' && !voucher.is_renewal_archive"
-                                        type="button"
-                                        @click="openRenewModal(voucher)"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-300 shadow-2xs transition-all cursor-pointer"
-                                        title="Perpanjang masa aktif tanpa mengubah kode voucher & password"
-                                    >
-                                        <span>🔄</span>
-                                        <span>Perpanjang</span>
-                                    </button>
-                                    <!-- Tombol Kick Sesi Aktif / Nyangkut -->
-                                    <button
-                                        v-if="voucher.is_active && (onlineUsernames.includes(voucher.username) || voucher.status === 'used')"
-                                        type="button"
-                                        @click="kickVoucher(voucher)"
-                                        :disabled="kickingId === voucher.id"
-                                        :class="onlineUsernames.includes(voucher.username)
-                                            ? 'text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white border-rose-300'
-                                            : 'text-amber-700 bg-amber-50 hover:bg-amber-500 hover:text-white border-amber-300'"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border shadow-2xs transition-all disabled:opacity-50 cursor-pointer"
-                                        title="Kick / putus sesi aktif atau nyangkut di perangkat lain agar bisa login ulang"
-                                    >
-                                        <svg class="w-3.5 h-3.5" :class="{'animate-spin': kickingId === voucher.id}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                                        </svg>
-                                        <span>{{ kickingId === voucher.id ? '...' : 'Kick' }}</span>
-                                    </button>
-                                    <!-- Tombol Kirim WA & Beri Nama Pembeli -->
-                                    <button 
-                                        type="button"
-                                        @click="openBuyerModal(voucher)" 
-                                        :class="voucher.buyer_name ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-300' : 'text-gray-700 bg-gray-50 hover:bg-gray-100 border-gray-300'"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border shadow-2xs transition-all cursor-pointer"
-                                        title="Kirim ke WhatsApp & Beri Nama Pembeli"
-                                    >
-                                        <svg class="w-3.5 h-3.5 text-emerald-600" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981z"/></svg>
-                                        <span>{{ voucher.buyer_name ? 'Kirim WA' : '+ Nama/WA' }}</span>
-                                    </button>
-                                    <button 
-                                        v-if="isClientArea || can('voucher_monitoring_btn_toggle') || can('menu_vouchers')"
-                                        @click="toggleStatus(voucher)" 
-                                        :disabled="toggling === voucher.id"
-                                        :class="voucher.is_active ? 'text-orange-600 hover:text-orange-900' : 'text-emerald-600 hover:text-emerald-900'"
-                                        class="font-semibold transition-colors disabled:opacity-50 text-xs px-2 py-1"
-                                    >
-                                        {{ voucher.is_active ? 'Disable' : 'Enable' }}
-                                    </button>
-                                    <button v-if="can('vouchers_delete') && (!isResellerPortal || voucher.status !== 'used')" @click="deleteVoucher(voucher.id)" class="text-red-600 hover:text-red-900 font-semibold text-xs px-2 py-1">Hapus</button>
-                                </div>
-                            </td>
                         </tr>
                         <tr v-if="vouchers.data.length === 0">
                             <td colspan="10" class="px-6 py-12 text-center">
@@ -552,6 +514,98 @@
                 </template>
             </div>
         </div>
+
+        <!-- DROPDOWN MENU AKSI VOUCHER (TELEPORT AGAR TIDAK TERPOTONG SCROLL TABEL) -->
+        <Teleport to="body">
+            <div
+                v-if="activeDropdownVoucher"
+                @click.stop
+                :style="{ top: actionDropdownPos.top + 'px', left: actionDropdownPos.left + 'px' }"
+                class="fixed z-50 w-56 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 py-1.5 text-xs overflow-hidden"
+            >
+                <div class="px-3 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/70">
+                    <div class="font-mono font-extrabold text-slate-900 dark:text-white truncate">{{ activeDropdownVoucher.code }}</div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">{{ activeDropdownVoucher.profile?.name || 'Voucher Hotspot' }}</div>
+                </div>
+
+                <div class="py-1 space-y-0.5">
+                    <!-- Lunasi Kasbon (Khusus Admin) -->
+                    <button
+                        v-if="!isReseller && activeDropdownVoucher.payment_method === 'kasbon' && !activeDropdownVoucher.kasbon_paid_at"
+                        type="button"
+                        @click="runDropdownAction((v) => settleKasbon(v))"
+                        class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-rose-700 dark:text-rose-300 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 font-bold transition-colors cursor-pointer"
+                    >
+                        <span class="flex items-center gap-2">
+                            <span>✅</span>
+                            <span>Lunasi Kasbon</span>
+                        </span>
+                        <span class="text-[10px] font-extrabold tabular-nums">Rp {{ Number(getVoucherKasbonNominal(activeDropdownVoucher)).toLocaleString('id-ID') }}</span>
+                    </button>
+
+                    <!-- Perpanjang Masa Aktif -->
+                    <button
+                        v-if="activeDropdownVoucher.status === 'expired' && !activeDropdownVoucher.is_renewal_archive"
+                        type="button"
+                        @click="runDropdownAction((v) => openRenewModal(v))"
+                        class="w-full px-3 py-2 text-left flex items-center gap-2 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold transition-colors cursor-pointer"
+                    >
+                        <span>🔄</span>
+                        <span>Perpanjang Masa Aktif</span>
+                    </button>
+
+                    <!-- Kick Sesi Aktif -->
+                    <button
+                        v-if="activeDropdownVoucher.is_active && (onlineUsernames.includes(activeDropdownVoucher.username) || activeDropdownVoucher.status === 'used')"
+                        type="button"
+                        @click="runDropdownAction((v) => kickVoucher(v))"
+                        :disabled="kickingId === activeDropdownVoucher.id"
+                        class="w-full px-3 py-2 text-left flex items-center gap-2 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                        <svg class="w-3.5 h-3.5 shrink-0" :class="{'animate-spin': kickingId === activeDropdownVoucher.id}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                        </svg>
+                        <span>{{ kickingId === activeDropdownVoucher.id ? 'Memutus Sesi...' : 'Kick Sesi Aktif' }}</span>
+                    </button>
+
+                    <!-- Kirim WA & Nama Pembeli -->
+                    <button
+                        type="button"
+                        @click="runDropdownAction((v) => openBuyerModal(v))"
+                        class="w-full px-3 py-2 text-left flex items-center gap-2 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold transition-colors cursor-pointer"
+                    >
+                        <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981z"/></svg>
+                        <span>{{ activeDropdownVoucher.buyer_name ? 'Kirim WA Pembeli' : 'Tambah Nama / Kirim WA' }}</span>
+                    </button>
+
+                    <!-- Enable / Disable -->
+                    <button
+                        v-if="isClientArea || can('voucher_monitoring_btn_toggle') || can('menu_vouchers')"
+                        type="button"
+                        @click="runDropdownAction((v) => toggleStatus(v))"
+                        :disabled="toggling === activeDropdownVoucher.id"
+                        :class="activeDropdownVoucher.is_active ? 'text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-950/40' : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'"
+                        class="w-full px-3 py-2 text-left flex items-center gap-2 font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                        <span>{{ activeDropdownVoucher.is_active ? '⏸️' : '▶️' }}</span>
+                        <span>{{ activeDropdownVoucher.is_active ? 'Disable Voucher' : 'Enable Voucher' }}</span>
+                    </button>
+
+                    <!-- Hapus Voucher -->
+                    <template v-if="can('vouchers_delete') && (!isResellerPortal || activeDropdownVoucher.status !== 'used')">
+                        <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+                        <button
+                            type="button"
+                            @click="runDropdownAction((v) => deleteVoucher(v.id))"
+                            class="w-full px-3 py-2 text-left flex items-center gap-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 font-semibold transition-colors cursor-pointer"
+                        >
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            <span>Hapus Voucher</span>
+                        </button>
+                    </template>
+                </div>
+            </div>
+        </Teleport>
 
         <!-- MODAL GENERATE VOUCHER (MODERN CLEAN LIGHT MODE & DARK COMPATIBLE) -->
         <Teleport to="body">
@@ -1300,7 +1354,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useForm, router, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ClientAreaLayout from '@/Layouts/ClientAreaLayout.vue';
@@ -1441,6 +1495,66 @@ const toggling = ref(null);
 const kickingId = ref(null);
 const showRenewModal = ref(false);
 const selectedRenewVoucher = ref(null);
+
+// Dropdown Aksi Baris Voucher (Teleported agar tidak terpotong overflow-x-auto)
+const activeDropdownVoucher = ref(null);
+const actionDropdownPos = ref({ top: 0, left: 0 });
+
+const closeActionDropdown = () => {
+    activeDropdownVoucher.value = null;
+};
+
+const toggleActionDropdown = (event, voucher) => {
+    if (activeDropdownVoucher.value && activeDropdownVoucher.value.id === voucher.id) {
+        activeDropdownVoucher.value = null;
+        return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const dropdownWidth = 224; // w-56
+    const estimatedHeight = 290;
+
+    let top = rect.bottom + 6;
+    if (top + estimatedHeight > window.innerHeight) {
+        top = Math.max(10, rect.top - estimatedHeight - 6);
+    }
+
+    let left = rect.left;
+    if (left + dropdownWidth > window.innerWidth - 10) {
+        left = Math.max(10, window.innerWidth - dropdownWidth - 10);
+    }
+
+    actionDropdownPos.value = { top, left };
+    activeDropdownVoucher.value = voucher;
+};
+
+const runDropdownAction = (fn) => {
+    const voucher = activeDropdownVoucher.value;
+    closeActionDropdown();
+    if (voucher) {
+        fn(voucher);
+    }
+};
+
+const handleActionDropdownKeydown = (e) => {
+    if (e.key === 'Escape' && activeDropdownVoucher.value) {
+        closeActionDropdown();
+    }
+};
+
+onMounted(() => {
+    window.addEventListener('click', closeActionDropdown);
+    window.addEventListener('scroll', closeActionDropdown, true);
+    window.addEventListener('resize', closeActionDropdown);
+    window.addEventListener('keydown', handleActionDropdownKeydown);
+});
+
+onUnmounted(() => {
+    window.removeEventListener('click', closeActionDropdown);
+    window.removeEventListener('scroll', closeActionDropdown, true);
+    window.removeEventListener('resize', closeActionDropdown);
+    window.removeEventListener('keydown', handleActionDropdownKeydown);
+});
 
 const openRenewModal = (voucher) => {
     selectedRenewVoucher.value = voucher;
