@@ -175,6 +175,8 @@ class ResellerBillingDueLifecycleTest extends TestCase
             $t->text('notes')->nullable();
             $t->string('status')->default('verified');
             $t->unsignedBigInteger('collected_by')->nullable();
+            $t->unsignedBigInteger('verified_by')->nullable();
+            $t->timestamp('verified_at')->nullable();
             $t->timestamps();
         });
 

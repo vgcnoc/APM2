@@ -538,19 +538,32 @@
                                             </button>
                                         </template>
                                         <template v-else>
-                                            <span class="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-bold text-xs bg-emerald-50 dark:bg-emerald-950/50 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800">
-                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
-                                                Tervalidasi
-                                            </span>
-                                            <button
-                                                v-if="pay.can_cancel"
-                                                type="button"
-                                                @click="cancel(pay)"
-                                                title="Batalkan validasi setoran ini"
-                                                class="inline-flex items-center gap-1 bg-gray-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 text-gray-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 hover:border-rose-200 text-xs font-semibold transition-all cursor-pointer"
-                                            >
-                                                ✕ Cancel
-                                            </button>
+                                            <div class="flex flex-col items-end gap-1">
+                                                <div class="flex items-center justify-end gap-1.5">
+                                                    <span class="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-bold text-xs bg-emerald-50 dark:bg-emerald-950/50 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+                                                        Tervalidasi
+                                                    </span>
+                                                    <button
+                                                        v-if="pay.can_cancel"
+                                                        type="button"
+                                                        @click="cancel(pay)"
+                                                        title="Batalkan validasi setoran ini"
+                                                        class="inline-flex items-center gap-1 bg-gray-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 text-gray-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 hover:border-rose-200 text-xs font-semibold transition-all cursor-pointer"
+                                                    >
+                                                        ✕ Cancel
+                                                    </button>
+                                                </div>
+                                                <div class="text-[11px] text-gray-500 dark:text-slate-400 flex items-center justify-end gap-1 flex-wrap" title="Akun yang melunaskan / memvalidasi setoran">
+                                                    <span class="text-[10px] text-gray-400 dark:text-slate-500">Validasi:</span>
+                                                    <span class="font-bold text-emerald-700 dark:text-emerald-400">
+                                                        ✍️ {{ pay.verifier_name || pay.verifier?.name || 'Data lama' }}
+                                                    </span>
+                                                    <span v-if="pay.verified_at_wib" class="text-[10px] text-gray-400 dark:text-slate-500">
+                                                        &bull; {{ pay.verified_at_wib }}
+                                                    </span>
+                                                </div>
+                                            </div>
                                         </template>
                                     </div>
                                 </td>

@@ -840,7 +840,7 @@ class CustomerBillingController extends Controller
 
             $invoice = $lockedInvoice;
 
-            $payment = Payment::create([
+            $paymentData = [
                 'invoice_id' => $invoice->id,
                 'customer_id' => $invoice->customer_id,
                 'amount' => $validated['amount'],
@@ -849,7 +849,12 @@ class CustomerBillingController extends Controller
                 'notes' => $validated['notes'],
                 'status' => $isDirect ? 'verified' : 'pending',
                 'collected_by' => auth()->id()
-            ]);
+            ];
+            if ($isDirect && Payment::hasVerifiedColumns()) {
+                $paymentData['verified_by'] = auth()->id();
+                $paymentData['verified_at'] = now();
+            }
+            $payment = Payment::create($paymentData);
 
             if ($isDirect) {
                 // If it's a direct payment at the office, settle immediately
@@ -956,7 +961,7 @@ class CustomerBillingController extends Controller
             'month_end' => $nowObj->copy()->endOfMonth()->toDateString(),
         ];
 
-        $query = $makeBaseQuery()->with(['invoice.payments', 'customer', 'collector']);
+        $query = $makeBaseQuery()->with(['invoice.payments', 'customer', 'collector:id,name', 'verifier:id,name']);
         $this->applySettlementCommonFilters($query, $request, true);
 
         if ($activeTab === 'verified') {
@@ -984,6 +989,8 @@ class CustomerBillingController extends Controller
                 $payment->setAttribute('created_date_ymd', $payment->created_at ? $payment->created_at->copy()->timezone('Asia/Jakarta')->format('Y-m-d') : null);
                 $payment->setAttribute('created_time_wib', $payment->created_at ? $payment->created_at->copy()->timezone('Asia/Jakarta')->format('H:i') : null);
                 $payment->setAttribute('created_short_wib', $payment->created_at ? $payment->created_at->copy()->timezone('Asia/Jakarta')->translatedFormat('d M, H:i') : null);
+                $payment->setAttribute('verifier_name', $payment->verifier?->name ?: ($payment->payment_method === 'payment_gateway' ? 'Payment Gateway Otomatis' : null));
+                $payment->setAttribute('verified_at_wib', $payment->verified_at ? $payment->verified_at->copy()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB' : null);
                 $payment->setAttribute('can_cancel', $this->canCancelSettlement($user, $payment));
                 return $payment;
             });
@@ -1054,9 +1061,14 @@ class CustomerBillingController extends Controller
             }
 
             // Payment::saved() otomatis menyinkronkan status invoice & membuka isolir jika lunas
-            $lockedPayment->update([
+            $approveData = [
                 'status' => 'verified',
-            ]);
+            ];
+            if (Payment::hasVerifiedColumns()) {
+                $approveData['verified_by'] = auth()->id();
+                $approveData['verified_at'] = now();
+            }
+            $lockedPayment->update($approveData);
 
             // AUTO INCENTIVE GENERATION (idempoten via firstOrCreate agar tidak pernah dobel)
             $collectorId = $lockedPayment->collected_by ?? $lockedPayment->collector?->id;
@@ -1642,7 +1654,7 @@ class CustomerBillingController extends Controller
             'total_verified_amount' => (float) (clone $statsFilteredQuery)->where('status', 'verified')->sum('amount'),
         ];
 
-        $query = $makeBaseQuery()->with(['invoice.payments', 'customer', 'collector']);
+        $query = $makeBaseQuery()->with(['invoice.payments', 'customer', 'collector:id,name', 'verifier:id,name']);
         $this->applySettlementCommonFilters($query, $request, true);
 
         if ($scope === 'verified') {

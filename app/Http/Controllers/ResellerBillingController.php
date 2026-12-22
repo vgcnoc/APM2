@@ -1320,7 +1320,7 @@ class ResellerBillingController extends Controller
                 return back()->with('error', $msg);
             }
 
-            $payment = Payment::create([
+            $paymentData = [
                 'invoice_id' => $lockedInvoice->id,
                 'customer_id' => $lockedInvoice->customer_id,
                 'amount' => (int) round((float) $validated['amount']),
@@ -1329,7 +1329,12 @@ class ResellerBillingController extends Controller
                 'notes' => $validated['notes'] ?? null,
                 'status' => $isDirect ? 'verified' : 'pending',
                 'collected_by' => auth()->id(),
-            ]);
+            ];
+            if ($isDirect && Payment::hasVerifiedColumns()) {
+                $paymentData['verified_by'] = auth()->id();
+                $paymentData['verified_at'] = now();
+            }
+            $payment = Payment::create($paymentData);
 
             if ($isDirect) {
                 $totalPaid = (float) $lockedInvoice->payments()->where('status', 'verified')->sum('amount');
@@ -1565,7 +1570,8 @@ class ResellerBillingController extends Controller
                 'invoice.payments',
                 'customer.areaModel',
                 'customer.reseller.user',
-                'collector',
+                'collector:id,name',
+                'verifier:id,name',
             ])->whereHas('invoice', function ($q) {
                 $q->where('is_reseller_balance', true);
             });
@@ -1645,6 +1651,11 @@ class ResellerBillingController extends Controller
                 $arr['reseller_name'] = $resellerName ?: ('Reseller #' . ($payment->customer_id ?? 'Unknown'));
                 $arr['reseller_phone'] = $resellerPhone ?: '-';
                 $arr['reseller_code'] = $resellerCode;
+                $arr['verifier_name'] = $payment->verifier?->name
+                    ?: ($payment->payment_method === 'payment_gateway' ? 'Payment Gateway Otomatis' : null);
+                $arr['verified_at_wib'] = $payment->verified_at
+                    ? $payment->verified_at->copy()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB'
+                    : null;
                 $arr['sort_ts'] = $payment->created_at ? $payment->created_at->timestamp : 0;
                 $mergedItems->push($arr);
             }
@@ -1711,6 +1722,10 @@ class ResellerBillingController extends Controller
                     'reseller_code' => $resellerCode,
                     'collector' => $st->settler ? ['id' => $st->settler->id, 'name' => $st->settler->name] : null,
                     'verifier' => $st->verifier ? ['id' => $st->verifier->id, 'name' => $st->verifier->name] : null,
+                    'verifier_name' => $st->verifier?->name ?: (($st->status ?? 'verified') === 'verified' ? $st->settler?->name : null),
+                    'verified_at_wib' => $st->verified_at
+                        ? $st->verified_at->copy()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB'
+                        : null,
                     'invoice' => null,
                     'consignment' => [
                         'ref_no' => $refNo,
@@ -1855,9 +1870,14 @@ class ResellerBillingController extends Controller
                 return back()->with('error', 'Pembayaran ini sudah tidak berstatus pending.');
             }
 
-            $lockedPayment->update([
+            $approveData = [
                 'status' => 'verified',
-            ]);
+            ];
+            if (Payment::hasVerifiedColumns()) {
+                $approveData['verified_by'] = auth()->id();
+                $approveData['verified_at'] = now();
+            }
+            $lockedPayment->update($approveData);
 
             $invoice = $lockedPayment->invoice
                 ? Invoice::whereKey($lockedPayment->invoice->id)->lockForUpdate()->first()

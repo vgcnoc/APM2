@@ -172,6 +172,8 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
             $t->text('notes')->nullable();
             $t->string('status')->default('verified');
             $t->unsignedBigInteger('collected_by')->nullable();
+            $t->unsignedBigInteger('verified_by')->nullable();
+            $t->timestamp('verified_at')->nullable();
             $t->string('proof_image')->nullable();
             $t->timestamps();
         });
@@ -522,6 +524,9 @@ class VoucherKasbonCreationAndSettlementTest extends TestCase
 
         // Cancel that payment from Pelunasan Kasbon (/reseller-settlements/{payment}/cancel) -> vouchers must revert to kasbon!
         $payment = Payment::withoutGlobalScopes()->where('invoice_id', $invoice->id)->firstOrFail();
+        $this->assertSame($admin->id, (int) $payment->verified_by);
+        $this->assertNotNull($payment->verified_at);
+        $this->assertSame('Admin #1', $payment->verifier?->name);
         $this->actingAs($admin)
             ->withSession(['active_company_id' => 1])
             ->post("/reseller-settlements/{$payment->id}/cancel")

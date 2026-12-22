@@ -447,18 +447,29 @@
                                             ✕ Cancel
                                         </button>
                                     </div>
-                                    <div v-else class="flex items-center justify-end gap-2">
-                                        <span class="inline-flex items-center gap-1.5 text-green-700 dark:text-green-300 font-bold text-xs bg-green-50 dark:bg-green-950/40 px-3 py-1.5 rounded-lg border border-green-200 dark:border-green-800">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                                            Tervalidasi
-                                        </span>
-                                        <button 
-                                            @click="cancel(pay)" 
-                                            title="Batalkan validasi setoran ini" 
-                                            class="inline-flex items-center gap-1 bg-gray-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-gray-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800 text-xs font-semibold transition-all cursor-pointer"
-                                        >
-                                            ✕ Cancel
-                                        </button>
+                                    <div v-else class="flex flex-col items-end gap-1">
+                                        <div class="flex items-center justify-end gap-2">
+                                            <span class="inline-flex items-center gap-1.5 text-green-700 dark:text-green-300 font-bold text-xs bg-green-50 dark:bg-green-950/40 px-3 py-1.5 rounded-lg border border-green-200 dark:border-green-800">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                                                Tervalidasi
+                                            </span>
+                                            <button 
+                                                @click="cancel(pay)" 
+                                                title="Batalkan validasi setoran ini" 
+                                                class="inline-flex items-center gap-1 bg-gray-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-gray-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800 text-xs font-semibold transition-all cursor-pointer"
+                                            >
+                                                ✕ Cancel
+                                            </button>
+                                        </div>
+                                        <div class="text-[11px] text-gray-500 dark:text-slate-400 flex items-center justify-end gap-1 flex-wrap" title="Akun yang melunaskan / memvalidasi setoran">
+                                            <span class="text-[10px] text-gray-400 dark:text-slate-500">Validasi:</span>
+                                            <span class="font-bold text-emerald-700 dark:text-emerald-400">
+                                                ✍️ {{ pay.verifier_name || pay.verifier?.name || 'Data lama' }}
+                                            </span>
+                                            <span v-if="pay.verified_at_wib" class="text-[10px] text-gray-400 dark:text-slate-500">
+                                                &bull; {{ pay.verified_at_wib }}
+                                            </span>
+                                        </div>
                                     </div>
                                 </td>
                             </tr>

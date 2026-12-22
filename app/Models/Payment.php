@@ -14,8 +14,21 @@ class Payment extends Model
         'company_id',
         'invoice_id', 'customer_id', 'amount', 'payment_method', 'payment_channel',
         'payment_date', 'reference_number', 'notes', 'proof_image',
-        'status', 'collected_by'
+        'status', 'collected_by', 'verified_by', 'verified_at'
     ];
+
+    private static ?bool $hasVerifiedColumns = null;
+
+    public static function hasVerifiedColumns(): bool
+    {
+        if (app()->runningUnitTests()) {
+            return \Illuminate\Support\Facades\Schema::hasColumn('payments', 'verified_by');
+        }
+        if (self::$hasVerifiedColumns === null) {
+            self::$hasVerifiedColumns = \Illuminate\Support\Facades\Schema::hasColumn('payments', 'verified_by');
+        }
+        return self::$hasVerifiedColumns;
+    }
 
     protected $appends = ['proof_url'];
 
@@ -29,6 +42,7 @@ class Payment extends Model
         return [
             'amount' => 'integer',
             'payment_date' => 'date',
+            'verified_at' => 'datetime',
         ];
     }
 
@@ -50,6 +64,11 @@ class Payment extends Model
     public function collector(): BelongsTo
     {
         return $this->belongsTo(User::class, 'collected_by');
+    }
+
+    public function verifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by');
     }
 
     public function syncInvoiceStatus(): void
@@ -113,6 +132,25 @@ class Payment extends Model
                     if ($cust && $cust->company_id) {
                         $payment->company_id = (int) $cust->company_id;
                     }
+                }
+            }
+            if (self::hasVerifiedColumns() && $payment->status === 'verified') {
+                if (empty($payment->verified_by) && auth()->check()) {
+                    $payment->verified_by = auth()->id();
+                }
+                if (empty($payment->verified_at)) {
+                    $payment->verified_at = now();
+                }
+            }
+        });
+
+        static::updating(function (Payment $payment) {
+            if (self::hasVerifiedColumns() && $payment->status === 'verified') {
+                if (empty($payment->verified_by) && auth()->check()) {
+                    $payment->verified_by = auth()->id();
+                }
+                if (empty($payment->verified_at)) {
+                    $payment->verified_at = now();
                 }
             }
         });
