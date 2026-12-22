@@ -101,6 +101,8 @@ class RouterController extends Controller
             'nasname' => $useVpn ? 'nullable|ip' : 'required|ip',
             'pic_id' => 'nullable|exists:users,id',
             'local_backup_enabled' => 'sometimes|boolean',
+            'local_backup_hotspot_enabled' => 'sometimes|boolean',
+            'local_backup_hotspot_vouchers' => 'sometimes|boolean',
             'local_backup_auto_failover' => 'sometimes|boolean',
         ]);
 
@@ -108,6 +110,8 @@ class RouterController extends Controller
         $validated['api_port'] = !empty($validated['api_port']) ? (int) $validated['api_port'] : 8728;
         $validated['winbox_port'] = !empty($validated['winbox_port']) ? (int) $validated['winbox_port'] : 8291;
         $validated['local_backup_enabled'] = $request->boolean('local_backup_enabled', false);
+        $validated['local_backup_hotspot_enabled'] = $request->boolean('local_backup_hotspot_enabled', true);
+        $validated['local_backup_hotspot_vouchers'] = $request->boolean('local_backup_hotspot_vouchers', true);
         $validated['local_backup_auto_failover'] = $request->boolean('local_backup_auto_failover', true);
 
         if (!empty($validated['new_area_name'])) {
@@ -157,6 +161,8 @@ class RouterController extends Controller
             'winbox_port' => 'nullable|integer|between:1,65535',
             'pic_id' => 'nullable|exists:users,id',
             'local_backup_enabled' => 'sometimes|boolean',
+            'local_backup_hotspot_enabled' => 'sometimes|boolean',
+            'local_backup_hotspot_vouchers' => 'sometimes|boolean',
             'local_backup_auto_failover' => 'sometimes|boolean',
         ]);
 
@@ -165,6 +171,12 @@ class RouterController extends Controller
         $validated['winbox_port'] = !empty($validated['winbox_port']) ? (int) $validated['winbox_port'] : 8291;
         if ($request->has('local_backup_enabled')) {
             $validated['local_backup_enabled'] = $request->boolean('local_backup_enabled');
+        }
+        if ($request->has('local_backup_hotspot_enabled')) {
+            $validated['local_backup_hotspot_enabled'] = $request->boolean('local_backup_hotspot_enabled');
+        }
+        if ($request->has('local_backup_hotspot_vouchers')) {
+            $validated['local_backup_hotspot_vouchers'] = $request->boolean('local_backup_hotspot_vouchers');
         }
         if ($request->has('local_backup_auto_failover')) {
             $validated['local_backup_auto_failover'] = $request->boolean('local_backup_auto_failover');

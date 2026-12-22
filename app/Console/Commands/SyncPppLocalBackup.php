@@ -11,7 +11,7 @@ class SyncPppLocalBackup extends Command
 {
     protected $signature = 'routers:sync-local-backup {--router_id= : Sinkronkan hanya satu router tertentu}';
 
-    protected $description = 'Sinkronkan mirror PPPoE Secret lokal (mode standby/failover) ke router MikroTik yang mengaktifkan backup lokal';
+    protected $description = 'Sinkronkan mirror PPPoE Secret & Hotspot User lokal (mode standby/failover) ke router MikroTik';
 
     public function handle(PppSecretBackupService $backupService): int
     {

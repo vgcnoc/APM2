@@ -298,14 +298,14 @@
                                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300"
                                             >
                                                 <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                                                Darurat: Lokal Aktif
+                                                Darurat: Lokal Aktif (PPP: {{ routerItem.local_backup_last_count || 0 }} • HS: {{ routerItem.local_backup_hotspot_count || 0 }})
                                             </span>
                                             <span
                                                 v-else-if="routerItem.local_backup_enabled"
                                                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200"
                                             >
                                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                                Standby RADIUS ({{ routerItem.local_backup_last_count || 0 }})
+                                                Standby RADIUS (PPP: {{ routerItem.local_backup_last_count || 0 }} • HS: {{ routerItem.local_backup_hotspot_count || 0 }})
                                             </span>
                                             <span
                                                 v-else
@@ -321,9 +321,9 @@
                                                 @click="syncLocalBackup(routerItem)"
                                                 :disabled="backupLoadingId === routerItem.id"
                                                 class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition cursor-pointer disabled:opacity-50"
-                                                title="Salin/perbarui PPPoE secret pelanggan ke MikroTik (standby/terisolir)"
+                                                title="Salin/perbarui PPPoE secret & Hotspot user (member/free/voucher aktif) ke MikroTik"
                                             >
-                                                {{ backupLoadingId === routerItem.id ? 'Syncing...' : '🔄 Sync Secret' }}
+                                                {{ backupLoadingId === routerItem.id ? 'Syncing...' : '🔄 Sync Backup' }}
                                             </button>
                                             <button
                                                 type="button"
@@ -700,17 +700,41 @@
                                 <p v-if="form.errors.pic_id" class="text-rose-500 text-xs mt-1 font-medium">{{ form.errors.pic_id }}</p>
                             </div>
 
-                            <!-- Pengaturan Backup PPPoE Secret Lokal -->
-                            <div class="pt-3 border-t border-slate-200/80 space-y-2.5">
+                            <!-- Pengaturan Backup PPPoE Secret & Hotspot User Lokal -->
+                            <div class="pt-3 border-t border-slate-200/80 space-y-3">
                                 <div class="flex items-center justify-between gap-3">
                                     <div>
-                                        <span class="text-xs font-extrabold text-slate-800 block">🛡️ Auto Mirror Backup PPPoE Secret Lokal</span>
-                                        <span class="text-[11px] text-slate-500 block mt-0.5">Menyimpan salinan secret PPPoE di router dalam kondisi <strong>disabled (standby)</strong> agar otomatis siap dipakai saat FreeRADIUS gangguan tanpa mengganggu monitoring RADIUS saat normal.</span>
+                                        <span class="text-xs font-extrabold text-slate-800 block">🛡️ Auto Mirror Backup PPPoE &amp; Hotspot Lokal</span>
+                                        <span class="text-[11px] text-slate-500 block mt-0.5">Menyimpan salinan PPPoE Secret &amp; Hotspot User di router dalam kondisi <strong>disabled (standby)</strong> agar otomatis siap dipakai saat FreeRADIUS gangguan tanpa mengganggu monitoring RADIUS saat normal.</span>
                                     </div>
                                     <label class="relative inline-flex items-center cursor-pointer shrink-0">
                                         <input type="checkbox" v-model="form.local_backup_enabled" class="sr-only peer">
                                         <div class="w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
                                     </label>
+                                </div>
+
+                                <div v-if="form.local_backup_enabled" class="pl-3 border-l-2 border-indigo-200 space-y-2.5">
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div>
+                                            <span class="text-[11px] font-bold text-slate-700 block">📶 Mirror Hotspot Users (<code class="font-mono">/ip/hotspot/user</code>)</span>
+                                            <span class="text-[10px] text-slate-500 block">Backup pelanggan paket Hotspot Bulanan dan fasilitas Free Hotspot ONT.</span>
+                                        </div>
+                                        <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                            <input type="checkbox" v-model="form.local_backup_hotspot_enabled" class="sr-only peer">
+                                            <div class="w-9 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600"></div>
+                                        </label>
+                                    </div>
+
+                                    <div v-if="form.local_backup_hotspot_enabled" class="flex items-center justify-between gap-3">
+                                        <div>
+                                            <span class="text-[11px] font-bold text-slate-700 block">🎫 Sertakan Voucher Hotspot Aktif</span>
+                                            <span class="text-[10px] text-slate-500 block">Hanya voucher aktif &amp; belum kedaluwarsa dengan sisa durasi (<code class="font-mono">limit-uptime</code>) akurat (maks. 2.000/router).</span>
+                                        </div>
+                                        <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                            <input type="checkbox" v-model="form.local_backup_hotspot_vouchers" class="sr-only peer">
+                                            <div class="w-9 h-4 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600"></div>
+                                        </label>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -817,7 +841,7 @@
                         Tombol ini menyiapkan script, bukan menjalankannya di router. Uji perpindahan setelah pemasangan.
                     </div>
                     <div v-if="isBackupWatchdogScript" role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
-                        <strong>Watchdog Backup Secret Lokal:</strong> mengecek koneksi ke server RADIUS setiap 30 detik. Jika 3x gagal berturut-turut, secret <code>VIZBILL-BACKUP:AKTIF</code> diaktifkan; pelanggan terisolir (<code>VIZBILL-BACKUP:ISOLIR</code>) tetap terkunci. Saat RADIUS pulih (3x cek sukses), secret backup dinonaktifkan kembali dan sesi lokal di-reconnect ke RADIUS.
+                        <strong>Watchdog Backup PPPoE &amp; Hotspot Lokal:</strong> mengecek koneksi ke server RADIUS setiap 30 detik. Jika 3x gagal berturut-turut, PPPoE secret &amp; Hotspot user bertanda <code>VIZBILL-BACKUP:AKTIF</code> diaktifkan; akun terisolir (<code>VIZBILL-BACKUP:ISOLIR</code>) tetap terkunci. Saat RADIUS pulih (3x cek sukses), backup lokal dinonaktifkan kembali dan sesi lokal di-reconnect ke RADIUS.
                     </div>
                     <!-- Script Textarea -->
                     <div class="relative">
@@ -947,6 +971,8 @@ const form = useForm({
     nasname: '',
     use_vpn: false,
     local_backup_enabled: false,
+    local_backup_hotspot_enabled: true,
+    local_backup_hotspot_vouchers: true,
     local_backup_auto_failover: true,
 });
 
@@ -969,6 +995,8 @@ function openCreateModal() {
     form.api_port = 8728;
     form.winbox_port = 8291;
     form.local_backup_enabled = false;
+    form.local_backup_hotspot_enabled = true;
+    form.local_backup_hotspot_vouchers = true;
     form.local_backup_auto_failover = true;
     form.clearErrors();
     isModalOpen.value = true;
@@ -986,6 +1014,8 @@ function openEditModal(routerData) {
     form.winbox_port = routerData.winbox_port || 8291;
     form.pic_id = routerData.pic_id || null;
     form.local_backup_enabled = Boolean(routerData.local_backup_enabled);
+    form.local_backup_hotspot_enabled = routerData.local_backup_hotspot_enabled !== undefined && routerData.local_backup_hotspot_enabled !== null ? Boolean(routerData.local_backup_hotspot_enabled) : true;
+    form.local_backup_hotspot_vouchers = routerData.local_backup_hotspot_vouchers !== undefined && routerData.local_backup_hotspot_vouchers !== null ? Boolean(routerData.local_backup_hotspot_vouchers) : true;
     form.local_backup_auto_failover = routerData.local_backup_auto_failover !== undefined ? Boolean(routerData.local_backup_auto_failover) : true;
     form.clearErrors();
     isModalOpen.value = true;

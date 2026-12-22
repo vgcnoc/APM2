@@ -614,9 +614,9 @@ export function buildForceRouterScript({ script, nas, osVersion }) {
 }
 
 /**
- * Script Watchdog Auto-Failover RADIUS -> Backup PPPoE Secret Lokal.
- * Pelanggan aktif ditandai VIZBILL-BACKUP:AKTIF (enable saat RADIUS down);
- * pelanggan terisolir ditandai VIZBILL-BACKUP:ISOLIR (selalu tetap disabled=yes).
+ * Script Watchdog Auto-Failover RADIUS -> Backup PPPoE Secret & Hotspot User Lokal.
+ * Akun aktif ditandai VIZBILL-BACKUP:AKTIF (enable saat RADIUS down);
+ * akun terisolir ditandai VIZBILL-BACKUP:ISOLIR (selalu tetap disabled=yes).
  */
 export function buildRadiusBackupWatchdogScript({ nasItem, serverIp, hostname }) {
     const vpnOn = Boolean(nasItem?.vpn_ip);
@@ -641,41 +641,60 @@ export function buildRadiusBackupWatchdogScript({ nasItem, serverIp, hostname })
         '  :if ($vizbillRadBackupActive = true) do={',
         '    :set vizbillRadRecoverCount ($vizbillRadRecoverCount + 1);',
         '    :if ($vizbillRadRecoverCount >= 3) do={',
-        '      /ppp secret disable [find where comment~"VIZBILL-BACKUP:"];',
-        '      :foreach actId in=[/ppp active find] do={',
-        '        :if ([/ppp active get $actId radius] != true) do={',
-        '          :local actName [/ppp active get $actId name];',
-        '          :if ([:len [/ppp secret find where name=$actName and comment~"VIZBILL-BACKUP:"]] > 0) do={',
-        '            /ppp active remove $actId;',
+        '      :do {',
+        '        /ppp secret disable [find where comment~"VIZBILL-BACKUP:"];',
+        '        :foreach actId in=[/ppp active find] do={',
+        '          :if ([/ppp active get $actId radius] != true) do={',
+        '            :local actName [/ppp active get $actId name];',
+        '            :if ([:len [/ppp secret find where name=$actName and comment~"VIZBILL-BACKUP:"]] > 0) do={',
+        '              /ppp active remove $actId;',
+        '            }',
         '          }',
         '        }',
-        '      }',
+        '      } on-error={};',
+        '      :do {',
+        '        /ip hotspot user disable [find where comment~"VIZBILL-BACKUP:"];',
+        '        :foreach hsActId in=[/ip hotspot active find] do={',
+        '          :if ([/ip hotspot active get $hsActId radius] != true) do={',
+        '            :local hsUser [/ip hotspot active get $hsActId user];',
+        '            :if ([:len [/ip hotspot user find where name=$hsUser and comment~"VIZBILL-BACKUP:"]] > 0) do={',
+        '              /ip hotspot active remove $hsActId;',
+        '            }',
+        '          }',
+        '        }',
+        '      } on-error={};',
         '      :set vizbillRadBackupActive false;',
         '      :set vizbillRadRecoverCount 0;',
-        '      :log warning "VIZBILL: RADIUS pulih -> Backup Secret Lokal dinonaktifkan, kembali ke RADIUS.";',
+        '      :log warning "VIZBILL: RADIUS pulih -> Backup PPPoE & Hotspot Lokal dinonaktifkan, kembali ke RADIUS.";',
         '    }',
         '  }',
         '} else={',
         '  :set vizbillRadRecoverCount 0;',
         '  :set vizbillRadFailCount ($vizbillRadFailCount + 1);',
         '  :if (($vizbillRadBackupActive = false) && ($vizbillRadFailCount >= 3)) do={',
-        '    /ppp secret enable [find where comment~"VIZBILL-BACKUP:AKTIF"];',
-        '    /ppp secret disable [find where comment~"VIZBILL-BACKUP:ISOLIR"];',
+        '    :do {',
+        '      /ppp secret enable [find where comment~"VIZBILL-BACKUP:AKTIF"];',
+        '      /ppp secret disable [find where comment~"VIZBILL-BACKUP:ISOLIR"];',
+        '    } on-error={};',
+        '    :do {',
+        '      /ip hotspot user enable [find where comment~"VIZBILL-BACKUP:AKTIF"];',
+        '      /ip hotspot user disable [find where comment~"VIZBILL-BACKUP:ISOLIR"];',
+        '    } on-error={};',
         '    :set vizbillRadBackupActive true;',
-        '    :log warning "VIZBILL: RADIUS gangguan (3x cek gagal) -> Backup Secret Lokal DIAKTIFKAN.";',
+        '    :log warning "VIZBILL: RADIUS gangguan (3x cek gagal) -> Backup PPPoE & Hotspot Lokal DIAKTIFKAN.";',
         '  }',
         '}',
         '}',
     ].join('\n');
 
     return [
-        '# VIZBILL AUTO-FAILOVER WATCHDOG: RADIUS -> BACKUP SECRET LOKAL',
-        '# Interval cek: 30 detik (3x gagal -> aktifkan backup secret; 3x pulih -> kembali ke RADIUS).',
-        '# Aman: pelanggan terisolir (VIZBILL-BACKUP:ISOLIR) tetap terkunci disabled=yes.',
+        '# VIZBILL AUTO-FAILOVER WATCHDOG: RADIUS -> BACKUP PPPoE SECRET & HOTSPOT USER LOKAL',
+        '# Interval cek: 30 detik (3x gagal -> aktifkan backup lokal; 3x pulih -> kembali ke RADIUS).',
+        '# Aman: akun terisolir (VIZBILL-BACKUP:ISOLIR) tetap terkunci disabled=yes.',
         ':do {',
         '  /system scheduler remove [find where name="vizbillradiusbackup"];',
         '} on-error={};',
-        `/system scheduler add name="vizbillradiusbackup" interval=30s start-time=startup policy=read,write,test comment="Auto Failover RADIUS ke PPPoE Secret Lokal [VIZBILL]" on-event=${quote(watchdogEvent)};`,
-        ':put "VIZBILL: Watchdog Auto-Failover RADIUS -> Backup Secret Lokal berhasil dipasang.";',
+        `/system scheduler add name="vizbillradiusbackup" interval=30s start-time=startup policy=read,write,test comment="Auto Failover RADIUS ke PPPoE & Hotspot Lokal [VIZBILL]" on-event=${quote(watchdogEvent)};`,
+        ':put "VIZBILL: Watchdog Auto-Failover RADIUS -> Backup PPPoE & Hotspot Lokal berhasil dipasang.";',
     ].join('\n');
 }

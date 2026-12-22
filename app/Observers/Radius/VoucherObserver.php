@@ -30,6 +30,7 @@ class VoucherObserver
         $this->radius->guard(function (RadiusService $radius) use ($voucher) {
             if ($voucher->username && !$radius->isProtectedCustomerCredentialForVoucher($voucher)) {
                 $radius->removeUser($voucher->username);
+                $radius->syncDeletedVoucherBackupMirror($voucher);
             }
         });
     }

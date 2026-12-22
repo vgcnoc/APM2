@@ -801,11 +801,13 @@ class RadiusService
         $toUpsert = [];
         $toRemove = [];
         $toBlock = [];
+        $byCompany = [];
 
         foreach ($vouchers as $voucher) {
             if (!$voucher->username) {
                 continue;
             }
+            $byCompany[(int) ($voucher->company_id ?: 1)][] = $voucher;
             // Jangan pernah menimpa/menghapus/memblokir akun PPPoE/Hotspot aktif milik pelanggan
             if ($this->isProtectedCustomerCredentialForVoucher($voucher)) {
                 Log::warning("[VizBillRadius] syncVouchers melewati '{$voucher->username}' karena sama dengan akun PPPoE/Hotspot pelanggan.");
@@ -886,6 +888,46 @@ class RadiusService
                     RadUserGroup::insert($chunkGroups);
                 }
             }
+        }
+
+        if (!empty($byCompany)) {
+            $this->syncLocalVoucherBackupMirror($byCompany);
+        }
+    }
+
+    /**
+     * Sinkronkan salinan voucher hotspot ke router backup lokal perusahaan (non-blocking).
+     */
+    protected function syncLocalVoucherBackupMirror(array $byCompany): void
+    {
+        try {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('routers') || !\Illuminate\Support\Facades\Schema::hasColumn('routers', 'local_backup_enabled')) {
+                return;
+            }
+            $backup = app(PppSecretBackupService::class);
+            foreach ($byCompany as $companyId => $companyVouchers) {
+                $backup->syncVouchersBatch((int) $companyId, $companyVouchers);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[VizBillRadius] Local voucher backup mirror skipped: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Hapus voucher yang didelete dari mirror backup hotspot lokal (non-blocking).
+     */
+    public function syncDeletedVoucherBackupMirror(Voucher $voucher): void
+    {
+        if (!$voucher->username) {
+            return;
+        }
+        try {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('routers') || !\Illuminate\Support\Facades\Schema::hasColumn('routers', 'local_backup_enabled')) {
+                return;
+            }
+            app(PppSecretBackupService::class)->syncVouchersBatch((int) ($voucher->company_id ?: 1), [], [$voucher->username]);
+        } catch (\Throwable $e) {
+            Log::warning('[VizBillRadius] Local deleted voucher backup cleanup skipped: ' . $e->getMessage());
         }
     }
 
