@@ -315,6 +315,44 @@ class AttendanceCalculatorService
     }
 
     /**
+     * Kebijakan absensi, potongan otomatis, dan mode roster per perusahaan (3-lapis fleksibel).
+     */
+    public static function resolveCompanyAttendancePolicy(?int $companyId = null): array
+    {
+        $targetCompanyId = ($companyId && $companyId > 0) ? $companyId : \App\Models\Role::resolveActiveCompanyId();
+        $company = \App\Models\Company::findSafe($targetCompanyId);
+        $hasAttendanceModule = !$company || $company->is_holding || $company->hasModule('attendance');
+
+        $rawAutoDeduction = Setting::ownForCompany($targetCompanyId, 'attendance_auto_deduction_enabled', null);
+        if (!$hasAttendanceModule) {
+            $autoDeductionEnabled = false;
+        } elseif ($rawAutoDeduction !== null && $rawAutoDeduction !== '') {
+            $autoDeductionEnabled = $rawAutoDeduction === '1';
+        } else {
+            $autoDeductionEnabled = Setting::forCompany($targetCompanyId, 'attendance_auto_deduction_enabled', '1') === '1';
+        }
+
+        $rawRosterMode = (string) (Setting::ownForCompany($targetCompanyId, 'work_schedule_mode', '') ?? '');
+        if (in_array($rawRosterMode, ['strict_shift', 'flexible'], true)) {
+            $workScheduleMode = $rawRosterMode;
+        } else {
+            $workScheduleMode = $hasAttendanceModule
+                ? (Setting::forCompany($targetCompanyId, 'work_schedule_mode', 'strict_shift') ?: 'strict_shift')
+                : 'flexible';
+        }
+        if (!in_array($workScheduleMode, ['strict_shift', 'flexible'], true)) {
+            $workScheduleMode = 'strict_shift';
+        }
+
+        return [
+            'company_id' => $targetCompanyId,
+            'has_attendance_module' => $hasAttendanceModule,
+            'auto_deduction_enabled' => $autoDeductionEnabled,
+            'work_schedule_mode' => $workScheduleMode,
+        ];
+    }
+
+    /**
      * Ambil pengaturan penalti dan aturan presensi
      */
     public static function getAttendanceSettings(): array
@@ -2365,6 +2403,17 @@ class AttendanceCalculatorService
             return method_exists($emp, 'isExemptFromAttendanceAndPayroll') && $emp->isExemptFromAttendanceAndPayroll();
         })->values();
 
+        $policy = self::resolveCompanyAttendancePolicy();
+        $hasAttendanceModule = array_key_exists('has_attendance_module', $settings)
+            ? (bool) $settings['has_attendance_module']
+            : $policy['has_attendance_module'];
+        $autoDeductionEnabled = array_key_exists('auto_deduction_enabled', $settings)
+            ? (bool) $settings['auto_deduction_enabled']
+            : $policy['auto_deduction_enabled'];
+        $workScheduleMode = in_array($settings['work_schedule_mode'] ?? null, ['strict_shift', 'flexible'], true)
+            ? $settings['work_schedule_mode']
+            : $policy['work_schedule_mode'];
+
         return $employees->map(function ($emp) use (
             $attendances,
             $workSchedules,
@@ -2377,8 +2426,13 @@ class AttendanceCalculatorService
             $shiftsById,
             $elapsedWorkDays,
             $totalWorkDays,
-            $periodDetails
+            $periodDetails,
+            $hasAttendanceModule,
+            $autoDeductionEnabled,
+            $workScheduleMode
         ) {
+            $isEmployeeFlexible = !$hasAttendanceModule
+                || (isset($emp->attendance_required) && $emp->attendance_required === false);
             $empAtts = $attendances->where('employee_id', $emp->id);
             $empSpecialAtts = $specialAttendances ? $specialAttendances->where('employee_id', $emp->id) : collect();
 
@@ -2493,24 +2547,30 @@ class AttendanceCalculatorService
                         }
 
                         // Jika jadwal eksplisit baru dimulai di pertengahan bulan (misal karena SK Mutasi),
-                        // tanggal sebelum $minScheduledDate tetap dihitung sesuai hari kerja standar Senin-Sabtu
-                        $minScheduledDate = $empSchedules->map(function ($s) {
-                            return is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
-                        })->min();
-                        if ($minScheduledDate && $minScheduledDate > $periodDetails['start_date']) {
-                            $preCursor = Carbon::parse($periodDetails['start_date'], 'Asia/Jakarta')->startOfDay();
-                            $minSchedCarbon = Carbon::parse($minScheduledDate, 'Asia/Jakarta')->startOfDay();
-                            $cutoffPreYmd = $periodDetails['effective_cutoff_date'] ?? $todayDate;
-                            while ($preCursor->lt($minSchedCarbon)) {
-                                if (!$preCursor->isSunday()) {
-                                    $empWorkDays++;
-                                    if ($preCursor->format('Y-m-d') <= $cutoffPreYmd) {
-                                        $empElapsedWorkDays++;
+                        // tanggal sebelum $minScheduledDate hanya dihitung standar jika mode roster ketat (strict_shift).
+                        if ($workScheduleMode === 'strict_shift') {
+                            $minScheduledDate = $empSchedules->map(function ($s) {
+                                return is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d');
+                            })->min();
+                            if ($minScheduledDate && $minScheduledDate > $periodDetails['start_date']) {
+                                $preCursor = Carbon::parse($periodDetails['start_date'], 'Asia/Jakarta')->startOfDay();
+                                $minSchedCarbon = Carbon::parse($minScheduledDate, 'Asia/Jakarta')->startOfDay();
+                                $cutoffPreYmd = $periodDetails['effective_cutoff_date'] ?? $todayDate;
+                                while ($preCursor->lt($minSchedCarbon)) {
+                                    if (!$preCursor->isSunday()) {
+                                        $empWorkDays++;
+                                        if ($preCursor->format('Y-m-d') <= $cutoffPreYmd) {
+                                            $empElapsedWorkDays++;
+                                        }
                                     }
+                                    $preCursor->addDay();
                                 }
-                                $preCursor->addDay();
                             }
                         }
+                    } elseif ($workScheduleMode === 'flexible') {
+                        // Mode roster fleksibel tanpa baris shift wajib: hari kosong bukan Alpha otomatis
+                        $empWorkDays = $totalPresent;
+                        $empElapsedWorkDays = $totalPresent;
                     } else {
                         // Karyawan standar (Senin-Sabtu), kurangi jadwal OFF / Sakit / Izin / Cuti yang jatuh pada hari kerja (bukan Minggu & bukan Alpha)
                         $offOrLeaveSchedules = $empSchedules->filter(function ($s) {
@@ -2566,9 +2626,19 @@ class AttendanceCalculatorService
                 }
             }
 
+            // Untuk karyawan non-roster di mode fleksibel / bebas absen: tidak memaksakan Senin-Sabtu
+            if ($isEmployeeFlexible || (!$hasCustomWorkSchedule && $workScheduleMode === 'flexible')) {
+                $empWorkDays = $totalPresent;
+                $empElapsedWorkDays = $totalPresent;
+                if ($isEmployeeFlexible) {
+                    $totalManualAlpha = 0;
+                    $manualAlphaDates = [];
+                }
+            }
+
             // Untuk karyawan non-roster / jadwal standar (Senin-Sabtu):
             // Jika karyawan baru masuk (join_date) di tengah periode, jangan hitung hari sebelum join_date sebagai hari kerja/Alpha
-            if (!$hasCustomWorkSchedule && !empty($emp->join_date)) {
+            if (!$isEmployeeFlexible && $workScheduleMode === 'strict_shift' && !$hasCustomWorkSchedule && !empty($emp->join_date)) {
                 $joinCarbon = Carbon::parse($emp->join_date, 'Asia/Jakarta')->startOfDay();
                 $periodStartCarbon = Carbon::parse($periodDetails['start_date'], 'Asia/Jakarta')->startOfDay();
                 if ($joinCarbon->gt($periodStartCarbon)) {
@@ -2698,6 +2768,18 @@ class AttendanceCalculatorService
                 }
             }
 
+            if ($isEmployeeFlexible || !$autoDeductionEnabled) {
+                $latePenalty = 0;
+                $missingOutPenalty = 0;
+                $earlyLeavePenalty = 0;
+                $alphaPenalty = 0;
+                $sickNoCertPenalty = 0;
+                $permitPenalty = 0;
+                $specialLatePenalty = 0;
+                $specialMissingOutPenalty = 0;
+                $specialTeamPenalty = 0;
+            }
+
             $totalEstimatedPenalty = $latePenalty + $missingOutPenalty + $earlyLeavePenalty + $alphaPenalty + $sickNoCertPenalty + $permitPenalty + $specialTeamPenalty;
             $totalInfractionsCount = $totalLate + $totalMissingOut + $totalEarlyLeave + $totalAlpha + $totalSickNoCert + $totalPermit;
 
@@ -2775,29 +2857,53 @@ class AttendanceCalculatorService
      */
     public static function syncMonthlyToPayroll(string $month, ?array $overrideSettings = null): array
     {
+        $policy = self::resolveCompanyAttendancePolicy();
+        $hasAttendanceModule = array_key_exists('has_attendance_module', $overrideSettings ?? [])
+            ? (bool) $overrideSettings['has_attendance_module']
+            : $policy['has_attendance_module'];
+        $autoDeductionEnabled = array_key_exists('auto_deduction_enabled', $overrideSettings ?? [])
+            ? (bool) $overrideSettings['auto_deduction_enabled']
+            : $policy['auto_deduction_enabled'];
+
         $startTrackingPeriod = Setting::forActiveCompany('attendance_payroll_start_period', '2026-11');
-        if ($month < $startTrackingPeriod) {
-            // Sebelum periode absensi resmi aktif, bersihkan seluruh potongan penalti absensi otomatis
+        if ($month < $startTrackingPeriod || !$hasAttendanceModule || !$autoDeductionEnabled) {
+            // Jika sebelum periode aktif, modul absensi nonaktif, atau potongan otomatis dimatikan:
+            // bersihkan seluruh potongan penalti absensi otomatis yang masih pending (paid/approved tetap aman).
             $parsedDate = Carbon::parse($month . '-01');
             Deduction::where('status', 'pending')
                 ->where(function($q) {
                     $q->where('reference_id', 'like', 'ATT_%')
-                      ->orWhere('reference_id', 'like', 'SPECIAL_DED_%');
+                      ->orWhere('reference_id', 'like', 'SPECIAL_DED%');
                 })
-                ->whereMonth('deduction_date', $parsedDate->month)
-                ->whereYear('deduction_date', $parsedDate->year)
+                ->where(function ($q) use ($parsedDate, $month) {
+                    $q->where(function ($sub) use ($parsedDate) {
+                        $sub->whereMonth('deduction_date', $parsedDate->month)
+                            ->whereYear('deduction_date', $parsedDate->year);
+                    })->orWhere('reference_id', 'like', "%_{$month}");
+                })
                 ->delete();
+
+            $skipReason = !$hasAttendanceModule
+                ? 'Modul absensi tidak aktif untuk perusahaan ini. Potongan otomatis dilewati.'
+                : (!$autoDeductionEnabled
+                    ? 'Potongan absensi otomatis dinonaktifkan di Pengaturan Sistem Gaji.'
+                    : "Periode {$month} sebelum sistem presensi aktif ({$startTrackingPeriod}). Tidak ada potongan absensi.");
 
             return [
                 'status' => 'skipped',
-                'message' => "Periode {$month} sebelum sistem presensi aktif ({$startTrackingPeriod}). Tidak ada potongan absensi.",
+                'message' => $skipReason,
+                'synced_deductions_count' => 0,
                 'synced_deductions' => 0,
+                'affected_employees_count' => 0,
                 'affected_employees' => 0,
             ];
         }
 
         $periodDetails = self::getMonthPeriodDetails($month);
-        $settings = array_merge(self::getAttendanceSettings(), $overrideSettings ?? []);
+        $settings = array_merge(self::getAttendanceSettings(), $overrideSettings ?? [], [
+            'has_attendance_module' => $hasAttendanceModule,
+            'auto_deduction_enabled' => $autoDeductionEnabled,
+        ]);
         $monthEnd = $periodDetails['end_datetime'];
 
         $attendances = Attendance::with(['employee', 'shift'])
@@ -2839,6 +2945,7 @@ class AttendanceCalculatorService
             $workSchedules,
             $leavesByKey,
             $settings,
+            $policy,
             $periodDetails,
             $month,
             $monthEnd,
@@ -2879,6 +2986,19 @@ class AttendanceCalculatorService
                 $activeRefIds = [];
                 $empAtts = $attendances->where('employee_id', $emp->id);
                 $empSchedules = $workSchedules ? $workSchedules->where('employee_id', $emp->id) : collect();
+
+                if ($emp->attendance_required === false) {
+                    // Karyawan mode bebas absen: lewati pembuatan penalti baru, lalu bagian #8 membersihkan pending lama jika ada.
+                    $row['penalties'] = [
+                        'late' => 0,
+                        'missing_out' => 0,
+                        'early_leave' => 0,
+                        'alpha' => 0,
+                        'sick_no_cert' => 0,
+                        'permit' => 0,
+                    ];
+                    $empSpecialAtts = collect();
+                }
 
                 // 1. Potongan Terlambat (Per Tanggal & Per Kejadian)
                 if ($row['penalties']['late'] > 0) {
@@ -3045,7 +3165,7 @@ class AttendanceCalculatorService
                             $alphaDatesToCharge[$aDateStr] = true;
                         }
                     } else {
-                        // Jadwal standar Senin-Sabtu (tanpa roster work): cari hari kerja berjalan yang tidak dihadiri & bukan off/izin/sakit/cuti
+                        // Jadwal standar Senin-Sabtu (tanpa roster work): cari hari kerja berjalan yang tidak dihadiri & bukan off/flexible/izin/sakit/cuti
                         $empSchedByDate = $empSchedules->keyBy(fn($s) => is_string($s->date) ? substr($s->date, 0, 10) : $s->date->format('Y-m-d'));
                         $cutoffYmd = $periodDetails['effective_cutoff_date'] ?? $nowYmd;
                         $cursor = Carbon::parse($periodDetails['start_date'], 'Asia/Jakarta')->startOfDay();
@@ -3057,22 +3177,24 @@ class AttendanceCalculatorService
                         }
                         $cutoffCarbon = Carbon::parse($cutoffYmd, 'Asia/Jakarta')->startOfDay();
 
-                        while ($cursor->lte($cutoffCarbon)) {
-                            $cDateStr = $cursor->format('Y-m-d');
-                            if (empty($presentDatesMapSync[$cDateStr])) {
-                                $schedForDay = $empSchedByDate->get($cDateStr);
-                                if ($schedForDay) {
-                                    $st = strtolower($schedForDay->status ?? '');
-                                    $nt = strtolower($schedForDay->notes ?? '');
-                                    if ($st === 'alpha' || str_contains($nt, '[alpha') || str_contains($nt, 'mangkir')) {
+                        if ($policy['work_schedule_mode'] === 'strict_shift') {
+                            while ($cursor->lte($cutoffCarbon)) {
+                                $cDateStr = $cursor->format('Y-m-d');
+                                if (empty($presentDatesMapSync[$cDateStr])) {
+                                    $schedForDay = $empSchedByDate->get($cDateStr);
+                                    if ($schedForDay) {
+                                        $st = strtolower($schedForDay->status ?? '');
+                                        $nt = strtolower($schedForDay->notes ?? '');
+                                        if ($st === 'alpha' || str_contains($nt, '[alpha') || str_contains($nt, 'mangkir')) {
+                                            $alphaDatesToCharge[$cDateStr] = true;
+                                        }
+                                        // Jika status off/flexible/sick/sick_no_cert/permit/leave -> bukan alpha otomatis
+                                    } elseif (!$cursor->isSunday()) {
                                         $alphaDatesToCharge[$cDateStr] = true;
                                     }
-                                    // Jika status off/sick/sick_no_cert/permit/leave -> bukan alpha otomatis
-                                } elseif (!$cursor->isSunday()) {
-                                    $alphaDatesToCharge[$cDateStr] = true;
                                 }
+                                $cursor->addDay();
                             }
-                            $cursor->addDay();
                         }
 
                         // Pastikan alpha manual pada hari ini juga tercakup
@@ -3227,7 +3349,7 @@ class AttendanceCalculatorService
                 }
 
                 // 7. Potongan Absensi Tim Khusus (Per Tanggal & Per Kejadian)
-                if ($empSpecialAtts->isNotEmpty()) {
+                if (($emp->attendance_required ?? true) && $empSpecialAtts->isNotEmpty()) {
                     foreach ($empSpecialAtts as $sAtt) {
                         $team = $sAtt->team;
                         $sDateStr = is_string($sAtt->date) ? substr($sAtt->date, 0, 10) : $sAtt->date->format('Y-m-d');

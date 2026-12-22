@@ -740,6 +740,71 @@
                             Pesan atau catatan standar yang dicetak pada slip gaji fisik maupun slip digital setiap periode penggajian.
                         </p>
                     </div>
+
+                    <!-- Kebijakan Absensi, Potongan Otomatis & Jadwal Roster -->
+                    <div class="mt-6 pt-6 border-t border-slate-100 space-y-4">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                                <span>🕒</span>
+                                <span>Kebijakan Absensi, Potongan Otomatis &amp; Jadwal Roster</span>
+                            </h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Atur apakah perusahaan menggunakan potongan absensi otomatis serta pola jadwal kerja roster.</p>
+                        </div>
+
+                        <!-- Jika Modul Absensi tidak diaktifkan -->
+                        <div v-if="!has_attendance_module" class="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex items-start gap-3">
+                            <span class="text-lg leading-none mt-0.5">🌴</span>
+                            <div class="text-xs">
+                                <span class="font-bold text-emerald-900 block">Perusahaan Tanpa Absensi (Modul Absensi Nonaktif)</span>
+                                <p class="text-emerald-800 mt-1 leading-relaxed">
+                                    Seluruh potongan Alpha, Terlambat, Pulang Cepat, maupun reward absen otomatis <strong>dinonaktifkan otomatis</strong>, dan Jadwal Roster berjalan dalam <strong>Mode Fleksibel (Bebas Shift)</strong>. Potongan &amp; insentif tetap bisa diinput manual di menu Insentif &amp; Potongan bila perlu.
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Jika Modul Absensi Aktif -->
+                        <div v-else class="space-y-4">
+                            <div class="flex items-center justify-between gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                                <div>
+                                    <span class="text-xs font-extrabold text-slate-900 block">Aktifkan Potongan Absensi Otomatis</span>
+                                    <p class="text-[11px] text-slate-500 mt-0.5">
+                                        Jika dimatikan, sistem tetap mencatat absen karyawan tetapi <strong>tidak</strong> membuat potongan gaji Alpha / Terlambat / Pulang Cepat secara otomatis.
+                                    </p>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                    <input type="checkbox" v-model="form.attendance_auto_deduction_enabled" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                                </label>
+                            </div>
+
+                            <div class="space-y-2">
+                                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Mode Jadwal Roster Karyawan</label>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <label class="relative flex cursor-pointer rounded-2xl border p-4 shadow-2xs transition-all" :class="form.work_schedule_mode === 'strict_shift' ? 'border-indigo-600 bg-indigo-50/40 ring-1 ring-indigo-600' : 'border-slate-200 bg-white hover:border-slate-300'">
+                                        <input type="radio" name="work_schedule_mode" value="strict_shift" v-model="form.work_schedule_mode" class="sr-only">
+                                        <div class="flex-1 pr-3">
+                                            <span class="text-xs font-extrabold text-slate-900 block">Roster Shift Ketat (Standar Senin–Sabtu)</span>
+                                            <span class="text-[11px] text-slate-500 mt-1 block">Karyawan wajib mengikuti shift atau jadwal Senin–Sabtu; hari kerja kosong tanpa hadir dihitung Alpha.</span>
+                                        </div>
+                                        <div class="w-4 h-4 rounded-full border mt-0.5 shrink-0 flex items-center justify-center" :class="form.work_schedule_mode === 'strict_shift' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'">
+                                            <div v-if="form.work_schedule_mode === 'strict_shift'" class="w-1.5 h-1.5 rounded-full bg-white"></div>
+                                        </div>
+                                    </label>
+
+                                    <label class="relative flex cursor-pointer rounded-2xl border p-4 shadow-2xs transition-all" :class="form.work_schedule_mode === 'flexible' ? 'border-sky-600 bg-sky-50/40 ring-1 ring-sky-600' : 'border-slate-200 bg-white hover:border-slate-300'">
+                                        <input type="radio" name="work_schedule_mode" value="flexible" v-model="form.work_schedule_mode" class="sr-only">
+                                        <div class="flex-1 pr-3">
+                                            <span class="text-xs font-extrabold text-slate-900 block">Roster Fleksibel (Bebas Shift / Tanpa Alpha Otomatis)</span>
+                                            <span class="text-[11px] text-slate-500 mt-1 block">Hari kosong pada roster tidak memicu Alpha otomatis dan Jadwal Roster bisa dipakai tanpa wajib Master Shift.</span>
+                                        </div>
+                                        <div class="w-4 h-4 rounded-full border mt-0.5 shrink-0 flex items-center justify-center" :class="form.work_schedule_mode === 'flexible' ? 'border-sky-600 bg-sky-600' : 'border-slate-300'">
+                                            <div v-if="form.work_schedule_mode === 'flexible'" class="w-1.5 h-1.5 rounded-full bg-white"></div>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- 4. RINGKASAN PENGATURAN -->
@@ -754,6 +819,7 @@
                             <li>Flip for Business: <strong :class="form.flip_disbursement_enabled ? 'text-amber-700' : 'text-slate-500'">{{ form.flip_disbursement_enabled ? 'Aktif (' + form.flip_environment + ')' : 'Nonaktif' }}</strong></li>
                             <li>Xendit: <strong :class="form.xendit_disbursement_enabled ? 'text-indigo-700' : 'text-slate-500'">{{ form.xendit_disbursement_enabled ? 'Aktif' : 'Nonaktif' }}</strong></li>
                             <li>Cutoff Gaji: Tanggal <strong class="text-slate-900">{{ form.payroll_cutoff_date }}</strong> | Gajian: Tanggal <strong class="text-slate-900">{{ form.payroll_payment_date }}</strong></li>
+                            <li>Potongan Absensi Otomatis: <strong :class="(has_attendance_module && form.attendance_auto_deduction_enabled) ? 'text-indigo-700' : 'text-emerald-700'">{{ !has_attendance_module ? 'Nonaktif (Modul Absensi Mati)' : (form.attendance_auto_deduction_enabled ? 'Aktif' : 'Nonaktif') }}</strong> | Roster: <strong class="text-slate-900">{{ form.work_schedule_mode === 'flexible' ? 'Fleksibel (Bebas Shift)' : 'Shift Ketat' }}</strong></li>
                         </ul>
                     </div>
 
@@ -786,6 +852,9 @@ const props = defineProps({
     payroll_components: Array,
     payroll_note: String,
     payroll_incentive_mode: String,
+    has_attendance_module: { type: Boolean, default: true },
+    attendance_auto_deduction_enabled: { type: Boolean, default: true },
+    work_schedule_mode: { type: String, default: 'strict_shift' },
     active_disbursement_provider: String,
     // Flip
     flip_disbursement_enabled: Boolean,
@@ -814,6 +883,8 @@ const form = useForm({
     payroll_components: props.payroll_components || ['insentif', 'potongan'],
     payroll_note: props.payroll_note || '',
     payroll_incentive_mode: props.payroll_incentive_mode || 'Bulanan (sekali sebulan)',
+    attendance_auto_deduction_enabled: props.attendance_auto_deduction_enabled !== undefined ? Boolean(props.attendance_auto_deduction_enabled) : true,
+    work_schedule_mode: props.work_schedule_mode || 'strict_shift',
     active_disbursement_provider: props.active_disbursement_provider || (props.flip_disbursement_enabled ? 'flip' : (props.xendit_disbursement_enabled ? 'xendit' : (props.duitku_disbursement_enabled ? 'duitku' : 'none'))),
     // Flip
     flip_disbursement_enabled: props.active_disbursement_provider === 'flip' ? true : Boolean(props.flip_disbursement_enabled),

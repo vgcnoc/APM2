@@ -248,6 +248,7 @@ class EmployeeController extends Controller
             'special_team_id' => 'nullable|exists:special_teams,id',
             'allowed_attendance_areas' => 'nullable|array',
             'allowed_attendance_areas.*' => 'nullable|integer|exists:areas,id',
+            'attendance_required' => 'nullable|boolean',
             'join_date' => 'nullable|date',
             'employee_type' => 'nullable|string|max:50',
             'base_salary' => 'nullable|numeric|min:0',
@@ -272,6 +273,7 @@ class EmployeeController extends Controller
 
         $specialTeamId = $validated['special_team_id'] ?? null;
         unset($validated['special_team_id']);
+        $validated['attendance_required'] = $request->has('attendance_required') ? $request->boolean('attendance_required') : true;
 
         $employee = \App\Models\Employee::create($validated);
 
@@ -332,6 +334,7 @@ class EmployeeController extends Controller
             'special_team_id' => 'nullable|exists:special_teams,id',
             'allowed_attendance_areas' => 'nullable|array',
             'allowed_attendance_areas.*' => 'nullable|integer|exists:areas,id',
+            'attendance_required' => 'nullable|boolean',
             'join_date' => 'nullable|date',
             'employee_type' => 'nullable|string|max:50',
             'base_salary' => 'nullable|numeric|min:0',
@@ -370,6 +373,9 @@ class EmployeeController extends Controller
         $specialTeamProvided = $request->has('special_team_id');
         $targetTeamId = $request->input('special_team_id');
         unset($validated['special_team_id']);
+        if ($request->has('attendance_required')) {
+            $validated['attendance_required'] = $request->boolean('attendance_required');
+        }
 
         $oldEmail = $employee->email;
         $employee->update($validated);

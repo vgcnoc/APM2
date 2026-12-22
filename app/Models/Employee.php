@@ -17,6 +17,7 @@ class Employee extends Model
         'resign_date' => 'date',
         'base_salary' => 'integer',
         'allowed_attendance_areas' => 'array',
+        'attendance_required' => 'boolean',
     ];
 
     protected $appends = [

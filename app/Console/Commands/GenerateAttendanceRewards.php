@@ -86,9 +86,18 @@ class GenerateAttendanceRewards extends Command
         foreach ($companyIds as $companyId) {
             app()->instance('forced_company_id', $companyId);
             try {
-                // 1. Sinkronisasi seluruh potongan absensi otomatis per tanggal dan per kejadian (terisolasi per company)
+                $policy = AttendanceCalculatorService::resolveCompanyAttendancePolicy($companyId);
+
+                // 1. Sinkronisasi seluruh potongan absensi otomatis (otomatis membersihkan jika modul/potongan nonaktif)
                 $syncRes = AttendanceCalculatorService::syncMonthlyToPayroll($month);
                 $totalDeductionsCount += (int) ($syncRes['synced_deductions_count'] ?? ($syncRes['synced_deductions'] ?? 0));
+
+                if (!$policy['has_attendance_module'] || !$policy['auto_deduction_enabled']) {
+                    // Lewati reward kehadiran otomatis jika perusahaan tidak memakai modul absensi
+                    if (!$policy['has_attendance_module']) {
+                        continue;
+                    }
+                }
 
                 // 2. Sinkronisasi seluruh Reward Absen Terbaik secara kanonik per company (Global, Per Cabang, Maintenance, Tim Khusus)
                 if ($isRewardEnabled && !$monthEnd->copy()->endOfDay()->isFuture()) {

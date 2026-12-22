@@ -69,6 +69,18 @@
                 <button type="button" @click="$page.props.flash.error = null" class="text-rose-500 hover:text-rose-800 p-1 font-bold">✕</button>
             </div>
 
+            <!-- Banner Mode Fleksibel / Non-Absen -->
+            <div v-if="!companyPolicy?.has_attendance_module || companyPolicy?.work_schedule_mode === 'flexible'" class="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 text-sky-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs print:hidden">
+                <div class="flex items-start gap-2.5">
+                    <span class="text-base leading-none mt-0.5">🌴</span>
+                    <div>
+                        <strong class="font-extrabold">Mode Roster Fleksibel Aktif</strong>
+                        <span v-if="!companyPolicy?.has_attendance_module"> — Modul Absensi tidak aktif untuk perusahaan ini. Anda bebas menyusun jadwal kerja fleksibel (FLX), jadwal shift, atau libur tanpa memicu potongan Alpha otomatis maupun mewajibkan Master Shift.</span>
+                        <span v-else> — Hari kosong tanpa shift tidak dianggap Alpha otomatis, dan Anda dapat menjadwalkan status <strong>Fleksibel (FLX)</strong> kapan saja tanpa wajib membuat Master Shift.</span>
+                    </div>
+                </div>
+            </div>
+
             <!-- 2. SUMMARY STAT CARDS (4 KARTU SEPERTI SCREENSHOT) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print:hidden">
                 <!-- Card 1: Karyawan -->
@@ -441,8 +453,9 @@
                                 <td class="sticky left-0 z-10 bg-white group-hover:bg-slate-50/90 text-left px-3.5 py-2.5 border-r border-slate-200 shadow-[2px_0_5px_rgba(0,0,0,0.03)] transition-colors">
                                     <div class="flex items-center justify-between gap-1">
                                         <div class="min-w-0 flex-1">
-                                            <div class="font-bold text-slate-800 leading-tight truncate" :title="emp.name">
-                                                {{ emp.name }}
+                                            <div class="font-bold text-slate-800 leading-tight truncate flex items-center gap-1.5" :title="emp.name">
+                                                <span class="truncate">{{ emp.name }}</span>
+                                                <span v-if="emp.attendance_required === false" class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9px] font-bold shrink-0" title="Karyawan Bebas Absen / Fleksibel">🌴 Bebas</span>
                                             </div>
                                             <div class="text-[11px] text-slate-400 font-medium mt-0.5 truncate uppercase">
                                                 <span>{{ emp.position || 'Staf' }}</span>
@@ -558,6 +571,19 @@
                             <span>OFF (Libur Rutin)</span>
                         </div>
                         <span class="text-[10px] text-rose-400">Day Off</span>
+                    </button>
+
+                    <!-- Option Fleksibel (Bebas Shift / Tanpa Absen) -->
+                    <button
+                        @click="selectShiftForActiveCell('OFF', 'flexible', '[Jadwal Fleksibel / Bebas Shift]')"
+                        type="button"
+                        class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-50 text-sky-800 hover:bg-sky-100 transition"
+                    >
+                        <div class="flex items-center gap-2">
+                            <span>🌊</span>
+                            <span>Fleksibel (Bebas Shift)</span>
+                        </div>
+                        <span class="text-[10px] text-sky-600 font-bold">Tanpa Denda</span>
                     </button>
 
                     <!-- Option Sakit (Surat Dokter) -->
@@ -850,8 +876,11 @@
                                     @change="genStartOffset = 0"
                                     class="w-full text-xs text-slate-800 bg-white border border-slate-200 rounded-xl px-3 py-2 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                                 >
-                                    <option value="6-1">Pola Standar (6 Kerja : 1 Libur Hari Minggu)</option>
-                                    <option value="5-2">Pola 5 Kerja : 2 Libur (Sabtu & Minggu)</option>
+                                    <option value="flexible-all">Mode Fleksibel Penuh (Setiap Hari Kerja Fleksibel — Tanpa Shift)</option>
+                                    <option value="flexible-6-1">Mode Fleksibel 6:1 (6 Hari Kerja Fleksibel : 1 Libur Minggu)</option>
+                                    <option value="flexible-5-2">Mode Fleksibel 5:2 (5 Hari Kerja Fleksibel : 2 Libur Sabtu &amp; Minggu)</option>
+                                    <option value="6-1">Pola Standar (6 Kerja Shift : 1 Libur Hari Minggu)</option>
+                                    <option value="5-2">Pola 5 Kerja Shift : 2 Libur (Sabtu &amp; Minggu)</option>
                                     <option v-for="p in patterns" :key="p.id" :value="p.id">{{ p.name }}</option>
                                 </select>
                             </div>
@@ -1663,6 +1692,10 @@ const props = defineProps({
         type: String,
         default: 'all',
     },
+    companyPolicy: {
+        type: Object,
+        default: () => ({ has_attendance_module: true, auto_deduction_enabled: true, work_schedule_mode: 'strict_shift' }),
+    },
 });
 
 // State Filter Toolbar
@@ -1991,6 +2024,7 @@ const getScheduleLabel = (sched) => {
     if (st === 'permit' || nt.includes('[izin') || nt.includes('izin tidak masuk')) return 'IZIN';
     if (st === 'leave' && nt.includes('izin') && !nt.includes('cuti')) return 'IZIN';
     if (st === 'leave' || nt.includes('cuti')) return 'CUTI';
+    if (st === 'flexible' || nt.includes('fleksibel')) return 'FLX';
     if (st === 'off' || sched.shift_id === null) return 'OFF';
     return sched.shift_name || 'Shift';
 };
@@ -2012,6 +2046,9 @@ const getCellBadgeClass = (sched) => {
     }
     if (st === 'leave' || nt.includes('cuti')) {
         return 'bg-teal-100 text-teal-900 border border-teal-300 font-extrabold';
+    }
+    if (st === 'flexible' || nt.includes('fleksibel')) {
+        return 'bg-sky-100 text-sky-800 border border-sky-300 font-extrabold';
     }
     if (st === 'off' || sched.shift_id === null) {
         return 'bg-rose-50 text-rose-600 border border-rose-200/80 font-bold';
@@ -2059,6 +2096,7 @@ const getCellTooltip = (emp, date) => {
     if (st === 'alpha' || nt.includes('alpha') || nt.includes('mangkir')) return `${emp.name} (${date}): Alpha / Mangkir - ${sched.notes || 'Tanpa Keterangan'}`;
     if (st === 'permit' || nt.includes('[izin') || nt.includes('izin tidak masuk') || (st === 'leave' && nt.includes('izin') && !nt.includes('cuti'))) return `${emp.name} (${date}): Izin - ${sched.notes || 'Izin Tidak Masuk'}`;
     if (st === 'leave' || nt.includes('cuti')) return `${emp.name} (${date}): Cuti - ${sched.notes || 'Cuti Tahunan'}`;
+    if (st === 'flexible' || nt.includes('fleksibel')) return `${emp.name} (${date}): Kerja Fleksibel / Bebas Shift`;
     if (st === 'off' || sched.shift_id === null) return `${emp.name} (${date}): Hari Libur (OFF) - ${sched.notes || 'Libur Rutin'}`;
     return `${emp.name} (${date}): ${sched.shift_name || 'Shift Kerja'}`;
 };
@@ -2297,7 +2335,7 @@ const isGenerating = ref(false);
 const modalFilterBranch = ref('');
 const modalFilterPosition = ref('');
 const selectedGenEmployees = ref(props.employees.map(e => e.id));
-const selectedPatternId = ref('6-1');
+const selectedPatternId = ref((props.companyPolicy?.work_schedule_mode === 'flexible' || !props.shifts?.length) ? 'flexible-all' : '6-1');
 const genDefaultShiftId = ref(props.shifts[0]?.id || 1);
 const genStagger = ref(false);
 
@@ -2342,6 +2380,9 @@ const applyPeriodPreset = (preset) => {
 
 const openGenerateScheduleModal = () => {
     applyPeriodPreset(genPeriodPreset.value);
+    if ((props.companyPolicy?.work_schedule_mode === 'flexible' || !props.shifts?.length) && (selectedPatternId.value === '6-1' || selectedPatternId.value === '5-2')) {
+        selectedPatternId.value = 'flexible-all';
+    }
     selectedGenEmployees.value = filteredGenEmployees.value.map(e => e.id);
     openGenerateModal.value = true;
 };
@@ -2359,6 +2400,33 @@ const genTotalSlotCount = computed(() => {
 });
 
 const currentPatternPhases = computed(() => {
+    if (selectedPatternId.value === 'flexible-all') {
+        return [
+            { offset: 0, label: 'Setiap Hari', shiftName: 'Fleksibel (Bebas Shift)', isOff: false },
+        ];
+    }
+    if (selectedPatternId.value === 'flexible-6-1') {
+        return [
+            { offset: 0, label: 'Hari 1', shiftName: 'Fleksibel', isOff: false },
+            { offset: 1, label: 'Hari 2', shiftName: 'Fleksibel', isOff: false },
+            { offset: 2, label: 'Hari 3', shiftName: 'Fleksibel', isOff: false },
+            { offset: 3, label: 'Hari 4', shiftName: 'Fleksibel', isOff: false },
+            { offset: 4, label: 'Hari 5', shiftName: 'Fleksibel', isOff: false },
+            { offset: 5, label: 'Hari 6', shiftName: 'Fleksibel', isOff: false },
+            { offset: 6, label: 'Hari 7', shiftName: 'Libur (OFF)', isOff: true },
+        ];
+    }
+    if (selectedPatternId.value === 'flexible-5-2') {
+        return [
+            { offset: 0, label: 'Hari 1', shiftName: 'Fleksibel', isOff: false },
+            { offset: 1, label: 'Hari 2', shiftName: 'Fleksibel', isOff: false },
+            { offset: 2, label: 'Hari 3', shiftName: 'Fleksibel', isOff: false },
+            { offset: 3, label: 'Hari 4', shiftName: 'Fleksibel', isOff: false },
+            { offset: 4, label: 'Hari 5', shiftName: 'Fleksibel', isOff: false },
+            { offset: 5, label: 'Hari 6', shiftName: 'Libur (Sabtu)', isOff: true },
+            { offset: 6, label: 'Hari 7', shiftName: 'Libur (Minggu)', isOff: true },
+        ];
+    }
     if (selectedPatternId.value === '6-1') {
         const defaultShift = props.shifts.find(s => s.id == genDefaultShiftId.value);
         const shiftName = defaultShift ? defaultShift.name : 'Kerja';
@@ -2441,7 +2509,16 @@ const submitGenerateSchedule = () => {
     let patternType = 'cycle';
     let patternDays = [];
 
-    if (selectedPatternId.value === '6-1') {
+    if (selectedPatternId.value === 'flexible-all') {
+        patternType = 'flexible_all';
+        patternDays = ['FLEXIBLE'];
+    } else if (selectedPatternId.value === 'flexible-6-1') {
+        patternType = 'flexible_6_1';
+        patternDays = ['FLEXIBLE', 'FLEXIBLE', 'FLEXIBLE', 'FLEXIBLE', 'FLEXIBLE', 'FLEXIBLE', 'OFF'];
+    } else if (selectedPatternId.value === 'flexible-5-2') {
+        patternType = 'flexible_5_2';
+        patternDays = ['FLEXIBLE', 'FLEXIBLE', 'FLEXIBLE', 'FLEXIBLE', 'FLEXIBLE', 'OFF', 'OFF'];
+    } else if (selectedPatternId.value === '6-1') {
         patternType = 'weekly_6_1';
         patternDays = [
             genDefaultShiftId.value,

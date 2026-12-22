@@ -207,6 +207,9 @@ class WorkScheduleController extends Controller
                 $totalSchedules++;
                 $shiftName = $sched->shift?->name ?: 'Shift Lain';
                 $shiftCounts[$shiftName] = ($shiftCounts[$shiftName] ?? 0) + 1;
+            } elseif ($st === 'flexible') {
+                $totalSchedules++;
+                $shiftCounts['Fleksibel'] = ($shiftCounts['Fleksibel'] ?? 0) + 1;
             } elseif ($st === 'off' || ($st === '' && empty($sched->shift_id))) {
                 $totalOff++;
             } else {
@@ -274,6 +277,7 @@ class WorkScheduleController extends Controller
             'areas' => $branches,
             'positions' => $positions,
             'scopeLevel' => $scopeLevel,
+            'companyPolicy' => \App\Services\AttendanceCalculatorService::resolveCompanyAttendancePolicy(),
             'filters' => [
                 'branch' => $request->branch ?? $request->area ?? '',
                 'area' => $request->area ?? $request->branch ?? '',
@@ -358,7 +362,7 @@ class WorkScheduleController extends Controller
         }
 
         $validShifts = Shift::pluck('id')->flip()->toArray();
-        $leaveOrOffStatuses = ['off', 'sick', 'sick_with_cert', 'sick_no_cert', 'permit', 'leave', 'alpha'];
+        $leaveOrOffStatuses = ['off', 'flexible', 'sick', 'sick_with_cert', 'sick_no_cert', 'permit', 'leave', 'alpha'];
 
         DB::transaction(function () use ($request, $validShifts, $leaveOrOffStatuses) {
             foreach ($request->changes as $change) {
@@ -462,8 +466,9 @@ class WorkScheduleController extends Controller
             ? $reqDefaultShift
             : $fallbackShiftId;
 
-        if (!$defaultShiftId) {
-            return back()->with('error', 'Belum ada Master Shift aktif. Silakan tambah shift kerja terlebih dahulu.');
+        $isFlexiblePattern = in_array($patternType, ['flexible', 'flexible_6_1', 'flexible_5_2', 'flexible_all'], true);
+        if (!$isFlexiblePattern && !$defaultShiftId) {
+            return back()->with('error', 'Belum ada Master Shift aktif. Silakan gunakan Pola Fleksibel (Bebas Shift) atau tambah shift kerja terlebih dahulu.');
         }
 
         $isStagger = (bool) $request->stagger;
@@ -545,7 +550,25 @@ class WorkScheduleController extends Controller
                             }
                         }
 
-                        if ($patternType === 'weekly_6_1') {
+                        if ($patternType === 'flexible_all' || $patternType === 'flexible') {
+                            $targetShiftId = null;
+                            $targetStatus = 'flexible';
+                        } elseif ($patternType === 'flexible_6_1') {
+                            $offDayOfWeek = $isStagger ? (($empIdx + $startOffset) % 7) : 0;
+                            $isOff = ($dayOfWeek === $offDayOfWeek);
+                            $targetShiftId = null;
+                            $targetStatus = $isOff ? 'off' : 'flexible';
+                        } elseif ($patternType === 'flexible_5_2') {
+                            if ($isStagger) {
+                                $firstOff = (($empIdx * 2) + $startOffset) % 7;
+                                $secondOff = ($firstOff + 1) % 7;
+                                $isOff = ($dayOfWeek === $firstOff || $dayOfWeek === $secondOff);
+                            } else {
+                                $isOff = ($dayOfWeek === 0 || $dayOfWeek === 6);
+                            }
+                            $targetShiftId = null;
+                            $targetStatus = $isOff ? 'off' : 'flexible';
+                        } elseif ($patternType === 'weekly_6_1') {
                             $offDayOfWeek = $isStagger ? (($empIdx + $startOffset) % 7) : 0;
                             $isOff = ($dayOfWeek === $offDayOfWeek);
                             $targetShiftId = $isOff ? null : $empShiftCandidate;
@@ -563,9 +586,14 @@ class WorkScheduleController extends Controller
                         } else {
                             $cycleIdx = ($initialOffset + $dayIndex) % $patternLen;
                             $val = $pattern[$cycleIdx];
-                            $isOff = ($val === 'OFF' || empty($val));
-                            $targetShiftId = (!$isOff && is_numeric($val)) ? (int) $val : null;
-                            $targetStatus = $isOff ? 'off' : 'work';
+                            if ($val === 'FLEXIBLE') {
+                                $targetShiftId = null;
+                                $targetStatus = 'flexible';
+                            } else {
+                                $isOff = ($val === 'OFF' || empty($val));
+                                $targetShiftId = (!$isOff && is_numeric($val)) ? (int) $val : null;
+                                $targetStatus = $isOff ? 'off' : 'work';
+                            }
                         }
 
                         if ($targetStatus === 'work' && (!$targetShiftId || !isset($validShiftIds[$targetShiftId]))) {

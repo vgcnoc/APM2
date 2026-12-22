@@ -457,6 +457,12 @@
                                 <!-- 6. Area & Tim Khusus -->
                                 <td class="py-4 px-6">
                                     <p class="text-sm font-semibold text-gray-800">{{ emp.area?.name || '-' }}</p>
+                                    <div v-if="emp.attendance_required === false" class="mt-1">
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold bg-sky-50 text-sky-700 border border-sky-200 shadow-2xs" title="Karyawan bebas absen / tidak terkena potongan Alpha otomatis">
+                                            <span>🌴</span>
+                                            <span>Bebas Absen</span>
+                                        </span>
+                                    </div>
                                     <div v-if="emp.special_team_name" class="mt-1">
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs" :title="'Tim Khusus: ' + emp.special_team_name + ' (Absen Lapangan Bebas Radius)'">
                                             <span>⚡</span>
@@ -865,8 +871,27 @@
                             </div>
                         </div>
 
+                        <!-- KEWAJIBAN ABSENSI HARIAN PER KARYAWAN -->
+                        <div class="p-4 rounded-2xl border space-y-2" :class="form.attendance_required ? 'bg-slate-50 border-slate-200' : 'bg-sky-50/80 border-sky-200'">
+                            <div class="flex items-center justify-between gap-3">
+                                <div>
+                                    <label class="block text-xs font-black uppercase tracking-wider" :class="form.attendance_required ? 'text-slate-800' : 'text-sky-900'">
+                                        🕒 Wajib Absen &amp; Penilaian Kehadiran
+                                    </label>
+                                    <p class="text-[11px] mt-0.5 leading-relaxed" :class="form.attendance_required ? 'text-slate-500' : 'text-sky-800'">
+                                        <span v-if="form.attendance_required">Karyawan mengikuti aturan absensi, roster shift, dan potongan kehadiran perusahaan.</span>
+                                        <span v-else><strong>Mode Bebas Absen / Fleksibel:</strong> Karyawan ini tidak wajib absen harian dan tidak pernah dikenakan potongan Alpha otomatis.</span>
+                                    </p>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                    <input type="checkbox" v-model="form.attendance_required" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                                </label>
+                            </div>
+                        </div>
+
                         <!-- KUNCI ABSEN REGULER PER KARYAWAN (Strict Employee Area Lock) -->
-                        <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
+                        <div v-if="form.attendance_required" class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
                             <div class="flex items-center justify-between flex-wrap gap-2">
                                 <label class="block text-xs font-black text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
                                     <span class="text-sm">🔒</span>
@@ -1732,6 +1757,7 @@ const form = useForm({
     area_id: '',
     special_team_id: '',
     allowed_attendance_areas: [],
+    attendance_required: true,
     join_date: '',
     employee_type: '',
     base_salary: 0,
@@ -1996,6 +2022,7 @@ function openModal(emp = null) {
         form.allowed_attendance_areas = Array.isArray(emp.allowed_attendance_areas) 
             ? emp.allowed_attendance_areas.map(Number) 
             : (emp.area_id ? [Number(emp.area_id)] : []);
+        form.attendance_required = emp.attendance_required !== false;
         // If join_date is a formatted string or ISO, ensure YYYY-MM-DD
         if (emp.join_date) {
             form.join_date = emp.join_date.substring(0, 10);
@@ -2023,6 +2050,7 @@ function openModal(emp = null) {
         form.base_salary = 0;
         form.special_team_id = '';
         form.allowed_attendance_areas = [];
+        form.attendance_required = true;
         form.bank_name = '';
         form.bank_account_number = '';
         form.bank_account_holder = '';

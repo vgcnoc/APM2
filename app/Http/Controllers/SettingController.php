@@ -227,12 +227,17 @@ class SettingController extends Controller
             'payroll',
             'Pengaturan gaji & disbursement hanya dapat diakses oleh admin/staf yang berwenang.'
         );
+        $attendancePolicy = \App\Services\AttendanceCalculatorService::resolveCompanyAttendancePolicy();
+
         return Inertia::render('Settings/Payroll', [
             'payroll_cutoff_date' => Setting::forActiveCompany('payroll_cutoff_date', '1'),
             'payroll_payment_date' => Setting::forActiveCompany('payroll_payment_date', Setting::forActiveCompany('payroll_disbursement_date', '13')),
             'payroll_components' => json_decode((string) (Setting::forActiveCompany('payroll_components', '["insentif", "potongan"]') ?: '["insentif", "potongan"]'), true) ?: [],
             'payroll_note' => Setting::forActiveCompany('payroll_note', ''),
             'payroll_incentive_mode' => Setting::forActiveCompany('payroll_incentive_mode', 'Bulanan (sekali sebulan)'),
+            'has_attendance_module' => $attendancePolicy['has_attendance_module'],
+            'attendance_auto_deduction_enabled' => $attendancePolicy['auto_deduction_enabled'],
+            'work_schedule_mode' => $attendancePolicy['work_schedule_mode'],
             'active_disbursement_provider' => Setting::ownForActiveCompany('active_disbursement_provider', 'none') ?: 'none',
             // Flip for Business (Big Flip)
             'flip_disbursement_enabled' => Setting::ownForActiveCompany('flip_disbursement_enabled', '0') === '1',
@@ -267,6 +272,8 @@ class SettingController extends Controller
             'payroll_components' => 'nullable|array',
             'payroll_note' => 'nullable|string',
             'payroll_incentive_mode' => 'required|string',
+            'attendance_auto_deduction_enabled' => 'nullable|boolean',
+            'work_schedule_mode' => 'nullable|string|in:strict_shift,flexible',
             'active_disbursement_provider' => 'nullable|string|in:none,flip,xendit,duitku',
             // Flip
             'flip_disbursement_enabled' => 'nullable|boolean',
@@ -293,6 +300,16 @@ class SettingController extends Controller
         Setting::setForActiveCompany('payroll_components', json_encode($request->payroll_components ?? []));
         Setting::setForActiveCompany('payroll_note', $request->payroll_note ?? '');
         Setting::setForActiveCompany('payroll_incentive_mode', $request->payroll_incentive_mode);
+
+        if ($request->has('attendance_auto_deduction_enabled')) {
+            Setting::setForActiveCompany('attendance_auto_deduction_enabled', $request->boolean('attendance_auto_deduction_enabled') ? '1' : '0');
+        }
+        if ($request->filled('work_schedule_mode')) {
+            Setting::setForActiveCompany('work_schedule_mode', $request->work_schedule_mode);
+        }
+        if ($request->hasAny(['attendance_auto_deduction_enabled', 'work_schedule_mode'])) {
+            \App\Services\AttendanceCalculatorService::syncMonthlyToPayroll(\Carbon\Carbon::now('Asia/Jakarta')->format('Y-m'));
+        }
 
         $activeProvider = $request->input('active_disbursement_provider', 'none');
         $flipEnabled = $request->boolean('flip_disbursement_enabled');

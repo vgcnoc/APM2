@@ -62,6 +62,15 @@ class AutoEvaluateAttendance extends Command
         foreach ($companyIds as $companyId) {
             app()->instance('forced_company_id', $companyId);
             try {
+                $policy = AttendanceCalculatorService::resolveCompanyAttendancePolicy($companyId);
+                if (!$policy['has_attendance_module']) {
+                    // Perusahaan tidak mengaktifkan modul absensi: bersihkan sisa potongan pending & lewati evaluasi
+                    if ($this->option('sync-payroll')) {
+                        AttendanceCalculatorService::syncMonthlyToPayroll($month);
+                    }
+                    continue;
+                }
+
                 // 1. Auto-evaluate absensi yang belum clock-out setelah batas waktu masing-masing shift (7 hari terakhir agar cron tertunda tetap tertangani)
                 $now = Carbon::now('Asia/Jakarta');
                 $lookbackStart = $today->copy()->subDays(7);
