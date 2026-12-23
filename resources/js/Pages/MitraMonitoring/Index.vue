@@ -1251,7 +1251,7 @@ import {
     playNocSoftWarningBeep,
     playNocSiren,
     speakMitraDownAlert,
-} from '@/utils/nocAlarm';
+} from '@/Utils/nocAlarm';
 
 const props = defineProps({
     initialSnapshot: {

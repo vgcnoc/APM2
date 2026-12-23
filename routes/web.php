@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\Route;
 */
 
 // ── Public Routes (Tanpa Login) ─────────────────────────────────
+Route::get('/paket-internet', [\App\Http\Controllers\PublicInternetPackageController::class, 'index'])
+    ->middleware('throttle:60,1')->name('public.internet-packages');
 // Verifikasi Keaslian ID Card & Surat Penunjukan Mitra Resmi (Scan QR Code)
 Route::get('/verify-partner/{token}', [\App\Http\Controllers\ResellerClientController::class, 'verifyPartner'])
     ->name('partner.verify');
@@ -1117,6 +1119,7 @@ Route::middleware(['auth'])->group(function () {
 
     // ── Master Paket Internet & Tarif ─────────────────────────
     Route::middleware(['permission:menu_internet_packages'])->group(function () {
+        Route::patch('internet-packages/{internet_package}/visibility', [\App\Http\Controllers\InternetPackageController::class, 'visibility'])->name('internet-packages.visibility');
         Route::resource('internet-packages', \App\Http\Controllers\InternetPackageController::class)->except(['create', 'show', 'edit']);
         Route::post('internet-packages/{internet_package}/update', [\App\Http\Controllers\InternetPackageController::class, 'update'])->name('internet-packages.update.post');
         Route::post('internet-packages/{internet_package}/delete', [\App\Http\Controllers\InternetPackageController::class, 'destroy'])->name('internet-packages.destroy.post');

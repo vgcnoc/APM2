@@ -208,6 +208,10 @@ onUnmounted(() => {
                     </button>
                 </div>
                 <p class="panel-note"><LockClosedIcon /> Akses akun sesuai peran Anda.</p>
+                <div class="package-access">
+                    <p>Belum berlangganan internet?</p>
+                    <Link href="/paket-internet" class="bill-button"><SignalIcon /><span>Lihat Paket Internet</span><ArrowRightIcon /></Link>
+                </div>
             </section>
         </main>
 
@@ -393,6 +397,10 @@ onUnmounted(() => {
 .bill-button svg:last-child { width: 14px; margin-left: 5px; }
 .panel-note { margin: 15px 0 0; color: #7f94ad; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 10px; }
 .panel-note svg { width: 12px; height: 12px; }
+.package-access { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--access-border); text-align: center; }
+.package-access p { font-size: 11px; color: #98a9bf; margin-bottom: 5px; }
+.package-access .bill-button { color: #abd1e5; }
+.package-access a:focus-visible { outline: 2px solid #93c5df; outline-offset: 4px; }
 .access-footer { font-size: 10px; color: #7d91a9; padding-top: 20px; padding-bottom: 26px; }
 .access-footer > span:last-child { color: #688096; }
 .access-page button:focus-visible, .access-dialog :is(button, a):focus-visible { outline: 2px solid #93c5df; outline-offset: 4px; }

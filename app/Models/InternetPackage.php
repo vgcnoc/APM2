@@ -14,7 +14,7 @@ class InternetPackage extends Model
     protected $fillable = [
         'company_id',
         'name', 'speed_mbps', 'price', 'installation_fee', 'area_installation_fees', 'access_mode', 'description', 'is_active', 'is_visible_to_sales',
-        'color', 'is_promo', 'promo_price', 'is_mikrotik_group_custom', 'mikrotik_group',
+        'is_public', 'color', 'is_promo', 'promo_price', 'is_mikrotik_group_custom', 'mikrotik_group',
         'is_mikrotik_address_list_custom', 'mikrotik_address_list', 'shared_device',
         'rate_limit', 'active_period', 'active_period_unit', 'fee_admin', 'fee_reseller', 'fee_partner'
     ];
@@ -30,6 +30,7 @@ class InternetPackage extends Model
             'area_installation_fees' => 'array',
             'is_active' => 'boolean',
             'is_visible_to_sales' => 'boolean',
+            'is_public' => 'boolean',
             'is_promo' => 'boolean',
             'promo_price' => 'integer',
             'is_mikrotik_group_custom' => 'boolean',

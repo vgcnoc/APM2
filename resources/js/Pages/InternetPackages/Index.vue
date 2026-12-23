@@ -361,6 +361,14 @@
                                     <span v-else class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-50 text-slate-500 border border-slate-200">
                                         Portal Sales: Sembunyi
                                     </span>
+                                    <button v-if="hasPermission('internet_packages_edit')" type="button"
+                                        :disabled="visibilityBusy === pkg.id" :aria-pressed="!!pkg.is_public"
+                                        @click="setPublicVisibility(pkg)"
+                                        class="rounded-lg border px-2.5 py-1 text-[11px] font-bold disabled:opacity-50"
+                                        :class="pkg.is_public ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-600'">
+                                        {{ visibilityBusy === pkg.id ? 'Menyimpan…' : pkg.is_public ? 'Sembunyikan dari Publik' : 'Tampilkan di Publik' }}
+                                    </button>
+                                    <span class="text-[10px] text-slate-500">Publik: {{ pkg.is_public && pkg.is_active ? 'Tampil' : pkg.is_public ? 'Menunggu paket aktif' : 'Tersembunyi' }}</span>
                                 </div>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
@@ -641,6 +649,11 @@
                                     </div>
                                 </div>
                             </div>
+
+                            <label class="mt-4 flex items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3">
+                                <input v-model="form.is_public" type="checkbox" class="rounded text-indigo-600">
+                                <span><strong class="block text-xs text-indigo-900">Tampilkan di halaman paket publik</strong><span class="text-[11px] text-indigo-700">Dapat dilihat tanpa login melalui “Lihat Paket Internet”. Hanya paket aktif yang ditampilkan; terpisah dari Portal Sales.</span></span>
+                            </label>
 
                             <!-- D. HARGA & PEMBAGIAN KEUNTUNGAN -->
                             <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm mt-6">
@@ -1383,6 +1396,15 @@ const props = defineProps({
 
 // Role & Permissions
 const page = usePage();
+const visibilityBusy = ref(null);
+const setPublicVisibility = (pkg) => {
+    if (visibilityBusy.value !== null) return;
+    visibilityBusy.value = pkg.id;
+    router.patch(route('internet-packages.visibility', pkg.id), { is_public: !pkg.is_public }, {
+        preserveScroll: true,
+        onFinish: () => { visibilityBusy.value = null; },
+    });
+};
 const authUser = computed(() => page.props.auth?.user || {});
 const userRole = computed(() => authUser.value?.role?.name || authUser.value?.role || '');
 const isAdmin = computed(() => ['admin', 'superadmin', 'super-admin'].includes(String(userRole.value).toLowerCase()));
@@ -1621,6 +1643,7 @@ const form = useForm({
     active_period_unit: 'Bulan',
     is_active: true,
     is_visible_to_sales: false,
+    is_public: false,
 });
 
 const standardFeeValue = computed(() => {
@@ -1817,6 +1840,7 @@ const openEditModal = (pkg) => {
     form.is_mikrotik_address_list_custom = !!pkg.is_mikrotik_address_list_custom;
     form.is_active = !!pkg.is_active;
     form.is_visible_to_sales = !!pkg.is_visible_to_sales;
+    form.is_public = !!pkg.is_public;
     
     // Set defaults if null
     if (!form.color) form.color = '#4f46e5';

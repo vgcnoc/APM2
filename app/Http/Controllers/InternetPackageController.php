@@ -116,6 +116,7 @@ class InternetPackageController extends Controller
             'description' => 'nullable|string',
             'is_active' => 'boolean',
             'is_visible_to_sales' => 'boolean',
+            'is_public' => 'boolean',
             'color' => 'required|string|max:50',
             'is_promo' => 'boolean',
             'promo_price' => 'nullable|numeric|min:0',
@@ -232,6 +233,22 @@ class InternetPackageController extends Controller
         }
 
         return redirect()->back()->with('success', 'Paket internet berhasil diperbarui.');
+    }
+
+    public function visibility(Request $request, InternetPackage $internetPackage)
+    {
+        abort_unless($request->user()->isAdmin() || $request->user()->can('internet_packages_edit'), 403);
+        $activeId = session('active_company_id');
+        $companyId = ($activeId && $activeId !== 'all') ? (int) $activeId : (int) ($request->user()->company_id ?: 1);
+        abort_if((int) ($internetPackage->company_id ?: 1) !== $companyId, 403);
+        $validated = $request->validate(['is_public' => ['required', 'boolean']]);
+
+        // Marketing visibility does not change service configuration or need a RADIUS sync.
+        $internetPackage->updateQuietly($validated);
+
+        return back()->with('success', $validated['is_public']
+            ? 'Paket diizinkan tampil di halaman publik (jika aktif).'
+            : 'Paket disembunyikan dari halaman publik.');
     }
 
     public function destroy(InternetPackage $internetPackage)
