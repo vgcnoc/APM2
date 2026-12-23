@@ -89,6 +89,8 @@ require __DIR__ . '/auth.php';
 // ── Protected Routes ───────────────────────────────────────────
 Route::middleware(['auth'])->group(function () {
     Route::post('/profile/toggle-duty', [\App\Http\Controllers\UserController::class, 'toggleDuty'])->name('profile.toggle-duty');
+    Route::get('/profile/noc-preferences', [\App\Http\Controllers\UserController::class, 'getNocPreferences'])->name('profile.noc-preferences.get');
+    Route::post('/profile/noc-preferences', [\App\Http\Controllers\UserController::class, 'updateNocPreferences'])->name('profile.noc-preferences.update');
     Route::post('/profile/password', [\App\Http\Controllers\UserController::class, 'updateOwnPassword'])
         ->middleware('throttle:6,1')
         ->name('profile.password.update');

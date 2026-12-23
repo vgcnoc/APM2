@@ -1368,17 +1368,21 @@ class DashboardController extends Controller
             $tableStatus
         );
 
+        $pollMeta = $user?->getNocPollSyncMeta('realtime_poll_sec', 30) ?? ['poll_sec' => 30, 'ver' => 0];
+
         return Inertia::render('DashboardRealtime', [
-            'realtimeStats'   => $realtimeStats,
-            'availableAreas'  => $availableAreas,
-            'availableNas'    => $availableNas,
-            'selectedAreaId'  => $selectedAreaId,
-            'selectedNasId'   => $selectedNasId,
-            'selectedPeriod'  => $selectedPeriod,
-            'selectedService' => $selectedService,
-            'selectedStatus'  => $selectedStatus,
-            'searchQuery'     => $searchQuery,
-            'nasStats'        => ['total_nas' => max(1, count($availableNas))],
+            'realtimeStats'      => $realtimeStats,
+            'availableAreas'     => $availableAreas,
+            'availableNas'       => $availableNas,
+            'selectedAreaId'     => $selectedAreaId,
+            'selectedNasId'      => $selectedNasId,
+            'selectedPeriod'     => $selectedPeriod,
+            'selectedService'    => $selectedService,
+            'selectedStatus'     => $selectedStatus,
+            'searchQuery'        => $searchQuery,
+            'nasStats'           => ['total_nas' => max(1, count($availableNas))],
+            'initialPollInterval'=> (int) ($pollMeta['poll_sec'] ?? 30),
+            'initialPollVersion' => (int) ($pollMeta['ver'] ?? 0),
         ]);
     }
 
@@ -1433,7 +1437,13 @@ class DashboardController extends Controller
             $pollSec
         );
 
-        return response()->json($request->boolean('summary') ? self::realtimeWidgetSummary($stats) : $stats);
+        if ($request->boolean('summary')) {
+            return response()->json(self::realtimeWidgetSummary($stats));
+        }
+
+        $stats['sync_poll'] = $user->getNocPollSyncMeta('realtime_poll_sec', 30);
+
+        return response()->json($stats);
     }
 
     /** Keep the dashboard card small; the dedicated realtime page uses the full dataset. */

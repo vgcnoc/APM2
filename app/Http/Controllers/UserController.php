@@ -623,6 +623,48 @@ class UserController extends Controller
     }
 
     /**
+     * Ambil preferensi polling NOC per akun agar sinkron di seluruh perangkat/browser.
+     */
+    public function getNocPreferences(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(401);
+        }
+
+        return response()->json([
+            'mitra_poll' => $user->getNocPollSyncMeta('mitra_poll_sec', 15),
+            'realtime_poll' => $user->getNocPollSyncMeta('realtime_poll_sec', 30),
+        ]);
+    }
+
+    /**
+     * Simpan preferensi polling NOC per akun ke database (sinkron untuk semua sesi akun yang sama).
+     */
+    public function updateNocPreferences(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $user = $request->user();
+        if (!$user) {
+            abort(401);
+        }
+
+        $validated = $request->validate([
+            'key' => ['required', 'string', 'in:mitra_poll_sec,realtime_poll_sec'],
+            'value' => ['required', 'integer', 'in:0,5,15,30,60'],
+        ]);
+
+        $key = (string) $validated['key'];
+        $val = (int) $validated['value'];
+        $meta = $user->setNocPollInterval($key, $val);
+
+        return response()->json([
+            'success' => true,
+            'key' => $key,
+            'sync_poll' => $meta,
+        ]);
+    }
+
+    /**
      * Ubah password login milik pengguna yang sedang login (Area Pelanggan & Client Area Reseller).
      */
     public function updateOwnPassword(Request $request): \Illuminate\Http\JsonResponse

@@ -24,6 +24,7 @@ class User extends Authenticatable
         'address',
         'area_id',
         'accessible_areas',
+        'noc_preferences',
         'is_active',
         'is_on_duty',
         'base_salary',
@@ -91,6 +92,7 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'is_on_duty' => 'boolean',
             'accessible_areas' => 'array',
+            'noc_preferences' => 'array',
             'bpjs_kesehatan' => 'boolean',
             'bpjs_ketenagakerjaan' => 'boolean',
             'last_latitude' => 'float',
@@ -110,6 +112,48 @@ class User extends Authenticatable
 
     protected static ?array $empPosCache = null;
     protected static ?array $spatieFirstRoleCache = null;
+
+    public const NOC_POLL_ALLOWED = [0, 5, 15, 30, 60];
+
+    public function getNocPollSyncMeta(string $key, int $default = 15): array
+    {
+        $prefs = is_array($this->noc_preferences) ? $this->noc_preferences : [];
+        $fallback = in_array($default, self::NOC_POLL_ALLOWED, true) ? $default : 15;
+        $raw = $prefs[$key] ?? null;
+        $pollSec = is_numeric($raw) && in_array((int) $raw, self::NOC_POLL_ALLOWED, true)
+            ? (int) $raw
+            : $fallback;
+        $ver = (int) ($prefs["{$key}_ver"] ?? 0);
+
+        return [
+            'poll_sec' => $pollSec,
+            'ver' => $ver,
+        ];
+    }
+
+    public function getNocPollInterval(string $key, int $default = 15): int
+    {
+        return (int) $this->getNocPollSyncMeta($key, $default)['poll_sec'];
+    }
+
+    public function setNocPollInterval(string $key, int $value): array
+    {
+        $normalized = in_array($value, self::NOC_POLL_ALLOWED, true) ? $value : 15;
+        $prefs = is_array($this->noc_preferences) ? $this->noc_preferences : [];
+        $ver = ((int) ($prefs["{$key}_ver"] ?? 0)) + 1;
+        $prefs[$key] = $normalized;
+        $prefs["{$key}_ver"] = $ver;
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn($this->getTable(), 'noc_preferences')) {
+            $this->noc_preferences = $prefs;
+            $this->save();
+        }
+
+        return [
+            'poll_sec' => $normalized,
+            'ver' => $ver,
+        ];
+    }
 
     protected static function booted(): void
     {

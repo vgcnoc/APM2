@@ -1607,6 +1607,7 @@ import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import RealtimeWidget from '@/Components/Dashboard/RealtimeWidget.vue';
 import InterfaceTrafficChart from '@/Components/InterfaceTrafficChart.vue';
+import { useNocPollSync } from '@/Composables/useNocPollSync';
 
 const props = defineProps({
     realtimeStats: {
@@ -1648,6 +1649,14 @@ const props = defineProps({
     nasStats: {
         type: Object,
         default: () => ({ total_nas: 1 }),
+    },
+    initialPollInterval: {
+        type: Number,
+        default: 30,
+    },
+    initialPollVersion: {
+        type: Number,
+        default: 0,
     },
 });
 
@@ -1699,10 +1708,22 @@ const filteredExpiredVouchers = computed(() => {
     );
 });
 
-// Auto Refresh & Countdown Timer
-const pollInterval = ref(30); // Default 30s
-const countdown = ref(30);
-let timerInterval = null;
+// Auto Refresh & Synchronized Countdown Timer (shared per user account)
+const {
+    pollInterval,
+    countdown,
+    setPollInterval,
+    applySyncedPoll,
+    startSync,
+    stopSync,
+} = useNocPollSync({
+    prefKey: 'realtime_poll_sec',
+    responseField: 'realtime_poll',
+    initialInterval: props.initialPollInterval,
+    initialVersion: props.initialPollVersion,
+    isRefreshing,
+    onRefreshNeeded: () => fetchRealtimeData({ force: false }),
+});
 
 const refreshOptions = [
     { label: 'Pause', value: 0 },
@@ -1711,16 +1732,6 @@ const refreshOptions = [
     { label: '30s', value: 30 },
     { label: '60s', value: 60 },
 ];
-
-const setPollInterval = (sec) => {
-    const prev = pollInterval.value;
-    pollInterval.value = sec;
-    countdown.value = sec;
-    try { localStorage.setItem('noc_realtime_poll_sec', String(sec)); } catch (e) {}
-    if (sec > 0 && (prev === 0 || sec < prev)) {
-        fetchRealtimeData({ force: false });
-    }
-};
 
 // Computed Helpers
 const currentAreaName = computed(() => {
@@ -1931,6 +1942,9 @@ const fetchRealtimeData = async ({ force = false } = {}) => {
         });
         if (res.data) {
             stats.value = res.data;
+            if (res.data.sync_poll) {
+                applySyncedPoll(res.data.sync_poll, { triggerIfUnpaused: false });
+            }
             if (res.data.connection_feed_meta?.current_page) {
                 feedCurrentPage.value = res.data.connection_feed_meta.current_page;
             }
@@ -2495,27 +2509,12 @@ onMounted(() => {
         startAlarmLoop();
     }
 
-    try {
-        const savedPoll = localStorage.getItem('noc_realtime_poll_sec');
-        if (savedPoll !== null && [0, 5, 15, 30, 60].includes(Number(savedPoll))) {
-            pollInterval.value = Number(savedPoll);
-            countdown.value = Number(savedPoll);
-        }
-    } catch (e) {}
-
-    timerInterval = setInterval(() => {
-        if (pollInterval.value <= 0 || isRefreshing.value || document.hidden) return;
-        if (countdown.value > 1) {
-            countdown.value--;
-        } else {
-            fetchRealtimeData({ force: false });
-        }
-    }, 1000);
+    startSync();
 });
 
 onBeforeUnmount(() => {
     stopAlarmLoop();
-    if (timerInterval) clearInterval(timerInterval);
+    stopSync();
     if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
     if (activeAbortController) activeAbortController.abort();
     if (unlockAudioGesture) {

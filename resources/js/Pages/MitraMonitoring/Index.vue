@@ -1247,6 +1247,7 @@ import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import InterfaceTrafficChart from '@/Components/InterfaceTrafficChart.vue';
+import { useNocPollSync } from '@/Composables/useNocPollSync';
 import {
     initNocAudioContext,
     stopActiveNocSiren,
@@ -1272,6 +1273,14 @@ const props = defineProps({
     canScanPorts: {
         type: Boolean,
         default: true,
+    },
+    initialPollInterval: {
+        type: Number,
+        default: 15,
+    },
+    initialPollVersion: {
+        type: Number,
+        default: 0,
     },
 });
 
@@ -1323,9 +1332,21 @@ const pollOptions = [
     { label: '30s', value: 30 },
     { label: '60s', value: 60 },
 ];
-const pollInterval = ref(15);
-const countdown = ref(15);
-let pollTimer = null;
+const {
+    pollInterval,
+    countdown,
+    setPollInterval,
+    applySyncedPoll,
+    startSync,
+    stopSync,
+} = useNocPollSync({
+    prefKey: 'mitra_poll_sec',
+    responseField: 'mitra_poll',
+    initialInterval: props.initialPollInterval,
+    initialVersion: props.initialPollVersion,
+    isRefreshing,
+    onRefreshNeeded: () => fetchSnapshot(false),
+});
 let abortController = null;
 
 const summary = computed(() => snapshot.value.summary || {});
@@ -1546,6 +1567,9 @@ const fetchSnapshot = async (forceRefresh = false, onlyCompanyId = null) => {
         if (data && data.summary) {
             snapshot.value = data;
             lastUpdated.value = data.last_updated || new Date().toLocaleTimeString('id-ID');
+            if (data.sync_poll) {
+                applySyncedPoll(data.sync_poll, { triggerIfUnpaused: false });
+            }
             evaluateOutageAlarms(data, false);
             if (customDowntimeReport.value !== null) {
                 fetchDowntimeReport();
@@ -1790,15 +1814,6 @@ const evaluateOutageAlarms = (data, isInitialMount = false) => {
 };
 
 const probeSingleMitra = (companyId) => fetchSnapshot(true, companyId);
-const setPollInterval = (sec) => {
-    const prev = pollInterval.value;
-    pollInterval.value = sec;
-    countdown.value = sec;
-    try { localStorage.setItem('noc_mitra_poll_sec', String(sec)); } catch (e) {}
-    if (sec > 0 && (prev === 0 || sec < prev)) {
-        fetchSnapshot(false);
-    }
-};
 const focusDowntimeCompany = (companyId) => {
     downtimeFilterCompanyId.value = String(companyId);
     fetchDowntimeReport();
@@ -1871,11 +1886,6 @@ onMounted(() => {
         if (sDesk === '1' && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
             isDesktopNotifEnabled.value = true;
         }
-        const sPoll = localStorage.getItem('noc_mitra_poll_sec');
-        if (sPoll !== null && [0, 5, 15, 30, 60].includes(Number(sPoll))) {
-            pollInterval.value = Number(sPoll);
-            countdown.value = Number(sPoll);
-        }
     } catch (e) {}
 
     unlockAudioHandler = () => {
@@ -1893,14 +1903,7 @@ onMounted(() => {
 
     evaluateOutageAlarms(snapshot.value, true);
 
-    pollTimer = setInterval(() => {
-        if (pollInterval.value <= 0 || isRefreshing.value || (typeof document !== 'undefined' && document.hidden)) return;
-        if (countdown.value > 1) {
-            countdown.value -= 1;
-        } else {
-            fetchSnapshot(false);
-        }
-    }, 1000);
+    startSync();
 });
 
 onBeforeUnmount(() => {
@@ -1910,7 +1913,7 @@ onBeforeUnmount(() => {
         window.removeEventListener('keydown', unlockAudioHandler);
         window.removeEventListener('touchstart', unlockAudioHandler);
     }
-    if (pollTimer) clearInterval(pollTimer);
+    stopSync();
     if (abortController) abortController.abort();
 });
 </script>

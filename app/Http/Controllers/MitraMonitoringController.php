@@ -31,9 +31,13 @@ class MitraMonitoringController extends Controller
             $includeHolding
         );
 
+        $pollMeta = $request->user()?->getNocPollSyncMeta('mitra_poll_sec', 15) ?? ['poll_sec' => 15, 'ver' => 0];
+
         return Inertia::render('MitraMonitoring/Index', [
             'initialSnapshot' => $snapshot,
             'initialIncludeHolding' => $includeHolding,
+            'initialPollInterval' => (int) ($pollMeta['poll_sec'] ?? 15),
+            'initialPollVersion' => (int) ($pollMeta['ver'] ?? 0),
             'canScanPorts' => $this->hasHoldingPermission($request->user(), 'mitra_monitoring_port_scan'),
         ]);
     }
@@ -53,6 +57,7 @@ class MitraMonitoringController extends Controller
             $includeHolding,
             $pollSec
         );
+        $snapshot['sync_poll'] = $request->user()?->getNocPollSyncMeta('mitra_poll_sec', 15) ?? ['poll_sec' => 15, 'ver' => 0];
 
         return response()->json($snapshot);
     }

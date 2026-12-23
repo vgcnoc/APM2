@@ -70,6 +70,7 @@ class MitraConnectionMonitoringTest extends TestCase
             $t->string('email')->unique();
             $t->string('password')->nullable();
             $t->string('role')->default('admin');
+            $t->text('noc_preferences')->nullable();
             $t->rememberToken();
             $t->timestamps();
         });
@@ -637,5 +638,83 @@ class MitraConnectionMonitoringTest extends TestCase
         $res->assertStatus(200);
         $this->assertSame(1, $res->json('filtered_count'));
         $this->assertSame($prevYm, $res->json('recent_events.0.period_month'));
+    }
+
+    public function test_noc_poll_preferences_sync_across_sessions_for_same_account(): void
+    {
+        // Device 1 sets Monitor Koneksi Mitra poll interval to 60s
+        $saveRes = $this->actingAs($this->holdingAdmin)
+            ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class)
+            ->postJson('/profile/noc-preferences', [
+                'key' => 'mitra_poll_sec',
+                'value' => 60,
+            ]);
+        $saveRes->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'key' => 'mitra_poll_sec',
+                'sync_poll' => [
+                    'poll_sec' => 60,
+                    'ver' => 1,
+                ],
+            ]);
+
+        // Device 2 logged into the SAME user account observes 60s + ver=1 via API and Inertia props
+        $sameUserFresh = $this->holdingAdmin->fresh();
+        $prefRes = $this->actingAs($sameUserFresh)->getJson('/profile/noc-preferences');
+        $prefRes->assertStatus(200)
+            ->assertJson([
+                'mitra_poll' => ['poll_sec' => 60, 'ver' => 1],
+                'realtime_poll' => ['poll_sec' => 30, 'ver' => 0],
+            ]);
+
+        $apiRes = $this->actingAs($sameUserFresh)
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->getJson('/mitra-monitoring/api');
+        $apiRes->assertStatus(200)
+            ->assertJsonPath('sync_poll.poll_sec', 60)
+            ->assertJsonPath('sync_poll.ver', 1);
+
+        \Inertia\Inertia::flushShared();
+        $req = \Illuminate\Http\Request::create('/mitra-monitoring', 'GET');
+        $req->headers->set('X-Inertia', 'true');
+        $req->setUserResolver(fn () => $sameUserFresh);
+        $inertiaJson = json_decode(
+            app(\App\Http\Controllers\MitraMonitoringController::class)->index($req)->toResponse($req)->getContent(),
+            true
+        );
+        $this->assertSame('MitraMonitoring/Index', $inertiaJson['component'] ?? null);
+        $this->assertSame(60, $inertiaJson['props']['initialPollInterval'] ?? null);
+        $this->assertSame(1, $inertiaJson['props']['initialPollVersion'] ?? null);
+
+        // Also test realtime_poll_sec syncs independently per user account
+        $rtRes = $this->actingAs($sameUserFresh)
+            ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class)
+            ->postJson('/profile/noc-preferences', [
+                'key' => 'realtime_poll_sec',
+                'value' => 5,
+            ]);
+        $rtRes->assertStatus(200)
+            ->assertJsonPath('sync_poll.poll_sec', 5)
+            ->assertJsonPath('sync_poll.ver', 1);
+
+        // Device 1 switches to Pause (0) -> monotonic ver increments to 2
+        $pauseRes = $this->actingAs($sameUserFresh)
+            ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class)
+            ->postJson('/profile/noc-preferences', [
+                'key' => 'mitra_poll_sec',
+                'value' => 0,
+            ]);
+        $pauseRes->assertStatus(200)
+            ->assertJsonPath('sync_poll.poll_sec', 0)
+            ->assertJsonPath('sync_poll.ver', 2);
+
+        // Different account remains isolated at defaults
+        $otherRes = $this->actingAs($this->mitraAdmin)->getJson('/profile/noc-preferences');
+        $otherRes->assertStatus(200)
+            ->assertJson([
+                'mitra_poll' => ['poll_sec' => 15, 'ver' => 0],
+                'realtime_poll' => ['poll_sec' => 30, 'ver' => 0],
+            ]);
     }
 }
