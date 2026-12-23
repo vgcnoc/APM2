@@ -186,9 +186,16 @@ class RouterTrafficService
         $probeNases = $filterCompanyId
             ? $allNases->where('company_id', $filterCompanyId)->values()
             : $allNases;
-        $apisByNas = $probeNases->isNotEmpty()
-            ? $this->probeAllNases($probeNases, $portsByNas, $forceRefresh, $maxFreshSeconds)
+        $apiNases = $probeNases->filter(fn ($nas) => (($routerByNasId[$nas->id] ?? null)?->noc_protocol ?? 'api') !== 'snmp');
+        $apisByNas = $apiNases->isNotEmpty()
+            ? $this->probeAllNases($apiNases, $portsByNas, $forceRefresh, $maxFreshSeconds)
             : [];
+        foreach ($probeNases as $nas) {
+            $snmpRouter = $routerByNasId[$nas->id] ?? null;
+            if ($snmpRouter?->noc_protocol === 'snmp') {
+                $apisByNas[$nas->id] = app(SnmpMonitoringService::class)->cached($snmpRouter);
+            }
+        }
         $liveMinGapSec = 4;
 
         // Batched RADIUS active sessions across all Mitra NAS IPs
@@ -293,6 +300,8 @@ class RouterTrafficService
         $globalNasOnline = 0;
         $globalNasRadiusOnly = 0;
         $globalNasOffline = 0;
+        $globalNasUnknown = 0;
+        $globalBreakdownAvailable = true;
         $healthyCount = 0;
         $warningCount = 0;
         $criticalCount = 0;
@@ -318,6 +327,10 @@ class RouterTrafficService
             $cNasOnline = 0;
             $cNasRadiusOnly = 0;
             $cNasOffline = 0;
+            $cNasUnknown = 0;
+            $cSnmpSessions = 0;
+            $cBreakdownAvailable = true;
+            $cMonitoringWarnings = [];
             $cPppActive = 0;
             $cHotspotActive = 0;
             $cRadFreshTotal = 0;
@@ -328,8 +341,9 @@ class RouterTrafficService
 
             foreach ($companyNases as $nas) {
                 $routerModel = $routerByNasId[$nas->id] ?? null;
+                $isSnmp = $routerModel?->noc_protocol === 'snmp';
                 $api = $apisByNas[$nas->id] ?? ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
-                $cpuInfo = Cache::get("router_cpu_live_{$nas->id}") ?: Cache::get("router_cpu_last_{$nas->id}") ?: [];
+                $cpuInfo = $isSnmp ? $api : (Cache::get("router_cpu_live_{$nas->id}") ?: Cache::get("router_cpu_last_{$nas->id}") ?: []);
 
                 $radFreshForNas = 0;
                 $radOpenForNas = 0;
@@ -339,14 +353,16 @@ class RouterTrafficService
                 }
                 $cRadFreshTotal += $radFreshForNas;
 
-                $apiOnline = ($api['status'] ?? '') === 'online';
-                $nasState = $apiOnline ? 'online' : ($radFreshForNas > 0 ? 'radius_only' : 'offline');
+                $monitorOnline = ($api['status'] ?? '') === 'online';
+                $apiOnline = !$isSnmp && $monitorOnline;
+                $nasState = $monitorOnline ? 'online' : ($radFreshForNas > 0 ? 'radius_only' : ($isSnmp ? 'unknown' : 'offline'));
                 $routerLabel = $routerModel?->name ?: ($nas->shortname ?: $nas->nasname);
-                $nasErrorText = $nasState === 'online'
+                $nasErrorText = $isSnmp ? ($api['error'] ?? null) : ($nasState === 'online'
                     ? null
-                    : ($cpuInfo['error'] ?? (empty($nas->apiHost()) ? 'Host VPN/IP belum dikonfigurasi' : 'Router API tidak terjangkau'));
+                    : ($cpuInfo['error'] ?? (empty($nas->apiHost()) ? 'Host VPN/IP belum dikonfigurasi' : 'Router API tidak terjangkau')));
+                if ($isSnmp && $nasErrorText) $cMonitoringWarnings[] = $routerLabel.': '.$nasErrorText;
 
-                if (!$filterCompanyId || $cid === $filterCompanyId) {
+                if ((!$filterCompanyId || $cid === $filterCompanyId) && (!$isSnmp || $monitorOnline)) {
                     $downtimeObservations[] = [
                         'company_id' => $cid,
                         'nas_id' => (int) $nas->id,
@@ -360,13 +376,19 @@ class RouterTrafficService
                     $cNasOnline++;
                 } elseif ($nasState === 'radius_only') {
                     $cNasRadiusOnly++;
+                } elseif ($nasState === 'unknown') {
+                    $cNasUnknown++;
                 } else {
                     $cNasOffline++;
                 }
 
                 $pppCnt = count($api['ppp_active'] ?? []);
                 $hotspotCnt = count($api['hotspot_active'] ?? []);
-                if (!$apiOnline && $radFreshForNas > 0) {
+                if ($isSnmp) {
+                    // RADIUS is a session estimate, not evidence of PPPoE vs Hotspot classification.
+                    $cSnmpSessions += $radFreshForNas;
+                    $cBreakdownAvailable = false;
+                } elseif (!$apiOnline && $radFreshForNas > 0) {
                     // Fallback estimasi sesi aktif bila API down tapi RADIUS accounting berjalan
                     $pppCnt = $radFreshForNas;
                 }
@@ -380,7 +402,7 @@ class RouterTrafficService
                 if ($rate && isset($rate['rx_mbps'], $rate['tx_mbps'])) {
                     $nasRx = round((float) $rate['rx_mbps'], 2);
                     $nasTx = round((float) $rate['tx_mbps'], 2);
-                    $nasSource = !empty($api['traffic_available']) ? 'routeros' : 'radius';
+                    $nasSource = !empty($api['traffic_available']) ? ($isSnmp ? 'snmp' : 'routeros') : 'radius';
                     $cRx += (float) $rate['rx_mbps'];
                     $cTx += (float) $rate['tx_mbps'];
                     $cMeasuredCount++;
@@ -392,7 +414,7 @@ class RouterTrafficService
                     (float) ($nasRx ?? 0.0),
                     (float) ($nasTx ?? 0.0),
                     false,
-                    $now,
+                    $isSnmp && isset($api['cached_at']) ? Carbon::createFromTimestamp($api['cached_at'], 'Asia/Jakarta') : $now,
                     $liveMinGapSec
                 );
 
@@ -401,7 +423,7 @@ class RouterTrafficService
                 $cUploadBytes += $usage['upload_bytes'];
                 $cObservedDaily = $cObservedDaily || $usage['observed'];
 
-                $cpuLoad = ($apiOnline && isset($cpuInfo['cpu_load']) && is_numeric($cpuInfo['cpu_load']))
+                $cpuLoad = ($monitorOnline && isset($cpuInfo['cpu_load']) && is_numeric($cpuInfo['cpu_load']))
                     ? (int) $cpuInfo['cpu_load']
                     : null;
                 if ($cpuLoad !== null) {
@@ -423,18 +445,28 @@ class RouterTrafficService
                     'api_port' => (int) ($portsByNas[$nas->id] ?? 8728),
                     'winbox_port' => $routerModel?->winbox_port ? (int) $routerModel->winbox_port : null,
                     'status' => $nasState,
-                    'status_label' => $nasState === 'online' ? 'Online (API + VPN)' : ($nasState === 'radius_only' ? 'API Putus · RADIUS Aktif' : 'Offline'),
-                    'error' => $nasState === 'online' ? null : ($cpuInfo['error'] ?? (empty($nas->apiHost()) ? 'Host VPN/IP belum dikonfigurasi' : 'Router API tidak terjangkau')),
+                    'status_label' => $isSnmp ? ($monitorOnline ? 'Online (SNMPv3)' : ($radFreshForNas > 0 ? 'SNMP Putus · RADIUS Aktif' : 'SNMP Belum Terverifikasi')) : ($nasState === 'online' ? 'Online (API + VPN)' : ($nasState === 'radius_only' ? 'API Putus · RADIUS Aktif' : 'Offline')),
+                    'monitor_protocol' => $isSnmp ? 'snmp' : 'api',
+                    'snmp_status' => $isSnmp ? ($monitorOnline ? 'online' : 'unknown') : 'not_used',
+                    'api_status' => $isSnmp ? 'not_polled' : ($apiOnline ? 'online' : 'offline'),
+                    'radius_status' => $radFreshForNas > 0 ? 'accounting_fresh' : 'no_fresh_accounting',
+                    'sampled_at' => $isSnmp ? ($api['cached_at'] ?? null) : null,
+                    'error' => $nasErrorText,
                     'interface' => $api['interface'] ?? null,
                     'rx_mbps' => $nasRx,
                     'tx_mbps' => $nasTx,
                     'total_mbps' => ($nasRx !== null && $nasTx !== null) ? round($nasRx + $nasTx, 2) : null,
                     'source' => $nasSource,
-                    'ppp_online' => $pppCnt,
-                    'hotspot_online' => $hotspotCnt,
+                    'ppp_online' => $isSnmp ? null : $pppCnt,
+                    'hotspot_online' => $isSnmp ? null : $hotspotCnt,
+                    'sessions_online' => $isSnmp ? $radFreshForNas : $pppCnt + $hotspotCnt,
+                    'session_source' => $isSnmp ? 'radius_accounting' : 'api_or_radius',
                     'rad_fresh' => $radFreshForNas,
                     'rad_open' => $radOpenForNas,
                     'cpu_load' => $cpuLoad,
+                    'memory_total_bytes' => $isSnmp ? ($api['memory_total_bytes'] ?? null) : null,
+                    'memory_used_bytes' => $isSnmp ? ($api['memory_used_bytes'] ?? null) : null,
+                    'uptime_ticks' => $isSnmp ? ($api['uptime_ticks'] ?? null) : null,
                     'board' => $cpuInfo['board'] ?? null,
                     'version' => $cpuInfo['version'] ?? null,
                     'capacity' => $cpuInfo['capacity'] ?? null,
@@ -464,7 +496,7 @@ class RouterTrafficService
             $cVoucherOnline = (int) ($voucherAgg[$cid]['active'] ?? 0);
             $cVoucherStock = (int) ($voucherAgg[$cid]['available'] ?? 0);
 
-            $cSessionsOnline = $cPppActive + $cHotspotActive;
+            $cSessionsOnline = $cPppActive + $cHotspotActive + $cSnmpSessions;
             $avgCpu = count($cCpuLoads) ? (int) round(array_sum($cCpuLoads) / count($cCpuLoads)) : null;
             $maxCpu = count($cCpuLoads) ? max($cCpuLoads) : null;
 
@@ -479,6 +511,16 @@ class RouterTrafficService
                 $avgCpu,
                 $cLocalBackupActive
             );
+            if ($cNasUnknown > 0 || $cMonitoringWarnings) {
+                $health['alerts'] = array_merge($health['alerts'], array_slice($cMonitoringWarnings, 0, 4));
+                if ($cNasUnknown > 0 || $health['status'] === 'healthy') {
+                    $health['status'] = 'warning';
+                    $health['label'] = 'Monitoring SNMP Perlu Diperiksa';
+                    $health['score'] = min((int) ($health['score'] ?? 68), 68);
+                    // A missing SNMP response is not a confirmed router/internet outage.
+                    $health['alerts'] = array_values(array_filter($health['alerts'], fn ($alert) => !str_contains($alert, 'router NAS offline')));
+                }
+            }
 
             if ($health['status'] === 'healthy') {
                 $healthyCount++;
@@ -524,6 +566,8 @@ class RouterTrafficService
             $globalNasOnline += $cNasOnline;
             $globalNasRadiusOnly += $cNasRadiusOnly;
             $globalNasOffline += $cNasOffline;
+            $globalNasUnknown += $cNasUnknown;
+            $globalBreakdownAvailable = $globalBreakdownAvailable && $cBreakdownAvailable;
 
             $cSourceTypes = array_unique($cSources);
             $cSourceType = !$cAvailable ? 'unavailable' : (count($cSourceTypes) > 1 ? 'mixed' : reset($cSourceTypes));
@@ -543,6 +587,8 @@ class RouterTrafficService
                 'nas_online' => $cNasOnline,
                 'nas_radius_only' => $cNasRadiusOnly,
                 'nas_offline' => $cNasOffline,
+                'nas_unknown' => $cNasUnknown,
+                'session_breakdown_available' => $cBreakdownAvailable,
                 'sessions_online' => $cSessionsOnline,
                 'ppp_online' => $cPppActive,
                 'hotspot_online' => $cHotspotActive,
@@ -613,6 +659,8 @@ class RouterTrafficService
                 'online_nas' => $globalNasOnline,
                 'radius_only_nas' => $globalNasRadiusOnly,
                 'offline_nas' => $globalNasOffline,
+                'unknown_nas' => $globalNasUnknown,
+                'session_breakdown_available' => $globalBreakdownAvailable,
                 'total_sessions_online' => $globalSessionsOnline,
                 'total_ppp_online' => $globalPppOnline,
                 'total_hotspot_online' => $globalHotspotOnline,
@@ -902,6 +950,20 @@ class RouterTrafficService
         $port = (int) ($router?->api_port ?: 8728);
         $now = now()->timezone('Asia/Jakarta');
 
+        if ($router?->noc_protocol === 'snmp') {
+            $snapshot = app(SnmpMonitoringService::class)->cached($router);
+            $interfaces = [];
+            foreach ($snapshot['interfaces'] ?? [] as $row) {
+                $measured = $row['rx_mbps'] !== null && $row['tx_mbps'] !== null;
+                $sampleTime = isset($snapshot['cached_at']) ? Carbon::createFromTimestamp($snapshot['cached_at'], 'Asia/Jakarta') : $now;
+                $row['history'] = $this->appendTrafficSample('traffic:v4:nas_if:'.$nasId.':'.md5($row['name']), $measured, (float) ($row['rx_mbps'] ?? 0), (float) ($row['tx_mbps'] ?? 0), false, $sampleTime, 20, 2);
+                $interfaces[] = $row;
+            }
+            return ['nas_id' => $nasId, 'nas_name' => $router->name, 'online' => ($snapshot['status'] ?? '') === 'online',
+                'source' => 'snmp', 'error' => $snapshot['error'] ?? null, 'interfaces' => $interfaces,
+                'probed_at' => isset($snapshot['cached_at']) ? date('H:i:s', $snapshot['cached_at']) : null];
+        }
+
         if (!$host || !$nas->api_user || !$nas->api_password) {
             return [
                 'nas_id' => $nasId,
@@ -1064,14 +1126,14 @@ class RouterTrafficService
         }
 
         if ($nasOnline === 0 && $nasRadiusOnly > 0) {
-            $alerts[] = 'API Router tidak terhubung, trafik dibaca melalui accounting RADIUS';
+            $alerts[] = 'Monitoring router tidak terhubung, trafik dibaca melalui accounting RADIUS';
             if ($nasOffline > 0) {
                 $alerts[] = "{$nasOffline} router tidak mengirim accounting";
             }
 
             return [
                 'status' => 'warning',
-                'label' => 'API Terputus · RADIUS Aktif',
+                'label' => 'Monitoring Terputus · RADIUS Aktif',
                 'score' => 68,
                 'alerts' => $alerts,
             ];
@@ -1079,7 +1141,7 @@ class RouterTrafficService
 
         if ($nasOffline > 0 || $nasRadiusOnly > 0) {
             $downCount = $nasOffline + $nasRadiusOnly;
-            $alerts[] = "{$downCount} dari {$nasTotal} NAS mengalami gangguan / tidak terhubung API penuh";
+            $alerts[] = "{$downCount} dari {$nasTotal} NAS mengalami gangguan monitoring";
         }
         if ($maxCpu !== null && $maxCpu >= 85) {
             $alerts[] = "Beban CPU Router tinggi ({$maxCpu}%)";

@@ -276,6 +276,12 @@
                         </div>
                     </div>
 
+                    <div v-if="selectedNasUsesSnmp" role="status" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-2">
+                        <p v-if="scriptSnmpLoading">Memuat konfigurasi SNMPv3…</p>
+                        <p v-else-if="scriptSnmpError">{{ scriptSnmpError }}</p>
+                        <p v-else>Script normal/Force menyertakan SNMPv3 read-only. UDP 161 dibatasi ke VPS{{ scriptSnmpConfig ? ': ' + scriptSnmpConfig.collectors.join(', ') : '' }}. Kolektor lain akan terblokir; tambahkan IP-nya di NOC_SNMP_COLLECTOR_IPS dahulu. Script berisi password, jangan dibagikan.</p>
+                        <button type="button" :disabled="scriptSnmpLoading" @click="loadSelectedSnmpScript" class="font-bold underline">Muat Script + SNMPv3</button>
+                    </div>
                     <!-- Terminal Script Box -->
                     <p class="text-xs" :class="getRouterOsProfile(selectedOs).experimental ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600'">{{ getRouterOsProfile(selectedOs).note }} Pilih kelompok sesuai hasil /system resource print; versi patch mengikuti kelompok yang sama.</p>
                     <div v-if="isForceScript" role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
@@ -766,6 +772,9 @@ import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { buildRouterOsScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
 import OntRemotePreparationButton from '@/Components/OntRemotePreparationButton.vue';
+import { useSnmpScriptConfig } from '@/Composables/useSnmpScriptConfig';
+
+const { config: scriptSnmpConfig, readyNasId: scriptSnmpReadyNasId, loading: scriptSnmpLoading, error: scriptSnmpError, load: loadScriptSnmp, clear: clearScriptSnmp } = useSnmpScriptConfig();
 
 const props = defineProps({
     nas: Object,
@@ -926,6 +935,11 @@ function generateScript() {
     }
 
     isScriptCopied.value = false;
+    if (!isFailoverOnly.value && nasItem.noc_protocol === 'snmp'
+        && (scriptSnmpLoading.value || scriptSnmpReadyNasId.value !== String(nasItem.id))) {
+        generatedScript.value = '';
+        return;
+    }
     try {
         generatedScript.value = buildRouterOsScript({
             routerName: nasItem.shortname || 'VIZBILL-ROUTER',
@@ -940,6 +954,7 @@ function generateScript() {
             footerTitle: 'DATA UNTUK MENU "DATA ROUTER" VIZBILL:',
             force: isForceScript.value,
             failoverOnly: isFailoverOnly.value,
+            snmp: nasItem.noc_protocol === 'snmp' ? scriptSnmpConfig.value : null,
         });
     } catch (error) {
         isForceScript.value = false;
@@ -949,10 +964,22 @@ function generateScript() {
     }
 }
 
-function onNasSelectChange() {
+const selectedNasUsesSnmp = computed(() => props.nas?.data?.some(n => n.id === selectedNasId.value && n.noc_protocol === 'snmp'));
+
+async function loadSelectedSnmpScript() {
+    const targetId = selectedNasId.value;
+    generatedScript.value = '';
+    const loaded = await loadScriptSnmp(targetId);
+    if (loaded && selectedNasId.value === targetId) generateScript();
+}
+
+async function onNasSelectChange() {
+    clearScriptSnmp();
+    generatedScript.value = '';
     isForceScript.value = false;
     isFailoverOnly.value = false;
-    generateScript();
+    if (selectedNasUsesSnmp.value) await loadSelectedSnmpScript();
+    else generateScript();
 }
 
 function toggleFailoverScript() {
@@ -984,15 +1011,13 @@ async function toggleForceScript() {
     generateScript();
 }
 
-function viewNasScript(nasId) {
+async function viewNasScript(nasId) {
     selectedNasId.value = nasId;
-    isForceScript.value = false;
-    isFailoverOnly.value = false;
-    generateScript();
     const el = document.getElementById('script-generator-section');
     if (el) {
         el.scrollIntoView({ behavior: 'smooth' });
     }
+    await onNasSelectChange();
 }
 
 async function copyScript() {
@@ -1253,6 +1278,7 @@ onMounted(() => {
 });
 
 watch(() => props.nas?.data, () => {
+    clearScriptSnmp();
     if (!props.nas?.data?.some(n => n.id === selectedNasId.value)) {
         selectedNasId.value = props.nas?.data?.[0]?.id || '';
     }

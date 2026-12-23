@@ -47,6 +47,10 @@ function generate(page, entry, outputName, osVersion, overrides = {}, force = fa
         selectedOs: { value: osVersion },
         isForceScript: { value: force },
         isFailoverOnly: { value: failoverOnly },
+        isBackupWatchdogScript: { value: false },
+        scriptSnmpConfig: { value: null },
+        scriptSnmpReadyNasId: { value: null },
+        scriptSnmpLoading: { value: false },
         isScriptCopied: { value: false },
         Swal: { fire: options => { throw new Error(options.text || 'Unexpected alert'); } },
         [outputName]: output,
@@ -425,6 +429,7 @@ function forceToggleContext(confirmed, overrides = {}) {
     const context = {
         isForceScript: { value: false }, isScriptModalOpen: { value: true },
         isFailoverOnly: { value: false },
+        isBackupWatchdogScript: { value: false },
         activeScriptRouter: { value: { id: 1 } },
         buildRouterScript: () => calls.push('build'),
         Swal: { fire: async () => { calls.push('confirm'); return { isConfirmed: confirmed }; } },

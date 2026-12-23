@@ -48,6 +48,9 @@ Schedule::command('vouchers:expire')->everyMinute();
 // Pre-warm cache trafik & sesi aktif MikroTik secara paralel agar halaman Realtime & Monitoring Online selalu instan
 Schedule::command('routers:warm-cache')->everyMinute()->withoutOverlapping(2);
 
+// Independent SNMP polling. NOC web requests read cache only; no API fallback for SNMP routers.
+Schedule::command('noc:poll-snmp')->everyTenSeconds()->withoutOverlapping(1)->runInBackground();
+
 // Sinkronkan mirror PPPoE Secret lokal (mode standby/failover) ke router yang mengaktifkan backup lokal
 Schedule::command('routers:sync-local-backup')->everyThirtyMinutes()->withoutOverlapping(10);
 

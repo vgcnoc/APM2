@@ -21,10 +21,12 @@ class NasController extends Controller
                 ->where('nasname', 'like', "%{$s}%")->orWhere('shortname', 'like', "%{$s}%")
                 ->orWhere('vpn_ip', 'like', "%{$s}%")->orWhere('description', 'like', "%{$s}%")))
             ->orderByDesc('id')->paginate(15)->withQueryString();
-        $ports = Router::withoutGlobalScopes()->whereIn('nas_id', $nas->pluck('id'))->pluck('api_port', 'nas_id');
+        $routersByNas = Router::withoutGlobalScopes()->whereIn('nas_id', $nas->pluck('id'))->get()->keyBy('nas_id');
         $canSeeSecrets = auth()->user()?->isSuperAdmin() || auth()->user()?->isAdmin() || auth()->user()?->can('menu_radius_nas');
-        $nas->getCollection()->each(function ($n) use ($ports, $canSeeSecrets) {
-            $n->setAttribute('api_port', (int) (($ports[$n->id] ?? null) ?: 8728));
+        $nas->getCollection()->each(function ($n) use ($routersByNas, $canSeeSecrets) {
+            $router = $routersByNas->get($n->id);
+            $n->setAttribute('api_port', (int) ($router?->api_port ?: 8728));
+            $n->setAttribute('noc_protocol', $router?->noc_protocol ?? 'api');
             if ($canSeeSecrets) {
                 $n->makeVisible(['secret', 'api_password', 'vpn_password']);
             }
@@ -54,6 +56,21 @@ class NasController extends Controller
             'configuration' => app(NasConfigurationService::class)->status(),
             'createdNasId' => session('created_nas_id'),
         ]);
+    }
+
+    public function snmpScript(Request $request, Nas $nas)
+    {
+        $this->authorizeNas($nas);
+        $router = Router::withoutGlobalScopes()->where('nas_id', $nas->id)->first();
+        $config = null;
+        if ($router?->noc_protocol === 'snmp') {
+            $user = $request->user();
+            abort_unless($user && ($user->isAdmin() || $user->isSuperAdmin() || $user->can('routers_edit') || $user->can('radius_nas_edit')), 403);
+            \App\Support\CompanyDomain::assertCompanyId($router->company_id ?: 1, $request);
+            abort_if($nas->company_id && (int) $nas->company_id !== (int) ($router->company_id ?: 1), 403);
+            $config = app(\App\Services\SnmpRouterSettings::class)->scriptConfig($router);
+        }
+        return response()->json(['snmp' => $config])->header('Cache-Control', 'private, no-store, max-age=0');
     }
 
     private function authorizeNas(Nas $nas): void

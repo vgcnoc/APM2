@@ -678,6 +678,45 @@
                             </div>
                         </div>
 
+                        <section class="space-y-4 rounded-2xl border border-sky-200 bg-sky-50/50 p-5">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-sky-800">Monitoring NOC</h4>
+                            <label class="block text-xs font-bold text-slate-700">Sumber monitoring
+                                <select v-model="form.noc_protocol" class="mt-1 w-full rounded-xl border-slate-200 text-sm">
+                                    <option value="api">API MikroTik (saat ini)</option>
+                                    <option value="snmp">SNMPv3 read-only · background collector</option>
+                                </select>
+                            </label>
+                            <p class="text-xs leading-relaxed text-slate-600">Hanya untuk Monitor Koneksi Mitra / MRTG NOC. API operasional dan RADIUS tetap digunakan oleh fitur lainnya. Pengaturan ini tidak menjalankan perintah ke MikroTik.</p>
+                            <template v-if="form.noc_protocol === 'snmp'">
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                    <label class="text-xs font-bold text-slate-700">Username SNMPv3
+                                        <input v-model="form.snmp_username" autocomplete="off" class="mt-1 w-full rounded-xl border-slate-200 text-sm" placeholder="vizbill-noc" maxlength="64">
+                                    </label>
+                                    <label class="text-xs font-bold text-slate-700">Port UDP
+                                        <input v-model="form.snmp_port" type="number" min="1" max="65535" class="mt-1 w-full rounded-xl border-slate-200 text-sm">
+                                    </label>
+                                    <label class="text-xs font-bold text-slate-700">Autentikasi
+                                        <select v-model="form.snmp_auth_protocol" class="mt-1 w-full rounded-xl border-slate-200 text-sm">
+                                            <option value="SHA256">SHA256 (RouterOS 7.25+)</option>
+                                            <option value="SHA">SHA / SHA1 (RouterOS 6 / 7.0–7.24)</option>
+                                        </select>
+                                    </label>
+                                    <label class="text-xs font-bold text-slate-700">Nama interface uplink (persis)
+                                        <input v-model="form.snmp_interface" class="mt-1 w-full rounded-xl border-slate-200 text-sm" placeholder="Contoh: ether1-WAN" maxlength="128">
+                                    </label>
+                                    <label class="text-xs font-bold text-slate-700">Password autentikasi
+                                        <input v-model="form.snmp_auth_password" type="password" autocomplete="new-password" class="mt-1 w-full rounded-xl border-slate-200 text-sm" placeholder="Minimal 8 karakter">
+                                    </label>
+                                    <label class="text-xs font-bold text-slate-700">Password enkripsi AES
+                                        <input v-model="form.snmp_priv_password" type="password" autocomplete="new-password" class="mt-1 w-full rounded-xl border-slate-200 text-sm" placeholder="Minimal 8 karakter">
+                                    </label>
+                                </div>
+                                <p v-if="editingRouter?.snmp_credentials_configured" class="text-xs font-semibold text-emerald-700">Kredensial tersimpan terenkripsi. Kosongkan password untuk mempertahankan yang lama.</p>
+                                <p v-for="field in ['noc_protocol', 'snmp_port', 'snmp_username', 'snmp_auth_protocol', 'snmp_interface', 'snmp_auth_password', 'snmp_priv_password']" :key="field" v-show="form.errors[field]" class="text-xs text-rose-600">{{ form.errors[field] }}</p>
+                                <p class="rounded-xl border border-sky-200 bg-white p-3 text-xs leading-relaxed text-slate-600">Aktifkan SNMPv3 <strong>authPriv, AES, read-only</strong> di MikroTik terlebih dahulu. Izinkan UDP port di atas hanya dari IP VPS/kolektor melalui VPN. Gunakan nama interface yang benar agar trafik bridge/VLAN tidak terhitung ganda. Grafik mulai muncul setelah dua sampel valid (sekitar 10–20 detik); jadwal background dan ekstensi PHP SNMP harus aktif.</p>
+                            </template>
+                        </section>
+
                         <!-- Hak Akses / PIC -->
                         <div class="bg-slate-50 rounded-2xl p-5 border border-slate-200/80 space-y-4">
                             <h4 class="font-extrabold text-xs uppercase tracking-wider text-indigo-700 flex items-center gap-2">
@@ -808,6 +847,12 @@
                         </div>
                     </div>
 
+                    <div v-if="activeScriptRouter?.noc_protocol === 'snmp'" role="status" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-2">
+                        <p v-if="scriptSnmpLoading">Memuat konfigurasi SNMPv3…</p>
+                        <p v-else-if="scriptSnmpError">{{ scriptSnmpError }}</p>
+                        <p v-else>Script normal/Force menyertakan SNMPv3 read-only. UDP 161 dibatasi ke VPS: {{ scriptSnmpConfig?.collectors?.join(', ') }}. Kolektor lain akan terblokir; tambahkan IP-nya di NOC_SNMP_COLLECTOR_IPS dahulu. Script berisi password, jangan dibagikan.</p>
+                        <button v-if="scriptSnmpError" type="button" @click="loadRouterSnmpScript" class="font-bold underline">Coba muat ulang</button>
+                    </div>
                     <!-- Credential Quick View -->
                     <p class="text-xs" :class="getRouterOsProfile(scriptOsVersion).experimental ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600'">{{ getRouterOsProfile(scriptOsVersion).note }} Pilih kelompok sesuai hasil /system resource print; versi patch mengikuti kelompok yang sama.</p>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/70 font-mono text-xs">
@@ -884,6 +929,7 @@
                         </button>
                         <button 
                             @click="copyGeneratedScript" 
+                            :disabled="!generatedRouterScript"
                             class="px-5 py-2 text-xs font-extrabold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all shadow-sm hover:shadow flex items-center gap-2 cursor-pointer"
                         >
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -906,6 +952,9 @@ import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { buildRouterOsScript, buildRadiusBackupWatchdogScript, defaultRouterOsVersion, getRouterOsProfile, routerOsProfiles } from '@/Utils/routeros-script.mjs';
 import OntRemotePreparationButton from '@/Components/OntRemotePreparationButton.vue';
+import { useSnmpScriptConfig } from '@/Composables/useSnmpScriptConfig';
+
+const { config: scriptSnmpConfig, readyNasId: scriptSnmpReadyNasId, loading: scriptSnmpLoading, error: scriptSnmpError, load: loadScriptSnmp, clear: clearScriptSnmp } = useSnmpScriptConfig();
 
 const props = defineProps({
     routers: Object,
@@ -962,6 +1011,13 @@ const editingRouter = ref(null);
 const isCustomArea = ref(false);
 
 const form = useForm({
+    noc_protocol: 'api',
+    snmp_port: 161,
+    snmp_username: 'vizbill-noc',
+    snmp_auth_protocol: 'SHA256',
+    snmp_interface: '',
+    snmp_auth_password: '',
+    snmp_priv_password: '',
     name: '',
     area_id: null,
     new_area_name: '',
@@ -1003,6 +1059,13 @@ function openCreateModal() {
 }
 
 function openEditModal(routerData) {
+    form.noc_protocol = routerData.noc_protocol || 'api';
+    form.snmp_port = routerData.snmp_port || 161;
+    form.snmp_username = routerData.snmp_username || 'vizbill-noc';
+    form.snmp_auth_protocol = routerData.snmp_auth_protocol || 'SHA256';
+    form.snmp_interface = routerData.snmp_interface || '';
+    form.snmp_auth_password = '';
+    form.snmp_priv_password = '';
     isEditing.value = true;
     editId.value = routerData.id;
     editingRouter.value = routerData;
@@ -1237,6 +1300,11 @@ function buildRouterScript() {
             });
             return;
         }
+        if (!isFailoverOnly.value && routerItem.noc_protocol === 'snmp'
+            && (scriptSnmpLoading.value || scriptSnmpReadyNasId.value !== String(routerItem.nas_id || nasItem.id))) {
+            generatedRouterScript.value = '';
+            return;
+        }
         generatedRouterScript.value = buildRouterOsScript({
             routerName: routerItem.name || nasItem.shortname || 'VIZBILL-ROUTER',
             nasItem,
@@ -1250,6 +1318,7 @@ function buildRouterScript() {
             footerTitle: 'KREDENSI AKSES API VIZBILL:',
             force: isForceScript.value,
             failoverOnly: isFailoverOnly.value,
+            snmp: routerItem.noc_protocol === 'snmp' ? scriptSnmpConfig.value : null,
         });
     } catch (error) {
         isForceScript.value = false;
@@ -1297,20 +1366,34 @@ async function toggleForceScript() {
     buildRouterScript();
 }
 
-function openScriptModal(routerData) {
+async function loadRouterSnmpScript() {
+    const target = activeScriptRouter.value;
+    if (!target) return;
+    generatedRouterScript.value = '';
+    const loaded = await loadScriptSnmp(target.nas_id || target.nas?.id);
+    if (loaded && isScriptModalOpen.value && activeScriptRouter.value === target) buildRouterScript();
+}
+
+async function openScriptModal(routerData) {
+    clearScriptSnmp();
+    generatedRouterScript.value = '';
     activeScriptRouter.value = routerData;
     isScriptCopied.value = false;
     isForceScript.value = false;
     isFailoverOnly.value = false;
     isBackupWatchdogScript.value = false;
     scriptOsVersion.value = defaultRouterOsVersion;
-    buildRouterScript();
     isScriptModalOpen.value = true;
+    if (routerData.noc_protocol === 'snmp') await loadRouterSnmpScript();
+    else buildRouterScript();
 }
 
 function closeScriptModal() {
     isScriptModalOpen.value = false;
+    clearScriptSnmp();
+    generatedRouterScript.value = '';
     setTimeout(() => {
+        if (isScriptModalOpen.value) return;
         activeScriptRouter.value = null;
         generatedRouterScript.value = '';
         isScriptCopied.value = false;

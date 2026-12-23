@@ -26,9 +26,14 @@ class Router extends Model
         'local_backup_last_count',
         'local_backup_hotspot_count',
         'local_backup_last_error',
+        'noc_protocol', 'snmp_port', 'snmp_username', 'snmp_auth_protocol',
+        'snmp_auth_password', 'snmp_priv_password', 'snmp_interface',
     ];
 
     protected $casts = [
+        'snmp_auth_password' => 'encrypted',
+        'snmp_priv_password' => 'encrypted',
+        'snmp_port' => 'integer',
         'local_backup_enabled' => 'boolean',
         'local_backup_hotspot_enabled' => 'boolean',
         'local_backup_hotspot_vouchers' => 'boolean',
@@ -37,6 +42,15 @@ class Router extends Model
         'local_backup_last_count' => 'integer',
         'local_backup_hotspot_count' => 'integer',
     ];
+
+    protected $hidden = ['snmp_auth_password', 'snmp_priv_password'];
+
+    protected $appends = ['snmp_credentials_configured'];
+
+    public function getSnmpCredentialsConfiguredAttribute(): bool
+    {
+        return !empty($this->attributes['snmp_auth_password']) && !empty($this->attributes['snmp_priv_password']);
+    }
 
     public function area()
     {

@@ -1146,6 +1146,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('nas/{nas}/delete', [\App\Http\Controllers\Radius\NasController::class, 'destroy'])->name('nas.destroy.post');
             Route::post('nas/{nas}/regenerate', [\App\Http\Controllers\Radius\NasController::class, 'regenerate'])->name('nas.regenerate');
             Route::get('nas/{nas}/ping', [\App\Http\Controllers\Radius\NasController::class, 'ping'])->name('nas.ping');
+            Route::get('nas/{nas}/snmp-script', [\App\Http\Controllers\Radius\NasController::class, 'snmpScript'])->middleware('throttle:30,1')->name('nas.snmp-script');
 
             Route::get('online-users', [\App\Http\Controllers\Radius\OnlineUserController::class, 'index'])
                 ->withoutMiddleware(['permission:menu_routers|menu_radius_nas'])

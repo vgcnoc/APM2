@@ -254,7 +254,7 @@
                         Peringatan Degradasi
                     </span>
                     <h3 class="text-xs font-extrabold text-amber-900 dark:text-amber-200">
-                        {{ warningIncidents.length }} Mitra Perlu Perhatian (API Putus / CPU Tinggi / Parsial)
+                        {{ warningIncidents.length }} Mitra Perlu Perhatian (Monitoring Putus / CPU Tinggi / Parsial)
                     </h3>
                 </div>
                 <button
@@ -309,7 +309,7 @@
                     <span class="text-2xl font-black text-slate-900 dark:text-white font-mono tabular-nums">
                         {{ summary.online_nas }}<span class="text-sm text-slate-400 font-bold">/{{ summary.total_nas }}</span>
                     </span>
-                    <span class="text-[10.5px] font-extrabold text-emerald-600 dark:text-emerald-400">API Online</span>
+                    <span class="text-[10.5px] font-extrabold text-emerald-600 dark:text-emerald-400">Monitoring Online (API / SNMP)</span>
                 </div>
                 <div class="flex items-center gap-2 mt-2 text-[10.5px] font-bold">
                     <span class="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300">{{ summary.radius_only_nas }} RADIUS</span>
@@ -325,8 +325,9 @@
                     <span class="text-[10.5px] font-bold text-slate-500 dark:text-slate-400">{{ formatNum(summary.total_customers) }} Plg</span>
                 </div>
                 <div class="flex items-center gap-2 mt-2 text-[10.5px] font-bold">
-                    <span class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">{{ formatNum(summary.total_ppp_online) }} PPPoE</span>
-                    <span class="px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">{{ formatNum(summary.total_hotspot_online) }} Hotspot</span>
+                    <span class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">{{ summary.session_breakdown_available === false ? '—' : formatNum(summary.total_ppp_online) }} PPPoE</span>
+                    <span class="px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300">{{ summary.session_breakdown_available === false ? '—' : formatNum(summary.total_hotspot_online) }} Hotspot</span>
+                    <span v-if="summary.session_breakdown_available === false" class="text-slate-500">Total termasuk sesi accounting RADIUS; jenis sesi belum terklasifikasi.</span>
                 </div>
             </div>
 
@@ -732,11 +733,11 @@
                         </div>
                         <div class="p-2 rounded-xl bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-200/60 dark:border-indigo-500/20">
                             <p class="text-[9.5px] font-bold text-indigo-600 dark:text-indigo-300 uppercase">PPPoE</p>
-                            <p class="text-xs font-black font-mono text-indigo-800 dark:text-indigo-200 mt-0.5">{{ m.ppp_online }}</p>
+                            <p class="text-xs font-black font-mono text-indigo-800 dark:text-indigo-200 mt-0.5">{{ m.session_breakdown_available === false ? '—' : m.ppp_online }}</p>
                         </div>
                         <div class="p-2 rounded-xl bg-violet-50/70 dark:bg-violet-500/10 border border-violet-200/60 dark:border-violet-500/20">
                             <p class="text-[9.5px] font-bold text-violet-600 dark:text-violet-300 uppercase">Hotspot</p>
-                            <p class="text-xs font-black font-mono text-violet-800 dark:text-violet-200 mt-0.5">{{ m.hotspot_online }}</p>
+                            <p class="text-xs font-black font-mono text-violet-800 dark:text-violet-200 mt-0.5">{{ m.session_breakdown_available === false ? '—' : m.hotspot_online }}</p>
                         </div>
                         <div class="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
                             <p class="text-[9.5px] font-bold text-slate-400 uppercase">CPU Max</p>
@@ -1072,7 +1073,7 @@
                                     <div>
                                         <h4 class="text-sm font-extrabold text-slate-900 dark:text-white">{{ r.name }}</h4>
                                         <p class="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                                            NAS: {{ r.ip || '-' }} · VPN: {{ r.vpn_ip || '-' }} · API: {{ r.api_port }}
+                                            NAS: {{ r.ip || '-' }} · VPN: {{ r.vpn_ip || '-' }} · {{ r.monitor_protocol === 'snmp' ? 'Monitoring: SNMPv3' : `API: ${r.api_port}` }}
                                             <span v-if="r.board"> · {{ r.board }} ({{ r.version || '-' }})</span>
                                         </p>
                                     </div>
@@ -1093,11 +1094,16 @@
                                         :disabled="scanningNasId === r.nas_id"
                                         class="px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-[11px] font-bold cursor-pointer"
                                     >
-                                        {{ scanningNasId === r.nas_id ? 'Memindai Port...' : 'Scan Semua Port MRTG' }}
+                                        {{ scanningNasId === r.nas_id ? 'Memuat Port...' : r.monitor_protocol === 'snmp' ? 'Lihat Port SNMP (Cache)' : 'Scan Semua Port MRTG' }}
                                     </button>
                                 </div>
                             </div>
 
+                            <div v-if="r.monitor_protocol === 'snmp'" class="mb-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
+                                <p>SNMP: {{ r.snmp_status }} · API: tidak dipoll NOC · RADIUS: {{ r.rad_fresh }} sesi segar</p>
+                                <p>RAM: {{ r.memory_total_bytes > 0 ? `${((r.memory_used_bytes / r.memory_total_bytes) * 100).toFixed(1)}%` : '—' }} · Uptime: {{ r.uptime_ticks !== null ? `${Math.floor(r.uptime_ticks / 360000)} jam` : '—' }}</p>
+                                <p v-if="r.error" class="mt-1 text-amber-800">{{ r.error }}</p>
+                            </div>
                             <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
                                 <div class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
                                     <p class="text-[10px] font-bold text-slate-400">Download (Rx)</p>
@@ -1109,7 +1115,7 @@
                                 </div>
                                 <div class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
                                     <p class="text-[10px] font-bold text-slate-400">PPPoE / Hotspot</p>
-                                    <p class="text-xs font-black font-mono text-slate-800 dark:text-slate-100">{{ r.ppp_online }} / {{ r.hotspot_online }}</p>
+                                    <p class="text-xs font-black font-mono text-slate-800 dark:text-slate-100">{{ r.ppp_online ?? '—' }} / {{ r.hotspot_online ?? '—' }}</p>
                                 </div>
                                 <div class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
                                     <p class="text-[10px] font-bold text-slate-400">RADIUS Segar</p>
@@ -1520,7 +1526,7 @@ const healthDotClass = (st) => {
     if (st === 'critical') return 'bg-rose-500 animate-ping';
     return 'bg-slate-400';
 };
-const routerDotClass = (st) => (st === 'online' ? 'bg-emerald-500' : (st === 'radius_only' ? 'bg-amber-500' : 'bg-rose-500'));
+const routerDotClass = (st) => (st === 'online' ? 'bg-emerald-500' : (['radius_only', 'unknown'].includes(st) ? 'bg-amber-500' : 'bg-rose-500'));
 const healthStripClass = (st) => {
     if (st === 'healthy') return 'bg-gradient-to-r from-emerald-500 to-teal-400';
     if (st === 'warning') return 'bg-gradient-to-r from-amber-500 to-orange-400';

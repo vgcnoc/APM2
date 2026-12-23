@@ -107,6 +107,7 @@ class RouterController extends Controller
         ]);
 
         $validated['name'] = trim($validated['name']);
+        $validated = array_merge($validated, app(\App\Services\SnmpRouterSettings::class)->validated($request));
         $validated['api_port'] = !empty($validated['api_port']) ? (int) $validated['api_port'] : 8728;
         $validated['winbox_port'] = !empty($validated['winbox_port']) ? (int) $validated['winbox_port'] : 8291;
         $validated['local_backup_enabled'] = $request->boolean('local_backup_enabled', false);
@@ -166,6 +167,7 @@ class RouterController extends Controller
             'local_backup_auto_failover' => 'sometimes|boolean',
         ]);
 
+        $validated = array_merge($validated, app(\App\Services\SnmpRouterSettings::class)->validated($request, $router));
         $validated['name'] = trim($validated['name']);
         $validated['api_port'] = !empty($validated['api_port']) ? (int) $validated['api_port'] : 8728;
         $validated['winbox_port'] = !empty($validated['winbox_port']) ? (int) $validated['winbox_port'] : 8291;

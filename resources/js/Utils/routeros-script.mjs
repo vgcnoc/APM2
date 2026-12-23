@@ -357,6 +357,65 @@ export function buildProxyRedirectCommand({ isolirUrl, publicIp, osVersion = def
     return `:do { [[:parse ${quote(v7Cmd)}]] } on-error={ [[:parse ${quote(v6Cmd)}]] };`;
 }
 
+export function buildSnmpSection({ snmp, osVersion = defaultRouterOsVersion }) {
+    if (!snmp?.enabled) return { preflight: [], commands: [] };
+    const fail = message => { throw new Error(message); };
+    if (Number(snmp.port || 161) !== 161) fail('Agent SNMP RouterOS menggunakan UDP 161; port NAT khusus perlu pengaturan terpisah.');
+    if (!/^[A-Za-z0-9_.@-]{1,64}$/.test(snmp.username || '')) fail('Username SNMPv3 belum valid. Simpan pengaturan router dahulu.');
+    if (!['SHA', 'SHA256'].includes(snmp.auth_protocol)) fail('Pilih SHA/SHA1 atau SHA256 untuk SNMPv3.');
+    for (const value of [snmp.auth_password, snmp.priv_password]) {
+        if (typeof value !== 'string' || value.length < 8 || /[\x00-\x1f\x7f]/.test(value)) fail('Password SNMPv3 minimal 8 karakter dan tidak boleh mengandung karakter kontrol.');
+    }
+    if (!snmp.interface || /[\x00-\x1f\x7f]/.test(snmp.interface)) fail('Pilih nama interface monitoring SNMP yang valid.');
+    const collectors = [...new Set(snmp.collectors || [])];
+    if (!collectors.length || collectors.some(ip => !isIpAddress(ip) || ip.includes(':') || [0, 127].includes(Number(ip.split('.')[0])) || Number(ip.split('.')[0]) >= 224)) {
+        fail('Script SNMP memerlukan alamat IPv4 VPS yang spesifik, bukan hostname atau jaringan terbuka.');
+    }
+    const profile = getRouterOsProfile(osVersion);
+    if (profile.major === 6 && profile.minorRange === 'legacy') fail('Generator SNMP memerlukan RouterOS 6.46+ atau v7 agar community dapat ditandai tanpa menimpa konfigurasi lain. Upgrade atau konfigurasi SNMP manual.');
+    if (snmp.auth_protocol === 'SHA256' && (profile.major === 6 || (profile.major === 7 && !profile.messageAuth))) fail('SNMP SHA256 memerlukan RouterOS 7.25+. Untuk ROS 6 / 7.0–7.24 pilih SHA/SHA1 di Edit Router, lalu buat ulang script.');
+    const marker = 'VIZBILL SNMPv3';
+    const list = 'VIZBILL-SNMP-COLLECTORS';
+    const filter = (menu, comment, conditions) => `:if ([:len [${menu} find comment=${quote(comment)}]] = 0) do={ ${menu} add ${conditions} comment=${quote(comment)} } else={ ${menu} set [find comment=${quote(comment)}] ${conditions} disabled=no }; ${menu} move [find comment=${quote(comment)}] 0;`;
+    const v6Drop = filter('/ipv6 firewall filter', 'VIZBILL SNMP BLOCK IPv6', 'chain=input action=drop protocol=udp dst-port=161');
+    const preflight = [
+        '### PREFLIGHT SNMPv3 - SEBELUM PERUBAHAN KONFIGURASI ###',
+        ':local vizbillSnmpRos [/system resource get version];',
+        ':if (($vizbillSnmpRos ~ "^6[.]") && (!($vizbillSnmpRos ~ "^6[.](4[6-9]|[5-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)"))) do={ :error "Generator SNMP memerlukan ROS 6.46+ atau v7; upgrade atau konfigurasi SNMP manual." };',
+        ':if ([:len [/interface find name=' + quote(snmp.interface) + ']] = 0) do={ :error "SNMP dibatalkan: interface uplink tidak ditemukan. Perbaiki nama interface di aplikasi." };',
+        ...(snmp.auth_protocol === 'SHA256' ? [
+            ':local vizbillSnmpVersion [/system resource get version];',
+            ':if (!(($vizbillSnmpVersion ~ "^7[.](2[5-9]|[3-9][0-9]|[1-9][0-9][0-9]+)([.]|[a-z]| |$)") || ($vizbillSnmpVersion ~ "^[89][.]"))) do={ :error "SNMP SHA256 memerlukan ROS 7.25+. Pilih SHA/SHA1 di Edit Router untuk versi lama." };',
+        ] : []),
+        ':local vizbillSnmpIds [/snmp community find name=' + quote(snmp.username) + '];',
+        ':if ([:len $vizbillSnmpIds] > 1) do={ :error "SNMP dibatalkan: username community duplikat." };',
+        ':if ([:len $vizbillSnmpIds] = 1) do={ :if ([/snmp community get $vizbillSnmpIds comment] != ' + quote(marker) + ') do={ :error "SNMP dibatalkan: nama community sudah dipakai konfigurasi lain. Gunakan username SNMP khusus VIZBILL." } };',
+        ':foreach vizbillSnmpEntry in=[/ip firewall address-list find list=' + quote(list) + '] do={ :if ([/ip firewall address-list get $vizbillSnmpEntry comment] != ' + quote(marker) + ') do={ :error "SNMP dibatalkan: address-list VIZBILL-SNMP-COLLECTORS dipakai konfigurasi lain." } };',
+        ':local vizbillSnmpV6 false;',
+        ':do { [[:parse "/ipv6 firewall filter print count-only"]]; :set vizbillSnmpV6 true } on-error={ :set vizbillSnmpV6 false };',
+        ':if (!$vizbillSnmpV6) do={ :if (!([/system resource get version] ~ "^6[.]")) do={ :error "SNMP dibatalkan: firewall IPv6 tidak dapat diperiksa." }; :foreach vizbillSnmpPackage in=[/system package find name="ipv6"] do={ :if (![/system package get $vizbillSnmpPackage disabled]) do={ :error "SNMP dibatalkan: paket IPv6 aktif tetapi firewall tidak dapat diperiksa." } } };',
+    ];
+    const addresses = collectors.map(ip => ip + '/32').join(',');
+    const settings = `addresses=${quote(addresses)} security=private read-access=yes write-access=no authentication-protocol=${snmp.auth_protocol === 'SHA' ? 'SHA1' : 'SHA256'} authentication-password=${quote(snmp.auth_password)} encryption-protocol=AES encryption-password=${quote(snmp.priv_password)} comment=${quote(marker)} disabled=no`;
+    // Parse community commands only after runtime guards (comment/disabled were
+    // added in 6.46; SHA256 in 7.25), before touching an old agent's settings.
+    const communityCommand = command => `[[:parse ${quote(command)}]]`;
+    const commands = [
+        '### SNMPv3 NOC - READ ONLY; UDP 161 HANYA DARI KOLEKTOR VPS ###',
+        '# IP kolektor: ' + collectors.join(', ') + '. Tambahkan kolektor lain di NOC_SNMP_COLLECTOR_IPS bila diperlukan.',
+        '# Firewall SNMP dibatasi untuk daftar ini; community lain dan port layanan lain tidak dihapus.',
+        ':foreach vizbillSnmpEntry in=[/ip firewall address-list find list=' + quote(list) + ' comment=' + quote(marker) + '] do={ /ip firewall address-list remove $vizbillSnmpEntry };',
+        ...collectors.map(ip => '/ip firewall address-list add list=' + quote(list) + ' address=' + ip + '/32 comment=' + quote(marker) + ';'),
+        filter('/ip firewall filter', 'VIZBILL SNMP BLOCK', `chain=input action=drop protocol=udp dst-port=161 src-address-list=${quote('!' + list)}`),
+        filter('/ip firewall filter', 'VIZBILL SNMP ALLOW', `chain=input action=accept protocol=udp dst-port=161 src-address-list=${quote(list)}`),
+        ':if ($vizbillSnmpV6) do={ [[:parse ' + quote(v6Drop) + ']] };',
+        ':if ([:len $vizbillSnmpIds] = 0) do={ ' + communityCommand('/snmp community add name=' + quote(snmp.username) + ' ' + settings) + ' } else={ ' + communityCommand('/snmp community set [find name=' + quote(snmp.username) + '] ' + settings) + ' };',
+        '/snmp set enabled=yes;',
+        ':put "VIZBILL SNMPv3 siap. Tunggu dua sampel collector NOC; jangan bagikan script berisi password ini.";',
+    ];
+    return { preflight, commands };
+}
+
 export function buildRouterOsScript({
     routerName,
     nasItem,
@@ -370,6 +429,7 @@ export function buildRouterOsScript({
     footerTitle = 'KREDENSI AKSES API VIZBILL:',
     force = false,
     failoverOnly = false,
+    snmp = null,
 }) {
     if (!nasItem) return '';
 
@@ -387,6 +447,7 @@ export function buildRouterOsScript({
         if (!vpnOn || force) throw new Error('Pilih mode VPN dan nonaktifkan Force untuk membuat script failover saja.');
         return buildVpnFailoverOnlyScript({ nas: nasItem, osVersion, gateway: radiusIp, endpoints, hostname });
     }
+    const snmpSection = buildSnmpSection({ snmp, osVersion });
     const pool = clientPool || {
         name: 'VIZBILLPOOL',
         network: '10.200.192.0/20',
@@ -415,6 +476,7 @@ export function buildRouterOsScript({
     L.push(`# Periksa versi router dengan /system resource print; pilih Otomatis untuk deteksi cerdas v6 & v7.`);
     L.push(`#############################################################`);
     L.push('{');
+    L.push(...snmpSection.preflight);
     L.push(...ontRemoteNatPreflight());
     L.push(`/system identity set name=${quote(name)};`);
     L.push(`/ip dns set allow-remote-requests=yes;`);
@@ -525,6 +587,7 @@ export function buildRouterOsScript({
         L.push(``);
     }
 
+    L.push(...snmpSection.commands);
     L.push(`#############################################################`);
     L.push(`# ${footerTitle}`);
     L.push(`#   Host API      : ${vpnOn ? nasItem.vpn_ip + ' (IP OpenVPN)' : (nasItem.nasname || '(IP router)')}`);
@@ -535,12 +598,12 @@ export function buildRouterOsScript({
     L.push(':put "VIZBILL: konfigurasi selesai. Jalankan Cek Koneksi di aplikasi.";');
     L.push('}');
     const script = L.join('\n');
-    return force ? buildForceRouterScript({ script, nas: nasItem, osVersion }) : script;
+    return force ? buildForceRouterScript({ script, nas: nasItem, osVersion, snmp }) : script;
 }
 
 // Force rebuild reserved integration entries only. Subscriber accounts and
 // profile/pool bindings are preserved; preflight errors stop the outer block.
-export function buildForceRouterScript({ script, nas, osVersion }) {
+export function buildForceRouterScript({ script, nas, osVersion, snmp = null }) {
     const profile = getRouterOsProfile(osVersion);
     const apiUser = String(nas.api_user || 'VIZBILLAPI');
     if (!script?.trim() || !nas.api_password || !nas.secret) {
@@ -595,6 +658,7 @@ export function buildForceRouterScript({ script, nas, osVersion }) {
         ':if (!($vizbillRosVersion ~ ' + quote(versionPattern) + ')) do={ :error "FORCE dibatalkan: kelompok RouterOS tidak sesuai. Belum ada konfigurasi yang dihapus." };',
         ':local vizbillApiIds [/user find name=' + quote(apiUser) + '];',
         ':if ([:len $vizbillApiIds] > 0) do={ :if ([/user get $vizbillApiIds group] != "VIZBILL-API") do={ :error "FORCE dibatalkan: akun API yang sama bukan milik grup VIZBILL-API. Belum ada konfigurasi yang dihapus." } };',
+        ...buildSnmpSection({ snmp, osVersion }).preflight,
         ...ontRemoteNatPreflight(),
         '### HAPUS HANYA ENTRI INTEGRASI DENGAN NAMA/KOMENTAR KHUSUS VIZBILL ###',
         '/system scheduler remove [find name="vizbillfailovervpn"];',

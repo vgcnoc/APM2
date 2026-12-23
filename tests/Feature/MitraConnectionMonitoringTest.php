@@ -351,6 +351,231 @@ class MitraConnectionMonitoringTest extends TestCase
         });
     }
 
+    protected function tearDown(): void
+    {
+        // Inertia settings may be read by a validation redirect; do not leak their static cache into other suites.
+        \App\Models\Setting::clearCache();
+        parent::tearDown();
+    }
+
+    private function configureSnmpRouter(): Router
+    {
+        config(['app.key' => 'base64:'.base64_encode(str_repeat('s', 32))]);
+        (require database_path('migrations/2026_12_23_130000_add_noc_snmp_settings_to_routers_table.php'))->up();
+        $router = Router::withoutGlobalScopes()->where('company_id', $this->mitraHealthy->id)->firstOrFail();
+        $router->update(['noc_protocol' => 'snmp', 'snmp_port' => 161, 'snmp_username' => 'vizbill-noc',
+            'snmp_auth_protocol' => 'SHA', 'snmp_auth_password' => ' auth secret ', 'snmp_priv_password' => ' privacy secret ', 'snmp_interface' => 'ether1-WAN']);
+        return $router->fresh();
+    }
+
+    private function snmpFixture(string $rx = '1000000', string $tx = '1000000'): array
+    {
+        return ['status' => 'online', 'uptime_ticks' => 1000000, 'cpu_load' => 24, 'memory_total_bytes' => 536870912, 'memory_used_bytes' => 268435456,
+            'interfaces' => [
+                ['name' => 'ether1-WAN', 'index' => 1, 'running' => true, 'disabled' => false, 'rx' => $rx, 'tx' => $tx, 'discontinuity' => '0'],
+                ['name' => 'bridge-LAN', 'index' => 2, 'running' => true, 'disabled' => false, 'rx' => $rx, 'tx' => $tx, 'discontinuity' => '0'],
+            ]];
+    }
+
+    public function test_snmp_script_secrets_are_only_returned_to_authorized_editor_without_caching(): void
+    {
+        $router = $this->configureSnmpRouter();
+        config(['noc_snmp.collector_addresses' => ['192.0.2.1', '10.9.0.1']]);
+        $response = $this->actingAs($this->mitraAdmin)
+            ->withoutMiddleware([\Spatie\Permission\Middleware\PermissionMiddleware::class, \App\Http\Middleware\EnsureCompanyModule::class])
+            ->getJson('/radius/nas/'.$router->nas_id.'/snmp-script')->assertOk()
+            ->assertJsonPath('snmp.username', 'vizbill-noc')
+            ->assertJsonPath('snmp.auth_password', ' auth secret ')
+            ->assertJsonPath('snmp.priv_password', ' privacy secret ')
+            ->assertJsonPath('snmp.auth_protocol', 'SHA')
+            ->assertJsonPath('snmp.collectors', ['192.0.2.1', '10.9.0.1']);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', $response->headers->get('Cache-Control'));
+        $this->assertArrayNotHasKey('snmp_auth_password', $router->toArray());
+        $router->update(['noc_protocol' => 'api']);
+        $this->getJson('/radius/nas/'.$router->nas_id.'/snmp-script')->assertOk()->assertExactJson(['snmp' => null]);
+    }
+
+    public function test_snmp_script_rejects_foreign_company_and_view_only_users(): void
+    {
+        $router = $this->configureSnmpRouter();
+        foreach (['routers_edit', 'radius_nas_edit'] as $permission) Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
+        $viewer = User::create(['company_id' => $this->mitraHealthy->id, 'name' => 'Read only NOC', 'email' => 'viewer@noc.test', 'role' => 'noc']);
+        $this->actingAs($viewer)
+            ->withoutMiddleware([\Spatie\Permission\Middleware\PermissionMiddleware::class, \App\Http\Middleware\EnsureCompanyModule::class])
+            ->getJson('/radius/nas/'.$router->nas_id.'/snmp-script')->assertForbidden();
+        $this->actingAs($this->mitraAdmin)->getJson('/radius/nas/'.Nas::where('company_id', $this->mitraOffline->id)->value('id').'/snmp-script')->assertForbidden();
+        $this->actingAs($this->holdingAdmin)->withSession(['active_company_id' => $this->mitraOffline->id])
+            ->getJson('/radius/nas/'.$router->nas_id.'/snmp-script')->assertForbidden();
+    }
+
+    public function test_snmp_script_collectors_are_specific_hosts_and_custom_ports_need_manual_configuration(): void
+    {
+        $router = $this->configureSnmpRouter();
+        $settings = app(\App\Services\SnmpRouterSettings::class);
+        config(['noc_snmp.collector_addresses' => [], 'radius.server_ip' => '192.0.2.1',
+            'radius.vpn.gateway' => '10.9.0.1', 'radius.vpn.endpoints' => ['192.0.2.1', 'backup.example', '192.0.2.2'],
+            'radius.vpn.backup.endpoint' => '192.0.2.3']);
+        $this->assertSame(['192.0.2.1', '10.9.0.1', '192.0.2.3', '192.0.2.2'], $settings->scriptConfig($router)['collectors']);
+        config(['noc_snmp.collector_addresses' => ['0.0.0.0/0', '127.0.0.1', '224.0.0.1', 'backup.example', '192.0.2.5/32']]);
+        $this->assertSame(['192.0.2.5'], $settings->scriptConfig($router)['collectors']);
+        $router->snmp_port = 1161;
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $settings->scriptConfig($router);
+    }
+
+    public function test_snmp_script_refuses_to_guess_a_collector_when_no_valid_hosts_are_configured(): void
+    {
+        $router = $this->configureSnmpRouter();
+        config(['noc_snmp.collector_addresses' => ['0.0.0.0/0', 'collector.example']]);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        app(\App\Services\SnmpRouterSettings::class)->scriptConfig($router);
+    }
+
+    public function test_snmp_password_control_characters_are_rejected_without_trimming_spaces(): void
+    {
+        $router = $this->configureSnmpRouter();
+        $settings = app(\App\Services\SnmpRouterSettings::class);
+        $values = $settings->validated(\Illuminate\Http\Request::create('/routers', 'POST', ['snmp_auth_password' => ' padded secret ']), $router);
+        $this->assertSame(' padded secret ', $values['snmp_auth_password']);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $settings->validated(\Illuminate\Http\Request::create('/routers', 'POST', ['snmp_auth_password' => "bad\npassword"]), $router);
+    }
+
+    public function test_snmp_noc_and_port_index_read_cache_without_api_or_snmp_network_calls(): void
+    {
+        $router = $this->configureSnmpRouter();
+        $service = app(\App\Services\SnmpMonitoringService::class);
+        $first = $service->store($router, $this->snmpFixture());
+        $this->assertFalse($first['traffic_available']);
+        $this->travel(10)->seconds();
+        $second = $service->store($router, $this->snmpFixture('11000000', '6000000'));
+        $this->assertTrue($second['traffic_available']);
+        $this->assertSame(8.0, $second['rx_mbps']); // Uplink only, NOT uplink + bridge = double counting.
+        RadAcct::create(['username' => 'radius-session', 'nasipaddress' => $router->nas->vpn_ip, 'acctstarttime' => now()->subMinutes(2), 'acctupdatetime' => now(), 'acctinputoctets' => 1, 'acctoutputoctets' => 1]);
+        $client = \Mockery::mock(RouterOsApiClient::class);
+        $client->shouldNotReceive('connect');
+        $this->app->instance(RouterOsApiClient::class, $client);
+        \Illuminate\Support\Facades\Process::preventStrayProcesses();
+        $response = $this->actingAs($this->holdingAdmin)->getJson('/mitra-monitoring/api?company_id='.$this->mitraHealthy->id.'&_refresh=1')->assertOk();
+        $mitra = collect($response->json('mitra'))->firstWhere('id', $this->mitraHealthy->id);
+        $this->assertEquals(8, $mitra['rx_mbps']);
+        $this->assertSame('snmp', $mitra['source_type']);
+        $this->assertSame(1, $mitra['sessions_online']);
+        $this->assertFalse($mitra['session_breakdown_available']);
+        $this->assertNull($mitra['routers'][0]['ppp_online']);
+        $this->assertSame('not_polled', $mitra['routers'][0]['api_status']);
+        $this->assertSame(24, $mitra['routers'][0]['cpu_load']);
+        $this->getJson('/mitra-monitoring/nas/'.$router->nas_id.'/interfaces')->assertOk()->assertJsonPath('source', 'snmp')->assertJsonCount(2, 'interfaces')->assertJsonPath('interfaces.0.rx_mbps', 8);
+        $this->travelBack();
+    }
+
+    public function test_missing_or_stale_snmp_cache_does_not_create_a_confirmed_router_outage(): void
+    {
+        $router = $this->configureSnmpRouter();
+        $response = $this->actingAs($this->holdingAdmin)->getJson('/mitra-monitoring/api?company_id='.$this->mitraHealthy->id.'&_refresh=1')->assertOk();
+        $mitra = collect($response->json('mitra'))->firstWhere('id', $this->mitraHealthy->id);
+        $this->assertSame('warning', $mitra['health']['status']);
+        $this->assertSame('unknown', $mitra['routers'][0]['status']);
+        $this->assertSame('not_polled', $mitra['routers'][0]['api_status']);
+        $this->assertNull($mitra['routers'][0]['cpu_load']);
+        $this->assertSame(0, DB::table('nas_downtime_logs')->where('nas_id', $router->nas_id)->count());
+        $monitor = app(\App\Services\SnmpMonitoringService::class);
+        $monitor->store($router, $this->snmpFixture());
+        $this->travel(45)->seconds();
+        $this->assertSame('unknown', $monitor->cached($router)['status']);
+        $this->travelBack();
+    }
+
+    public function test_snmp_credentials_are_encrypted_hidden_and_rotating_them_invalidates_cache(): void
+    {
+        $router = $this->configureSnmpRouter();
+        $this->assertNotSame(' auth secret ', DB::table('routers')->where('id', $router->id)->value('snmp_auth_password'));
+        $this->assertSame(' auth secret ', $router->snmp_auth_password);
+        $this->assertArrayNotHasKey('snmp_auth_password', $router->toArray());
+        $this->assertArrayNotHasKey('snmp_priv_password', $router->toArray());
+        $this->assertTrue($router->snmp_credentials_configured);
+        $monitor = app(\App\Services\SnmpMonitoringService::class);
+        $key = $monitor->cacheKey($router);
+        $monitor->store($router, $this->snmpFixture());
+        $router->update(['snmp_auth_password' => 'new auth secret']);
+        $router = $router->fresh();
+        $this->assertNotSame($key, $monitor->cacheKey($router));
+        $this->assertSame('unknown', $monitor->cached($router)['status']);
+    }
+
+    public function test_snmp_settings_preserve_blank_passwords_and_validate_required_fields(): void
+    {
+        $router = $this->configureSnmpRouter();
+        $settings = app(\App\Services\SnmpRouterSettings::class);
+        $values = $settings->validated(\Illuminate\Http\Request::create('/routers', 'POST', ['noc_protocol' => 'snmp', 'snmp_auth_password' => null, 'snmp_priv_password' => null]), $router);
+        $this->assertArrayNotHasKey('snmp_auth_password', $values);
+        $this->assertArrayNotHasKey('snmp_priv_password', $values);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $settings->validated(\Illuminate\Http\Request::create('/routers', 'POST', ['noc_protocol' => 'snmp', 'snmp_interface' => '']), $router);
+    }
+
+    public function test_snmp_validation_never_flashes_passwords_to_session(): void
+    {
+        $router = $this->configureSnmpRouter();
+        $this->actingAs($this->holdingAdmin)->withSession(['active_company_id' => $this->mitraHealthy->id])
+            ->withoutMiddleware([\Spatie\Permission\Middleware\PermissionMiddleware::class, \App\Http\Middleware\EnsureCompanyModule::class])
+            ->from('/routers')->post('/routers/'.$router->id.'/update', [
+                'name' => 'Router fixture', 'noc_protocol' => 'snmp', 'snmp_interface' => '',
+                'snmp_auth_password' => ' never flash auth ', 'snmp_priv_password' => ' never flash priv ',
+            ])->assertRedirect('/routers')->assertSessionHasErrors('snmp_interface')
+            ->assertSessionMissing('_old_input.snmp_auth_password')->assertSessionMissing('_old_input.snmp_priv_password');
+    }
+
+    public function test_background_snmp_collector_passes_secrets_only_on_stdin_and_reuses_fresh_cache(): void
+    {
+        $router = $this->configureSnmpRouter();
+        $raw = $this->snmpFixture();
+        \Illuminate\Support\Facades\Process::fake(function ($process) use ($raw) {
+            $command = is_array($process->command) ? implode(' ', $process->command) : $process->command;
+            $this->assertStringContainsString('snmp_probe_worker.php', $command);
+            $this->assertStringNotContainsString('auth secret', $command);
+            $input = json_decode($process->input, true);
+            $this->assertSame(' auth secret ', $input['auth_password']);
+            $this->assertSame('10.200.2.1', $input['host']);
+            $this->assertSame('SHA', $input['auth_protocol']);
+            return \Illuminate\Support\Facades\Process::result(json_encode($raw));
+        });
+        $monitor = app(\App\Services\SnmpMonitoringService::class);
+        $this->assertSame(1, $monitor->collect([$router]));
+        $this->assertSame('online', $monitor->cached($router)['status']);
+        $this->assertSame(0, $monitor->collect([$router]));
+        \Illuminate\Support\Facades\Process::assertRanTimes(fn () => true, 1);
+        $this->assertStringNotContainsString('auth secret', json_encode(Cache::get($monitor->cacheKey($router))));
+        $this->assertStringNotContainsString('privacy secret', json_encode(Cache::get($monitor->cacheKey($router))));
+    }
+
+    public function test_worker_failure_is_sanitized_and_does_not_return_old_cpu_or_traffic(): void
+    {
+        $router = $this->configureSnmpRouter();
+        \Illuminate\Support\Facades\Process::fake(['*' => \Illuminate\Support\Facades\Process::result('malformed output with secret', exitCode: 1)]);
+        $monitor = app(\App\Services\SnmpMonitoringService::class);
+        $monitor->collect([$router]);
+        $data = $monitor->cached($router);
+        $this->assertSame('unknown', $data['status']);
+        $this->assertFalse($data['traffic_available']);
+        $this->assertArrayNotHasKey('cpu_load', $data);
+        $this->assertStringNotContainsString('malformed output', json_encode($data));
+    }
+
+    public function test_snmp_command_does_not_poll_suspended_partners(): void
+    {
+        $router = $this->configureSnmpRouter();
+        \Illuminate\Support\Facades\Process::fake(['*' => \Illuminate\Support\Facades\Process::result(json_encode($this->snmpFixture()))]);
+        $this->artisan('noc:poll-snmp')->assertSuccessful();
+        \Illuminate\Support\Facades\Process::assertRanTimes(fn () => true, 1);
+        $this->mitraHealthy->update(['status' => 'suspended']);
+        $this->travel(10)->seconds();
+        $this->artisan('noc:poll-snmp')->assertSuccessful();
+        \Illuminate\Support\Facades\Process::assertRanTimes(fn () => true, 1);
+        $this->travelBack();
+    }
+
     public function test_mitra_user_is_blocked_from_monitor_koneksi_mitra(): void
     {
         $this->actingAs($this->mitraAdmin)
