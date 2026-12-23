@@ -1713,8 +1713,13 @@ const refreshOptions = [
 ];
 
 const setPollInterval = (sec) => {
+    const prev = pollInterval.value;
     pollInterval.value = sec;
     countdown.value = sec;
+    try { localStorage.setItem('noc_realtime_poll_sec', String(sec)); } catch (e) {}
+    if (sec > 0 && (prev === 0 || sec < prev)) {
+        fetchRealtimeData({ force: false });
+    }
 };
 
 // Computed Helpers
@@ -1917,6 +1922,8 @@ const fetchRealtimeData = async ({ force = false } = {}) => {
         };
         if (force) {
             params.force = 1;
+        } else if (pollInterval.value > 0) {
+            params.poll_sec = pollInterval.value;
         }
         const res = await axios.get('/dashboard/realtime-api', {
             params,
@@ -2488,12 +2495,19 @@ onMounted(() => {
         startAlarmLoop();
     }
 
+    try {
+        const savedPoll = localStorage.getItem('noc_realtime_poll_sec');
+        if (savedPoll !== null && [0, 5, 15, 30, 60].includes(Number(savedPoll))) {
+            pollInterval.value = Number(savedPoll);
+            countdown.value = Number(savedPoll);
+        }
+    } catch (e) {}
+
     timerInterval = setInterval(() => {
-        if (pollInterval.value <= 0 || document.hidden) return;
+        if (pollInterval.value <= 0 || isRefreshing.value || document.hidden) return;
         if (countdown.value > 1) {
             countdown.value--;
         } else {
-            countdown.value = pollInterval.value;
             fetchRealtimeData({ force: false });
         }
     }, 1000);

@@ -19,7 +19,7 @@ class RouterTrafficService
     protected array $preloadedPorts = [];
 
     /** Null allowed IDs means unrestricted within active company; an empty list deliberately means no NAS. */
-    public function getRealTraffic($nasId = null, ?array $allowedNasIds = null, bool $forceRefresh = false): array
+    public function getRealTraffic($nasId = null, ?array $allowedNasIds = null, bool $forceRefresh = false, ?int $maxFreshSeconds = null): array
     {
         $query = Nas::forCurrentCompany()->orderBy('id');
         if ($allowedNasIds !== null) $query->whereIn('id', $allowedNasIds ?: [0]);
@@ -53,7 +53,7 @@ class RouterTrafficService
         $this->preloadedPorts = $nases->isNotEmpty()
             ? Router::whereIn('nas_id', $nases->pluck('id'))->pluck('api_port', 'nas_id')->all()
             : [];
-        $apisByNas = $this->probeAllNases($nases, $this->preloadedPorts, $forceRefresh);
+        $apisByNas = $this->probeAllNases($nases, $this->preloadedPorts, $forceRefresh, $maxFreshSeconds);
 
         $now = now()->timezone('Asia/Jakarta');
         $scope = hash('sha256', json_encode([$nasId, $allowedNasIds, $nases->pluck('id')->all()]));
@@ -91,13 +91,14 @@ class RouterTrafficService
         }
         $history = Cache::get($historyKey, []);
         $last = end($history);
+        $liveGapSec = $maxFreshSeconds !== null ? max(4, min(10, $maxFreshSeconds - 1)) : 10;
         // No synthetic zero points: only append a sample that was actually measured.
-        if ($available && (!$last || $now->timestamp - $last['timestamp'] >= 10)) {
+        if ($available && (!$last || $now->timestamp - $last['timestamp'] >= $liveGapSec)) {
             $history[] = ['time' => $now->format('H:i:s'), 'timestamp' => $now->timestamp, 'rx' => round($rx, 2), 'tx' => round($tx, 2), 'partial' => !$complete];
             $history = array_slice($history, -45);
             Cache::put($historyKey, $history, $now->copy()->endOfDay());
         }
-        $scopeMrtg = $this->recordMrtgBuckets("rt:{$scope}", $available, $rx, $tx, !$complete, $now);
+        $scopeMrtg = $this->recordMrtgBuckets("rt:{$scope}", $available, $rx, $tx, !$complete, $now, 4);
         return [
             'download_mbps' => $available ? round($rx, 2) : null, 'upload_mbps' => $available ? round($tx, 2) : null, 'total_mbps' => $total,
             'peak_mbps_today' => $peak, 'download_gb_today' => $observed ? round($download / 1073741824, 3) : null,
@@ -114,7 +115,7 @@ class RouterTrafficService
      * Snapshot real-time koneksi, trafik bandwidth, kesehatan router NAS, dan sesi aktif
      * seluruh perusahaan Mitra non-holding untuk Command Center NOC Holding Pusat.
      */
-    public function getMitraConnectionsSnapshot(bool $forceRefresh = false, ?int $filterCompanyId = null, bool $includeHolding = true): array
+    public function getMitraConnectionsSnapshot(bool $forceRefresh = false, ?int $filterCompanyId = null, bool $includeHolding = true, ?int $maxFreshSeconds = null): array
     {
         $now = now()->timezone('Asia/Jakarta');
         $today = $now->toDateString();
@@ -186,8 +187,9 @@ class RouterTrafficService
             ? $allNases->where('company_id', $filterCompanyId)->values()
             : $allNases;
         $apisByNas = $probeNases->isNotEmpty()
-            ? $this->probeAllNases($probeNases, $portsByNas, $forceRefresh)
+            ? $this->probeAllNases($probeNases, $portsByNas, $forceRefresh, $maxFreshSeconds)
             : [];
+        $liveMinGapSec = 4;
 
         // Batched RADIUS active sessions across all Mitra NAS IPs
         $allAccountingIps = $allNases->flatMap(fn (Nas $n) => $n->accountingAddresses())->unique()->values()->all();
@@ -390,7 +392,8 @@ class RouterTrafficService
                     (float) ($nasRx ?? 0.0),
                     (float) ($nasTx ?? 0.0),
                     false,
-                    $now
+                    $now,
+                    $liveMinGapSec
                 );
 
                 $usage = $this->observedDailyUsage($nas);
@@ -452,7 +455,7 @@ class RouterTrafficService
                 Cache::put($cPeakKey, $cPeak, $now->copy()->endOfDay());
             }
 
-            $cMrtg = $this->recordMrtgBuckets("mitra:{$cid}", $cAvailable, $cRx, $cTx, !$cComplete, $now);
+            $cMrtg = $this->recordMrtgBuckets("mitra:{$cid}", $cAvailable, $cRx, $cTx, !$cComplete, $now, $liveMinGapSec);
             $cHistory = $cMrtg['live']['series'];
 
             $cCustTotal = (int) ($customerAgg[$cid]['total'] ?? 0);
@@ -593,7 +596,8 @@ class RouterTrafficService
             $globalRx,
             $globalTx,
             $globalNasOffline > 0,
-            $now
+            $now,
+            $liveMinGapSec
         );
         $globalHistory = $globalMrtg['live']['series'];
 
@@ -664,14 +668,14 @@ class RouterTrafficService
      * Simpan & agregasi RRD multi-timeframe bergaya MRTG (Live, 24 Jam 5m, 7 Hari 1j, 30 Hari 1h)
      * plus statistik Current / Average / Max / Min / 95th Percentile per target.
      */
-    public function recordMrtgBuckets(string $scopeKey, bool $available, float $rx, float $tx, bool $partial, Carbon $now): array
+    public function recordMrtgBuckets(string $scopeKey, bool $available, float $rx, float $tx, bool $partial, Carbon $now, int $liveMinGapSec = 4): array
     {
         $rxVal = round($rx, 2);
         $txVal = round($tx, 2);
 
-        // 1. Live window (30 samples, >= 4s step)
+        // 1. Live window (30 samples, adaptive gap per poll interval / force refresh)
         $liveKey = "traffic:v4:mrtg:{$scopeKey}:live:{$now->toDateString()}";
-        $liveSeries = $this->appendTrafficSample($liveKey, $available, $rxVal, $txVal, $partial, $now, 30, 4);
+        $liveSeries = $this->appendTrafficSample($liveKey, $available, $rxVal, $txVal, $partial, $now, 30, $liveMinGapSec);
 
         // 2. 24h (5-minute RRD buckets, max 288 points)
         $slot5m = sprintf('%02d:%02d', $now->hour, intdiv($now->minute, 5) * 5);
@@ -1114,7 +1118,7 @@ class RouterTrafficService
      * @param array<int, int> $portsByNas
      * @return array<int, array<string, mixed>>
      */
-    protected function probeAllNases(iterable $nases, array $portsByNas, bool $forceRefresh = false): array
+    protected function probeAllNases(iterable $nases, array $portsByNas, bool $forceRefresh = false, ?int $maxFreshSeconds = null): array
     {
         $results = [];
         $syncRefresh = [];
@@ -1126,11 +1130,12 @@ class RouterTrafficService
 
         if (!$isRealClient) {
             foreach ($nases as $nas) {
-                $results[$nas->id] = $this->probeRouter($nas);
+                $results[$nas->id] = $this->probeRouter($nas, $forceRefresh);
             }
             return $results;
         }
 
+        $nowTs = now()->timestamp;
         foreach ($nases as $nas) {
             $port = (int) ($portsByNas[$nas->id] ?? 8728);
             $key = hash('sha256', implode('|', [$nas->id, $nas->apiHost(), $port, $nas->api_user, $nas->api_password]));
@@ -1152,7 +1157,12 @@ class RouterTrafficService
 
             $fresh = Cache::get($cacheKey);
             if (is_array($fresh)) {
-                $results[$nas->id] = $fresh;
+                $age = $nowTs - (int) ($fresh['cached_at'] ?? 0);
+                if ($maxFreshSeconds !== null && $age >= $maxFreshSeconds) {
+                    $syncRefresh[] = $nas;
+                } else {
+                    $results[$nas->id] = $fresh;
+                }
                 continue;
             }
 
@@ -1174,7 +1184,7 @@ class RouterTrafficService
                 }
             } else {
                 foreach ($syncRefresh as $nas) {
-                    $results[$nas->id] = $this->probeRouter($nas);
+                    $results[$nas->id] = $this->probeRouter($nas, $maxFreshSeconds !== null);
                 }
             }
         }
@@ -1249,6 +1259,7 @@ class RouterTrafficService
                 $capacityService->markOffline($nas, (string) ($raw['error'] ?? 'Offline'));
             }
 
+            $result['cached_at'] = now()->timestamp;
             Cache::put($meta['cacheKey'], $result, 45);
             Cache::put($meta['cacheKey'] . ':stale', $result, 300);
             $mapped[$nas->id] = $result;
@@ -1257,19 +1268,23 @@ class RouterTrafficService
         return $mapped;
     }
 
-    protected function probeRouter(Nas $nas): array
+    protected function probeRouter(Nas $nas, bool $forceFresh = false): array
     {
         $port = (int) ($this->preloadedPorts[$nas->id] ?? (Router::where('nas_id', $nas->id)->value('api_port') ?: 8728));
         $key = hash('sha256', implode('|', [$nas->id, $nas->apiHost(), $port, $nas->api_user, $nas->api_password]));
         $cacheKey = 'traffic:v3:api:' . $key;
         $backoffKey = 'traffic:v3:offline:' . $nas->id;
 
+        if ($forceFresh) {
+            Cache::forget($cacheKey);
+        }
+
         if (Cache::has($backoffKey)) {
             return ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
         }
 
         return app(RouterProbeCache::class)->remember($cacheKey, 45, function () use ($nas, $port, $backoffKey) {
-            $result = ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => []];
+            $result = ['status' => 'offline', 'traffic_available' => false, 'ppp_active' => [], 'hotspot_active' => [], 'cached_at' => now()->timestamp];
             if (!$nas->apiHost() || !$nas->api_user || !$nas->api_password) return $result;
             $client = app(RouterOsApiClient::class);
             $wanIfKey = 'traffic:v3:wan_if:' . $nas->id;
@@ -1335,6 +1350,7 @@ class RouterTrafficService
                 app(RouterCapacityService::class)->markOffline($nas, $e->getMessage());
             }
             finally { $client->close(); }
+            $result['cached_at'] = now()->timestamp;
             return $result;
         });
     }

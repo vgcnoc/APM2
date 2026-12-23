@@ -746,8 +746,13 @@
                         </div>
                     </div>
 
-                    <!-- Per-Company Downtime Counter Strip (1H / 3H / 7H / 30H) -->
-                    <div class="grid grid-cols-4 gap-1 mb-3 px-2 py-1.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 text-center">
+                    <!-- Per-Company Downtime Counter Strip (1H / 3H / 7H / 30H - Klik untuk filter riwayat) -->
+                    <button
+                        type="button"
+                        @click="focusDowntimeCompany(m.id)"
+                        class="w-full grid grid-cols-4 gap-1 mb-3 px-2 py-1.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-800 text-center transition cursor-pointer"
+                        title="Klik untuk melihat riwayat & bulan downtime perusahaan ini"
+                    >
                         <div v-for="dw in downtimeWindowDefs" :key="`${m.id}-dw-${dw.key}`">
                             <p class="text-[9px] font-bold text-slate-400 uppercase">Down {{ dw.short }}</p>
                             <p
@@ -757,7 +762,7 @@
                                 {{ m.downtime?.windows?.[dw.key]?.count || 0 }}x
                             </p>
                         </div>
-                    </div>
+                    </button>
 
                     <!-- Router Quick Status List -->
                     <div class="space-y-1.5 mb-3">
@@ -822,7 +827,7 @@
         </div>
 
         <!-- ═══ 6B. PANEL RIWAYAT & REKAP DOWNTIME PERSISTEN (1H · 3H · 7H · 30H · PER BULAN) ═══ -->
-        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs mt-6 p-5">
+        <div id="downtime-history-panel" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs mt-6 p-5">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
                 <div>
                     <div class="flex items-center gap-2 flex-wrap">
@@ -1518,32 +1523,44 @@ const toggleIncludeHolding = () => {
     fetchSnapshot(false);
 };
 
-// Polling & Fetch
+// Polling & Fetch (guarded by controller identity so aborted polls never clear active Probe Sekarang state)
 const fetchSnapshot = async (forceRefresh = false, onlyCompanyId = null) => {
     if (abortController) abortController.abort();
-    abortController = new AbortController();
+    const controller = new AbortController();
+    abortController = controller;
     isRefreshing.value = true;
 
     try {
         const params = {
             include_holding: includeHolding.value ? 1 : 0,
         };
-        if (forceRefresh) params._refresh = 1;
+        if (forceRefresh) {
+            params._refresh = 1;
+        } else if (pollInterval.value > 0) {
+            params.poll_sec = pollInterval.value;
+        }
         if (onlyCompanyId) params.company_id = onlyCompanyId;
 
-        const { data } = await axios.get('/mitra-monitoring/api', { params, signal: abortController.signal });
+        const { data } = await axios.get('/mitra-monitoring/api', { params, signal: controller.signal });
+        if (abortController !== controller) return;
         if (data && data.summary) {
             snapshot.value = data;
             lastUpdated.value = data.last_updated || new Date().toLocaleTimeString('id-ID');
             evaluateOutageAlarms(data, false);
+            if (customDowntimeReport.value !== null) {
+                fetchDowntimeReport();
+            }
         }
     } catch (err) {
-        if (err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') {
+        if (!axios.isCancel(err) && err?.name !== 'CanceledError' && err?.code !== 'ERR_CANCELED') {
             console.error('Gagal memperbarui Monitor Koneksi Mitra:', err);
         }
     } finally {
-        isRefreshing.value = false;
-        countdown.value = pollInterval.value;
+        if (abortController === controller) {
+            abortController = null;
+            isRefreshing.value = false;
+            countdown.value = pollInterval.value;
+        }
     }
 };
 
@@ -1774,8 +1791,20 @@ const evaluateOutageAlarms = (data, isInitialMount = false) => {
 
 const probeSingleMitra = (companyId) => fetchSnapshot(true, companyId);
 const setPollInterval = (sec) => {
+    const prev = pollInterval.value;
     pollInterval.value = sec;
     countdown.value = sec;
+    try { localStorage.setItem('noc_mitra_poll_sec', String(sec)); } catch (e) {}
+    if (sec > 0 && (prev === 0 || sec < prev)) {
+        fetchSnapshot(false);
+    }
+};
+const focusDowntimeCompany = (companyId) => {
+    downtimeFilterCompanyId.value = String(companyId);
+    fetchDowntimeReport();
+    if (typeof document !== 'undefined') {
+        document.getElementById('downtime-history-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
 };
 const switchToMitraWorkspace = (companyId) => router.post(`/settings/companies/switch/${companyId}`);
 
@@ -1842,6 +1871,11 @@ onMounted(() => {
         if (sDesk === '1' && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
             isDesktopNotifEnabled.value = true;
         }
+        const sPoll = localStorage.getItem('noc_mitra_poll_sec');
+        if (sPoll !== null && [0, 5, 15, 30, 60].includes(Number(sPoll))) {
+            pollInterval.value = Number(sPoll);
+            countdown.value = Number(sPoll);
+        }
     } catch (e) {}
 
     unlockAudioHandler = () => {
@@ -1860,9 +1894,10 @@ onMounted(() => {
     evaluateOutageAlarms(snapshot.value, true);
 
     pollTimer = setInterval(() => {
-        if (pollInterval.value <= 0 || isRefreshing.value) return;
-        countdown.value -= 1;
-        if (countdown.value <= 0) {
+        if (pollInterval.value <= 0 || isRefreshing.value || (typeof document !== 'undefined' && document.hidden)) return;
+        if (countdown.value > 1) {
+            countdown.value -= 1;
+        } else {
             fetchSnapshot(false);
         }
     }, 1000);

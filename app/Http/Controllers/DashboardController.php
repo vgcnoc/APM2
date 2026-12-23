@@ -1413,6 +1413,7 @@ class DashboardController extends Controller
         $selectedStatus = $request->input('status', 'all');
         $searchQuery = (string) $request->input('search', '');
         $forceRefresh = $request->boolean('force');
+        $pollSec = $request->filled('poll_sec') ? max(4, min(45, (int) $request->input('poll_sec'))) : null;
         $feedPage = max(1, (int) $request->input('feed_page', 1));
         $feedPerPage = min(100, max(10, (int) $request->input('feed_per_page', 10)));
         $tableStatus = (string) $request->input('table_status', 'all');
@@ -1428,7 +1429,8 @@ class DashboardController extends Controller
             $forceRefresh,
             $feedPage,
             $feedPerPage,
-            $tableStatus
+            $tableStatus,
+            $pollSec
         );
 
         return response()->json($request->boolean('summary') ? self::realtimeWidgetSummary($stats) : $stats);
@@ -2202,7 +2204,8 @@ class DashboardController extends Controller
         bool $forceRefresh = false,
         int $feedPage = 1,
         int $feedPerPage = 10,
-        string $tableStatus = 'all'
+        string $tableStatus = 'all',
+        ?int $maxFreshSeconds = null
     ): array {
         $user = $user ?? auth()->user();
         Carbon::setLocale('id');
@@ -2231,10 +2234,20 @@ class DashboardController extends Controller
             $period,
         ]));
 
+        $ttlBase = $maxFreshSeconds !== null ? $maxFreshSeconds : 45;
+        $bypassForPoll = false;
+        if (!$forceRefresh && $maxFreshSeconds !== null) {
+            $freshOrStale = \Illuminate\Support\Facades\Cache::get($baseCacheKey)
+                ?? \Illuminate\Support\Facades\Cache::get($baseCacheKey . ':stale');
+            if (!is_array($freshOrStale) || (time() - (int) ($freshOrStale['cached_at'] ?? 0)) >= $maxFreshSeconds) {
+                $bypassForPoll = true;
+            }
+        }
+
         $base = app(\App\Services\RouterProbeCache::class)->rememberStaleWhileRevalidate(
             $baseCacheKey,
-            45,
-            function () use ($areaId, $nasId, $period, $canViewAllAreas, $userAccessibleAreaIds, $forceRefresh, $companyKey) {
+            $ttlBase,
+            function () use ($areaId, $nasId, $period, $canViewAllAreas, $userAccessibleAreaIds, $forceRefresh, $companyKey, $maxFreshSeconds) {
             Carbon::setLocale('id');
 
             $isSpecificNasFilter = is_numeric($nasId);
@@ -2272,7 +2285,7 @@ class DashboardController extends Controller
             $trafficService = app(RouterTrafficService::class);
             $capacityService = app(RouterCapacityService::class);
             $allowedNasIds = $capacityService->nasIdsForScope($areaId, $canViewAllAreas, $userAccessibleAreaIds);
-            $realTraffic = $trafficService->getRealTraffic($nasId, $allowedNasIds, $forceRefresh);
+            $realTraffic = $trafficService->getRealTraffic($nasId, $allowedNasIds, $forceRefresh, $maxFreshSeconds);
 
             // ── 1. Ambil Sesi RADIUS Online & Disconnect Terakhir (Flat toBase, nol hidrasi Eloquent) ──
             $onlineLookup = [];
@@ -3404,8 +3417,9 @@ class DashboardController extends Controller
                 ],
                 'last_updated'          => now()->timezone('Asia/Jakarta')->format('H:i:s'),
                 'last_updated_full'     => now()->timezone('Asia/Jakarta')->translatedFormat('d M Y, H:i:s') . ' WIB',
+                'cached_at'             => time(),
             ];
-        }, 300, $forceRefresh);
+        }, 300, $forceRefresh || $bypassForPoll);
 
         // ── 9. Filter & Paginasi Feed di Server (Hanya kirim 10-100 baris aktif, bukan 1.579 baris!) ──
         $events = $base['all_events_raw'];

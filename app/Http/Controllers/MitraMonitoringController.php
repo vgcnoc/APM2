@@ -45,11 +45,13 @@ class MitraMonitoringController extends Controller
     {
         $this->authorizeHoldingAccess($request->user(), 'menu_mitra_monitoring');
         $includeHolding = $request->has('include_holding') ? $request->boolean('include_holding') : true;
+        $pollSec = $request->filled('poll_sec') ? max(4, min(45, (int) $request->input('poll_sec'))) : null;
 
         $snapshot = $this->trafficService->getMitraConnectionsSnapshot(
             $request->boolean('_refresh'),
             $request->filled('company_id') ? (int) $request->input('company_id') : null,
-            $includeHolding
+            $includeHolding,
+            $pollSec
         );
 
         return response()->json($snapshot);
