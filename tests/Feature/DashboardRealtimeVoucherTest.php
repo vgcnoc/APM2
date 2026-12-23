@@ -366,4 +366,120 @@ class DashboardRealtimeVoucherTest extends TestCase
         $this->assertCount(3, $data['voucher_sales']['recent_vouchers']);
         $this->assertSame('Konter Saprudin', $data['topup']['recent_topups'][0]['reseller_name']);
     }
+
+    public function test_external_mikrotik_hotspot_sessions_are_counted_and_delete_preserves_traffic_history(): void
+    {
+        $pusatId = DB::table('companies')->insertGetId(['name' => 'VIRUZS Pusat', 'created_at' => now(), 'updated_at' => now()]);
+        $daniaId = DB::table('companies')->insertGetId(['name' => 'Dania net', 'created_at' => now(), 'updated_at' => now()]);
+
+        $daniaAdmin = User::create([
+            'company_id' => $daniaId,
+            'name' => 'Admin Dania',
+            'email' => 'dania@test.local',
+            'password' => bcrypt('secret'),
+            'role' => 'admin',
+            'is_active' => true,
+        ]);
+
+        $pkgId = DB::table('internet_packages')->insertGetId([
+            'company_id' => $daniaId,
+            'name' => 'Home 10M',
+            'access_mode' => 'pppoe',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $custId = DB::table('customers')->insertGetId([
+            'company_id' => $daniaId,
+            'package_id' => $pkgId,
+            'customer_code' => 'susan',
+            'name' => 'susan',
+            'status' => 'active',
+            'service_status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('onts')->insert([
+            'company_id' => $daniaId,
+            'customer_id' => $custId,
+            'pppoe_user' => 'susan',
+            'access_mode' => 'pppoe',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $profile = VoucherProfile::create([
+            'company_id' => $daniaId,
+            'name' => 'Paket Dania',
+            'price' => 3000,
+            'duration' => '6h',
+        ]);
+
+        Voucher::create([
+            'company_id' => $daniaId,
+            'voucher_profile_id' => $profile->id,
+            'code' => 'STK99',
+            'username' => 'STK99',
+            'status' => 'available',
+        ]);
+
+        $expiredVoucher = Voucher::create([
+            'company_id' => $daniaId,
+            'voucher_profile_id' => $profile->id,
+            'code' => 'EXP99',
+            'username' => 'EXP99',
+            'status' => 'expired',
+            'used_at' => now()->subDay(),
+        ]);
+
+        // Mock MikroTik active hotspot response containing customer 'susan', expired 'EXP99', and 2 non-DB RouterOS hotspot users
+        $this->mock(\App\Services\RouterTrafficService::class, function ($mock) {
+            $mock->shouldReceive('getRealTraffic')->andReturn([
+                'download_mbps' => 265.0,
+                'upload_mbps' => 18.0,
+                'total_mbps' => 283.0,
+                'peak_mbps_today' => 283.0,
+                'download_gb_today' => 22.0,
+                'upload_gb_today' => 2.1,
+                'total_gb_today' => 24.1,
+                'daily_usage_status' => 'recorded',
+                'history' => [
+                    ['time' => '09:50:00', 'timestamp' => time() - 60, 'rx' => 250.0, 'tx' => 15.0],
+                    ['time' => '09:51:00', 'timestamp' => time(), 'rx' => 265.0, 'tx' => 18.0],
+                ],
+                'source_type' => 'routeros',
+                'source_label' => 'Terukur melalui API MikroTik',
+                'data_available' => true,
+                'coverage' => 'complete',
+                'measured_nas_ids' => [20],
+                'online_nas_ids' => [20],
+                'selected_nas_count' => 1,
+                'router_online' => true,
+                'active_ppp_users' => [],
+                'active_hotspot_users' => ['susan', 'EXP99', 'csy45', 'cpr98'],
+            ]);
+        });
+
+        app()->instance('forced_company_id', $daniaId);
+        $this->actingAs($daniaAdmin);
+
+        $data = app(DashboardController::class)->getRealtimeData($daniaAdmin, 'all', 'all', 'today', 'all', 'all', '', true);
+
+        // 'susan' counted as customer (1), 'EXP99' ignored as expired, 'csy45' & 'cpr98' counted as live MikroTik hotspot (2)
+        $this->assertSame(1, $data['online_pppoe']);
+        $this->assertSame(2, $data['online_voucher']);
+        $this->assertSame(1, $data['available_voucher']);
+        $this->assertSame(3, $data['real_online']);
+
+        // Traffic history cache must survive deleting an expired voucher
+        $historyKey = 'traffic:v3:history:' . now()->timezone('Asia/Jakarta')->toDateString() . ':dania_scope';
+        Cache::put($historyKey, [['time' => '09:51:00', 'rx' => 265.0, 'tx' => 18.0]], 3600);
+
+        $resp = app(DashboardController::class)->deleteSingleVoucher($expiredVoucher);
+        $this->assertSame(200, $resp->getStatusCode());
+        $this->assertIsArray(Cache::get($historyKey));
+        $this->assertGreaterThan(1, (int) Cache::get("realtime_dash_ver_{$daniaId}"));
+
+        app()->forgetInstance('forced_company_id');
+    }
 }

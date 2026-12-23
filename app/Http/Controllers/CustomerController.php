@@ -987,22 +987,28 @@ class CustomerController extends Controller
      * Ambil seluruh sesi online aktif (Dual Source: RADIUS RadAcct + Live MikroTik RouterOS API)
      * Menggunakan cache cerdas agar beban router dan database tetap ringan & instan.
      */
-    public function warmLiveConnectionSessionsCache(): array
+    public function warmLiveConnectionSessionsCache(?string $companyScopeOverride = null): array
     {
-        return $this->getLiveConnectionSessions(true);
+        return $this->getLiveConnectionSessions(true, $companyScopeOverride);
     }
 
-    private function getLiveConnectionSessions(bool $forceRefresh = false): array
+    private function getLiveConnectionSessions(bool $forceRefresh = false, ?string $companyScopeOverride = null): array
     {
-        $switchId = session('active_company_id');
-        if ($switchId && $switchId !== 'all') {
-            $companyScope = (string) ((int) $switchId);
-        } elseif ($switchId === 'all' && auth()->check() && method_exists(auth()->user(), 'isSuperAdmin') && auth()->user()->isSuperAdmin()) {
-            $companyScope = 'all';
-        } elseif (auth()->check() && auth()->user()->company_id) {
-            $companyScope = (string) ((int) auth()->user()->company_id);
+        if ($companyScopeOverride !== null && $companyScopeOverride !== '') {
+            $companyScope = $companyScopeOverride;
+        } elseif (app()->has('forced_company_id') && (int) app('forced_company_id') > 0) {
+            $companyScope = (string) ((int) app('forced_company_id'));
         } else {
-            $companyScope = '1';
+            $switchId = session('active_company_id');
+            if ($switchId && $switchId !== 'all') {
+                $companyScope = (string) ((int) $switchId);
+            } elseif ($switchId === 'all' && auth()->check() && method_exists(auth()->user(), 'isSuperAdmin') && auth()->user()->isSuperAdmin()) {
+                $companyScope = 'all';
+            } elseif (auth()->check() && auth()->user()->company_id) {
+                $companyScope = (string) ((int) auth()->user()->company_id);
+            } else {
+                $companyScope = '1';
+            }
         }
 
         return app(\App\Services\RouterProbeCache::class)->rememberStaleWhileRevalidate("live_connection_sessions_v4_c{$companyScope}", 30, function () use ($companyScope) {

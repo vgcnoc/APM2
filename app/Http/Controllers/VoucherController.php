@@ -403,7 +403,9 @@ class VoucherController extends Controller
      */
     public static function checkAndExpireVouchers(bool $force = true): int
     {
-        $lockCompany = session('active_company_id');
+        $lockCompany = (app()->has('forced_company_id') && (int) app('forced_company_id') > 0)
+            ? (int) app('forced_company_id')
+            : session('active_company_id');
         if (!$lockCompany || $lockCompany === 'all') {
             $lockCompany = auth()->user()?->company_id ?: 'global';
         }

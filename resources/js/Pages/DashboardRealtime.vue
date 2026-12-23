@@ -781,7 +781,7 @@
                             class="px-2.5 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-[11px]"
                         >
                             <div class="min-w-0 pr-2">
-                                <p class="font-bold text-slate-800 dark:text-slate-200 truncate font-mono">{{ item.code }}</p>
+                                <p class="font-bold text-slate-800 dark:text-slate-200 truncate font-mono">{{ item.code || item.customer_code || item.username || item.name }}</p>
                                 <p class="text-[10px] text-violet-600 dark:text-violet-400 font-medium truncate">{{ item.package_name }}</p>
                             </div>
                             <span class="text-[10px] font-mono text-slate-400 shrink-0">{{ item.time_ago }}</span>

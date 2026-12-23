@@ -195,11 +195,12 @@ class DashboardController extends Controller
             return $query;
         };
 
-        $companyId = session('active_company_id') ?: ($user?->company_id ?: 'default');
+        $companyId = $this->resolveActiveCompanyCacheKey($user);
         $scopeKey = $canViewAllAreas ? 'all' : md5(implode(',', $userAccessibleAreaIds));
         $bypassCache = $request->boolean('refresh') || $request->boolean('_refresh');
+        $rtVersion = (int) \Illuminate\Support\Facades\Cache::get("realtime_dash_ver_{$companyId}", 1);
 
-        $coreCacheKey = "dash_core_v2_c{$companyId}_s{$scopeKey}_a{$selectedAreaId}";
+        $coreCacheKey = "dash_core_v2_c{$companyId}_v{$rtVersion}_s{$scopeKey}_a{$selectedAreaId}";
         if ($bypassCache) {
             \Illuminate\Support\Facades\Cache::forget($coreCacheKey);
         }
@@ -707,7 +708,7 @@ class DashboardController extends Controller
     private function teknisiDashboard(Request $request): Response
     {
         $userId = auth()->id();
-        $companyId = session('active_company_id') ?: (auth()->user()?->company_id ?: 'default');
+        $companyId = $this->resolveActiveCompanyCacheKey(auth()->user());
         $worstMonth = $request->input('worst_month', Carbon::now('Asia/Jakarta')->format('Y-m'));
         $empFilter = $request->input('employee_id');
         // PENTING: Selalu ambil presensi secara real-time per-user agar status Absen Masuk/Pulang langsung ter-update
@@ -2217,11 +2218,13 @@ class DashboardController extends Controller
 
         $userAccessibleAreaIds = $user ? array_values(array_map('intval', $user->getAccessibleAreaIds())) : [];
         sort($userAccessibleAreaIds);
-        $companyKey = session('active_company_id') ?: ($user?->company_id ?: 'default');
+        $companyKey = $this->resolveActiveCompanyCacheKey($user);
+        $rtVersion = (int) \Illuminate\Support\Facades\Cache::get("realtime_dash_ver_{$companyKey}", 1);
 
         // Cache dataset dasar per-scope (berbagi antar admin/NOC pada scope yang sama, bukan per user_id)
         $baseCacheKey = 'realtime_dash_v8_' . md5(json_encode([
             $companyKey,
+            $rtVersion,
             $canViewAllAreas ? 'all' : $userAccessibleAreaIds,
             $areaId,
             $nasId,
@@ -2231,7 +2234,7 @@ class DashboardController extends Controller
         $base = app(\App\Services\RouterProbeCache::class)->rememberStaleWhileRevalidate(
             $baseCacheKey,
             45,
-            function () use ($areaId, $nasId, $period, $canViewAllAreas, $userAccessibleAreaIds, $forceRefresh) {
+            function () use ($areaId, $nasId, $period, $canViewAllAreas, $userAccessibleAreaIds, $forceRefresh, $companyKey) {
             Carbon::setLocale('id');
 
             $isSpecificNasFilter = is_numeric($nasId);
@@ -2401,11 +2404,14 @@ class DashboardController extends Controller
                 }
             }
             $activeHotspotMap = [];
+            $activeHotspotDisplay = [];
             foreach (($realTraffic['active_hotspot_users'] ?? []) as $u) {
-                $k = strtolower(trim((string) $u));
+                $rawDisp = trim((string) $u);
+                $k = strtolower($rawDisp);
                 if ($k !== '') {
                     $activeRouterMap[$k] = true;
                     $activeHotspotMap[$k] = true;
+                    $activeHotspotDisplay[$k] ??= $rawDisp;
                     if ($isSpecificNasFilter) {
                         $nasOwnedUserMap[$k] = true;
                         $kNoRealm = $stripRealm($k);
@@ -2467,6 +2473,7 @@ class DashboardController extends Controller
             $pppoeRaw = [];
             $hotspotMemberRaw = [];
             $seenCust = [];
+            $matchedCustomerKeys = [];
             $pppoeOnlineCount = 0;
             $pppoeDownCount = 0;
             $pppoeIsolirCount = 0;
@@ -2502,6 +2509,10 @@ class DashboardController extends Controller
                     $candKey = strtolower(trim((string) $cand));
                     if ($candKey === '') continue;
                     $candNoRealm = $stripRealm($candKey);
+                    $matchedCustomerKeys[$candKey] = true;
+                    if ($candNoRealm !== '' && $candNoRealm !== $candKey) {
+                        $matchedCustomerKeys[$candNoRealm] = true;
+                    }
 
                     if (!$s) {
                         if (isset($onlineLookup[$candKey])) {
@@ -2667,8 +2678,8 @@ class DashboardController extends Controller
 
             try {
                 if (class_exists(Voucher::class)) {
-                    // Throttle expire sync maksimal 1x per 60 detik agar tidak menulis DB di setiap buka menu
-                    if (\Illuminate\Support\Facades\Cache::add('rt_voucher_expire_lock', 1, 60)) {
+                    // Throttle expire sync maksimal 1x per 60 detik per-company agar tidak memblokir tenant lain
+                    if (\Illuminate\Support\Facades\Cache::add("rt_voucher_expire_lock_{$companyKey}", 1, 60)) {
                         try {
                             \App\Http\Controllers\VoucherController::checkAndExpireVouchers();
                         } catch (\Throwable $e) {}
@@ -2808,9 +2819,19 @@ class DashboardController extends Controller
 
                     $onlineVoucherIds = [];
                     $nasMatchedVoucherIds = [];
+                    $matchedVoucherKeys = [];
                     foreach ($usedVouchersAll as $uv) {
                         $vUser = $uv->username ?: $uv->code;
                         $vKey = strtolower(trim((string) $vUser));
+                        if ($vKey !== '') {
+                            $matchedVoucherKeys[$vKey] = true;
+                        }
+                        foreach ([$uv->username, $uv->code] as $vkRaw) {
+                            $vk = strtolower(trim((string) $vkRaw));
+                            if ($vk !== '') {
+                                $matchedVoucherKeys[$vk] = true;
+                            }
+                        }
                         $isVOnline = ($vKey !== '') && (isset($onlineLookup[$vKey]) || isset($activeHotspotMap[$vKey]));
                         if ($isVOnline) {
                             $hotspotOnlineCount++;
@@ -2830,19 +2851,100 @@ class DashboardController extends Controller
 
                     // Cek juga voucher berstatus available yang baru saja login di Hotspot aktif sebelum cron sync
                     if (!empty($activeHotspotMap)) {
-                        $activeHotspotKeys = array_keys($activeHotspotMap);
+                        $activeHotspotLookupKeys = array_values(array_unique(array_merge(
+                            array_keys($activeHotspotMap),
+                            array_values($activeHotspotDisplay)
+                        )));
                         $newlyOnlineAvail = Voucher::query()
                             ->where('status', 'available')
-                            ->where(function ($q) use ($activeHotspotKeys) {
-                                $q->whereIn('username', $activeHotspotKeys)
-                                  ->orWhereIn('code', $activeHotspotKeys);
+                            ->where(function ($q) use ($activeHotspotLookupKeys) {
+                                $q->whereIn('username', $activeHotspotLookupKeys)
+                                  ->orWhereIn('code', $activeHotspotLookupKeys);
                             })
                             ->applyScopes()
                             ->toBase()
-                            ->get(['id']);
+                            ->get(['id', 'code', 'username']);
                         foreach ($newlyOnlineAvail as $nav) {
                             $hotspotOnlineCount++;
                             $onlineVoucherIds[] = (int) $nav->id;
+                            foreach ([$nav->username, $nav->code] as $vkRaw) {
+                                $vk = strtolower(trim((string) $vkRaw));
+                                if ($vk !== '') {
+                                    $matchedVoucherKeys[$vk] = true;
+                                }
+                            }
+                        }
+
+                        // Hitung juga sesi /ip/hotspot/active MikroTik yang belum tercatat di DB Customer/Voucher (misal voucher lokal Mikhmon/RouterOS)
+                        $candidateExternalKeys = [];
+                        $unmatchedVoucherLookup = [];
+                        foreach (array_keys($activeHotspotMap) as $hKey) {
+                            $hNoRealm = $stripRealm($hKey);
+                            if (isset($matchedCustomerKeys[$hKey]) || ($hNoRealm !== '' && isset($matchedCustomerKeys[$hNoRealm]))) {
+                                continue;
+                            }
+                            if (isset($matchedVoucherKeys[$hKey]) || ($hNoRealm !== '' && isset($matchedVoucherKeys[$hNoRealm]))) {
+                                continue;
+                            }
+                            $candidateExternalKeys[] = $hKey;
+                            $disp = $activeHotspotDisplay[$hKey] ?? $hKey;
+                            $unmatchedVoucherLookup[] = $hKey;
+                            $unmatchedVoucherLookup[] = $disp;
+                            $unmatchedVoucherLookup[] = strtoupper($disp);
+                            if ($hNoRealm !== '' && $hNoRealm !== $hKey) {
+                                $unmatchedVoucherLookup[] = $hNoRealm;
+                                $unmatchedVoucherLookup[] = strtoupper($hNoRealm);
+                            }
+                        }
+                        $unmatchedVoucherLookup = array_values(array_unique(array_filter($unmatchedVoucherLookup)));
+
+                        if (!empty($candidateExternalKeys) && !empty($unmatchedVoucherLookup)) {
+                            $dbVoucherMatches = Voucher::query()
+                                ->where(function ($q) use ($unmatchedVoucherLookup) {
+                                    $q->whereIn('username', $unmatchedVoucherLookup)
+                                      ->orWhereIn('code', $unmatchedVoucherLookup);
+                                })
+                                ->applyScopes()
+                                ->toBase()
+                                ->get(['username', 'code']);
+                            foreach ($dbVoucherMatches as $dvm) {
+                                foreach ([$dvm->username, $dvm->code] as $vkRaw) {
+                                    $vk = strtolower(trim((string) $vkRaw));
+                                    if ($vk !== '') {
+                                        $matchedVoucherKeys[$vk] = true;
+                                    }
+                                }
+                            }
+
+                            foreach ($candidateExternalKeys as $hKey) {
+                                $hNoRealm = $stripRealm($hKey);
+                                if (isset($matchedVoucherKeys[$hKey]) || ($hNoRealm !== '' && isset($matchedVoucherKeys[$hNoRealm]))) {
+                                    continue;
+                                }
+                                $displayUser = $activeHotspotDisplay[$hKey] ?? $hKey;
+                                $vSession = $onlineLookup[$hKey] ?? ($hNoRealm !== '' ? ($onlineLookup[$hNoRealm] ?? null) : null);
+                                $hotspotOnlineCount++;
+                                $hotspotRaw[] = [
+                                    'id'               => 'mk_' . substr(md5($hKey), 0, 12),
+                                    'service_type'     => 'hotspot',
+                                    'access_label'     => 'HOTSPOT MIKROTIK',
+                                    'customer_code'    => (string) $displayUser,
+                                    'name'             => 'Hotspot: ' . $displayUser,
+                                    'phone'            => '-',
+                                    'username'         => (string) $displayUser,
+                                    'area_name'        => 'Hotspot RouterOS',
+                                    'odp_name'         => 'MikroTik Active',
+                                    'ip_address'       => (string) ($vSession?->framedipaddress ?? '-'),
+                                    'mac_address'      => (string) ($vSession?->callingstationid ?? '-'),
+                                    'status'           => 'up',
+                                    'has_real_event'   => true,
+                                    'event_ts'         => $vSession?->acctstarttime ? (int) strtotime((string) $vSession->acctstarttime) : time(),
+                                    'time_mode'        => 'hotspot',
+                                    'activation_date'  => null,
+                                    'disconnect_cause' => 'Sesi Aktif MikroTik (Non-DB)',
+                                    'package_name'     => 'Hotspot RouterOS Aktif',
+                                ];
+                            }
                         }
                     }
 
@@ -3468,10 +3570,8 @@ class DashboardController extends Controller
             ], 422);
         }
 
-        // Invalidate realtime cache agar counter segera terupdate
-        try {
-            \Illuminate\Support\Facades\Cache::flush();
-        } catch (\Throwable $e) {}
+        // Invalidate cache realtime per-company tanpa menghapus history trafik / cache tenant lain
+        $this->invalidateCompanyRealtimeCache($this->resolveActiveCompanyCacheKey($user));
 
         return response()->json([
             'success' => true,
@@ -3511,10 +3611,8 @@ class DashboardController extends Controller
             ], 422);
         }
 
-        // Invalidate realtime cache agar counter segera terupdate
-        try {
-            \Illuminate\Support\Facades\Cache::flush();
-        } catch (\Throwable $e) {}
+        // Invalidate cache realtime per-company tanpa menghapus history trafik / cache tenant lain
+        $this->invalidateCompanyRealtimeCache($this->resolveActiveCompanyCacheKey($user));
 
         return response()->json([
             'success' => true,
@@ -3537,7 +3635,8 @@ class DashboardController extends Controller
             $selectedMonth = $now->format('Y-m');
         }
 
-        $cacheKey = "worst_att_rankings_v5_{$selectedAreaId}_{$selectedMonth}";
+        $companyKey = $this->resolveActiveCompanyCacheKey(auth()->user());
+        $cacheKey = "worst_att_rankings_v6_c{$companyKey}_{$selectedAreaId}_{$selectedMonth}";
         $data = \Illuminate\Support\Facades\Cache::remember($cacheKey, 30, function () use ($selectedAreaId, $selectedMonth, $monthCarbon) {
             $periodDetails = AttendanceCalculatorService::getMonthPeriodDetails($selectedMonth);
             $attSettings = AttendanceCalculatorService::getAttendanceSettings();
@@ -3735,5 +3834,35 @@ class DashboardController extends Controller
             'all_infractions_count' => isset($data['rankedWorst']) ? $data['rankedWorst']->filter(fn($e) => $e['infractions_count'] > 0 || $e['total_deduction'] > 0)->count() : 0,
             'selectedMonth' => $selectedMonth,
         ];
+    }
+
+    /**
+     * Resolve cache key prefix matching active tenant isolation priority (forced_company_id > session > user).
+     */
+    private function resolveActiveCompanyCacheKey(?User $user = null): string
+    {
+        if (app()->has('forced_company_id') && (int) app('forced_company_id') > 0) {
+            return (string) ((int) app('forced_company_id'));
+        }
+
+        $switchCompanyId = session('active_company_id');
+        if ($switchCompanyId !== null && $switchCompanyId !== '') {
+            return (string) $switchCompanyId;
+        }
+
+        return (string) ($user?->company_id ?: 'default');
+    }
+
+    /**
+     * Bump per-company realtime cache version instead of wiping traffic history across tenants.
+     */
+    private function invalidateCompanyRealtimeCache(string $companyKey): void
+    {
+        try {
+            $verKey = "realtime_dash_ver_{$companyKey}";
+            $nextVer = ((int) \Illuminate\Support\Facades\Cache::get($verKey, 1)) + 1;
+            \Illuminate\Support\Facades\Cache::put($verKey, $nextVer, now()->endOfDay());
+        } catch (\Throwable $e) {
+        }
     }
 }
