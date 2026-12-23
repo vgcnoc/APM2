@@ -3,10 +3,14 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Traits\BelongsToCompany;
 
 class VoucherProfile extends Model
 {
+    use BelongsToCompany;
+
     protected $fillable = [
+        'company_id',
         'name',
         'price',
         'fee_admin',
@@ -96,8 +100,12 @@ class VoucherProfile extends Model
             return collect();
         }
 
+        $userCompanyId = (int) ($user->company_id ?: 1);
+
         if ($user->voucherProfiles()->exists()) {
             return $user->voucherProfiles()
+                ->withoutGlobalScopes()
+                ->where('voucher_profiles.company_id', $userCompanyId)
                 ->resellerSellable()
                 ->orderBy('voucher_profiles.price')
                 ->orderBy('voucher_profiles.name')
@@ -119,7 +127,8 @@ class VoucherProfile extends Model
             fn (int $id) => $id > 0
         )));
         if (!empty($fallbackIds)) {
-            return static::query()
+            return static::withoutGlobalScopes()
+                ->where('voucher_profiles.company_id', $userCompanyId)
                 ->resellerSellable()
                 ->whereIn('voucher_profiles.id', $fallbackIds)
                 ->orderBy('price')
@@ -135,7 +144,8 @@ class VoucherProfile extends Model
             if ($master) {
                 $masterProfileIds = $master->resolveRestrictedVoucherProfileIds();
                 if (!empty($masterProfileIds)) {
-                    return static::query()
+                    return static::withoutGlobalScopes()
+                        ->where('voucher_profiles.company_id', $userCompanyId)
                         ->resellerSellable()
                         ->whereIn('voucher_profiles.id', $masterProfileIds)
                         ->orderBy('price')
@@ -145,7 +155,8 @@ class VoucherProfile extends Model
             }
         }
 
-        return static::query()
+        return static::withoutGlobalScopes()
+            ->where('voucher_profiles.company_id', $userCompanyId)
             ->resellerSellable()
             ->orderBy('price')
             ->orderBy('name')

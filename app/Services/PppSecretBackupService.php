@@ -478,7 +478,11 @@ class PppSecretBackupService
             }
         }
 
-        $freeProfile = VoucherProfile::where('is_customer_free', true)->first();
+        $freeProfile = VoucherProfile::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('is_customer_free', true)
+            ->first()
+            ?: VoucherProfile::withoutGlobalScopes()->where('is_customer_free', true)->first();
         $customers = $this->resolveHotspotCustomersForRouter($router);
 
         // Pass 1: Pelanggan Paket Hotspot Berlangganan
@@ -995,7 +999,12 @@ class PppSecretBackupService
         $rateLimit = self::resolvePackageRateLimit($customer);
         $targetPppComment = self::buildSecretComment($customer, $eligiblePppActive);
         $isHotspotPkg = $this->isHotspotPackageCustomer($customer);
-        $freeProfile = VoucherProfile::where('is_customer_free', true)->first();
+        $customerCompanyId = (int) ($customer->company_id ?: 1);
+        $freeProfile = VoucherProfile::withoutGlobalScopes()
+            ->where('company_id', $customerCompanyId)
+            ->where('is_customer_free', true)
+            ->first()
+            ?: VoucherProfile::withoutGlobalScopes()->where('is_customer_free', true)->first();
 
         foreach ($routers as $router) {
             $isFailoverActive = ($router->local_backup_mode === 'failover_active');

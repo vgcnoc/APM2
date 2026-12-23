@@ -2110,7 +2110,10 @@ class PaymentGatewayService
                 }
             }
 
-            $profile = VoucherProfile::find($lockedOrder->voucher_profile_id);
+            $profile = VoucherProfile::withoutGlobalScopes()
+                ->where('company_id', $lockedOrder->company_id ?: 1)
+                ->find($lockedOrder->voucher_profile_id)
+                ?? VoucherProfile::withoutGlobalScopes()->find($lockedOrder->voucher_profile_id);
             if (!$profile) {
                 DB::rollBack();
                 Log::error('[HotspotGateway] Missing VoucherProfile on order ' . $lockedOrder->order_number);

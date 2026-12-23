@@ -378,22 +378,30 @@ class RadiusService
      */
     public function ensureCustomerFreeProfile(): VoucherProfile
     {
-        $freeProfile = VoucherProfile::where('is_customer_free', true)->first();
+        $hasCompanyCol = \Illuminate\Support\Facades\Schema::hasColumn('voucher_profiles', 'company_id');
+        $companyId = \App\Models\Role::resolveActiveCompanyId();
+        $query = VoucherProfile::withoutGlobalScopes()->where('is_customer_free', true);
+        if ($hasCompanyCol) {
+            $query->where('company_id', $companyId);
+        }
+        $freeProfile = $query->first();
         if (!$freeProfile) {
-            $freeProfile = VoucherProfile::firstOrCreate(
-                ['name' => 'Hotspot Gratis Pelanggan'],
-                [
-                    'price' => 0,
-                    'fee_admin' => 0,
-                    'fee_reseller' => 0,
-                    'fee_partner' => 0,
-                    'duration' => 'Mengikuti Pelanggan',
-                    'limit_rate' => '5M/5M',
-                    'shared_users' => 1,
-                    'description' => 'Voucher khusus gratis 1 user hotspot saat aktivasi pelanggan (masa aktif mengikuti data pelanggan)',
-                    'is_customer_free' => true,
-                ]
-            );
+            $attrs = [
+                'name' => 'Hotspot Gratis Pelanggan',
+                'price' => 0,
+                'fee_admin' => 0,
+                'fee_reseller' => 0,
+                'fee_partner' => 0,
+                'duration' => 'Mengikuti Pelanggan',
+                'limit_rate' => '5M/5M',
+                'shared_users' => 1,
+                'description' => 'Voucher khusus gratis 1 user hotspot saat aktivasi pelanggan (masa aktif mengikuti data pelanggan)',
+                'is_customer_free' => true,
+            ];
+            if ($hasCompanyCol) {
+                $attrs['company_id'] = $companyId;
+            }
+            $freeProfile = VoucherProfile::create($attrs);
         }
 
         $group = $this->voucherGroup($freeProfile->id);

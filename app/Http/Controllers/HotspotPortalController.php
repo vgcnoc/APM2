@@ -41,7 +41,8 @@ class HotspotPortalController extends Controller
             'company_id' => $companyId,
         ];
 
-        $profiles = VoucherProfile::query()
+        $profiles = VoucherProfile::withoutGlobalScopes()
+            ->where('company_id', $companyId)
             ->publicHotspotSellable()
             ->orderBy('price')
             ->orderBy('name')
@@ -142,7 +143,8 @@ class HotspotPortalController extends Controller
             ], 422);
         }
 
-        $profile = VoucherProfile::query()
+        $profile = VoucherProfile::withoutGlobalScopes()
+            ->where('company_id', $companyId)
             ->publicHotspotSellable()
             ->find($validated['voucher_profile_id']);
 
