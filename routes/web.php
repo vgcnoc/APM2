@@ -13,6 +13,8 @@ use App\Http\Controllers\MaterialTransactionController;
 use App\Http\Controllers\TicketController;
 use Illuminate\Support\Facades\Route;
 
+require __DIR__.'/ont-proxy.php';
+
 /*
 |--------------------------------------------------------------------------
 | Web Routes - ISP Management System
@@ -1156,6 +1158,8 @@ Route::middleware(['auth'])->group(function () {
                 ->middleware('throttle:12,1')->name('online-users.ont-remote.open');
             Route::post('online-users/ont-remote/close', [\App\Http\Controllers\Radius\OntRemoteController::class, 'close'])
                 ->middleware('throttle:12,1')->name('online-users.ont-remote.close');
+            Route::get('online-users/ont-remote/connect/{nas}', [\App\Http\Controllers\Radius\OntRemoteProxyController::class, 'connect'])
+                ->whereNumber('nas')->middleware('throttle:20,1')->name('online-users.ont-remote.connect');
             Route::post('online-users/disconnect', [\App\Http\Controllers\Radius\OnlineUserController::class, 'disconnect'])
                 ->withoutMiddleware(['permission:menu_routers|menu_radius_nas', 'company_module:network'])
                 ->middleware(['permission:menu_routers|menu_radius_nas|menu_customers_online|customers_active_suspend|menu_vouchers_monitoring|voucher_monitoring_btn_kick'])

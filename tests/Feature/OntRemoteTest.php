@@ -98,6 +98,7 @@ class OntRemoteTest extends TestCase
         });
         $api->shouldReceive('close')->andReturnNull();
         $api->shouldReceive('setReadTimeout')->andReturnNull();
+        $api->shouldReceive('localAddress')->andReturn('10.9.0.1');
         $api->shouldReceive('command')->andReturnUsing(function ($path, $params = []) {
             $this->calls[] = [$path, $params];
             if ($this->failPath === $path) {
@@ -358,7 +359,7 @@ class OntRemoteTest extends TestCase
             $route = app('router')->getRoutes()->getByName('radius.online-users.ont-remote.'.$action);
             $this->assertSame(['POST'], $route->methods());
             $this->assertContains('permission:menu_routers|menu_radius_nas', $route->gatherMiddleware());
-            $this->assertContains('company_module:network', $route->gatherMiddleware());
+            $this->assertContains('company_module:network|customers|vouchers|network_data|dashboard_realtime', $route->gatherMiddleware());
         }
     }
 
@@ -394,6 +395,69 @@ class OntRemoteTest extends TestCase
         $this->assertStringContainsString('$dst = "203.0.113.10:8088"', $this->tasks[0]['on-event']);
         $this->service->close($this->nas->id, 7);
         $this->assertSame('yes', $this->rules[0]['disabled']);
+    }
+
+    private function enableProxy(): void
+    {
+        config(['ont_remote.proxy_enabled' => true, 'ont_remote.proxy_origin' => 'https://remote.vizbill.test',
+            'session.driver' => 'file', 'session.domain' => null, 'app.url' => 'https://vizbill.test']);
+    }
+
+    public function test_proxy_open_restricts_nat_to_vps_and_returns_only_authenticated_broker_url(): void
+    {
+        $this->enableProxy();
+        $result = $this->open();
+        $this->assertSame('/radius/online-users/ont-remote/connect/'.$this->nas->id, $result['url']);
+        $this->assertSame('proxy', $result['access']);
+        $this->assertSame('10.9.0.1/32', $this->rules[0]['src-address']);
+        $lease = $this->service->proxyLease($this->nas->id, 7);
+        $this->assertSame('10.9.0.1', $lease['source_address']);
+        $this->assertArrayNotHasKey('watchdog', $result);
+        $response = $this->service->withProxyLease($this->nas->id, 7, OntRemoteService::proxyFingerprint($lease), fn ($current) => $current['ip']);
+        $this->assertSame('10.12.0.20', $response);
+        $this->assertCount(1, $this->writes('/ip/firewall/nat/set'));
+    }
+
+    public function test_proxy_never_silently_removes_an_existing_custom_source_acl(): void
+    {
+        $this->enableProxy();
+        $this->rules[0]['src-address'] = '192.0.2.25/32';
+        $this->rejected(fn () => $this->open(), 'pembatasan sumber berbeda');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+    }
+
+    public function test_public_proxy_requires_an_explicit_egress_ip_before_enabling_nat(): void
+    {
+        $this->enableProxy();
+        config(['ont_remote.public_source_ip' => null]);
+        $this->nas->update(['vpn_ip' => null]);
+        $this->session->update(['nasipaddress' => '203.0.113.10']);
+        $this->expectedApiHost = '203.0.113.10';
+        $this->rejected(fn () => $this->open(), 'IP sumber VPS');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+        config(['ont_remote.public_source_ip' => '203.0.113.5']);
+        $this->open();
+        $this->assertSame('203.0.113.5/32', $this->rules[0]['src-address']);
+    }
+
+    public function test_proxy_refuses_changed_nat_even_if_the_cached_lease_is_still_valid(): void
+    {
+        $this->enableProxy();
+        $this->open();
+        $lease = $this->service->proxyLease($this->nas->id, 7);
+        $this->rules[0]['to-addresses'] = '10.12.0.99';
+        $this->expectException(HttpException::class);
+        $this->service->withProxyLease($this->nas->id, 7, OntRemoteService::proxyFingerprint($lease), fn () => $this->fail('Do not contact a changed target'));
+    }
+
+    public function test_proxy_expires_after_five_minutes_even_if_router_watchdog_did_not_run(): void
+    {
+        $this->enableProxy();
+        $this->open();
+        Carbon::setTestNow(now()->addMinutes(5));
+        $this->session->update(['acctupdatetime' => now()]);
+        $this->expectException(HttpException::class);
+        $this->service->proxyLease($this->nas->id, 7);
     }
 
     public function test_invalid_vpn_configuration_never_silently_falls_back_to_public(): void

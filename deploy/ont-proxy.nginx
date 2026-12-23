@@ -1,0 +1,35 @@
+# Isolated origin: never serve static application files or the admin login here.
+server {
+    listen 80;
+    server_name remote.viruzs.net;
+    access_log off;
+    error_log /dev/null crit;
+    location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; }
+    location / { return 301 https://remote.viruzs.net$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    server_name remote.viruzs.net;
+    ssl_certificate /etc/letsencrypt/live/remote.viruzs.net/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/remote.viruzs.net/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+    access_log off;
+    error_log /dev/null crit;
+    client_max_body_size 8m;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # Every URL (including .php, assets and /login) reaches the isolated proxy router.
+    location / {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /var/www/vizbill/public/index.php;
+        fastcgi_param DOCUMENT_ROOT /var/www/vizbill/public;
+        fastcgi_param SCRIPT_NAME /index.php;
+        fastcgi_param HTTPS on;
+        fastcgi_param HTTP_PROXY "";
+        fastcgi_hide_header X-Powered-By;
+        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+        fastcgi_read_timeout 25s;
+    }
+}

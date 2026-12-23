@@ -2,10 +2,11 @@
     <AppLayout title="Pengguna Online (VizBillRadius)">
         <div class="max-w-[1600px] w-full mx-auto space-y-6 font-sans px-4 sm:px-6 lg:px-8 py-6">
             <div v-if="remoteSessions.length" class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 space-y-3">
-                <p>Remote mengikuti koneksi NAS: VPN atau IP publik. Untuk VPN, komputer perlu rute ke VPN tersebut. Batas waktu sekitar 5 menit; tutup remote sebelum mengganti pelanggan. ONT harus mengizinkan HTTP port 80 pada IP sesi ini.</p>
+                <p v-if="ont_remote_proxy_enabled">Remote baru melalui VPS dengan login VIZBILL, tanpa VPN pada komputer. Tutup sesi lama lalu siapkan ulang agar menggunakan proxy. Batas waktu sekitar 5 menit; ONT tetap memerlukan login sendiri dan HTTP port 80 pada IP sesi ini.</p>
+                <p v-else>Remote mengikuti koneksi NAS: VPN atau IP publik. Untuk VPN, komputer perlu rute ke VPN tersebut. Batas waktu sekitar 5 menit; tutup remote sebelum mengganti pelanggan. ONT harus mengizinkan HTTP port 80 pada IP sesi ini.</p>
                 <div v-for="remote in remoteSessions" :key="remote.nas_id" class="flex flex-wrap items-center gap-3">
                     <span class="font-mono">{{ remote.ip }}</span>
-                    <span>{{ remote.mode === 'public' ? 'IP Publik / Langsung' : 'VPN' }}</span>
+                    <span>{{ remote.access === 'proxy' ? 'Proxy VPS • Login VIZBILL' : (remote.mode === 'public' ? 'IP Publik / Langsung' : 'VPN') }}</span>
                     <a :href="remote.url" target="_blank" rel="noopener noreferrer" class="font-bold text-indigo-700 underline">Buka Remote ONT ↗</a>
                     <button type="button" @click="closeOntRemote(remote)" :disabled="remoteBusy" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 font-bold text-rose-700 disabled:opacity-50">Tutup Remote</button>
                 </div>
@@ -403,6 +404,7 @@ const props = defineProps({
     nases: Array,
     filters: Object,
     can_remote_ont: Boolean,
+    ont_remote_proxy_enabled: Boolean,
     ont_remotes: { type: Array, default: () => [] },
 });
 
@@ -417,7 +419,9 @@ function remoteError(error) {
 async function openOntRemote(user) {
     if (remoteBusy.value) return;
     const nas = props.nases?.find(item => [item.vpn_ip, item.nasname].some(ip => String(ip || '').trim().split('/')[0] === user.nasipaddress));
-    const transportNotice = nas && !nas.vpn_ip
+    const transportNotice = props.ont_remote_proxy_enabled
+        ? 'Akses browser melalui VPS dengan login VIZBILL; komputer tidak memerlukan VPN. Satu sesi browser remote aktif pada satu waktu. Login ONT tetap diperlukan.'
+        : nas && !nas.vpn_ip
         ? 'Menggunakan IP NAS langsung. Tanpa pembatasan IP sumber, port remote dapat diakses dari internet selama terbuka.'
         : 'Mengikuti jalur VPN NAS. Komputer perlu memiliki rute ke IP VPN router.';
     const confirmation = await Swal.fire({

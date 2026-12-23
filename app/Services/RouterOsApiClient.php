@@ -93,6 +93,15 @@ class RouterOsApiClient
         $this->socket = null;
     }
 
+    /** IPv4 source of this connection, used only for a VPN remote proxy ACL. */
+    public function localAddress(): ?string
+    {
+        if (!is_resource($this->socket)) return null;
+        $endpoint = stream_socket_get_name($this->socket, false);
+        $address = is_string($endpoint) ? substr($endpoint, 0, strrpos($endpoint, ':')) : '';
+        return filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? $address : null;
+    }
+
     /** Scope a longer read to a known slow operation, not all router requests. */
     public function setReadTimeout(float $seconds): void
     {

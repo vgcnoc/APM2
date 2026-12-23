@@ -52,6 +52,14 @@ class OntRemoteService
             $this->require(! $owner || ((int) $owner['user_id'] === $userId && (int) $owner['session_id'] === (int) $session->radacctid && $owner['ip'] === $ip && $owner['host'] === $host), 'Satu router hanya dapat meremote satu tujuan. Tutup remote sebelumnya terlebih dahulu.');
             $this->require(! $enabled || ($rule['to-addresses'] ?? '') === $ip, 'Tujuan NAT berubah di luar aplikasi. Tutup dan periksa rule terlebih dahulu.');
             $previousHost = NasAddress::ip($rule['dst-address'] ?? null);
+            $proxy = (bool) config('ont_remote.proxy_enabled');
+            $source = $proxy ? ($mode === 'vpn' ? $api->localAddress() : config('ont_remote.public_source_ip')) : null;
+            if ($proxy) {
+                OntRemoteProxyAccess::origin();
+                $this->require(is_string($source) && $this->usableIp($source), 'IP sumber VPS untuk proxy belum tersedia. Untuk NAS publik, atur ONT_REMOTE_PROXY_PUBLIC_SOURCE_IP.');
+                $this->require(empty($rule['src-address']) || $rule['src-address'] === $source.'/32' || $rule['src-address'] === $source, 'Rule remote mempunyai pembatasan sumber berbeda. Periksa melalui Winbox; tidak ditimpa otomatis.');
+                $this->require(!$enabled || !empty($owner['proxy']), 'Tutup remote langsung yang lama sebelum beralih ke proxy VPS.');
+            }
             $this->require(empty($rule['dst-address']) || $previousHost !== null, 'Alamat masuk NAT menggunakan subnet atau alamat khusus. Periksa rule melalui Winbox.');
             $this->require(! $enabled || $previousHost === $host, 'Alamat masuk NAT berubah saat remote aktif. Tutup remote terlebih dahulu.');
             $live = $this->verifyLive($api, $session, $ip);
@@ -68,6 +76,7 @@ class OntRemoteService
                 'user_id' => $userId, 'ip' => $ip, 'host' => $host, 'mode' => $mode,
                 'url' => 'http://'.$host.':'.self::PORT, 'opened_at' => now()->toIso8601String(),
                 'watchdog' => $this->watchdog($live, $host, $ip)];
+            if ($proxy) $lease += ['proxy' => true, 'source_address' => $source];
             // Reserve before enabling; retain a failed reservation for safe recovery.
             $this->require(Cache::forever($this->key($nas->id), $lease), 'Penyimpanan kepemilikan remote gagal.');
             try {
@@ -80,7 +89,7 @@ class OntRemoteService
                         && ! $this->isTrue($tasks[0]['disabled'] ?? 'false'), 'Pengaman waktu remote tidak aktif. Tutup remote lalu buka kembali.');
                 }
                 $api->command('/ip/firewall/nat/set', ['.id' => $rule['.id'], 'dst-address' => $host,
-                    'src-address-list' => '', 'to-addresses' => $ip, 'disabled' => 'no']);
+                    'src-address-list' => '', 'to-addresses' => $ip, 'disabled' => 'no'] + ($proxy ? ['src-address' => $source.'/32'] : []));
             } catch (\Throwable $e) {
                 // A timeout can happen after the router applied a write. Keep the
                 // reservation so another admin cannot silently take over.
@@ -125,7 +134,50 @@ class OntRemoteService
 
     public function publicLease(array $lease): array
     {
-        return array_intersect_key($lease, array_flip(['nas_id', 'session_id', 'ip', 'url', 'mode', 'opened_at']));
+        $public = array_intersect_key($lease, array_flip(['nas_id', 'session_id', 'ip', 'url', 'mode', 'opened_at']));
+        if (!empty($lease['proxy'])) {
+            $public['url'] = '/radius/online-users/ont-remote/connect/'.(int) $lease['nas_id'];
+            $public['access'] = 'proxy';
+        }
+        return $public;
+    }
+
+    public function proxyLease(int $nasId, int $userId): array
+    {
+        abort_unless(config('radius.ont_remote_enabled') && config('ont_remote.proxy_enabled'), 403);
+        $nas = Nas::forCurrentCompany()->findOrFail($nasId);
+        $lease = Cache::get($this->key($nasId));
+        abort_unless(is_array($lease) && !empty($lease['proxy']) && (int) $lease['user_id'] === $userId, 403);
+        abort_unless(now()->diffInSeconds(\Carbon\Carbon::parse($lease['opened_at']), true) < 300, 410, 'Sesi remote berakhir. Buka kembali dari VIZBILL.');
+        ['host' => $host] = $this->endpoint($nas);
+        abort_unless($host === $lease['host'], 409);
+        abort_unless(RadAcct::online()->fresh()->whereKey($lease['session_id'])->where('framedipaddress', $lease['ip'])->whereIn('nasipaddress', $nas->accountingAddresses())->exists(), 410);
+        return $lease;
+    }
+
+    public static function proxyFingerprint(array $lease): string
+    {
+        $fields = [];
+        foreach (['nas_id', 'session_id', 'user_id', 'ip', 'host', 'opened_at', 'watchdog', 'proxy', 'source_address'] as $key) $fields[$key] = $lease[$key] ?? null;
+        return hash('sha256', json_encode($fields, JSON_THROW_ON_ERROR));
+    }
+
+    /** Keep the existing NAS mutex throughout verification and the bounded HTTP request. */
+    public function withProxyLease(int $nasId, int $userId, string $fingerprint, callable $work): mixed
+    {
+        $nas = Nas::forCurrentCompany()->findOrFail($nasId);
+        return $this->locked($nas, function (RouterOsApiClient $api) use ($nasId, $userId, $fingerprint, $work) {
+            $lease = $this->proxyLease($nasId, $userId);
+            abort_unless(hash_equals($fingerprint, self::proxyFingerprint($lease)), 410);
+            $rule = $this->rule($api);
+            $source = $rule['src-address'] ?? '';
+            abort_unless(!$this->isTrue($rule['disabled'] ?? 'false') && ($rule['dst-address'] ?? '') === $lease['host']
+                && ($rule['to-addresses'] ?? '') === $lease['ip'] && in_array($source, [$lease['source_address'], $lease['source_address'].'/32'], true)
+                && empty($rule['src-address-list']), 409, 'Rule remote berubah. Tutup remote dan periksa melalui Winbox.');
+            $tasks = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
+            abort_unless(count($tasks) === 1 && !$this->isTrue($tasks[0]['disabled'] ?? 'false') && ($tasks[0]['on-event'] ?? '') === $lease['watchdog'], 409);
+            return $work($lease);
+        });
     }
 
     private function locked(Nas $nas, callable $callback): mixed
