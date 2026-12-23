@@ -23,6 +23,9 @@ test('RADIUS online remote component compiles with gated IP action and explicit 
     assert.match(source, /ont_remote_proxy_enabled/);
     assert.match(source, /remote.access === 'proxy'/);
     assert.match(source, /komputer tidak memerlukan VPN/);
+    assert.match(source, /props\.ont_remote_proxy_enabled && String\(nas\?\.vpn_ip \|\| ''\)\.trim\(\) !== ''/);
+    assert.match(source, /Router IP publik tetap dibuka langsung/);
+    assert.match(source, /Akses langsung tidak dilindungi login VIZBILL/);
 });
 
 test('remote prompts use text rather than interpolated HTML and no popup auto-navigation', () => {

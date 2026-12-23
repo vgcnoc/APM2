@@ -452,18 +452,89 @@ class OntRemoteTest extends TestCase
         $this->rejected(fn () => $this->service->withProxyLease($this->nas->id, 7, OntRemoteService::proxyFingerprint($lease), fn () => $this->fail('Must not forward without mutex')), 'sedang memproses');
     }
 
-    public function test_public_proxy_requires_an_explicit_egress_ip_before_enabling_nat(): void
+    public function test_public_nas_stays_direct_even_when_vpn_proxy_is_enabled(): void
     {
         $this->enableProxy();
         config(['ont_remote.public_source_ip' => null]);
         $this->nas->update(['vpn_ip' => null]);
         $this->session->update(['nasipaddress' => '203.0.113.10']);
         $this->expectedApiHost = '203.0.113.10';
-        $this->rejected(fn () => $this->open(), 'IP sumber VPS');
-        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+        $result = $this->open();
+        $this->assertSame('public', $result['mode']);
+        $this->assertSame('http://203.0.113.10:8088', $result['url']);
+        $this->assertArrayNotHasKey('access', $result);
+        $this->assertArrayNotHasKey('src-address', $this->rules[0]);
+        $this->assertSame('10.12.0.20', $this->rules[0]['to-addresses']);
+        $this->assertCount(1, $this->tasks);
+        $this->expectException(HttpException::class);
+        $this->service->proxyLease($this->nas->id, 7);
+    }
+
+    private function oldPublicProxy(): array
+    {
+        $this->enableProxy();
         config(['ont_remote.public_source_ip' => '203.0.113.5']);
+        $this->nas->update(['vpn_ip' => null]);
+        $this->session->update(['nasipaddress' => '203.0.113.10']);
+        $this->expectedApiHost = '203.0.113.10';
         $this->open();
+        $lease = $this->service->owned([$this->nas->id], 7)[0];
+        $lease['proxy'] = true;
+        $lease['source_address'] = '203.0.113.5';
+        Cache::forever('vizbill:ont-remote:nas:'.$this->nas->id, $lease);
+        $this->rules[0]['src-address'] = '203.0.113.5/32';
+        return $lease;
+    }
+
+    public function test_old_public_proxy_must_be_closed_by_its_owner_before_direct_access(): void
+    {
+        $this->oldPublicProxy();
+        $this->calls = [];
+        $this->rejected(fn () => $this->open(), 'Tutup remote proxy');
+        $this->rejected(fn () => $this->service->close($this->nas->id, 8), 'bukan milik');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+        $this->assertSame('no', $this->rules[0]['disabled']);
+        $this->service->close($this->nas->id, 7);
+        $writes = $this->writes('/ip/firewall/nat/set');
+        $this->assertSame('yes', $writes[0][1]['disabled']);
+        $this->assertArrayNotHasKey('src-address', $writes[0][1]);
+        $this->assertSame(['.id' => '*A', 'disabled' => 'yes', 'src-address' => ''], $writes[1][1]);
+        $this->assertSame('yes', $this->rules[0]['disabled']);
+        $this->assertSame('', $this->rules[0]['src-address']);
+        $this->assertSame('http://203.0.113.10:8088', $this->open()['url']);
+    }
+
+    public function test_old_public_proxy_close_never_clears_a_changed_custom_source_acl(): void
+    {
+        $this->oldPublicProxy();
+        $this->rules[0]['src-address'] = '192.0.2.25/32';
+        $this->service->close($this->nas->id, 7);
+        $this->assertSame('192.0.2.25/32', $this->rules[0]['src-address']);
+        $this->assertSame('yes', $this->rules[0]['disabled']);
+        $result = $this->open();
+        $this->assertSame('http://203.0.113.10:8088', $result['url']);
+        $this->assertSame('192.0.2.25/32', $this->rules[0]['src-address']);
+    }
+
+    public function test_orphaned_public_proxy_acl_requires_manual_review_and_is_not_removed(): void
+    {
+        $this->oldPublicProxy();
+        Cache::forget('vizbill:ont-remote:nas:'.$this->nas->id);
+        $this->rules[0]['disabled'] = 'yes';
+        $this->tasks = [];
+        $this->calls = [];
+        $this->rejected(fn () => $this->open(), 'Rule masih dibatasi ke VPS');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
         $this->assertSame('203.0.113.5/32', $this->rules[0]['src-address']);
+    }
+
+    public function test_vpn_proxy_close_keeps_its_vps_only_acl(): void
+    {
+        $this->enableProxy();
+        $this->open();
+        $this->service->close($this->nas->id, 7);
+        $this->assertSame('yes', $this->rules[0]['disabled']);
+        $this->assertSame('10.9.0.1/32', $this->rules[0]['src-address']);
     }
 
     public function test_proxy_refuses_changed_nat_even_if_the_cached_lease_is_still_valid(): void

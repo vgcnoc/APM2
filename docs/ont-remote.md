@@ -57,7 +57,9 @@ accepts a target IP or redirect URL from the browser. The returned entry is
   back to public IP or change any RADIUS/VPN configuration.
 
 The optional isolated-origin, login-protected VPS proxy is documented separately
-in [ont-remote-proxy.md](ont-remote-proxy.md). The following describes direct-link mode.
+in [ont-remote-proxy.md](ont-remote-proxy.md). It now applies only to NAS with a configured
+VPN IP. Public NAS keeps direct-link mode even when the VPN proxy is enabled.
+The following describes direct-link mode.
 
 For VPN mode, the browser's computer needs a VPN route and the router needs a
 return route to the source. A router-to-VPS tunnel alone does **not** make this URL

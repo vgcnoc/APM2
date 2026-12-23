@@ -52,13 +52,21 @@ class OntRemoteService
             $this->require(! $owner || ((int) $owner['user_id'] === $userId && (int) $owner['session_id'] === (int) $session->radacctid && $owner['ip'] === $ip && $owner['host'] === $host), 'Satu router hanya dapat meremote satu tujuan. Tutup remote sebelumnya terlebih dahulu.');
             $this->require(! $enabled || ($rule['to-addresses'] ?? '') === $ip, 'Tujuan NAT berubah di luar aplikasi. Tutup dan periksa rule terlebih dahulu.');
             $previousHost = NasAddress::ip($rule['dst-address'] ?? null);
-            $proxy = (bool) config('ont_remote.proxy_enabled');
-            $source = $proxy ? ($mode === 'vpn' ? $api->localAddress() : config('ont_remote.public_source_ip')) : null;
+            // Public NAS keeps its original direct entry; only VPN needs a VPS bridge.
+            // Never choose a public fallback for an invalid/unreachable configured VPN.
+            $proxy = (bool) config('ont_remote.proxy_enabled') && $mode === 'vpn';
+            $source = $proxy ? $api->localAddress() : null;
             if ($proxy) {
                 OntRemoteProxyAccess::origin();
-                $this->require(is_string($source) && $this->usableIp($source), 'IP sumber VPS untuk proxy belum tersedia. Untuk NAS publik, atur ONT_REMOTE_PROXY_PUBLIC_SOURCE_IP.');
+                $this->require(is_string($source) && $this->usableIp($source), 'IP sumber VPN VPS untuk proxy belum tersedia. Periksa koneksi VPN router.');
                 $this->require(empty($rule['src-address']) || $rule['src-address'] === $source.'/32' || $rule['src-address'] === $source, 'Rule remote mempunyai pembatasan sumber berbeda. Periksa melalui Winbox; tidak ditimpa otomatis.');
                 $this->require(!$enabled || !empty($owner['proxy']), 'Tutup remote langsung yang lama sebelum beralih ke proxy VPS.');
+            }
+            if (!$proxy && $mode === 'public') {
+                $this->require(empty($owner['proxy']), 'Tutup remote proxy yang lama terlebih dahulu, lalu siapkan ulang untuk akses IP publik langsung.');
+                $legacySource = config('ont_remote.public_source_ip');
+                $this->require(!$legacySource || !in_array($rule['src-address'] ?? '', [$legacySource, $legacySource.'/32'], true),
+                    'Rule masih dibatasi ke VPS dari proxy sebelumnya. Tutup remote proxy dengan akun pemiliknya. Jika reservasi sudah tidak ada, periksa Src. Address rule Vizbill ONT melalui Winbox dalam keadaan disabled; pembatasan tidak dihapus otomatis.');
             }
             $this->require(empty($rule['dst-address']) || $previousHost !== null, 'Alamat masuk NAT menggunakan subnet atau alamat khusus. Periksa rule melalui Winbox.');
             $this->require(! $enabled || $previousHost === $host, 'Alamat masuk NAT berubah saat remote aktif. Tutup remote terlebih dahulu.');
@@ -127,6 +135,14 @@ class OntRemoteService
                 $this->require(($task['on-event'] ?? '') === ($lease['watchdog'] ?? null) && ($task['comment'] ?? '') === self::COMMENT,
                     'Pengaman remote berubah di luar aplikasi. NAT sudah dinonaktifkan; periksa scheduler melalui Winbox.');
                 $api->command('/system/scheduler/remove', ['.id' => $task['.id']]);
+            }
+            // Only release the exact source ACL recorded by OUR old public-proxy
+            // lease, after disabling and cleaning its flow. Never widen a custom ACL.
+            $proxySource = $lease['source_address'] ?? null;
+            if (!empty($lease['proxy']) && ($lease['mode'] ?? '') === 'public' && $proxySource
+                && in_array($rule['src-address'] ?? '', [$proxySource, $proxySource.'/32'], true)
+                && empty($rule['src-address-list'])) {
+                $api->command('/ip/firewall/nat/set', ['.id' => $rule['.id'], 'disabled' => 'yes', 'src-address' => '']);
             }
             $this->require(Cache::forget($this->key($nas->id)), 'Remote dinonaktifkan tetapi reservasi belum terhapus. Ulangi Tutup Remote.');
         });

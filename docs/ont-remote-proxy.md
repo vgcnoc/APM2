@@ -2,10 +2,18 @@
 
 Proxy ini adalah opsi baru, terpisah dari link IP langsung. Origin yang disetujui: `https://remote.viruzs.net`. Jangan menaruh HTML/JavaScript ONT di origin admin VIZBILL: halaman perangkat tidak boleh memperoleh akses same-origin ke sesi admin.
 
+## Pemisahan VPN dan IP publik (23 Desember 2026)
+
+`ONT_REMOTE_PROXY_ENABLED=true` berlaku untuk NAS dengan `vpn_ip` terisi saja. NAS tanpa VPN tetap mengembalikan `http://<IP publik NAS>:8088` seperti sebelum proxy; tidak membuat tiket/grant proxy baru. VPN yang salah atau terputus tidak dialihkan diam-diam ke publik. Satu tujuan per NAS, pemilik sesi, scope mitra, validasi sesi pelanggan dan watchdog sekitar lima menit tetap sama pada kedua mode.
+
+Link publik langsung **tidak dilindungi login VIZBILL**: login aplikasi hanya mengizinkan penyiapan/penutupan NAT, bukan HTTP yang masuk langsung ke router. Selama NAT aktif, siapa pun yang dapat mencapai port tersebut dapat mencapai login ONT bila tidak dibatasi firewall/ACL. Login ONT tetap diperlukan. Pembatasan sumber khusus tidak dihapus otomatis.
+
+Sesi public-proxy yang dibuat versi sebelumnya harus ditutup oleh pemiliknya sebelum menyiapkan ulang. Setelah NAT dinonaktifkan dan flow lama dibersihkan, penutupan hanya menghapus `src-address` yang persis cocok dengan `source_address` pada lease public-proxy milik aplikasi. ACL VPN, ACL yang berubah/custom, rule lain, dan sesi pelanggan tidak disentuh. Bila lease lama sudah hilang tetapi ACL sumber VPS masih ada, pembukaan ditolak dan meminta pemeriksaan Winbox; tidak menebak kepemilikan rule.
+
 ## Alur dan batas keamanan
 
 1. Admin menyiapkan remote dari **RADIUS → Pengguna Online**. Semua validasi sesi, kepemilikan satu tujuan/NAS, mutex, dan watchdog lama tetap berlaku.
-2. Jika proxy aktif, NAT `Vizbill ONT` dibatasi dengan `src-address=<IP sumber VPS>/32`. Untuk VPN, IP diambil dari socket API VPS yang sebenarnya. Untuk NAS publik wajib konfigurasi IP keluar eksplisit; tidak ditebak atau dibuka ke seluruh internet. Rule dengan ACL sumber khusus yang berbeda ditolak, bukan ditimpa.
+2. Untuk NAS VPN ketika proxy aktif, NAT `Vizbill ONT` dibatasi dengan `src-address=<IP sumber VPN VPS>/32`, diambil dari socket API VPS yang sebenarnya. Rule dengan ACL sumber khusus yang berbeda ditolak, bukan ditimpa. NAS IP publik menggunakan mode langsung di atas, bukan alur proxy berikut ini.
 3. **Buka Remote ONT** menuju broker pada domain aplikasi, tetap memakai login, menu permission, scope perusahaan, dan kepemilikan remote. Broker membuat tiket acak satu kali (30 detik), bukan mengirim cookie/session ID login ke browser atau perangkat.
 4. Tiket dipertukarkan pada host terpisah menjadi cookie opaque `__Host-vizbill_ont_proxy` (Secure, HttpOnly, SameSite=Strict, host-only). Grant hanya berlaku sampai lima menit dari pembukaan remote. Link handoff bukan URL untuk dibagikan.
 5. Setiap permintaan membaca ulang sesi login server, status/izin pengguna, perusahaan/workspace, password fingerprint, lease, dan accounting segar. Logout, perubahan password/izin/perusahaan, penutupan/penggantian lease, atau expiry mencabut akses. Di bawah mutex NAS, target/source ACL NAT dan watchdog diperiksa lagi sebelum HTTP diteruskan. Tujuan selalu IP NAS tersimpan pada port 8088, tidak pernah parameter URL dari browser.
@@ -20,7 +28,7 @@ HTTP body/respons maksimum 8 MiB, koneksi tiga detik, keseluruhan dibatasi, dan 
 - Sediakan HTTP ACME challenge lalu terbitkan sertifikat untuk hostname ini menggunakan akun Certbot yang sudah ada. Gunakan vhost khusus dari `deploy/ont-proxy.nginx`, sesuaikan root/socket hanya bila memang berbeda. `nginx -t` harus lulus sebelum reload.
 - Vhost tidak boleh memakai `try_files`/static alias aplikasi, tidak boleh melayani file `.php` selain front controller tetap, serta tidak boleh meneruskan upstream URL dari query. Host ini tidak melayani login admin biasa. Akses tanpa grant harus 401; host utama tetap meminta login.
 - Access/error request logging pada vhost proxy sengaja dimatikan: tiket sekali pakai, URL perangkat, form login dan cookie tidak boleh masuk log. Bila menambah audit, log hanya ID pengguna/NAS, status, waktu; jangan body/query/header/token.
-- Atur `ONT_REMOTE_PROXY_ENABLED=true`, `ONT_REMOTE_PROXY_ORIGIN=https://remote.viruzs.net`. Untuk NAS publik juga `ONT_REMOTE_PROXY_PUBLIC_SOURCE_IP=<IPv4 keluar VPS yang terlihat MikroTik>`; bila egress melalui NAT cloud, jangan pakai IP lokal VM. `RADIUS_ONT_REMOTE_ENABLED=true` tetap hanya pada satu node aktif.
+- Atur `ONT_REMOTE_PROXY_ENABLED=true`, `ONT_REMOTE_PROXY_ORIGIN=https://remote.viruzs.net`. `ONT_REMOTE_PROXY_PUBLIC_SOURCE_IP` hanya dipertahankan untuk mendeteksi ACL public-proxy versi lama; bukan syarat remote publik langsung yang baru. `RADIUS_ONT_REMOTE_ENABLED=true` tetap hanya pada satu node aktif.
 - Wajib sesi server (file/database/Redis), `SESSION_DOMAIN` kosong/host-only, bukan parent `.viruzs.net`. Cookie-based session storage ditolak. Cache dan sesi harus terbaca worker PHP pada node aktif. Jangan menjalankan pengendali remote di standby.
 - Deploy kode/aset, jalankan cache config/route ulang (domain route dibaca saat cache dibuat), reload FPM/Nginx sesuai prosedur. Tidak ada migration database baru untuk proxy.
 - Tutup remote langsung yang lama lebih dahulu dan siapkan ulang supaya ACL sumber serta lease bertanda proxy dibuat. Jangan mengambil alih rule aktif tanpa reservasi. Browser komputer tidak perlu VPN lagi; VPS tetap harus dapat menjangkau NAT dan HTTP ONT.
