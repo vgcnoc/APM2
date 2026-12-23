@@ -164,6 +164,21 @@ class MitraConnectionMonitoringTest extends TestCase
             $t->timestamps();
         });
 
+        Schema::create('nas_downtime_logs', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('company_id')->nullable();
+            $t->unsignedBigInteger('nas_id');
+            $t->string('router_name')->nullable();
+            $t->string('downtime_type', 32)->default('offline');
+            $t->timestamp('started_at');
+            $t->timestamp('ended_at')->nullable();
+            $t->unsignedInteger('duration_seconds')->default(0);
+            $t->string('period_month', 7);
+            $t->string('last_error', 255)->nullable();
+            $t->boolean('is_resolved')->default(false);
+            $t->timestamps();
+        });
+
         $this->holding = Company::create([
             'id' => 1,
             'name' => 'VIRUZS Holding',
@@ -527,5 +542,100 @@ class MitraConnectionMonitoringTest extends TestCase
             ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
             ->getJson("/mitra-monitoring/nas/{$nasId}/interfaces")
             ->assertStatus(200);
+    }
+
+    public function test_downtime_recorder_tracks_1d_3d_7d_30d_and_monthly_history(): void
+    {
+        $recorder = app(\App\Services\DowntimeRecorderService::class);
+        $now = now('Asia/Jakarta');
+
+        // 1. Router drops twice across time -> second sync keeps open log (no duplicate) -> recovery closes log cleanly
+        $recorder->syncRouterStates([[
+            'company_id' => $this->mitraHealthy->id,
+            'nas_id' => 201,
+            'router_name' => 'RB-Dania-Core',
+            'status' => 'radius_only',
+            'error' => 'API timeout',
+        ]], $now->copy()->subMinutes(10));
+
+        $recorder->syncRouterStates([[
+            'company_id' => $this->mitraHealthy->id,
+            'nas_id' => 201,
+            'router_name' => 'RB-Dania-Core',
+            'status' => 'offline',
+            'error' => 'Total offline',
+        ]], $now->copy()->subMinutes(5));
+
+        $this->assertSame(1, \App\Models\NasDowntimeLog::where('nas_id', 201)->count());
+
+        $recorder->syncRouterStates([[
+            'company_id' => $this->mitraHealthy->id,
+            'nas_id' => 201,
+            'router_name' => 'RB-Dania-Core',
+            'status' => 'online',
+            'error' => null,
+        ]], $now->copy()->subMinutes(2));
+
+        $closed = \App\Models\NasDowntimeLog::where('nas_id', 201)->firstOrFail();
+        $this->assertTrue($closed->is_resolved);
+        $this->assertSame('offline', $closed->downtime_type);
+        $this->assertSame(480, (int) $closed->duration_seconds); // 8 minutes = 480s
+
+        // 2. Seed historical events at 2 days ago, 5 days ago, and previous month
+        $prevMonthStart = $now->copy()->subDays(25);
+        if ($prevMonthStart->month === $now->month) {
+            $prevMonthStart = $now->copy()->subMonthNoOverflow()->startOfMonth()->addDays(2);
+        }
+
+        \App\Models\NasDowntimeLog::create([
+            'company_id' => $this->mitraHealthy->id,
+            'nas_id' => 201,
+            'router_name' => 'RB-Dania-Core',
+            'downtime_type' => 'offline',
+            'started_at' => $now->copy()->subDays(2),
+            'ended_at' => $now->copy()->subDays(2)->addMinutes(5),
+            'duration_seconds' => 300,
+            'period_month' => $now->copy()->subDays(2)->format('Y-m'),
+            'is_resolved' => true,
+        ]);
+        \App\Models\NasDowntimeLog::create([
+            'company_id' => $this->mitraHealthy->id,
+            'nas_id' => 201,
+            'router_name' => 'RB-Dania-Core',
+            'downtime_type' => 'radius_only',
+            'started_at' => $now->copy()->subDays(5),
+            'ended_at' => $now->copy()->subDays(5)->addMinutes(3),
+            'duration_seconds' => 180,
+            'period_month' => $now->copy()->subDays(5)->format('Y-m'),
+            'is_resolved' => true,
+        ]);
+        \App\Models\NasDowntimeLog::create([
+            'company_id' => $this->mitraOffline->id,
+            'nas_id' => 301,
+            'router_name' => 'RB-Surya-Edge',
+            'downtime_type' => 'offline',
+            'started_at' => $prevMonthStart,
+            'ended_at' => $prevMonthStart->copy()->addMinutes(12),
+            'duration_seconds' => 720,
+            'period_month' => $prevMonthStart->format('Y-m'),
+            'is_resolved' => true,
+        ]);
+
+        // Verify window counts for Dania Net (1d=1, 3d=2, 7d=3, 30d=3)
+        $summary = $recorder->buildSummaryForCompanies([$this->mitraHealthy->id, $this->mitraOffline->id], $now);
+        $daniaDw = $summary['companies'][$this->mitraHealthy->id];
+        $this->assertSame(1, $daniaDw['windows']['1d']['count']);
+        $this->assertSame(2, $daniaDw['windows']['3d']['count']);
+        $this->assertSame(3, $daniaDw['windows']['7d']['count']);
+        $this->assertSame(3, $daniaDw['windows']['30d']['count']);
+
+        // Verify monthly breakdown includes previous month for API filtering ("bulan apa")
+        $prevYm = $prevMonthStart->format('Y-m');
+        $res = $this->actingAs($this->holdingAdmin)
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->getJson("/mitra-monitoring/downtime?month={$prevYm}");
+        $res->assertStatus(200);
+        $this->assertSame(1, $res->json('filtered_count'));
+        $this->assertSame($prevYm, $res->json('recent_events.0.period_month'));
     }
 }

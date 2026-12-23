@@ -746,6 +746,19 @@
                         </div>
                     </div>
 
+                    <!-- Per-Company Downtime Counter Strip (1H / 3H / 7H / 30H) -->
+                    <div class="grid grid-cols-4 gap-1 mb-3 px-2 py-1.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 text-center">
+                        <div v-for="dw in downtimeWindowDefs" :key="`${m.id}-dw-${dw.key}`">
+                            <p class="text-[9px] font-bold text-slate-400 uppercase">Down {{ dw.short }}</p>
+                            <p
+                                class="text-[11px] font-black font-mono tabular-nums"
+                                :class="((m.downtime?.windows?.[dw.key]?.count || 0) > 0) ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'"
+                            >
+                                {{ m.downtime?.windows?.[dw.key]?.count || 0 }}x
+                            </p>
+                        </div>
+                    </div>
+
                     <!-- Router Quick Status List -->
                     <div class="space-y-1.5 mb-3">
                         <div
@@ -806,6 +819,183 @@
         <div v-else class="bg-white dark:bg-slate-900 rounded-2xl p-10 border border-slate-200/80 dark:border-slate-800 text-center">
             <p class="text-sm font-extrabold text-slate-700 dark:text-slate-200">Tidak ada Mitra yang cocok dengan filter saat ini</p>
             <p class="text-xs text-slate-400 mt-1">Ubah filter status atau kata kunci pencarian untuk menampilkan data Mitra.</p>
+        </div>
+
+        <!-- ═══ 6B. PANEL RIWAYAT & REKAP DOWNTIME PERSISTEN (1H · 3H · 7H · 30H · PER BULAN) ═══ -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs mt-6 p-5">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h3 class="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
+                            Riwayat &amp; Rekap Downtime Koneksi (1 Hari · 3 Hari · 7 Hari · 1 Bulan &amp; Bulanan)
+                        </h3>
+                        <span
+                            v-if="(activeDowntimeReport.ongoing_count || 0) > 0"
+                            class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white animate-pulse"
+                        >
+                            {{ activeDowntimeReport.ongoing_count }} Sedang Down
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Terekam otomatis setiap menit oleh NOC scheduler (API Putus maupun Offline Total beserta durasi &amp; bulannya).
+                    </p>
+                </div>
+
+                <!-- Filters: Company, Window, Month -->
+                <div class="flex items-center gap-2 flex-wrap">
+                    <select
+                        v-model="downtimeFilterCompanyId"
+                        @change="fetchDowntimeReport"
+                        class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-200"
+                    >
+                        <option value="all">Semua ({{ mitraList.length }})</option>
+                        <option v-for="m in mitraList" :key="`dwopt-${m.id}`" :value="String(m.id)">
+                            {{ m.is_holding ? '⭐ ' : '🏢 ' }}{{ m.name }}
+                        </option>
+                    </select>
+
+                    <select
+                        v-model="downtimeFilterWindow"
+                        @change="fetchDowntimeReport"
+                        class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-200"
+                    >
+                        <option value="all">Semua Rentang</option>
+                        <option v-for="dw in downtimeWindowDefs" :key="`dwf-${dw.key}`" :value="dw.key">
+                            {{ dw.label }}
+                        </option>
+                    </select>
+
+                    <select
+                        v-model="downtimeFilterMonth"
+                        @change="fetchDowntimeReport"
+                        class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-slate-700 dark:text-slate-200"
+                    >
+                        <option value="all">Semua Bulan</option>
+                        <option
+                            v-for="mb in (activeDowntimeReport.by_month || [])"
+                            :key="`dwm-${mb.month_key}`"
+                            :value="mb.month_key"
+                        >
+                            {{ mb.month_label }} ({{ mb.count }}x)
+                        </option>
+                    </select>
+
+                    <button
+                        type="button"
+                        @click="fetchDowntimeReport"
+                        :disabled="isLoadingDowntime"
+                        class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-50"
+                    >
+                        {{ isLoadingDowntime ? 'Memuat...' : '↻ Segarkan' }}
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4 Window Cards (1 Hari, 3 Hari, 7 Hari, 30 Hari / 1 Bulan) -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+                <button
+                    v-for="dw in downtimeWindowDefs"
+                    :key="`dwcard-${dw.key}`"
+                    type="button"
+                    @click="downtimeFilterWindow = (downtimeFilterWindow === dw.key ? 'all' : dw.key); fetchDowntimeReport();"
+                    class="text-left p-3.5 rounded-xl border transition cursor-pointer"
+                    :class="downtimeFilterWindow === dw.key
+                        ? 'bg-rose-50/90 dark:bg-rose-950/30 border-rose-400 dark:border-rose-500/50 shadow-xs'
+                        : 'bg-slate-50/80 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-800 hover:border-slate-300'"
+                >
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{ dw.label }}</span>
+                        <span class="text-[10px] font-mono text-slate-400">{{ activeDowntimeReport.windows?.[dw.key]?.duration_label || '0 dtk' }}</span>
+                    </div>
+                    <div class="flex items-baseline justify-between mt-1.5">
+                        <span
+                            class="text-xl font-black font-mono tabular-nums"
+                            :class="(activeDowntimeReport.windows?.[dw.key]?.count || 0) > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'"
+                        >
+                            {{ activeDowntimeReport.windows?.[dw.key]?.count || 0 }} <span class="text-xs font-sans font-bold">kali</span>
+                        </span>
+                        <span class="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                            Off {{ activeDowntimeReport.windows?.[dw.key]?.offline_count || 0 }} · API {{ activeDowntimeReport.windows?.[dw.key]?.api_down_count || 0 }}
+                        </span>
+                    </div>
+                </button>
+            </div>
+
+            <!-- Rekap Bulanan ("Bulan Apa") -->
+            <div class="mb-4">
+                <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+                    Rekap Downtime Berdasarkan Bulan (Klik Bulan untuk Filter)
+                </p>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button
+                        v-for="mb in (activeDowntimeReport.by_month || [])"
+                        :key="`chip-${mb.month_key}`"
+                        type="button"
+                        @click="downtimeFilterMonth = (downtimeFilterMonth === mb.month_key ? 'all' : mb.month_key); fetchDowntimeReport();"
+                        class="px-3 py-1.5 rounded-xl border text-xs font-bold transition inline-flex items-center gap-2 cursor-pointer"
+                        :class="downtimeFilterMonth === mb.month_key
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                            : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100'"
+                    >
+                        <span>📅 {{ mb.month_label }}</span>
+                        <span
+                            class="px-1.5 py-0.5 rounded-md text-[10px] font-mono"
+                            :class="downtimeFilterMonth === mb.month_key ? 'bg-white/20 text-white' : (mb.count > 0 ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300')"
+                        >
+                            {{ mb.count }}x ({{ mb.duration_label }})
+                        </span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Log Insiden Table -->
+            <div class="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800">
+                <table class="w-full text-xs">
+                    <thead class="bg-slate-50 dark:bg-slate-800/70 text-[10.5px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <tr>
+                            <th class="text-left px-3 py-2.5 font-extrabold">Perusahaan</th>
+                            <th class="text-left px-3 py-2.5 font-extrabold">Router NAS</th>
+                            <th class="text-left px-3 py-2.5 font-extrabold">Jenis Gangguan</th>
+                            <th class="text-left px-3 py-2.5 font-extrabold">Mulai Down</th>
+                            <th class="text-left px-3 py-2.5 font-extrabold">Pulih (Recovery)</th>
+                            <th class="text-right px-3 py-2.5 font-extrabold">Durasi</th>
+                            <th class="text-left px-3 py-2.5 font-extrabold">Bulan</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                        <tr
+                            v-for="ev in (activeDowntimeReport.recent_events || [])"
+                            :key="`dwev-${ev.id}`"
+                            class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                        >
+                            <td class="px-3 py-2.5 font-extrabold text-slate-800 dark:text-slate-100">{{ ev.company_name }}</td>
+                            <td class="px-3 py-2.5 font-mono text-slate-700 dark:text-slate-300">{{ ev.router_name }}</td>
+                            <td class="px-3 py-2.5">
+                                <span
+                                    class="px-2 py-0.5 rounded-md text-[10px] font-extrabold"
+                                    :class="ev.downtime_type === 'offline'
+                                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
+                                        : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'"
+                                >
+                                    {{ ev.downtime_label }}
+                                </span>
+                                <span v-if="ev.last_error" class="block text-[10px] text-slate-400 truncate max-w-xs mt-0.5">{{ ev.last_error }}</span>
+                            </td>
+                            <td class="px-3 py-2.5 font-mono text-[11px] text-slate-700 dark:text-slate-300 whitespace-nowrap">{{ ev.started_at_label }}</td>
+                            <td class="px-3 py-2.5 font-mono text-[11px] whitespace-nowrap" :class="ev.is_resolved ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400 font-bold'">
+                                {{ ev.ended_at_label }}
+                            </td>
+                            <td class="px-3 py-2.5 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">{{ ev.duration_label }}</td>
+                            <td class="px-3 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">{{ ev.month_label }}</td>
+                        </tr>
+                        <tr v-if="!(activeDowntimeReport.recent_events || []).length">
+                            <td colspan="7" class="px-4 py-8 text-center text-slate-400 text-xs">
+                                Tidak ada catatan downtime pada filter ini — seluruh router dalam kondisi stabil.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
 
         <!-- ═══ 7. DRILL-DOWN MODAL: ROUTER TELEMETRY + MRTG ALL-INTERFACES PORT SCANNER ═══ -->
@@ -1588,6 +1778,59 @@ const setPollInterval = (sec) => {
     countdown.value = sec;
 };
 const switchToMitraWorkspace = (companyId) => router.post(`/settings/companies/switch/${companyId}`);
+
+// ── Downtime Analytics & Filter State ─────────────────────────────────
+const downtimeWindowDefs = [
+    { key: '1d', short: '1H', label: '1 Hari (24j)' },
+    { key: '3d', short: '3H', label: '3 Hari' },
+    { key: '7d', short: '7H', label: '7 Hari' },
+    { key: '30d', short: '30H', label: '30 Hari (1 Bln)' },
+];
+const downtimeFilterCompanyId = ref('all');
+const downtimeFilterWindow = ref('all');
+const downtimeFilterMonth = ref('all');
+const isLoadingDowntime = ref(false);
+const customDowntimeReport = ref(null);
+
+const activeDowntimeReport = computed(() => {
+    if (customDowntimeReport.value) {
+        return customDowntimeReport.value;
+    }
+    return summary.value.downtime || {
+        ongoing_count: 0,
+        windows: {},
+        by_month: [],
+        recent_events: [],
+    };
+});
+
+const fetchDowntimeReport = async () => {
+    isLoadingDowntime.value = true;
+    try {
+        const params = {
+            include_holding: includeHolding.value ? 1 : 0,
+            window: downtimeFilterWindow.value,
+            month: downtimeFilterMonth.value,
+        };
+        if (downtimeFilterCompanyId.value !== 'all') {
+            params.company_id = downtimeFilterCompanyId.value;
+        }
+        const { data } = await axios.get('/mitra-monitoring/downtime', { params });
+        customDowntimeReport.value = data;
+    } catch (err) {
+        console.error('Gagal mengambil log downtime:', err);
+    } finally {
+        isLoadingDowntime.value = false;
+    }
+};
+
+watch(includeHolding, () => {
+    if (downtimeFilterCompanyId.value !== 'all' || downtimeFilterWindow.value !== 'all' || downtimeFilterMonth.value !== 'all') {
+        fetchDowntimeReport();
+    } else {
+        customDowntimeReport.value = null;
+    }
+});
 
 onMounted(() => {
     try {

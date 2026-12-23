@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Company;
 use App\Models\User;
+use App\Services\DowntimeRecorderService;
 use App\Services\RouterTrafficService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -62,6 +63,39 @@ class MitraMonitoringController extends Controller
         $this->authorizeHoldingAccess($request->user(), 'mitra_monitoring_port_scan');
 
         return response()->json($this->trafficService->probeNasInterfaces($nasId));
+    }
+
+    /**
+     * Endpoint JSON riwayat & rekap downtime (1 hari, 3 hari, 7 hari, 30 hari, & per bulan).
+     */
+    public function downtime(Request $request, DowntimeRecorderService $downtimeRecorder): JsonResponse
+    {
+        $this->authorizeHoldingAccess($request->user(), 'menu_mitra_monitoring');
+        $includeHolding = $request->has('include_holding') ? $request->boolean('include_holding') : true;
+
+        $companies = Company::query()
+            ->when(!$includeHolding, fn ($q) => $q->where('is_holding', false))
+            ->get(['id', 'name']);
+        $scopedIds = $companies->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $companyNames = $companies->pluck('name', 'id')->map(fn ($n) => (string) $n)->all();
+
+        $companyId = $request->filled('company_id') && is_numeric($request->input('company_id'))
+            ? (int) $request->input('company_id')
+            : null;
+        if ($companyId !== null && !in_array($companyId, $scopedIds, true)) {
+            $companyId = null;
+        }
+
+        $month = $request->filled('month') ? (string) $request->input('month') : 'all';
+        $window = $request->filled('window') ? (string) $request->input('window') : 'all';
+
+        return response()->json($downtimeRecorder->queryLogs(
+            $companyId,
+            $month,
+            $window,
+            $scopedIds,
+            $companyNames
+        ));
     }
 
     /**

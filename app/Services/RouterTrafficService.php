@@ -298,9 +298,12 @@ class RouterTrafficService
 
         $mitraItems = [];
         $incidents = [];
+        $downtimeObservations = [];
+        $companyNamesMap = [];
 
         foreach ($companies as $company) {
             $cid = (int) $company->id;
+            $companyNamesMap[$cid] = (string) $company->name;
             $companyNases = $nasesByCompany->get($cid, collect());
 
             $cRx = 0.0;
@@ -336,6 +339,20 @@ class RouterTrafficService
 
                 $apiOnline = ($api['status'] ?? '') === 'online';
                 $nasState = $apiOnline ? 'online' : ($radFreshForNas > 0 ? 'radius_only' : 'offline');
+                $routerLabel = $routerModel?->name ?: ($nas->shortname ?: $nas->nasname);
+                $nasErrorText = $nasState === 'online'
+                    ? null
+                    : ($cpuInfo['error'] ?? (empty($nas->apiHost()) ? 'Host VPN/IP belum dikonfigurasi' : 'Router API tidak terjangkau'));
+
+                if (!$filterCompanyId || $cid === $filterCompanyId) {
+                    $downtimeObservations[] = [
+                        'company_id' => $cid,
+                        'nas_id' => (int) $nas->id,
+                        'router_name' => (string) $routerLabel,
+                        'status' => $nasState,
+                        'error' => $nasErrorText,
+                    ];
+                }
 
                 if ($nasState === 'online') {
                     $cNasOnline++;
@@ -554,6 +571,15 @@ class RouterTrafficService
         // Sort incidents: critical first
         usort($incidents, fn ($a, $b) => ($a['severity'] === 'critical' ? 0 : 1) <=> ($b['severity'] === 'critical' ? 0 : 1));
 
+        // Catat perubahan status router ke DB downtime & bangun statistik 1H/3H/7H/30H + per bulan
+        $downtimeService = app(DowntimeRecorderService::class);
+        $downtimeService->syncRouterStates($downtimeObservations, $now);
+        $downtimeSummary = $downtimeService->buildSummaryForCompanies($mitraIds, $now, $companyNamesMap);
+        foreach ($mitraItems as $idx => $mRow) {
+            $mCid = (int) $mRow['id'];
+            $mitraItems[$idx]['downtime'] = $downtimeSummary['companies'][$mCid] ?? $downtimeSummary['global'];
+        }
+
         $globalTotalMbps = $globalMeasured ? round($globalRx + $globalTx, 2) : null;
         $globalPeakKey = $includeHolding ? "traffic:v3:all_global_peak:{$today}" : "traffic:v3:mitra_global_peak:{$today}";
         $globalPeak = Cache::get($globalPeakKey);
@@ -599,6 +625,7 @@ class RouterTrafficService
                 'data_available' => $globalMeasured,
                 'history' => $globalHistory,
                 'mrtg' => $globalMrtg,
+                'downtime' => $downtimeSummary['global'],
             ],
             'mitra' => $mitraItems,
             'incidents' => $incidents,

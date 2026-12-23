@@ -101,6 +101,7 @@ Route::middleware(['auth'])->group(function () {
     });
     Route::get('/mitra-monitoring', [MitraMonitoringController::class, 'index'])->name('mitra-monitoring.index');
     Route::get('/mitra-monitoring/api', [MitraMonitoringController::class, 'api'])->name('mitra-monitoring.api');
+    Route::get('/mitra-monitoring/downtime', [MitraMonitoringController::class, 'downtime'])->name('mitra-monitoring.downtime');
     Route::get('/mitra-monitoring/nas/{nasId}/interfaces', [MitraMonitoringController::class, 'interfaces'])
         ->whereNumber('nasId')
         ->name('mitra-monitoring.nas-interfaces');
