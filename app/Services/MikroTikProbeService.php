@@ -87,6 +87,7 @@ class MikroTikProbeService
             $poolResults = Process::pool(function (Pool $pool) use ($activeJobs, $phpBin, $workerScript, $poolTimeout) {
                 foreach ($activeJobs as $id => $payload) {
                     $pool->as((string) $id)
+                        ->path(base_path())
                         ->timeout($poolTimeout)
                         ->input(json_encode($payload, JSON_UNESCAPED_SLASHES))
                         ->command([$phpBin, $workerScript]);
