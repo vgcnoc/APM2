@@ -177,10 +177,10 @@ class OntRemoteService
             $tasks = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
             abort_unless(count($tasks) === 1 && !$this->isTrue($tasks[0]['disabled'] ?? 'false') && ($tasks[0]['on-event'] ?? '') === $lease['watchdog'], 409);
             return $work($lease);
-        });
+        }, 6);
     }
 
-    private function locked(Nas $nas, callable $callback): mixed
+    private function locked(Nas $nas, callable $callback, int $waitSeconds = 0): mixed
     {
         // Dedicated opt-in prevents independent primary/standby caches from both
         // controlling the same router. Enable on ONE active application node only.
@@ -190,7 +190,12 @@ class OntRemoteService
         ['host' => $host] = $this->endpoint($nas);
         $this->require((bool) ($nas->api_user && $nas->api_password), 'Kredensial API router belum lengkap.');
         $lock = Cache::lock($this->key($nas->id).':lock', 120);
-        $this->require($lock->get(), 'Router sedang memproses remote. Coba beberapa saat lagi.');
+        // Browsers fetch CSS/images/scripts concurrently. Queue those reads briefly
+        // under the same mutex instead of rejecting every parallel asset request.
+        // Opening/closing still fails immediately; no HTTP POST is retried.
+        try { $acquired = $waitSeconds > 0 ? $lock->block($waitSeconds) : $lock->get(); }
+        catch (\Illuminate\Contracts\Cache\LockTimeoutException) { $acquired = false; }
+        $this->require($acquired, 'Router sedang memproses remote. Coba beberapa saat lagi.');
         $api = app(RouterOsApiClient::class);
         try {
             $api->connect($host, (int) ($router->api_port ?: 8728), $nas->api_user, $nas->api_password);

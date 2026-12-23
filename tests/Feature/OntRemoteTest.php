@@ -426,6 +426,32 @@ class OntRemoteTest extends TestCase
         $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
     }
 
+    public function test_parallel_proxy_assets_wait_for_the_existing_mutex_without_repeating_writes(): void
+    {
+        $this->enableProxy();
+        $this->open();
+        $lease = $this->service->proxyLease($this->nas->id, 7);
+        $lock = \Mockery::mock(\Illuminate\Contracts\Cache\Lock::class);
+        $lock->shouldReceive('block')->once()->with(6)->andReturnTrue();
+        $lock->shouldReceive('release')->once()->andReturnTrue();
+        Cache::partialMock()->shouldReceive('lock')->once()->with('vizbill:ont-remote:nas:'.$this->nas->id.':lock', 120)->andReturn($lock);
+        Cache::shouldReceive('get')->once()->with('vizbill:ont-remote:nas:'.$this->nas->id)->andReturn($lease);
+        $this->assertSame('asset', $this->service->withProxyLease($this->nas->id, 7, OntRemoteService::proxyFingerprint($lease), fn () => 'asset'));
+        $this->assertCount(1, $this->writes('/ip/firewall/nat/set'));
+    }
+
+    public function test_proxy_lock_timeout_never_runs_the_http_request(): void
+    {
+        $this->enableProxy();
+        $this->open();
+        $lease = $this->service->proxyLease($this->nas->id, 7);
+        $lock = \Mockery::mock(\Illuminate\Contracts\Cache\Lock::class);
+        $lock->shouldReceive('block')->once()->with(6)->andThrow(new \Illuminate\Contracts\Cache\LockTimeoutException);
+        $lock->shouldNotReceive('release');
+        Cache::partialMock()->shouldReceive('lock')->once()->with('vizbill:ont-remote:nas:'.$this->nas->id.':lock', 120)->andReturn($lock);
+        $this->rejected(fn () => $this->service->withProxyLease($this->nas->id, 7, OntRemoteService::proxyFingerprint($lease), fn () => $this->fail('Must not forward without mutex')), 'sedang memproses');
+    }
+
     public function test_public_proxy_requires_an_explicit_egress_ip_before_enabling_nat(): void
     {
         $this->enableProxy();
