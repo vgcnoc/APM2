@@ -8,9 +8,9 @@
         --ws-raised: #eef3fa;
         --ws-hover: #e6eef8;
         --ws-border: #e6ecf5;
-        --ws-heading: #0f172a;
-        --ws-text: #334155;
-        --ws-muted: #64748b;
+        --ws-heading: #384556;
+        --ws-text: #566a7f;
+        --ws-muted: #697a8d;
         --ws-accent: #5b6cf9;
         --ws-accent-2: #6366f1;
         --ws-accent-soft: #eef2ff;
@@ -171,14 +171,15 @@
     .workspace-ui .apm-sidebar nav :is(a, button)[class*="bg-gradient-to-r"],
     .workspace-ui .apm-sidebar nav [aria-current="page"],
     .workspace-ui .apm-sidebar nav [data-active="true"] {
-        background: var(--ws-accent-soft) !important;
-        color: var(--ws-accent-text) !important;
-        box-shadow: inset 3px 0 0 var(--ws-accent) !important;
+        background: rgba(105, 108, 255, 0.11) !important;
+        color: #696cff !important;
+        box-shadow: inset -3px 0 0 #696cff !important;
         border-radius: 10px;
     }
     .workspace-ui .apm-sidebar nav :is(a, button)[class*="bg-gradient-to-r"] > div,
-    .workspace-ui .apm-sidebar nav [data-active="true"] > div {
-        color: var(--ws-accent-text) !important;
+    .workspace-ui .apm-sidebar nav [data-active="true"] > div,
+    .workspace-ui .apm-sidebar nav [aria-current="page"] > div {
+        color: #696cff !important;
         background: transparent !important;
         box-shadow: none;
     }
@@ -186,18 +187,29 @@
         border: 0;
         transform: none;
     }
-    .workspace-ui .apm-sidebar nav :is(a, button):hover { background-color: var(--ws-subtle); }
+    .workspace-ui .apm-sidebar nav :is(a, button):hover { background-color: rgba(105, 108, 255, 0.06); }
     .workspace-ui .apm-sidebar nav [class*="text-white"] > svg { color: currentColor; }
-    .workspace-ui .apm-sidebar nav [class*="text-white"] > span.bg-white { background: var(--ws-accent); animation: none; }
+    .workspace-ui .apm-sidebar nav [class*="text-white"] > span.bg-white { background: #696cff; animation: none; }
 
-    /* Proteksi Tipografi Navigasi Sidebar: Kontras Tinggi, Tajam, Tidak Samar Abu Muda */
-    .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]) {
-        color: #1e293b !important;
-        font-weight: 600;
+    /* Tipografi Navigasi Sidebar Background Putih: Slate Lembut & Ikon Bersih */
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn) {
+        color: #566a7f !important;
+        font-weight: 500;
     }
-    .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):hover {
-        color: #0f172a !important;
-        background-color: var(--ws-subtle);
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn) > div,
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn) svg {
+        color: #566a7f !important;
+        stroke: #566a7f !important;
+        stroke-width: 1.75px !important;
+    }
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn):hover {
+        color: #384556 !important;
+        background-color: rgba(105, 108, 255, 0.06) !important;
+    }
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn):hover > div,
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]):not(.lux-group-btn):hover svg {
+        color: #696cff !important;
+        stroke: #696cff !important;
     }
     html.dark .workspace-ui .apm-sidebar nav :is(a, button):not([class*="bg-gradient-to-r"]):not([data-active="true"]):not([aria-current="page"]) {
         color: #f1f5f9 !important;
@@ -207,14 +219,14 @@
     }
 
     /* Submenu Tree Link Items di Sidebar */
-    .workspace-ui .apm-sidebar nav a[class*="group/sub"] {
-        color: #334155 !important;
-        font-weight: 600 !important;
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav a[class*="group/sub"]:not(.lux-sub-active):not([aria-current="page"]) {
+        color: #697a8d !important;
+        font-weight: 500 !important;
         font-size: 11.5px;
     }
-    .workspace-ui .apm-sidebar nav a[class*="group/sub"]:hover {
-        color: #0f172a !important;
-        background-color: var(--ws-subtle);
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav a[class*="group/sub"]:not(.lux-sub-active):not([aria-current="page"]):hover {
+        color: #384556 !important;
+        background-color: rgba(105, 108, 255, 0.06) !important;
     }
     html.dark .workspace-ui .apm-sidebar nav a[class*="group/sub"] {
         color: #e2e8f0 !important;
@@ -224,33 +236,41 @@
     }
 
     /* Kategori / Accordion Group Headers di Sidebar */
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar .group-badge,
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar .lux-group-label {
+        color: #475569 !important;
+        font-weight: 700 !important;
+    }
     .workspace-ui .apm-sidebar .group-badge {
         padding: 8px 4px 4px;
-        color: #1e293b !important;
         font-size: 10px;
         letter-spacing: .08em;
-        font-weight: 800;
     }
     html.dark .workspace-ui .apm-sidebar .group-badge {
         color: #e2e8f0 !important;
+        font-weight: 800;
     }
 
-    /* Proteksi Panah & Indikator Kategori Accordion Sidebar: Kontras Tinggi, Tebal, Tajam */
-    .workspace-ui .apm-sidebar .group\/grp svg,
-    .workspace-ui .apm-sidebar nav button svg[class*="transition-transform"],
-    .workspace-ui .apm-sidebar button[title*="Ciutkan"] svg,
-    .workspace-ui .apm-sidebar button[title*="Bentangkan"] svg {
-        color: #1e293b !important;
-        stroke: #1e293b !important;
-        stroke-width: 2.5px !important;
+    /* Panah & Indikator Kategori Accordion Sidebar */
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar .group\/grp .lux-group-chevron,
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav button svg[class*="transition-transform"],
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar button[title*="Ciutkan"] svg,
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar button[title*="Bentangkan"] svg {
+        color: #566a7f !important;
+        stroke: #566a7f !important;
+        stroke-width: 1.85px !important;
         opacity: 1 !important;
     }
-    .workspace-ui .apm-sidebar .group\/grp:hover svg,
-    .workspace-ui .apm-sidebar nav button:hover svg[class*="transition-transform"],
-    .workspace-ui .apm-sidebar button[title*="Ciutkan"]:hover svg,
-    .workspace-ui .apm-sidebar button[title*="Bentangkan"]:hover svg {
-        color: #0f172a !important;
-        stroke: #0f172a !important;
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar .group\/grp[aria-expanded="true"] .lux-group-chevron {
+        color: #696cff !important;
+        stroke: #696cff !important;
+    }
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar .group\/grp:hover .lux-group-chevron,
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav button:hover svg[class*="transition-transform"],
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar button[title*="Ciutkan"]:hover svg,
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar button[title*="Bentangkan"]:hover svg {
+        color: #696cff !important;
+        stroke: #696cff !important;
     }
     html.dark .workspace-ui .apm-sidebar .group\/grp svg,
     html.dark .workspace-ui .apm-sidebar nav button svg[class*="transition-transform"],
@@ -270,9 +290,9 @@
     }
 
     /* Counter Jumlah Menu Pada Kategori Accordion */
-    .workspace-ui .apm-sidebar .group\/grp span[class*="text-[10px]"] {
-        color: #1e293b !important;
-        font-weight: 800 !important;
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar .group\/grp span[class*="text-[10px]"] {
+        color: #697a8d !important;
+        font-weight: 600 !important;
         opacity: 1 !important;
     }
     html.dark .workspace-ui .apm-sidebar .group\/grp span[class*="text-[10px]"] {
@@ -282,8 +302,8 @@
     }
 
     /* Submenu Bullet Dot */
-    .workspace-ui .apm-sidebar nav a[class*="group/sub"] span[class*="rounded-full"]:not([class*="scale-125"]) {
-        background-color: #64748b !important;
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar nav a[class*="group/sub"]:not(.lux-sub-active):not([aria-current="page"]) span[class*="rounded-full"] {
+        background-color: #a1acb8 !important;
     }
     html.dark .workspace-ui .apm-sidebar nav a[class*="group/sub"] span[class*="rounded-full"]:not([class*="scale-125"]) {
         background-color: #94a3b8 !important;
@@ -300,7 +320,7 @@
         background: transparent;
     }
     .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-group-btn:hover {
-        background-color: rgba(99, 102, 241, 0.06) !important;
+        background-color: rgba(105, 108, 255, 0.06) !important;
     }
     html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-group-btn:hover {
         background-color: rgba(129, 140, 248, 0.08) !important;
@@ -308,42 +328,51 @@
     .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-group-btn svg {
         color: currentColor !important;
         stroke: currentColor !important;
-        stroke-width: 2px !important;
+        stroke-width: 1.85px !important;
     }
     .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp .lux-group-icon svg {
         color: currentColor !important;
         stroke: currentColor !important;
-        stroke-width: 1.9px !important;
+        stroke-width: 1.85px !important;
     }
     .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp span.lux-group-count {
-        color: #64748b !important;
+        color: #697a8d !important;
         font-weight: 600 !important;
     }
     html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp span.lux-group-count {
         color: #94a3b8 !important;
         font-weight: 600 !important;
     }
-    .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp[aria-expanded="true"] span.lux-group-count {
-        color: #4338ca !important;
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp[aria-expanded="true"] span.lux-group-count {
+        background: rgba(105, 108, 255, 0.12) !important;
+        color: #696cff !important;
     }
     html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .group\/grp[aria-expanded="true"] span.lux-group-count {
         color: #a5b4fc !important;
     }
-    .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active,
-    .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button).lux-nav-active,
-    .workspace-ui .apm-sidebar.apm-sidebar-lux nav [data-active="true"].lux-nav-active,
-    .workspace-ui .apm-sidebar.apm-sidebar-lux nav [aria-current="page"].lux-nav-active {
-        background: var(--ws-accent-soft, #eef2ff) !important;
-        color: var(--ws-accent-text, #4338ca) !important;
-        box-shadow: inset -3px 0 0 var(--ws-accent, #5b6cf9) !important;
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active,
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button).lux-nav-active,
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux nav [data-active="true"].lux-nav-active,
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux nav [aria-current="page"].lux-nav-active {
+        background: rgba(105, 108, 255, 0.11) !important;
+        color: #696cff !important;
+        box-shadow: inset -3px 0 0 #696cff !important;
         border-radius: 10px !important;
-        font-weight: 700 !important;
+        font-weight: 600 !important;
     }
-    .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > div,
-    .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active svg {
-        color: var(--ws-accent, #5b6cf9) !important;
-        stroke: var(--ws-accent, #5b6cf9) !important;
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > div,
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active svg {
+        color: #696cff !important;
+        stroke: #696cff !important;
+        stroke-width: 1.9px !important;
         background: transparent !important;
+    }
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > span.rounded-full {
+        background-color: #696cff !important;
+    }
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active > span[class*="rounded-full"]:not(.w-1\.5) {
+        background: rgba(105, 108, 255, 0.16) !important;
+        color: #696cff !important;
     }
     html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-nav-active,
     html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux nav :is(a, button).lux-nav-active,
@@ -358,11 +387,15 @@
         color: var(--ws-accent-text) !important;
         stroke: var(--ws-accent-text) !important;
     }
-    .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[aria-current="page"].lux-sub-active,
-    .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active {
-        background: var(--ws-accent-soft) !important;
-        color: var(--ws-accent-text) !important;
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[aria-current="page"].lux-sub-active,
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active {
+        background: rgba(105, 108, 255, 0.10) !important;
+        color: #696cff !important;
+        font-weight: 600 !important;
         box-shadow: none !important;
+    }
+    html:not(.dark):not([data-theme="royal-violet"]) .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active span.rounded-full {
+        background-color: #696cff !important;
     }
     html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux nav a[aria-current="page"].lux-sub-active,
     html.dark .workspace-ui .apm-sidebar.apm-sidebar-lux .lux-sub-active {
@@ -374,8 +407,8 @@
     /* Topbar Subtitle & Header Typography */
     .workspace-ui .apm-topbar p,
     .workspace-ui .workspace-page-heading p {
-        color: #334155 !important;
-        font-weight: 550;
+        color: var(--ws-text, #566a7f) !important;
+        font-weight: 500;
     }
     html.dark .workspace-ui .apm-topbar p,
     html.dark .workspace-ui .workspace-page-heading p {
@@ -385,7 +418,7 @@
     /* Tab Buttons & Table Headers */
     .workspace-ui :is(.data-table, table) thead th {
         color: var(--ws-heading) !important;
-        font-weight: 800;
+        font-weight: 700;
     }
     html.dark .workspace-ui :is(.data-table, table) thead th {
         color: #f1f5f9 !important;
@@ -393,12 +426,12 @@
 
     .workspace-ui nav[class*="flex"] button:not([class*="border-b-2"]):not([class*="bg-"]):not([class*="text-white"]),
     .workspace-ui .flex[class*="border-b"] button:not([class*="border-b-2"]):not([class*="bg-"]):not([class*="text-white"]) {
-        color: #334155 !important;
-        font-weight: 600;
+        color: var(--ws-text, #566a7f) !important;
+        font-weight: 500;
     }
     .workspace-ui nav[class*="flex"] button:not([class*="border-b-2"]):not([class*="bg-"]):not([class*="text-white"]):hover,
     .workspace-ui .flex[class*="border-b"] button:not([class*="border-b-2"]):not([class*="bg-"]):not([class*="text-white"]):hover {
-        color: #0f172a !important;
+        color: var(--ws-heading, #384556) !important;
     }
     html.dark .workspace-ui nav[class*="flex"] button:not([class*="border-b-2"]):not([class*="bg-"]):not([class*="text-white"]),
     html.dark .workspace-ui .flex[class*="border-b"] button:not([class*="border-b-2"]):not([class*="bg-"]):not([class*="text-white"]) {
