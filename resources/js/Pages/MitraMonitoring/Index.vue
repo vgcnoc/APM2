@@ -419,32 +419,8 @@
                                 </button>
                             </div>
 
-                            <!-- Visual Mode, 95th %ile, Capacity & CSV -->
+                            <!-- Port Capacity SLA & CSV -->
                             <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
-                                <button
-                                    type="button"
-                                    @click="chartMode = chartMode === 'mirror' ? 'overlay' : 'mirror'"
-                                    class="px-2.5 py-1.5 rounded-lg border transition cursor-pointer"
-                                    :class="chartMode === 'mirror'
-                                        ? 'bg-indigo-600 text-white border-indigo-600'
-                                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'"
-                                    title="Beralih antara mode Mirror (Rx di atas / Tx di bawah sumbu 0) dan Overlay"
-                                >
-                                    {{ chartMode === 'mirror' ? '⇅ Mode Mirror (±)' : '◫ Mode Overlay' }}
-                                </button>
-
-                                <button
-                                    type="button"
-                                    @click="showP95Line = !showP95Line"
-                                    class="px-2.5 py-1.5 rounded-lg border transition cursor-pointer"
-                                    :class="showP95Line
-                                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
-                                        : 'bg-white dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'"
-                                    title="Tampilkan garis batas 95th Percentile standar ISP"
-                                >
-                                    95th %ile
-                                </button>
-
                                 <select
                                     v-model.number="linkCapacityMbps"
                                     class="text-[11px] font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-slate-700 dark:text-slate-200"
@@ -471,208 +447,20 @@
                         </div>
                     </div>
 
-                    <!-- Dark Glass Interactive SVG MRTG Oscilloscope -->
-                    <div class="relative bg-slate-950 rounded-2xl p-4 border border-slate-800 shadow-inner overflow-hidden">
-                        <div class="flex items-center justify-between text-[11px] font-bold text-slate-400 mb-3 flex-wrap gap-2">
-                            <div class="flex items-center gap-4 flex-wrap">
-                                <span class="flex items-center gap-1.5 text-emerald-400">
-                                    <span class="w-3 h-2 rounded-xs bg-emerald-400/80 border border-emerald-300"></span>
-                                    In (Rx): <strong class="font-mono text-white">{{ metric(hoveredPoint ? hoveredPoint.rx : mrtgStats.rx?.cur) }} Mbps</strong>
-                                    <span v-if="hoveredPoint && activeTimeframe !== 'live'" class="text-[10px] text-emerald-300/80 font-mono">
-                                        (Max {{ hoveredPoint.rx_max }}M)
-                                    </span>
-                                </span>
-                                <span class="flex items-center gap-1.5 text-sky-400">
-                                    <span class="w-3 h-0.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
-                                    Out (Tx): <strong class="font-mono text-white">{{ metric(hoveredPoint ? hoveredPoint.tx : mrtgStats.tx?.cur) }} Mbps</strong>
-                                    <span v-if="hoveredPoint && activeTimeframe !== 'live'" class="text-[10px] text-sky-300/80 font-mono">
-                                        (Max {{ hoveredPoint.tx_max }}M)
-                                    </span>
-                                </span>
-                                <span v-if="showP95Line && mrtgStats.rx?.p95 !== null" class="flex items-center gap-1 text-amber-300 font-mono text-[10.5px]">
-                                    --- 95th %ile Rx: {{ mrtgStats.rx.p95 }}M
-                                </span>
-                            </div>
-
-                            <span class="font-mono text-[10.5px] text-slate-400">
-                                <template v-if="hoveredPoint">
-                                    Waktu <strong class="text-amber-300">{{ hoveredPoint.time }}</strong> · Total {{ ((hoveredPoint.rx || 0) + (hoveredPoint.tx || 0)).toFixed(2) }} Mbps
-                                </template>
-                                <template v-else>
-                                    {{ activeSeries.length }} titik · {{ activeTimeframeLabel }}
-                                </template>
-                            </span>
-                        </div>
-
-                        <!-- SVG Graph Area -->
-                        <div v-if="activeSeries.length" class="h-52 w-full relative pl-14 select-none">
-                            <!-- Y-Axis Labels -->
-                            <div
-                                v-if="chartMode === 'overlay'"
-                                class="absolute left-0 top-0 bottom-0 w-12 flex flex-col justify-between text-[10px] font-mono font-bold text-slate-400 text-right pr-2 py-1 pointer-events-none"
-                            >
-                                <span>{{ chartScaleMax }}M</span>
-                                <span>{{ formatAxisVal(chartScaleMax * 0.5) }}M</span>
-                                <span>0M</span>
-                            </div>
-                            <div
-                                v-else
-                                class="absolute left-0 top-0 bottom-0 w-12 flex flex-col justify-between text-[10px] font-mono font-bold text-right pr-2 py-1 pointer-events-none"
-                            >
-                                <span class="text-emerald-400">+{{ chartScaleMax }}M</span>
-                                <span class="text-slate-400">0M</span>
-                                <span class="text-sky-400">-{{ chartScaleMax }}M</span>
-                            </div>
-
-                            <svg
-                                class="w-full h-full overflow-visible cursor-crosshair"
-                                viewBox="0 0 640 160"
-                                preserveAspectRatio="none"
-                                @mouseleave="hoveredIndex = null"
-                            >
-                                <defs>
-                                    <linearGradient id="mrtgRxArea" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stop-color="#10b981" stop-opacity="0.58" />
-                                        <stop offset="100%" stop-color="#059669" stop-opacity="0.08" />
-                                    </linearGradient>
-                                    <linearGradient id="mrtgTxAreaOverlay" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
-                                        <stop offset="100%" stop-color="#0284c7" stop-opacity="0.03" />
-                                    </linearGradient>
-                                    <linearGradient id="mrtgTxAreaMirror" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stop-color="#0284c7" stop-opacity="0.06" />
-                                        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.46" />
-                                    </linearGradient>
-                                </defs>
-
-                                <!-- Horizontal Grid Lines -->
-                                <line x1="0" y1="12" x2="640" y2="12" stroke="rgba(148,163,184,0.16)" stroke-dasharray="4,4" />
-                                <line x1="0" :y1="baselineY" x2="640" :y2="baselineY" :stroke="chartMode === 'mirror' ? 'rgba(148,163,184,0.45)' : 'rgba(148,163,184,0.35)'" stroke-width="1.2" />
-                                <line v-if="chartMode === 'overlay'" x1="0" y1="80" x2="640" y2="80" stroke="rgba(148,163,184,0.18)" stroke-dasharray="4,4" />
-                                <line v-if="chartMode === 'mirror'" x1="0" y1="148" x2="640" y2="148" stroke="rgba(148,163,184,0.16)" stroke-dasharray="4,4" />
-
-                                <!-- 95th Percentile Reference Line (Inbound Rx) -->
-                                <line
-                                    v-if="showP95Line && p95RxY !== null"
-                                    x1="0"
-                                    :y1="p95RxY"
-                                    x2="640"
-                                    :y2="p95RxY"
-                                    stroke="#f59e0b"
-                                    stroke-width="1.3"
-                                    stroke-dasharray="6,4"
-                                    opacity="0.85"
-                                />
-
-                                <!-- Optional Port Capacity Ceiling Line -->
-                                <line
-                                    v-if="linkCapacityMbps > 0 && capacityLineY !== null"
-                                    x1="0"
-                                    :y1="capacityLineY"
-                                    x2="640"
-                                    :y2="capacityLineY"
-                                    stroke="#f43f5e"
-                                    stroke-width="1.2"
-                                    stroke-dasharray="3,3"
-                                    opacity="0.8"
-                                />
-
-                                <!-- Vertical Scrub Guideline -->
-                                <line
-                                    v-if="hoveredCoord"
-                                    :x1="hoveredCoord.x"
-                                    y1="6"
-                                    :x2="hoveredCoord.x"
-                                    y2="152"
-                                    stroke="rgba(255,255,255,0.28)"
-                                    stroke-width="1.2"
-                                    stroke-dasharray="3,3"
-                                />
-
-                                <!-- RX (Inbound) Classic Green Filled Area + Line -->
-                                <polygon :points="rxAreaPoints" fill="url(#mrtgRxArea)" />
-                                <polyline
-                                    :points="rxLinePoints"
-                                    fill="none"
-                                    stroke="#34d399"
-                                    stroke-width="2.4"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    :stroke-dasharray="activeSeries.length === 1 ? '6,4' : undefined"
-                                />
-
-                                <!-- RX Peak Envelope in 24h / 7d / 30d -->
-                                <polyline
-                                    v-if="activeTimeframe !== 'live' && activeSeries.length > 1"
-                                    :points="rxMaxLinePoints"
-                                    fill="none"
-                                    stroke="#6ee7b7"
-                                    stroke-width="1.2"
-                                    stroke-dasharray="2,3"
-                                    opacity="0.75"
-                                />
-
-                                <!-- TX (Outbound) Blue Line + Area -->
-                                <polygon :points="txAreaPoints" :fill="chartMode === 'mirror' ? 'url(#mrtgTxAreaMirror)' : 'url(#mrtgTxAreaOverlay)'" />
-                                <polyline
-                                    :points="txLinePoints"
-                                    fill="none"
-                                    stroke="#38bdf8"
-                                    stroke-width="2.1"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    :stroke-dasharray="activeSeries.length === 1 ? '6,4' : undefined"
-                                />
-
-                                <!-- Interactive Highlight Points -->
-                                <circle
-                                    v-if="hoveredIndex !== null && rxCoords[hoveredIndex]"
-                                    :cx="rxCoords[hoveredIndex].x"
-                                    :cy="rxCoords[hoveredIndex].y"
-                                    r="4.5"
-                                    fill="#34d399"
-                                    stroke="#ffffff"
-                                    stroke-width="1.6"
-                                />
-                                <circle
-                                    v-if="hoveredIndex !== null && txCoords[hoveredIndex]"
-                                    :cx="txCoords[hoveredIndex].x"
-                                    :cy="txCoords[hoveredIndex].y"
-                                    r="4.2"
-                                    fill="#38bdf8"
-                                    stroke="#ffffff"
-                                    stroke-width="1.6"
-                                />
-
-                                <!-- Live Trailing Markers -->
-                                <circle :cx="latestX" :cy="latestTxY" r="3.8" fill="#38bdf8" stroke="#020617" stroke-width="1.6" />
-                                <circle :cx="latestX" :cy="latestRxY" r="4.5" fill="#34d399" stroke="#020617" stroke-width="1.8" class="animate-pulse" />
-
-                                <!-- Scrubbing Hover Zones -->
-                                <rect
-                                    v-for="(pt, idx) in rxCoords"
-                                    :key="`scrub-${idx}`"
-                                    :x="hoverBandStart(idx)"
-                                    y="0"
-                                    :width="hoverBandWidth()"
-                                    height="160"
-                                    fill="transparent"
-                                    @mouseenter="hoveredIndex = idx"
-                                />
-                            </svg>
-                        </div>
-                        <div v-else class="h-52 flex flex-col items-center justify-center text-center text-xs text-slate-400 px-4">
-                            <p class="font-bold text-slate-300 mb-1">Belum ada sampel RRD MRTG pada rentang {{ activeTimeframeLabel }}</p>
-                            <p class="text-[11px] text-slate-500 max-w-md">
-                                Sistem mengumpulkan data MRTG secara otomatis tiap menit melalui scheduler NOC &amp; setiap kali halaman dibuka. Klik <strong class="text-slate-300">Probe Sekarang</strong> untuk merekam sampel langsung.
-                            </p>
-                        </div>
-
-                        <!-- Time Axis Labels (evenly sampled up to 8 ticks) -->
-                        <div v-if="activeSeries.length" class="flex items-center justify-between text-[9.5px] font-mono text-slate-400 mt-2 pl-14">
-                            <span v-for="(tick, idx) in timeAxisTicks" :key="`tick-${idx}`">{{ tick }}</span>
-                        </div>
-                    </div>
+                    <!-- Enterprise Interface Throughput Chart -->
+                    <InterfaceTrafficChart
+                        :title="`Interface · ${activeTargetTitle}`"
+                        :series="activeSeries"
+                        :mrtg="activeTargetObject.mrtg || null"
+                        v-model:timeframe="activeTimeframe"
+                        :current-rx-mbps="mrtgStats.rx?.cur ?? null"
+                        :current-tx-mbps="mrtgStats.tx?.cur ?? null"
+                        :data-available="Boolean(activeSeries.length)"
+                        :capacity-mbps="linkCapacityMbps"
+                        :height-px="225"
+                        :refreshing="isRefreshing"
+                        @refresh="fetchSnapshot(true)"
+                    />
 
                     <!-- Authentic MRTG Statistical Legend Table -->
                     <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800">
@@ -689,14 +477,14 @@
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 dark:divide-slate-800 font-mono">
-                                <tr class="bg-emerald-50/35 dark:bg-emerald-950/15">
-                                    <td class="px-3 py-2 font-sans font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-                                        <span class="w-3 h-3 rounded-xs bg-emerald-500 inline-block shrink-0"></span>
-                                        <span>Inbound (Download / Rx)</span>
+                                <tr class="bg-orange-50/45 dark:bg-orange-950/15">
+                                    <td class="px-3 py-2 font-sans font-extrabold text-orange-700 dark:text-orange-300 flex items-center gap-2">
+                                        <span class="w-3 h-3 rounded-[3px] bg-orange-400 inline-block shrink-0"></span>
+                                        <span>Ingress (Download / Rx)</span>
                                     </td>
                                     <td class="px-3 py-2 text-right font-black text-slate-900 dark:text-white">{{ formatMbps(mrtgStats.rx?.cur) }}</td>
                                     <td class="px-3 py-2 text-right text-slate-700 dark:text-slate-300">{{ formatMbps(mrtgStats.rx?.avg) }}</td>
-                                    <td class="px-3 py-2 text-right font-bold text-emerald-700 dark:text-emerald-300">
+                                    <td class="px-3 py-2 text-right font-bold text-orange-700 dark:text-orange-300">
                                         {{ formatMbps(mrtgStats.rx?.max) }}
                                         <span v-if="mrtgStats.rx?.peak_time" class="block text-[9.5px] font-normal text-slate-400">@ {{ mrtgStats.rx.peak_time }}</span>
                                     </td>
@@ -704,14 +492,14 @@
                                     <td class="px-3 py-2 text-right font-bold text-amber-600 dark:text-amber-400">{{ formatMbps(mrtgStats.rx?.p95) }}</td>
                                     <td class="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{{ utilizationPct(mrtgStats.rx?.cur) }}</td>
                                 </tr>
-                                <tr class="bg-sky-50/35 dark:bg-sky-950/15">
-                                    <td class="px-3 py-2 font-sans font-extrabold text-sky-700 dark:text-sky-300 flex items-center gap-2">
-                                        <span class="w-3 h-0.5 rounded bg-sky-500 inline-block shrink-0"></span>
-                                        <span>Outbound (Upload / Tx)</span>
+                                <tr class="bg-purple-50/45 dark:bg-purple-950/15">
+                                    <td class="px-3 py-2 font-sans font-extrabold text-purple-700 dark:text-purple-300 flex items-center gap-2">
+                                        <span class="w-3 h-3 rounded-[3px] bg-purple-500 inline-block shrink-0"></span>
+                                        <span>Egress (Upload / Tx)</span>
                                     </td>
                                     <td class="px-3 py-2 text-right font-black text-slate-900 dark:text-white">{{ formatMbps(mrtgStats.tx?.cur) }}</td>
                                     <td class="px-3 py-2 text-right text-slate-700 dark:text-slate-300">{{ formatMbps(mrtgStats.tx?.avg) }}</td>
-                                    <td class="px-3 py-2 text-right font-bold text-sky-700 dark:text-sky-300">
+                                    <td class="px-3 py-2 text-right font-bold text-purple-700 dark:text-purple-300">
                                         {{ formatMbps(mrtgStats.tx?.max) }}
                                         <span v-if="mrtgStats.tx?.peak_time" class="block text-[9.5px] font-normal text-slate-400">@ {{ mrtgStats.tx.peak_time }}</span>
                                     </td>
@@ -1263,6 +1051,7 @@ import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vu
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import InterfaceTrafficChart from '@/Components/InterfaceTrafficChart.vue';
 import {
     initNocAudioContext,
     stopActiveNocSiren,
@@ -1299,10 +1088,7 @@ const lastUpdated = ref(props.initialSnapshot?.last_updated || new Date().toLoca
 // MRTG UI State
 const selectedMrtgTarget = ref('all'); // 'all' | 'mitra:<id>' | 'nas:<id>'
 const activeTimeframe = ref('live'); // 'live' | '24h' | '7d' | '30d'
-const chartMode = ref('mirror'); // 'mirror' | 'overlay'
-const showP95Line = ref(true);
 const linkCapacityMbps = ref(0);
-const hoveredIndex = ref(null);
 
 // Filters & Modals
 const statusFilter = ref('all');
@@ -1396,103 +1182,6 @@ const utilizationPct = (mbps) => {
     if (!linkCapacityMbps.value || mbps === null || mbps === undefined) return '—';
     return `${((Number(mbps) / linkCapacityMbps.value) * 100).toFixed(1)}%`;
 };
-
-// SVG Scale & Coordinates (640 x 160)
-const baselineY = computed(() => (chartMode.value === 'mirror' ? 80 : 148));
-const chartScaleMax = computed(() => {
-    const vals = activeSeries.value.flatMap((h) => [
-        Number(h.rx_max ?? h.rx ?? 0),
-        Number(h.tx_max ?? h.tx ?? 0),
-    ]);
-    if (showP95Line.value && mrtgStats.value.rx?.p95) {
-        vals.push(Number(mrtgStats.value.rx.p95));
-    }
-    const raw = Math.max(1, ...vals, linkCapacityMbps.value > 0 ? linkCapacityMbps.value * 0.2 : 0);
-    return raw < 5 ? Number((Math.ceil(raw * 2) / 2).toFixed(1)) : Math.ceil(raw * 1.15);
-});
-
-const valueToY = (val, isTxMirror = false) => {
-    const max = chartScaleMax.value;
-    const clamped = Math.min(max, Math.max(0, Number(val || 0)));
-    if (chartMode.value === 'mirror') {
-        const span = 68; // 80 - 12 = 68 above / below centerline
-        return isTxMirror ? baselineY.value + (clamped / max) * span : baselineY.value - (clamped / max) * span;
-    }
-    const span = 134; // 148 - 14 = 134
-    return baselineY.value - (clamped / max) * span;
-};
-
-const buildCoords = (key, isTxMirror = false) => {
-    const list = activeSeries.value;
-    if (!list.length) return [];
-    if (list.length === 1) {
-        const y = valueToY(list[0][key] ?? list[0].rx, isTxMirror);
-        return [{ x: 16, y }, { x: 624, y }];
-    }
-    return list.map((item, idx) => ({
-        x: (idx / (list.length - 1)) * 616 + 12,
-        y: valueToY(item[key], isTxMirror),
-    }));
-};
-
-const rxCoords = computed(() => buildCoords('rx', false));
-const rxMaxCoords = computed(() => buildCoords('rx_max', false));
-const txCoords = computed(() => buildCoords('tx', true));
-
-const rxLinePoints = computed(() => rxCoords.value.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
-const rxMaxLinePoints = computed(() => rxMaxCoords.value.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
-const txLinePoints = computed(() => txCoords.value.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
-
-const buildArea = (coords) => {
-    if (!coords.length) return '';
-    const line = coords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-    const first = coords[0].x.toFixed(1);
-    const last = coords[coords.length - 1].x.toFixed(1);
-    return `${first},${baselineY.value} ${line} ${last},${baselineY.value}`;
-};
-const rxAreaPoints = computed(() => buildArea(rxCoords.value));
-const txAreaPoints = computed(() => buildArea(txCoords.value));
-
-const p95RxY = computed(() => {
-    const val = mrtgStats.value.rx?.p95;
-    if (val === null || val === undefined || !activeSeries.value.length) return null;
-    return valueToY(val, false);
-});
-
-const capacityLineY = computed(() => {
-    if (!linkCapacityMbps.value || linkCapacityMbps.value > chartScaleMax.value) return null;
-    return valueToY(linkCapacityMbps.value, false);
-});
-
-const latestX = computed(() => (rxCoords.value.length ? rxCoords.value[rxCoords.value.length - 1].x : 624));
-const latestRxY = computed(() => (rxCoords.value.length ? rxCoords.value[rxCoords.value.length - 1].y : baselineY.value));
-const latestTxY = computed(() => (txCoords.value.length ? txCoords.value[txCoords.value.length - 1].y : baselineY.value));
-
-const hoveredPoint = computed(() => {
-    if (hoveredIndex.value === null) return null;
-    if (activeSeries.value.length === 1) return activeSeries.value[0];
-    return activeSeries.value[hoveredIndex.value] || null;
-});
-const hoveredCoord = computed(() => (hoveredIndex.value === null ? null : rxCoords.value[hoveredIndex.value] || null));
-
-const hoverBandWidth = () => (rxCoords.value.length > 1 ? 640 / rxCoords.value.length : 640);
-const hoverBandStart = (idx) => {
-    if (rxCoords.value.length <= 1) return 0;
-    const w = 640 / rxCoords.value.length;
-    return Math.max(0, (rxCoords.value[idx]?.x || 0) - w / 2);
-};
-
-const timeAxisTicks = computed(() => {
-    const s = activeSeries.value;
-    if (!s.length) return [];
-    if (s.length <= 8) return s.map((i) => i.time);
-    const out = [];
-    const step = (s.length - 1) / 7;
-    for (let i = 0; i < 8; i++) {
-        out.push(s[Math.round(i * step)].time);
-    }
-    return out;
-});
 
 // Per-card MRTG helper (follows activeTimeframe!)
 const cardSeries = (m) => m.mrtg?.[activeTimeframe.value]?.series || m.history || [];
@@ -1899,10 +1588,6 @@ const setPollInterval = (sec) => {
     countdown.value = sec;
 };
 const switchToMitraWorkspace = (companyId) => router.post(`/settings/companies/switch/${companyId}`);
-
-watch([selectedMrtgTarget, activeTimeframe], () => {
-    hoveredIndex.value = null;
-});
 
 onMounted(() => {
     try {

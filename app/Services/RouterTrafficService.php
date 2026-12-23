@@ -94,15 +94,16 @@ class RouterTrafficService
         // No synthetic zero points: only append a sample that was actually measured.
         if ($available && (!$last || $now->timestamp - $last['timestamp'] >= 10)) {
             $history[] = ['time' => $now->format('H:i:s'), 'timestamp' => $now->timestamp, 'rx' => round($rx, 2), 'tx' => round($tx, 2), 'partial' => !$complete];
-            $history = array_slice($history, -20);
+            $history = array_slice($history, -45);
             Cache::put($historyKey, $history, $now->copy()->endOfDay());
         }
+        $scopeMrtg = $this->recordMrtgBuckets("rt:{$scope}", $available, $rx, $tx, !$complete, $now);
         return [
             'download_mbps' => $available ? round($rx, 2) : null, 'upload_mbps' => $available ? round($tx, 2) : null, 'total_mbps' => $total,
             'peak_mbps_today' => $peak, 'download_gb_today' => $observed ? round($download / 1073741824, 3) : null,
             'upload_gb_today' => $observed ? round($upload / 1073741824, 3) : null, 'total_gb_today' => $observed ? round(($download + $upload) / 1073741824, 3) : null,
             'daily_usage_status' => !$observed ? 'unavailable' : ($partialUsage ? 'partial' : 'recorded'),
-            'history' => $history, 'source_type' => $type, 'source_label' => $label,
+            'history' => $history, 'mrtg' => $scopeMrtg, 'source_type' => $type, 'source_label' => $label,
             'data_available' => $available, 'coverage' => $complete ? 'complete' : ($available ? 'partial' : 'unavailable'),
             'measured_nas_ids' => $measured, 'online_nas_ids' => $online, 'selected_nas_count' => $nases->count(),
             'router_online' => count($online) > 0, 'active_ppp_users' => array_values(array_unique($ppp)), 'active_hotspot_users' => array_values(array_unique($hotspot)),

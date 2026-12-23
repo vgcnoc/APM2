@@ -509,79 +509,20 @@
                         </div>
                     </div>
 
-                    <!-- Dynamic Live SVG Area Chart (Dark NOC Oscilloscope Style) -->
-                    <div class="relative bg-slate-950 rounded-2xl p-3.5 border border-slate-800 shadow-inner overflow-hidden">
-                        <div class="flex items-center justify-between text-[11px] font-bold text-slate-400 mb-2.5 flex-wrap gap-2">
-                            <div class="flex items-center gap-3.5">
-                                <span class="flex items-center gap-1.5 text-emerald-400">
-                                    <span class="w-2.5 h-1 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
-                                    Rx: <strong class="font-mono text-white">{{ metric(trafficStats.download_mbps) }} Mbps</strong>
-                                </span>
-                                <span class="flex items-center gap-1.5 text-sky-400">
-                                    <span class="w-2.5 h-1 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
-                                    Tx: <strong class="font-mono text-white">{{ metric(trafficStats.upload_mbps) }} Mbps</strong>
-                                </span>
-                            </div>
-                            <span class="font-mono text-[10px] text-slate-400">
-                                {{ trafficHistory.length }} sampel terukur
-                                <span v-if="trafficHistory.length === 1" class="text-amber-300 ml-1">· Menambah titik otomatis tiap {{ pollInterval > 0 ? pollInterval : 30 }}s</span>
-                            </span>
-                        </div>
-
-                        <!-- SVG Curve with Y-Axis Scale -->
-                        <div v-if="trafficHistory.length" class="h-32 w-full relative pl-14">
-                            <!-- Y-Axis Scale Labels -->
-                            <div class="absolute left-0 top-0 bottom-0 w-12 flex flex-col justify-between text-[9.5px] font-mono font-bold text-slate-400 text-right pr-2 py-0.5 select-none pointer-events-none">
-                                <span>{{ chartMaxMbps }}M</span>
-                                <span>{{ Math.round(chartMaxMbps / 2) }}M</span>
-                                <span>0M</span>
-                            </div>
-
-                            <svg class="w-full h-full overflow-visible" viewBox="0 0 500 100" preserveAspectRatio="none">
-                                <defs>
-                                    <linearGradient id="rxGrad" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stop-color="#34d399" stop-opacity="0.45" />
-                                        <stop offset="100%" stop-color="#10b981" stop-opacity="0.03" />
-                                    </linearGradient>
-                                    <linearGradient id="txGrad" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34" />
-                                        <stop offset="100%" stop-color="#0284c7" stop-opacity="0.03" />
-                                    </linearGradient>
-                                </defs>
-
-                                <!-- Grid Lines (Top / Mid / Base) -->
-                                <line x1="0" y1="10" x2="500" y2="10" stroke="rgba(148,163,184,0.18)" stroke-dasharray="3,3" />
-                                <line x1="0" y1="52.5" x2="500" y2="52.5" stroke="rgba(148,163,184,0.22)" stroke-dasharray="3,3" />
-                                <line x1="0" y1="95" x2="500" y2="95" stroke="rgba(148,163,184,0.32)" />
-
-                                <!-- RX Area & Line -->
-                                <polygon :points="rxAreaPoints" fill="url(#rxGrad)" />
-                                <polyline :points="rxLinePoints" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" :stroke-dasharray="trafficHistory.length === 1 ? '6,4' : undefined" />
-
-                                <!-- TX Area & Line -->
-                                <polygon :points="txAreaPoints" fill="url(#txGrad)" />
-                                <polyline :points="txLinePoints" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" :stroke-dasharray="trafficHistory.length === 1 ? '6,4' : undefined" />
-
-                                <!-- Sample Node Dots (multi-point clarity) -->
-                                <circle v-for="(pt, pIdx) in rxCoords" :key="`rxd-${pIdx}`" :cx="pt.x" :cy="pt.y" r="2.2" fill="#34d399" opacity="0.85" />
-                                <circle v-for="(pt, pIdx) in txCoords" :key="`txd-${pIdx}`" :cx="pt.x" :cy="pt.y" r="2" fill="#38bdf8" opacity="0.85" />
-
-                                <!-- Current Live Point Indicators (Rx & Tx) -->
-                                <circle :cx="latestX" :cy="latestTxY" r="4" fill="#38bdf8" stroke="#020617" stroke-width="1.8" />
-                                <circle :cx="latestX" :cy="latestRxY" r="4.8" fill="#34d399" stroke="#020617" stroke-width="2" class="animate-pulse" />
-                            </svg>
-                        </div>
-                        <div v-else class="h-32 flex items-center justify-center text-center text-xs text-slate-400">
-                            Belum ada sampel trafik. Periksa koneksi VPN/API router dan pembaruan accounting RADIUS.
-                        </div>
-
-                        <!-- Time Axis Labels -->
-                        <div class="flex items-center justify-between text-[9.5px] font-mono text-slate-400 mt-1.5 pl-14">
-                            <span v-for="(item, idx) in trafficHistory" :key="idx" :class="{ 'hidden sm:inline': idx % 2 !== 0 && trafficHistory.length > 6 }">
-                                {{ item.time }}
-                            </span>
-                        </div>
-                    </div>
+                    <!-- Enterprise Interface Throughput Chart (Realtime Linear/Log · Stacked/Overlay/Mirror · Unit Switcher · Fullscreen) -->
+                    <InterfaceTrafficChart
+                        title="Interface · WAN Throughput"
+                        :series="realtimeDisplaySeries"
+                        :mrtg="trafficStats.mrtg || null"
+                        v-model:timeframe="trafficTimeframe"
+                        :current-rx-mbps="trafficStats.download_mbps"
+                        :current-tx-mbps="trafficStats.upload_mbps"
+                        :data-available="Boolean(trafficStats.data_available)"
+                        :height-px="185"
+                        :refreshing="isRefreshing"
+                        :poll-hint="`Auto-update tiap ${pollInterval > 0 ? pollInterval : 30}s`"
+                        @refresh="triggerManualRefresh"
+                    />
                 </div>
 
                 <!-- Footer Status -->
@@ -1665,6 +1606,7 @@ import axios from 'axios';
 import Swal from 'sweetalert2';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import RealtimeWidget from '@/Components/Dashboard/RealtimeWidget.vue';
+import InterfaceTrafficChart from '@/Components/InterfaceTrafficChart.vue';
 
 const props = defineProps({
     realtimeStats: {
@@ -1796,6 +1738,15 @@ const trafficStats = computed(() => stats.value.traffic || {
 });
 
 const trafficHistory = computed(() => trafficStats.value.history || []);
+const trafficTimeframe = ref('live');
+const realtimeDisplaySeries = computed(() => {
+    if (trafficTimeframe.value !== 'live') {
+        const bucketSeries = trafficStats.value.mrtg?.[trafficTimeframe.value]?.series || [];
+        if (bucketSeries.length) return bucketSeries;
+    }
+    const mrtgLive = trafficStats.value.mrtg?.live?.series || [];
+    return trafficHistory.value.length >= mrtgLive.length ? trafficHistory.value : mrtgLive;
+});
 const metric = (value) => value === null || value === undefined ? '—' : value;
 const dailyUsageLabel = computed(() => trafficStats.value.daily_usage_status === 'partial'
     ? 'RADIUS hari ini · parsial sejak observasi'
@@ -1852,57 +1803,6 @@ const voucherSalesStats = computed(() => stats.value.voucher_sales || {
     today_count: 0,
     breakdown: [],
     recent_vouchers: [],
-});
-
-// SVG Chart Calculations
-const chartMaxMbps = computed(() => {
-    const list = trafficHistory.value;
-    const peak = list.length ? Math.max(...list.map((d) => Math.max(Number(d.rx || 0), Number(d.tx || 0)))) : 50;
-    return Math.max(10, Math.ceil((peak * 1.15) / 10) * 10);
-});
-
-const rxCoords = computed(() => {
-    const list = trafficHistory.value;
-    if (!list.length) return [];
-    const maxVal = chartMaxMbps.value;
-    if (list.length === 1) {
-        const y = 95 - (Number(list[0].rx || 0) / maxVal) * 85;
-        return [{ x: 0, y }, { x: 500, y }];
-    }
-    return list.map((d, idx) => ({
-        x: (idx / (list.length - 1)) * 500,
-        y: 95 - (Number(d.rx || 0) / maxVal) * 85,
-    }));
-});
-
-const txCoords = computed(() => {
-    const list = trafficHistory.value;
-    if (!list.length) return [];
-    const maxVal = chartMaxMbps.value;
-    if (list.length === 1) {
-        const y = 95 - (Number(list[0].tx || 0) / maxVal) * 85;
-        return [{ x: 0, y }, { x: 500, y }];
-    }
-    return list.map((d, idx) => ({
-        x: (idx / (list.length - 1)) * 500,
-        y: 95 - (Number(d.tx || 0) / maxVal) * 85,
-    }));
-});
-
-const rxLinePoints = computed(() => rxCoords.value.map((p) => `${p.x},${p.y}`).join(' '));
-const rxAreaPoints = computed(() => (rxLinePoints.value ? `0,95 ${rxLinePoints.value} 500,95` : ''));
-
-const txLinePoints = computed(() => txCoords.value.map((p) => `${p.x},${p.y}`).join(' '));
-const txAreaPoints = computed(() => (txLinePoints.value ? `0,95 ${txLinePoints.value} 500,95` : ''));
-
-const latestX = computed(() => 500);
-const latestRxY = computed(() => {
-    const coords = rxCoords.value;
-    return coords.length ? coords[coords.length - 1].y : 50;
-});
-const latestTxY = computed(() => {
-    const coords = txCoords.value;
-    return coords.length ? coords[coords.length - 1].y : 70;
 });
 
 // Server-Paginated Connection Feed (hemat >95% payload & tanpa beban filter ribuan objek di browser)
