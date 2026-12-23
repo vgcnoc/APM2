@@ -219,10 +219,10 @@ class VoucherProfileMultiTenantIsolationTest extends TestCase
 
         $this->assertTrue(Schema::hasColumn('voucher_profiles', 'company_id'));
 
-        // vcp_9 restored to 7 DAYS and stays on Holding (1)
+        // vcp_9 restored to 7 HARI and stays on Holding (1)
         $vp9 = DB::table('voucher_profiles')->where('id', 9)->first();
         $this->assertSame(1, (int) $vp9->company_id);
-        $this->assertSame('7 DAYS', $vp9->name);
+        $this->assertSame('7 HARI', $vp9->name);
 
         // vcp_11 remains on Holding (1); Dania (5) received its own cloned profile
         $vp11 = DB::table('voucher_profiles')->where('id', 11)->first();

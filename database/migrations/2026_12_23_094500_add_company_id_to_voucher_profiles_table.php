@@ -180,7 +180,7 @@ return new class extends Migration
             DB::table('voucher_profiles')
                 ->where('id', 9)
                 ->update([
-                    'name' => '7 DAYS',
+                    'name' => '7 HARI',
                     'updated_at' => now(),
                 ]);
         }
