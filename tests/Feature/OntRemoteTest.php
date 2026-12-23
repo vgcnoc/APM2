@@ -44,6 +44,8 @@ class OntRemoteTest extends TestCase
 
     private ?string $failPath = null;
 
+    private ?\Closure $afterCleanup = null;
+
     private Nas $nas;
 
     private RadAcct $session;
@@ -126,6 +128,7 @@ class OntRemoteTest extends TestCase
             if ($path === '/system/scheduler/remove') {
                 $this->tasks = [];
             }
+            if ($path === '/system/script/run' && $this->afterCleanup) ($this->afterCleanup)();
 
             return ['rows' => $rows, 'done' => $path === '/system/script/add' ? ['ret' => '*D0'] : []];
         });
@@ -188,11 +191,186 @@ class OntRemoteTest extends TestCase
         $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
     }
 
-    public function test_owner_must_close_before_switching_target(): void
+    private function nextSession(): RadAcct
+    {
+        $session = RadAcct::create(['username' => 'NEXT', 'nasipaddress' => $this->session->nasipaddress, 'framedipaddress' => '10.12.0.21',
+            'callingstationid' => 'AA:BB:CC:DD:EE:01', 'acctstarttime' => now()->subHour(), 'acctupdatetime' => now()]);
+        $this->ppp[] = ['.id' => '*D', 'name' => 'NEXT', 'address' => '10.12.0.21'];
+        return $session;
+    }
+
+    public function test_same_owner_switch_disables_and_cleans_old_remote_before_enabling_the_new_target(): void
+    {
+        $this->open();
+        $next = $this->nextSession();
+        $this->calls = [];
+        $result = $this->service->open($next->radacctid, 7);
+        $this->assertSame('10.12.0.21', $result['ip']);
+        $writes = $this->writes('/ip/firewall/nat/set');
+        $this->assertCount(2, $writes);
+        $this->assertSame(['.id' => '*A', 'disabled' => 'yes'], $writes[0][1]);
+        $this->assertSame('10.12.0.21', $writes[1][1]['to-addresses']);
+        $this->assertSame('no', $writes[1][1]['disabled']);
+        $paths = array_column($this->calls, 0);
+        $this->assertLessThan(array_search('/system/script/run', $paths), array_search('/ip/firewall/nat/set', $paths));
+        $this->assertLessThan(array_search('/system/scheduler/add', $paths), array_search('/system/script/run', $paths));
+        $this->assertCount(1, $this->writes('/system/script/run')); // No duplicate conntrack scan.
+        $this->assertStringContainsString('$reply = "10.12.0.20:80"', $this->writes('/system/script/add')[0][1]['source']);
+        $this->assertCount(1, $this->tasks);
+        $this->assertStringContainsString('/ppp active get *D address', $this->tasks[0]['on-event']);
+        $this->assertSame((int) $next->radacctid, $this->service->owned([$this->nas->id], 7)[0]['session_id']);
+        $this->assertSame([], $this->writes('/ppp/active/remove'));
+        $this->assertSame([], $this->writes('/ip/hotspot/active/remove'));
+    }
+
+    public function test_invalid_new_target_does_not_close_the_old_remote(): void
     {
         $this->open();
         $this->session->update(['framedipaddress' => '10.12.0.21']);
-        $this->rejected(fn () => $this->open(), 'Tutup remote sebelumnya');
+        $this->calls = [];
+        $this->rejected(fn () => $this->open(), 'tidak cocok');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+        $this->assertSame('no', $this->rules[0]['disabled']);
+        $this->assertSame('10.12.0.20', $this->rules[0]['to-addresses']);
+    }
+
+    public function test_switch_does_not_take_over_an_expired_reservation_from_another_account(): void
+    {
+        $this->open();
+        $next = $this->nextSession();
+        $this->rules[0]['disabled'] = 'yes';
+        $this->tasks = [];
+        $this->calls = [];
+        $this->rejected(fn () => $this->service->open($next->radacctid, 8), 'milik akun lain');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+        $this->assertSame(7, $this->service->owned([$this->nas->id], 7)[0]['user_id']);
+    }
+
+    public function test_switch_refuses_an_externally_changed_mapping_before_any_writes(): void
+    {
+        $this->open();
+        $next = $this->nextSession();
+        $this->rules[0]['to-addresses'] = '10.12.0.99';
+        $this->calls = [];
+        $this->rejected(fn () => $this->service->open($next->radacctid, 7), 'NAT berubah');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+    }
+
+    public function test_switch_cleanup_failure_leaves_remote_disabled_and_old_reservation_available_for_recovery(): void
+    {
+        $this->open();
+        $next = $this->nextSession();
+        $this->failPath = '/system/script/run';
+        $this->calls = [];
+        try { $this->service->open($next->radacctid, 7); $this->fail('Expected cleanup failure'); }
+        catch (\RuntimeException $e) { $this->assertSame('synthetic API timeout', $e->getMessage()); }
+        $this->assertSame('yes', $this->rules[0]['disabled']);
+        $this->assertSame('10.12.0.20', $this->rules[0]['to-addresses']);
+        $this->assertCount(1, $this->writes('/ip/firewall/nat/set'));
+        $this->assertSame((int) $this->session->radacctid, $this->service->owned([$this->nas->id], 7)[0]['session_id']);
+    }
+
+    public function test_switch_never_replaces_an_externally_changed_watchdog(): void
+    {
+        $this->open();
+        $next = $this->nextSession();
+        $this->tasks[0]['on-event'] = 'unrelated-admin-script';
+        $this->calls = [];
+        $this->rejected(fn () => $this->service->open($next->radacctid, 7), 'Pengaman remote berubah');
+        $this->assertSame([], $this->writes('/ip/firewall/nat/set'));
+        $this->assertSame([], $this->writes('/system/scheduler/remove'));
+        $this->assertSame('no', $this->rules[0]['disabled']);
+    }
+
+    public function test_switch_scheduler_failure_does_not_enable_new_target(): void
+    {
+        $this->open();
+        $next = $this->nextSession();
+        $this->failPath = '/system/scheduler/add';
+        $this->calls = [];
+        try { $this->service->open($next->radacctid, 7); $this->fail('Expected scheduler failure'); }
+        catch (\RuntimeException $e) { $this->assertSame('synthetic API timeout', $e->getMessage()); }
+        $this->assertSame('yes', $this->rules[0]['disabled']);
+        foreach ($this->writes('/ip/firewall/nat/set') as $write) $this->assertSame('yes', $write[1]['disabled']);
+        $this->assertSame((int) $next->radacctid, $this->service->owned([$this->nas->id], 7)[0]['session_id']);
+    }
+
+    public function test_switch_holds_the_nas_lock_and_checks_accounting_again_after_slow_cleanup(): void
+    {
+        $this->open();
+        $next = $this->nextSession();
+        $this->afterCleanup = function () use ($next) {
+            $this->assertFalse(Cache::lock('vizbill:ont-remote:nas:'.$this->nas->id.':lock', 120)->get());
+            $next->update(['acctstoptime' => now()]);
+        };
+        $this->calls = [];
+        $this->rejected(fn () => $this->service->open($next->radacctid, 7), 'Sesi pelanggan sudah berubah');
+        $this->assertSame('yes', $this->rules[0]['disabled']);
+        $this->assertCount(1, $this->writes('/ip/firewall/nat/set'));
+        $this->assertSame([], $this->service->owned([$this->nas->id], 7));
+    }
+
+    public function test_opening_another_router_does_not_close_the_first_router_remote(): void
+    {
+        $this->open();
+        $old = $this->service->owned([$this->nas->id], 7)[0];
+        $nas = Nas::create(['company_id' => 1, 'nasname' => '203.0.113.12', 'vpn_ip' => '10.9.0.12', 'api_user' => 'test', 'api_password' => 'own-test-password']);
+        Router::create(['company_id' => 1, 'nas_id' => $nas->id, 'api_port' => 8728]);
+        $next = $this->nextSession();
+        $next->update(['nasipaddress' => '10.9.0.12']);
+        // Simulate the fresh dormant template on the OTHER router's API socket.
+        $this->rules = [array_merge($this->rules[0], ['disabled' => 'yes', 'dst-address' => '', 'to-addresses' => '192.0.2.1'])];
+        $this->tasks = [];
+        $this->routerAddresses[] = ['address' => '10.9.0.12/24'];
+        $this->expectedApiHost = '10.9.0.12';
+        $this->calls = [];
+        $result = $this->service->open($next->radacctid, 7);
+        $this->assertSame((int) $nas->id, $result['nas_id']);
+        $this->assertSame($old, $this->service->owned([$this->nas->id], 7)[0]);
+        $this->assertCount(1, $this->writes('/ip/firewall/nat/set'));
+        $this->assertSame('no', $this->writes('/ip/firewall/nat/set')[0][1]['disabled']);
+        $this->assertSame([], $this->writes('/system/script/run'));
+    }
+
+    public function test_public_direct_remote_can_switch_without_enabling_proxy(): void
+    {
+        $this->enableProxy();
+        $this->nas->update(['vpn_ip' => null]);
+        $this->session->update(['nasipaddress' => '203.0.113.10']);
+        $this->expectedApiHost = '203.0.113.10';
+        $this->open();
+        $next = $this->nextSession();
+        $result = $this->service->open($next->radacctid, 7);
+        $this->assertSame('http://203.0.113.10:8088', $result['url']);
+        $this->assertSame('10.12.0.21', $result['ip']);
+        $this->assertArrayNotHasKey('access', $result);
+    }
+
+    public function test_proxy_switch_revokes_old_fingerprint_before_a_new_device_can_be_accessed(): void
+    {
+        $this->enableProxy();
+        $this->open();
+        $old = $this->service->proxyLease($this->nas->id, 7);
+        $next = $this->nextSession();
+        $result = $this->service->open($next->radacctid, 7);
+        $this->assertSame('proxy', $result['access']);
+        $this->assertSame('10.9.0.1/32', $this->rules[0]['src-address']);
+        $this->assertNotSame(OntRemoteService::proxyFingerprint($old), OntRemoteService::proxyFingerprint($this->service->proxyLease($this->nas->id, 7)));
+        $this->expectException(HttpException::class);
+        $this->service->withProxyLease($this->nas->id, 7, OntRemoteService::proxyFingerprint($old), fn () => $this->fail('Old grant cannot reach new ONT'));
+    }
+
+    public function test_same_owner_can_restart_its_expired_and_disabled_remote(): void
+    {
+        $this->open();
+        Carbon::setTestNow(now()->addMinutes(6));
+        $this->session->update(['acctupdatetime' => now()]);
+        $this->rules[0]['disabled'] = 'yes';
+        $this->tasks = [];
+        $this->open();
+        $this->assertSame('no', $this->rules[0]['disabled']);
+        $this->assertCount(1, $this->tasks);
+        $this->assertCount(1, $this->service->owned([$this->nas->id], 7));
     }
 
     public function test_same_owner_can_reopen_without_resetting_watchdog(): void

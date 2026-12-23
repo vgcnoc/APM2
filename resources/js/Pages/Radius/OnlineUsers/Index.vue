@@ -2,8 +2,8 @@
     <AppLayout title="Pengguna Online (VizBillRadius)">
         <div class="max-w-[1600px] w-full mx-auto space-y-6 font-sans px-4 sm:px-6 lg:px-8 py-6">
             <div v-if="remoteSessions.length" class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950 space-y-3">
-                <p v-if="ont_remote_proxy_enabled">Remote VPN melalui VPS dengan login VIZBILL, tanpa VPN pada komputer. Router IP publik tetap dibuka langsung pada HTTP port 8088, bukan melalui proxy. Batas waktu sekitar 5 menit; ONT tetap memerlukan login sendiri dan HTTP port 80 pada IP sesi ini.</p>
-                <p v-else>Remote mengikuti koneksi NAS: VPN atau IP publik. Untuk VPN, komputer perlu rute ke VPN tersebut. Batas waktu sekitar 5 menit; tutup remote sebelum mengganti pelanggan. ONT harus mengizinkan HTTP port 80 pada IP sesi ini.</p>
+                <p v-if="ont_remote_proxy_enabled">Remote VPN melalui VPS dengan login VIZBILL, tanpa VPN pada komputer. Router IP publik tetap dibuka langsung pada HTTP port 8088, bukan melalui proxy. Batas waktu sekitar 5 menit; ONT tetap memerlukan login sendiri dan HTTP port 80 pada IP sesi ini. Pilih IP baru untuk mengganti remote milik Anda pada router yang sama. Tutup tab ONT lama sebelum membuka tujuan baru.</p>
+                <p v-else>Remote mengikuti koneksi NAS: VPN atau IP publik. Untuk VPN, komputer perlu rute ke VPN tersebut. Batas waktu sekitar 5 menit; pilih IP baru untuk mengganti remote milik Anda pada router yang sama. Tutup tab ONT lama sebelum membuka tujuan baru. ONT harus mengizinkan HTTP port 80 pada IP sesi ini.</p>
                 <div v-for="remote in remoteSessions" :key="remote.nas_id" class="flex flex-wrap items-center gap-3">
                     <span class="font-mono">{{ remote.ip }}</span>
                     <span>{{ remote.access === 'proxy' ? 'Proxy VPS • Login VIZBILL' : (remote.mode === 'public' ? 'IP Publik / Langsung' : 'VPN') }}</span>
@@ -427,7 +427,7 @@ async function openOntRemote(user) {
         : 'Mengikuti jalur VPN NAS. Komputer perlu memiliki rute ke IP VPN router.';
     const confirmation = await Swal.fire({
         title: 'Siapkan Remote ONT?',
-        text: `Tujuan ${user.framedipaddress}. ${transportNotice} Satu router hanya untuk satu remote. ONT harus membuka HTTP port 80.`,
+        text: `Tujuan ${user.framedipaddress}. ${transportNotice} Remote lama milik akun Anda pada router yang sama akan ditutup otomatis setelah tujuan baru tervalidasi. Remote akun lain tidak diambil alih. Tutup tab ONT lama sebelum membuka tujuan baru. ONT harus membuka HTTP port 80.`,
         icon: 'question', showCancelButton: true, confirmButtonText: 'Siapkan Remote', cancelButtonText: 'Batal',
     });
     if (!confirmation.isConfirmed || remoteBusy.value) return;
@@ -435,7 +435,7 @@ async function openOntRemote(user) {
     try {
         const { data } = await axios.post('/radius/online-users/ont-remote/open', { session_id: user.radacctid });
         remoteSessions.value = [...remoteSessions.value.filter(item => item.nas_id !== data.nas_id), data];
-        await Swal.fire({ title: 'Remote disiapkan', text: 'Klik “Buka Remote ONT” pada panel di atas. Remote ditutup otomatis sekitar 5 menit atau ketika sesi pelanggan berakhir. Tutup Remote sebelum memilih tujuan lain.', icon: 'success' });
+        await Swal.fire({ title: 'Remote disiapkan', text: 'Tutup tab ONT lama, lalu klik “Buka Remote ONT” pada panel di atas. Memilih IP lain pada router yang sama otomatis menutup remote lama milik Anda. Remote ditutup otomatis sekitar 5 menit atau ketika sesi pelanggan berakhir.', icon: 'success' });
     } catch (error) {
         // A response may be lost after a router write. Reload persisted ownership
         // so the admin can still close the reserved remote safely.

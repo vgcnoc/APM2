@@ -26,6 +26,10 @@ test('RADIUS online remote component compiles with gated IP action and explicit 
     assert.match(source, /props\.ont_remote_proxy_enabled && String\(nas\?\.vpn_ip \|\| ''\)\.trim\(\) !== ''/);
     assert.match(source, /Router IP publik tetap dibuka langsung/);
     assert.match(source, /Akses langsung tidak dilindungi login VIZBILL/);
+    assert.match(source, /Remote lama milik akun Anda pada router yang sama akan ditutup otomatis setelah tujuan baru tervalidasi/);
+    assert.match(source, /Remote akun lain tidak diambil alih/);
+    assert.match(source, /Tutup tab ONT lama sebelum membuka tujuan baru/);
+    assert.doesNotMatch(source, /Tutup Remote sebelum memilih tujuan lain/);
 });
 
 test('remote prompts use text rather than interpolated HTML and no popup auto-navigation', () => {

@@ -49,8 +49,10 @@ class OntRemoteService
             $owner = Cache::get($this->key($nas->id));
             $enabled = ! $this->isTrue($rule['disabled'] ?? 'false');
             $this->require(! $enabled || (is_array($owner) && (int) $owner['user_id'] === $userId), 'Remote router sedang digunakan atau aktif di luar aplikasi. Tutup sesi remote sebelumnya terlebih dahulu.');
-            $this->require(! $owner || ((int) $owner['user_id'] === $userId && (int) $owner['session_id'] === (int) $session->radacctid && $owner['ip'] === $ip && $owner['host'] === $host), 'Satu router hanya dapat meremote satu tujuan. Tutup remote sebelumnya terlebih dahulu.');
-            $this->require(! $enabled || ($rule['to-addresses'] ?? '') === $ip, 'Tujuan NAT berubah di luar aplikasi. Tutup dan periksa rule terlebih dahulu.');
+            $this->require(! $owner || (is_array($owner) && (int) $owner['user_id'] === $userId && $owner['host'] === $host), 'Reservasi remote milik akun lain atau alamat router berubah. Tutup remote sebelumnya dengan akun pemiliknya terlebih dahulu.');
+            $switch = is_array($owner) && ((int) $owner['session_id'] !== (int) $session->radacctid || $owner['ip'] !== $ip
+                || !$enabled || now()->diffInSeconds(\Carbon\Carbon::parse($owner['opened_at']), true) >= 300);
+            $this->require(! $enabled || ($rule['to-addresses'] ?? '') === ($switch ? $owner['ip'] : $ip), 'Tujuan NAT berubah di luar aplikasi. Tutup dan periksa rule terlebih dahulu.');
             $previousHost = NasAddress::ip($rule['dst-address'] ?? null);
             // Public NAS keeps its original direct entry; only VPN needs a VPS bridge.
             // Never choose a public fallback for an invalid/unreachable configured VPN.
@@ -80,6 +82,24 @@ class OntRemoteService
                 'IP koneksi NAS tidak terpasang pada interface router. Jika melalui NAT/CGNAT ISP, gunakan VPN atau siapkan pemetaan port khusus; tidak dibuka otomatis.');
             $this->require(RadAcct::online()->fresh()->whereKey($session->radacctid)->where('framedipaddress', $ip)->exists(), 'Sesi pelanggan sudah berubah. Muat ulang daftar.');
 
+            if ($switch) {
+                // Validate the NEW target before touching the old remote. Only an
+                // exact, same-owner lease may be replaced, under this one NAS lock.
+                $this->require(($rule['to-addresses'] ?? '') === $owner['ip'] && $previousHost === $owner['host'], 'Tujuan NAT berubah di luar aplikasi. Tutup dan periksa rule terlebih dahulu.');
+                if (!empty($owner['proxy'])) {
+                    $this->require(in_array($rule['src-address'] ?? '', [$owner['source_address'], $owner['source_address'].'/32'], true)
+                        && empty($rule['src-address-list']), 'Pembatasan sumber remote berubah di luar aplikasi. Periksa rule terlebih dahulu.');
+                }
+                $tasks = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
+                $this->require(count($tasks) <= 1 && (!$enabled || (count($tasks) === 1 && !$this->isTrue($tasks[0]['disabled'] ?? 'false'))), 'Pengaman remote tidak cocok. Tutup remote lama terlebih dahulu.');
+                foreach ($tasks as $task) $this->require(($task['on-event'] ?? '') === $owner['watchdog'] && ($task['comment'] ?? '') === self::COMMENT, 'Pengaman remote berubah di luar aplikasi. Periksa melalui Winbox.');
+                $this->closeOwned($api, $nas, $owner, $rule);
+                // Cleanup on a busy router may take seconds. Check the new session
+                // again before enabling its mapping. A failure stays safely closed.
+                $live = $this->verifyLive($api, $session, $ip);
+                $this->require(RadAcct::online()->fresh()->whereKey($session->radacctid)->where('framedipaddress', $ip)->exists(), 'Sesi pelanggan sudah berubah. Muat ulang daftar.');
+                $enabled = false;
+            }
             $lease = ['nas_id' => (int) $nas->id, 'session_id' => (int) $session->radacctid,
                 'user_id' => $userId, 'ip' => $ip, 'host' => $host, 'mode' => $mode,
                 'url' => 'http://'.$host.':'.self::PORT, 'opened_at' => now()->toIso8601String(),
@@ -89,7 +109,7 @@ class OntRemoteService
             $this->require(Cache::forever($this->key($nas->id), $lease), 'Penyimpanan kepemilikan remote gagal.');
             try {
                 if (! $enabled) {
-                    $this->clearConnections($api, $previousHost ?: $host, (string) ($rule['to-addresses'] ?? ''));
+                    if (!$switch) $this->clearConnections($api, $previousHost ?: $host, (string) ($rule['to-addresses'] ?? ''));
                     $this->installWatchdog($api, $lease['watchdog']);
                 } else {
                     $tasks = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
@@ -119,33 +139,39 @@ class OntRemoteService
             $lease = Cache::get($this->key($nas->id));
             $this->require(is_array($lease) && (int) $lease['user_id'] === $userId, 'Sesi remote ini bukan milik Anda atau harus ditutup manual melalui Winbox.');
             $rule = $this->rule($api);
-            $unusedPlaceholder = ($rule['to-addresses'] ?? '') === '192.0.2.1'
-                && $this->isTrue($rule['disabled'] ?? 'false') && empty($rule['dst-address']);
-            // Disable before clearing only this remote flow, not all conntrack.
-            $api->command('/ip/firewall/nat/set', ['.id' => $rule['.id'], 'disabled' => 'yes']);
-            $watchdogs = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
-            foreach ($watchdogs as $task) {
-                $this->require(($task['on-event'] ?? '') === ($lease['watchdog'] ?? null) && ($task['comment'] ?? '') === self::COMMENT,
-                    'Pengaman remote berubah di luar aplikasi. NAT sudah dinonaktifkan; periksa scheduler melalui Winbox.');
-                $api->command('/system/scheduler/disable', ['.id' => $task['.id']]);
-            }
-            $this->clearConnections($api, $lease['host'], $unusedPlaceholder ? '192.0.2.1' : $lease['ip']);
-            $tasks = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
-            foreach ($tasks as $task) {
-                $this->require(($task['on-event'] ?? '') === ($lease['watchdog'] ?? null) && ($task['comment'] ?? '') === self::COMMENT,
-                    'Pengaman remote berubah di luar aplikasi. NAT sudah dinonaktifkan; periksa scheduler melalui Winbox.');
-                $api->command('/system/scheduler/remove', ['.id' => $task['.id']]);
-            }
-            // Only release the exact source ACL recorded by OUR old public-proxy
-            // lease, after disabling and cleaning its flow. Never widen a custom ACL.
-            $proxySource = $lease['source_address'] ?? null;
-            if (!empty($lease['proxy']) && ($lease['mode'] ?? '') === 'public' && $proxySource
-                && in_array($rule['src-address'] ?? '', [$proxySource, $proxySource.'/32'], true)
-                && empty($rule['src-address-list'])) {
-                $api->command('/ip/firewall/nat/set', ['.id' => $rule['.id'], 'disabled' => 'yes', 'src-address' => '']);
-            }
-            $this->require(Cache::forget($this->key($nas->id)), 'Remote dinonaktifkan tetapi reservasi belum terhapus. Ulangi Tutup Remote.');
+            $this->closeOwned($api, $nas, $lease, $rule);
         });
+    }
+
+    /** Caller holds the NAS mutex and has checked ownership; never reacquire it. */
+    private function closeOwned(RouterOsApiClient $api, Nas $nas, array $lease, array $rule): void
+    {
+        $unusedPlaceholder = ($rule['to-addresses'] ?? '') === '192.0.2.1'
+            && $this->isTrue($rule['disabled'] ?? 'false') && empty($rule['dst-address']);
+        // Disable before clearing only this remote flow, not all conntrack.
+        $api->command('/ip/firewall/nat/set', ['.id' => $rule['.id'], 'disabled' => 'yes']);
+        $watchdogs = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
+        foreach ($watchdogs as $task) {
+            $this->require(($task['on-event'] ?? '') === ($lease['watchdog'] ?? null) && ($task['comment'] ?? '') === self::COMMENT,
+                'Pengaman remote berubah di luar aplikasi. NAT sudah dinonaktifkan; periksa scheduler melalui Winbox.');
+            $api->command('/system/scheduler/disable', ['.id' => $task['.id']]);
+        }
+        $this->clearConnections($api, $lease['host'], $unusedPlaceholder ? '192.0.2.1' : $lease['ip']);
+        $tasks = $api->command('/system/scheduler/print', ['?name' => 'VIZBILL-ONT-WATCH'])['rows'];
+        foreach ($tasks as $task) {
+            $this->require(($task['on-event'] ?? '') === ($lease['watchdog'] ?? null) && ($task['comment'] ?? '') === self::COMMENT,
+                'Pengaman remote berubah di luar aplikasi. NAT sudah dinonaktifkan; periksa scheduler melalui Winbox.');
+            $api->command('/system/scheduler/remove', ['.id' => $task['.id']]);
+        }
+        // Only release the exact source ACL recorded by OUR old public-proxy
+        // lease, after disabling and cleaning its flow. Never widen a custom ACL.
+        $proxySource = $lease['source_address'] ?? null;
+        if (!empty($lease['proxy']) && ($lease['mode'] ?? '') === 'public' && $proxySource
+            && in_array($rule['src-address'] ?? '', [$proxySource, $proxySource.'/32'], true)
+            && empty($rule['src-address-list'])) {
+            $api->command('/ip/firewall/nat/set', ['.id' => $rule['.id'], 'disabled' => 'yes', 'src-address' => '']);
+        }
+        $this->require(Cache::forget($this->key($nas->id)), 'Remote dinonaktifkan tetapi reservasi belum terhapus. Ulangi Tutup Remote.');
     }
 
     public function publicLease(array $lease): array

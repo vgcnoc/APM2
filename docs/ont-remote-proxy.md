@@ -12,6 +12,10 @@ Sesi public-proxy yang dibuat versi sebelumnya harus ditutup oleh pemiliknya seb
 
 ## Alur dan batas keamanan
 
+Pemilihan IP baru pada NAS/router yang sama sekarang mengganti remote **milik akun pembuka yang sama** secara otomatis, setelah konfirmasi. Tujuan baru harus lolos accounting/live API dan validasi router lebih dahulu. Di bawah satu mutex NAS: validasi lease/NAT/watchdog lama → nonaktifkan NAT → hentikan watchdog lama → bersihkan conntrack remote lama yang spesifik → hapus lease lama → validasi ulang sesi baru → buat lease/watchdog baru → aktifkan NAT baru. Tidak ada disconnect PPP/Hotspot atau penghapusan conntrack global. Kegagalan cleanup tidak mengaktifkan tujuan baru dan menyisakan reservasi untuk pemulihan. Perubahan konfigurasi di luar aplikasi atau reservasi akun lain tetap ditolak; router/mitra berbeda tetap independen. Grant proxy lama tidak cocok lagi dengan fingerprint lease baru.
+
+Yang ditutup otomatis adalah **koneksi/reservasi remote**, bukan tab browser atau login ONT. Tutup tab ONT lama sebelum membuka tujuan baru: satu browser memakai cookie proxy yang sama, dan URL IP publik langsung memakai port router yang sama. Jangan terus memakai halaman ONT lama setelah mengganti tujuan. Perubahan mode VPN/publik/proxy tetap memerlukan penutupan eksplisit seperti panduan migrasi di atas.
+
 1. Admin menyiapkan remote dari **RADIUS → Pengguna Online**. Semua validasi sesi, kepemilikan satu tujuan/NAS, mutex, dan watchdog lama tetap berlaku.
 2. Untuk NAS VPN ketika proxy aktif, NAT `Vizbill ONT` dibatasi dengan `src-address=<IP sumber VPN VPS>/32`, diambil dari socket API VPS yang sebenarnya. Rule dengan ACL sumber khusus yang berbeda ditolak, bukan ditimpa. NAS IP publik menggunakan mode langsung di atas, bukan alur proxy berikut ini.
 3. **Buka Remote ONT** menuju broker pada domain aplikasi, tetap memakai login, menu permission, scope perusahaan, dan kepemilikan remote. Broker membuat tiket acak satu kali (30 detik), bukan mengirim cookie/session ID login ke browser atau perangkat.
