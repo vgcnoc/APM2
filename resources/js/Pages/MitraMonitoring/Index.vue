@@ -34,8 +34,21 @@
                     </div>
                 </div>
 
-                <!-- Auto-refresh, Alarm & Probe Controls -->
+                <!-- Auto-refresh, Holding Scope, Alarm & Probe Controls -->
                 <div class="flex items-center gap-2 flex-wrap">
+                    <!-- Holding + Mitra Toggle -->
+                    <button
+                        type="button"
+                        @click="toggleIncludeHolding"
+                        class="px-3 py-1.5 rounded-xl text-xs font-extrabold border transition inline-flex items-center gap-1.5 cursor-pointer active:scale-95"
+                        :class="includeHolding
+                            ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/40'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'"
+                        title="Tampilkan atau sembunyikan koneksi jaringan VIRUZS (Pusat) di halaman ini"
+                    >
+                        <span>{{ includeHolding ? '⭐ Pusat + Mitra' : '🏢 Hanya Mitra' }}</span>
+                    </button>
+
                     <!-- Alarm Toggle -->
                     <button
                         type="button"
@@ -371,15 +384,15 @@
                                 </div>
                             </div>
 
-                            <!-- Target Selector: All Mitra -> Mitra -> Router NAS -->
+                            <!-- Target Selector: All -> Company -> Router NAS -->
                             <select
                                 v-model="selectedMrtgTarget"
                                 class="text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-emerald-500 max-w-full sm:max-w-xs"
                             >
-                                <option value="all">🌐 Gabungan Semua Mitra ({{ mitraList.length }})</option>
-                                <optgroup v-for="m in mitraList" :key="`optg-${m.id}`" :label="`${m.name} (${metric(m.total_mbps)} Mbps)`">
+                                <option value="all">🌐 {{ includeHolding ? 'Gabungan Pusat & Mitra' : 'Gabungan Semua Mitra' }} ({{ mitraList.length }})</option>
+                                <optgroup v-for="m in mitraList" :key="`optg-${m.id}`" :label="`${m.is_holding ? '⭐ ' : ''}${m.name} (${metric(m.total_mbps)} Mbps)`">
                                     <option :value="`mitra:${m.id}`">
-                                        🏢 {{ m.name }} — Total ({{ metric(m.total_mbps) }}M)
+                                        {{ m.is_holding ? '⭐' : '🏢' }} {{ m.name }} — Total ({{ metric(m.total_mbps) }}M)
                                     </option>
                                     <option v-for="r in (m.routers || [])" :key="`optr-${r.nas_id}`" :value="`nas:${r.nas_id}`">
                                         &nbsp;&nbsp;↳ 📡 {{ r.name }} [{{ r.vpn_ip || r.ip || '-' }}] ({{ metric(r.total_mbps) }}M)
@@ -751,6 +764,7 @@
                             <div class="flex items-center gap-2 min-w-0">
                                 <span :class="['w-2 h-2 rounded-full shrink-0', healthDotClass(m.health?.status)]"></span>
                                 <span class="font-extrabold text-slate-800 dark:text-slate-100 truncate">{{ m.name }}</span>
+                                <span v-if="m.is_holding" class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[9px] font-black uppercase shrink-0">PUSAT</span>
                             </div>
                             <span class="font-mono font-black text-slate-900 dark:text-white shrink-0">
                                 {{ metric(m.total_mbps) }} <span class="text-[10px] font-normal text-slate-400">Mbps</span>
@@ -844,8 +858,13 @@
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span :class="['w-2.5 h-2.5 rounded-full shrink-0', healthDotClass(m.health?.status)]"></span>
                                 <h3 class="text-base font-extrabold text-slate-900 dark:text-white truncate">{{ m.name }}</h3>
-                                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-500/30">
-                                    {{ m.mitra_type_label }}
+                                <span
+                                    class="px-2 py-0.5 rounded-md text-[10px] font-extrabold border"
+                                    :class="m.is_holding
+                                        ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-500/40'
+                                        : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200/60 dark:border-indigo-500/30'"
+                                >
+                                    {{ m.is_holding ? '⭐ ' : '' }}{{ m.mitra_type_label }}
                                 </span>
                             </div>
                             <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono truncate">
@@ -1262,6 +1281,10 @@ const props = defineProps({
             incidents: [],
         }),
     },
+    initialIncludeHolding: {
+        type: Boolean,
+        default: true,
+    },
     canScanPorts: {
         type: Boolean,
         default: true,
@@ -1269,6 +1292,7 @@ const props = defineProps({
 });
 
 const snapshot = shallowRef({ ...props.initialSnapshot });
+const includeHolding = ref(props.initialIncludeHolding);
 const isRefreshing = ref(false);
 const lastUpdated = ref(props.initialSnapshot?.last_updated || new Date().toLocaleTimeString('id-ID'));
 
@@ -1357,7 +1381,10 @@ const activeTargetObject = computed(() => {
             if (r) return { title: `${m.name} — ${r.name}`, mrtg: r.mrtg || {} };
         }
     }
-    return { title: 'Gabungan Semua Mitra', mrtg: summary.value.mrtg || {} };
+    return {
+        title: includeHolding.value ? 'Gabungan Pusat & Mitra' : 'Gabungan Semua Mitra',
+        mrtg: summary.value.mrtg || {},
+    };
 });
 
 const activeTargetTitle = computed(() => activeTargetObject.value.title);
@@ -1602,6 +1629,16 @@ const healthBadgeClass = (st) => {
     return 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
 };
 
+const toggleIncludeHolding = () => {
+    includeHolding.value = !includeHolding.value;
+    if (!includeHolding.value && String(selectedMrtgTarget.value).startsWith('mitra:')) {
+        const targetId = Number(String(selectedMrtgTarget.value).split(':')[1]);
+        const targetObj = mitraList.value.find((m) => Number(m.id) === targetId);
+        if (targetObj?.is_holding) selectedMrtgTarget.value = 'all';
+    }
+    fetchSnapshot(false);
+};
+
 // Polling & Fetch
 const fetchSnapshot = async (forceRefresh = false, onlyCompanyId = null) => {
     if (abortController) abortController.abort();
@@ -1609,7 +1646,9 @@ const fetchSnapshot = async (forceRefresh = false, onlyCompanyId = null) => {
     isRefreshing.value = true;
 
     try {
-        const params = {};
+        const params = {
+            include_holding: includeHolding.value ? 1 : 0,
+        };
         if (forceRefresh) params._refresh = 1;
         if (onlyCompanyId) params.company_id = onlyCompanyId;
 

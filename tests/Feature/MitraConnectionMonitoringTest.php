@@ -372,14 +372,28 @@ class MitraConnectionMonitoringTest extends TestCase
         $pageRes->assertStatus(200);
         $this->assertStringContainsString('MitraMonitoring\\/Index', $pageRes->getContent());
 
-        $apiRes = $this->actingAs($this->holdingAdmin)
+        // Default request (include_holding=1) includes Holding Pusat + 3 Mitra = 4 entries
+        $defaultRes = $this->actingAs($this->holdingAdmin)
             ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
             ->getJson('/mitra-monitoring/api?_refresh=1');
+        $defaultRes->assertStatus(200);
+        $defaultPayload = $defaultRes->json();
+        $defaultNames = collect($defaultPayload['mitra'])->pluck('name')->all();
+        $this->assertContains('VIRUZS Holding', $defaultNames);
+        $this->assertCount(4, $defaultPayload['mitra']);
+        $holdingRow = collect($defaultPayload['mitra'])->firstWhere('name', 'VIRUZS Holding');
+        $this->assertTrue((bool) ($holdingRow['is_holding'] ?? false));
+        $this->assertSame('Holding Pusat', $holdingRow['mitra_type_label']);
+
+        // Passing include_holding=0 filters out Holding company strictly to Mitra rows
+        $apiRes = $this->actingAs($this->holdingAdmin)
+            ->withoutMiddleware(\App\Http\Middleware\CheckPermission::class)
+            ->getJson('/mitra-monitoring/api?_refresh=1&include_holding=0');
         $apiRes->assertStatus(200);
 
         $payload = $apiRes->json();
 
-        // Holding company must NEVER be listed inside Mitra rows
+        // When include_holding=0, Holding company is excluded from Mitra rows
         $mitraNames = collect($payload['mitra'])->pluck('name')->all();
         $this->assertNotContains('VIRUZS Holding', $mitraNames);
         $this->assertCount(3, $payload['mitra']);

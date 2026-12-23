@@ -22,14 +22,17 @@ class MitraMonitoringController extends Controller
     public function index(Request $request): Response
     {
         $this->authorizeHoldingAccess($request->user(), 'menu_mitra_monitoring');
+        $includeHolding = $request->has('include_holding') ? $request->boolean('include_holding') : true;
 
         $snapshot = $this->trafficService->getMitraConnectionsSnapshot(
             $request->boolean('_refresh'),
-            $request->filled('company_id') ? (int) $request->input('company_id') : null
+            $request->filled('company_id') ? (int) $request->input('company_id') : null,
+            $includeHolding
         );
 
         return Inertia::render('MitraMonitoring/Index', [
             'initialSnapshot' => $snapshot,
+            'initialIncludeHolding' => $includeHolding,
             'canScanPorts' => $this->hasHoldingPermission($request->user(), 'mitra_monitoring_port_scan'),
         ]);
     }
@@ -40,10 +43,12 @@ class MitraMonitoringController extends Controller
     public function api(Request $request): JsonResponse
     {
         $this->authorizeHoldingAccess($request->user(), 'menu_mitra_monitoring');
+        $includeHolding = $request->has('include_holding') ? $request->boolean('include_holding') : true;
 
         $snapshot = $this->trafficService->getMitraConnectionsSnapshot(
             $request->boolean('_refresh'),
-            $request->filled('company_id') ? (int) $request->input('company_id') : null
+            $request->filled('company_id') ? (int) $request->input('company_id') : null,
+            $includeHolding
         );
 
         return response()->json($snapshot);

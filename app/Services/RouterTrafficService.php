@@ -113,13 +113,14 @@ class RouterTrafficService
      * Snapshot real-time koneksi, trafik bandwidth, kesehatan router NAS, dan sesi aktif
      * seluruh perusahaan Mitra non-holding untuk Command Center NOC Holding Pusat.
      */
-    public function getMitraConnectionsSnapshot(bool $forceRefresh = false, ?int $filterCompanyId = null): array
+    public function getMitraConnectionsSnapshot(bool $forceRefresh = false, ?int $filterCompanyId = null, bool $includeHolding = true): array
     {
         $now = now()->timezone('Asia/Jakarta');
         $today = $now->toDateString();
 
         $companies = Company::query()
-            ->where('is_holding', false)
+            ->when(!$includeHolding, fn ($q) => $q->where('is_holding', false))
+            ->orderByDesc('is_holding')
             ->orderBy('name')
             ->get();
 
@@ -133,6 +134,7 @@ class RouterTrafficService
                     'rx_mbps' => null, 'tx_mbps' => null, 'total_mbps' => null, 'peak_mbps_today' => null,
                     'download_gb_today' => null, 'upload_gb_today' => null, 'total_gb_today' => null,
                     'data_available' => false, 'history' => [],
+                    'include_holding' => $includeHolding,
                 ],
                 'mitra' => [],
                 'incidents' => [],
@@ -142,17 +144,29 @@ class RouterTrafficService
         }
 
         $mitraIds = $companies->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $holdingCompany = $companies->firstWhere('is_holding', true);
+        $holdingCompanyId = $holdingCompany ? (int) $holdingCompany->id : null;
 
         $allNases = Nas::withoutGlobalScopes()
-            ->whereIn('company_id', $mitraIds)
+            ->where(function ($q) use ($mitraIds, $holdingCompanyId) {
+                $q->whereIn('company_id', $mitraIds);
+                if ($holdingCompanyId !== null) {
+                    $q->orWhereNull('company_id');
+                }
+            })
             ->orderBy('company_id')
             ->orderBy('id')
             ->get();
 
         $routersByCompany = Router::withoutGlobalScopes()
-            ->whereIn('company_id', $mitraIds)
+            ->where(function ($q) use ($mitraIds, $holdingCompanyId) {
+                $q->whereIn('company_id', $mitraIds);
+                if ($holdingCompanyId !== null) {
+                    $q->orWhereNull('company_id');
+                }
+            })
             ->get()
-            ->groupBy('company_id');
+            ->groupBy(fn ($r) => (int) ($r->company_id ?: ($holdingCompanyId ?? 0)));
 
         $portsByNas = [];
         $routerByNasId = [];
@@ -195,17 +209,25 @@ class RouterTrafficService
         } catch (Throwable $e) {
         }
 
-        // Batched Customer counts per Mitra
+        // Batched Customer counts per company
         $customerAgg = [];
         try {
             if (Schema::hasTable('customers')) {
                 $rows = Customer::withoutGlobalScopes()
-                    ->whereIn('company_id', $mitraIds)
+                    ->where(function ($q) use ($mitraIds, $holdingCompanyId) {
+                        $q->whereIn('company_id', $mitraIds);
+                        if ($holdingCompanyId !== null) {
+                            $q->orWhereNull('company_id');
+                        }
+                    })
                     ->selectRaw('company_id, status, COUNT(*) as cnt')
                     ->groupBy('company_id', 'status')
                     ->get();
                 foreach ($rows as $row) {
-                    $cid = (int) $row->company_id;
+                    $cid = (int) ($row->company_id ?: ($holdingCompanyId ?? 0));
+                    if ($cid <= 0) {
+                        continue;
+                    }
                     $st = strtolower((string) ($row->status ?? 'active'));
                     $customerAgg[$cid]['total'] = ($customerAgg[$cid]['total'] ?? 0) + (int) $row->cnt;
                     if ($st === 'active') {
@@ -218,11 +240,16 @@ class RouterTrafficService
         } catch (Throwable $e) {
         }
 
-        // Batched Voucher counts per Mitra
+        // Batched Voucher counts per company
         $voucherAgg = [];
         try {
             if (Schema::hasTable('vouchers')) {
-                $vq = Voucher::withoutGlobalScopes()->whereIn('company_id', $mitraIds);
+                $vq = Voucher::withoutGlobalScopes()->where(function ($q) use ($mitraIds, $holdingCompanyId) {
+                    $q->whereIn('company_id', $mitraIds);
+                    if ($holdingCompanyId !== null) {
+                        $q->orWhereNull('company_id');
+                    }
+                });
                 if (Schema::hasColumn('vouchers', 'is_renewal_archive')) {
                     $vq->where('is_renewal_archive', false);
                 }
@@ -230,7 +257,10 @@ class RouterTrafficService
                     ->groupBy('company_id', 'status')
                     ->get();
                 foreach ($rows as $row) {
-                    $cid = (int) $row->company_id;
+                    $cid = (int) ($row->company_id ?: ($holdingCompanyId ?? 0));
+                    if ($cid <= 0) {
+                        continue;
+                    }
                     $st = strtolower((string) ($row->status ?? ''));
                     if (in_array($st, ['active', 'online', 'used'], true)) {
                         $voucherAgg[$cid]['active'] = ($voucherAgg[$cid]['active'] ?? 0) + (int) $row->cnt;
@@ -242,7 +272,7 @@ class RouterTrafficService
         } catch (Throwable $e) {
         }
 
-        $nasesByCompany = $allNases->groupBy('company_id');
+        $nasesByCompany = $allNases->groupBy(fn ($n) => (int) ($n->company_id ?: ($holdingCompanyId ?? 0)));
 
         $globalRx = 0.0;
         $globalTx = 0.0;
@@ -444,7 +474,8 @@ class RouterTrafficService
                 $incidents[] = [
                     'company_id' => $cid,
                     'company_name' => $company->name,
-                    'mitra_type_label' => $company->getMitraTypeLabel() ?: 'Mitra',
+                    'is_holding' => (bool) $company->is_holding,
+                    'mitra_type_label' => $company->is_holding ? 'Holding Pusat' : ($company->getMitraTypeLabel() ?: 'Mitra'),
                     'severity' => $health['status'],
                     'title' => $health['status'] === 'critical'
                         ? "{$company->name}: Router Offline / Terputus"
@@ -481,9 +512,10 @@ class RouterTrafficService
                 'name' => $company->name,
                 'code' => $company->code,
                 'brand_name' => $company->brand_name ?: $company->name,
+                'is_holding' => (bool) $company->is_holding,
                 'status' => $company->status ?: 'active',
                 'mitra_type' => $company->resolveMitraType(),
-                'mitra_type_label' => $company->getMitraTypeLabel() ?: 'Mitra',
+                'mitra_type_label' => $company->is_holding ? 'Holding Pusat' : ($company->getMitraTypeLabel() ?: 'Mitra'),
                 'phone' => $company->phone,
                 'health' => $health,
                 'nas_total' => $companyNases->count(),
@@ -522,14 +554,14 @@ class RouterTrafficService
         usort($incidents, fn ($a, $b) => ($a['severity'] === 'critical' ? 0 : 1) <=> ($b['severity'] === 'critical' ? 0 : 1));
 
         $globalTotalMbps = $globalMeasured ? round($globalRx + $globalTx, 2) : null;
-        $globalPeakKey = "traffic:v3:mitra_global_peak:{$today}";
+        $globalPeakKey = $includeHolding ? "traffic:v3:all_global_peak:{$today}" : "traffic:v3:mitra_global_peak:{$today}";
         $globalPeak = Cache::get($globalPeakKey);
         if ($globalMeasured && $globalTotalMbps !== null) {
             $globalPeak = max((float) ($globalPeak ?? 0), $globalTotalMbps);
             Cache::put($globalPeakKey, $globalPeak, $now->copy()->endOfDay());
         }
         $globalMrtg = $this->recordMrtgBuckets(
-            'global',
+            $includeHolding ? 'global_all' : 'global',
             $globalMeasured,
             $globalRx,
             $globalTx,
@@ -541,6 +573,7 @@ class RouterTrafficService
         return [
             'summary' => [
                 'total_mitra' => $companies->count(),
+                'include_holding' => $includeHolding,
                 'healthy_count' => $healthyCount,
                 'warning_count' => $warningCount,
                 'critical_count' => $criticalCount,
