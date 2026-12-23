@@ -70,12 +70,16 @@ class BillingIsolationSchedule
     }
 
     /** Recalculate outstanding invoices only; paid/cancelled/top-up records stay historical. */
-    public function refreshOutstanding(): int
+    public function refreshOutstanding(?int $companyId = null): int
     {
         $settingsCache = [];
         $count = 0;
-        Invoice::whereIn('status', ['unpaid', 'partial', 'overdue'])->where('is_reseller_balance', false)
-            ->whereNotNull('issued_date')->chunkById(200, function ($invoices) use (&$settingsCache, &$count) {
+        Invoice::withoutGlobalScopes()
+            ->whereIn('status', ['unpaid', 'partial', 'overdue'])
+            ->where('is_reseller_balance', false)
+            ->whereNotNull('issued_date')
+            ->when($companyId && $companyId > 0, fn ($q) => $q->where('company_id', $companyId))
+            ->chunkById(200, function ($invoices) use (&$settingsCache, &$count) {
                 foreach ($invoices as $invoice) {
                     $cid = (int) ($invoice->company_id ?: \App\Models\Role::resolveActiveCompanyId());
                     $settings = $settingsCache[$cid] ??= $this->settings($cid);

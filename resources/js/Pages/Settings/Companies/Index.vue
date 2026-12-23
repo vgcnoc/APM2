@@ -474,29 +474,8 @@
                             </div>
                         </div>
 
-                        <!-- Siklus Penagihan & Pajak -->
-                        <div class="p-4 rounded-2xl bg-slate-50/80 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 space-y-3">
-                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                <span>📅 Siklus Penagihan & Pajak PPN Mitra</span>
-                            </h4>
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div>
-                                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Tgl Terbit Invoice</label>
-                                    <input v-model="createForm.invoice_issue_date" type="number" min="1" max="28" class="input-text w-full text-xs" />
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Siklus Penagihan</label>
-                                    <select v-model="createForm.billing_cycle" class="input-text w-full text-xs">
-                                        <option value="calendar">Kalender Bulanan</option>
-                                        <option value="anniversary">Anniversary (Tgl Pasang)</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Tarif PPN (%)</label>
-                                    <input v-model="createForm.tax_ppn" type="number" step="0.01" min="0" max="100" class="input-text w-full text-xs" />
-                                </div>
-                            </div>
-                        </div>
+                        <!-- Siklus Penagihan, Isolir & Pajak (Sesuai Pengaturan Invoice) -->
+                        <CompanyBillingSettingsPanel :form="createForm" />
 
                         <!-- Preset Cepat Profil Mitra -->
                         <div class="p-4 rounded-2xl bg-violet-50/60 dark:bg-violet-950/30 border border-violet-200/80 dark:border-violet-800 space-y-2.5">
@@ -823,29 +802,8 @@
                             </p>
                         </div>
 
-                        <!-- Siklus Penagihan & Pajak -->
-                        <div class="p-4 rounded-2xl bg-slate-50/80 dark:bg-gray-800 border border-slate-200 dark:border-gray-700 space-y-3">
-                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                                <span>📅 Siklus Penagihan & Pajak PPN Mitra</span>
-                            </h4>
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div>
-                                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Tgl Terbit Invoice</label>
-                                    <input v-model="editForm.invoice_issue_date" type="number" min="1" max="28" class="input-text w-full text-xs" />
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Siklus Penagihan</label>
-                                    <select v-model="editForm.billing_cycle" class="input-text w-full text-xs">
-                                        <option value="calendar">Kalender Bulanan</option>
-                                        <option value="anniversary">Anniversary (Tgl Pasang)</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">Tarif PPN (%)</label>
-                                    <input v-model="editForm.tax_ppn" type="number" step="0.01" min="0" max="100" class="input-text w-full text-xs" />
-                                </div>
-                            </div>
-                        </div>
+                        <!-- Siklus Penagihan, Isolir & Pajak (Sesuai Pengaturan Invoice) -->
+                        <CompanyBillingSettingsPanel :form="editForm" />
 
                         <!-- Preset & Checklist Modul + Saklar Fitur Granular -->
                         <div v-if="!selectedEditCompany?.is_holding" class="space-y-4">
@@ -938,6 +896,7 @@
 import { ref, computed } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import CompanyBillingSettingsPanel from '@/Components/CompanyBillingSettingsPanel.vue';
 
 const page = usePage();
 const clientValidationErrors = ref([]);
@@ -1082,8 +1041,17 @@ const createForm = ref({
     bank_mode: 'inherit_holding',
     payment_banks: [],
     invoice_issue_date: 1,
-    billing_cycle: 'calendar',
+    billing_cycle: 'anniversary',
+    billing_type: 'prabayar',
+    prorata_first_month: true,
+    prorata_formula: 'exact_days',
+    isolate_mode: 'due_days',
+    isolate_days: 3,
+    isolate_day: 10,
+    isolate_time: '00:00',
     tax_ppn: 0,
+    tax_bhp: 0,
+    tax_uso: 0,
     pg_mode: 'disabled',
     pg_provider: 'duitku',
     pg_environment: 'sandbox',
@@ -1112,8 +1080,17 @@ function openCreateModal() {
         bank_mode: 'inherit_holding',
         payment_banks: [],
         invoice_issue_date: 1,
-        billing_cycle: 'calendar',
+        billing_cycle: 'anniversary',
+        billing_type: 'prabayar',
+        prorata_first_month: true,
+        prorata_formula: 'exact_days',
+        isolate_mode: 'due_days',
+        isolate_days: 3,
+        isolate_day: 10,
+        isolate_time: '00:00',
         tax_ppn: 0,
+        tax_bhp: 0,
+        tax_uso: 0,
         pg_mode: 'disabled',
         pg_provider: 'duitku',
         pg_environment: 'sandbox',
@@ -1198,8 +1175,17 @@ const editForm = ref({
     bank_mode: 'inherit_holding',
     payment_banks: [],
     invoice_issue_date: 1,
-    billing_cycle: 'calendar',
+    billing_cycle: 'anniversary',
+    billing_type: 'prabayar',
+    prorata_first_month: true,
+    prorata_formula: 'exact_days',
+    isolate_mode: 'due_days',
+    isolate_days: 3,
+    isolate_day: 10,
+    isolate_time: '00:00',
     tax_ppn: 0,
+    tax_bhp: 0,
+    tax_uso: 0,
     pg_mode: 'disabled',
     pg_provider: 'duitku',
     pg_environment: 'sandbox',
@@ -1233,8 +1219,17 @@ function openEditModal(company) {
         bank_mode: company.bank_mode || 'inherit_holding',
         payment_banks: Array.isArray(company.payment_banks) ? JSON.parse(JSON.stringify(company.payment_banks)) : [],
         invoice_issue_date: company.invoice_issue_date || 1,
-        billing_cycle: company.billing_cycle || 'calendar',
-        tax_ppn: company.tax_ppn || 0,
+        billing_cycle: company.billing_cycle || 'anniversary',
+        billing_type: company.billing_type || 'prabayar',
+        prorata_first_month: company.prorata_first_month !== undefined ? Boolean(company.prorata_first_month) : true,
+        prorata_formula: company.prorata_formula || 'exact_days',
+        isolate_mode: company.isolate_mode || 'due_days',
+        isolate_days: company.isolate_days ?? 3,
+        isolate_day: company.isolate_day ?? 10,
+        isolate_time: company.isolate_time || '00:00',
+        tax_ppn: company.tax_ppn ?? 0,
+        tax_bhp: company.tax_bhp ?? 0,
+        tax_uso: company.tax_uso ?? 0,
         pg_mode: company.pg_mode || 'disabled',
         pg_provider: (company.pg_provider && company.pg_provider !== 'none') ? company.pg_provider : 'duitku',
         pg_environment: company.pg_environment || 'sandbox',

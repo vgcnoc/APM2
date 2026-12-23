@@ -68,8 +68,10 @@ class CompanyController extends Controller
             $companiesQuery->where('id', $ctx['company_id']);
         }
 
+        $isolationSchedule = app(\App\Services\BillingIsolationSchedule::class);
         $companies = $companiesQuery->get()
-            ->map(function ($c) {
+            ->map(function ($c) use ($isolationSchedule) {
+                $sched = $isolationSchedule->settings((int) $c->id);
                 return [
                     'id' => $c->id,
                     'name' => $c->name,
@@ -93,9 +95,18 @@ class CompanyController extends Controller
                     'payment_banks' => $c->is_holding
                         ? (json_decode((string) ($c->getOwnSetting('payment_banks') ?: \App\Models\Setting::get('payment_banks', '[]')), true) ?: [])
                         : (json_decode((string) ($c->getOwnSetting('payment_banks', '[]') ?: '[]'), true) ?: []),
-                    'invoice_issue_date' => (int) $c->getSetting('invoice_issue_date', 1),
-                    'billing_cycle' => $c->getSetting('billing_cycle', 'calendar'),
+                    'invoice_issue_date' => (int) ($sched['invoice_issue_date'] ?? $c->getSetting('invoice_issue_date', 1)),
+                    'billing_cycle' => $c->getSetting('billing_cycle', 'anniversary'),
+                    'billing_type' => $c->getSetting('billing_type', 'prabayar'),
+                    'prorata_first_month' => (string) $c->getSetting('prorata_first_month', '1') === '1',
+                    'prorata_formula' => $c->getSetting('prorata_formula', 'exact_days'),
+                    'isolate_mode' => $sched['isolate_mode'],
+                    'isolate_days' => (int) $sched['isolate_days'],
+                    'isolate_day' => $isolationSchedule->displayDay($sched),
+                    'isolate_time' => $sched['isolate_time'],
                     'tax_ppn' => (float) $c->getSetting('tax_ppn', 0),
+                    'tax_bhp' => (float) $c->getSetting('tax_bhp', 0),
+                    'tax_uso' => (float) $c->getSetting('tax_uso', 0),
                     'pg_mode' => $c->getPgMode(),
                     'pg_provider' => $c->getOwnSetting('pg_provider')
                         ?: ($c->getOwnSetting('midtrans_server_key') ? 'midtrans'
@@ -291,7 +302,16 @@ class CompanyController extends Controller
             'payment_banks.*.account_name' => 'required|string|max:120',
             'invoice_issue_date' => 'nullable|integer|min:1|max:28',
             'billing_cycle' => 'nullable|string|in:calendar,anniversary',
+            'billing_type' => 'nullable|string|in:prabayar,pascabayar',
+            'prorata_first_month' => 'nullable|boolean',
+            'prorata_formula' => 'nullable|string|in:exact_days,fixed_30,mid_month',
+            'isolate_mode' => 'nullable|string|in:due_days,fixed_date',
+            'isolate_days' => 'nullable|integer|min:0|max:90',
+            'isolate_day' => 'nullable|integer|min:1|max:31',
+            'isolate_time' => 'nullable|date_format:H:i',
             'tax_ppn' => 'nullable|numeric|min:0|max:100',
+            'tax_bhp' => 'nullable|numeric|min:0|max:100',
+            'tax_uso' => 'nullable|numeric|min:0|max:100',
             'pg_mode' => 'nullable|in:disabled,inherit_holding,custom',
             'pg_provider' => 'required_if:pg_mode,custom|nullable|in:tripay,midtrans,xendit,duitku,ipaymu,paydisini,mayar,simulator',
             'pg_environment' => 'nullable|in:sandbox,production',
@@ -388,7 +408,16 @@ class CompanyController extends Controller
             'payment_banks.*.account_name' => 'required|string|max:120',
             'invoice_issue_date' => 'nullable|integer|min:1|max:28',
             'billing_cycle' => 'nullable|string|in:calendar,anniversary',
+            'billing_type' => 'nullable|string|in:prabayar,pascabayar',
+            'prorata_first_month' => 'nullable|boolean',
+            'prorata_formula' => 'nullable|string|in:exact_days,fixed_30,mid_month',
+            'isolate_mode' => 'nullable|string|in:due_days,fixed_date',
+            'isolate_days' => 'nullable|integer|min:0|max:90',
+            'isolate_day' => 'nullable|integer|min:1|max:31',
+            'isolate_time' => 'nullable|date_format:H:i',
             'tax_ppn' => 'nullable|numeric|min:0|max:100',
+            'tax_bhp' => 'nullable|numeric|min:0|max:100',
+            'tax_uso' => 'nullable|numeric|min:0|max:100',
             'pg_mode' => 'nullable|in:disabled,inherit_holding,custom',
             'pg_provider' => $company->is_holding ? 'nullable|string|max:40' : 'required_if:pg_mode,custom|nullable|in:tripay,midtrans,xendit,duitku,ipaymu,paydisini,mayar,simulator',
             'pg_environment' => 'nullable|in:sandbox,production',
@@ -532,6 +561,18 @@ class CompanyController extends Controller
      */
     protected function sanitizeRequestFinancialFields(Request $request): void
     {
+        if ($request->has('isolate_time') && is_string($request->input('isolate_time'))) {
+            $time = trim((string) $request->input('isolate_time'));
+            if (preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?$/', $time, $m)) {
+                $request->merge(['isolate_time' => str_pad($m[1], 2, '0', STR_PAD_LEFT) . ':' . $m[2]]);
+            }
+        }
+        foreach (['tax_ppn', 'tax_bhp', 'tax_uso'] as $taxKey) {
+            if ($request->has($taxKey) && ($request->input($taxKey) === null || $request->input($taxKey) === '')) {
+                $request->merge([$taxKey => 0]);
+            }
+        }
+
         if (is_array($request->input('payment_banks'))) {
             $cleanedBanks = [];
             foreach ($request->input('payment_banks') as $bank) {
@@ -572,23 +613,57 @@ class CompanyController extends Controller
                 \App\Models\Setting::set('payment_banks', $banksJson);
             }
         }
-        if (isset($validated['invoice_issue_date'])) {
-            $company->setSetting('invoice_issue_date', (string) $validated['invoice_issue_date']);
+        $saveDualSetting = function (string $key, string $val) use ($company) {
+            $company->setSetting($key, $val);
             if ($company->is_holding) {
-                \App\Models\Setting::set('invoice_issue_date', (string) $validated['invoice_issue_date']);
+                \App\Models\Setting::set($key, $val);
             }
+        };
+
+        if (isset($validated['invoice_issue_date'])) {
+            $saveDualSetting('invoice_issue_date', (string) $validated['invoice_issue_date']);
         }
         if (isset($validated['billing_cycle'])) {
-            $company->setSetting('billing_cycle', $validated['billing_cycle']);
-            if ($company->is_holding) {
-                \App\Models\Setting::set('billing_cycle', $validated['billing_cycle']);
+            $saveDualSetting('billing_cycle', $validated['billing_cycle']);
+        }
+        if (isset($validated['billing_type'])) {
+            $saveDualSetting('billing_type', $validated['billing_type']);
+            if ($company->exists) {
+                \App\Models\Customer::withoutGlobalScopes()
+                    ->where('company_id', $company->id)
+                    ->update(['billing_type' => $validated['billing_type']]);
             }
         }
+        if (array_key_exists('prorata_first_month', $validated)) {
+            $saveDualSetting('prorata_first_month', !empty($validated['prorata_first_month']) ? '1' : '0');
+        }
+        if (isset($validated['prorata_formula'])) {
+            $saveDualSetting('prorata_formula', $validated['prorata_formula']);
+        }
+        if (isset($validated['isolate_mode'])) {
+            $saveDualSetting('isolate_mode', $validated['isolate_mode']);
+        }
+        if (isset($validated['isolate_days'])) {
+            $saveDualSetting('isolate_days', (string) $validated['isolate_days']);
+        }
+        if (isset($validated['isolate_day'])) {
+            $saveDualSetting('isolate_day', (string) $validated['isolate_day']);
+        }
+        if (isset($validated['isolate_time'])) {
+            $saveDualSetting('isolate_time', (string) $validated['isolate_time']);
+        }
         if (isset($validated['tax_ppn'])) {
-            $company->setSetting('tax_ppn', (string) $validated['tax_ppn']);
-            if ($company->is_holding) {
-                \App\Models\Setting::set('tax_ppn', (string) $validated['tax_ppn']);
-            }
+            $saveDualSetting('tax_ppn', (string) $validated['tax_ppn']);
+        }
+        if (isset($validated['tax_bhp'])) {
+            $saveDualSetting('tax_bhp', (string) $validated['tax_bhp']);
+        }
+        if (isset($validated['tax_uso'])) {
+            $saveDualSetting('tax_uso', (string) $validated['tax_uso']);
+        }
+
+        if ($company->wasRecentlyCreated === false && (isset($validated['isolate_mode']) || isset($validated['isolate_day']) || isset($validated['isolate_time']) || isset($validated['isolate_days']))) {
+            app(\App\Services\BillingIsolationSchedule::class)->refreshOutstanding((int) $company->id);
         }
 
         if (!$company->is_holding) {
